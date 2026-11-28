@@ -2,6 +2,17 @@
   var storageKey = "laawol:lang";
   var defaultLang = "fr";
   var enToFr = {
+    "What happens next": "Et ensuite",
+    "Send your application": "Envoyez votre demande",
+    "Choose your services and describe your business.": "Choisissez vos services et décrivez votre entreprise.",
+    "Set up your console right away": "Préparez votre console tout de suite",
+    "Add your destinations, listings and staff while we review your application.": "Ajoutez vos destinations, vos annonces et votre personnel pendant que nous examinons la demande.",
+    "Laawol approves your business": "Laawol approuve votre entreprise",
+    "Our team checks your business. Customers only see approved businesses.": "Notre équipe vérifie votre entreprise. Les clients ne voient que les entreprises approuvées.",
+    "Customers find you": "Les clients vous trouvent",
+    "Once approved, your business appears on Laawol and in the app.": "Une fois approuvée, votre entreprise apparaît sur Laawol et dans l’application.",
+    "Tell us what you want to ship, track, or find…": "Dites-nous ce que vous souhaitez expédier, suivre ou trouver…",
+    "Example: BS-K7M4P2": "Exemple : BS-K7M4P2",
     "Track a shipment — Laawol Digital": "Suivi de commande — Laawol Digital",
     "Clear tracking, every step": "Un suivi clair, à chaque étape",
     "Track your order from departure to arrival": "Suivez votre commande du départ à l’arrivée",
