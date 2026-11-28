@@ -685,3 +685,40 @@ describe("the left message's words", () => {
     assert.equal(body.template.components.length, 2);
   });
 });
+
+
+describe("redoCandidates (Keren, 2026-11-28)", () => {
+  const pw = require("../parking_whatsapp");
+  const T = 1795890568000;
+  const ts = (ms) => ({toMillis: () => ms});
+  const car = (undone) => ({revertedParkingPayments: undone});
+  const pay = (cents, ms) => ({amountCents: cents, atMs: ms});
+  it("an undone payment of the same amount is the one redone", () => {
+    const undone = {amountCents: 13000, receivedVia: "other", at: ts(T)};
+    const ids = pw.redoCandidates({businessId: "b", carId: "c",
+      car: car([undone]), payment: pay(13000, T + 44000)});
+    assert.deepEqual(ids, [pw.paymentIdOf({businessId: "b", carId: "c",
+      payment: undone})]);
+  });
+  it("another amount is a new payment", () => {
+    assert.deepEqual(pw.redoCandidates({businessId: "b", carId: "c",
+      car: car([{amountCents: 13000, at: ts(T)}]),
+      payment: pay(12000, T + 1000)}), []);
+  });
+  it("only within the window, and never an undone payment from later", () => {
+    const old = {amountCents: 13000, at: ts(T - pw.REDO_WINDOW_MS - 1)};
+    const later = {amountCents: 13000, at: ts(T + 5000)};
+    assert.deepEqual(pw.redoCandidates({businessId: "b", carId: "c",
+      car: car([old, later]), payment: pay(13000, T)}), []);
+  });
+  it("newest undone first; nothing without undone payments", () => {
+    const a = {amountCents: 500, at: ts(T)};
+    const b = {amountCents: 500, at: ts(T + 1000)};
+    const ids = pw.redoCandidates({businessId: "b", carId: "c",
+      car: car([a, b]), payment: pay(500, T + 2000)});
+    assert.equal(ids[0], pw.paymentIdOf({businessId: "b", carId: "c",
+      payment: b}));
+    assert.deepEqual(pw.redoCandidates({businessId: "b", carId: "c",
+      car: {}, payment: pay(500, T)}), []);
+  });
+});

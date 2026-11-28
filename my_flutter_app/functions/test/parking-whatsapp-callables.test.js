@@ -655,6 +655,65 @@ describe("a payment is recorded", () => {
     assert.equal(bodyTexts(sent[0])[5], "Balance owed: $90.00");
   });
 
+  it("does not resend a receipt when the same amount is undone and " +
+      "recorded again (Keren, 2026-11-28)", async () => {
+    await turnOn();
+    const id = await seedCar();
+    await trigger(id, null);
+    sent.length = 0;
+
+    const first = await car(id);
+    await partial(id, 3000);
+    await trigger(id, first);
+    assert.equal(sent.length, 1, "the first payment's receipt goes out");
+
+    const paid = await car(id);
+    await run("revertBusinessParkingPaid", STAFF, {entryId: id});
+    await trigger(id, paid);
+    const undone = await car(id);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await partial(id, 3000, "cash");
+    await trigger(id, undone);
+    assert.equal(sent.length, 1, "the same $30 again: no second receipt");
+    const receipts = (await rowsOf()).filter((r) => r.kind === "receipt");
+    assert.equal(receipts.length, 2);
+    const noted = receipts.find((r) => r.status === "skipped");
+    assert.ok(noted, "the redo is noted on its own row");
+    assert.equal(noted.error, "same_as_undone_payment");
+    assert.equal(noted.redoOfPaymentId,
+        receipts.find((r) => r.status === "sent").paymentId);
+
+    // Undone and redone once more: still the one receipt.
+    const again = await car(id);
+    await run("revertBusinessParkingPaid", STAFF, {entryId: id});
+    await trigger(id, again);
+    const undoneTwice = await car(id);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await partial(id, 3000);
+    await trigger(id, undoneTwice);
+    assert.equal(sent.length, 1);
+  });
+
+  it("sends a receipt when the redone payment is another amount",
+      async () => {
+        await turnOn();
+        const id = await seedCar();
+        await trigger(id, null);
+        const first = await car(id);
+        await partial(id, 3000);
+        await trigger(id, first);
+        sent.length = 0;
+        const paid = await car(id);
+        await run("revertBusinessParkingPaid", STAFF, {entryId: id});
+        await trigger(id, paid);
+        const undone = await car(id);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await partial(id, 2500);
+        await trigger(id, undone);
+        assert.equal(sent.length, 1);
+        assert.equal(bodyTexts(sent[0])[2], "$25.00");
+      });
+
   it("sends nothing for an edit, a voided car or a switched-off lot",
       async () => {
         await turnOn();

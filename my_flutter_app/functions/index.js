@@ -13328,6 +13328,30 @@ function parkingCurrentMessage(args) {
  * @param {object} after The car after the write.
  * @return {Promise<void>}
  */
+/**
+ * The undone payment whose receipt already went out and that this new
+ * payment only redoes (parking_whatsapp.redoCandidates), or "".
+ *
+ * @param {object} args {db, businessId, carId, car, payment}.
+ * @return {Promise<string>} The undone payment's id, or "".
+ */
+async function parkingReceiptRedoOf({db, businessId, carId, car, payment}) {
+  const ids = parkingWhatsApp.redoCandidates(
+      {businessId, carId, car, payment});
+  for (const id of ids) {
+    const row = await db.collection("parkingMessages").doc(
+        parkingWhatsApp.messageRowId(parkingWhatsApp.KIND.RECEIPT,
+            {carId, paymentId: id})).get();
+    const status = row.exists ? String(row.get("status") || "") : "";
+    if (status === parkingWhatsApp.STATUS.SENT ||
+        status === parkingWhatsApp.STATUS.QUEUED) return id;
+    // A redo noted earlier points at the receipt the customer holds.
+    if (status === parkingWhatsApp.STATUS.SKIPPED &&
+        row.get("redoOfPaymentId")) return String(row.get("redoOfPaymentId"));
+  }
+  return "";
+}
+
 async function tellParkedCarCustomer(event, before, after) {
   try {
     const carId = String(event?.params?.parkedCarId || "");
@@ -13360,6 +13384,24 @@ async function tellParkedCarCustomer(event, before, after) {
       }));
     }
     for (const payment of plan.receipts) {
+      // An undo-and-record-again of the same amount: the customer already
+      // holds that receipt, so this one is noted, not sent.
+      const redoOf = await attempt("receipt redo check",
+          () => parkingReceiptRedoOf({db, businessId, carId, car, payment}));
+      if (redoOf) {
+        await attempt("receipt redo note", () => createParkingMessageRow(
+            db.collection("parkingMessages").doc(parkingWhatsApp.messageRowId(
+                parkingWhatsApp.KIND.RECEIPT, {carId, paymentId: payment.id})),
+            {businessId, parkedCarId: carId,
+              kind: parkingWhatsApp.KIND.RECEIPT,
+              template: parkingWhatsApp.PARKING_TEMPLATE.RECEIPT,
+              trackingCode: String(car.trackingCode || ""),
+              paymentId: payment.id, amountCents: payment.amountCents,
+              receiptNumber: payment.number, redoOfPaymentId: redoOf,
+              status: parkingWhatsApp.STATUS.SKIPPED,
+              error: "same_as_undone_payment"}));
+        continue;
+      }
       await attempt("receipt", () => sendParkingMessage({
         ...common,
         kind: parkingWhatsApp.KIND.RECEIPT,

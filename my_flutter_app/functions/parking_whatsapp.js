@@ -215,6 +215,39 @@ function livePayments({businessId, carId, car}) {
   return out;
 }
 
+/** How long after an undone payment the same amount counts as its redo. */
+const REDO_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * The undone payments a new payment may simply redo, newest first. Owner,
+ * 2026-11-28: staff recorded $130, undid it and recorded $130 again 44
+ * seconds later, and the customer got the same receipt twice. A redo is the
+ * same amount, recorded no earlier than the undone one and within
+ * REDO_WINDOW_MS of it. The caller sends no receipt when one of these
+ * already had its receipt sent (the customer holds it); a different amount
+ * is a different payment and gets its own receipt.
+ *
+ * @param {{businessId: string, carId: string, car: object,
+ *   payment: object}} args The car and one payment from newPayments.
+ * @return {Array<string>} Payment ids of the undone payments it may redo.
+ */
+function redoCandidates({businessId, carId, car, payment}) {
+  const undone = Array.isArray(car?.revertedParkingPayments) ?
+    car.revertedParkingPayments : [];
+  const at = Math.round(Number(payment?.atMs) || 0);
+  const cents = Math.round(Number(payment?.amountCents) || 0);
+  if (at <= 0 || cents <= 0) return [];
+  return undone
+      .filter((entry) => entry && typeof entry === "object" &&
+        paymentCents(entry) === cents)
+      .map((entry) => ({id: paymentIdOf({businessId, carId, payment: entry}),
+        atMs: msOf(entry.at)}))
+      .filter((entry) => entry.atMs > 0 && entry.atMs <= at &&
+        at - entry.atMs <= REDO_WINDOW_MS)
+      .sort((a, b) => b.atMs - a.atMs)
+      .map((entry) => entry.id);
+}
+
 /**
  * What a settle-in-full came to: the recorded total, else - for a stay
  * priced as a whole - its amount due, else what the stay has run up.
@@ -881,6 +914,8 @@ function welcomeValues(recipient, business) {
 }
 
 module.exports = {
+  REDO_WINDOW_MS,
+  redoCandidates,
   billReceiptValues,
   KIND,
   STATUS,
