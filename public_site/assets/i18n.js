@@ -2,6 +2,8 @@
   var storageKey = "laawol:lang";
   var defaultLang = "fr";
   var enToFr = {
+    "Laawol app home screen: send a package, track a shipment, see your orders.": "Écran d’accueil de l’application Laawol : envoyer un colis, suivre une expédition, voir ses commandes.",
+    "Laawol app Activity screen: shipment tracking, orders and requests.": "Écran Activité de l’application Laawol : suivi des expéditions, commandes et demandes.",
     "What happens next": "Et ensuite",
     "Send your application": "Envoyez votre demande",
     "Choose your services and describe your business.": "Choisissez vos services et décrivez votre entreprise.",

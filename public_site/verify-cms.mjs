@@ -156,8 +156,8 @@ assertIncludes(index, 'data-cms="featured.heading"', "index.html");
 
 for (const file of ["index.html"]) {
   const html = read(file);
-  assertIncludes(html, 'data-src-en="assets/app-shipping-en.png?v=2"', file);
-  assertIncludes(html, 'data-src-fr="assets/app-shipping-fr.png?v=2"', file);
+  assertIncludes(html, 'data-src-en="assets/app-home-en.png?v=1"', file);
+  assertIncludes(html, 'data-src-fr="assets/app-home-fr.png?v=1"', file);
   assert(
     !html.includes('class="phone phone-sm"') &&
       !html.includes("fabric-sample.jpg"),
@@ -166,8 +166,8 @@ for (const file of ["index.html"]) {
 }
 for (const file of ["tracking.html"]) {
   const html = read(file);
-  assertIncludes(html, 'data-src-en="assets/app-activity-en.png?v=1"', file);
-  assertIncludes(html, 'data-src-fr="assets/app-activity-fr.png?v=1"', file);
+  assertIncludes(html, 'data-src-en="assets/app-activity-en.png?v=3"', file);
+  assertIncludes(html, 'data-src-fr="assets/app-activity-fr.png?v=3"', file);
   assert(
     !html.includes('class="phone phone-sm"') &&
       !html.includes("fabric-sample.jpg"),
@@ -175,8 +175,8 @@ for (const file of ["tracking.html"]) {
   );
 }
 assert(
-  existsSync(path.join(root, "assets", "app-shipping-en.png")) &&
-    existsSync(path.join(root, "assets", "app-shipping-fr.png")),
+  existsSync(path.join(root, "assets", "app-home-en.png")) &&
+    existsSync(path.join(root, "assets", "app-home-fr.png")),
   "localized real-app capture assets must be present",
 );
 assert(
@@ -193,22 +193,24 @@ assertIncludes(
 );
 assertIncludes(
   app,
-  'data-src-en="assets/app-activity-en.png?v=2"',
+  'data-src-en="assets/app-home-en.png?v=1"',
   "app.html",
 );
 assertIncludes(
   app,
-  'data-src-fr="assets/app-activity-fr.png?v=2"',
+  'data-src-fr="assets/app-home-fr.png?v=1"',
   "app.html",
 );
 assertIncludes(
   app,
-  "Écran Activité de l’application Laawol présentant le suivi des expéditions, les commandes et le portefeuille.",
+  "Écran d’accueil de l’application Laawol : envoyer un colis, suivre une expédition, voir ses commandes.",
   "app.html",
 );
 for (const asset of [
   "assets/app-activity-en.png",
   "assets/app-activity-fr.png",
+  "assets/app-home-en.png",
+  "assets/app-home-fr.png",
 ]) {
   assert(existsSync(path.join(root, asset)), `${asset} must be present`);
   const size = readPngSize(asset);
