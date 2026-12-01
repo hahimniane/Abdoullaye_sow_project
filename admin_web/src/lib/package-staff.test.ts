@@ -418,6 +418,7 @@ test("Meta's report on a package update: delivered and read ticks, failures stay
   const texted = { update: "received", results: [{ role: "sender", status: "failed", reason: "Message undeliverable", sms: "sent" }, { role: "receiver", status: "failed", reason: "Message undeliverable", sms: "bogus" }] };
   assert.deepEqual(packageUpdateMarks(texted).map((r) => [r.role, r.tone, r.sms]), [["sender", "error", "sent"], ["receiver", "error", ""]]);
   assert.deepEqual(packageUpdateMarks({ ...texted, results: [{ ...texted.results[0], sms: "failed" }] }).map((r) => r.sms), ["failed"]);
+  assert.deepEqual(packageUpdateMarks({ ...texted, results: [{ ...texted.results[0], sms: "delivered" }] }).map((r) => r.sms), ["delivered"]);
   assert.equal(packageUpdateTick("sender", "failed", "failed"), null);
   assert.equal(packageUpdateTick("sender", "sent"), null);
   assert.equal(packageUpdateTick("sender", undefined), null);

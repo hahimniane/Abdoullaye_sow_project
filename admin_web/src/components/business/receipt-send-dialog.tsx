@@ -3,6 +3,7 @@ import { httpsCallable } from "firebase/functions";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { ExternalLink, Mail, MessageCircle, MessageSquare, QrCode, Receipt, X } from "lucide-react";
 
+import { saveTextConsent } from "@/components/business/text-consent-ask";
 import { db, functions } from "@/lib/firebase";
 import { cardQr } from "@/lib/business-card";
 import { currentLanguage, text } from "@/lib/format";
@@ -10,6 +11,7 @@ import { overlayDismiss } from "@/lib/overlay-dismiss";
 import {
   RECEIPT_LINK_ERROR,
   TEXT_CONSENT_ERROR,
+  TEXT_CONSENT_QUESTION,
   looksLikeEmail,
   receiptEmailSubject,
   receiptErrorText,
@@ -102,7 +104,7 @@ export function ReceiptSendDialog({ businessId, lineId, onClose }: { businessId:
     setSendError("");
     setSendDone("");
     try {
-      await callLine({ action: "text_consent", businessId, lineId, agreed });
+      await saveTextConsent(businessId, lineId, agreed);
       setLink((current) => (current ? { ...current, textConsent: agreed } : current));
       setSendDone(agreed ? "Their yes is saved. They get a confirmation text." : "Saved. No text will be sent to this number.");
     } catch (error) {
@@ -172,7 +174,7 @@ export function ReceiptSendDialog({ businessId, lineId, onClose }: { businessId:
               ) : link?.smsReady ? (
                 <>
                   <p className="lst-hint">Read this to the customer, and record their answer. No text goes out before they say yes:</p>
-                  <p className="lst-hint">“Laawol can text you about your package at this number: your receipt, and an update when your package is received, has left, is ready and is delivered, if we cannot reach you on WhatsApp. Up to about 6 texts per package. Message and data rates may apply. Reply HELP for help or STOP to stop at any time. Our terms and privacy policy are at laawoldigital.com/sms-en.html. Do you agree to receive these texts from Laawol, yes or no?”</p>
+                  <p className="lst-hint">{TEXT_CONSENT_QUESTION}</p>
                   <button className="lst-add" data-loading={sendBusy} disabled={sendBusy || noPhone} onClick={() => void answerTexts(true)} type="button">
                     {sendBusy ? "Saving…" : "The customer said yes"}
                   </button>

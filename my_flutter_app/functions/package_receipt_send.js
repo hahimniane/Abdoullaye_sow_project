@@ -33,6 +33,9 @@ const RECEIPT_REFUSAL = Object.freeze({
     "from your own phone.",
   receipt_sms_us_only:
     "Laawol can only text US numbers. Send it on WhatsApp instead.",
+  receipt_text_stopped:
+    "This number replied STOP to Laawol's texts. The customer has to text " +
+    "START to Laawol's number first.",
   receipt_text_consent:
     "Ask the customer first: no text goes out before they say yes.",
   receipt_too_soon:

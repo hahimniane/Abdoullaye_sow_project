@@ -884,6 +884,61 @@ describe("a text when a delivery report says WhatsApp failed (docs/WHATSAPP_SMS_
     assert.equal(row.smsFallback.reason, "opted_out");
   });
 
+  // Twilio's report on a text, on the same address, signed as Twilio signs.
+  async function twilioReport(params, {callback, signature} = {}) {
+    const url = callback ?? twilioTexts[twilioTexts.length - 1].get("StatusCallback");
+    const query = Object.fromEntries(new URL(url).searchParams);
+    const signed = url + Object.keys(params).sort().map((key) => key + params[key]).join("");
+    const right = crypto.createHmac("sha1", "token").update(signed).digest("base64");
+    const res = fakeRes();
+    await functions.whatsappWebhook({method: "POST", query, body: params, headers: {}, rawBody: Buffer.from(""),
+      on: () => {}, get: (name) => name.toLowerCase() === "x-twilio-signature" ? signature ?? right : undefined}, res);
+    return res.statusCode;
+  }
+  const smsOf = async (lineId) => (await db.collection("containerLines").doc(lineId).get()).data().lastCustomerUpdate.results[0].sms;
+
+  it("hears from Twilio that the text arrived, or never did", async () => {
+    let made = await seed();
+    await postWebhook(failed(made.wamid));
+    assert.equal(await smsOf(made.lineId), "sent");
+    assert.equal(await twilioReport({MessageSid: "SMTEST", MessageStatus: "sent"}), 204);
+    assert.equal((await rowOf(made.rowId)).smsFallback.status, "sent");
+    assert.equal(await twilioReport({MessageSid: "SMTEST", MessageStatus: "delivered"}), 204);
+    assert.equal((await rowOf(made.rowId)).smsFallback.status, "delivered");
+    assert.equal(await smsOf(made.lineId), "delivered");
+    // A late report never undoes a final one.
+    await twilioReport({MessageSid: "SMTEST", MessageStatus: "undelivered", ErrorCode: "30005"});
+    assert.equal((await rowOf(made.rowId)).smsFallback.status, "delivered");
+    made = await seed();
+    await postWebhook(failed(made.wamid));
+    assert.equal(await twilioReport({MessageSid: "SMTEST", MessageStatus: "undelivered", ErrorCode: "30032"}), 204);
+    const fallback = (await rowOf(made.rowId)).smsFallback;
+    assert.deepEqual([fallback.status, fallback.reason, fallback.errorCode], ["failed", "undelivered", 30032]);
+    assert.equal(await smsOf(made.lineId), "failed");
+    assert.equal((await rowOf(made.rowId)).deliveryStatus, "failed");
+  });
+
+  it("believes nothing unsigned, misaddressed, or signed with placeholder keys", async () => {
+    const made = await seed();
+    await postWebhook(failed(made.wamid));
+    const report = {MessageSid: "SMTEST", MessageStatus: "undelivered", ErrorCode: "30032"};
+    assert.equal(await twilioReport(report, {signature: "nope"}), 401);
+    assert.equal(await twilioReport(report, {signature: ""}), 401);
+    assert.equal(await twilioReport(report, {callback: "https://us-central1-laawol-a855a.cloudfunctions.net/whatsappWebhook?twilio=1&kind=row&id=a%2Fb"}), 401);
+    process.env.TWILIO_ACCOUNT_SID = "placeholder";
+    assert.equal(await twilioReport(report), 401);
+    assert.equal((await rowOf(made.rowId)).smsFallback.status, "sent");
+  });
+
+  it("forgets the yes of a number that replied STOP", async () => {
+    twilioAnswer = {status: 400, body: {code: 21610, message: "Unsubscribed"}};
+    const made = await seed();
+    await postWebhook(failed(made.wamid));
+    const consent = (await db.collection("smsConsents").doc(US).get()).data();
+    assert.equal(consent.agreed, false);
+    assert.ok(consent.stoppedAtMs > 0);
+  });
+
   it("texts a receipt with the receipt's link and leaves the line's news alone", async () => {
     const made = await seed({update: "receipt", trigger: "button"}, {
       kind: "other", description: "box", ownerKind: "customer", customerName: "Fatou Diallo",

@@ -6489,6 +6489,72 @@ describe("Send receipt", () => {
       assert.equal(twilioCalls.length, 2);
     });
 
+    it("asks after a save only a US sender with no answer yet, only while " +
+        "texting is on", async () => {
+      assert.equal((await dropOff()).textAsk, true);
+      assert.equal((await dropOff({customerPhone: "+224620000001"})).textAsk,
+          false);
+      await answer((await dropOff()).lineId, false);
+      assert.equal((await dropOff()).textAsk, false);
+      await forgetTexts();
+      await answer((await dropOff()).lineId, true);
+      assert.equal((await dropOff()).textAsk, false);
+      await forgetTexts();
+      delete process.env.SMS_LIVE;
+      assert.equal((await dropOff()).textAsk, false);
+    });
+
+    it("texts the message WhatsApp failed while the question was being read",
+        async () => {
+          process.env.SMS_FALLBACK = "on";
+          try {
+            const {lineId} = await dropOff();
+            await rowRef(lineId, "sender").update({status: "failed"});
+            await answer(lineId, true);
+            assert.equal(twilioCalls.length, 2);
+            assert.match(twilioCalls[1].body.get("Body"),
+                /^Laawol: package CL-[A-Z0-9]+ received at /);
+            assert.equal((await rowRef(lineId, "sender").get()).data()
+                .smsFallback.status, "sent");
+            await answer(lineId, true);
+            assert.equal(twilioCalls.length, 2);
+          } finally {
+            delete process.env.SMS_FALLBACK;
+          }
+        });
+
+    it("sends no old or delivered message after a yes", async () => {
+      process.env.SMS_FALLBACK = "on";
+      try {
+        const {lineId} = await dropOff();
+        await rowRef(lineId, "sender").update({status: "sent",
+          deliveryStatus: "delivered"});
+        await answer(lineId, true);
+        assert.equal(twilioCalls.length, 1);
+        await forgetTexts();
+        const old = await dropOff();
+        await rowRef(old.lineId, "sender").update({status: "failed",
+          createdAt: admin.firestore.Timestamp.fromMillis(
+              Date.now() - 25 * 60 * 60 * 1000)});
+        await answer(old.lineId, true);
+        assert.equal(twilioCalls.length, 2);
+      } finally {
+        delete process.env.SMS_FALLBACK;
+      }
+    });
+
+    it("asks Twilio to report on the confirmation and on the receipt",
+        async () => {
+          const {lineId} = await dropOff();
+          await answer(lineId, true);
+          const nonce = (await consent()).confirmNonce;
+          assert.equal(new URL(twilioCalls[0].body.get("StatusCallback"))
+              .searchParams.get("id"), nonce);
+          const out = await send(lineId, "sms");
+          assert.equal(new URL(twilioCalls[1].body.get("StatusCallback"))
+              .searchParams.get("id"), out.messageId);
+        });
+
     it("takes only yes or no, only US numbers, only while texting is on",
         async () => {
           const {lineId} = await dropOff();

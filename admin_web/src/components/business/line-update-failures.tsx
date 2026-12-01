@@ -84,6 +84,7 @@ export function LineUpdateFailures({ line }: { line: Record<string, unknown> }) 
           <AlertTriangle size={11} aria-hidden="true" /> <span>{mark.text}</span>
           {mark.failure && <> · <span data-no-translate>{mark.failure}</span></>}
           {mark.sms === "sent" && <> · <span className="ctn-wa-texted">Sent by text</span></>}
+          {mark.sms === "delivered" && <> · <span className="ctn-wa-texted">Text delivered</span></>}
           {mark.sms === "failed" && <> · <span>The text could not be sent either</span></>}
         </small>
       ))}

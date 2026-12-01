@@ -54,12 +54,31 @@ make **Laawol** the sender, not only in the registration but in fact:
 - parking texts are written in the lot's name and are NOT in the
   registration: their own switch, `SMS_PARKING`, off.
 
+**Delivery reports.** Twilio accepts a text and a carrier refuses it seconds
+later (30032), so every text carries a status callback to `whatsappWebhook`
+(`?twilio=1&kind=row|consent&id=…`; no new function, the CPU budget is full;
+no phone number in the address). Signed by Twilio, refused with placeholder
+keys. `recordTwilioStatus` writes `smsFallback.status` / the line's `sms`
+(`delivered` | `failed`), the receipt row's `deliveryStatus`, or the
+confirmation on `smsConsents`. A final answer is never overwritten, and a
+report that beats our own write wins. Error 21610 (replied STOP) takes the yes
+back; the screens say the customer must text START.
+
+**The question after a save.** `addWaitingPackage` and `addContainerLine`
+answer `textAsk: true` when texting is on, the sender's number is US/Canada
+and has no answer yet (a no is an answer). The console shows
+`TextConsentAsk` (Waiting list, its form, the containers) until yes / no /
+Ask later. A yes also texts the sender's latest message on that package when
+WhatsApp failed it in the last day (`textLastFailedUpdate`). While `SMS_LIVE`
+is off nothing is read and nothing shows.
+
 **Before `SMS_LIVE` / `SMS_FALLBACK` go on** (after Twilio approves): deploy
-these functions; set the HELP reply in Twilio to the page's words; add a
-Twilio status callback (Twilio accepts a text and fails it seconds later:
-30032); give the Flutter app the same question (until then its text send is
-refused with `receipt_text_consent`); ask the question when a package is
-registered, not only in Send receipt.
+`updateContainerLine`, `addWaitingPackage`, `addContainerLine`,
+`deliverContainerCustomerUpdate`, `whatsappWebhook` and the parking functions
+that hold the Twilio keys (for `SMS_PARKING`); set the HELP reply in Twilio to
+the page's words; give the Flutter app the same question (until then its text
+send is refused with `receipt_text_consent`); one real text to the owner's
+phone, watching its report come back.
 
 ## The texts
 

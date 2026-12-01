@@ -4,6 +4,9 @@ import test from "node:test";
 
 import {
   RECEIPT_ERROR_MESSAGES,
+  TEXT_CONSENT_QUESTION,
+  withTextAsk,
+  withoutTextAsk,
   receiptErrorText,
   receiptMailtoHref,
   receiptMessageBody,
@@ -40,7 +43,7 @@ test("sms and mailto links encode the body and the link", () => {
 });
 
 test("refusals map to plain sentences and every one has a French entry", () => {
-  for (const reason of ["receipt_no_sender_phone", "receipt_sms_not_set_up", "receipt_too_soon", "receipt_line_gone", "receipt_whatsapp_off", "receipt_sms_us_only", "receipt_text_consent"]) {
+  for (const reason of ["receipt_no_sender_phone", "receipt_sms_not_set_up", "receipt_too_soon", "receipt_line_gone", "receipt_whatsapp_off", "receipt_sms_us_only", "receipt_text_consent", "receipt_text_stopped"]) {
     assert.ok(RECEIPT_ERROR_MESSAGES[reason], reason);
     assert.ok(TEXT_TRANSLATIONS[RECEIPT_ERROR_MESSAGES[reason]], `French for ${reason}`);
     assert.equal(receiptErrorText({ details: { reason } }), RECEIPT_ERROR_MESSAGES[reason]);
@@ -112,8 +115,9 @@ test("the Send receipt button keeps one place in the row, and its status is live
 // yes, and that the customer hears the words printed on sms-en.html.
 test("the counter question is the public page's, in both languages, and texting waits for a yes", () => {
   const dialog = readFileSync("src/components/business/receipt-send-dialog.tsx", "utf8");
-  const question = /“Laawol can text you[^”]*yes or no\?”/.exec(dialog)?.[0] ?? "";
-  assert.ok(question);
+  const ask = readFileSync("src/components/business/text-consent-ask.tsx", "utf8");
+  const question = TEXT_CONSENT_QUESTION;
+  assert.ok(dialog.includes("{TEXT_CONSENT_QUESTION}") && ask.includes("{TEXT_CONSENT_QUESTION}"));
   const page = (file: string) => readFileSync(`../public_site/${file}`, "utf8");
   assert.ok(page("sms-en.html").includes(question));
   assert.ok(TEXT_TRANSLATIONS[question]);
@@ -124,4 +128,26 @@ test("the counter question is the public page's, in both languages, and texting 
     assert.ok(dialog.includes(copy) || copy.startsWith("Could not"), copy);
     assert.ok(TEXT_TRANSLATIONS[copy], `French for ${copy}`);
   }
+});
+
+test("the question after a save is asked once per number, only when the server says so", () => {
+  const line = { customerName: "Awa", customerPhone: "+1 646 555 0100" };
+  const saved = (lineId: string, textAsk: unknown = true) => ({ lineId, trackingCode: "CL-TEST12", textAsk });
+  // Older servers, and texting off, send no textAsk: nothing shows.
+  for (const answer of [saved("a", false), saved("a", null), { lineId: "a" }, saved(""), null, {}]) assert.deepEqual(withTextAsk([], answer, line), []);
+  assert.deepEqual(withTextAsk([], { lineId: "a", textAsk: true }, { customerPhone: "" }), []);
+  const one = withTextAsk([], saved("a"), line);
+  assert.deepEqual(one, [{ lineId: "a", name: "Awa", phone: "+1 646 555 0100", trackingCode: "CL-TEST12" }]);
+  assert.equal(withTextAsk(one, saved("b"), { ...line, customerPhone: "+16465550100" }), one);
+  const two = withTextAsk(one, saved("c"), { customerName: "Binta", customerPhone: "+16465550111" });
+  assert.deepEqual(withoutTextAsk(two, two[0]).map((ask) => ask.lineId), ["c"]);
+});
+
+test("the question shows on the Waiting list and the containers, in both languages", () => {
+  for (const file of ["waiting-packages-panel", "containers-panel"]) {
+    const source = readFileSync(`src/components/business/${file}.tsx`, "utf8");
+    assert.match(source, /<TextConsentAsk asks=\{textAsks\}/);
+    assert.match(source, /withTextAsk\(asks, /);
+  }
+  for (const copy of ["Read this to the customer", "Ask later", "Texts from Laawol", "Text delivered"]) assert.ok(TEXT_TRANSLATIONS[copy], copy);
 });

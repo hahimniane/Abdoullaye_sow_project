@@ -77,6 +77,8 @@ import {
 } from "@/lib/vin-lookup";
 import { RecordPhoneFlags } from "@/components/phone-flags";
 import { LineUpdateFailures, SendAgainButton } from "@/components/business/line-update-failures";
+import { TextConsentAsk } from "@/components/business/text-consent-ask";
+import { withTextAsk, type TextAsk } from "@/lib/package-receipt";
 import { counterAlerts, type CounterAlert } from "@/lib/package-staff";
 import { ProofFields } from "@/components/business/proof-fields";
 import { ProofTicks, SenderProblemBanner } from "@/components/business/proof-ticks";
@@ -261,6 +263,8 @@ export function WaitingPackagesPanel({
   // could not deliver to one of them is shown right away, while the
   // customer is still there to check their number (docs/WHATSAPP_RESEND.md).
   const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(() => new Set());
+  // Senders of those packages who have not said yes or no to texts yet.
+  const [textAsks, setTextAsks] = useState<readonly TextAsk[]>([]);
   const alerts = useMemo(() => counterAlerts(sorted, savedIds), [sorted, savedIds]);
   const rememberSaved = (lineId: string) => {
     if (lineId) setSavedIds((ids) => new Set([...ids, lineId]));
@@ -477,6 +481,7 @@ export function WaitingPackagesPanel({
       const response = await httpsCallable(functions, "addWaitingPackage")({ ...addWaitingPackagePayload(businessId, draft), ...proofFields });
       const stub = savedPackageStub(response.data, draft);
       rememberSaved(text(stub.id, ""));
+      setTextAsks((asks) => withTextAsk(asks, response.data, stub));
       const code = text(stub.trackingCode, "");
       if (mode === "print") {
         onFlash(code ? `Package saved: ${code}` : "Package saved.");
@@ -529,6 +534,7 @@ export function WaitingPackagesPanel({
         const row = sorted.find((item) => text(item.id, "") === lineId);
         if (row) openEdit(row);
       }} />
+      <TextConsentAsk asks={textAsks} businessId={businessId} onChange={setTextAsks} onFlash={onFlash} />
       <div className="panel-tools">
         <input type="search" placeholder={copy.waitingSearch} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Search waiting packages" />
         <div className="service-segments wpk-proof-chips" role="group" aria-label="Filter packages">
@@ -872,6 +878,7 @@ export function WaitingPackagesPanel({
               {/* Beside the buttons, not at the top of a scrolled body: a refusal or a confirmation is always in view. */}
               {draftError && <div className="lst-form-error wpk-foot-note" role="alert">{draftError}</div>}
               <CounterAlerts alerts={alerts} businessId={businessId} />
+              <TextConsentAsk asks={textAsks} businessId={businessId} onChange={setTextAsks} onFlash={onFlash} />
               {addedThisSitting.length > 0 && (
                 <p className="lst-hint wpk-foot-note" role="status" aria-live="polite">Added so far: <span data-no-translate>{addedThisSitting.join("; ")}</span>.</p>
               )}

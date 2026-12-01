@@ -42,6 +42,7 @@ export const RECEIPT_ERROR_MESSAGES: Record<string, string> = {
   receipt_no_sender_phone: "This package has no sender phone number. Add one, or send the receipt by email or show the QR.",
   receipt_sms_not_set_up: "Texting from Laawol is not set up yet. Use Text from this phone instead.",
   receipt_sms_us_only: "Laawol can only text US numbers. Send the receipt on WhatsApp, by email, or show the QR.",
+  receipt_text_stopped: "This number replied STOP. The customer has to text START to +1 (866) 346-6017 first.",
   receipt_text_consent: "Ask the customer first. No text goes out before they say yes.",
   receipt_too_soon: "The receipt was just sent this way. Wait a minute before sending it again.",
   receipt_line_gone: "This package was removed, so there is no receipt to send.",
@@ -50,6 +51,32 @@ export const RECEIPT_ERROR_MESSAGES: Record<string, string> = {
   receipt_channel_invalid: "Could not send the receipt. Try again.",
 };
 export const RECEIPT_GENERIC_ERROR = "Could not send the receipt. Try again.";
+/** Read to the customer, word for word as on laawoldigital.com/sms-en.html. */
+export const TEXT_CONSENT_QUESTION = "“Laawol can text you about your package at this number: your receipt, and an update when your package is received, has left, is ready and is delivered, if we cannot reach you on WhatsApp. Up to about 6 texts per package. Message and data rates may apply. Reply HELP for help or STOP to stop at any time. Our terms and privacy policy are at laawoldigital.com/sms-en.html. Do you agree to receive these texts from Laawol, yes or no?”";
+
+/** A just-saved package whose sender has not answered about texts yet. */
+export type TextAsk = { lineId: string; name: string; phone: string; trackingCode: string };
+
+/**
+ * The open questions with a just-saved package's added, when the server says
+ * to ask. One question per phone number: the same sender is not asked twice.
+ */
+export function withTextAsk(asks: readonly TextAsk[], response: unknown, line: unknown): readonly TextAsk[] {
+  const answer = asRow(response);
+  const saved = asRow(line);
+  const lineId = clean(answer.lineId, 200);
+  const phone = clean(saved.customerPhone, 40);
+  if (answer.textAsk !== true || !lineId || !phone) return asks;
+  const key = phone.replace(/\D/g, "");
+  if (asks.some((ask) => ask.phone.replace(/\D/g, "") === key)) return asks;
+  return [...asks, { lineId, phone, name: clean(saved.customerName, 120), trackingCode: clean(answer.trackingCode, 40) }];
+}
+
+/** The questions left once one is answered or put off. */
+export function withoutTextAsk(asks: readonly TextAsk[], done: TextAsk): readonly TextAsk[] {
+  return asks.filter((ask) => ask.lineId !== done.lineId);
+}
+
 export const TEXT_CONSENT_ERROR = "Could not save the answer. Try again.";
 export const RECEIPT_LINK_ERROR = "Could not get the receipt link. Try again.";
 

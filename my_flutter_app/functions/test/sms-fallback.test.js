@@ -228,6 +228,61 @@ describe("the customer's yes", () => {
   });
 });
 
+describe("the question after a package is saved", () => {
+  const phone = "+16465550100";
+  it("is asked once, of a number we text, while texting is on", () => {
+    assert.equal(sms.textAskWanted({live: true, phone, consent: null}), true);
+    assert.equal(sms.textAskWanted({live: true, phone, consent: {}}), true);
+    for (const args of [{live: false, phone}, {live: true, phone: ""},
+      {live: true, phone: "+224620000000"},
+      {live: true, phone, consent: {agreed: true}},
+      {live: true, phone, consent: {agreed: false}}, null]) {
+      assert.equal(sms.textAskWanted(args), false, JSON.stringify(args));
+    }
+  });
+});
+
+// Twilio accepts a text and a carrier refuses it seconds later (30032).
+describe("Twilio's report on a text", () => {
+  it("is asked for at an address with no phone number in it", () => {
+    assert.equal(sms.statusCallbackUrl("row", "abc_DEF-1"),
+        "https://us-central1-laawol-a855a.cloudfunctions.net/" +
+        "whatsappWebhook?twilio=1&kind=row&id=abc_DEF-1");
+    for (const [kind, id] of [["row", ""], ["row", "a/b"], ["row", "a&b=1"],
+      ["row", "+16465550100"], ["other", "abc"]]) {
+      assert.equal(sms.statusCallbackUrl(kind, id), "");
+    }
+  });
+  it("reads only final answers", () => {
+    const read = (MessageStatus, ErrorCode) => sms.parseTwilioStatus(
+        {MessageStatus, ErrorCode, MessageSid: "SM1"});
+    for (const status of ["queued", "sending", "sent", "accepted", ""]) {
+      assert.equal(read(status).status, "");
+    }
+    assert.deepEqual(read("delivered"),
+        {status: "delivered", sid: "SM1", code: 0});
+    assert.deepEqual(read("undelivered", "30032"),
+        {status: "failed", sid: "SM1", code: 30032});
+    assert.equal(read("failed").status, "failed");
+    assert.deepEqual(sms.parseTwilioStatus(null),
+        {status: "", sid: "", code: 0});
+  });
+  // Twilio's own documented example.
+  it("believes only Twilio's signature", () => {
+    const args = {authToken: "12345",
+      url: "https://mycompany.com/myapp.php?foo=1&bar=2",
+      params: {CallSid: "CA1234567890ABCDE", Caller: "+14158675309",
+        Digits: "1234", From: "+14158675309", To: "+18005551212"},
+      signature: "RSOYDt4T1cUTdK1PDd93/VVr8B8="};
+    assert.equal(sms.twilioSignatureValid(args), true);
+    for (const wrong of [{signature: ""}, {signature: "x"},
+      {authToken: "12346"}, {authToken: ""}, {url: "https://x.test"},
+      {params: {...args.params, Digits: "1"}}]) {
+      assert.equal(sms.twilioSignatureValid({...args, ...wrong}), false);
+    }
+  });
+});
+
 // What the reviewers read must be what is sent.
 describe("the public page says the same words", () => {
   const read = (file) => require("node:fs").readFileSync(

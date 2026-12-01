@@ -7,6 +7,7 @@
  * index.js (textAfterWhatsAppFailure).
  */
 
+const crypto = require("node:crypto");
 const {laawolText, receiptSmsBody} = require("./package_receipt_send");
 
 // Twilio's "this number replied STOP to us".
@@ -99,6 +100,77 @@ function consentGiven(consent) {
 }
 
 /**
+ * Whether a just-saved package's sender is asked about texts: texting is on,
+ * it is a number we text, and they have not answered yet (a recorded no is
+ * an answer).
+ *
+ * @param {object} args {live: SMS_LIVE, phone, consent: the smsConsents
+ *   record or null}.
+ * @return {boolean}
+ */
+function textAskWanted(args) {
+  return args?.live === true && consentId(args?.phone) !== "" &&
+    typeof args?.consent?.agreed !== "boolean";
+}
+
+// Twilio answers "accepted" and a carrier refuses seconds later (30032, seen
+// 2026-11-23), so every text carries a status callback. It comes to
+// whatsappWebhook: the CPU budget has no room for another function.
+const STATUS_BASE =
+  "https://us-central1-laawol-a855a.cloudfunctions.net/whatsappWebhook";
+
+/**
+ * Where Twilio reports on a text. `ref` is a document id or a nonce, never a
+ * phone number: the address ends up in Twilio's logs.
+ *
+ * @param {string} kind row (a containerUpdates id) | consent (a nonce).
+ * @param {string} id The id.
+ * @return {string} The address, or "" for an id that cannot travel in one.
+ */
+function statusCallbackUrl(kind, id) {
+  const value = text(id, 200);
+  if (!["row", "consent"].includes(kind) || !/^[\w-]+$/.test(value)) {
+    return "";
+  }
+  return `${STATUS_BASE}?twilio=1&kind=${kind}&id=${value}`;
+}
+
+/**
+ * Twilio's signature: HMAC-SHA1 of the address and the sorted fields.
+ *
+ * @param {object} args {authToken, url, params, signature}.
+ * @return {boolean}
+ */
+function twilioSignatureValid(args) {
+  const token = String(args?.authToken || "");
+  const given = Buffer.from(String(args?.signature || ""));
+  if (!token || !args?.url || given.length === 0) return false;
+  const params = args.params || {};
+  const signed = Object.keys(params).sort().reduce(
+      (all, key) => all + key + String(params[key]), String(args.url));
+  const wanted = Buffer.from(crypto.createHmac("sha1", token)
+      .update(signed, "utf8").digest("base64"));
+  return given.length === wanted.length &&
+    crypto.timingSafeEqual(given, wanted);
+}
+
+/**
+ * @param {object} params Twilio's status fields.
+ * @return {{status: string, sid: string, code: number}} `status` is
+ *   delivered, failed, or "" for a report that decides nothing (queued,
+ *   sending, sent).
+ */
+function parseTwilioStatus(params) {
+  const raw = text(params?.MessageStatus, 20);
+  return {
+    status: raw === "delivered" ? "delivered" :
+      (raw === "undelivered" || raw === "failed" ? "failed" : ""),
+    sid: text(params?.MessageSid, 80),
+    code: Number(params?.ErrorCode) || 0,
+  };
+}
+
+/**
  * @param {object} env The environment.
  * @return {boolean} True when `SMS_FALLBACK` is "on" (any case, trimmed).
  */
@@ -177,13 +249,14 @@ function smsFallbackSkipRecord(reason, nowMs) {
  * @param {object} previous The line's lastCustomerUpdate.
  * @param {string} update The row's update.
  * @param {string} role sender | receiver.
- * @param {string} sms sent | failed.
+ * @param {string} sms sent | delivered | failed.
  * @return {object|null} The new value, or null when nothing changes (a later
  *   update replaced it, the role is not on it, or a receipt).
  */
 function withSmsResult(previous, update, role, sms) {
   if (!previous || typeof previous !== "object") return null;
-  if (text(update, 20) === "receipt" || !["sent", "failed"].includes(sms)) {
+  if (text(update, 20) === "receipt" ||
+      !["sent", "delivered", "failed"].includes(sms)) {
     return null;
   }
   if (text(previous.update, 20) !== fallbackUpdateFor(update)) return null;
@@ -205,6 +278,10 @@ module.exports = {
   CONSENT_CONFIRMATION,
   consentId,
   consentGiven,
+  textAskWanted,
+  statusCallbackUrl,
+  twilioSignatureValid,
+  parseTwilioStatus,
   isUsNumber,
   fallbackUpdateFor,
   smsFallbackBody,

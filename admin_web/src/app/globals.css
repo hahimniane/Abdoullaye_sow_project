@@ -17006,6 +17006,12 @@ button.pkq-card:hover { border-color: var(--brand); }
 .ctn-wa-again-done { color: var(--muted); font-size: 12px; font-weight: 600; }
 /* The text that went in WhatsApp's place: it reached them, so not in the failure's red. */
 .ctn-wa-fail .ctn-wa-texted { color: var(--brand); }
+.wpk-text-ask { margin: 12px 16px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; display: grid; gap: 6px; font-size: 13px; }
+.lst-modal .wpk-text-ask { margin: 0; flex: 1 0 100%; }
+.wpk-text-ask > strong { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.wpk-text-ask p { margin: 0; line-height: 1.45; max-width: 78ch; }
+.wpk-text-ask-error { color: var(--danger); }
+.wpk-text-ask-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .wpk-counter-alert { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--danger); border-left-width: 4px; border-radius: 10px; background: color-mix(in srgb, var(--danger) 7%, transparent); }
 .wpk-counter-alert > strong { display: block; color: var(--danger); }
 .wpk-counter-alert > p { margin: 4px 0 8px; font-size: 13px; }

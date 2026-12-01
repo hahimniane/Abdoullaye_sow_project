@@ -18127,12 +18127,13 @@ function twilioSettings() {
  * Never throws: the answer says what happened. Unconfigured credentials
  * (empty or placeholder values) mean texting is simply off.
  *
- * @param {{to: *, body: string}} input Phone as typed and the message.
+ * @param {{to: *, body: string, statusUrl: (string|undefined)}} input Phone
+ *   as typed, the message, and where Twilio reports on it.
  * @return {!Promise<{ok: boolean, skipped: boolean, sid: string,
  *   error: string}>} `skipped` when nothing was attempted (no usable
  *   number, or Twilio not set up).
  */
-async function sendTwilioSms({to, body}) {
+async function sendTwilioSms({to, body, statusUrl}) {
   const digits = String(to || "").replace(/[^\d+]/g, "");
   const result = {ok: false, skipped: true, sid: "", error: ""};
   if (digits.replace(/\D/g, "").length < 8) {
@@ -18148,6 +18149,7 @@ async function sendTwilioSms({to, body}) {
       To: digits.startsWith("+") ? digits : `+1${digits}`,
       From: twilio.from,
       Body: body,
+      ...(statusUrl ? {StatusCallback: statusUrl} : {}),
     });
     const response = await fetch(
         `https://api.twilio.com/2010-04-01/Accounts/${twilio.sid}/Messages.json`,
@@ -23045,7 +23047,8 @@ exports.addContainerLine = onCall(
               ` for ${lineCustomerName(record)}` : "")) +
           (record.receiverName ? `, to ${record.receiverName}` : ""));
       return {success: true, lineId: lineRef.id, containerId: ref.id,
-        pieceCount: record.pieceCount};
+        pieceCount: record.pieceCount,
+        textAsk: await packageTextAsk(db, {businessId, line: record})};
     },
 );
 
@@ -23924,7 +23927,8 @@ exports.addWaitingPackage = onCall(
                 {record: paymentRecord, row: record, paidCents}));
       }
       return {success: true, lineId: lineRef.id, trackingCode, paidCents,
-        paymentId: payRef ? payRef.id : "", pieceCount: record.pieceCount};
+        paymentId: payRef ? payRef.id : "", pieceCount: record.pieceCount,
+        textAsk: await packageTextAsk(db, {businessId, line: record})};
     },
 );
 
@@ -25880,14 +25884,22 @@ async function textAfterWhatsAppFailure(db, rowRef, row, context = {}) {
     }
     const body = smsFallback.smsFallbackBody({update: row.update,
       businessName, code, receiptLink});
-    const result = await sendTwilioSms({to: row.phone, body});
+    const result = await sendTwilioSms({to: row.phone, body,
+      statusUrl: smsFallback.statusCallbackUrl("row", rowRef.id)});
+    await forgetStoppedNumber(db, row.phone, result);
     if (result.skipped) {
       // Texting went off between the check and the send: let it go later.
       await rowRef.update({smsFallback: FirestoreFieldValue.delete()});
       return "skipped";
     }
     const record = smsFallback.smsFallbackRecord(result, Date.now());
-    await rowRef.update({smsFallback: record});
+    // Twilio's report can arrive before this write: its word is final.
+    let reported = "";
+    await db.runTransaction(async (tx) => {
+      const status = (await tx.get(rowRef)).data()?.smsFallback?.status;
+      reported = ["delivered", "failed"].includes(status) ? status : "";
+      if (!reported) tx.update(rowRef, {smsFallback: record});
+    });
     if (!result.ok) {
       logger.warn("Fallback text not sent", {rowId: rowRef.id,
         reason: record.reason, error: result.error});
@@ -25898,7 +25910,8 @@ async function textAfterWhatsAppFailure(db, rowRef, row, context = {}) {
         if (!lineDoc.exists) return;
         const next = smsFallback.withSmsResult(
             lineDoc.data()?.lastCustomerUpdate, String(row.update || ""),
-            String(row.role || ""), result.ok ? "sent" : "failed");
+            String(row.role || ""),
+            reported || (result.ok ? "sent" : "failed"));
         if (next) tx.update(lineRef, {lastCustomerUpdate: next});
       });
     }
@@ -26172,6 +26185,11 @@ exports.whatsappWebhook = onRequest(
       }
       if (req.method !== "POST") {
         res.status(405).send("Method not allowed");
+        return;
+      }
+      // What became of a text (docs/WHATSAPP_SMS_FALLBACK.md).
+      if (req.query?.twilio === "1") {
+        await answerTwilioStatus(req, res);
         return;
       }
       if (!whatsappInbox.verifySignature(req.rawBody,
@@ -26906,6 +26924,176 @@ async function textConsentGiven(db, phone) {
 }
 
 /**
+ * A number Twilio says replied STOP is no longer agreed: the question is
+ * asked again before anything else is texted to it.
+ *
+ * @param {object} db Firestore.
+ * @param {*} phone The number.
+ * @param {object} result sendTwilioSms's answer.
+ * @return {Promise<boolean>} True when it had replied STOP.
+ */
+async function forgetStoppedNumber(db, phone, result) {
+  if (Number(result?.code) !== smsFallback.TWILIO_OPTED_OUT_CODE) return false;
+  const id = smsFallback.consentId(phone);
+  if (id) {
+    await db.collection("smsConsents").doc(id).set({agreed: false,
+      stoppedAtMs: Date.now(), confirmedAtMs: 0}, {merge: true});
+  }
+  return true;
+}
+
+/**
+ * The sender's latest message on a package, texted when WhatsApp failed it
+ * before they said yes. Only the latest, only from the last day, and the
+ * row's own claim keeps it to one text. Never throws.
+ *
+ * @param {object} db Firestore.
+ * @param {string} lineId The package.
+ * @param {string} phone The number that agreed (E.164).
+ * @return {Promise<string>} textAfterWhatsAppFailure's answer, or "none".
+ */
+async function textLastFailedUpdate(db, lineId, phone) {
+  try {
+    if (!smsFallback.smsFallbackSwitchOn()) return "off";
+    const rows = await db.collection("containerUpdates")
+        .where("lineId", "==", lineId).get();
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const mine = rows.docs.filter((doc) => {
+      const row = doc.data() || {};
+      return row.role === "sender" &&
+        smsFallback.consentId(row.phone) === phone &&
+        (row.createdAt?.toMillis?.() || 0) >= since;
+    }).sort((a, b) => b.data().createdAt.toMillis() -
+      a.data().createdAt.toMillis());
+    const latest = mine[0];
+    const row = latest?.data();
+    if (!row || row.smsFallback ||
+        (row.status !== "failed" && row.deliveryStatus !== "failed")) {
+      return "none";
+    }
+    return await textAfterWhatsAppFailure(db, latest.ref, row, {});
+  } catch (error) {
+    logger.error("Late fallback text failed", {lineId,
+      error: String(error?.message || error).slice(0, 300)});
+    return "none";
+  }
+}
+
+/**
+ * Whether the sender of a just-saved package is asked about texts. No read
+ * at all while texting is off, and never fails the save.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {businessId, line}.
+ * @return {Promise<boolean>}
+ */
+async function packageTextAsk(db, {businessId, line}) {
+  if (!receiptSend.smsLiveSwitchOn() || line?.ownerKind === "stock") {
+    return false;
+  }
+  try {
+    const business = (await db.collection("businesses").doc(businessId)
+        .get()).data() || {};
+    const phone = receiptSend.senderPhoneOf(line, business.country);
+    const id = smsFallback.consentId(phone);
+    if (!id) return false;
+    const doc = await db.collection("smsConsents").doc(id).get();
+    return smsFallback.textAskWanted({live: true, phone,
+      consent: doc.exists ? doc.data() : null});
+  } catch (error) {
+    logger.warn("Text question not decided", {businessId,
+      error: String(error?.message || error).slice(0, 200)});
+    return false;
+  }
+}
+
+/**
+ * What became of a text, from Twilio (the status callback): the package's
+ * message or receipt, or the confirmation of a customer's yes. A final
+ * answer is never overwritten.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {kind, id, report: parseTwilioStatus's answer}.
+ * @return {Promise<string>} fallback | receipt | consent | none.
+ */
+async function recordTwilioStatus(db, {kind, id, report}) {
+  if (!report.status || !report.sid) return "none";
+  const failed = report.status === "failed";
+  if (kind === "consent") {
+    const found = await db.collection("smsConsents")
+        .where("confirmNonce", "==", id).limit(1).get();
+    if (found.empty) return "none";
+    await found.docs[0].ref.update(failed ?
+      {confirmedAtMs: 0, confirmError: report.code} :
+      {confirmDeliveredAtMs: Date.now(), confirmError: 0});
+    return "consent";
+  }
+  const rowRef = db.collection("containerUpdates").doc(id);
+  let row = null;
+  let answer = "none";
+  await db.runTransaction(async (tx) => {
+    answer = "none";
+    const doc = await tx.get(rowRef);
+    if (!doc.exists) return;
+    row = doc.data() || {};
+    if (row.channel === "sms") {
+      if (["delivered", "failed"].includes(row.deliveryStatus)) return;
+      tx.update(rowRef, {deliveryStatus: report.status,
+        deliveryStatusAtMs: Date.now(), ...(failed ?
+          {deliveryError: "The text was not delivered.",
+            smsErrorCode: report.code} : {})});
+      answer = "receipt";
+      return;
+    }
+    if (!row.smsFallback ||
+        ["delivered", "failed"].includes(row.smsFallback.status)) return;
+    const lineRef = db.collection("containerLines")
+        .doc(String(row.lineId || "-"));
+    const line = await tx.get(lineRef);
+    const next = line.exists ? smsFallback.withSmsResult(
+        line.data()?.lastCustomerUpdate, String(row.update || ""),
+        String(row.role || ""), report.status) : null;
+    tx.update(rowRef, {smsFallback: {status: report.status,
+      reason: failed ? "undelivered" : "", twilioSid: report.sid,
+      errorCode: report.code, atMs: Date.now()}});
+    if (next) tx.update(lineRef, {lastCustomerUpdate: next});
+    answer = "fallback";
+  });
+  return answer;
+}
+
+/**
+ * Twilio's status callback, on whatsappWebhook's address.
+ *
+ * @param {object} req The request.
+ * @param {object} res The response.
+ * @return {Promise<void>}
+ */
+async function answerTwilioStatus(req, res) {
+  const kind = String(req.query.kind || "");
+  const id = String(req.query.id || "");
+  const url = smsFallback.statusCallbackUrl(kind, id);
+  const params = req.body && typeof req.body === "object" ? req.body : {};
+  const sid = String(safeSecretValue(twilioAccountSid)).trim();
+  // Placeholder keys sign nothing: anyone could guess them.
+  const real = /^AC[0-9a-f]{32}$/i.test(sid);
+  if (!url || !real || !smsFallback.twilioSignatureValid({
+    authToken: String(safeSecretValue(twilioAuthToken)).trim(), url, params,
+    signature: req.get("x-twilio-signature")})) {
+    logger.warn("Twilio status with a bad signature");
+    res.status(401).send("Bad signature");
+    return;
+  }
+  const report = smsFallback.parseTwilioStatus(params);
+  const what = await recordTwilioStatus(admin.firestore(),
+      {kind, id, report});
+  if (report.status === "failed") {
+    logger.warn("A text was not delivered", {kind, what, code: report.code});
+  }
+  res.status(204).send("");
+}
+
+/**
  * updateContainerLine `text_consent`: the sender's yes or no to the counter
  * question, kept per number. The first yes sends one confirmation text (what
  * the toll-free registration and laawoldigital.com/sms-en.html promise); a
@@ -26929,6 +27117,8 @@ async function recordTextConsent(db, {uid, businessId, lineId, agreed}) {
   if (!id) throw receiptRefusal("receipt_sms_us_only");
   const ref = db.collection("smsConsents").doc(id);
   const nowMs = Date.now();
+  // What Twilio's report on the confirmation is matched by.
+  const nonce = crypto.randomBytes(12).toString("hex");
   let confirm = false;
   await db.runTransaction(async (tx) => {
     const before = await tx.get(ref);
@@ -26938,14 +27128,21 @@ async function recordTextConsent(db, {uid, businessId, lineId, agreed}) {
     tx.set(ref, {agreed, atMs: nowMs, byUid: uid, businessId,
       lineId: String(lineId), wording: smsFallback.CONSENT_WORDING,
       // Claimed here, so two taps at once send one confirmation.
-      ...(confirm ? {confirmedAtMs: nowMs} : {}),
+      ...(confirm ? {confirmedAtMs: nowMs, confirmNonce: nonce} : {}),
       ...(agreed ? {} : {confirmedAtMs: 0})}, {merge: true});
   });
   if (confirm) {
     const sent = await sendTwilioSms({to: id,
-      body: smsFallback.CONSENT_CONFIRMATION});
+      body: smsFallback.CONSENT_CONFIRMATION,
+      statusUrl: smsFallback.statusCallbackUrl("consent", nonce)});
+    if (await forgetStoppedNumber(db, id, sent)) {
+      throw receiptRefusal("receipt_text_stopped");
+    }
     if (!sent.ok) await ref.update({confirmedAtMs: 0});
   }
+  // The question is read after the package is saved, and WhatsApp may have
+  // failed in between: that message is texted now.
+  if (agreed) await textLastFailedUpdate(db, String(lineId), id);
   return {success: true, textConsent: agreed};
 }
 
@@ -27028,18 +27225,22 @@ async function sendPackageReceipt(db, {uid, businessId, lineId, channel}) {
   }
   const body = receiptSend.receiptSmsBody({
     businessName: business.name, code: line.trackingCode, link: made.link});
-  const texted = await sendTwilioSms({to: phone, body});
-  await rowRef.set({
-    ...fields,
+  // The row is there before the text goes: Twilio's report on it can come
+  // back before the send's own answer is written.
+  await rowRef.set({...fields, status: CONTAINER_UPDATE_STATUS.SENDING,
+    attempts: 1, createdAt: FirestoreFieldValue.serverTimestamp()});
+  const texted = await sendTwilioSms({to: phone, body,
+    statusUrl: smsFallback.statusCallbackUrl("row", rowRef.id)});
+  const stopped = await forgetStoppedNumber(db, phone, texted);
+  await rowRef.update({
     status: texted.ok ? CONTAINER_UPDATE_STATUS.SENT :
       CONTAINER_UPDATE_STATUS.FAILED,
-    attempts: 1,
     ...(texted.ok ? {sentAt: FirestoreFieldValue.serverTimestamp(),
       twilioSid: texted.sid} : {error: texted.error}),
-    createdAt: FirestoreFieldValue.serverTimestamp(),
   });
   if (!texted.ok) {
     await release();
+    if (stopped) throw receiptRefusal("receipt_text_stopped");
     throw receiptRefusal(texted.error === "not_configured" ?
       "receipt_sms_not_set_up" : "receipt_sms_failed");
   }

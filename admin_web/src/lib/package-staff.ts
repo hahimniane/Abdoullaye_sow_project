@@ -250,7 +250,7 @@ export type PackageUpdateResult = {
    * (docs/WHATSAPP_SMS_FALLBACK.md): "sent", "failed", or "" when none was
    * tried.
    */
-  sms: "sent" | "failed" | "";
+  sms: "sent" | "delivered" | "failed" | "";
 };
 
 export type PackageUpdateTick = {
@@ -304,7 +304,7 @@ export function packageLastUpdate(value: unknown): PackageLastUpdate | null {
       tone: packageUpdateResultTone(status),
       failure: status === "failed" && !SKIP_PHRASE[reason] ? reason : "",
       tick: packageUpdateTick(role, entry.delivery, status),
-      sms: entry.sms === "sent" || entry.sms === "failed" ? entry.sms : "",
+      sms: entry.sms === "sent" || entry.sms === "delivered" || entry.sms === "failed" ? entry.sms : "",
     });
   }
   const atMs = Number(row.atMs);

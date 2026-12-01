@@ -205,6 +205,8 @@ import {
 } from "@/lib/vin-lookup";
 import { statusPillClass } from "@/lib/status-pill";
 import { RecordPhoneFlags } from "@/components/phone-flags";
+import { TextConsentAsk } from "@/components/business/text-consent-ask";
+import { withTextAsk, type TextAsk } from "@/lib/package-receipt";
 import { LineUpdateFailures } from "@/components/business/line-update-failures";
 import { MessageCustomerButton } from "@/components/support/message-customer";
 import { unflaggedLineWarnings } from "@/lib/phone-accounts";
@@ -426,6 +428,8 @@ export function ContainersPanel({
   const [modal, setModal] = useState<ContainerModal>("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState("");
+  // Senders of packages just added who have not said yes or no to texts yet.
+  const [textAsks, setTextAsks] = useState<readonly TextAsk[]>([]);
   const [draftError, setDraftError] = useState("");
   // Set alongside a `vin_already_loaded` refusal so the form can open the
   // container that already has the car instead of leaving the person to
@@ -1181,7 +1185,8 @@ export function ContainersPanel({
       return;
     }
     await runPanelAction(setBusy, setFlash, andAnother ? "" : "Line added.", async () => {
-      await httpsCallable(functions, "addContainerLine")({ businessId, containerId: selectedId, line });
+      const added = await httpsCallable(functions, "addContainerLine")({ businessId, containerId: selectedId, line });
+      setTextAsks((asks) => withTextAsk(asks, added.data, line));
       if (!andAnother) {
         closeModal();
         return;
@@ -1346,6 +1351,7 @@ export function ContainersPanel({
 
   return (
     <div className="ctn-panel">
+      <TextConsentAsk asks={textAsks} businessId={businessId} onChange={setTextAsks} onFlash={setFlash} />
       {flash && (
         <div className="lst-form-error" role="status" style={{ background: "var(--mist)", color: "var(--brand-strong)" }}>
           {flash} <button className="ghost-button" type="button" onClick={() => setFlash("")}>Dismiss</button>
