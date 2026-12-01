@@ -1902,6 +1902,24 @@ describe("business dashboard Firestore rules", () => {
     }
   });
 
+  // docs/APP_DOWNLOADS.md: a client that could write one could invent
+  // downloads, or read who installed when.
+  it("keeps the app downloads server-only", async () => {
+    const docs = ["appInstalls/0123456789abcdef0123456789abcdef",
+      "appDownloadDays/apple_2026-12-01", "appDownloadState/summary"];
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      for (const path of docs) await context.firestore().doc(path).set({a: 1});
+    });
+    for (const uid of ["owner-a", "super-admin"]) {
+      const db = firestoreFor(uid);
+      for (const path of docs) {
+        await assertFails(db.doc(path).get());
+        await assertFails(db.doc(path).set({a: 2}));
+      }
+      await assertFails(db.collection("appInstalls").get());
+    }
+  });
+
   // The lot ledger's VIN duplicate locks (lot_ledger.js lotVinJobLockId):
   // a client that could delete one could record the same job twice.
   it("keeps the lot ledger's VIN/job locks server-only", async () => {

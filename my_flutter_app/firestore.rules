@@ -998,6 +998,18 @@ service cloud.firestore {
     match /platformActivityAlertClaims/{claimId} {
       allow read, write: if false;
     }
+    // App downloads (docs/APP_DOWNLOADS.md): one document per counted install
+    // (a random number, nothing about the person), the stores' daily figures
+    // and the totals. The server's alone.
+    match /appInstalls/{installId} {
+      allow read, write: if false;
+    }
+    match /appDownloadDays/{day} {
+      allow read, write: if false;
+    }
+    match /appDownloadState/{part} {
+      allow read, write: if false;
+    }
     // Zelle bank check (docs/ZELLE_BANK_CHECK.md): the connected bank (a
     // sealed access token, the feed cursor) and the deposits read from it.
     // The server's alone - not even the owner reads them directly; the

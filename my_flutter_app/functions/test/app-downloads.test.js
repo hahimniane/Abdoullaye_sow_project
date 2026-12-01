@@ -1,0 +1,333 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const zlib = require("node:zlib");
+const {describe, it} = require("node:test");
+const d = require("../app_downloads");
+const {createAppDownloads} = require("../app_downloads_handlers");
+
+const OPEN = {installId: "0123456789abcdef0123456789abcdef",
+  platform: "ios", store: "com.apple", version: "1.0.35", build: "72",
+  language: "fr"};
+const HEAD = ["Provider", "Title", "Units", "Product Type Identifier",
+  "Apple Identifier", "Device"];
+const report = (...rows) => [HEAD, ...rows.map(([units, type, app, device]) =>
+  ["APPLE", "x", units, type, app || d.APPLE_APP_ID, device || "iPhone"])]
+    .map((row) => row.join("\t")).join("\n");
+const play = (...rows) => "Date,Package Name,Daily Device Installs," +
+  "Daily User Installs\n" + rows.map(([day, n, app]) =>
+  `${day},${app || d.PLAY_PACKAGE},9,${n}`).join("\n");
+const utf16 = (value) => Buffer.concat([Buffer.from([0xff, 0xfe]),
+  Buffer.from(value, "utf16le")]);
+const PEM = crypto.generateKeyPairSync("ec", {namedCurve: "P-256",
+  privateKeyEncoding: {type: "pkcs8", format: "pem"},
+  publicKeyEncoding: {type: "spki", format: "pem"}});
+const SECRET = JSON.stringify({issuer: "i-1", keyId: "K1", vendor: "123",
+  key: PEM.privateKey});
+
+describe("a first open", () => {
+  it("is a random number and what the phone runs, nothing else", () => {
+    assert.deepEqual(d.firstOpenOf({...OPEN, phone: "+16465550100",
+      uid: "u1", name: "Awa"}), {installId: OPEN.installId, platform: "ios",
+      version: "1.0.35", build: "72", language: "fr"});
+    assert.equal(d.firstOpenOf({...OPEN, language: "de"}).language, "en");
+  });
+  it("counts only an app from the stores", () => {
+    for (const store of ["com.apple.testflight", "com.apple.simulator",
+      "com.android.vending", "", null]) {
+      assert.equal(d.firstOpenOf({...OPEN, store}), null, String(store));
+    }
+    assert.ok(d.firstOpenOf({...OPEN, platform: "android",
+      store: "com.android.vending"}));
+  });
+  it("refuses anything that is not one", () => {
+    for (const wrong of [{installId: "x"}, {installId: "A".repeat(32)},
+      {platform: "web"}, {version: "1"}, {version: "1.0; drop"},
+      {build: "x"}]) {
+      assert.equal(d.firstOpenOf({...OPEN, ...wrong}), null);
+    }
+    assert.equal(d.firstOpenOf(null), null);
+  });
+  it("is counted, and announced only so many times a day", () => {
+    const open = d.firstOpenOf(OPEN);
+    let step = d.countFirstOpen(null, open, "2026-12-01");
+    assert.deepEqual(step, {counter: {total: 1, ios: 1, android: 0,
+      day: "2026-12-01", today: 1}, announce: true});
+    step = d.countFirstOpen({...step.counter, today: d.MAX_ALERTS_PER_DAY},
+        open, "2026-12-01");
+    assert.equal(step.announce, false);
+    assert.equal(step.counter.total, 2);
+    assert.equal(d.countFirstOpen(step.counter, open, "2026-12-02").announce,
+        true);
+  });
+  it("is told in the admin's language", () => {
+    assert.deepEqual(d.firstOpenMessage("en", d.firstOpenOf(OPEN), 12), {
+      title: "New Laawol install",
+      body: "iPhone, version 1.0.35, in French. Total since counting " +
+        "began: 12."});
+    assert.match(d.firstOpenMessage("fr", d.firstOpenOf(OPEN), 12).body,
+        /^iPhone, version 1\.0\.35, en français\./);
+  });
+});
+
+describe("New York's clock", () => {
+  it("is right in winter and in summer", () => {
+    assert.deepEqual(d.newYorkTime(Date.UTC(2026, 11, 1, 14, 0)),
+        {day: "2026-12-01", hour: 9});
+    assert.deepEqual(d.newYorkTime(Date.UTC(2026, 6, 1, 13, 0)),
+        {day: "2026-07-01", hour: 9});
+    assert.deepEqual(d.newYorkTime(Date.UTC(2026, 11, 2, 5, 0)),
+        {day: "2026-12-02", hour: 0});
+  });
+  it("shows dates month first", () => {
+    assert.equal(d.dayText("2026-12-01"), "Dec 1");
+    assert.equal(d.addDays("2026-12-31", 1), "2027-01-01");
+  });
+});
+
+describe("Apple's report", () => {
+  it("counts Laawol's phones, and not the account's other apps", () => {
+    assert.deepEqual(d.appleDay(report(["2", "1F"], ["1", "3F"], ["5", "7F"],
+        ["40", "1F", "999"], ["6", "1F", "", "Desktop"])),
+    {first: 2, again: 1});
+    assert.deepEqual(d.appleDay(report()), {first: 0, again: 0});
+  });
+  it("says so when its shape changes", () => {
+    assert.throws(() => d.appleDay("a\tb\n1\t2"), /changed shape/);
+  });
+  it("tells a day with no sales from a day not published yet", () => {
+    assert.equal(d.appleMiss(404, "There were no sales for the date " +
+      "specified."), "none");
+    assert.equal(d.appleMiss(404, "Report is not available yet."), "not_yet");
+    assert.equal(d.appleMiss(401, ""), "error");
+  });
+  it("takes only a real reports key, and signs for ten minutes", () => {
+    for (const wrong of ["", "placeholder", "{}", JSON.stringify({issuer: "i",
+      keyId: "k", vendor: "x", key: PEM.privateKey})]) {
+      assert.equal(d.appleKeyOf(wrong), null);
+    }
+    const key = d.appleKeyOf(SECRET);
+    const [head, body, signature] = d.appleToken(key, 1000000).split(".");
+    const claims = JSON.parse(Buffer.from(body, "base64url"));
+    assert.equal(claims.exp - claims.iat, 600);
+    assert.ok(crypto.verify("sha256", Buffer.from(`${head}.${body}`),
+        {key: PEM.publicKey, dsaEncoding: "ieee-p1363"},
+        Buffer.from(signature, "base64url")));
+    assert.match(d.appleReportUrl(key, "2026-12-01"),
+        /^https:\/\/api\.appstoreconnect\.apple\.com\/v1\/salesReports\?/);
+  });
+});
+
+describe("Google's report", () => {
+  it("reads its UTF-16 file, Laawol's rows only", () => {
+    assert.deepEqual(d.playDays(utf16(play(["2026-11-19", 2],
+        ["2026-11-20", 1], ["2026-11-20", 7, "com.other"]))),
+    {"2026-11-19": {first: 2}, "2026-11-20": {first: 1}});
+    assert.throws(() => d.playDays(Buffer.from("a,b\n1,2")), /changed shape/);
+  });
+  it("asks for each month that is still missing", () => {
+    assert.deepEqual(d.playMonths("2026-11-30", "2027-01-02"),
+        ["202611", "202612", "202701"]);
+    assert.equal(d.playReportPath("202611"), "stats/installs/installs_" +
+      "com.laawoldigital.app_202611_overview.csv");
+  });
+});
+
+describe("when the morning message goes", () => {
+  const at = (hour, minute = 0) => Date.UTC(2026, 11, 2, hour + 5, minute);
+  it("is once a day, from 9:00 AM", () => {
+    assert.equal(d.summaryDue(null, at(8, 59)).due, false);
+    const first = d.summaryDue(null, at(9));
+    assert.deepEqual(first, {due: true, day: "2026-12-02",
+      next: {tryDay: "2026-12-02", tries: 1, triedAtMs: at(9)}});
+    assert.equal(d.summaryDue({sentDay: "2026-12-02"}, at(10)).due, false);
+    assert.equal(d.summaryDue({sentDay: "2026-12-01"}, at(10)).due, true);
+  });
+  it("waits half an hour between tries, and gives up after six", () => {
+    const state = d.summaryDue(null, at(9)).next;
+    assert.equal(d.summaryDue(state, at(9, 20)).due, false);
+    assert.equal(d.summaryDue(state, at(9, 30)).next.tries, 2);
+    assert.equal(d.summaryDue({...state, tries: 6}, at(15)).due, false);
+  });
+});
+
+describe("the morning message", () => {
+  const store = (first, ...added) => ({through: "2026-12-01", first,
+    again: 0, added});
+  const day = (n) => ({day: "2026-12-01", first: n, again: 0});
+  it("says what is new and the totals", () => {
+    const args = {apple: store(18, day(3)), play: store(9, day(1))};
+    assert.deepEqual(d.summaryMessage("en", args), {
+      title: "Laawol: 4 new downloads",
+      body: "iPhone: +3 (through Dec 1). Total 18.\n" +
+        "Android: +1 (through Dec 1). Total 9."});
+    assert.equal(d.summaryMessage("fr", args).title,
+        "Laawol : 4 nouveaux téléchargements");
+    assert.equal(d.summaryMessage("en", {apple: store(16, day(1))}).title,
+        "Laawol: 1 new download");
+  });
+  it("gives the total on a quiet day, and on the first day", () => {
+    assert.deepEqual(d.summaryMessage("en", {apple: store(15), play: store(8)}),
+        {title: "Laawol downloads: 23 in total",
+          body: "iPhone: no new figures since Dec 1. Total 15.\n" +
+            "Android: no new figures since Dec 1. Total 8."});
+    assert.deepEqual(d.summaryMessage("en", {apple: store(15, day(15)),
+      play: null, starting: true}), {
+      title: "Laawol downloads: 15 in total",
+      body: "iPhone: 15 (through Dec 1)."});
+  });
+  it("never hides a store that could not be read", () => {
+    assert.match(d.summaryMessage("en", {apple: {error: true},
+      play: store(8)}).body, /^iPhone: figures not available today\./);
+  });
+  it("adds each day once, in order", () => {
+    const merged = d.mergeStore({through: "2026-11-19", first: 7, again: 2},
+        {"2026-11-20": {first: 1, again: 1}, "2026-11-19": {first: 9}});
+    assert.deepEqual(merged, {through: "2026-11-20", first: 8, again: 3,
+      added: [{day: "2026-11-20", first: 1, again: 1}]});
+  });
+});
+
+// A small in-memory Firestore: what the handlers use, and no more.
+function fakeDb() {
+  const store = new Map();
+  const ref = (path) => ({path,
+    get: async () => snap(path)});
+  const snap = (path) => ({exists: store.has(path),
+    data: () => store.get(path)});
+  const write = (path, value, merge) => store.set(path,
+      merge ? {...store.get(path), ...value} : value);
+  return {store,
+    collection: (name) => ({doc: (id) => ref(`${name}/${id}`)}),
+    runTransaction: (work) => work({get: async (r) => snap(r.path),
+      getAll: async (...refs) => refs.map((r) => snap(r.path)),
+      create: (r, value) => write(r.path, value),
+      set: (r, value, options) => write(r.path, value, options?.merge)}),
+    batch: () => {
+      const all = [];
+      return {set: (r, value, options) => all.push([r.path, value,
+        options?.merge]), commit: async () => all.forEach((one) =>
+        write(...one))};
+    }};
+}
+
+function setup(options = {}) {
+  const db = fakeDb();
+  const told = [];
+  const asked = [];
+  const clock = {ms: Date.UTC(2026, 11, 3, 14, 5)};
+  const apple = options.apple || {};
+  const handlers = createAppDownloads({db, now: () => clock.ms,
+    admins: async () => [
+      {id: "boss", role: "admin", adminRole: "superAdmin"},
+      {id: "patron", role: "admin", adminRole: "superAdmin",
+        preferredLanguage: "fr", language: "fr"},
+      {id: "ops", role: "admin", adminRole: "operationsManager"},
+      {id: "quiet", role: "admin", adminRole: "superAdmin",
+        notificationPreferences: {platformActivity: false}},
+      {id: "out", role: "admin", adminRole: "superAdmin", blocked: true}],
+    isBlocked: (user) => user.blocked === true,
+    logger: {warn: () => {}, info: () => {}},
+    notify: async (message) => {
+      if (options.pushFails) throw new Error("no push");
+      told.push(message);
+    },
+    fetch: async (url) => {
+      const day = new URL(url).searchParams.get("filter[reportDate]");
+      asked.push(day);
+      const answer = typeof apple === "function" ? apple(day) : apple[day];
+      if (answer === "broken") return new Response("", {status: 500});
+      if (answer === "late") {
+        return new Response("Report is not available yet.", {status: 404});
+      }
+      return answer ? new Response(zlib.gzipSync(answer)) :
+        new Response("There were no sales", {status: 404});
+    },
+    readPlayFile: async (path) => options.play ? options.play(path) : null});
+  return {db, told, asked, clock, handlers};
+}
+
+describe("an app's first open, end to end", () => {
+  it("is counted once and told to super admins only", async () => {
+    const {db, told, handlers} = setup();
+    assert.deepEqual(await handlers.recordFirstOpen(OPEN), {counted: true});
+    assert.deepEqual(told.map((t) => t.uid), ["boss", "patron"]);
+    assert.equal(told[0].data.type, "app_downloads");
+    assert.deepEqual(await handlers.recordFirstOpen(OPEN), {counted: false});
+    assert.equal(told.length, 2);
+    assert.equal(db.store.get("appDownloadState/firstOpens").total, 1);
+    assert.deepEqual(Object.keys(db.store.get(
+        `appInstalls/${OPEN.installId}`)).sort(),
+    ["atMs", "build", "language", "platform", "version"]);
+  });
+  it("ignores a development install, and survives a push that fails",
+      async () => {
+        const quiet = setup();
+        assert.deepEqual(await quiet.handlers.recordFirstOpen(
+            {...OPEN, store: "com.apple.testflight"}), {counted: false});
+        assert.equal(quiet.db.store.size, 0);
+        const broken = setup({pushFails: true});
+        assert.deepEqual(await broken.handlers.recordFirstOpen(OPEN),
+            {counted: true});
+      });
+});
+
+describe("the morning message, end to end", () => {
+  const both = {appleKey: SECRET, playBucket: "b"};
+  it("is off while nothing is connected", async () => {
+    const {db, told, handlers} = setup();
+    assert.equal(await handlers.sendMorningSummary(
+        {appleKey: "placeholder", playBucket: ""}), "off");
+    assert.equal(told.length, 0);
+    assert.equal(db.store.size, 0);
+  });
+  it("starts with the totals since September, then only what is new",
+      async () => {
+        const apple = {"2026-09-07": report(["2", "1F"]),
+          "2026-11-20": report(["1", "1F"], ["1", "3F"])};
+        const files = {"202609": play(["2026-09-03", 1]),
+          "202612": play(["2026-12-01", 2])};
+        const {db, told, asked, clock, handlers} = setup({apple,
+          play: (path) => files[path.match(/_(\d{6})_/)[1]] ?
+            utf16(files[path.match(/_(\d{6})_/)[1]]) : null});
+        assert.equal(await handlers.sendMorningSummary(both), "sent");
+        assert.equal(told[0].title, "Laawol downloads: 6 in total");
+        assert.equal(told[0].body, "iPhone: 3 (through Dec 2).\n" +
+          "Android: 3 (through Dec 1).");
+        assert.equal(asked[0], "2026-09-01");
+        assert.equal(db.store.get("appDownloadDays/apple_2026-11-20").again, 1);
+        assert.equal(await handlers.sendMorningSummary(both), "not_due");
+        clock.ms += 24 * 60 * 60 * 1000;
+        asked.length = 0;
+        apple["2026-12-03"] = report(["4", "1F"]);
+        assert.equal(await handlers.sendMorningSummary(both), "sent");
+        assert.deepEqual(asked, ["2026-12-03"]);
+        assert.equal(told[2].title, "Laawol: 4 new downloads");
+        assert.equal(told[2].body, "iPhone: +4 (through Dec 3). Total 7.\n" +
+          "Android: no new figures since Dec 1. Total 3.");
+      });
+  it("never skips a day Apple has not published", async () => {
+    const {db, handlers} = setup({apple: (day) => day >= "2026-12-01" ?
+      "late" : report(["1", "1F"])});
+    await handlers.sendMorningSummary({appleKey: SECRET, playBucket: ""});
+    assert.equal(db.store.get("appDownloadState/summary").apple.through,
+        "2026-11-30");
+  });
+  it("tries a broken store again, then says so without losing the other",
+      async () => {
+        const {db, told, clock, handlers} = setup({apple: () => "broken",
+          play: () => utf16(play(["2026-12-01", 2]))});
+        for (let i = 1; i < 6; i++) {
+          assert.equal(await handlers.sendMorningSummary(both), "retry");
+          assert.equal(await handlers.sendMorningSummary(both), "not_due");
+          clock.ms += 30 * 60 * 1000;
+        }
+        assert.equal(told.length, 0);
+        assert.equal(await handlers.sendMorningSummary(both), "sent");
+        assert.match(told[0].body, /iPhone: figures not available today\./);
+        assert.match(told[0].body, /Android: 2 \(through Dec 1\)\./);
+        assert.equal(db.store.get("appDownloadState/summary").apple,
+            undefined);
+      });
+});

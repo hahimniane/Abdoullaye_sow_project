@@ -611,6 +611,7 @@ const businessMainWork = require("./business_main_work");
 const staffActivity = require("./staff_activity_alerts");
 const fleetAdminAlerts = require("./fleet_admin_alerts");
 const platformActivity = require("./platform_activity_alerts");
+const {createAppDownloads} = require("./app_downloads_handlers");
 const inventoryTransfers = require("./inventory_transfers");
 const {renderInventoryTags} = require("./inventory_tags");
 const {
@@ -801,6 +802,9 @@ const applePassKeyPem = defineSecret("APPLE_PASS_KEY_PEM");
 const applePassTypeId = defineSecret("APPLE_PASS_TYPE_ID");
 const appleWwdrPem = defineSecret("APPLE_WWDR_PEM");
 const googleWalletIssuerId = defineSecret("GOOGLE_WALLET_ISSUER_ID");
+// A key of Apple's limited to sales reports (docs/APP_DOWNLOADS.md), as one
+// JSON value. Never the release key.
+const appleSalesKey = defineSecret("APPLE_SALES_KEY");
 const googleWalletSaKey = defineSecret("GOOGLE_WALLET_SA_KEY");
 // parkingDocument serves the Apple pass, so it binds the four Apple values
 // (the link it checks is signed with the pass key).
@@ -1302,6 +1306,16 @@ exports.lookupGuestTracking = onCall(
 exports.resolveSignInIdentifier = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true},
     async (request) => {
+      // The app's first open (docs/APP_DOWNLOADS.md), on a callable a phone
+      // may reach before anyone signs in: no CPU for a function of its own.
+      if (request.data?.action === "first_open") {
+        await enforceCallableRateLimit(request, {
+          name: "recordFirstOpen",
+          limit: 6,
+          windowSeconds: 60 * 60,
+        });
+        return appDownloads().recordFirstOpen(request.data);
+      }
       await enforceCallableRateLimit(request, {
         name: "resolveSignInIdentifier",
         limit: 8,
@@ -53089,7 +53103,7 @@ exports.sweepPackageRequests = onSchedule(
 // filters and caps them at MAX_ACTIVITY_RECIPIENTS.
 const STAFF_ACTIVITY_NOTIFY_SCAN = 300;
 const STAFF_ACTIVITY_FLUSH_PAGE = 100;
-const STAFF_ACTIVITY_FLUSH_TIMEOUT_S = 120;
+const STAFF_ACTIVITY_FLUSH_TIMEOUT_S = 240;
 const STAFF_ACTIVITY_FLUSH_CONCURRENCY = 5;
 
 /**
@@ -53560,6 +53574,39 @@ async function flushStaffActivityWindow(db, doc, {nowMs, contexts}) {
   return sendStaffActivityPlan(kind, plan);
 }
 
+/**
+ * @return {string} Google's bucket of store reports, read as this server's
+ *   own identity (Play Console gives it read-only access); "" while off.
+ */
+function playReportsBucket() {
+  return String(process.env.PLAY_REPORTS_BUCKET || "").trim();
+}
+
+/**
+ * @return {object} The app downloads handlers (docs/APP_DOWNLOADS.md).
+ */
+function appDownloads() {
+  return createAppDownloads({
+    db: admin.firestore(),
+    admins: platformActivityAdmins,
+    isBlocked: accountAccessBlocked,
+    logger,
+    fetch: (url, init) => fetch(url, init),
+    notify: ({uid, title, body, data}) => safeSendPreferenceNotification({
+      uid, preferenceKey: platformActivity.PLATFORM_ACTIVITY_PREFERENCE,
+      title, body, data, pushOnly: true}),
+    readPlayFile: async (path) => {
+      const file = admin.storage().bucket(playReportsBucket()).file(path);
+      try {
+        return (await file.download())[0];
+      } catch (error) {
+        if (Number(error?.code) === 404) return null;
+        throw error;
+      }
+    },
+  });
+}
+
 // Every 10 minutes: each window that has ended with events still waiting
 // sends them as one summary ("Aissatou saved 12 more packages"), then the
 // platform admins' per-business windows ("Diallo Shipping · more activity").
@@ -53572,9 +53619,24 @@ exports.flushStaffActivityAlerts = onSchedule(
       timeoutSeconds: STAFF_ACTIVITY_FLUSH_TIMEOUT_S,
       // One run every 10 minutes: one instance is all it uses.
       maxInstances: 1,
+      // The morning downloads message (docs/APP_DOWNLOADS.md).
+      secrets: [appleSalesKey],
     },
     async () => {
       const db = admin.firestore();
+      // Once a day, after 9:00 AM; it must never hold the alerts back.
+      try {
+        const outcome = await appDownloads().sendMorningSummary({
+          appleKey: safeSecretValue(appleSalesKey),
+          playBucket: playReportsBucket(),
+        });
+        if (outcome === "sent" || outcome === "retry") {
+          logger.info("App downloads summary", {outcome});
+        }
+      } catch (error) {
+        logger.warn("App downloads summary failed",
+            {error: String(error?.message || error).slice(0, 300)});
+      }
       const nowMs = Date.now();
       const deadlineMs = sweepDeadline({startMs: nowMs,
         timeoutSeconds: STAFF_ACTIVITY_FLUSH_TIMEOUT_S});
