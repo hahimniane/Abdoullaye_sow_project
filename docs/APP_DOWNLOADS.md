@@ -35,7 +35,11 @@ more late. So there are two messages, each a push and an inbox entry to the
 
 - `flushStaffActivityAlerts` (every 10 minutes) sends it on its first run from
   9:00 AM New York time. A store that fails is tried again every half hour,
-  six times; the last try goes out saying its figures are not available.
+  six times, then left for the next morning.
+- **Only when there are new downloads** (owner, the same day: "i just want to
+  know only when there are new downloads that's all"): no message on a quiet
+  day, for people coming back, for history read when a store is connected, or
+  for a store that could not be read.
 - **Apple:** `salesReports` (daily), with `APPLE_SALES_KEY`: one JSON value
   `{"issuer","keyId","vendor","key"}` of a key limited to **Sales and
   Reports**. Never the release key. Only Laawol's rows (the account has other
@@ -44,8 +48,8 @@ more late. So there are two messages, each a push and an inbox entry to the
 - **Google:** the monthly installs file in `PLAY_REPORTS_BUCKET`
   (`pubsite_prod_5931337341513544148`), read as the server's own identity.
 - `appDownloadDays/{store}_{date}` and the totals in
-  `appDownloadState/summary`. The first message gives the totals since
-  September 2026 (the stores' first recorded downloads).
+  `appDownloadState/summary`. The history since September 2026 (the
+  stores' first recorded downloads) is kept silently.
 - Nothing connected: nothing is read, nothing is sent.
 
 ## Before it goes live

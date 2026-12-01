@@ -6,7 +6,8 @@
  * one download, so there are two sources:
  *
  *  - the app's own first open, told at once (recordFirstOpen);
- *  - each store's official daily figures, as one message every morning.
+ *  - each store's official daily figures, read every morning and told only
+ *    when there are new downloads.
  *
  * Pure: no Firestore, no network, no clock. index.js and
  * app_downloads_handlers.js do the rest.
@@ -306,16 +307,22 @@ function summaryDue(state, nowMs) {
 }
 
 /**
- * The days a store reported since the last message, and its new totals.
+ * The days a store reported since the last look, and its new totals. Only
+ * days from the one before the store was connected are news: its history,
+ * however long it takes to read, is never announced.
  *
- * @param {?object} store {through, first, again} as kept.
+ * @param {?object} store {through, first, again, since} as kept.
  * @param {Object<string, object>} days Days by date.
- * @return {{through: string, first: number, again: number, added: object[]}}
+ * @param {string} today New York's date.
+ * @return {{through: string, first: number, again: number, since: string,
+ *   added: object[], fresh: number}} `fresh`: the new downloads to tell.
  */
-function mergeStore(store, days) {
+function mergeStore(store, days, today) {
   const kept = {through: text(store?.through, 10),
-    first: Number(store?.first) || 0, again: Number(store?.again) || 0};
+    first: Number(store?.first) || 0, again: Number(store?.again) || 0,
+    since: text(store?.since, 10) || addDays(today, -1)};
   const added = [];
+  let fresh = 0;
   for (const day of Object.keys(days || {}).sort()) {
     if (day <= kept.through || day < FIRST_DAY) continue;
     const first = Number(days[day].first) || 0;
@@ -324,55 +331,35 @@ function mergeStore(store, days) {
     kept.first += first;
     kept.again += again;
     kept.through = day;
+    if (day >= kept.since && first > 0) fresh += first;
   }
-  return {...kept, added};
+  return {...kept, added, fresh};
 }
 
 /**
- * The morning message.
+ * The message about new downloads, or null when there are none: the owner
+ * wants to hear only then (2026-12-01, "only when there are new downloads
+ * that's all").
  *
  * @param {string} language en | fr.
- * @param {object} args {apple, play}: each null (not connected) or
- *   mergeStore's answer, or {error: true}.
- * @param {boolean} starting True for the first message: the totals only.
- * @return {{title: string, body: string}}
+ * @param {object} args {apple, play}: each mergeStore's answer, or null
+ *   (not connected, or not readable today).
+ * @return {?{title: string, body: string}}
  */
-function summaryMessage(language, {apple, play, starting}) {
+function summaryMessage(language, {apple, play}) {
   const fr = language === "fr";
-  const lines = [];
-  let news = 0;
-  let total = 0;
-  for (const [name, store] of [["iPhone", apple], ["Android", play]]) {
-    if (!store) continue;
-    if (store.error) {
-      lines.push(fr ? `${name} : chiffres indisponibles aujourd’hui.` :
-        `${name}: figures not available today.`);
-      continue;
-    }
-    const fresh = store.added.reduce((sum, day) => sum + day.first, 0);
-    total += store.first;
-    news += fresh;
-    const through = store.through ? dayText(store.through) : "";
-    if (starting) {
-      lines.push(fr ? `${name} : ${store.first} (au ${through}).` :
-        `${name}: ${store.first} (through ${through}).`);
-    } else if (store.added.length === 0) {
-      lines.push(fr ? `${name} : pas de nouveaux chiffres depuis le ` +
-        `${through}. Total ${store.first}.` :
-        `${name}: no new figures since ${through}. Total ${store.first}.`);
-    } else {
-      lines.push(fr ? `${name} : +${fresh} (au ${through}). Total ` +
-        `${store.first}.` :
-        `${name}: +${fresh} (through ${through}). Total ${store.first}.`);
-    }
-  }
-  const title = starting || news === 0 ?
-    (fr ? `Téléchargements de Laawol : ${total} au total` :
-      `Laawol downloads: ${total} in total`) :
-    (fr ? `Laawol : ${news} ` +
-      `nouveau${news === 1 ? "" : "x"} téléchargement${news === 1 ? "" : "s"}` :
-      `Laawol: ${news} new download${news === 1 ? "" : "s"}`);
-  return {title, body: lines.join("\n")};
+  const news = [["iPhone", apple], ["Android", play]]
+      .filter(([, store]) => store && store.fresh > 0);
+  const count = news.reduce((sum, [, store]) => sum + store.fresh, 0);
+  if (count === 0) return null;
+  const many = count === 1 ? "" : "s";
+  return {
+    title: fr ? `Laawol : ${count} nouveau${count === 1 ? "" : "x"} ` +
+      `téléchargement${many}` : `Laawol: ${count} new download${many}`,
+    body: news.map(([name, store]) =>
+      fr ? `${name} : +${store.fresh}. Total ${store.first}.` :
+        `${name}: +${store.fresh}. Total ${store.first}.`).join("\n"),
+  };
 }
 
 module.exports = {

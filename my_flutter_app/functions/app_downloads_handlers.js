@@ -136,13 +136,13 @@ function createAppDownloads(deps) {
   }
 
   /**
-   * The morning message, once a day from 9:00 AM in New York. A store that
-   * fails is tried again half an hour later; the last try goes out saying
-   * its figures are not available. Nothing at all while neither store is
-   * connected.
+   * The morning look, once a day from 9:00 AM in New York: a message only
+   * when there are new downloads. A store that fails is tried again half an
+   * hour later, then left for the next morning (its days are not lost).
+   * Nothing at all while neither store is connected.
    *
    * @param {object} config {appleKey: the secret, playBucket}.
-   * @return {Promise<string>} off | not_due | retry | sent.
+   * @return {Promise<string>} off | not_due | retry | quiet | sent.
    */
   async function sendMorningSummary(config) {
     const appleKey = downloads.appleKeyOf(config.appleKey);
@@ -166,7 +166,7 @@ function createAppDownloads(deps) {
       const from = kept?.through ? downloads.addDays(kept.through, 1) :
         downloads.FIRST_DAY;
       try {
-        return downloads.mergeStore(kept, await load(from));
+        return downloads.mergeStore(kept, await load(from), claim.day);
       } catch (error) {
         logger.warn("Store figures not read", {store: name,
           error: String(error?.message || error).slice(0, 200)});
@@ -180,17 +180,16 @@ function createAppDownloads(deps) {
     ]);
     const failed = [apple, play].some((store) => store?.error);
     if (failed && claim.tries < downloads.MAX_TRIES) return "retry";
-    const usable = [apple, play].filter((store) => store && !store.error);
-    const starting = claim.state.startedDay === undefined;
+    const [iphone, android] = [apple, play].map((store) =>
+      store && !store.error ? store : null);
     // The days and the totals are kept first: a message that cannot go out
     // is not sent twice with the same news.
     const batch = db.batch();
     const keep = {sentDay: claim.day};
-    if (starting && usable.length) keep.startedDay = claim.day;
-    for (const [name, store] of [["apple", apple], ["play", play]]) {
-      if (!store || store.error) continue;
+    for (const [name, store] of [["apple", iphone], ["play", android]]) {
+      if (!store) continue;
       keep[name] = {through: store.through, first: store.first,
-        again: store.again};
+        again: store.again, since: store.since};
       for (const day of store.added) {
         batch.set(db.collection(downloads.APP_DOWNLOAD_DAYS)
             .doc(`${name}_${day.day}`), {store: name, ...day});
@@ -198,10 +197,10 @@ function createAppDownloads(deps) {
     }
     batch.set(stateRef, keep, {merge: true});
     await batch.commit();
-    if (usable.length) {
-      await tellSuperAdmins((language) => downloads.summaryMessage(language,
-          {apple, play, starting}));
-    }
+    const words = (language) => downloads.summaryMessage(language,
+        {apple: iphone, play: android});
+    if (!words("en")) return "quiet";
+    await tellSuperAdmins(words);
     return "sent";
   }
 

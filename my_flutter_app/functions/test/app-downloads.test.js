@@ -153,39 +153,50 @@ describe("when the morning message goes", () => {
 });
 
 describe("the morning message", () => {
-  const store = (first, ...added) => ({through: "2026-12-01", first,
-    again: 0, added});
-  const day = (n) => ({day: "2026-12-01", first: n, again: 0});
+  const store = (first, fresh) => ({through: "2026-12-01", first, again: 0,
+    since: "2026-11-30", added: [], fresh});
   it("says what is new and the totals", () => {
-    const args = {apple: store(18, day(3)), play: store(9, day(1))};
+    const args = {apple: store(18, 3), play: store(9, 1)};
     assert.deepEqual(d.summaryMessage("en", args), {
       title: "Laawol: 4 new downloads",
-      body: "iPhone: +3 (through Dec 1). Total 18.\n" +
-        "Android: +1 (through Dec 1). Total 9."});
+      body: "iPhone: +3. Total 18.\nAndroid: +1. Total 9."});
     assert.equal(d.summaryMessage("fr", args).title,
         "Laawol : 4 nouveaux téléchargements");
-    assert.equal(d.summaryMessage("en", {apple: store(16, day(1))}).title,
-        "Laawol: 1 new download");
+    assert.deepEqual(d.summaryMessage("en", {apple: store(16, 1),
+      play: store(8, 0)}), {title: "Laawol: 1 new download",
+      body: "iPhone: +1. Total 16."});
   });
-  it("gives the total on a quiet day, and on the first day", () => {
-    assert.deepEqual(d.summaryMessage("en", {apple: store(15), play: store(8)}),
-        {title: "Laawol downloads: 23 in total",
-          body: "iPhone: no new figures since Dec 1. Total 15.\n" +
-            "Android: no new figures since Dec 1. Total 8."});
-    assert.deepEqual(d.summaryMessage("en", {apple: store(15, day(15)),
-      play: null, starting: true}), {
-      title: "Laawol downloads: 15 in total",
-      body: "iPhone: 15 (through Dec 1)."});
-  });
-  it("never hides a store that could not be read", () => {
-    assert.match(d.summaryMessage("en", {apple: {error: true},
-      play: store(8)}).body, /^iPhone: figures not available today\./);
+  // "only when there are new downloads that's all"
+  it("says nothing at all when nothing is new", () => {
+    for (const args of [{apple: store(15, 0), play: store(8, 0)},
+      {apple: null, play: store(8, 0)}, {apple: null, play: null}]) {
+      assert.equal(d.summaryMessage("en", args), null);
+      assert.equal(d.summaryMessage("fr", args), null);
+    }
   });
   it("adds each day once, in order", () => {
-    const merged = d.mergeStore({through: "2026-11-19", first: 7, again: 2},
-        {"2026-11-20": {first: 1, again: 1}, "2026-11-19": {first: 9}});
+    const merged = d.mergeStore({through: "2026-11-19", first: 7, again: 2,
+      since: "2026-11-01"}, {"2026-11-20": {first: 1, again: 1},
+      "2026-11-19": {first: 9}}, "2026-11-21");
     assert.deepEqual(merged, {through: "2026-11-20", first: 8, again: 3,
-      added: [{day: "2026-11-20", first: 1, again: 1}]});
+      since: "2026-11-01", added: [{day: "2026-11-20", first: 1, again: 1}],
+      fresh: 1});
+  });
+  it("never announces history, even when it takes two mornings to read",
+      () => {
+        const day = (n) => ({first: n, again: 0});
+        const one = d.mergeStore(null, {"2026-09-04": day(3)}, "2026-12-03");
+        assert.equal(one.since, "2026-12-02");
+        assert.equal(one.fresh, 0);
+        const two = d.mergeStore(one, {"2026-10-08": day(2),
+          "2026-12-02": day(1)}, "2026-12-04");
+        assert.deepEqual([two.first, two.fresh], [6, 1]);
+      });
+  it("does not take a refund for a download", () => {
+    const back = d.mergeStore({through: "2026-12-01", first: 5,
+      since: "2026-12-01"}, {"2026-12-02": {first: -1},
+      "2026-12-03": {first: 1}}, "2026-12-04");
+    assert.deepEqual([back.first, back.fresh], [5, 1]);
   });
 });
 
@@ -282,7 +293,7 @@ describe("the morning message, end to end", () => {
     assert.equal(told.length, 0);
     assert.equal(db.store.size, 0);
   });
-  it("starts with the totals since September, then only what is new",
+  it("starts silently, then speaks only when there are new downloads",
       async () => {
         const apple = {"2026-09-07": report(["2", "1F"]),
           "2026-11-20": report(["1", "1F"], ["1", "3F"])};
@@ -291,21 +302,28 @@ describe("the morning message, end to end", () => {
         const {db, told, asked, clock, handlers} = setup({apple,
           play: (path) => files[path.match(/_(\d{6})_/)[1]] ?
             utf16(files[path.match(/_(\d{6})_/)[1]]) : null});
-        assert.equal(await handlers.sendMorningSummary(both), "sent");
-        assert.equal(told[0].title, "Laawol downloads: 6 in total");
-        assert.equal(told[0].body, "iPhone: 3 (through Dec 2).\n" +
-          "Android: 3 (through Dec 1).");
+        const DAY = 24 * 60 * 60 * 1000;
+        assert.equal(await handlers.sendMorningSummary(both), "quiet");
         assert.equal(asked[0], "2026-09-01");
+        assert.equal(db.store.get("appDownloadState/summary").apple.first, 3);
+        assert.equal(db.store.get("appDownloadState/summary").play.first, 3);
         assert.equal(db.store.get("appDownloadDays/apple_2026-11-20").again, 1);
         assert.equal(await handlers.sendMorningSummary(both), "not_due");
-        clock.ms += 24 * 60 * 60 * 1000;
+        // A day with nothing new, and one where people only came back.
+        clock.ms += DAY;
+        assert.equal(await handlers.sendMorningSummary(both), "quiet");
+        apple["2026-12-04"] = report(["5", "3F"], ["9", "7F"]);
+        clock.ms += DAY;
+        assert.equal(await handlers.sendMorningSummary(both), "quiet");
+        assert.equal(told.length, 0);
+        apple["2026-12-05"] = report(["4", "1F"]);
+        clock.ms += DAY;
         asked.length = 0;
-        apple["2026-12-03"] = report(["4", "1F"]);
         assert.equal(await handlers.sendMorningSummary(both), "sent");
-        assert.deepEqual(asked, ["2026-12-03"]);
-        assert.equal(told[2].title, "Laawol: 4 new downloads");
-        assert.equal(told[2].body, "iPhone: +4 (through Dec 3). Total 7.\n" +
-          "Android: no new figures since Dec 1. Total 3.");
+        assert.deepEqual(asked, ["2026-12-05"]);
+        assert.deepEqual(told.map((t) => t.uid), ["boss", "patron"]);
+        assert.equal(told[0].title, "Laawol: 4 new downloads");
+        assert.equal(told[0].body, "iPhone: +4. Total 7.");
       });
   it("never skips a day Apple has not published", async () => {
     const {db, handlers} = setup({apple: (day) => day >= "2026-12-01" ?
@@ -314,10 +332,13 @@ describe("the morning message, end to end", () => {
     assert.equal(db.store.get("appDownloadState/summary").apple.through,
         "2026-11-30");
   });
-  it("tries a broken store again, then says so without losing the other",
+  it("tries a broken store again, loses neither its days nor the other's",
       async () => {
-        const {db, told, clock, handlers} = setup({apple: () => "broken",
-          play: () => utf16(play(["2026-12-01", 2]))});
+        let broken = true;
+        const {db, told, clock, handlers} = setup({
+          apple: (day) => broken ? "broken" :
+            (day === "2026-12-02" ? report(["1", "1F"]) : ""),
+          play: () => utf16(play(["2026-12-02", 2]))});
         for (let i = 1; i < 6; i++) {
           assert.equal(await handlers.sendMorningSummary(both), "retry");
           assert.equal(await handlers.sendMorningSummary(both), "not_due");
@@ -325,9 +346,12 @@ describe("the morning message, end to end", () => {
         }
         assert.equal(told.length, 0);
         assert.equal(await handlers.sendMorningSummary(both), "sent");
-        assert.match(told[0].body, /iPhone: figures not available today\./);
-        assert.match(told[0].body, /Android: 2 \(through Dec 1\)\./);
+        assert.equal(told[0].body, "Android: +2. Total 2.");
         assert.equal(db.store.get("appDownloadState/summary").apple,
             undefined);
+        broken = false;
+        clock.ms += 24 * 60 * 60 * 1000;
+        await handlers.sendMorningSummary(both);
+        assert.equal(db.store.get("appDownloadState/summary").apple.first, 1);
       });
 });
