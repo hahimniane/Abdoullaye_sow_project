@@ -7,13 +7,10 @@
  * index.js (textAfterWhatsAppFailure).
  */
 
-const {receiptSmsBody} = require("./package_receipt_send");
+const {laawolText, receiptSmsBody} = require("./package_receipt_send");
 
 // Twilio's "this number replied STOP to us".
 const TWILIO_OPTED_OUT_CODE = 21610;
-
-// What carriers expect at the end of a business text.
-const SMS_OPT_OUT = "Reply STOP to opt out, HELP for help.";
 
 const TRACKING_BASE = "https://customer.laawoldigital.com/t/";
 
@@ -44,11 +41,6 @@ function fallbackUpdateFor(update) {
   return value === "confirm" ? "received" : value;
 }
 
-// The business's name as a text carries it: 40 characters, no accents.
-const textName = (name) => text(name, 80).normalize("NFD")
-    .replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, "")
-    .trim().slice(0, 40) || "Laawol";
-
 /**
  * The text, word for word (the spec's "The texts").
  *
@@ -59,21 +51,51 @@ const textName = (name) => text(name, 80).normalize("NFD")
 function smsFallbackBody(args) {
   const update = fallbackUpdateFor(args?.update);
   if (!update) return "";
-  const biz = textName(args?.businessName);
   const code = text(args?.code, 40);
   if (update === "receipt") {
-    return receiptSmsBody({businessName: biz, code,
+    return receiptSmsBody({businessName: args?.businessName, code,
       link: text(args?.receiptLink, 1000)});
   }
   const label = code ? ` ${code}` : "";
   const link = `${TRACKING_BASE}${encodeURIComponent(code)}`;
-  const middle = {
-    received: `we received your package${label} / colis recu.`,
-    shipped: `your package${label} has left / colis parti.`,
-    arrived: `your package${label} is ready for pickup / pret a recuperer.`,
-    delivered: `your package${label} was delivered / colis remis.`,
-  }[update];
-  return `${biz}: ${middle} Track: ${link} ${SMS_OPT_OUT}`;
+  const from = (name) => `package${label}${name ? ` from ${name}` : ""}`;
+  return laawolText({
+    received: (name) =>
+      `package${label} received${name ? ` at ${name}` : ""} / colis recu. ` +
+      link,
+    shipped: (name) => `${from(name)} has left / colis parti. ${link}`,
+    arrived: (name) => `${from(name)} is ready / colis pret. ${link}`,
+    delivered: (name) => `${from(name)} delivered / colis remis. ${link}`,
+  }[update], args?.businessName);
+}
+
+// Which wording of the counter question the customer said yes to
+// (receipt-send-dialog.tsx and laawoldigital.com/sms-en.html).
+const CONSENT_WORDING = "2026-12-01";
+
+// Sent once, when a customer's yes is recorded for their number.
+const CONSENT_CONFIRMATION =
+  "Laawol: you agreed to texts about your package, up to about 6 per " +
+  "package. Msg & data rates may apply. Reply HELP for help, STOP to opt out.";
+
+/**
+ * The consent record's id for a number: its E.164 form ("" when it is not a
+ * number we text).
+ *
+ * @param {*} phone A phone number.
+ * @return {string}
+ */
+function consentId(phone) {
+  return isUsNumber(phone) ?
+    text(phone, 40).replace(/[\s().-]/g, "") : "";
+}
+
+/**
+ * @param {object} consent The smsConsents record (or null).
+ * @return {boolean} True when this number's owner said yes.
+ */
+function consentGiven(consent) {
+  return consent?.agreed === true;
 }
 
 /**
@@ -179,6 +201,10 @@ function withSmsResult(previous, update, role, sms) {
 module.exports = {
   TWILIO_OPTED_OUT_CODE,
   FALLBACK_UPDATES,
+  CONSENT_WORDING,
+  CONSENT_CONFIRMATION,
+  consentId,
+  consentGiven,
   isUsNumber,
   fallbackUpdateFor,
   smsFallbackBody,

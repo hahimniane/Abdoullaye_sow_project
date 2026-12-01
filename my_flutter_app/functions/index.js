@@ -18197,6 +18197,9 @@ async function sendTwilioSms({to, body}) {
  * @return {!Promise<boolean>} True when Twilio accepted the message.
  */
 async function smsWalkUpParkingCustomer({to, body}) {
+  // Not covered by the toll-free registration (package texts from Laawol
+  // only): its own switch, off.
+  if (!receiptSend.smsParkingSwitchOn()) return false;
   return (await sendTwilioSms({to, body})).ok;
 }
 
@@ -23722,6 +23725,11 @@ exports.updateContainerLine = onCall(
         return sendPackageReceipt(admin.firestore(), {uid, businessId,
           lineId: data.lineId, channel: String(data.channel || "")});
       }
+      // The customer's answer to the counter question about texts.
+      if (data.action === "text_consent") {
+        return recordTextConsent(admin.firestore(), {uid, businessId,
+          lineId: data.lineId, agreed: data.agreed});
+      }
       // "Send again" on a message WhatsApp could not deliver.
       if (data.action === "resend_update") {
         return resendPackageUpdate(admin.firestore(), {uid, businessId,
@@ -25823,6 +25831,9 @@ async function textAfterWhatsAppFailure(db, rowRef, row, context = {}) {
       }
       return "skipped";
     }
+    // No text without the customer's recorded yes. Nothing is written, so a
+    // later yes is not held back by this.
+    if (!await textConsentGiven(db, row.phone)) return "skipped";
     // The claim: only the run that finds `smsFallback` unset goes on.
     await db.runTransaction(async (tx) => {
       const fresh = await tx.get(rowRef);
@@ -26871,8 +26882,71 @@ async function packageReceiptLinkAction(db, {uid, businessId, lineId}) {
   await requireBusinessPermission(uid, businessId, CONTAINER_SECTION);
   const context = await loadPackageReceiptContext(db, businessId, lineId);
   const made = await renderPackageReceiptLink(db, businessId, context);
-  return {success: true, ...made, smsReady: twilioSettings().ready,
+  const phone = receiptSend.senderPhoneOf(context.line,
+      context.business.country);
+  const smsReady = twilioSettings().ready;
+  return {success: true, ...made, smsReady,
+    textConsent: smsReady && await textConsentGiven(db, phone),
     sender: receiptSend.senderOf(context.line)};
+}
+
+/**
+ * Whether the owner of a number agreed to Laawol's texts
+ * (`smsConsents/{+1…}`, written only by recordTextConsent).
+ *
+ * @param {object} db Firestore.
+ * @param {*} phone The number.
+ * @return {Promise<boolean>}
+ */
+async function textConsentGiven(db, phone) {
+  const id = smsFallback.consentId(phone);
+  if (!id) return false;
+  const doc = await db.collection("smsConsents").doc(id).get();
+  return smsFallback.consentGiven(doc.exists ? doc.data() : null);
+}
+
+/**
+ * updateContainerLine `text_consent`: the sender's yes or no to the counter
+ * question, kept per number. The first yes sends one confirmation text (what
+ * the toll-free registration and laawoldigital.com/sms-en.html promise); a
+ * confirmation that could not be sent is tried again at the next yes.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {uid, businessId, lineId, agreed}.
+ * @return {Promise<{success: boolean, textConsent: boolean}>}
+ */
+async function recordTextConsent(db, {uid, businessId, lineId, agreed}) {
+  await requireBusinessPermission(uid, businessId, CONTAINER_SECTION);
+  if (typeof agreed !== "boolean") {
+    throw new HttpsError("invalid-argument", "Answer yes or no.");
+  }
+  const {line, business} = await loadPackageReceiptContext(
+      db, businessId, lineId);
+  if (!twilioSettings().ready) throw receiptRefusal("receipt_sms_not_set_up");
+  const phone = receiptSend.senderPhoneOf(line, business.country);
+  if (!phone) throw receiptRefusal("receipt_no_sender_phone");
+  const id = smsFallback.consentId(phone);
+  if (!id) throw receiptRefusal("receipt_sms_us_only");
+  const ref = db.collection("smsConsents").doc(id);
+  const nowMs = Date.now();
+  let confirm = false;
+  await db.runTransaction(async (tx) => {
+    const before = await tx.get(ref);
+    const known = before.exists ? before.data() || {} : {};
+    // A yes after a no is a new agreement, so it is confirmed again.
+    confirm = agreed && (known.agreed !== true || !known.confirmedAtMs);
+    tx.set(ref, {agreed, atMs: nowMs, byUid: uid, businessId,
+      lineId: String(lineId), wording: smsFallback.CONSENT_WORDING,
+      // Claimed here, so two taps at once send one confirmation.
+      ...(confirm ? {confirmedAtMs: nowMs} : {}),
+      ...(agreed ? {} : {confirmedAtMs: 0})}, {merge: true});
+  });
+  if (confirm) {
+    const sent = await sendTwilioSms({to: id,
+      body: smsFallback.CONSENT_CONFIRMATION});
+    if (!sent.ok) await ref.update({confirmedAtMs: 0});
+  }
+  return {success: true, textConsent: agreed};
 }
 
 /**
@@ -26901,6 +26975,12 @@ async function sendPackageReceipt(db, {uid, businessId, lineId, channel}) {
   const sms = channel === receiptSend.CHANNEL.SMS;
   if (sms && !twilioSettings().ready) {
     throw receiptRefusal("receipt_sms_not_set_up");
+  }
+  if (sms && !smsFallback.consentId(phone)) {
+    throw receiptRefusal("receipt_sms_us_only");
+  }
+  if (sms && !await textConsentGiven(db, phone)) {
+    throw receiptRefusal("receipt_text_consent");
   }
   if (!sms && !containerWhatsAppConfigured()) {
     throw receiptRefusal("receipt_whatsapp_off");

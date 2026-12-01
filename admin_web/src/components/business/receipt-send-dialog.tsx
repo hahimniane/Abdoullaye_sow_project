@@ -9,6 +9,7 @@ import { currentLanguage, text } from "@/lib/format";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
 import {
   RECEIPT_LINK_ERROR,
+  TEXT_CONSENT_ERROR,
   looksLikeEmail,
   receiptEmailSubject,
   receiptErrorText,
@@ -25,6 +26,7 @@ type ReceiptLinkResult = {
   filename?: string;
   expiresAtMs?: number;
   smsReady?: boolean;
+  textConsent?: boolean;
   sender?: { name?: string; phone?: string; email?: string };
 };
 
@@ -93,6 +95,23 @@ export function ReceiptSendDialog({ businessId, lineId, onClose }: { businessId:
     }
   }
 
+  /** The customer's answer to the question read at the counter. */
+  async function answerTexts(agreed: boolean) {
+    if (sendBusy) return;
+    setSendBusy(true);
+    setSendError("");
+    setSendDone("");
+    try {
+      await callLine({ action: "text_consent", businessId, lineId, agreed });
+      setLink((current) => (current ? { ...current, textConsent: agreed } : current));
+      setSendDone(agreed ? "Their yes is saved. They get a confirmation text." : "Saved. No text will be sent to this number.");
+    } catch (error) {
+      setSendError(receiptErrorText(error, TEXT_CONSENT_ERROR));
+    } finally {
+      setSendBusy(false);
+    }
+  }
+
   const methods: Array<{ id: Method; label: string; icon: ReactNode }> = [
     { id: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={15} aria-hidden="true" /> },
     { id: "sms", label: "Text message", icon: <MessageSquare size={15} aria-hidden="true" /> },
@@ -142,14 +161,22 @@ export function ReceiptSendDialog({ businessId, lineId, onClose }: { businessId:
           {method === "sms" && (
             <section className="rcp-pane">
               {linkBusy && <p className="lst-hint">Getting the receipt link…</p>}
-              {link?.smsReady ? (
+              {link?.smsReady && link.textConsent ? (
                 <>
-                  <p className="lst-hint">Laawol sends the text with the receipt link.</p>
-                  <p className="lst-hint">Ask the customer first, and send it only if they say yes:</p>
-                  <p className="lst-hint">“We can text your package receipt to this number: one message each time you ask for a receipt. Message and data rates may apply. Reply HELP for help or STOP to stop at any time. Our terms and privacy policy are at laawoldigital.com/sms-en.html. Would you like your receipt by text message, yes or no?”</p>
+                  <p className="lst-hint">The customer agreed to texts from Laawol. Laawol sends the text with the receipt link.</p>
                   <button className="lst-add" data-loading={sendBusy} disabled={sendBusy || noPhone} onClick={() => void send("sms")} type="button">
                     {sendBusy ? "Sending…" : "Send text message"}
                   </button>
+                  <button className="lst-btn ghost" disabled={sendBusy} onClick={() => void answerTexts(false)} type="button">The customer no longer wants texts</button>
+                </>
+              ) : link?.smsReady ? (
+                <>
+                  <p className="lst-hint">Read this to the customer, and record their answer. No text goes out before they say yes:</p>
+                  <p className="lst-hint">“Laawol can text you about your package at this number: your receipt, and an update when your package is received, has left, is ready and is delivered, if we cannot reach you on WhatsApp. Up to about 6 texts per package. Message and data rates may apply. Reply HELP for help or STOP to stop at any time. Our terms and privacy policy are at laawoldigital.com/sms-en.html. Do you agree to receive these texts from Laawol, yes or no?”</p>
+                  <button className="lst-add" data-loading={sendBusy} disabled={sendBusy || noPhone} onClick={() => void answerTexts(true)} type="button">
+                    {sendBusy ? "Saving…" : "The customer said yes"}
+                  </button>
+                  <button className="lst-btn ghost" disabled={sendBusy || noPhone} onClick={() => void answerTexts(false)} type="button">The customer said no</button>
                 </>
               ) : link ? (
                 <>

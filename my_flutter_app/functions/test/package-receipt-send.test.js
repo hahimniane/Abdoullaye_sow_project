@@ -17,6 +17,7 @@ const {
   sendModeOf,
   smsConfigured,
   smsLiveSwitchOn,
+  smsParkingSwitchOn,
   validSendMode,
 } = require("../package_receipt_send");
 
@@ -94,8 +95,8 @@ describe("texting", () => {
   it("writes a short message in both languages with the link", () => {
     const body = receiptSmsBody({businessName: "Dala Shipping",
       code: "CL-K7M4P2", link: "https://laawoldigital.com/d?view=x"});
-    assert.equal(body, "Dala Shipping: your package receipt CL-K7M4P2 / " +
-      "votre reçu de colis CL-K7M4P2 : https://laawoldigital.com/d?view=x " +
+    assert.equal(body, "Laawol: receipt for package CL-K7M4P2 dropped off " +
+      "at Dala Shipping / recu du colis: https://laawoldigital.com/d?view=x " +
       "Reply STOP to opt out, HELP for help.");
     assert.ok(body.length < 240);
     // The toll-free registration's sample ends this way: every text must.
@@ -163,5 +164,22 @@ describe("the live switch for texting", () => {
     assert.equal(smsLiveSwitchOn({SMS_LIVE: "on"}), true);
     assert.equal(smsLiveSwitchOn({SMS_LIVE: " ON "}), true);
     assert.equal(smsLiveSwitchOn(null), false);
+  });
+});
+
+// Parking texts use the same toll-free number but are not in its
+// registration: turning package texts on must not send them.
+describe("the parking texts' switch", () => {
+  it("is off unless SMS_PARKING=on, whatever SMS_LIVE says", () => {
+    assert.equal(smsParkingSwitchOn({}), false);
+    assert.equal(smsParkingSwitchOn({SMS_LIVE: "on"}), false);
+    assert.equal(smsParkingSwitchOn({SMS_PARKING: "off"}), false);
+    assert.equal(smsParkingSwitchOn({SMS_PARKING: " ON "}), true);
+    assert.equal(smsParkingSwitchOn(null), false);
+  });
+  it("is asked before any parking text is sent", () => {
+    const source = require("node:fs").readFileSync(
+        require("node:path").join(__dirname, "../index.js"), "utf8");
+    assert.match(source, /async function smsWalkUpParkingCustomer\([^)]*\) \{[^}]*?if \(!receiptSend\.smsParkingSwitchOn\(\)\) return false;/);
   });
 });

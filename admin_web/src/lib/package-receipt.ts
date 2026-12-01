@@ -41,6 +41,8 @@ export const RECEIPT_MODE_OPTIONS: ReadonlyArray<{ value: ReceiptSendMode; label
 export const RECEIPT_ERROR_MESSAGES: Record<string, string> = {
   receipt_no_sender_phone: "This package has no sender phone number. Add one, or send the receipt by email or show the QR.",
   receipt_sms_not_set_up: "Texting from Laawol is not set up yet. Use Text from this phone instead.",
+  receipt_sms_us_only: "Laawol can only text US numbers. Send the receipt on WhatsApp, by email, or show the QR.",
+  receipt_text_consent: "Ask the customer first. No text goes out before they say yes.",
   receipt_too_soon: "The receipt was just sent this way. Wait a minute before sending it again.",
   receipt_line_gone: "This package was removed, so there is no receipt to send.",
   receipt_whatsapp_off: "WhatsApp is not connected yet. Send the receipt by text or email, or show the QR.",
@@ -48,6 +50,7 @@ export const RECEIPT_ERROR_MESSAGES: Record<string, string> = {
   receipt_channel_invalid: "Could not send the receipt. Try again.",
 };
 export const RECEIPT_GENERIC_ERROR = "Could not send the receipt. Try again.";
+export const TEXT_CONSENT_ERROR = "Could not save the answer. Try again.";
 export const RECEIPT_LINK_ERROR = "Could not get the receipt link. Try again.";
 
 /** The sentence for a failed call: the server's reason first, else a generic line. */

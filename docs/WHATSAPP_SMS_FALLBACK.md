@@ -34,23 +34,43 @@ A `containerUpdates` row gets ONE text, through Twilio, when all of these hold:
 The text is sent at once, in the same function run that learns of the
 failure. Nothing waits for a person.
 
+## Laawol is the sender (2026-12-01)
+
+Twilio refused the first registration: 30474 (a platform registers each
+business with its own number; a shared number must carry one brand) and 30499
+(the content must match the use case and name the brand). The owner chose to
+make **Laawol** the sender, not only in the registration but in fact:
+
+- every text opens with `Laawol:`; the business is only where the package was
+  dropped off, cut at a word so the text fits one segment (160, no accents);
+- **no text without a recorded yes**: the counter question is read from the
+  Send receipt dialog, the answer is kept per number in `smsConsents/{+1…}`
+  (`updateContainerLine {action: "text_consent"}`), and the first yes sends
+  one confirmation text (`CONSENT_CONFIRMATION`). A no stops everything, a
+  later yes is confirmed again. The receipt by text and the fallback both
+  check it, and only US/Canada numbers are texted;
+- the public page (`public_site/sms*.html`) prints the question, the
+  confirmation and every text; tests compare the page with the code;
+- parking texts are written in the lot's name and are NOT in the
+  registration: their own switch, `SMS_PARKING`, off.
+
+**Before `SMS_LIVE` / `SMS_FALLBACK` go on** (after Twilio approves): deploy
+these functions; set the HELP reply in Twilio to the page's words; add a
+Twilio status callback (Twilio accepts a text and fails it seconds later:
+30032); give the Flutter app the same question (until then its text send is
+refused with `receipt_text_consent`); ask the question when a package is
+registered, not only in Send receipt.
+
 ## The texts
 
-Short, English then French, the business's name first, the tracking link,
-and how to stop. One segment where possible (GSM characters: no accents in
-the French half, no emoji). `{biz}` the business name (40 chars max),
-`{code}` the tracking code, `{link}` =
-`https://customer.laawoldigital.com/t/{code}`.
+`{biz}` the business name, `{link}` = `https://customer.laawoldigital.com/t/{code}`,
+each ending `Reply STOP to opt out, HELP for help.`
 
-- received / confirm:
-  `{biz}: we received your package {code} / colis recu. Track: {link} Reply STOP to opt out, HELP for help.`
-- shipped:
-  `{biz}: your package {code} has left / colis parti. Track: {link} Reply STOP to opt out, HELP for help.`
-- arrived:
-  `{biz}: your package {code} is ready for pickup / pret a recuperer. Track: {link} Reply STOP to opt out, HELP for help.`
-- delivered:
-  `{biz}: your package {code} was delivered / colis remis. Track: {link} Reply STOP to opt out, HELP for help.`
-- receipt: the existing `receiptSmsBody` (the receipt's own link).
+- received / confirm: `Laawol: package {code} received at {biz} / colis recu. {link}`
+- shipped: `Laawol: package {code} from {biz} has left / colis parti. {link}`
+- arrived: `Laawol: package {code} from {biz} is ready / colis pret. {link}`
+- delivered: `Laawol: package {code} from {biz} delivered / colis remis. {link}`
+- receipt: `Laawol: receipt for package {code} dropped off at {biz} / recu du colis: {receipt link}`
 
 ## What is recorded
 
@@ -84,12 +104,6 @@ failed text: "The text could not be sent either" / "Le texto n'a pas pu être
 envoyé non plus"). "Send again" stays. A business switch
 "Text customers when WhatsApp fails" in Request settings (owner), on by
 default.
-
-## Consent
-
-The counter question and the public page say it: "We'll message you on
-WhatsApp, or by text if you don't have WhatsApp." The Twilio toll-free
-registration has to describe these texts before the switch goes on.
 
 ## As built (2026-11-23, not deployed, switched off)
 

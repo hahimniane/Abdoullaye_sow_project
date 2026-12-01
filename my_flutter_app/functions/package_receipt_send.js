@@ -31,6 +31,10 @@ const RECEIPT_REFUSAL = Object.freeze({
   receipt_sms_not_set_up:
     "Text messages are not set up yet. Send it on WhatsApp, or text it " +
     "from your own phone.",
+  receipt_sms_us_only:
+    "Laawol can only text US numbers. Send it on WhatsApp instead.",
+  receipt_text_consent:
+    "Ask the customer first: no text goes out before they say yes.",
   receipt_too_soon:
     "The receipt was just sent. Wait a minute before sending it again.",
   receipt_line_gone: "That package is no longer here.",
@@ -138,6 +142,19 @@ function smsLiveSwitchOn(env = process.env) {
 }
 
 /**
+ * The parking texts' own switch (`SMS_PARKING=on`). They go out on the same
+ * toll-free number but are written in the lot's name, which the number's
+ * registration does not cover: switching package texts on must never send
+ * them.
+ *
+ * @param {object} [env] The environment.
+ * @return {boolean}
+ */
+function smsParkingSwitchOn(env = process.env) {
+  return text(env?.SMS_PARKING, 20).toLowerCase() === "on";
+}
+
+/**
  * The sender's number as it can be messaged ("" when there is none or it
  * has no country code).
  *
@@ -169,19 +186,61 @@ function senderOf(line) {
 // registration and laawoldigital.com/sms-en.html promise (2026-11-23).
 const SMS_OPT_OUT = "Reply STOP to opt out, HELP for help.";
 
+// One text is 160 characters; past that it is billed as two.
+const SMS_SEGMENT = 160;
+
 /**
- * The text message: short, in both languages, with the receipt's link and
- * how to stop these texts.
+ * A business's name as a text carries it: plain GSM characters, and cut at a
+ * word so the whole text fits. "" when nothing is left.
+ *
+ * @param {*} name The business's name.
+ * @param {number} room The characters it may take.
+ * @return {string}
+ */
+function smsBusinessName(name, room) {
+  const clean = text(name, 80).normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]/g, "")
+      .replace(/[[\]{}^~|\\`]/g, "").replace(/\s+/g, " ").trim();
+  if (clean.length <= room) return clean;
+  const words = clean.split(" ");
+  while (words.length > 1 && (words.join(" ").length > room ||
+      /^(and|et|of|de|des|du|the|&|-)$/i.test(words[words.length - 1]))) {
+    words.pop();
+  }
+  return words.join(" ").slice(0, Math.max(0, room)).trim();
+}
+
+/**
+ * One package text. **Laawol is the sender** (Twilio registers one brand per
+ * number: 2026-12-01, errors 30474 and 30499), so every text opens with
+ * "Laawol:" and the business is only where the package was dropped off.
+ *
+ * @param {function(string): string} write The words, given " at {name}"'s
+ *   name ("" when there is no room for one).
+ * @param {*} businessName The business.
+ * @param {number} [most] The characters one name may take at most.
+ * @return {string} The text, with how to stop.
+ */
+function laawolText(write, businessName, most = 40) {
+  const whole = (name) => `Laawol: ${write(name)} ${SMS_OPT_OUT}`;
+  const room = Math.min(most, SMS_SEGMENT - whole("x").length + 1);
+  return whole(room < 3 ? "" : smsBusinessName(businessName, room));
+}
+
+/**
+ * The receipt by text: from Laawol, in both languages, with the receipt's
+ * link and how to stop these texts.
  *
  * @param {{businessName: string, code: string, link: string}} args
  * @return {string}
  */
 function receiptSmsBody(args) {
-  const business = text(args?.businessName, 80) || "Laawol";
   const code = text(args?.code, 40);
   const label = code ? ` ${code}` : "";
-  return `${business}: your package receipt${label} / ` +
-    `votre reçu de colis${label} : ${text(args?.link, 1000)} ${SMS_OPT_OUT}`;
+  const name = smsBusinessName(args?.businessName, 40);
+  const at = name ? ` at ${name}` : "";
+  return `Laawol: receipt for package${label} dropped off${at} / recu du ` +
+    `colis: ${text(args?.link, 1000)} ${SMS_OPT_OUT}`;
 }
 
 /**
@@ -226,6 +285,11 @@ module.exports = {
   receiptTooSoon,
   smsConfigured,
   smsLiveSwitchOn,
+  smsParkingSwitchOn,
+  smsBusinessName,
+  laawolText,
+  SMS_OPT_OUT,
+  SMS_SEGMENT,
   senderPhoneOf,
   senderOf,
   receiptSmsBody,

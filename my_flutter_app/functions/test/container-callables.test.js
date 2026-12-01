@@ -5973,6 +5973,11 @@ describe("Send receipt", () => {
     process.env.TWILIO_FROM_NUMBER = "+15550001111";
     process.env.SMS_LIVE = "on";
   }
+  // The customer's recorded yes to Laawol's texts (smsConsents).
+  const agreeToTexts = (phone = "+16465550100") => db.collection("smsConsents")
+      .doc(phone).set({agreed: true, confirmedAtMs: 1, atMs: 1});
+  const forgetTexts = (phone = "+16465550100") =>
+    db.collection("smsConsents").doc(phone).delete();
   function twilioOff() {
     delete process.env.SMS_LIVE;
     delete process.env.TWILIO_ACCOUNT_SID;
@@ -6364,6 +6369,7 @@ describe("Send receipt", () => {
         async () => {
           twilioOn();
           fakeTwilio();
+          await agreeToTexts();
           const {lineId} = await dropOff();
           const out = await send(lineId, "sms", RECEIVER);
           assert.equal(out.channel, "sms");
@@ -6374,8 +6380,8 @@ describe("Send receipt", () => {
           assert.equal(twilioCalls[0].body.get("From"), "+15550001111");
           const line = (await lineRef(lineId).get()).data();
           assert.match(twilioCalls[0].body.get("Body"), new RegExp(
-              `^Dala Shipping: your package receipt ${line.trackingCode} / ` +
-              `votre reçu de colis ${line.trackingCode} : ` +
+              `^Laawol: receipt for package ${line.trackingCode} dropped ` +
+              "off at Dala Shipping / recu du colis: " +
               "https://laawoldigital\\.com/d/Receipt-CL-[A-Z0-9]+\\.pdf\\?view=packageReceiptPdf"));
           const [log] = await receiptRows(lineId);
           assert.equal(log.id, out.messageId);
@@ -6401,6 +6407,7 @@ describe("Send receipt", () => {
         async () => {
           twilioOn();
           fakeTwilio(400);
+          await agreeToTexts();
           const {lineId} = await dropOff();
           assert.equal(await reasonOf(send(lineId, "sms")),
               "receipt_sms_failed");
@@ -6409,6 +6416,93 @@ describe("Send receipt", () => {
           assert.equal(log.get("channel"), "sms");
           fakeTwilio();
           assert.equal((await send(lineId, "sms")).success, true);
+        });
+  });
+
+  // The toll-free registration promises it: no text before a recorded yes,
+  // and one confirmation text for it.
+  describe("the customer's yes to texts", () => {
+    const answer = (lineId, agreed) => call("updateContainerLine",
+        {action: "text_consent", lineId, agreed});
+    const consent = async () => (await db.collection("smsConsents")
+        .doc("+16465550100").get()).data();
+    beforeEach(async () => {
+      await forgetTexts();
+      twilioOn();
+      fakeTwilio();
+    });
+    afterEach(() => forgetTexts());
+
+    it("refuses a text until the customer said yes, and sends nothing",
+        async () => {
+          const {lineId} = await dropOff();
+          assert.equal(await reasonOf(send(lineId, "sms")),
+              "receipt_text_consent");
+          assert.equal(twilioCalls.length, 0);
+          assert.equal((await receiptRows(lineId)).length, 0);
+          const link = await call("updateContainerLine",
+              {action: "receipt_link", lineId});
+          assert.equal(link.textConsent, false);
+        });
+
+    it("keeps the yes, confirms it once by text, and then texts",
+        async () => {
+          const {lineId} = await dropOff();
+          assert.deepEqual(await answer(lineId, true),
+              {success: true, textConsent: true});
+          assert.equal(twilioCalls.length, 1);
+          assert.equal(twilioCalls[0].body.get("To"), "+16465550100");
+          assert.equal(twilioCalls[0].body.get("Body"), "Laawol: you agreed " +
+            "to texts about your package, up to about 6 per package. Msg & " +
+            "data rates may apply. Reply HELP for help, STOP to opt out.");
+          const kept = await consent();
+          assert.equal(kept.agreed, true);
+          assert.equal(kept.wording, "2026-12-01");
+          assert.ok(kept.byUid && kept.atMs > 0 && kept.confirmedAtMs > 0);
+          // A second package, the same number: no second confirmation.
+          const again = await dropOff();
+          await answer(again.lineId, true);
+          assert.equal(twilioCalls.length, 1);
+          assert.equal((await call("updateContainerLine", {
+            action: "receipt_link", lineId: again.lineId})).textConsent, true);
+          assert.equal((await send(again.lineId, "sms")).success, true);
+        });
+
+    it("tries the confirmation again when it could not be sent", async () => {
+      fakeTwilio(400);
+      const {lineId} = await dropOff();
+      await answer(lineId, true);
+      assert.equal((await consent()).confirmedAtMs, 0);
+      fakeTwilio();
+      await answer(lineId, true);
+      assert.equal(twilioCalls.length, 1);
+      assert.ok((await consent()).confirmedAtMs > 0);
+    });
+
+    it("stops at a no, and confirms a later yes again", async () => {
+      const {lineId} = await dropOff();
+      await answer(lineId, true);
+      await answer(lineId, false);
+      assert.equal(await reasonOf(send(lineId, "sms")),
+          "receipt_text_consent");
+      await answer(lineId, true);
+      assert.equal(twilioCalls.length, 2);
+    });
+
+    it("takes only yes or no, only US numbers, only while texting is on",
+        async () => {
+          const {lineId} = await dropOff();
+          await assert.rejects(answer(lineId, "yes"));
+          const abroad = await dropOff({customerPhone: "+224620000001"});
+          assert.equal(await reasonOf(answer(abroad.lineId, true)),
+              "receipt_sms_us_only");
+          assert.equal(await reasonOf(send(abroad.lineId, "sms")),
+              "receipt_sms_us_only");
+          delete process.env.SMS_LIVE;
+          assert.equal(await reasonOf(answer(lineId, true)),
+              "receipt_sms_not_set_up");
+          assert.equal(await consent(), undefined);
+          assert.equal(twilioCalls.length, 0);
         });
   });
 
@@ -6536,8 +6630,8 @@ describe("Send receipt", () => {
         return realFetch(url, init);
       };
     }
-    const bodyFor = (code) => `Dala Shipping: we received your package ` +
-      `${code} / colis recu. Track: https://customer.laawoldigital.com/t/` +
+    const bodyFor = (code) => `Laawol: package ${code} received at ` +
+      `Dala Shipping / colis recu. https://customer.laawoldigital.com/t/` +
       `${code} Reply STOP to opt out, HELP for help.`;
     const rowOf = async (lineId, role = "sender", update = "received") =>
       (await rowRef(lineId, role, update).get()).data();
@@ -6552,13 +6646,15 @@ describe("Send receipt", () => {
       return lineId;
     }
 
-    beforeEach(() => {
+    beforeEach(async () => {
       process.env.SMS_FALLBACK = "on";
       twilioOn();
+      await agreeToTexts();
       twilioAnswer = {status: 201, body: {sid: "SMTEST"}};
     });
     afterEach(async () => {
       delete process.env.SMS_FALLBACK;
+      await forgetTexts();
       await db.collection("businesses").doc(BIZ).update({
         packageTextFallback: admin.firestore.FieldValue.delete()});
     });
@@ -6618,6 +6714,14 @@ describe("Send receipt", () => {
       await deliver(rowRef(lineId, "sender").id);
       assert.equal((await rowOf(lineId)).status, "failed");
       assert.equal(texts.length, 0);
+    });
+
+    it("texts nobody who has not said yes, and writes nothing", async () => {
+      await forgetTexts();
+      const lineId = await refusedSender();
+      assert.equal(texts.length, 0);
+      assert.equal((await rowOf(lineId)).status, "failed");
+      assert.equal((await rowOf(lineId)).smsFallback, undefined);
     });
 
     it("texts nobody for the receiver's row", async () => {
@@ -6741,8 +6845,8 @@ describe("Send receipt", () => {
       await deliver(messageId);
       assert.equal(texts.length, 1);
       const code = (await lineOf(lineId)).trackingCode;
-      assert.match(texts[0].get("Body"), new RegExp("^Dala Shipping: your " +
-        `package receipt ${code} / votre reçu de colis ${code} : ` +
+      assert.match(texts[0].get("Body"), new RegExp("^Laawol: receipt for " +
+        `package ${code} dropped off at Dala Shipping / recu du colis: ` +
         "https://laawoldigital\\.com/d/Receipt-CL-[A-Z0-9]+\\.pdf\\?view=packageReceiptPdf&t=.+ " +
         "Reply STOP to opt out, HELP for help\\.$"));
       const row = (await db.collection("containerUpdates").doc(messageId)

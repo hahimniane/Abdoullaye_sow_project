@@ -46,34 +46,45 @@ describe("fallbackUpdateFor", () => {
 describe("smsFallbackBody", () => {
   const body = (update, extra = {}) => sms.smsFallbackBody({update,
     businessName: "Dala Shipping", code: "CL-K7M4P2", ...extra});
-  it("says each update in both languages with the link and how to stop",
+  it("comes from Laawol, in both languages, with the link and how to stop",
       () => {
-        assert.equal(body("received"), "Dala Shipping: we received your " +
-          `package CL-K7M4P2 / colis recu. Track: ${LINK} ${TAIL}`);
+        assert.equal(body("received"), "Laawol: package CL-K7M4P2 received " +
+          `at Dala Shipping / colis recu. ${LINK} ${TAIL}`);
         assert.equal(body("confirm"), body("received"));
-        assert.equal(body("shipped"), "Dala Shipping: your package " +
-          `CL-K7M4P2 has left / colis parti. Track: ${LINK} ${TAIL}`);
-        assert.equal(body("arrived"), "Dala Shipping: your package " +
-          "CL-K7M4P2 is ready for pickup / pret a recuperer. Track: " +
-          `${LINK} ${TAIL}`);
-        assert.equal(body("delivered"), "Dala Shipping: your package " +
-          `CL-K7M4P2 was delivered / colis remis. Track: ${LINK} ${TAIL}`);
+        assert.equal(body("shipped"), "Laawol: package CL-K7M4P2 from Dala " +
+          `Shipping has left / colis parti. ${LINK} ${TAIL}`);
+        assert.equal(body("arrived"), "Laawol: package CL-K7M4P2 from Dala " +
+          `Shipping is ready / colis pret. ${LINK} ${TAIL}`);
+        assert.equal(body("delivered"), "Laawol: package CL-K7M4P2 from " +
+          `Dala Shipping delivered / colis remis. ${LINK} ${TAIL}`);
       });
   it("uses the receipt's own words and link for a receipt", () => {
     const out = body("receipt", {receiptLink: "https://x.test/d?p=1"});
-    assert.equal(out, "Dala Shipping: your package receipt CL-K7M4P2 / " +
-      `votre reçu de colis CL-K7M4P2 : https://x.test/d?p=1 ${TAIL}`);
+    assert.equal(out, "Laawol: receipt for package CL-K7M4P2 dropped off " +
+      `at Dala Shipping / recu du colis: https://x.test/d?p=1 ${TAIL}`);
   });
-  it("keeps the business name to 40 characters without accents", () => {
-    const out = body("received", {businessName: "Société Générale des " +
-      "Expéditions de Conakry et Dakar"});
-    assert.ok(out.startsWith("Societe Generale des Expeditions de Cona: "));
+  // Twilio refused the registration because texts opened with the business's
+  // name (30474, 30499), and a text over 160 characters is billed twice.
+  it("opens with Laawol and fits one text, whatever the business", () => {
+    const long = ["Nensona Auto Sales and Shipping LLC", "Société Générale " +
+      "des Expéditions de Conakry et Dakar", "A".repeat(80), "", null];
+    for (const businessName of long) {
+      for (const update of ["received", "shipped", "arrived", "delivered"]) {
+        const out = body(update, {businessName});
+        assert.ok(out.startsWith("Laawol: "), out);
+        assert.ok(out.endsWith(TAIL), out);
+        assert.ok(out.length <= 160, `${out.length}: ${out}`);
+        assert.match(out, /^[\x20-\x7e]+$/);
+      }
+    }
+    assert.match(body("received", {businessName: long[0]}),
+        / at Nensona Auto Sales \/ /);
   });
   it("is empty for an update with no text, and survives no code", () => {
     assert.equal(body("at_port"), "");
     assert.equal(sms.smsFallbackBody({update: "received",
-      businessName: ""}), "Laawol: we received your package / colis recu. " +
-      `Track: https://customer.laawoldigital.com/t/ ${TAIL}`);
+      businessName: ""}), "Laawol: package received / colis recu. " +
+      `https://customer.laawoldigital.com/t/ ${TAIL}`);
   });
 });
 
@@ -194,4 +205,45 @@ describe("withSmsResult", () => {
     assert.equal(sms.withSmsResult(done, "received", "sender", "failed"),
         null);
   });
+});
+
+describe("the customer's yes", () => {
+  it("is kept under the number itself, US and Canada only", () => {
+    assert.equal(sms.consentId("+1 (646) 555-0100"), "+16465550100");
+    assert.equal(sms.consentId("+224620000000"), "");
+    assert.equal(sms.consentId(""), "");
+  });
+  it("is a recorded true, nothing else", () => {
+    assert.equal(sms.consentGiven({agreed: true}), true);
+    for (const value of [null, undefined, {}, {agreed: false},
+      {agreed: "yes"}]) {
+      assert.equal(sms.consentGiven(value), false);
+    }
+  });
+  it("is confirmed in one text that names Laawol, HELP and STOP", () => {
+    assert.ok(sms.CONSENT_CONFIRMATION.startsWith("Laawol: "));
+    assert.ok(sms.CONSENT_CONFIRMATION.length <= 160);
+    assert.match(sms.CONSENT_CONFIRMATION, /Msg & data rates may apply/);
+    assert.match(sms.CONSENT_CONFIRMATION, /HELP.*STOP/);
+  });
+});
+
+// What the reviewers read must be what is sent.
+describe("the public page says the same words", () => {
+  const read = (file) => require("node:fs").readFileSync(
+      require("node:path").join(__dirname, "../../../public_site", file),
+      "utf8").replace(/&amp;/g, "&");
+  for (const file of ["sms-en.html", "sms.html"]) {
+    it(`${file} carries the confirmation and every sample`, () => {
+      const page = read(file);
+      assert.ok(page.includes(sms.CONSENT_CONFIRMATION));
+      for (const update of ["received", "shipped", "arrived", "delivered"]) {
+        assert.ok(page.includes(sms.smsFallbackBody({update,
+          businessName: "Example Shipping", code: "CL-K7M4P2"})), update);
+      }
+      assert.ok(page.includes(sms.smsFallbackBody({update: "receipt",
+        businessName: "Example Shipping", code: "CL-K7M4P2",
+        receiptLink: "https://laawoldigital.com/d/…"})));
+    });
+  }
 });

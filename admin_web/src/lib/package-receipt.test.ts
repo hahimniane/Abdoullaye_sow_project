@@ -40,7 +40,7 @@ test("sms and mailto links encode the body and the link", () => {
 });
 
 test("refusals map to plain sentences and every one has a French entry", () => {
-  for (const reason of ["receipt_no_sender_phone", "receipt_sms_not_set_up", "receipt_too_soon", "receipt_line_gone", "receipt_whatsapp_off"]) {
+  for (const reason of ["receipt_no_sender_phone", "receipt_sms_not_set_up", "receipt_too_soon", "receipt_line_gone", "receipt_whatsapp_off", "receipt_sms_us_only", "receipt_text_consent"]) {
     assert.ok(RECEIPT_ERROR_MESSAGES[reason], reason);
     assert.ok(TEXT_TRANSLATIONS[RECEIPT_ERROR_MESSAGES[reason]], `French for ${reason}`);
     assert.equal(receiptErrorText({ details: { reason } }), RECEIPT_ERROR_MESSAGES[reason]);
@@ -106,4 +106,22 @@ test("the Send receipt button keeps one place in the row, and its status is live
   const dialog = readFileSync("src/components/business/receipt-send-dialog.tsx", "utf8");
   assert.match(dialog, /onSnapshot\(/);
   assert.doesNotMatch(dialog, /getDocs\(/);
+});
+
+// 2026-12-01: the toll-free registration promises no text before a recorded
+// yes, and that the customer hears the words printed on sms-en.html.
+test("the counter question is the public page's, in both languages, and texting waits for a yes", () => {
+  const dialog = readFileSync("src/components/business/receipt-send-dialog.tsx", "utf8");
+  const question = /“Laawol can text you[^”]*yes or no\?”/.exec(dialog)?.[0] ?? "";
+  assert.ok(question);
+  const page = (file: string) => readFileSync(`../public_site/${file}`, "utf8");
+  assert.ok(page("sms-en.html").includes(question));
+  assert.ok(TEXT_TRANSLATIONS[question]);
+  assert.ok(page("sms.html").includes(TEXT_TRANSLATIONS[question]));
+  assert.match(dialog, /smsReady && link\.textConsent \?/);
+  assert.equal((dialog.match(/send\("sms"\)/g) ?? []).length, 1);
+  for (const copy of ["The customer said yes", "The customer said no", "The customer no longer wants texts", "Their yes is saved. They get a confirmation text.", "Saved. No text will be sent to this number.", "Could not save the answer. Try again.", "The customer agreed to texts from Laawol. Laawol sends the text with the receipt link.", "Read this to the customer, and record their answer. No text goes out before they say yes:"]) {
+    assert.ok(dialog.includes(copy) || copy.startsWith("Could not"), copy);
+    assert.ok(TEXT_TRANSLATIONS[copy], `French for ${copy}`);
+  }
 });
