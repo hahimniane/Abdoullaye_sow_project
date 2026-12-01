@@ -180,6 +180,10 @@ describe("the parking texts' switch", () => {
   it("is asked before any parking text is sent", () => {
     const source = require("node:fs").readFileSync(
         require("node:path").join(__dirname, "../index.js"), "utf8");
-    assert.match(source, /async function smsWalkUpParkingCustomer\([^)]*\) \{[^}]*?if \(!receiptSend\.smsParkingSwitchOn\(\)\) return false;/);
+    const start = source.indexOf("async function smsWalkUpParkingCustomer(");
+    const sender = source.slice(start, source.indexOf("\n}", start));
+    const guard = sender.indexOf(
+        "if (!receiptSend.smsParkingSwitchOn()) return false;");
+    assert.ok(guard > 0 && guard < sender.indexOf("sendTwilioSms("));
   });
 });
