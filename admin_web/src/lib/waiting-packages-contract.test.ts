@@ -273,6 +273,9 @@ test("a refused save brings the first bad field into view, and refusals sit besi
   for (const field of WAITING_PACKAGE_FIELD_ORDER) {
     if (field === "wpk-customer-phone" || field === "wpk-receiver-phone") {
       assert.match(panelSource, new RegExp(`<ContactPhone\\s+id="${field}"`));
+    } else if (field === "wpk-customer-phone2" || field === "wpk-receiver-phone2") {
+      // The other number sits inside its person's ContactPhone, with its own message.
+      assert.match(panelSource, new RegExp(`other=\\{\\{ id: "${field}"[\\s\\S]*?error: fieldError\\("${field}"\\)`));
     } else if (field === "wpk-pieces") {
       // The pieces editor shows each piece's own problem under that piece.
       assert.match(panelSource, /<PiecesEditor\s+id="wpk-pieces"[\s\S]*?showErrors=\{triedSave\}/);
