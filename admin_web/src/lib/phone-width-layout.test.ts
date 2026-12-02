@@ -111,3 +111,11 @@ test("the Volume tiles keep two columns on a phone and never scroll the page sid
   assert.match(phone, /\.vol-business-picker select \{[^}]*min-width: 0;[^}]*width: 100%;/);
   assert.ok(styles.indexOf(tablet) > styles.indexOf(".metric-grid.vol-tile-row.received {"), "phone rules come after the base rules");
 });
+
+test("an add button in the send-a-package form wraps its label instead of widening the page", () => {
+  // 2026-12-02: "Pas sûr de la taille ? Estimez-la en 3D" in a nowrap button
+  // measured 325 px and pushed the page to 401 px on a 375 px phone.
+  const add = rule(".pkr-add");
+  assert.match(add, /white-space:\s*normal/);
+  assert.match(add, /max-width:\s*100%/);
+});

@@ -15650,7 +15650,8 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
 
 .pkr-price { margin: 0; }
 .pkr-price strong { color: var(--money); }
-.pkr-add { justify-self: start; }
+/* Long labels ("Pas sûr de la taille ? Estimez-la en 3D") wrap inside the card: nowrap made the page 401 px wide on a 375 px phone. */
+.pkr-add { justify-self: start; max-width: 100%; text-align: left; white-space: normal; }
 
 .pkr-photos { display: flex; flex-wrap: wrap; gap: 8px; }
 
