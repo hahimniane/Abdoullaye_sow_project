@@ -13,7 +13,6 @@ import 'navigation/app_navigator.dart';
 import 'providers/language_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/app_gate_provider.dart';
-import 'services/first_open_service.dart';
 import 'services/lot_ledger.dart' show setMoneyDisplayLanguage;
 import 'services/package_link_service.dart';
 import 'services/push_notification_service.dart';
@@ -102,13 +101,6 @@ void main() async {
   // device that cannot attest starts the app instead of hanging it.
   await _startupStep('Crashlytics', initializeFirebaseCrashlytics);
   await _startupStep('App Check', initializeFirebaseAppCheck);
-
-  // A new install tells the server once (docs/APP_DOWNLOADS.md).
-  unawaited(
-    FirstOpenService().run(
-      languageCode: PlatformDispatcher.instance.locale.languageCode,
-    ),
-  );
 
   // Neither of these is read before a screen asks for it, so they finish in
   // the background rather than standing between the customer and the app.

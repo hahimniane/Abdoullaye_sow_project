@@ -7,9 +7,6 @@ const {describe, it} = require("node:test");
 const d = require("../app_downloads");
 const {createAppDownloads} = require("../app_downloads_handlers");
 
-const OPEN = {installId: "0123456789abcdef0123456789abcdef",
-  platform: "ios", store: "com.apple", version: "1.0.35", build: "72",
-  language: "fr"};
 const HEAD = ["Provider", "Title", "Units", "Product Type Identifier",
   "Apple Identifier", "Device"];
 const report = (...rows) => [HEAD, ...rows.map(([units, type, app, device]) =>
@@ -25,51 +22,6 @@ const PEM = crypto.generateKeyPairSync("ec", {namedCurve: "P-256",
   publicKeyEncoding: {type: "spki", format: "pem"}});
 const SECRET = JSON.stringify({issuer: "i-1", keyId: "K1", vendor: "123",
   key: PEM.privateKey});
-
-describe("a first open", () => {
-  it("is a random number and what the phone runs, nothing else", () => {
-    assert.deepEqual(d.firstOpenOf({...OPEN, phone: "+16465550100",
-      uid: "u1", name: "Awa"}), {installId: OPEN.installId, platform: "ios",
-      version: "1.0.35", build: "72", language: "fr"});
-    assert.equal(d.firstOpenOf({...OPEN, language: "de"}).language, "en");
-  });
-  it("counts only an app from the stores", () => {
-    for (const store of ["com.apple.testflight", "com.apple.simulator",
-      "com.android.vending", "", null]) {
-      assert.equal(d.firstOpenOf({...OPEN, store}), null, String(store));
-    }
-    assert.ok(d.firstOpenOf({...OPEN, platform: "android",
-      store: "com.android.vending"}));
-  });
-  it("refuses anything that is not one", () => {
-    for (const wrong of [{installId: "x"}, {installId: "A".repeat(32)},
-      {platform: "web"}, {version: "1"}, {version: "1.0; drop"},
-      {build: "x"}]) {
-      assert.equal(d.firstOpenOf({...OPEN, ...wrong}), null);
-    }
-    assert.equal(d.firstOpenOf(null), null);
-  });
-  it("is counted, and announced only so many times a day", () => {
-    const open = d.firstOpenOf(OPEN);
-    let step = d.countFirstOpen(null, open, "2026-12-01");
-    assert.deepEqual(step, {counter: {total: 1, ios: 1, android: 0,
-      day: "2026-12-01", today: 1}, announce: true});
-    step = d.countFirstOpen({...step.counter, today: d.MAX_ALERTS_PER_DAY},
-        open, "2026-12-01");
-    assert.equal(step.announce, false);
-    assert.equal(step.counter.total, 2);
-    assert.equal(d.countFirstOpen(step.counter, open, "2026-12-02").announce,
-        true);
-  });
-  it("is told in the admin's language", () => {
-    assert.deepEqual(d.firstOpenMessage("en", d.firstOpenOf(OPEN), 12), {
-      title: "New Laawol install",
-      body: "iPhone, version 1.0.35, in French. Total since counting " +
-        "began: 12."});
-    assert.match(d.firstOpenMessage("fr", d.firstOpenOf(OPEN), 12).body,
-        /^iPhone, version 1\.0\.35, en français\./);
-  });
-});
 
 describe("New York's clock", () => {
   it("is right in winter and in summer", () => {
@@ -203,8 +155,7 @@ describe("the morning message", () => {
 // A small in-memory Firestore: what the handlers use, and no more.
 function fakeDb() {
   const store = new Map();
-  const ref = (path) => ({path,
-    get: async () => snap(path)});
+  const ref = (path) => ({path});
   const snap = (path) => ({exists: store.has(path),
     data: () => store.get(path)});
   const write = (path, value, merge) => store.set(path,
@@ -212,8 +163,6 @@ function fakeDb() {
   return {store,
     collection: (name) => ({doc: (id) => ref(`${name}/${id}`)}),
     runTransaction: (work) => work({get: async (r) => snap(r.path),
-      getAll: async (...refs) => refs.map((r) => snap(r.path)),
-      create: (r, value) => write(r.path, value),
       set: (r, value, options) => write(r.path, value, options?.merge)}),
     batch: () => {
       const all = [];
@@ -240,10 +189,7 @@ function setup(options = {}) {
       {id: "out", role: "admin", adminRole: "superAdmin", blocked: true}],
     isBlocked: (user) => user.blocked === true,
     logger: {warn: () => {}, info: () => {}},
-    notify: async (message) => {
-      if (options.pushFails) throw new Error("no push");
-      told.push(message);
-    },
+    notify: async (message) => told.push(message),
     fetch: async (url) => {
       const day = new URL(url).searchParams.get("filter[reportDate]");
       asked.push(day);
@@ -258,31 +204,6 @@ function setup(options = {}) {
     readPlayFile: async (path) => options.play ? options.play(path) : null});
   return {db, told, asked, clock, handlers};
 }
-
-describe("an app's first open, end to end", () => {
-  it("is counted once and told to super admins only", async () => {
-    const {db, told, handlers} = setup();
-    assert.deepEqual(await handlers.recordFirstOpen(OPEN), {counted: true});
-    assert.deepEqual(told.map((t) => t.uid), ["boss", "patron"]);
-    assert.equal(told[0].data.type, "app_downloads");
-    assert.deepEqual(await handlers.recordFirstOpen(OPEN), {counted: false});
-    assert.equal(told.length, 2);
-    assert.equal(db.store.get("appDownloadState/firstOpens").total, 1);
-    assert.deepEqual(Object.keys(db.store.get(
-        `appInstalls/${OPEN.installId}`)).sort(),
-    ["atMs", "build", "language", "platform", "version"]);
-  });
-  it("ignores a development install, and survives a push that fails",
-      async () => {
-        const quiet = setup();
-        assert.deepEqual(await quiet.handlers.recordFirstOpen(
-            {...OPEN, store: "com.apple.testflight"}), {counted: false});
-        assert.equal(quiet.db.store.size, 0);
-        const broken = setup({pushFails: true});
-        assert.deepEqual(await broken.handlers.recordFirstOpen(OPEN),
-            {counted: true});
-      });
-});
 
 describe("the morning message, end to end", () => {
   const both = {appleKey: SECRET, playBucket: "b"};

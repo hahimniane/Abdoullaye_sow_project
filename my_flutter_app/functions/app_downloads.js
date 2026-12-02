@@ -2,12 +2,10 @@
 
 /**
  * App downloads (docs/APP_DOWNLOADS.md; owner, 2026-12-01: "I want to be
- * informed anytime someone downloads our app"). The stores say nothing about
- * one download, so there are two sources:
- *
- *  - the app's own first open, told at once (recordFirstOpen);
- *  - each store's official daily figures, read every morning and told only
- *    when there are new downloads.
+ * informed anytime someone downloads our app"; then "only when there are new
+ * downloads", and option A: the stores' official figures, not the app's first
+ * open). Each store's daily figures are read every morning and told only when
+ * there are new downloads.
  *
  * Pure: no Firestore, no network, no clock. index.js and
  * app_downloads_handlers.js do the rest.
@@ -26,44 +24,14 @@ const RETRY_MS = 30 * 60 * 1000;
 const MAX_TRIES = 6;
 /** Apple publishes a day at a time: the most read in one run. */
 const MAX_APPLE_DAYS = 120;
-/** More first opens than this in a day are counted, not announced. */
-const MAX_ALERTS_PER_DAY = 50;
 
-/** The `data.type` of both messages. */
+/** The `data.type` of the message. */
 const APP_DOWNLOADS_TYPE = "app_downloads";
 /** Server-only collections (firestore.rules denies every client). */
-const APP_INSTALLS = "appInstalls";
 const APP_DOWNLOAD_DAYS = "appDownloadDays";
 const APP_DOWNLOAD_STATE = "appDownloadState";
 
-const PLATFORMS = Object.freeze(["ios", "android"]);
-/** Where a real customer's app comes from: not TestFlight, not a cable. */
-const STORES = Object.freeze({ios: "com.apple",
-  android: "com.android.vending"});
-
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
-
-/**
- * A first open as the app reports it. A random number and what the phone
- * runs: nothing about the person.
- *
- * @param {object} data The call's data.
- * @return {?object} {installId, platform, version, build, language}, or null
- *   when it is not one (including a TestFlight or development install).
- */
-function firstOpenOf(data) {
-  const installId = text(data?.installId, 60);
-  const platform = text(data?.platform, 20);
-  const version = text(data?.version, 20);
-  const build = text(data?.build, 10);
-  if (!/^[0-9a-f]{32}$/.test(installId) || !PLATFORMS.includes(platform) ||
-      text(data?.store, 60) !== STORES[platform] ||
-      !/^\d+(\.\d+){1,3}$/.test(version) || !/^\d+$/.test(build)) {
-    return null;
-  }
-  return {installId, platform, version, build,
-    language: text(data?.language, 5) === "fr" ? "fr" : "en"};
-}
 
 /**
  * @param {number} ms A time.
@@ -97,49 +65,6 @@ function addDays(day, count) {
 function dayText(day) {
   return new Intl.DateTimeFormat("en-US", {timeZone: "UTC", month: "short",
     day: "numeric"}).format(new Date(`${day}T12:00:00Z`));
-}
-
-/**
- * The counter after a first open.
- *
- * @param {?object} before The counter (appDownloadState/firstOpens).
- * @param {object} open firstOpenOf's answer.
- * @param {string} day New York's date.
- * @return {{counter: object, announce: boolean}}
- */
-function countFirstOpen(before, open, day) {
-  const n = (value) => Math.max(0, Math.round(Number(value) || 0));
-  const today = before?.day === day ? n(before.today) + 1 : 1;
-  return {
-    counter: {
-      total: n(before?.total) + 1,
-      ios: n(before?.ios) + (open.platform === "ios" ? 1 : 0),
-      android: n(before?.android) + (open.platform === "android" ? 1 : 0),
-      day, today,
-    },
-    announce: today <= MAX_ALERTS_PER_DAY,
-  };
-}
-
-/**
- * @param {string} language en | fr.
- * @param {object} open firstOpenOf's answer.
- * @param {number} total First opens counted so far.
- * @return {{title: string, body: string}}
- */
-function firstOpenMessage(language, open, total) {
-  const phone = open.platform === "ios" ? "iPhone" : "Android";
-  const speaks = open.language === "fr" ?
-    {en: "French", fr: "français"} : {en: "English", fr: "anglais"};
-  return language === "fr" ? {
-    title: "Nouvelle installation de Laawol",
-    body: `${phone}, version ${open.version}, en ${speaks.fr}. ` +
-      `Total depuis le début du comptage : ${total}.`,
-  } : {
-    title: "New Laawol install",
-    body: `${phone}, version ${open.version}, in ${speaks.en}. ` +
-      `Total since counting began: ${total}.`,
-  };
 }
 
 /**
@@ -364,10 +289,8 @@ function summaryMessage(language, {apple, play}) {
 
 module.exports = {
   APPLE_APP_ID, PLAY_PACKAGE, FIRST_DAY, MAX_APPLE_DAYS, MAX_TRIES,
-  MAX_ALERTS_PER_DAY,
-  APP_DOWNLOADS_TYPE, APP_INSTALLS, APP_DOWNLOAD_DAYS, APP_DOWNLOAD_STATE,
-  firstOpenOf, newYorkTime, addDays, dayText, countFirstOpen,
-  firstOpenMessage, appleKeyOf, appleToken, appleReportUrl, appleDay,
-  appleMiss, playDays, playMonths, playReportPath, summaryDue, mergeStore,
-  summaryMessage,
+  APP_DOWNLOADS_TYPE, APP_DOWNLOAD_DAYS, APP_DOWNLOAD_STATE,
+  newYorkTime, addDays, dayText, appleKeyOf, appleToken, appleReportUrl,
+  appleDay, appleMiss, playDays, playMonths, playReportPath, summaryDue,
+  mergeStore, summaryMessage,
 };

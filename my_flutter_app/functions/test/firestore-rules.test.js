@@ -1903,10 +1903,10 @@ describe("business dashboard Firestore rules", () => {
   });
 
   // docs/APP_DOWNLOADS.md: a client that could write one could invent
-  // downloads, or read who installed when.
+  // downloads.
   it("keeps the app downloads server-only", async () => {
-    const docs = ["appInstalls/0123456789abcdef0123456789abcdef",
-      "appDownloadDays/apple_2026-12-01", "appDownloadState/summary"];
+    const docs = ["appDownloadDays/apple_2026-12-01",
+      "appDownloadState/summary"];
     await testEnv.withSecurityRulesDisabled(async (context) => {
       for (const path of docs) await context.firestore().doc(path).set({a: 1});
     });
@@ -1916,7 +1916,7 @@ describe("business dashboard Firestore rules", () => {
         await assertFails(db.doc(path).get());
         await assertFails(db.doc(path).set({a: 2}));
       }
-      await assertFails(db.collection("appInstalls").get());
+      await assertFails(db.collection("appDownloadDays").get());
     }
   });
 

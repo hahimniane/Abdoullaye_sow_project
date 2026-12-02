@@ -1306,16 +1306,6 @@ exports.lookupGuestTracking = onCall(
 exports.resolveSignInIdentifier = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true},
     async (request) => {
-      // The app's first open (docs/APP_DOWNLOADS.md), on a callable a phone
-      // may reach before anyone signs in: no CPU for a function of its own.
-      if (request.data?.action === "first_open") {
-        await enforceCallableRateLimit(request, {
-          name: "recordFirstOpen",
-          limit: 6,
-          windowSeconds: 60 * 60,
-        });
-        return appDownloads().recordFirstOpen(request.data);
-      }
       await enforceCallableRateLimit(request, {
         name: "resolveSignInIdentifier",
         limit: 8,

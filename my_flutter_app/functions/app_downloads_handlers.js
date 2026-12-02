@@ -18,7 +18,7 @@ const BUDGET_MS = 75 * 1000;
 /**
  * @param {object} deps {db, admins(db), notify({uid, title, body, data}),
  *   isBlocked, logger, fetch, readPlayFile(path) -> Buffer or null, now()}.
- * @return {object} {recordFirstOpen, sendMorningSummary}.
+ * @return {object} {sendMorningSummary}.
  */
 function createAppDownloads(deps) {
   const {db, logger} = deps;
@@ -38,44 +38,6 @@ function createAppDownloads(deps) {
       ...words(recipientLanguage(user)),
       data: {type: downloads.APP_DOWNLOADS_TYPE}})));
     return people.length;
-  }
-
-  /**
-   * An app's first open: counted once per install, and told.
-   *
-   * @param {object} data The call's data.
-   * @return {Promise<{counted: boolean}>}
-   */
-  async function recordFirstOpen(data) {
-    const open = downloads.firstOpenOf(data);
-    if (!open) return {counted: false};
-    const {day} = downloads.newYorkTime(now());
-    const installRef = db.collection(downloads.APP_INSTALLS)
-        .doc(open.installId);
-    const counterRef = db.collection(downloads.APP_DOWNLOAD_STATE)
-        .doc("firstOpens");
-    const step = await db.runTransaction(async (tx) => {
-      const [install, counter] = await tx.getAll(installRef, counterRef);
-      if (install.exists) return null;
-      const next = downloads.countFirstOpen(
-          counter.exists ? counter.data() : null, open, day);
-      tx.create(installRef, {platform: open.platform, version: open.version,
-        build: open.build, language: open.language, atMs: now()});
-      tx.set(counterRef, next.counter);
-      return next;
-    });
-    if (!step) return {counted: false};
-    if (step.announce) {
-      // The count is made: a push that cannot go out must not undo it.
-      try {
-        await tellSuperAdmins((language) => downloads.firstOpenMessage(
-            language, open, step.counter.total));
-      } catch (error) {
-        logger.warn("First open not announced",
-            {error: String(error?.message || error).slice(0, 200)});
-      }
-    }
-    return {counted: true};
   }
 
   /**
@@ -204,7 +166,7 @@ function createAppDownloads(deps) {
     return "sent";
   }
 
-  return {recordFirstOpen, sendMorningSummary};
+  return {sendMorningSummary};
 }
 
 module.exports = {createAppDownloads};
