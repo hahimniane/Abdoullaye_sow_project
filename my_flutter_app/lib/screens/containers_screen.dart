@@ -3359,14 +3359,16 @@ class _LineCard extends StatelessWidget {
     // (lineCustomer) and is not repeated after the arrow.
     final owner = line.isStock
         ? l10n.ctrStock
-        : [lineCustomerName(line), lineCustomerPhone(line)]
-            .where((p) => p.isNotEmpty)
-            .join(' · ');
+        : [
+            lineCustomerName(line),
+            joinPhones(lineCustomerPhone(line), lineCustomerPhone2(line)),
+          ].where((p) => p.isNotEmpty).join(' · ');
     final receiver = line.customerIsReceiver
         ? ''
-        : [line.receiverName, line.receiverPhone]
-            .where((p) => p.isNotEmpty)
-            .join(' · ');
+        : [
+            line.receiverName,
+            joinPhones(line.receiverPhone, line.receiverPhone2),
+          ].where((p) => p.isNotEmpty).join(' · ');
     final detail = [
       if (line.isCar && line.vinNumber.isNotEmpty && line.vehicleLabel != line.vinNumber)
         line.vinNumber,
@@ -4369,6 +4371,8 @@ class _LineFormSheetState extends State<_LineFormSheet> {
   final _phone = TextEditingController();
   final _receiver = TextEditingController();
   final _receiverPhone = TextEditingController();
+  final _phone2 = TextEditingController();
+  final _receiverPhone2 = TextEditingController();
   final _lotFilter = TextEditingController();
   final _length = TextEditingController();
   final _width = TextEditingController();
@@ -4537,9 +4541,11 @@ class _LineFormSheetState extends State<_LineFormSheet> {
     if (!line.isStock && !line.senderIsReceiver) {
       _customer.text = line.customerName;
       _phone.text = line.customerPhone;
+      _phone2.text = line.customerPhone2;
     }
     _receiver.text = line.receiverName;
     _receiverPhone.text = line.receiverPhone;
+    _receiverPhone2.text = line.receiverPhone2;
     // A switch staff turned off stays off; someone with no number yet starts
     // switched on, as on a new line.
     _notifyCustomer = line.senderIsReceiver ||
@@ -4574,8 +4580,8 @@ class _LineFormSheetState extends State<_LineFormSheet> {
     if (_ownsUnits) _units.dispose();
     for (final c in [
       _vin, _make, _model, _year, _customer, _phone,
-      _receiver, _receiverPhone, _lotFilter, _length, _width, _height, _price,
-      _payAmount, _payNote,
+      _receiver, _receiverPhone, _phone2, _receiverPhone2, _lotFilter,
+      _length, _width, _height, _price, _payAmount, _payNote,
     ]) {
       c.dispose();
     }
@@ -4980,6 +4986,10 @@ class _LineFormSheetState extends State<_LineFormSheet> {
         customerPhone: _phone.text,
         receiverName: _receiver.text,
         receiverPhone: _receiverPhone.text,
+        customerPhone2: _owner == containerOwnerCustomer && !_senderIsReceiver
+            ? _phone2.text
+            : '',
+        receiverPhone2: _receiverPhone2.text,
         notifyCustomer: _notifyCustomer,
         notifyReceiver: _notifyReceiver,
         senderIsReceiver:
@@ -5151,8 +5161,10 @@ class _LineFormSheetState extends State<_LineFormSheet> {
           );
           _customer.clear();
           _phone.clear();
+          _phone2.clear();
           _receiver.clear();
           _receiverPhone.clear();
+          _receiverPhone2.clear();
           _notifyCustomer = true;
           _notifyReceiver = true;
           _senderIsReceiver = false;
@@ -5298,6 +5310,7 @@ class _LineFormSheetState extends State<_LineFormSheet> {
         for (final c in [
           _vin, _make, _model, _year, _lotFilter,
           _length, _width, _height, _price, _receiver, _receiverPhone,
+          _phone2, _receiverPhone2,
         ]) {
           c.clear();
         }
@@ -5337,6 +5350,8 @@ class _LineFormSheetState extends State<_LineFormSheet> {
     'receiver_name_required',
     'customer_phone_invalid',
     'receiver_phone_invalid',
+    'customer_phone2_invalid',
+    'receiver_phone2_invalid',
     'package_destination_required',
     'size_invalid',
     'price_invalid',
@@ -5860,6 +5875,14 @@ class _LineFormSheetState extends State<_LineFormSheet> {
                 onNotifyChanged: (v) => setState(() => _notifyCustomer = v),
                 onChanged: () => _clearError('customer_phone_invalid'),
               ),
+              const SizedBox(height: AppSpacing.md),
+              _OtherPhone(
+                fieldKey: 'line-phone2',
+                controller: _phone2,
+                initialCountryCode: widget.customerCountryCode,
+                errorText: errorFor('customer_phone2_invalid'),
+                onChanged: () => _clearError('customer_phone2_invalid'),
+              ),
               const SizedBox(height: AppSpacing.sm),
             ],
             if (!_waiting)
@@ -5894,6 +5917,15 @@ class _LineFormSheetState extends State<_LineFormSheet> {
               notify: _notifyReceiver,
               onNotifyChanged: (v) => setState(() => _notifyReceiver = v),
               onChanged: () => _clearError('receiver_phone_invalid'),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _OtherPhone(
+              fieldKey: 'line-receiver-phone2',
+              controller: _receiverPhone2,
+              initialCountryCode:
+                  _waiting ? _receiverCountry : widget.receiverCountryCode,
+              errorText: errorFor('receiver_phone2_invalid'),
+              onChanged: () => _clearError('receiver_phone2_invalid'),
             ),
             if (!isCar && !_editing && !_waiting) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -5963,6 +5995,42 @@ class _LineFormSheetState extends State<_LineFormSheet> {
 /// The warning and the switch listen to the controller themselves and sit
 /// after the field, so a number the field rewrites into international form
 /// as it mounts is read in its final shape.
+/// "Other number (optional)": a second number for the sender or the receiver.
+/// Saved and shown to staff only; it has no WhatsApp switch because nothing
+/// is ever sent to it. Same field as the main phone.
+class OtherPhoneField extends StatelessWidget {
+  const OtherPhoneField({
+    super.key,
+    required this.fieldKey,
+    required this.controller,
+    required this.initialCountryCode,
+    required this.onChanged,
+    this.errorText,
+  });
+
+  final String fieldKey;
+  final TextEditingController controller;
+  final String initialCountryCode;
+  final String? errorText;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return CountryPhoneField(
+      fieldKey: Key(fieldKey),
+      controller: controller,
+      labelText: l10n.ctrOtherPhone,
+      initialCountryCode: initialCountryCode,
+      errorText: errorText,
+      autofillHints: null,
+      onChanged: (_) => onChanged(),
+    );
+  }
+}
+
+typedef _OtherPhone = OtherPhoneField;
+
 class _ContactPhone extends StatelessWidget {
   const _ContactPhone({
     required this.fieldKey,
@@ -6140,6 +6208,9 @@ class _LineContactsSheetState extends State<_LineContactsSheet> {
   late final _receiver = TextEditingController(text: widget.line.receiverName);
   late final _receiverPhone =
       TextEditingController(text: widget.line.receiverPhone);
+  late final _phone2 = TextEditingController(text: _start.customerPhone2);
+  late final _receiverPhone2 =
+      TextEditingController(text: widget.line.receiverPhone2);
 
   /// A switch that was turned off stays off; a person who had no number yet
   /// starts switched on, as on a new line.
@@ -6156,7 +6227,9 @@ class _LineContactsSheetState extends State<_LineContactsSheet> {
 
   @override
   void dispose() {
-    for (final c in [_customer, _phone, _receiver, _receiverPhone]) {
+    for (final c in [
+      _customer, _phone, _receiver, _receiverPhone, _phone2, _receiverPhone2,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -6173,6 +6246,8 @@ class _LineContactsSheetState extends State<_LineContactsSheet> {
         customerPhone: _phone.text,
         receiverName: _receiver.text,
         receiverPhone: _receiverPhone.text,
+        customerPhone2: _customerLine && !_senderIsReceiver ? _phone2.text : '',
+        receiverPhone2: _receiverPhone2.text,
         notifyCustomer: _notifyCustomer,
         notifyReceiver: _notifyReceiver,
         senderIsReceiver: _customerLine && _senderIsReceiver,
@@ -6183,6 +6258,8 @@ class _LineContactsSheetState extends State<_LineContactsSheet> {
     'receiver_name_required',
     'customer_phone_invalid',
     'receiver_phone_invalid',
+    'customer_phone2_invalid',
+    'receiver_phone2_invalid',
   };
 
   Future<void> _submit() async {
@@ -6281,10 +6358,12 @@ class _LineContactsSheetState extends State<_LineContactsSheet> {
                 _senderIsReceiver = on;
                 _customer.clear();
                 _phone.clear();
+                _phone2.clear();
                 _notifyCustomer = true;
                 _errors = {..._errors}
                   ..remove('customer_name_required')
-                  ..remove('customer_phone_invalid');
+                  ..remove('customer_phone_invalid')
+                  ..remove('customer_phone2_invalid');
               }),
             ),
           ],
@@ -6311,6 +6390,14 @@ class _LineContactsSheetState extends State<_LineContactsSheet> {
               onNotifyChanged: (v) => setState(() => _notifyCustomer = v),
               onChanged: () => _clearError('customer_phone_invalid'),
             ),
+            const SizedBox(height: AppSpacing.md),
+            _OtherPhone(
+              fieldKey: 'contacts-phone2',
+              controller: _phone2,
+              initialCountryCode: widget.customerCountryCode,
+              errorText: errorFor('customer_phone2_invalid'),
+              onChanged: () => _clearError('customer_phone2_invalid'),
+            ),
           ],
           const SizedBox(height: AppSpacing.md),
           TextField(
@@ -6334,6 +6421,14 @@ class _LineContactsSheetState extends State<_LineContactsSheet> {
             notify: _notifyReceiver,
             onNotifyChanged: (v) => setState(() => _notifyReceiver = v),
             onChanged: () => _clearError('receiver_phone_invalid'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _OtherPhone(
+            fieldKey: 'contacts-receiver-phone2',
+            controller: _receiverPhone2,
+            initialCountryCode: widget.receiverCountryCode,
+            errorText: errorFor('receiver_phone2_invalid'),
+            onChanged: () => _clearError('receiver_phone2_invalid'),
           ),
         ],
       ),
@@ -6953,6 +7048,8 @@ String containerErrorText(
     'receiver_name_required' => l10n.ctrErrReceiverName,
     'customer_phone_invalid' => l10n.ctrErrCustomerPhoneInvalid,
     'receiver_phone_invalid' => l10n.ctrErrReceiverPhoneInvalid,
+    'customer_phone2_invalid' => l10n.ctrErrCustomerPhone2Invalid,
+    'receiver_phone2_invalid' => l10n.ctrErrReceiverPhone2Invalid,
     'vin_already_loaded' => conflictWaiting
         ? l10n.ctrErrVinAlreadyWaiting
         : conflictName.isEmpty

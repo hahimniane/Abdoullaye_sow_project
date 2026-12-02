@@ -92,7 +92,7 @@ void main() {
     // Both phones are the shared picker, never a free-text field: the
     // customer's starts in the business's country, the receiver's in the
     // country the box is going to.
-    expect(find.byType(CountryPhoneField), findsNWidgets(2));
+    expect(find.byType(CountryPhoneField), findsNWidgets(4));
     expect(
       find.descendant(
         of: find.ancestor(

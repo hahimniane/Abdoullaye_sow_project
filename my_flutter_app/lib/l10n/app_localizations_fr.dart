@@ -9612,6 +9612,17 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le téléphone du destinataire ne ressemble pas à un numéro de téléphone.';
 
   @override
+  String get ctrOtherPhone => 'Autre numéro (facultatif)';
+
+  @override
+  String get ctrErrCustomerPhone2Invalid =>
+      'L\'autre numéro de l\'expéditeur ne ressemble pas à un numéro de téléphone.';
+
+  @override
+  String get ctrErrReceiverPhone2Invalid =>
+      'L\'autre numéro du destinataire ne ressemble pas à un numéro de téléphone.';
+
+  @override
   String get ctrNotifyToggle =>
       'Envoyer à cette personne les mises à jour WhatsApp de cet envoi';
 

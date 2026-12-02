@@ -744,6 +744,8 @@ void main() {
         'customerPhone': '+224622112233',
         'receiverName': 'Mariama',
         'receiverPhone': '+224620000000',
+        'customerPhone2': '',
+        'receiverPhone2': '',
         'notifyCustomer': true,
         'notifyReceiver': true,
         'senderIsReceiver': false,

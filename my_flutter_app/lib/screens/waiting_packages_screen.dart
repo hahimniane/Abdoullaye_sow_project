@@ -1229,14 +1229,16 @@ class WaitingPackageCard extends StatelessWidget {
         staff.where((s) => s.id == line.addedByStaffId).firstOrNull?.name ?? '';
     // With no sender of its own, the receiver is the customer
     // (lineCustomer) and is not repeated after the arrow.
-    final owner = [lineCustomerName(line), lineCustomerPhone(line)]
-        .where((p) => p.isNotEmpty)
-        .join(' · ');
+    final owner = [
+      lineCustomerName(line),
+      joinPhones(lineCustomerPhone(line), lineCustomerPhone2(line)),
+    ].where((p) => p.isNotEmpty).join(' · ');
     final receiver = line.customerIsReceiver
         ? ''
-        : [line.receiverName, line.receiverPhone]
-            .where((p) => p.isNotEmpty)
-            .join(' · ');
+        : [
+            line.receiverName,
+            joinPhones(line.receiverPhone, line.receiverPhone2),
+          ].where((p) => p.isNotEmpty).join(' · ');
     final size = packageSize(line);
     final where = [
       // "3 pieces · Guinea": the count the labels are printed for.

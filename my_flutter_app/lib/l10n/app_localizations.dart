@@ -16656,6 +16656,24 @@ abstract class AppLocalizations {
   /// **'The receiver\'s phone doesn\'t look like a phone number.'**
   String get ctrErrReceiverPhoneInvalid;
 
+  /// No description provided for @ctrOtherPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Other number (optional)'**
+  String get ctrOtherPhone;
+
+  /// No description provided for @ctrErrCustomerPhone2Invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The sender\'s other number doesn\'t look like a phone number.'**
+  String get ctrErrCustomerPhone2Invalid;
+
+  /// No description provided for @ctrErrReceiverPhone2Invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver\'s other number doesn\'t look like a phone number.'**
+  String get ctrErrReceiverPhone2Invalid;
+
   /// No description provided for @ctrNotifyToggle.
   ///
   /// In en, this message translates to:
