@@ -651,6 +651,8 @@ class ContainerLineDraft {
     this.customerPhone = '',
     this.receiverName = '',
     this.receiverPhone = '',
+    this.customerPhone2 = '',
+    this.receiverPhone2 = '',
     this.notifyCustomer = true,
     this.notifyReceiver = true,
     this.senderIsReceiver = false,
@@ -692,6 +694,11 @@ class ContainerLineDraft {
   /// Who collects it at the other end - the name written on the barrel.
   final String receiverName;
   final String receiverPhone;
+
+  /// Each person's other number (optional): saved and shown to staff only,
+  /// never messaged.
+  final String customerPhone2;
+  final String receiverPhone2;
 
   /// Whether each person hears about the shipment on WhatsApp. On unless
   /// staff switch it off; there is nobody to tell without a number, so the
@@ -796,6 +803,8 @@ List<String> validateContainerLine(
       input.receiverPhone,
       owner,
       senderIsReceiver: input.senderIsReceiver,
+      customerPhone2: input.customerPhone2,
+      receiverPhone2: input.receiverPhone2,
     ),
   );
   if (pieced) {
@@ -874,6 +883,8 @@ List<String> _contactPhoneErrors(
   String receiverPhone,
   String owner, {
   bool senderIsReceiver = false,
+  String customerPhone2 = '',
+  String receiverPhone2 = '',
 }) {
   return [
     // A sender who is the receiver has the receiver's phone, checked below.
@@ -882,6 +893,13 @@ List<String> _contactPhoneErrors(
         !containerPhoneAcceptable(customerPhone))
       'customer_phone_invalid',
     if (!containerPhoneAcceptable(receiverPhone)) 'receiver_phone_invalid',
+    // The other numbers are optional and checked like the main ones. A sender
+    // who is the receiver has no other number of their own.
+    if (owner == containerOwnerCustomer &&
+        !senderIsReceiver &&
+        !containerPhoneAcceptable(customerPhone2))
+      'customer_phone2_invalid',
+    if (!containerPhoneAcceptable(receiverPhone2)) 'receiver_phone2_invalid',
   ];
 }
 
@@ -898,6 +916,8 @@ Map<String, dynamic> _containerLineContacts({
   required Object? notifyCustomer,
   required Object? notifyReceiver,
   bool senderIsReceiver = false,
+  String customerPhone2 = '',
+  String receiverPhone2 = '',
 }) {
   final customer = owner == containerOwnerCustomer;
   // "Sender is the receiver": one person, written on both sides.
@@ -907,6 +927,7 @@ Map<String, dynamic> _containerLineContacts({
   final storedCustomerPhone = !customer
       ? ''
       : (same ? storedReceiverPhone : containerPhone(customerPhone));
+  final storedReceiverPhone2 = containerPhone(receiverPhone2);
   final receiverOn =
       storedReceiverPhone.isNotEmpty && _onUnlessOff(notifyReceiver);
   return {
@@ -918,6 +939,12 @@ Map<String, dynamic> _containerLineContacts({
     // own agent at the port.
     'receiverName': storedReceiverName,
     'receiverPhone': storedReceiverPhone,
+    // Other numbers: stored for staff, never messaged. Stock has no sender,
+    // so it sends no `customerPhone2`.
+    if (customer)
+      'customerPhone2':
+          same ? storedReceiverPhone2 : containerPhone(customerPhone2),
+    'receiverPhone2': storedReceiverPhone2,
     // One person on both sides has one switch: the receiver's.
     'notifyCustomer': same
         ? receiverOn
@@ -934,6 +961,8 @@ ContainerLineContactsDraft _draftContacts(ContainerLineDraft input) =>
       customerPhone: input.customerPhone,
       receiverName: input.receiverName,
       receiverPhone: input.receiverPhone,
+      customerPhone2: input.customerPhone2,
+      receiverPhone2: input.receiverPhone2,
       notifyCustomer: input.notifyCustomer,
       notifyReceiver: input.notifyReceiver,
       senderIsReceiver: input.senderIsReceiver,
@@ -955,6 +984,8 @@ bool lineContactsEdited(
     customerPhone: current.customerPhone,
     receiverName: current.receiverName,
     receiverPhone: current.receiverPhone,
+    customerPhone2: current.customerPhone2,
+    receiverPhone2: current.receiverPhone2,
     notifyCustomer: current.notifyCustomer,
     notifyReceiver: current.notifyReceiver,
     senderIsReceiver: current.senderIsReceiver,
@@ -965,6 +996,8 @@ bool lineContactsEdited(
     customerPhone: next.customerPhone,
     receiverName: next.receiverName,
     receiverPhone: next.receiverPhone,
+    customerPhone2: next.customerPhone2,
+    receiverPhone2: next.receiverPhone2,
     notifyCustomer: next.notifyCustomer,
     notifyReceiver: next.notifyReceiver,
     senderIsReceiver: next.senderIsReceiver,
@@ -982,6 +1015,20 @@ bool lineContactsEdited(
     return (name: line.customerName, phone: line.customerPhone);
   }
   return (name: line.receiverName, phone: line.receiverPhone);
+}
+
+/// A number with its other number after it ("+1 646... · +1 718..."), or just
+/// the one that is there. Staff-only display.
+String joinPhones(String phone, String phone2) =>
+    [phone, phone2].where((p) => p.isNotEmpty).join(' · ');
+
+/// The customer's other number, from the same person as [lineCustomerPhone].
+String lineCustomerPhone2(ContainerLine line) {
+  if (line.isStock) return '';
+  if (line.customerName.isNotEmpty || line.customerPhone.isNotEmpty) {
+    return line.customerPhone2;
+  }
+  return line.receiverPhone2;
 }
 
 /// The customer's name ([lineCustomer]). Mirrors `lineCustomerName`.
@@ -1028,6 +1075,8 @@ Map<String, dynamic> containerLineRecord(ContainerLineDraft input) {
         customerPhone: input.customerPhone,
         receiverName: input.receiverName,
         receiverPhone: input.receiverPhone,
+        customerPhone2: input.customerPhone2,
+        receiverPhone2: input.receiverPhone2,
         notifyCustomer: input.notifyCustomer,
         notifyReceiver: input.notifyReceiver,
         senderIsReceiver: input.senderIsReceiver,
@@ -1058,6 +1107,8 @@ Map<String, dynamic> containerLineRecord(ContainerLineDraft input) {
       customerPhone: input.customerPhone,
       receiverName: input.receiverName,
       receiverPhone: input.receiverPhone,
+      customerPhone2: input.customerPhone2,
+      receiverPhone2: input.receiverPhone2,
       notifyCustomer: input.notifyCustomer,
       notifyReceiver: input.notifyReceiver,
       senderIsReceiver: input.senderIsReceiver,
@@ -1078,6 +1129,8 @@ class ContainerLineContactsDraft {
     this.customerPhone = '',
     this.receiverName = '',
     this.receiverPhone = '',
+    this.customerPhone2 = '',
+    this.receiverPhone2 = '',
     this.notifyCustomer = true,
     this.notifyReceiver = true,
     this.senderIsReceiver = false,
@@ -1092,6 +1145,8 @@ class ContainerLineContactsDraft {
         customerPhone: line.senderIsReceiver ? '' : line.customerPhone,
         receiverName: line.receiverName,
         receiverPhone: line.receiverPhone,
+        customerPhone2: line.senderIsReceiver ? '' : line.customerPhone2,
+        receiverPhone2: line.receiverPhone2,
         notifyCustomer: line.senderIsReceiver || line.notifyCustomer,
         notifyReceiver: line.notifyReceiver,
         senderIsReceiver: line.senderIsReceiver,
@@ -1101,6 +1156,8 @@ class ContainerLineContactsDraft {
   final String customerPhone;
   final String receiverName;
   final String receiverPhone;
+  final String customerPhone2;
+  final String receiverPhone2;
   final bool notifyCustomer;
   final bool notifyReceiver;
   final bool senderIsReceiver;
@@ -1126,6 +1183,8 @@ List<String> validateContainerLineContacts(
       input.receiverPhone,
       owner,
       senderIsReceiver: input.senderIsReceiver,
+      customerPhone2: input.customerPhone2,
+      receiverPhone2: input.receiverPhone2,
     ),
   );
   return errors;
@@ -1144,6 +1203,8 @@ Map<String, dynamic> containerLineContactsUpdate(
     customerPhone: input.customerPhone,
     receiverName: input.receiverName,
     receiverPhone: input.receiverPhone,
+    customerPhone2: input.customerPhone2,
+    receiverPhone2: input.receiverPhone2,
     notifyCustomer: input.notifyCustomer,
     notifyReceiver: input.notifyReceiver,
     senderIsReceiver: input.senderIsReceiver,
@@ -1169,6 +1230,8 @@ class ContainerLine implements PackageWeight {
     required this.customerPhone,
     this.receiverName = '',
     this.receiverPhone = '',
+    this.customerPhone2 = '',
+    this.receiverPhone2 = '',
     this.trackingCode = '',
     this.notifyCustomer = false,
     this.notifyReceiver = false,
@@ -1357,6 +1420,10 @@ class ContainerLine implements PackageWeight {
   final String receiverName;
   final String receiverPhone;
 
+  /// Other numbers (optional), for staff only: never messaged.
+  final String customerPhone2;
+  final String receiverPhone2;
+
   /// "CL-XXXXXX": what the customer types to follow it and what the package
   /// label carries. Empty on lines added before codes existed, until their
   /// container next moves.
@@ -1462,6 +1529,8 @@ class ContainerLine implements PackageWeight {
       customerPhone: customerPhone,
       receiverName: _text(d['receiverName'], containerMaxLabel),
       receiverPhone: receiverPhone,
+      customerPhone2: _text(d['customerPhone2'], 40),
+      receiverPhone2: _text(d['receiverPhone2'], 40),
       trackingCode: _text(d['trackingCode'], 40).toUpperCase(),
       notifyCustomer:
           customerPhone.isNotEmpty && _onUnlessOff(d['notifyCustomer']),

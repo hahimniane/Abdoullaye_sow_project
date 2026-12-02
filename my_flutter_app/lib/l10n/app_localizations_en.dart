@@ -9458,6 +9458,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'The receiver\'s phone doesn\'t look like a phone number.';
 
   @override
+  String get ctrOtherPhone => 'Other number (optional)';
+
+  @override
+  String get ctrErrCustomerPhone2Invalid =>
+      'The sender\'s other number doesn\'t look like a phone number.';
+
+  @override
+  String get ctrErrReceiverPhone2Invalid =>
+      'The receiver\'s other number doesn\'t look like a phone number.';
+
+  @override
   String get ctrNotifyToggle =>
       'Send this person WhatsApp updates about this shipment';
 
