@@ -8349,11 +8349,11 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Boxes": "Cartons",
   "Priced by size, not weight. Staff confirm the size when you drop it off.":
     "Prix selon la taille, pas le poids. Le personnel confirme la taille au dépôt.",
-  "Pick the closest size. Know the inches? The size follows them.":
-    "Choisissez la taille la plus proche. Vous connaissez les dimensions ? La taille les suit.",
+  "Pick the closest size. Not sure? Estimate it in 3D next to a person.":
+    "Choisissez la taille la plus proche. Pas sûr ? Estimez-la en 3D à côté d’une personne.",
   "How many of this size?": "Combien de cette taille ?",
-  "Know the inches?": "Vous connaissez les dimensions ?",
-  "I do not know the inches": "Je ne connais pas les dimensions",
+  "Not sure of the size? Estimate it in 3D": "Pas sûr de la taille ? Estimez-la en 3D",
+  "Use the picture instead": "Choisir une image à la place",
   "Add a box": "Ajouter un carton",
   "Optional, up to 3 photos. Only the business sees them.": "Facultatif, jusqu’à 3 photos. Seule l’entreprise les voit.",
   // The request page.

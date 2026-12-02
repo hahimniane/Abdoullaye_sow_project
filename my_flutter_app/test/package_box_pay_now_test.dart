@@ -368,7 +368,7 @@ void main() {
       );
     });
 
-    testWidgets('Know the inches? opens the designer; the size follows', (
+    testWidgets('Estimate it in 3D opens the designer; the size follows', (
       tester,
     ) async {
       final fake = await open(tester);
@@ -462,7 +462,7 @@ void main() {
       expect(find.text('Moyenne'), findsOneWidget);
       expect(find.text('Grande'), findsOneWidget);
       expect(find.text('Très grande'), findsOneWidget);
-      expect(find.text('Vous connaissez les pouces ?'), findsOneWidget);
+      expect(find.text('Pas sûr de la taille ? Estimez-la en 3D'), findsOneWidget);
       await _tap(tester, 'request-box-inches:0');
       expect(find.text('Votre carton'), findsOneWidget);
       expect(find.text('Utiliser ces pouces'), findsOneWidget);

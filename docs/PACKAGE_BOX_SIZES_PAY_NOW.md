@@ -231,7 +231,7 @@ model that would not load, a lost GPU context or 8 seconds. Touch and drag
 spin it (`touch-action: none`), it idles until touched.
 
 **Customer (app + website), Sea:** a box line = size picture cards (Small /
-Medium / Large / Extra large) + quantity, "Know the inches?" opens the
+Medium / Large / Extra large) + quantity, "Not sure of the size? Estimate it in 3D" opens the
 designer (the size follows the inches), optional photos (up to 3). Request
 page: optional **Pay now**.
 

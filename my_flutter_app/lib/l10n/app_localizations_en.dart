@@ -23064,7 +23064,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get boxFormHint =>
-      'Pick the picture closest to your box. Not sure of the size? Add the inches and we pick it for you.';
+      'Pick the picture closest to your box. Not sure of the size? Estimate it in 3D next to a person.';
 
   @override
   String get boxFormAdd => 'Add a box';
@@ -23081,7 +23081,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get boxFormHowMany => 'How many';
 
   @override
-  String get boxFormKnowInches => 'Know the inches?';
+  String get boxFormKnowInches => 'Not sure of the size? Estimate it in 3D';
 
   @override
   String get boxFormChangeInches => 'Change the inches';

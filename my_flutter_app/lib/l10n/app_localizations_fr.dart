@@ -23419,7 +23419,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get boxFormHint =>
-      'Choisissez l’image la plus proche de votre carton. Un doute sur la taille ? Ajoutez les pouces et nous la choisissons pour vous.';
+      'Choisissez l’image la plus proche de votre carton. Pas sûr de la taille ? Estimez-la en 3D à côté d’une personne.';
 
   @override
   String get boxFormAdd => 'Ajouter un carton';
@@ -23436,7 +23436,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get boxFormHowMany => 'Combien';
 
   @override
-  String get boxFormKnowInches => 'Vous connaissez les pouces ?';
+  String get boxFormKnowInches => 'Pas sûr de la taille ? Estimez-la en 3D';
 
   @override
   String get boxFormChangeInches => 'Modifier les pouces';

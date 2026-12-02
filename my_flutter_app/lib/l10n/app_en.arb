@@ -13090,7 +13090,7 @@
     }
   },
   "boxFormTitle": "Boxes",
-  "boxFormHint": "Pick the picture closest to your box. Not sure of the size? Add the inches and we pick it for you.",
+  "boxFormHint": "Pick the picture closest to your box. Not sure of the size? Estimate it in 3D next to a person.",
   "boxFormAdd": "Add a box",
   "boxFormLine": "Box {number}",
   "@boxFormLine": {
@@ -13102,7 +13102,7 @@
   },
   "boxFormRemove": "Remove this box",
   "boxFormHowMany": "How many",
-  "boxFormKnowInches": "Know the inches?",
+  "boxFormKnowInches": "Not sure of the size? Estimate it in 3D",
   "boxFormChangeInches": "Change the inches",
   "boxFormUsePicture": "Choose a picture instead",
   "boxFormInchesSummary": "{dims} · {size}",

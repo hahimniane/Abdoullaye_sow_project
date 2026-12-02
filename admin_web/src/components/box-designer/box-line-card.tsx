@@ -25,8 +25,8 @@ type Props = {
 
 /**
  * One box on the Send a package form (Sea): size picture cards and a
- * quantity, "Know the inches?" which opens the 3D designer (the size follows
- * the inches), and up to 3 optional photos. Typed inches always win over the
+ * quantity, "Not sure of the size? Estimate it in 3D" which opens the 3D
+ * designer to size the box by eye next to a person (the size follows the inches), and up to 3 optional photos. Typed inches always win over the
  * card that was tapped; tapping a card forgets the inches.
  */
 export function BoxLineCard({ line, lang, prices, comparing, disabled = false, onChange, onRemove, onAddPhotos, onRemovePhoto }: Props) {
@@ -37,7 +37,7 @@ export function BoxLineCard({ line, lang, prices, comparing, disabled = false, o
       <header>
         <span className="pkr-item-name">
           <strong>Box</strong>
-          <small>Pick the closest size. Know the inches? The size follows them.</small>
+          <small>Pick the closest size. Not sure? Estimate it in 3D next to a person.</small>
         </span>
         <button aria-label="Remove this piece" className="icon-button" disabled={disabled} onClick={onRemove} type="button">
           <Trash2 size={16} aria-hidden="true" />
@@ -69,7 +69,7 @@ export function BoxLineCard({ line, lang, prices, comparing, disabled = false, o
           }}
           type="button"
         >
-          <Ruler size={16} aria-hidden="true" /> Know the inches?
+          <Ruler size={16} aria-hidden="true" /> Not sure of the size? Estimate it in 3D
         </button>
       ) : (
         <div className="pkr-group">
@@ -83,7 +83,7 @@ export function BoxLineCard({ line, lang, prices, comparing, disabled = false, o
             }}
             type="button"
           >
-            I do not know the inches
+            Use the picture instead
           </button>
         </div>
       )}

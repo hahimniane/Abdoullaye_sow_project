@@ -70,7 +70,7 @@ export function sizeForDims(dims: Dims | null): BoxSizeId | null {
   return isBoxSizeId(id) ? id : null;
 }
 
-/** Inches a size's picture roughly stands for: where the designer opens when someone taps "Know the inches?". */
+/** Inches a size's picture roughly stands for: where the designer opens when someone taps "Not sure of the size? Estimate it in 3D". */
 const TYPICAL_DIMS: Readonly<Record<BoxSizeId, Dims>> = Object.freeze({
   small: { l: 14, w: 10, h: 8 },
   medium: { l: 20, w: 16, h: 14 },

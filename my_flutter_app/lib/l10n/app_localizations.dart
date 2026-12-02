@@ -38901,7 +38901,7 @@ abstract class AppLocalizations {
   /// No description provided for @boxFormHint.
   ///
   /// In en, this message translates to:
-  /// **'Pick the picture closest to your box. Not sure of the size? Add the inches and we pick it for you.'**
+  /// **'Pick the picture closest to your box. Not sure of the size? Estimate it in 3D next to a person.'**
   String get boxFormHint;
 
   /// No description provided for @boxFormAdd.
@@ -38931,7 +38931,7 @@ abstract class AppLocalizations {
   /// No description provided for @boxFormKnowInches.
   ///
   /// In en, this message translates to:
-  /// **'Know the inches?'**
+  /// **'Not sure of the size? Estimate it in 3D'**
   String get boxFormKnowInches;
 
   /// No description provided for @boxFormChangeInches.
