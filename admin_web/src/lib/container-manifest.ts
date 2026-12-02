@@ -297,6 +297,8 @@ export type ContainerRefusal =
   | "receiver_name_required"
   | "customer_phone_invalid"
   | "receiver_phone_invalid"
+  | "customer_phone2_invalid"
+  | "receiver_phone2_invalid"
   | "vin_already_loaded"
   | "vin_already_waiting"
   | "move_target_not_loading"
@@ -387,6 +389,8 @@ export const CONTAINER_MESSAGES: Record<ContainerRefusal, string> = {
     "The customer's phone doesn't look like a phone number.",
   receiver_phone_invalid:
     "The receiver's phone doesn't look like a phone number.",
+  customer_phone2_invalid: "The customer's other number doesn't look like a phone number.",
+  receiver_phone2_invalid: "The receiver's other number doesn't look like a phone number.",
   vin_already_loaded:
     "This car is already on another container that hasn't arrived.",
   vin_already_waiting: "This car is already waiting for a container.",
@@ -711,6 +715,9 @@ export type ContainerLineDraft = {
   /** Who collects it at the other end - the name written on the barrel. */
   receiverName: string;
   receiverPhone: string;
+  /** Another number for each person (optional; kept for staff, never messaged). */
+  customerPhone2?: string;
+  receiverPhone2?: string;
   /** Whether the customer hears about the shipment on WhatsApp. On by default. */
   notifyCustomer: boolean;
   /** Whether the receiver hears about the shipment on WhatsApp. On by default. */
@@ -759,6 +766,8 @@ export const emptyContainerLineDraft: ContainerLineDraft = {
   customerPhone: "",
   receiverName: "",
   receiverPhone: "",
+  customerPhone2: "",
+  receiverPhone2: "",
   notifyCustomer: true,
   notifyReceiver: true,
   senderIsReceiver: false,
@@ -781,6 +790,8 @@ export type ContainerLineError =
   | "receiver_name_required"
   | "customer_phone_invalid"
   | "receiver_phone_invalid"
+  | "customer_phone2_invalid"
+  | "receiver_phone2_invalid"
   | "pieces_required"
   | "pieces_too_many"
   | "piece_kind_invalid"
@@ -792,7 +803,11 @@ export type ContainerLineError =
   | "package_price_required"
   | "pickup_fee_invalid";
 
-type ContactPhoneError = "customer_phone_invalid" | "receiver_phone_invalid";
+type ContactPhoneError =
+  | "customer_phone_invalid"
+  | "receiver_phone_invalid"
+  | "customer_phone2_invalid"
+  | "receiver_phone2_invalid";
 
 /** The contact fields every line form, and every stored line, carries. */
 type LineContactInput = {
@@ -800,6 +815,8 @@ type LineContactInput = {
   customerPhone?: unknown;
   receiverName?: unknown;
   receiverPhone?: unknown;
+  customerPhone2?: unknown;
+  receiverPhone2?: unknown;
   notifyCustomer?: unknown;
   notifyReceiver?: unknown;
   senderIsReceiver?: unknown;
@@ -812,7 +829,7 @@ function senderIsReceiverOf(input: { senderIsReceiver?: unknown }): boolean {
 
 /** Same checks as the server's `contactPhoneErrors`. */
 function contactPhoneErrors(
-  input: { customerPhone?: unknown; receiverPhone?: unknown; senderIsReceiver?: unknown },
+  input: { customerPhone?: unknown; receiverPhone?: unknown; customerPhone2?: unknown; receiverPhone2?: unknown; senderIsReceiver?: unknown },
   owner: string,
 ): ContactPhoneError[] {
   const errors: ContactPhoneError[] = [];
@@ -821,6 +838,11 @@ function contactPhoneErrors(
     errors.push("customer_phone_invalid");
   }
   if (!phoneAcceptable(input.receiverPhone)) errors.push("receiver_phone_invalid");
+  // The other numbers are optional; a typed one must be a number.
+  if (owner === "customer" && !senderIsReceiverOf(input) && !phoneAcceptable(input.customerPhone2)) {
+    errors.push("customer_phone2_invalid");
+  }
+  if (!phoneAcceptable(input.receiverPhone2)) errors.push("receiver_phone2_invalid");
   return errors;
 }
 
@@ -891,7 +913,7 @@ export function withSenderIsReceiver<T extends { senderIsReceiver: boolean; cust
   draft: T,
   on: boolean,
 ): T {
-  return { ...draft, senderIsReceiver: on, customerName: "", customerPhone: "", notifyCustomer: true };
+  return { ...draft, senderIsReceiver: on, customerName: "", customerPhone: "", customerPhone2: "", notifyCustomer: true };
 }
 
 /**
@@ -924,6 +946,11 @@ export function lineCustomerName(line: unknown): string {
   return lineCustomer(line).name;
 }
 
+/** A person's numbers as staff read them: "+1646… · +1718…" ("" for none). */
+export function joinPhones(...phones: unknown[]): string {
+  return phones.map((phone) => text(phone, 40)).filter(Boolean).join(" · ");
+}
+
 /** The customer's phone (`lineCustomer`). */
 export function lineCustomerPhone(line: unknown): string {
   return lineCustomer(line).phone;
@@ -942,13 +969,17 @@ function lineContacts(input: LineContactInput, owner: string) {
   const receiverPhone = cleanContainerPhone(input.receiverPhone);
   const customerPhone = !customer ? "" : same ? receiverPhone : cleanContainerPhone(input.customerPhone);
   const notifyReceiver = Boolean(receiverPhone) && onUnlessOff(input.notifyReceiver);
+  // Another number for each person: kept for staff, never messaged.
+  const receiverPhone2 = cleanContainerPhone(input.receiverPhone2);
   return {
     customerName: !customer ? "" : same ? receiverName : text(input.customerName, MAX_LABEL),
     customerPhone,
+    customerPhone2: !customer ? "" : same ? receiverPhone2 : cleanContainerPhone(input.customerPhone2),
     // Either owner kind may name a receiver: stock goes to the business's
     // own agent at the port.
     receiverName,
     receiverPhone,
+    receiverPhone2,
     notifyCustomer: same ? notifyReceiver : Boolean(customerPhone) && onUnlessOff(input.notifyCustomer),
     notifyReceiver,
     senderIsReceiver: same,
@@ -1079,6 +1110,8 @@ export function containerLineDraftFromRow(line: unknown, priceMode?: PriceMode):
     customerPhone: owner === "customer" && !same ? text(r.customerPhone, 40) : "",
     receiverName: text(r.receiverName, MAX_LABEL),
     receiverPhone: text(r.receiverPhone, 40),
+    customerPhone2: owner === "customer" && !same ? text(r.customerPhone2, 40) : "",
+    receiverPhone2: text(r.receiverPhone2, 40),
     // Someone with no number yet starts switched on, as on a new line; a
     // switch staff turned off stays off.
     notifyCustomer: same || !text(r.customerPhone, 40) || onUnlessOff(r.notifyCustomer),
@@ -1120,6 +1153,8 @@ export type ContainerLineContactsDraft = {
   customerPhone: string;
   receiverName: string;
   receiverPhone: string;
+  customerPhone2?: string;
+  receiverPhone2?: string;
   notifyCustomer: boolean;
   notifyReceiver: boolean;
   /** "Sender is the receiver": the sender fields hidden, the receiver stored as both. */
@@ -1139,6 +1174,8 @@ export function containerLineContactsDraftFromRow(line: unknown): ContainerLineC
     customerPhone: same ? "" : text(r.customerPhone, 40),
     receiverName: text(r.receiverName, MAX_LABEL),
     receiverPhone: text(r.receiverPhone, 40),
+    customerPhone2: same ? "" : text(r.customerPhone2, 40),
+    receiverPhone2: text(r.receiverPhone2, 40),
     notifyCustomer: same || onUnlessOff(r.notifyCustomer),
     notifyReceiver: onUnlessOff(r.notifyReceiver),
     senderIsReceiver: same,
@@ -1587,6 +1624,9 @@ export type ContainerLine = {
   customerPhone: string;
   receiverName: string;
   receiverPhone: string;
+  /** Another number for each person ("" when none). */
+  customerPhone2: string;
+  receiverPhone2: string;
   /** The sender is the receiver (their name and phone are stored on both sides). */
   senderIsReceiver: boolean;
   trackingCode: string;
@@ -1642,6 +1682,8 @@ export function containerLineFromRow(row: unknown): ContainerLine {
     customerPhone: text(r.customerPhone, 40),
     receiverName: text(r.receiverName, MAX_LABEL),
     receiverPhone: text(r.receiverPhone, 40),
+    customerPhone2: text(r.customerPhone2, 40),
+    receiverPhone2: text(r.receiverPhone2, 40),
     senderIsReceiver: r.senderIsReceiver === true,
     trackingCode: text(r.trackingCode, 40),
     destinationCountryId: text(r.destinationCountryId, 60),

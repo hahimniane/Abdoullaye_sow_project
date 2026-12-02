@@ -6,6 +6,7 @@ import { Banknote, Pencil, Plus, Printer, RefreshCw, Tag, X } from "lucide-react
 
 import { ReceivedByOptions } from "@/components/business/received-by-options";
 import { ContactPhone, SenderIsReceiverBox } from "@/components/business/contact-phone";
+import { joinPhones } from "@/lib/container-manifest";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
 import { PackagePaymentDialog } from "@/components/business/package-payment-dialog";
 import { PiecesEditor } from "@/components/business/pieces-editor";
@@ -616,14 +617,14 @@ export function WaitingPackagesPanel({
                     {lineCustomerIsReceiver(row) ? (
                       <>
                         <strong data-no-translate>{line.receiverName}</strong>
-                        <small data-no-translate>{line.receiverPhone}</small>
+                        <small data-no-translate>{joinPhones(line.receiverPhone, line.receiverPhone2)}</small>
                       </>
                     ) : (
                       <>
                         <strong data-no-translate>{line.customerName}</strong>
-                        <small data-no-translate>{line.customerPhone}</small>
+                        <small data-no-translate>{joinPhones(line.customerPhone, line.customerPhone2)}</small>
                         <RecordPhoneFlags row={row} field="customerPhone" />
-                        {line.receiverName && <small data-no-translate>→ {line.receiverName}{line.receiverPhone ? ` · ${line.receiverPhone}` : ""}</small>}
+                        {line.receiverName && <small data-no-translate>→ {line.receiverName}{line.receiverPhone || line.receiverPhone2 ? ` · ${joinPhones(line.receiverPhone, line.receiverPhone2)}` : ""}</small>}
                       </>
                     )}
                     <RecordPhoneFlags row={row} field="receiverPhone" />
@@ -856,6 +857,7 @@ export function WaitingPackagesPanel({
                   notify={draft.notifyCustomer}
                   onNotify={(value) => setDraft((d) => ({ ...d, notifyCustomer: value }))}
                   initialCountryCode={customerPhoneCountry}
+                  other={{ id: "wpk-customer-phone2", value: draft.customerPhone2, onChange: (value) => setDraft((d) => ({ ...d, customerPhone2: value })), error: fieldError("wpk-customer-phone2") || undefined }}
                 />
               </div>
               )}
@@ -869,6 +871,7 @@ export function WaitingPackagesPanel({
                   notify={draft.notifyReceiver}
                   onNotify={(value) => setDraft((d) => ({ ...d, notifyReceiver: value }))}
                   initialCountryCode={receiverPhoneCountry}
+                  other={{ id: "wpk-receiver-phone2", value: draft.receiverPhone2, onChange: (value) => setDraft((d) => ({ ...d, receiverPhone2: value })), error: fieldError("wpk-receiver-phone2") || undefined }}
                 />
               </div>
               {!editingId && <p className="lst-hint">{copy.registerHint}</p>}

@@ -20,6 +20,7 @@ export function ContactPhone({
   onNotify,
   initialCountryCode,
   disabled = false,
+  other,
 }: {
   id: string;
   label: string;
@@ -29,6 +30,11 @@ export function ContactPhone({
   onNotify: (value: boolean) => void;
   initialCountryCode: string;
   disabled?: boolean;
+  /**
+   * Another number for the same person (owner, 2026-12-01): optional, kept
+   * for staff to call, never sent a WhatsApp message.
+   */
+  other?: { id: string; value: string; onChange: (value: string) => void; error?: string };
 }) {
   // A half-typed number is "incomplete" on every keystroke; only say so once
   // the person has left the field.
@@ -61,6 +67,19 @@ export function ContactPhone({
         />
         <span>Send this person WhatsApp updates about this shipment</span>
       </label>
+      {other && (
+        <>
+          <CustomerPhoneField
+            id={other.id}
+            label="Other number (optional)"
+            value={other.value}
+            onChange={other.onChange}
+            initialCountryCode={initialCountryCode}
+            disabled={disabled}
+          />
+          {other.error && <small className="ctn-phone-warn" role="alert">{other.error}</small>}
+        </>
+      )}
     </div>
   );
 }

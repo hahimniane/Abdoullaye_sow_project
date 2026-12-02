@@ -48,6 +48,7 @@ import { LoadMoreButton } from "@/components/show-more";
 import { canonicalMake, canonicalModel, getMakes, getModels, getYears } from "@/lib/car-catalog";
 import { useCarCatalog } from "@/lib/use-car-catalog";
 import {
+  joinPhones,
   CONTAINER_MESSAGES,
   LINE_STAGE_LABELS,
   LINE_STAGE_TONES,
@@ -1512,9 +1513,9 @@ export function ContainersPanel({
                       <span>
                         {/* No sender of its own: the receiver is the customer. */}
                         {stock ? <strong>Business stock</strong> : <strong data-no-translate>{lineCustomerName(row)}</strong>}
-                        {!stock && <small data-no-translate>{lineCustomerIsReceiver(row) ? text(row.receiverPhone, "") : text(row.customerPhone, "")}</small>}
+                        {!stock && <small data-no-translate>{lineCustomerIsReceiver(row) ? joinPhones(row.receiverPhone, row.receiverPhone2) : joinPhones(row.customerPhone, row.customerPhone2)}</small>}
                         {!stock && !lineCustomerIsReceiver(row) && <RecordPhoneFlags row={row} field="customerPhone" />}
-                        {text(row.receiverName, "") && !lineCustomerIsReceiver(row) && <small data-no-translate>→ {text(row.receiverName, "")}{text(row.receiverPhone, "") ? ` · ${text(row.receiverPhone, "")}` : ""}</small>}
+                        {text(row.receiverName, "") && !lineCustomerIsReceiver(row) && <small data-no-translate>→ {text(row.receiverName, "")}{joinPhones(row.receiverPhone, row.receiverPhone2) ? ` · ${joinPhones(row.receiverPhone, row.receiverPhone2)}` : ""}</small>}
                         <RecordPhoneFlags row={row} field="receiverPhone" />
                         <LineWhatsApp line={row} />
                         <ProofTicks line={row} />
@@ -2055,6 +2056,7 @@ export function ContainersPanel({
                     notify={lineDraft.notifyCustomer}
                     onNotify={(value) => setLineDraft((d) => ({ ...d, notifyCustomer: value }))}
                     initialCountryCode={customerPhoneCountry}
+                    other={{ id: "ctn-customer-phone2", value: lineDraft.customerPhone2 ?? "", onChange: (value) => setLineDraft((d) => ({ ...d, customerPhone2: value })) }}
                   />
                 </div>
               )}
@@ -2069,6 +2071,7 @@ export function ContainersPanel({
                     notify={lineDraft.notifyReceiver}
                     onNotify={(value) => setLineDraft((d) => ({ ...d, notifyReceiver: value }))}
                     initialCountryCode={receiverPhoneCountry}
+                    other={{ id: "ctn-receiver-phone2", value: lineDraft.receiverPhone2 ?? "", onChange: (value) => setLineDraft((d) => ({ ...d, receiverPhone2: value })) }}
                   />
                 </div>
               )}
@@ -2218,6 +2221,7 @@ export function ContainersPanel({
                     onNotify={(value) => setContactsDraft((d) => ({ ...d, notifyCustomer: value }))}
                     initialCountryCode={customerPhoneCountry}
                     disabled={busy}
+                    other={{ id: "ctn-contacts-customer-phone2", value: contactsDraft.customerPhone2 ?? "", onChange: (value) => setContactsDraft((d) => ({ ...d, customerPhone2: value })) }}
                   />
                 </div>
               )}
@@ -2234,6 +2238,7 @@ export function ContainersPanel({
                   onNotify={(value) => setContactsDraft((d) => ({ ...d, notifyReceiver: value }))}
                   initialCountryCode={contactsLineContainer ? phoneCountryForDestination(contactsLineContainer, customerPhoneCountry, destinations.rows) : customerPhoneCountry}
                   disabled={busy}
+                  other={{ id: "ctn-contacts-receiver-phone2", value: contactsDraft.receiverPhone2 ?? "", onChange: (value) => setContactsDraft((d) => ({ ...d, receiverPhone2: value })) }}
                 />
               </div>
             </div>

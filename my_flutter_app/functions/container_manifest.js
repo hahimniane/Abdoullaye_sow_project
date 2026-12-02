@@ -709,6 +709,14 @@ function contactPhoneErrors(input, owner) {
   if (!phoneAcceptable(input?.receiverPhone)) {
     errors.push("receiver_phone_invalid");
   }
+  // The other numbers are optional; a typed one must be a number.
+  if (owner === "customer" && !senderIsReceiverOf(input) &&
+      !phoneAcceptable(input?.customerPhone2)) {
+    errors.push("customer_phone2_invalid");
+  }
+  if (!phoneAcceptable(input?.receiverPhone2)) {
+    errors.push("receiver_phone2_invalid");
+  }
   return errors;
 }
 
@@ -732,15 +740,21 @@ function containerLineContacts(input, owner) {
     (same ? receiverPhone : phone(input.customerPhone));
   const notifyReceiver =
     Boolean(receiverPhone) && onUnlessOff(input.notifyReceiver);
+  // Another number for each person (owner, 2026-12-01): optional, kept and
+  // shown to staff, never sent a message.
+  const receiverPhone2 = phone(input.receiverPhone2);
   return {
     customerName: !customer ? "" :
       (same ? receiverName : text(input.customerName, MAX_LABEL)),
     customerPhone,
+    customerPhone2: !customer ? "" :
+      (same ? receiverPhone2 : phone(input.customerPhone2)),
     // Who collects it at the other end - the name written on the barrel.
     // Required on a customer's line; either owner kind may have one (stock
     // goes to an agent).
     receiverName,
     receiverPhone,
+    receiverPhone2,
     // Both people hear about the shipment unless staff switch one off.
     // There is nobody to tell without a number, so the switch follows it.
     // One person on both sides has one switch: the receiver's.
@@ -1169,6 +1183,7 @@ function containerLinesCountsDelta(lines, sign = 1) {
 const LINE_CONTACT_FIELDS = Object.freeze([
   "customerName", "customerPhone", "receiverName", "receiverPhone",
   "notifyCustomer", "notifyReceiver", "senderIsReceiver",
+  "customerPhone2", "receiverPhone2",
 ]);
 // What the line IS, including where it goes and how big it is. Editable while
 // it waits and while its container is loading.
@@ -1204,6 +1219,8 @@ const CONTACT_FIELD_LABELS = Object.freeze({
   customerPhone: "customer's phone",
   receiverName: "receiver's name",
   receiverPhone: "receiver's phone",
+  customerPhone2: "customer's other number",
+  receiverPhone2: "receiver's other number",
   notifyCustomer: "customer's WhatsApp updates",
   notifyReceiver: "receiver's WhatsApp updates",
   senderIsReceiver: "sender is the receiver",
@@ -1650,6 +1667,10 @@ const CONTAINER_MESSAGES = Object.freeze({
     "The customer's phone doesn't look like a phone number.",
   receiver_phone_invalid:
     "The receiver's phone doesn't look like a phone number.",
+  customer_phone2_invalid:
+    "The customer's other number doesn't look like a phone number.",
+  receiver_phone2_invalid:
+    "The receiver's other number doesn't look like a phone number.",
   vin_already_loaded:
     "This car is already on another container that hasn't arrived.",
   vin_already_waiting: "This car is already waiting for a container.",

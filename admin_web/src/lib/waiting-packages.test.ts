@@ -505,7 +505,7 @@ test("the add request sends the pieces (ids, kinds, sizes, cents) and the summar
     receiverPhone: "+224620112233",
     notifyCustomer: true,
     notifyReceiver: true,
-    senderIsReceiver: false,
+    customerPhone2: "", receiverPhone2: "", senderIsReceiver: false,
     quantity: 2,
     description: "Barrel, Clothes",
     pieces: [

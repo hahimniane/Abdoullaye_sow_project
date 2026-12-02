@@ -33,6 +33,7 @@ import {
   containerLabelsRequest,
   containerIsOpen,
   containerLinePayload,
+  joinPhones,
   containerLineTitle,
   containerMessage,
   containerPayload,
@@ -383,7 +384,7 @@ test("the line payload keeps only the fields its kind and owner use", () => {
     // Nobody to message without a number, so both switches are off.
     notifyCustomer: false,
     notifyReceiver: false,
-    senderIsReceiver: false,
+    customerPhone2: "", receiverPhone2: "", senderIsReceiver: false,
   });
   const barrels = containerLinePayload({
     ...emptyContainerLineDraft,
@@ -863,7 +864,7 @@ test("a contacts correction reads the stored line, and a missing switch reads as
     receiverPhone: "+224620000000",
     notifyCustomer: true,
     notifyReceiver: true,
-    senderIsReceiver: false,
+    customerPhone2: "", receiverPhone2: "", senderIsReceiver: false,
   });
   assert.equal(containerLineContactsDraftFromRow({ notifyCustomer: false }).notifyCustomer, false);
 });
@@ -878,7 +879,7 @@ test("a contacts correction is validated and shaped like the server's update", (
     receiverPhone: "",
     notifyCustomer: true,
     notifyReceiver: true,
-    senderIsReceiver: false,
+    customerPhone2: "", receiverPhone2: "", senderIsReceiver: false,
   };
   assert.deepEqual(validateContainerLineContactsDraft(draft, customerLine), []);
   // The sender may be taken away; the receiver may not.
@@ -899,7 +900,7 @@ test("a contacts correction is validated and shaped like the server's update", (
     receiverPhone: "",
     notifyCustomer: true,
     notifyReceiver: false,
-    senderIsReceiver: false,
+    customerPhone2: "", receiverPhone2: "", senderIsReceiver: false,
   });
   assert.deepEqual(updateContainerLineContactsRequest("biz", customerLine, draft), {
     businessId: "biz",
@@ -941,7 +942,7 @@ test("a stored line opens the add-line form pre-filled for editing", () => {
     receiverPhone: "+224620000000",
     notifyCustomer: false,
     notifyReceiver: true,
-    senderIsReceiver: false,
+    customerPhone2: "", receiverPhone2: "", senderIsReceiver: false,
     pickupFee: null,
   });
   assert.deepEqual(validateContainerLineDraft({ ...draft, pieces: carPieces }), []);
@@ -965,7 +966,7 @@ test("a stored line opens the add-line form pre-filled for editing", () => {
     receiverPhone: "+224620000000",
     notifyCustomer: false,
     notifyReceiver: true,
-    senderIsReceiver: false,
+    customerPhone2: "", receiverPhone2: "", senderIsReceiver: false,
   });
   assert.ok(!("trackingCode" in request.line), "the code is never sent");
 
@@ -1279,7 +1280,7 @@ test("a stored line with sender is the receiver opens ticked, its sender fields 
     id: "L9", kind: "barrels", quantity: 1, ownerKind: "customer",
     customerName: "Mariama", customerPhone: "+224620000000",
     receiverName: "Mariama", receiverPhone: "+224620000000",
-    notifyCustomer: true, notifyReceiver: true, senderIsReceiver: true,
+    notifyCustomer: true, notifyReceiver: true, customerPhone2: "", receiverPhone2: "", senderIsReceiver: true,
   };
   const draft = containerLineDraftFromRow(row);
   assert.equal(draft.senderIsReceiver, true);
@@ -1293,7 +1294,7 @@ test("a stored line with sender is the receiver opens ticked, its sender fields 
   assert.deepEqual(containerLineContactsPayload(contacts, row), {
     customerName: "Mariama", customerPhone: "+224620000000",
     receiverName: "Mariama", receiverPhone: "+224620000000",
-    notifyCustomer: true, notifyReceiver: true, senderIsReceiver: true,
+    notifyCustomer: true, notifyReceiver: true, customerPhone2: "", receiverPhone2: "", senderIsReceiver: true,
   });
   assert.equal(containerLineFromRow(row).senderIsReceiver, true);
 });
@@ -1415,4 +1416,43 @@ test("a customer's package line needs every piece priced and the pieces over $0;
   assert.equal(containerMessage(["piece_price_required"]), "Enter a price for every piece.");
   assert.equal(translateValue(CONTAINER_MESSAGES.piece_price_required, "fr"), "Indiquez un prix pour chaque colis.");
   assert.equal(translateValue(CONTAINER_MESSAGES.package_price_required, "fr"), "Indiquez le prix du colis : plus de 0 $.");
+});
+
+// Owner, 2026-12-01: "the option to add additional number for both the sender
+// and the receiver ... just going to be optional". Kept for staff; never messaged.
+test("another number for each person is optional, cleaned, checked, and never messaged", () => {
+  const draft = {
+    ...emptyContainerLineDraft,
+    kind: "barrels" as const,
+    pieces: [{ ...emptyContainerLineDraft.pieces[0], kind: "barrel" as const, price: "100" }],
+    customerName: "Fatou",
+    customerPhone: "+16465550100",
+    receiverName: "Mariama",
+    receiverPhone: "+224620000000",
+  };
+  assert.deepEqual(validateContainerLineDraft(draft), []);
+  const payload = containerLinePayload({ ...draft, customerPhone2: "+1 (718) 555-0101", receiverPhone2: "+224 621 00 00 01" });
+  assert.equal(payload.customerPhone2, "+17185550101");
+  assert.equal(payload.receiverPhone2, "+224621000001");
+  assert.equal(containerLinePayload(draft).customerPhone2, "");
+  assert.deepEqual(validateContainerLineDraft({ ...draft, customerPhone2: "call me", receiverPhone2: "12" }), [
+    "customer_phone2_invalid",
+    "receiver_phone2_invalid",
+  ]);
+  // One person on both sides has one other number; a WhatsApp switch never follows it.
+  const same = containerLinePayload({ ...draft, senderIsReceiver: true, customerPhone2: "junk", receiverPhone2: "+224621000001" });
+  assert.equal(same.customerPhone2, "+224621000001");
+  assert.equal(containerLinePayload({ ...draft, customerPhone: "", customerPhone2: "+17185550101" }).notifyCustomer, false);
+  for (const code of ["customer_phone2_invalid", "receiver_phone2_invalid"] as const) {
+    assert.ok(CONTAINER_MESSAGES[code], code);
+  }
+  assert.equal(joinPhones("+16465550100", "", "+17185550101"), "+16465550100 · +17185550101");
+  assert.equal(joinPhones("", undefined), "");
+});
+
+test("the other numbers come back into the edit forms and the contacts form", () => {
+  const row = { id: "l1", ownerKind: "customer", kind: "barrels", customerPhone2: "+17185550101", receiverPhone2: "+224621000001", customerPhone: "+16465550100", receiverName: "M", receiverPhone: "+224620000000" };
+  assert.equal(containerLineDraftFromRow(row).customerPhone2, "+17185550101");
+  assert.equal(containerLineContactsDraftFromRow(row).receiverPhone2, "+224621000001");
+  assert.equal(containerLineFromRow(row).customerPhone2, "+17185550101");
 });

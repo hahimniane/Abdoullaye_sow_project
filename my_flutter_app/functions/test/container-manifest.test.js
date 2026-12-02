@@ -298,6 +298,61 @@ describe("a line on the list", () => {
   });
 });
 
+// Owner, 2026-12-01: "the option to add additional number for both the
+// sender and the receiver ... just going to be optional". Kept and shown to
+// staff; never a message.
+describe("another number for each person", () => {
+  const line = (extra = {}) => ({kind: "barrels", quantity: 1,
+    ownerKind: "customer", priceCents: 9000, customerName: "Fatou Diallo",
+    customerPhone: "+16465550100", receiverName: "Mariama",
+    receiverPhone: "+224620000000", ...extra});
+  it("keeps both, cleaned like the main numbers, and is optional", () => {
+    const record = containerLineRecord(line({
+      customerPhone2: "+1 (718) 555-0101", receiverPhone2: "+224 621-00-00-01",
+    }));
+    assert.equal(record.customerPhone2, "+17185550101");
+    assert.equal(record.receiverPhone2, "+224621000001");
+    assert.deepEqual(validateContainerLine(line()), []);
+    const none = containerLineRecord(line());
+    assert.equal(none.customerPhone2, "");
+    assert.equal(none.receiverPhone2, "");
+  });
+  it("refuses one that is not a number", () => {
+    assert.deepEqual(validateContainerLine(line({customerPhone2: "call me",
+      receiverPhone2: "12"})), ["customer_phone2_invalid",
+      "receiver_phone2_invalid"]);
+  });
+  it("gives one person one other number, and stock no sender", () => {
+    const same = containerLineRecord(line({senderIsReceiver: true,
+      customerPhone2: "+17185550101", receiverPhone2: "+224621000001"}));
+    assert.equal(same.customerPhone2, "+224621000001");
+    assert.deepEqual(validateContainerLine(line({senderIsReceiver: true,
+      customerPhone2: "junk"})), []);
+    const stock = containerLineRecord({kind: "barrels", quantity: 1,
+      ownerKind: "stock", customerPhone2: "+17185550101",
+      receiverPhone2: "+224621000001"});
+    assert.equal(stock.customerPhone2, "");
+    assert.equal(stock.receiverPhone2, "+224621000001");
+  });
+  it("never changes who is told on WhatsApp", () => {
+    const record = containerLineRecord(line({customerPhone: "",
+      customerPhone2: "+17185550101"}));
+    assert.equal(record.notifyCustomer, false);
+  });
+  it("can be added or corrected later, in any state, and is in the history",
+      () => {
+        const current = containerLineRecord(line(), {containerId: "c1"});
+        assert.deepEqual(validateContainerLineContacts(
+            {receiverPhone2: "+224621000001"}, current), []);
+        const update = containerLineContactsUpdate(
+            {receiverPhone2: "+224 621 00 00 01"}, current);
+        assert.equal(update.receiverPhone2, "+224621000001");
+        assert.equal(update.receiverPhone, "+224620000000");
+        assert.deepEqual(validateContainerLineContacts(
+            {customerPhone2: "x"}, current), ["customer_phone2_invalid"]);
+      });
+});
+
 describe("who hears about a line", () => {
   const customerLine = (extra = {}) => ({
     kind: "barrels", quantity: 2, ownerKind: "customer", priceCents: 9000,

@@ -612,6 +612,9 @@ export type WaitingPackageDraft = {
   customerPhone: string;
   receiverName: string;
   receiverPhone: string;
+  /** Another number for each person (optional; kept for staff, never messaged). */
+  customerPhone2: string;
+  receiverPhone2: string;
   notifyCustomer: boolean;
   notifyReceiver: boolean;
   /** "Sender is the receiver": the sender fields hidden, the receiver stored as both. */
@@ -655,6 +658,8 @@ export function emptyWaitingPackageDraft(destination: DestinationRef | null = nu
     customerPhone: "",
     receiverName: "",
     receiverPhone: "",
+    customerPhone2: "",
+    receiverPhone2: "",
     notifyCustomer: true,
     notifyReceiver: true,
     senderIsReceiver: false,
@@ -683,6 +688,7 @@ export function nextPackageForSameSender(draft: WaitingPackageDraft, destination
     ...emptyWaitingPackageDraft(destination),
     customerName: same ? draft.receiverName : draft.customerName,
     customerPhone: same ? draft.receiverPhone : draft.customerPhone,
+    customerPhone2: same ? draft.receiverPhone2 : draft.customerPhone2,
     notifyCustomer: same ? draft.notifyReceiver : draft.notifyCustomer,
   };
 }
@@ -704,6 +710,8 @@ export function waitingPackageDraftFromRow(row: unknown, priceMode?: PriceMode):
     customerPhone: base.customerPhone,
     receiverName: base.receiverName,
     receiverPhone: base.receiverPhone,
+    customerPhone2: base.customerPhone2 ?? "",
+    receiverPhone2: base.receiverPhone2 ?? "",
     notifyCustomer: base.notifyCustomer,
     notifyReceiver: base.notifyReceiver,
     senderIsReceiver: base.senderIsReceiver,
@@ -743,6 +751,8 @@ function lineDraftOf(draft: WaitingPackageDraft): ContainerLineDraft {
     customerPhone: draft.customerPhone,
     receiverName: draft.receiverName,
     receiverPhone: draft.receiverPhone,
+    customerPhone2: draft.customerPhone2,
+    receiverPhone2: draft.receiverPhone2,
     notifyCustomer: draft.notifyCustomer,
     notifyReceiver: draft.notifyReceiver,
     senderIsReceiver: draft.senderIsReceiver === true,
@@ -903,6 +913,8 @@ export const WAITING_PACKAGE_FIELD_ORDER = [
   "wpk-customer-phone",
   "wpk-receiver-name",
   "wpk-receiver-phone",
+  "wpk-customer-phone2",
+  "wpk-receiver-phone2",
 ] as const;
 
 export type WaitingPackageField = (typeof WAITING_PACKAGE_FIELD_ORDER)[number];
@@ -932,6 +944,8 @@ const WAITING_PACKAGE_ERROR_FIELD: Partial<Record<WaitingPackageError, WaitingPa
   customer_phone_invalid: "wpk-customer-phone",
   receiver_name_required: "wpk-receiver-name",
   receiver_phone_invalid: "wpk-receiver-phone",
+  customer_phone2_invalid: "wpk-customer-phone2",
+  receiver_phone2_invalid: "wpk-receiver-phone2",
 };
 
 /** The field a refusal belongs to, or null for one with no field (e.g. a bad kind). */

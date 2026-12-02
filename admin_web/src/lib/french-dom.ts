@@ -5445,6 +5445,9 @@ Object.assign(TEXT_TRANSLATIONS, {
   "How many barrels": "Combien de barils",
   "Receiver at destination": "Destinataire à l’arrivée",
   "Receiver's phone": "Téléphone du destinataire",
+  "Other number (optional)": "Autre numéro (facultatif)",
+  "The customer's other number doesn't look like a phone number.": "L’autre numéro du client ne ressemble pas à un numéro de téléphone.",
+  "The receiver's other number doesn't look like a phone number.": "L’autre numéro du destinataire ne ressemble pas à un numéro de téléphone.",
   "The name written on it": "Le nom écrit dessus",
   "Several customers' barrels in one go? Save each customer's share and add the next.":
     "Des barils de plusieurs clients d’un coup ? Enregistrez la part de chaque client, puis ajoutez le suivant.",
