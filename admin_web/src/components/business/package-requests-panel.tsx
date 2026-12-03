@@ -624,6 +624,12 @@ function EstimateDialog({ businessId, row, canRefund, onClose, onFlash }: { busi
   const [lockedBy, setLockedBy] = useState("");
   const [busy, setBusy] = useState<"" | "send" | "phone" | "lock">("");
   const [error, setError] = useState("");
+  // The refusal sits under a long form: on a short screen it appeared below
+  // the fold and Send looked like it did nothing. Bring it into view once.
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
   const [closing, setClosing] = useState(false);
   // An ask to several businesses (docs/ASK_BUSINESSES.md §8): a price, not an estimate.
   const isAsk = isOpenAsk(row);
@@ -830,7 +836,7 @@ function EstimateDialog({ businessId, row, canRefund, onClose, onFlash }: { busi
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
           {estimate && status === "confirmed" && <p className="lst-hint">The customer confirmed <span data-no-translate>{moneyText(Number(row.confirmedTotalCents) || 0, l)}</span>. A higher total asks them to confirm again; a lower one is only told.</p>}
           <HistoryList row={row} />
-          {error && <div className="lst-form-error" role="alert">{error}</div>}
+          {error && <div className="lst-form-error" ref={errorRef} role="alert">{error}</div>}
         </div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost danger" disabled={Boolean(busy)} onClick={() => setClosing(true)} type="button"><XCircle size={16} aria-hidden="true" /> {isAsk ? "Not for us" : status === "confirmed" ? "Cancel request" : "Decline request"}</button>

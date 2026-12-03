@@ -51540,8 +51540,11 @@ async function packageAskByToken(db, token) {
 function askChildClosePatch(child, {status, entry, nowMs, reason = "",
   extra = {}}) {
   const merged = {...child, ...extra};
-  return {...closeRequestPatch(merged, status, entry, nowMs, reason),
-    ...extra};
+  const close = closeRequestPatch(merged, status, entry, nowMs, reason);
+  // The history is the one field both sides write: the close entry is added
+  // to `extra.history`, so the close patch's copy is the complete one.
+  return {...close, ...extra,
+    ...(close.history ? {history: close.history} : {})};
 }
 
 /**

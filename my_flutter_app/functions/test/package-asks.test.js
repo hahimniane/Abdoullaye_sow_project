@@ -211,6 +211,25 @@ describe("offerState", () => {
   }
 });
 
+describe("isAnswered", () => {
+  it("counts a price or Not for us, never a business closed before it " +
+      "sent anything", () => {
+    assert.equal(asks.isAnswered(priced("a", 5000)), true);
+    assert.equal(asks.isAnswered(
+        withState(child("a"), "declined", "declined")), true);
+    assert.equal(asks.isAnswered(
+        withState(priced("a", 5000), "lost", "customer_declined")), true);
+    // The customer chose while these two had not answered yet.
+    assert.equal(asks.isAnswered(
+        withState(child("a"), "lost", "customer_declined")), false);
+    assert.equal(asks.isAnswered(
+        withState(child("a"), "cancelled", "cancelled")), false);
+    assert.equal(asks.isAnswered(child("a")), false);
+    assert.equal(asks.isAnswered(
+        withState(child("a"), "no_answer", "expired")), false);
+  });
+});
+
 describe("askPhase", () => {
   const chosenAsk = ask({status: "chosen", chosenRequestId: "a"});
   it("follows the status while open", () => {

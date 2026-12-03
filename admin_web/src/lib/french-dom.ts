@@ -7348,6 +7348,8 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Waiting for their price": "En attente de son prix",
   "Not for them": "Pas pour elle",
   "Did not answer": "N’a pas répondu",
+  "No price sent": "Pas de prix envoyé",
+  "Your choice": "Votre choix",
   "From its price list": "Selon sa liste de prix",
   "Choose": "Choisir",
   "Your answer:": "Votre réponse :",

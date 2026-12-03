@@ -36,6 +36,7 @@ import {
   loadPayload,
   mayChoose,
   offerBadges,
+  offerIsQuiet,
   offerLabel,
   offerMetaText,
   offerPickupText,
@@ -101,6 +102,11 @@ function modeText(view: AskView): string {
  * the customer chooses, then "You chose ...", or "These prices have ended".
  * Opens on the server's answer and refreshes every 30 s while the ask is open.
  */
+/** The cancel question opens at the foot of a long list: bring it on screen, once, when it appears. */
+function showWhenMounted(node: HTMLElement | null) {
+  node?.scrollIntoView({ block: "center" });
+}
+
 export function PackageAskPage({ token }: { token: string }) {
   const lang = currentWebLanguage();
   const [view, setView] = useState<AskView | null>(null);
@@ -501,7 +507,7 @@ export function PackageAskPage({ token }: { token: string }) {
           const meta = offerMetaText(offer, lang, plannedDayText);
           const pickup = offerPickupText(offer, view.handoff, lang);
           return (
-            <li className={`pkr-ask-card ${label ? "muted" : ""}`} key={offer.requestId}>
+            <li className={`pkr-ask-card ${offerIsQuiet(offer, mayChoose(view, offer)) ? "muted" : ""} ${offer.state === "chosen" ? "chosen" : ""}`} key={offer.requestId}>
               <div className="pkr-ask-card-top">
                 <span className="pkr-compare-logo" aria-hidden="true">
                   {offer.profileImageUrl ? (
@@ -530,18 +536,22 @@ export function PackageAskPage({ token }: { token: string }) {
                 )}
               </div>
               {offer.note && <p className="pkr-note" data-no-translate>{offer.note}</p>}
-              {(badge || mayChoose(view, offer)) && (
+              {(badge || offer.state === "chosen" || mayChoose(view, offer)) && (
                 <div className="pkr-ask-card-foot">
-                  {badge ? <span className="pkr-tag">{OFFER_BADGE_TEXT[badge]}</span> : <span />}
+                  {offer.state === "chosen" ? <span className="pkr-tag">Your choice</span> : badge ? <span className="pkr-tag">{OFFER_BADGE_TEXT[badge]}</span> : <span />}
                   {mayChoose(view, offer) && (
+                    // The label carries the business's own name, so the whole
+                    // button stays out of the French pass (it turned "Company C"
+                    // into "Société C") and its one word is written per language.
                     <button
                       aria-label={chooseButtonText(offer.businessName, Boolean(view.chosen), lang)}
                       className="primary-button"
+                      data-no-translate
                       disabled={busy !== ""}
                       onClick={() => startChoosing(offer)}
                       type="button"
                     >
-                      Choose
+                      {lang === "fr" ? "Choisir" : "Choose"}
                     </button>
                   )}
                 </div>
@@ -584,7 +594,7 @@ export function PackageAskPage({ token }: { token: string }) {
         </div>
       )}
       {view.canCancel && cancelling && (
-        <div className="pkr-group" role="group" aria-label="Cancel this request">
+        <div className="pkr-group" ref={showWhenMounted} role="group" aria-label="Cancel this request">
           <p>Cancel this request? The businesses are told and your prices end.</p>
           <div className="pkr-actions">
             <button className="secondary-button" disabled={busy !== ""} onClick={() => setCancelling(false)} type="button">Keep it</button>

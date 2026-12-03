@@ -29,6 +29,7 @@ import {
   loadPayload,
   mayChoose,
   offerBadges,
+  offerIsQuiet,
   offerLabel,
   offerPickupText,
   readAskView,
@@ -141,6 +142,8 @@ test("dates are US month-first and 12-hour in English", () => {
   const ms = Date.parse("2026-12-04T23:00:00.000Z");
   assert.equal(askDeadlineText(ms, "America/New_York", "en"), "Fri, Dec 4, 6:00 PM");
   assert.match(askDeadlineText(ms, "America/New_York", "fr"), /18:00/);
+  // A French time before 10 keeps its zero: "2:08" alone could be day or night.
+  assert.match(askDeadlineText(Date.parse("2026-12-04T07:08:00Z"), "America/New_York", "fr"), /, 02:08$/);
   assert.equal(askDeadlineText(0, "", "en"), "");
   assert.equal(heldUntilText(Date.parse("2026-12-06T00:00:00.000Z") + 12 * 3_600_000, "en").startsWith("held until "), true);
   assert.match(endedText(ms, "en"), /^Ended /);
@@ -188,10 +191,22 @@ test("each card's note: the lowest price, the earliest departure, or the refund 
 });
 
 test("an offer without a price says why", () => {
-  const states = ["waiting", "declined", "no_answer", "not_chosen"] as const;
+  const states = ["waiting", "declined", "no_answer"] as const;
   for (const state of states) assert.equal(offerLabel({ state, totalCents: null }), state);
   assert.equal(offerLabel({ state: "priced", totalCents: 100 }), "");
-  assert.equal(offerLabel({ state: "closed", totalCents: null }), "closed");
+  // Closed before it sent anything (the customer chose, cancelled, or time ran out).
+  assert.equal(offerLabel({ state: "closed", totalCents: null }), "no_price");
+  assert.equal(offerLabel({ state: "not_chosen", totalCents: null }), "no_price");
+  // A price the customer may still switch to keeps its price, not a label.
+  assert.equal(offerLabel({ state: "not_chosen", totalCents: 17500 }), "");
+});
+
+test("only cards the customer cannot act on are drawn quiet", () => {
+  assert.equal(offerIsQuiet({ state: "not_chosen" }, true), false);
+  assert.equal(offerIsQuiet({ state: "not_chosen" }, false), true);
+  assert.equal(offerIsQuiet({ state: "chosen" }, false), false);
+  assert.equal(offerIsQuiet({ state: "priced" }, false), false);
+  assert.equal(offerIsQuiet({ state: "waiting" }, false), true);
 });
 
 test("which screen: prices, chosen, ended or cancelled", () => {

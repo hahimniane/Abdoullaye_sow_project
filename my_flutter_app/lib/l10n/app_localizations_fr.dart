@@ -24969,7 +24969,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get askNotForThem => 'Pas pour elle';
 
   @override
-  String get askOfferClosed => 'Ce prix est clos';
+  String get askOfferClosed => 'Pas de prix envoyé';
 
   @override
   String get askChosenTag => 'Votre choix';
@@ -25127,7 +25127,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String askSwitchHint(String business) {
-    return 'Vous pouvez changer jusqu’à ce que votre colis soit récupéré. $business est prévenue tout de suite.';
+    return 'Vous pouvez changer tant que l’entreprise n’a pas votre colis. $business est prévenue tout de suite.';
   }
 
   @override

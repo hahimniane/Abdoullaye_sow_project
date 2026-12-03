@@ -14403,7 +14403,7 @@
   "askHasNotAnswered": "N’a pas encore répondu",
   "askDidNotAnswer": "N’a pas répondu",
   "askNotForThem": "Pas pour elle",
-  "askOfferClosed": "Ce prix est clos",
+  "askOfferClosed": "Pas de prix envoyé",
   "askChosenTag": "Votre choix",
   "askChoose": "Choisir",
   "askFooter": "Rien n’est payé maintenant. Quand vous choisissez, les autres entreprises sont prévenues pour vous.",
@@ -14503,7 +14503,7 @@
   },
   "askSeeRequest": "Voir votre demande",
   "askSwitch": "Choisir une autre entreprise",
-  "askSwitchHint": "Vous pouvez changer jusqu’à ce que votre colis soit récupéré. {business} est prévenue tout de suite.",
+  "askSwitchHint": "Vous pouvez changer tant que l’entreprise n’a pas votre colis. {business} est prévenue tout de suite.",
   "@askSwitchHint": {
     "placeholders": {
       "business": {"type": "String"}

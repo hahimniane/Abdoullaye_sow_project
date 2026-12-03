@@ -964,6 +964,9 @@ describe("choosing and switching", () => {
         assert.equal(nowB.location, null);
         assert.ok(!JSON.stringify(nowB).includes("Fatou"),
             JSON.stringify(nowB));
+        // Its history says what happened: chosen, then left for another.
+        assert.deepEqual(nowB.history.map((h) => h.action).slice(-2),
+            ["chosen", "customer_declined"]);
         assert.equal((await bells("B", "ask_switched_away"))
             .filter((n) => n.data.requestId === b.id).length, 1);
         const stored = await askDoc(sent.askId);

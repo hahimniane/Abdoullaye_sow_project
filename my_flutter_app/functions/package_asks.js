@@ -114,7 +114,11 @@ function offerState(child) {
  */
 function isAnswered(child) {
   const state = offerState(child);
-  return state !== "waiting" && state !== "no_answer";
+  if (state === "waiting" || state === "no_answer") return false;
+  if (state === "declined") return true;
+  // Closed by the customer's choice, a cancel or the end of the ask before
+  // it sent anything: it never answered.
+  return hasPrice(child);
 }
 
 /**

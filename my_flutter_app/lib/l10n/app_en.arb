@@ -14413,7 +14413,7 @@
   "askHasNotAnswered": "Has not answered yet",
   "askDidNotAnswer": "Did not answer",
   "askNotForThem": "Not for them",
-  "askOfferClosed": "This price is closed",
+  "askOfferClosed": "No price sent",
   "askChosenTag": "You chose this one",
   "askChoose": "Choose",
   "askFooter": "Nothing is paid now. When you choose, the other businesses are told for you.",
@@ -14513,7 +14513,7 @@
   },
   "askSeeRequest": "See your request",
   "askSwitch": "Choose another business",
-  "askSwitchHint": "You can switch until your package is picked up. {business} is told right away.",
+  "askSwitchHint": "You can switch until the business has your package. {business} is told right away.",
   "@askSwitchHint": {
     "placeholders": {
       "business": {"type": "String"}

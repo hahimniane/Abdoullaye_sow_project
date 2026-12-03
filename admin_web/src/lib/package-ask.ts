@@ -263,7 +263,8 @@ export function askDeadlineText(ms: number, zone: string, lang: Lang): string {
       weekday: "short",
       month: "short",
       day: "numeric",
-      hour: "numeric",
+      // French shows 24-hour time: "02:08", never a bare "2:08" that reads as afternoon or night.
+      hour: lang === "fr" ? "2-digit" : "numeric",
       minute: "2-digit",
       hour12: lang !== "fr",
       ...(zone ? { timeZone: zone } : {}),
@@ -346,24 +347,29 @@ export function offerPriceText(offer: Pick<AskOffer, "totalCents">, lang: Lang):
   return offer.totalCents === null ? "" : moneyText(offer.totalCents, lang);
 }
 
-export type OfferLabel = "waiting" | "declined" | "no_answer" | "not_chosen" | "closed";
+export type OfferLabel = "waiting" | "declined" | "no_answer" | "no_price";
 
-/** The fixed words of an offer that has no price to show. */
+/** Why a card has no price to show ("" when it has one). */
 export function offerLabel(offer: Pick<AskOffer, "state" | "totalCents">): OfferLabel | "" {
   if (offer.state === "waiting") return "waiting";
   if (offer.state === "declined") return "declined";
   if (offer.state === "no_answer") return "no_answer";
-  if (offer.state === "not_chosen") return "not_chosen";
-  if (offer.state === "closed" && offer.totalCents === null) return "closed";
+  // Closed by the customer's choice, a cancel or the end before it answered:
+  // "Not chosen" would blame a business that was never in the running.
+  if ((offer.state === "not_chosen" || offer.state === "closed") && offer.totalCents === null) return "no_price";
   return "";
+}
+
+/** A card the customer can no longer act on is drawn quieter; their choice and the prices they can take are not. */
+export function offerIsQuiet(offer: Pick<AskOffer, "state">, canChoose: boolean): boolean {
+  return !canChoose && offer.state !== "chosen" && offer.state !== "priced";
 }
 
 export const OFFER_LABEL_TEXT: Record<OfferLabel, string> = {
   waiting: "Waiting for their price",
   declined: "Not for them",
   no_answer: "Did not answer",
-  not_chosen: "Not chosen",
-  closed: "Closed",
+  no_price: "No price sent",
 };
 
 export type OfferSort = "price" | "soonest" | "rating";
@@ -587,8 +593,8 @@ export function youChoseText(name: string, lang: Lang): string {
 /** "Company C is told right away." line of the switch note. */
 export function switchNoteText(name: string, lang: Lang): string {
   return lang === "fr"
-    ? `Vous pouvez changer tant que votre colis n’est pas récupéré. ${name} est prévenue tout de suite.`
-    : `You can switch until your package is picked up. ${name} is told right away.`;
+    ? `Vous pouvez changer tant que l’entreprise n’a pas votre colis. ${name} est prévenue tout de suite.`
+    : `You can switch until the business has your package. ${name} is told right away.`;
 }
 
 /** "Ended Sat, Dec 5, 6:00 PM". */

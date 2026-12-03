@@ -41367,7 +41367,7 @@ abstract class AppLocalizations {
   /// No description provided for @askOfferClosed.
   ///
   /// In en, this message translates to:
-  /// **'This price is closed'**
+  /// **'No price sent'**
   String get askOfferClosed;
 
   /// No description provided for @askChosenTag.
@@ -41625,7 +41625,7 @@ abstract class AppLocalizations {
   /// No description provided for @askSwitchHint.
   ///
   /// In en, this message translates to:
-  /// **'You can switch until your package is picked up. {business} is told right away.'**
+  /// **'You can switch until the business has your package. {business} is told right away.'**
   String askSwitchHint(String business);
 
   /// No description provided for @askSwitched.
