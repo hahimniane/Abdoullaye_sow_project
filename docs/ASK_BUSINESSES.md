@@ -369,7 +369,7 @@ screen; WhatsApp Flow PICK screen):
 3. **Sent**: who was asked, what happens next, the link to the ask page.
 4. **Your prices** (the ask page): time left, one card per business
    (price and breakdown, rating, next departure, note, or "Waiting for
-   their price", "Did not answer", "Not for them"), sort by price / rating
+   their price", "Did not answer", "Not for them", "No price sent"), sort by price / rating
    / soonest, "Choose", a business's question with an answer box.
 5. **Choose**: the business's day and time, then "You chose Company C":
    total, request code, what happens next, "See your request" (the
@@ -424,6 +424,22 @@ website (`french-dom.ts`) and both ARB files in the app.
 - A chosen ask clears `nextAction`; a reopened-late edge case is handled only
   when the page or an action opens. No new Firestore index was needed.
 - Tests: `npm run test:asks` (`test/package-ask-callables.test.js`).
+
+### 9.2 Settled in the first run in a browser (2026-12-03)
+
+- **Answered** means a price or "Not for us". A business closed before it
+  sent anything (the customer chose, cancelled, or the ask ended) did not
+  answer: it is left out of `answeredCount`, and its card reads "No price
+  sent" (web `offerLabel` -> `no_price`, app `askOfferClosed`).
+- The switch list marks the current choice ("Your choice") and draws a
+  price the customer can still take as a normal card, not a quiet one.
+- The business a customer leaves keeps a `customer_declined` history entry
+  (the close patch's history wins over the name-blanked copy).
+- The switch note reads "until the business has your package", so it fits
+  drop-off and pickup.
+- French times are 24-hour with their zero ("02:08"). The choose button is
+  `data-no-translate`: its label carries the business's own name.
+- A refusal in the price dialog and the cancel question scroll into view.
 
 ## 10. Template wording (for Meta)
 
