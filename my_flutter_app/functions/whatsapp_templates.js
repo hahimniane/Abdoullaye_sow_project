@@ -926,9 +926,9 @@ function requestTemplateMessage(args) {
 // ---------------------------------------------------------------------------
 
 const ASK_TEMPLATE = Object.freeze({
-  PRICES_2LANG: "package_ask_prices_2lang",
-  NO_PRICE_2LANG: "package_ask_no_price_2lang",
-  ENDING_2LANG: "package_ask_ending_2lang",
+  PRICES_2LANG: "package_ask_prices_v2_2lang",
+  NO_PRICE_2LANG: "package_ask_no_price_v2_2lang",
+  ENDING_2LANG: "package_ask_ending_v2_2lang",
   QUESTION_2LANG: "package_ask_question_2lang",
 });
 

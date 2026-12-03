@@ -342,9 +342,9 @@ delivered by the existing trigger.
 
 | Template | Updates | Body variables |
 | --- | --- | --- |
-| `package_ask_prices_2lang` | `ask_first`, `ask_summary`, `ask_resend` | name, pricesEn, destEn, lowestEn, endsEn, pricesFr, destFr, lowestFr, endsFr |
-| `package_ask_no_price_2lang` | `ask_no_prices` | name, countEn, destEn, countFr, destFr |
-| `package_ask_ending_2lang` | `ask_ending` | name, pricesEn, destEn, endsEn, pricesFr, destFr, endsFr |
+| `package_ask_prices_v2_2lang` | `ask_first`, `ask_summary`, `ask_resend` | name, pricesEn, destEn, lowestEn, endsEn, pricesFr, destFr, lowestFr, endsFr |
+| `package_ask_no_price_v2_2lang` | `ask_no_prices` | name, countEn, destEn, countFr, destFr |
+| `package_ask_ending_v2_2lang` | `ask_ending` | name, pricesEn, destEn, endsEn, pricesFr, destFr, endsFr |
 | `package_ask_question_2lang` | `ask_question_<id>` | name, business, question |
 
 Each needs Meta approval before the gate is turned on.
@@ -480,72 +480,78 @@ Ask again, cancel; and as a business: the open request, a price by hand,
 
 Four bilingual templates, language `en`, category Utility, one URL button
 `https://customer.laawoldigital.com/a/{{1}}` (the ask token; the button's
-own `{{1}}` is separate from the body's). Each is a service message about a
-request the customer made: no offers, no promotion. Variables are numbered
-in the order of §7 and of `ASK_TEMPLATE_VARIABLES`
-(`functions/whatsapp_templates.js`). Every body is under 550 characters with
-its variables filled. Example values: name "Fatou", `{{2}}` "2 prices are
-ready", `{{3}}` "Guinea", `{{4}}` "$175.00", `{{5}}` "Fri, Dec 4, 6:00 PM".
+own `{{1}}` is separate from the body's). Variables are numbered in the
+order of §7 and of `ASK_TEMPLATE_VARIABLES`
+(`functions/whatsapp_templates.js`). Submitted with
+`~/laawol-deploy-logs/create_ask_templates.py` (`--status` shows what Meta
+says).
 
-Submitted to Meta on 2026-12-03 (`~/laawol-deploy-logs/create_ask_templates.py`,
-`--status` shows what Meta says): prices 1191641443803221, no price
-1006202385369045, ending 2035489713784755, question 1095997493491257. One
-button label holds both languages and Meta allows 25 characters, so the
-labels are shorter than first written.
+**The category decides whether a customer gets the message.** WhatsApp does
+not deliver Marketing templates to US numbers. The first wording of prices,
+no price and ending (2026-12-03, names without `_v2`) spoke of "prices",
+"lowest price", "compare and choose": Meta approved them but filed them as
+Marketing. The `_v2` wording follows the approved `package_estimate_2lang`
+("your request", "estimate", "confirm", the ENGLISH / FRANÇAIS blocks) and
+keeps the same variables in the same order. The three first names stay on
+Meta, unused. A new ask template is not usable until `--status` shows it
+APPROVED **and** UTILITY.
 
-### `package_ask_prices_2lang` (button "Compare · Comparer")
+Every body opens with `Hello / Bonjour {{1}} 👋`, then `*ENGLISH*`, a rule,
+`*FRANÇAIS*`, and closes with `Thank you. / Merci.` One button label holds
+both languages (25 characters at most): "My request · Ma demande".
+
+### `package_ask_prices_v2_2lang` (id 1018560597341036)
 
 Updates `ask_first`, `ask_summary`, `ask_resend`. Variables: 1 name,
 2 prices EN, 3 destination EN, 4 lowest EN, 5 ends EN, 6 prices FR,
 7 destination FR, 8 lowest FR, 9 ends FR.
 
 ```
-Hello / Bonjour {{1}},
+An update on your request to ship a package to {{3}}: {{2}}. The lowest
+estimate is {{4}} and the estimates stay valid until {{5}}. Tap the button
+to see the details and confirm the business you want.
 
-{{2}} for your package to {{3}}. Lowest price: {{4}}. The prices are held
-until {{5}}. Tap below to compare and choose.
-
-{{6}} pour votre colis vers {{7}}. Prix le plus bas : {{8}}. Les prix sont
-valables jusqu'à {{9}}. Touchez ci-dessous pour comparer et choisir.
+Du nouveau pour votre demande d'envoi vers {{7}} : {{6}}. Le devis le plus
+bas est de {{8}} et les devis restent valables jusqu'au {{9}}. Appuyez sur
+le bouton pour voir le détail et confirmer l'entreprise de votre choix.
 ```
 
-### `package_ask_no_price_2lang` (button "Ask again · Redemander")
+### `package_ask_no_price_v2_2lang` (id 1838835947449331)
 
 Update `ask_no_prices`. Variables: 1 name, 2 count EN ("4 businesses"),
 3 destination EN, 4 count FR ("4 entreprises"), 5 destination FR.
 
 ```
-Hello / Bonjour {{1}},
+About your request to ship a package to {{3}}: none of the {{2}} you asked
+sent an estimate in time, so the request is closed. Tap the button to send
+it again or to start a new one.
 
-None of the {{2}} you asked sent a price for your package to {{3}}. Tap
-below to ask again, or to start a new request.
-
-Aucune des {{4}} sollicitées n'a envoyé de prix pour votre colis vers {{5}}.
-Touchez ci-dessous pour demander à nouveau, ou pour faire une nouvelle
-demande.
+Au sujet de votre demande d'envoi vers {{5}} : aucune des {{4}} sollicitées
+n'a envoyé de devis à temps, la demande est donc close. Appuyez sur le
+bouton pour la renvoyer ou en faire une nouvelle.
 ```
 
-### `package_ask_ending_2lang` (button "Choose · Choisir")
+### `package_ask_ending_v2_2lang` (id 1190123777030985)
 
 Update `ask_ending`. Variables: 1 name, 2 prices EN, 3 destination EN,
 4 ends EN, 5 prices FR, 6 destination FR, 7 ends FR.
 
 ```
-Hello / Bonjour {{1}},
+A reminder about your request to ship a package to {{3}}: {{2}}, and no
+business is confirmed yet. The request closes on {{4}}. Tap the button to
+see the estimates and confirm one.
 
-Reminder: {{2}} for your package to {{3}}, and you have not chosen yet. The
-prices end {{4}}. Tap below to choose a business.
-
-Rappel : {{5}} pour votre colis vers {{6}}, et vous n'avez pas encore choisi.
-Les prix se terminent {{7}}. Touchez ci-dessous pour choisir une entreprise.
+Petit rappel pour votre demande d'envoi vers {{6}} : {{5}}, et aucune
+entreprise n'est encore confirmée. La demande se termine le {{7}}. Appuyez
+sur le bouton pour voir les devis et en confirmer un.
 ```
 
-### `package_ask_question_2lang` (button "Answer · Répondre")
+### `package_ask_question_2lang` (id 1095997493491257, button "Answer · Répondre")
 
-Updates `ask_question_<id>`. Variables: 1 name, 2 business, 3 question,
-4 business, 5 question (the French half repeats them, as the other
-templates repeat the business name; the question is the business's own
-words, at most 300 characters, no contact details).
+Approved as Utility on 2026-12-03 in its first wording. Updates
+`ask_question_<id>`. Variables: 1 name, 2 business, 3 question, 4 business,
+5 question (the French half repeats them; the question is the business's
+own words, at most 300 characters, no contact details).
 
 ```
 Hello / Bonjour {{1}},

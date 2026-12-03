@@ -1040,12 +1040,12 @@ describe("the ask templates", () => {
 
   it("maps every update to its template", () => {
     for (const update of ["ask_first", "ask_summary", "ask_resend"]) {
-      assert.equal(askTemplateForUpdate(update), "package_ask_prices_2lang");
+      assert.equal(askTemplateForUpdate(update), "package_ask_prices_v2_2lang");
     }
     assert.equal(askTemplateForUpdate("ask_no_prices"),
-        "package_ask_no_price_2lang");
+        "package_ask_no_price_v2_2lang");
     assert.equal(askTemplateForUpdate("ask_ending"),
-        "package_ask_ending_2lang");
+        "package_ask_ending_v2_2lang");
     assert.equal(askTemplateForUpdate("ask_question_q1"),
         "package_ask_question_2lang");
     assert.equal(askTemplateForUpdate(" ask_first "),
@@ -1059,7 +1059,7 @@ describe("the ask templates", () => {
   it("has the variable counts of the contract", () => {
     assert.deepEqual(Object.values(ASK_TEMPLATE_VARIABLES)
         .map((list) => list.length), [9, 5, 7, 5]);
-    assert.deepEqual(ASK_TEMPLATE_VARIABLES.package_ask_prices_2lang, [
+    assert.deepEqual(ASK_TEMPLATE_VARIABLES.package_ask_prices_v2_2lang, [
       "name", "pricesEn", "destinationEn", "lowestEn", "endsEn",
       "pricesFr", "destinationFr", "lowestFr", "endsFr"]);
   });
@@ -1068,7 +1068,7 @@ describe("the ask templates", () => {
     const body = askTemplateMessage({phone: "+1 646 555 0100",
       update: "ask_first", values});
     assert.equal(body.to, "16465550100");
-    assert.equal(body.template.name, "package_ask_prices_2lang");
+    assert.equal(body.template.name, "package_ask_prices_v2_2lang");
     assert.deepEqual(body.template.language, {code: "en"});
     assert.deepEqual(body.template.components[0].parameters
         .map((p) => p.text), ["Fatou Diallo", "2 prices are ready", "Guinea",

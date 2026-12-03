@@ -1109,7 +1109,7 @@ describe("WhatsApp messages to the customer", () => {
       fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.F"}]}});
       await deliver(first);
       assert.equal(whatsappCalls.length, 1);
-      assert.equal(template(whatsappCalls[0]), "package_ask_prices_2lang");
+      assert.equal(template(whatsappCalls[0]), "package_ask_prices_v2_2lang");
       assert.equal(texts(whatsappCalls[0]).length, 9);
       assert.equal(texts(whatsappCalls[0])[0], "Fatou Diallo");
       assert.equal(texts(whatsappCalls[0])[1], "2 prices are ready");
@@ -1146,11 +1146,11 @@ describe("WhatsApp messages to the customer", () => {
       await sweep();
       fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.S"}]}});
       await deliver(`ask_${sent.askId}_ask_summary`);
-      assert.equal(template(whatsappCalls[0]), "package_ask_prices_2lang");
+      assert.equal(template(whatsappCalls[0]), "package_ask_prices_v2_2lang");
       assert.equal(texts(whatsappCalls[0])[1],
           "1 of 3 businesses answered: 2 prices".replace("1 of 3", "2 of 3"));
       await deliver(`ask_${sent.askId}_ask_ending`);
-      assert.equal(template(whatsappCalls[1]), "package_ask_ending_2lang");
+      assert.equal(template(whatsappCalls[1]), "package_ask_ending_v2_2lang");
       assert.equal(texts(whatsappCalls[1]).length, 7);
       assert.match(texts(whatsappCalls[1])[3], /\d{1,2}:\d{2} (AM|PM)/);
       assert.match(texts(whatsappCalls[1])[6], /\d{2}:\d{2}/);
@@ -1167,7 +1167,7 @@ describe("WhatsApp messages to the customer", () => {
       await sweep();
       fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.N"}]}});
       await deliver(`ask_${sent.askId}_ask_no_prices`);
-      assert.equal(template(whatsappCalls[0]), "package_ask_no_price_2lang");
+      assert.equal(template(whatsappCalls[0]), "package_ask_no_price_v2_2lang");
       assert.deepEqual(texts(whatsappCalls[0]), ["Fatou Diallo",
         "2 businesses", "Guinea", "2 entreprises", "Guinée"]);
     } finally {
