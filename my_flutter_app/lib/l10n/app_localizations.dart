@@ -41856,6 +41856,24 @@ abstract class AppLocalizations {
   /// **'Nothing to do. If you want this customer, you can send a lower price until {when}.'**
   String askListPriceHint(String when);
 
+  /// No description provided for @askPriceHeldUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Your price is held until {when}. You can still send a lower one.'**
+  String askPriceHeldUntil(String when);
+
+  /// No description provided for @askSenderPhoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your prices come on WhatsApp.'**
+  String get askSenderPhoneHint;
+
+  /// No description provided for @askActChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer chose you'**
+  String get askActChosen;
+
   /// No description provided for @askChangeMyPrice.
   ///
   /// In en, this message translates to:

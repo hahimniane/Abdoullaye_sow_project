@@ -12,6 +12,7 @@ import 'package:my_flutter_app/screens/package_request_form_screen.dart'
 import 'package:my_flutter_app/services/package_asks.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
+import 'package:my_flutter_app/widgets/package_request_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
 
@@ -347,6 +348,51 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+      'a price sent by hand is changed from the card, never sent again',
+      (tester) async {
+        // Regression: after "Send price" the card still said "Send price".
+        final fake = FakePackageRequests()
+          ..initialOpen = [
+            _child(
+              'c4',
+              'estimate_sent',
+              ask: {'state': 'open', 'count': 4, 'endsAtMs': _nowMs + 3600000},
+              extra: {
+                'estimate': {
+                  'version': 1,
+                  'totalCents': 10000,
+                  'pieces': [
+                    {'id': 'p1', 'cents': 10000},
+                  ],
+                },
+              },
+            ),
+          ];
+        await _pump(
+          tester,
+          BusinessRequestsScreen(
+            businessId: 'b1',
+            service: fake,
+            canManageSettings: true,
+            myUid: 'me',
+          ),
+        );
+        await _tap(tester, 'requests-chip-waiting');
+        expect(find.byKey(const Key('ask-send-price:c4')), findsNothing);
+        expect(find.byKey(const Key('ask-change-price')), findsOneWidget);
+        expect(find.byKey(const Key('ask-total-sent')), findsOneWidget);
+        // Its own price, not "Your list price was sent for you".
+        expect(find.byKey(const Key('ask-list-price-pill')), findsNothing);
+        expect(find.textContaining('Nothing to do'), findsNothing);
+        expect(find.textContaining('Your price is held until'), findsOneWidget);
+        // "Not for us" moves to the request once a price is out.
+        expect(find.byKey(const Key('ask-not-for-us:c4')), findsNothing);
+        expect(find.byKey(const Key('ask-question-btn:c4')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('Not for us sends a decline with no reason needed', (
       tester,
     ) async {
@@ -481,6 +527,101 @@ void main() {
       await _tap(tester, 'estimate-send');
       expect(fake.of('sendPackageEstimate'), isEmpty);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a pickup with no day yet is not flagged as missing one', (
+      tester,
+    ) async {
+      // The day is asked once the customer has chosen.
+      final fake = FakePackageRequests()
+        ..grant = RequestLockGrant(
+          lock: RequestLock(uid: 'me', name: 'Me', untilMs: 1 << 50),
+          version: 1,
+        );
+      final request = _child(
+        'c5',
+        'new',
+        extra: const {'handoff': 'collect', 'plannedDate': ''},
+      );
+      await _pump(
+        tester,
+        PackageEstimateScreen(
+          businessId: 'b1',
+          requestId: 'c5',
+          initial: request,
+          service: fake,
+          myUid: 'me',
+          nowMs: () => _nowMs,
+        ),
+      );
+      fake.doc('c5').add(request);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ask-facts')), findsOneWidget);
+      expect(find.text('No day given'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('an ask after the customer decided', () {
+    testWidgets('a lost ask says how it ended, once', (tester) async {
+      final fake = FakePackageRequests();
+      final request = _child(
+        'c6',
+        'customer_declined',
+        ask: const {'state': 'lost', 'count': 4},
+      );
+      await _pump(
+        tester,
+        PackageEstimateScreen(
+          businessId: 'b1',
+          requestId: 'c6',
+          initial: request,
+          service: fake,
+          myUid: 'me',
+          nowMs: () => _nowMs,
+        ),
+      );
+      fake.doc('c6').add(request);
+      await tester.pumpAndSettle();
+      expect(find.text('Customer chose another business'), findsOneWidget);
+      // The status pill would add "Customer said no" beside it.
+      final facts = find.byKey(const Key('ask-facts'));
+      expect(
+        find.descendant(of: facts, matching: find.text('Customer said no')),
+        findsNothing,
+      );
+      expect(find.text('Fatou Diallo'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the history line of a chosen ask reads in words', (
+      tester,
+    ) async {
+      // Regression: the line read "Updated" (and "chosen" on the website).
+      for (final (locale, words) in const [
+        (Locale('en'), 'The customer chose you'),
+        (Locale('fr'), 'Le client vous a choisi'),
+      ]) {
+        late String text;
+        await _pump(
+          tester,
+          Builder(
+            builder: (context) {
+              text = requestHistoryText(
+                AppLocalizations.of(context)!,
+                RequestHistoryEntry.fromMap(const {
+                  'action': 'chosen',
+                  'atMs': 1,
+                  'byName': 'Fatou Diallo',
+                }),
+              );
+              return const SizedBox.shrink();
+            },
+          ),
+          locale: locale,
+        );
+        expect(text, words);
+      }
     });
   });
 }

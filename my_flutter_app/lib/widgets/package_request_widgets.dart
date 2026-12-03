@@ -224,6 +224,8 @@ String requestHistoryText(AppLocalizations l10n, RequestHistoryEntry entry) =>
       'confirmed_phone' => l10n.prqActConfirmedPhone,
       'confirmed_card' => l10n.prqActConfirmedCard,
       'customer_declined' => l10n.prqActCustomerDeclined,
+      // An ask: the customer picked this business among those asked.
+      'chosen' => l10n.askActChosen,
       'declined' => l10n.prqActDeclined,
       'cancelled' => l10n.prqActCancelled,
       'expired' => l10n.prqActExpired,

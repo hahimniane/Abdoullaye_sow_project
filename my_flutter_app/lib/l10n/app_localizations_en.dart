@@ -24893,6 +24893,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String askPriceHeldUntil(String when) {
+    return 'Your price is held until $when. You can still send a lower one.';
+  }
+
+  @override
+  String get askSenderPhoneHint => 'Your prices come on WhatsApp.';
+
+  @override
+  String get askActChosen => 'The customer chose you';
+
+  @override
   String get askChangeMyPrice => 'Change my price';
 
   @override

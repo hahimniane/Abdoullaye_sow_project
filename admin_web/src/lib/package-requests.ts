@@ -1059,6 +1059,8 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
   confirmed_phone: "Customer agreed by phone",
   confirmed_card: "Paid online by card",
   customer_declined: "Customer said no thanks",
+  // An ask: the customer picked this business among those asked.
+  chosen: "The customer chose you",
   declined: "Request declined",
   cancelled: "Request cancelled",
   expired: "Request expired",

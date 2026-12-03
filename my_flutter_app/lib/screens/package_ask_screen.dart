@@ -288,6 +288,11 @@ class _PackageAskScreenState extends State<PackageAskScreen>
   Timer? _safety;
   final Map<String, TextEditingController> _answers = {};
 
+  /// The page's own scroll: a new state starts at its top, and the other
+  /// businesses are brought into view when the customer asks to switch.
+  final ScrollController _scroll = ScrollController();
+  final GlobalKey _switchListKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -315,6 +320,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
     for (final c in _answers.values) {
       c.dispose();
     }
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -338,11 +344,15 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           .timeout(const Duration(seconds: 25));
       if (!mounted || ticket != _ticket) return;
       _safety?.cancel();
+      final before = _ask;
       setState(() {
         _ask = ask;
         _error = null;
         _loading = false;
       });
+      // "You chose ..." is read from its top, wherever the customer had
+      // scrolled to when they chose or switched.
+      if (askHeadlineChanged(before, ask)) _scrollToTop();
     } catch (error) {
       if (!mounted || ticket != _ticket) return;
       _safety?.cancel();
@@ -372,6 +382,30 @@ class _PackageAskScreenState extends State<PackageAskScreen>
 
   TextEditingController _answerField(String questionId) =>
       _answers[questionId] ??= TextEditingController();
+
+  void _scrollToTop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.jumpTo(0);
+    });
+  }
+
+  /// Opens or closes the other businesses' prices; opened, they are brought
+  /// into view so the tap is seen to do something.
+  void _toggleSwitching() {
+    setState(() => _switching = !_switching);
+    if (!_switching) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _switchListKey.currentContext;
+      if (!mounted || target == null) return;
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.05,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
 
   // -------------------------------------------------------------------------
   // Actions.
@@ -547,6 +581,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
         onRefresh: () => _fetch(manual: true),
         child: ListView(
           key: const Key('ask-page'),
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
@@ -857,9 +892,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
         const SizedBox(height: AppSpacing.sm),
         OutlinedButton(
           key: const Key('ask-switch'),
-          onPressed: _busy.isEmpty
-              ? () => setState(() => _switching = !_switching)
-              : null,
+          onPressed: _busy.isEmpty ? _toggleSwitching : null,
           child: Text(l10n.askSwitch),
         ),
         Padding(
@@ -875,7 +908,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           ),
         ),
         if (_switching) ...[
-          const SizedBox(height: AppSpacing.md),
+          SizedBox(key: _switchListKey, height: AppSpacing.md),
           for (final offer in sortOffers(
             ask.offers.where((o) => o.requestId != chosen.requestId),
             sort: _sort,
@@ -883,7 +916,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
             AskOfferCard(
               key: ValueKey('ask-offer:${offer.requestId}'),
               offer: offer,
-              highlights: const AskHighlights(),
+              highlights: AskHighlights.of(ask.offers),
               collect: ask.isCollect,
               locale: locale,
               canChoose: ask.canSwitch,

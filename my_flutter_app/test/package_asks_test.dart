@@ -88,6 +88,32 @@ void main() {
     });
   });
 
+  group('when the page shows its top again', () {
+    PackageAsk chosenBy(String id) => PackageAsk.fromMap({
+      ..._askDoc(),
+      'status': 'chosen',
+      'chosen': {'requestId': 'r-$id', 'businessName': 'Business $id'},
+    });
+
+    test('a first read changes nothing: the page opens at its top', () {
+      expect(askHeadlineChanged(null, chosenBy('a')), isFalse);
+    });
+
+    test('a refresh of the same state leaves the scroll alone', () {
+      final open = PackageAsk.fromMap(_askDoc());
+      expect(askHeadlineChanged(open, PackageAsk.fromMap(_askDoc())), isFalse);
+      expect(askHeadlineChanged(chosenBy('a'), chosenBy('a')), isFalse);
+    });
+
+    test('choosing, switching and ending each change the headline', () {
+      final open = PackageAsk.fromMap(_askDoc());
+      expect(askHeadlineChanged(open, chosenBy('a')), isTrue);
+      expect(askHeadlineChanged(chosenBy('a'), chosenBy('b')), isTrue);
+      final ended = PackageAsk.fromMap({..._askDoc(), 'status': 'ended'});
+      expect(askHeadlineChanged(open, ended), isTrue);
+    });
+  });
+
   group('sorting the prices', () {
     final offers = PackageAsk.fromMap(_askDoc()).offers;
     test('price: lowest first, waiting then the rest after', () {

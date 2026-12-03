@@ -14587,6 +14587,14 @@
       "when": {"type": "String"}
     }
   },
+  "askPriceHeldUntil": "Your price is held until {when}. You can still send a lower one.",
+  "@askPriceHeldUntil": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askSenderPhoneHint": "Your prices come on WhatsApp.",
+  "askActChosen": "The customer chose you",
   "askChangeMyPrice": "Change my price",
   "askTotalSent": "Total sent",
   "askUsualTitle": "Usual price on Laawol",

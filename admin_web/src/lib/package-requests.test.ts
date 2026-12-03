@@ -367,6 +367,12 @@ test("Received can add a piece the customer brought and drop one that did not co
   assert.equal(history[0].change, "+1 / −2");
 });
 
+test("History of a chosen ask reads in words, not the raw action", () => {
+  // Regression: the line read "chosen" in the console (and "Updated" in the app).
+  const history = requestHistory(row({ history: [{ atMs: 1, action: "chosen", byName: "Fatou", version: 1, totalCents: 10000 }] }));
+  assert.equal(history[0].label, "The customer chose you");
+});
+
 test("History reads structured rows, newest first", () => {
   const history = requestHistory(row({ history: [
     { atMs: 1, action: "submitted", byName: "Fatou" },

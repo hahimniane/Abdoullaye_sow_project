@@ -234,6 +234,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   Map<String, PickupQuote>? _quotes;
   String _quotesAddress = '';
   bool _quoting = false;
+
+  /// The comparison's title: where the page scrolls to once prices arrive.
+  final GlobalKey _compareKey = GlobalKey();
   Object? _quoteError;
 
   // The comparison.
@@ -644,6 +647,21 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     });
   }
 
+  /// The prices land below the button that asked for them: bring them into
+  /// view, or the tap looks like it did nothing.
+  void _showComparison() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _compareKey.currentContext;
+      if (!mounted || target == null) return;
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.05,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   Future<void> _seePrices() async {
     if (_quoting) return;
     final address = _composedAddress;
@@ -670,6 +688,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         _quotesAddress = address;
         _reconcileBusiness();
       });
+      _showComparison();
     } on TimeoutException {
       if (!mounted) return;
       setState(
@@ -1723,7 +1742,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final single = _fromBusinessLink;
     final ticked = {for (final r in picked) r.option.businessId};
     return [
-      RequestSectionTitle(single ? l10n.spkStepYourPrice : l10n.spkStepCompare),
+      KeyedSubtree(
+        key: _compareKey,
+        child: RequestSectionTitle(
+          single ? l10n.spkStepYourPrice : l10n.spkStepCompare,
+        ),
+      ),
       if (!basket.hasPriceable)
         Text(
           l10n.spkAddItemsHint,
@@ -2150,7 +2174,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         key: const Key('request-sender-phone'),
         controller: _senderPhone,
         labelText: l10n.prqSenderPhone,
-        helperText: l10n.prqSenderPhoneHint,
+        // Several businesses answer an ask: prices, not one estimate.
+        helperText: asking ? l10n.askSenderPhoneHint : l10n.prqSenderPhoneHint,
         errorText: _errorFor(l10n, const ['sender_phone_invalid']),
         onChanged: (_) =>
             setState(() => _clear(const ['sender_phone_invalid'])),

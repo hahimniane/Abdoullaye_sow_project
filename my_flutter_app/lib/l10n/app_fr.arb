@@ -14577,6 +14577,14 @@
       "when": {"type": "String"}
     }
   },
+  "askPriceHeldUntil": "Votre prix est valable jusqu’au {when}. Vous pouvez encore envoyer un prix plus bas.",
+  "@askPriceHeldUntil": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askSenderPhoneHint": "Vos prix arrivent sur WhatsApp.",
+  "askActChosen": "Le client vous a choisi",
   "askChangeMyPrice": "Changer mon prix",
   "askTotalSent": "Total envoyé",
   "askUsualTitle": "Prix habituel sur Laawol",

@@ -636,6 +636,15 @@ class AskHighlights {
   final String? bestRated;
 }
 
+/// The page's headline changed between two reads: the ask opened, was
+/// chosen, switched to another business, ended or was cancelled. The page
+/// then shows its top again, wherever the customer had scrolled to. A first
+/// read ([before] null) changes nothing: the page opens at its top.
+bool askHeadlineChanged(PackageAsk? before, PackageAsk after) =>
+    before != null &&
+    (before.status != after.status ||
+        before.chosen?.requestId != after.chosen?.requestId);
+
 // ---------------------------------------------------------------------------
 // The tick boxes of the comparison (§8.1).
 // ---------------------------------------------------------------------------
@@ -1265,6 +1274,12 @@ bool askShowsAnswerBy(PackageRequest request) =>
     isOpenAskChild(request) &&
     request.status == requestStatusNew &&
     request.ask?.answerByMs != null;
+
+/// The business's price is with the customer, who has not chosen yet: sent
+/// for it from its price list, or sent by hand. "Change my price" from here,
+/// never "Send price" again.
+bool askPriceWaiting(PackageRequest request) =>
+    isOpenAskChild(request) && request.status == requestStatusEstimateSent;
 
 /// A list price was sent for the business and nothing else changed:
 /// "Your list price was sent for you" and "Change my price".

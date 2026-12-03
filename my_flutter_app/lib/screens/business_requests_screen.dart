@@ -616,6 +616,9 @@ class BusinessRequestCard extends StatelessWidget {
                 ].join(' · '));
     final total = request.totalCents;
     final asking = isOpenAskChild(request);
+    // The price is already with the customer: the card changes it, it does
+    // not send it again.
+    final priced = askPriceWaiting(request);
     return PressableScale(
       scale: 0.985,
       onTap: () {
@@ -712,7 +715,8 @@ class BusinessRequestCard extends StatelessWidget {
                           color: AppColors.muted,
                         ),
                       ),
-                      if (total != null)
+                      // A price waiting on an ask is told once, below.
+                      if (total != null && !priced)
                         Text(
                           l10n.prqEstimateTotal(formatRequestCents(total)),
                           style: const TextStyle(
@@ -756,7 +760,7 @@ class BusinessRequestCard extends StatelessWidget {
                 ),
               ),
             if (asking) ...[
-              if (askListPriceSent(request))
+              if (priced)
                 AskListPriceBlock(
                   request: request,
                   onChange: busy ? null : onTap,
@@ -768,13 +772,15 @@ class BusinessRequestCard extends StatelessWidget {
                   spacing: AppSpacing.sm,
                   runSpacing: 4,
                   children: [
-                    if (!askListPriceSent(request))
+                    if (!priced)
                       FilledButton(
                         key: ValueKey('ask-send-price:${request.id}'),
                         onPressed: busy ? null : onTap,
                         child: Text(l10n.askSendPrice),
                       ),
-                    if (onNotForUs != null)
+                    // Once a price is sent, "Not for us" lives on the
+                    // request itself, as on the website.
+                    if (onNotForUs != null && !priced)
                       TextButton(
                         key: ValueKey('ask-not-for-us:${request.id}'),
                         onPressed: busy ? null : onNotForUs,

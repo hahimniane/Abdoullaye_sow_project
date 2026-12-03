@@ -925,14 +925,14 @@ class _AskFacts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final when = request.isCollect
-        ? (request.handoffDay.isEmpty
-              ? l10n.prqNoDay
-              : l10n.prqCollectOn(
-                  requestDayText(request.handoffDay, locale),
-                  requestWindowLabel(l10n, request.handoffWindow),
-                ))
-        : l10n.prqBringIn;
+    // On an ask the day is asked once the customer has chosen: no day yet
+    // is the normal case, not something to flag.
+    final when = request.isCollect && request.handoffDay.isNotEmpty
+        ? l10n.prqCollectOn(
+            requestDayText(request.handoffDay, locale),
+            requestWindowLabel(l10n, request.handoffWindow),
+          )
+        : '';
     return RequestCard(
       key: const Key('ask-facts'),
       child: Column(
@@ -950,10 +950,13 @@ class _AskFacts extends StatelessWidget {
                   ),
                 ),
               ),
-              RequestStatusPill(status: request.status),
+              // A closed ask says how it ended in its own card below:
+              // "Customer said no" beside it would say something else.
+              if (isOpenAskChild(request))
+                RequestStatusPill(status: request.status),
             ],
           ),
-          if (request.isCollect)
+          if (when.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Text(

@@ -25272,6 +25272,17 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String askPriceHeldUntil(String when) {
+    return 'Votre prix est valable jusqu’au $when. Vous pouvez encore envoyer un prix plus bas.';
+  }
+
+  @override
+  String get askSenderPhoneHint => 'Vos prix arrivent sur WhatsApp.';
+
+  @override
+  String get askActChosen => 'Le client vous a choisi';
+
+  @override
   String get askChangeMyPrice => 'Changer mon prix';
 
   @override

@@ -213,7 +213,10 @@ class AskListPriceBlock extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(
-              l10n.askListPriceHint(askDayText(ends, locale)),
+              // A price the business sent itself has no "Nothing to do".
+              askListPriceSent(request)
+                  ? l10n.askListPriceHint(askDayText(ends, locale))
+                  : l10n.askPriceHeldUntil(askDayText(ends, locale)),
               key: const Key('ask-list-price-hint'),
               style: const TextStyle(
                 fontSize: 12.5,
