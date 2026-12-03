@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, CarFront, Plus, Search, Undo2, X } from "lucide-react";
 
 import { Panel } from "@/components/panel";
@@ -266,6 +266,11 @@ function DriverFormDialog({
   const { busy, error, setError, run } = useFleetRun(businessId);
   const set = (key: keyof typeof draft) => (event: { target: { value: string } }) =>
     setDraft((d) => ({ ...d, [key]: event.target.value }));
+  // The form is long: a refusal shows at the top, so bring it into view.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   async function save() {
     if (!draft.name.trim()) {
@@ -309,7 +314,7 @@ function DriverFormDialog({
         </>
       }
     >
-      {error && <div className="lst-form-error" role="alert">{error}</div>}
+      {error && <div ref={errorRef} className="lst-form-error" role="alert">{error}</div>}
       <div className="lst-form-grid">
         <label className="lst-field wide">
           <span>Full name</span>
@@ -352,7 +357,7 @@ function DriverFormDialog({
           onChange={(phone) => setWitness((w) => ({ ...w, phone }))}
           disabled={busy}
         />
-        <label className="lst-field">
+        <label className="lst-field wide">
           <span>How the witness knows the driver</span>
           <select id="fleet-witness-relation" disabled={busy} value={witness.relation} onChange={setW("relation")}>
             <option value="">Choose</option>
@@ -365,7 +370,7 @@ function DriverFormDialog({
           onChange={(address) => setWitness((w) => ({ ...w, address }))}
           disabled={busy}
         />
-        <label className="lst-field">
+        <label className="lst-field fleet-witness-id-type">
           <span>Kind of ID shown</span>
           <select id="fleet-witness-id-type" disabled={busy} value={witness.idType} onChange={setW("idType")}>
             <option value="">Choose</option>

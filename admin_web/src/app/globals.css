@@ -17976,6 +17976,8 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .fleet-witness .lst-hint { margin: 0; }
 .fleet-witness .ghost-button { margin-top: 6px; }
 .lst-form-grid > .fleet-witness-hint { grid-column: 1 / -1; margin: 0; }
+/* The ID pair starts its own row (the ZIP code before it stays alone). */
+.lst-form-grid > .fleet-witness-id-type { grid-column: 1; }
 .fleet-facts-wide { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: 12px; }
 .fleet-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .fleet-saved { color: #047857; font-size: 13px; font-weight: 700; }
