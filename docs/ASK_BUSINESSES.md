@@ -487,7 +487,13 @@ in the order of §7 and of `ASK_TEMPLATE_VARIABLES`
 its variables filled. Example values: name "Fatou", `{{2}}` "2 prices are
 ready", `{{3}}` "Guinea", `{{4}}` "$175.00", `{{5}}` "Fri, Dec 4, 6:00 PM".
 
-### `package_ask_prices_2lang` (button "See prices" / "Voir les prix")
+Submitted to Meta on 2026-12-03 (`~/laawol-deploy-logs/create_ask_templates.py`,
+`--status` shows what Meta says): prices 1191641443803221, no price
+1006202385369045, ending 2035489713784755, question 1095997493491257. One
+button label holds both languages and Meta allows 25 characters, so the
+labels are shorter than first written.
+
+### `package_ask_prices_2lang` (button "Compare · Comparer")
 
 Updates `ask_first`, `ask_summary`, `ask_resend`. Variables: 1 name,
 2 prices EN, 3 destination EN, 4 lowest EN, 5 ends EN, 6 prices FR,
@@ -503,7 +509,7 @@ until {{5}}. Tap below to compare and choose.
 valables jusqu'à {{9}}. Touchez ci-dessous pour comparer et choisir.
 ```
 
-### `package_ask_no_price_2lang` (button "Ask again" / "Demander à nouveau")
+### `package_ask_no_price_2lang` (button "Ask again · Redemander")
 
 Update `ask_no_prices`. Variables: 1 name, 2 count EN ("4 businesses"),
 3 destination EN, 4 count FR ("4 entreprises"), 5 destination FR.
@@ -519,7 +525,7 @@ Touchez ci-dessous pour demander à nouveau, ou pour faire une nouvelle
 demande.
 ```
 
-### `package_ask_ending_2lang` (button "Choose now" / "Choisir maintenant")
+### `package_ask_ending_2lang` (button "Choose · Choisir")
 
 Update `ask_ending`. Variables: 1 name, 2 prices EN, 3 destination EN,
 4 ends EN, 5 prices FR, 6 destination FR, 7 ends FR.
@@ -534,7 +540,7 @@ Rappel : {{5}} pour votre colis vers {{6}}, et vous n'avez pas encore choisi.
 Les prix se terminent {{7}}. Touchez ci-dessous pour choisir une entreprise.
 ```
 
-### `package_ask_question_2lang` (button "Answer" / "Répondre")
+### `package_ask_question_2lang` (button "Answer · Répondre")
 
 Updates `ask_question_<id>`. Variables: 1 name, 2 business, 3 question,
 4 business, 5 question (the French half repeats them, as the other
