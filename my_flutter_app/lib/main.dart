@@ -73,6 +73,7 @@ import 'services/fleet_tabs.dart' show FleetTab;
 import 'screens/my_package_requests_screen.dart';
 import 'screens/my_packages_screen.dart';
 import 'screens/package_result_screen.dart';
+import 'screens/package_ask_screen.dart';
 import 'screens/package_request_detail_screen.dart';
 import 'screens/package_request_form_screen.dart';
 import 'services/notification_routing.dart';
@@ -517,6 +518,13 @@ class MyApp extends StatelessWidget {
                       ? args.requestId
                       : '',
                   token: args is PackageRequestDetailArguments ? args.token : '',
+                );
+              },
+              // An ask sent to several businesses (docs/ASK_BUSINESSES.md).
+              '/package-ask': (context) {
+                final args = ModalRoute.of(context)?.settings.arguments;
+                return PackageAskScreen(
+                  token: args is PackageAskArguments ? args.token : '',
                 );
               },
               '/user-management': (context) => const UserManagementScreen(),

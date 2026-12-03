@@ -833,6 +833,8 @@ class PackageRequest {
     this.channel = '',
     this.plannedWindow,
     this.payNow,
+    this.askId = '',
+    this.ask,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -918,6 +920,8 @@ class PackageRequest {
       channel: _text(d['channel']),
       plannedWindow: RequestTimeWindow.fromMap(d['plannedWindow']),
       payNow: RequestPayNow.fromMap(d['payNow']),
+      askId: _text(d['askId']),
+      ask: RequestAskInfo.fromMap(d['ask'], closedAtMs: d['closedAtMs']),
     );
   }
 
@@ -982,6 +986,16 @@ class PackageRequest {
   /// has Pay now on.
   final RequestPayNow? payNow;
 
+  /// The ask this request is a child of (docs/ASK_BUSINESSES.md), else ''.
+  final String askId;
+
+  /// What the business sees of an ask: null on an ordinary request.
+  final RequestAskInfo? ask;
+
+  /// Open to several businesses and not chosen yet: the customer's name,
+  /// number and street stay hidden.
+  bool get isOpenAsk => ask?.state == askStateOpen;
+
   bool get isAirRequest => shipMode == 'air';
 
   bool get isCollect => handoff == requestHandoffCollect;
@@ -1009,6 +1023,139 @@ class PackageRequest {
   /// The customer's pickup note ("ring twice"): staff see it on every card
   /// that shows a collect request. Their words: never translated.
   String get pickupNote => isCollect ? (pickup?.note ?? '').trim() : '';
+}
+
+// ---------------------------------------------------------------------------
+// Ask several businesses (docs/ASK_BUSINESSES.md §3).
+// ---------------------------------------------------------------------------
+
+/// A child request's `ask.state`.
+const askStateOpen = 'open';
+const askStateChosen = 'chosen';
+const askStateLost = 'lost';
+const askStateNoChoice = 'no_choice';
+const askStateNoAnswer = 'no_answer';
+const askStateDeclined = 'declined';
+const askStateCancelled = 'cancelled';
+
+/// The states `watchAskOutcomes` reads: asks that ended for the business.
+const askClosedStates = <String>[
+  askStateLost,
+  askStateNoChoice,
+  askStateNoAnswer,
+];
+
+/// A question a business asked the customer through Laawol.
+class RequestAskQuestion {
+  const RequestAskQuestion({
+    required this.id,
+    required this.text,
+    this.byName = '',
+    this.askedAtMs,
+    this.answer = '',
+    this.answeredAtMs,
+  });
+
+  static RequestAskQuestion? fromMap(Object? value) {
+    if (value is! Map) return null;
+    final m = _map(value);
+    final id = _text(m['id']);
+    if (id.isEmpty) return null;
+    return RequestAskQuestion(
+      id: id,
+      text: _text(m['text']),
+      byName: _text(m['byName']),
+      askedAtMs: _intOrNull(m['askedAtMs']),
+      answer: _text(m['answer']),
+      answeredAtMs: _intOrNull(m['answeredAtMs']),
+    );
+  }
+
+  final String id;
+  final String text;
+  final String byName;
+  final int? askedAtMs;
+  final String answer;
+  final int? answeredAtMs;
+
+  bool get answered => answer.isNotEmpty;
+}
+
+/// "2nd lowest of 3".
+class RequestAskRank {
+  const RequestAskRank({required this.position, required this.of});
+
+  static RequestAskRank? fromMap(Object? value) {
+    if (value is! Map) return null;
+    final m = _map(value);
+    final position = _int(m['position']);
+    final of = _int(m['of']);
+    return position < 1 || of < 1
+        ? null
+        : RequestAskRank(position: position, of: of);
+  }
+
+  final int position;
+  final int of;
+}
+
+/// The `ask` map of a child request: what the business may know of the ask
+/// it is part of.
+class RequestAskInfo {
+  const RequestAskInfo({
+    required this.state,
+    this.count = 0,
+    this.answerByMs,
+    this.endsAtMs,
+    this.listPriceAuto = false,
+    this.areaLabel = '',
+    this.rank,
+    this.questions = const [],
+    this.closedAtMs,
+  });
+
+  static RequestAskInfo? fromMap(Object? value, {Object? closedAtMs}) {
+    if (value is! Map) return null;
+    final m = _map(value);
+    return RequestAskInfo(
+      state: _text(m['state']),
+      count: _int(m['count']),
+      answerByMs: _intOrNull(m['answerByMs']),
+      endsAtMs: _intOrNull(m['endsAtMs']),
+      listPriceAuto: _bool(m['listPriceAuto']),
+      areaLabel: _text(m['areaLabel']),
+      rank: RequestAskRank.fromMap(m['rank']),
+      questions: [
+        for (final q in _list(m['questions']))
+          if (RequestAskQuestion.fromMap(q) case final RequestAskQuestion x) x,
+      ],
+      closedAtMs: _intOrNull(m['closedAtMs']) ?? _intOrNull(closedAtMs),
+    );
+  }
+
+  final String state;
+
+  /// How many businesses were asked.
+  final int count;
+  final int? answerByMs;
+  final int? endsAtMs;
+
+  /// The business's list price was sent for it.
+  final bool listPriceAuto;
+
+  /// "Bronx, NY 10456": the street is never here.
+  final String areaLabel;
+  final RequestAskRank? rank;
+  final List<RequestAskQuestion> questions;
+  final int? closedAtMs;
+
+  bool get isOpen => state == askStateOpen;
+  bool get isChosen => state == askStateChosen;
+  bool get isClosed => askClosedStates.contains(state);
+
+  DateTime? get answerBy => answerByMs == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(answerByMs!);
 }
 
 // ---------------------------------------------------------------------------
@@ -1069,6 +1216,8 @@ class RequestOption {
     this.reviewCount = 0,
     this.coversLoss = false,
     this.shipsByAir = false,
+    this.askAnswerRate,
+    this.askSlow = false,
   });
 
   factory RequestOption.fromMap(Object? value) {
@@ -1111,6 +1260,10 @@ class RequestOption {
       reviewCount: _int(m['reviewCount']),
       coversLoss: _bool(m['coversLoss']),
       shipsByAir: _bool(m['shipsByAir']),
+      askAnswerRate: _map(m['ask'])['answerRate'] is num
+          ? (_map(m['ask'])['answerRate'] as num).toDouble()
+          : null,
+      askSlow: _bool(_map(m['ask'])['slow']),
     );
   }
 
@@ -1149,6 +1302,13 @@ class RequestOption {
   /// Offered for Air: it has an air route or says it ships by air.
   final bool shipsByAir;
 
+  /// Share of asks this business answered (0..1), null with too few.
+  final double? askAnswerRate;
+
+  /// "Often slow to answer": "Select all" skips it, "Best match" ranks it
+  /// last.
+  final bool askSlow;
+
   bool get anyHandoff => bringInAvailable || collectAvailable;
 
   /// The route priced for [mode], or null.
@@ -1162,11 +1322,16 @@ class RequestOption {
 }
 
 class RequestOptions {
-  const RequestOptions({this.business, this.options = const []});
+  const RequestOptions({
+    this.business,
+    this.options = const [],
+    this.askEnabled = false,
+  });
 
   factory RequestOptions.fromResponse(Object? data) {
     final m = _map(data);
     return RequestOptions(
+      askEnabled: _bool(m['askEnabled']),
       business: RequestBusiness.fromMap(m['business']),
       options: [for (final o in _list(m['options'])) RequestOption.fromMap(o)]
           .where(
@@ -1182,6 +1347,10 @@ class RequestOptions {
   /// The business a `/r/<slug>` link chose, else null.
   final RequestBusiness? business;
   final List<RequestOption> options;
+
+  /// The server's `appConfig/packageAsks` gate: false (or missing) never
+  /// shows tick boxes.
+  final bool askEnabled;
 
   /// Every destination on offer, each once, by name.
   List<({String id, String name})> get countries {
@@ -1482,6 +1651,10 @@ List<String> validateRequestDraft(
   required RequestOption option,
   required DateTime today,
   bool requireWindow = false,
+
+  /// An ask to several businesses: the day and time come after the customer
+  /// chooses one (docs/ASK_BUSINESSES.md §2), so they are not checked here.
+  bool skipWhen = false,
 }) {
   final reasons = <String>[];
   void add(String code) {
@@ -1492,7 +1665,18 @@ List<String> validateRequestDraft(
   final lastDay = requestLastPlannedDay(todayDay);
   bool inWindow(DateTime d) => !d.isBefore(todayDay) && !d.isAfter(lastDay);
 
-  if (draft.handoff == requestHandoffBringIn) {
+  if (skipWhen) {
+    if (draft.handoff == requestHandoffBringIn) {
+      if (!option.bringInAvailable) add('location_invalid');
+    } else if (draft.handoff == requestHandoffCollect) {
+      if (draft.pickupAddress.trim().isEmpty) add('pickup_address_required');
+      if (draft.pickupAddress.trim().length > requestMaxAddress) {
+        add('text_too_long');
+      }
+    } else {
+      add('handoff_invalid');
+    }
+  } else if (draft.handoff == requestHandoffBringIn) {
     final location = option.locations
         .where((l) => l.id == draft.locationId)
         .firstOrNull;
@@ -2347,6 +2531,19 @@ class FormRequestLink extends PackageRequestLink {
   int get hashCode => slug.hashCode;
 }
 
+/// `/a/<token>`: the page of an ask sent to several businesses.
+class AskRequestLink extends PackageRequestLink {
+  const AskRequestLink(this.token);
+  final String token;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AskRequestLink && other.token == token;
+
+  @override
+  int get hashCode => token.hashCode ^ 0x41;
+}
+
 final _token = RegExp(r'^[A-Za-z0-9_-]{16,128}$');
 final _slug = RegExp(r'^[a-z0-9-]{3,40}$');
 
@@ -2367,6 +2564,9 @@ PackageRequestLink? packageRequestLinkFromUri(Uri? uri) {
     if (head == 'e' && customerHost && _token.hasMatch(segments[1])) {
       return EstimateRequestLink(segments[1]);
     }
+    if (head == 'a' && customerHost && _token.hasMatch(segments[1])) {
+      return AskRequestLink(segments[1]);
+    }
     if (head == 'r') {
       final slug = segments[1].toLowerCase();
       if (_slug.hasMatch(slug)) return FormRequestLink(slug);
@@ -2378,6 +2578,10 @@ PackageRequestLink? packageRequestLinkFromUri(Uri? uri) {
     if (service == 'package-estimate') {
       final token = uri.queryParameters['t'] ?? '';
       return _token.hasMatch(token) ? EstimateRequestLink(token) : null;
+    }
+    if (service == 'package-ask') {
+      final token = uri.queryParameters['a'] ?? '';
+      return _token.hasMatch(token) ? AskRequestLink(token) : null;
     }
     if (service == 'package-request') {
       final slug = (uri.queryParameters['r'] ?? '').toLowerCase();

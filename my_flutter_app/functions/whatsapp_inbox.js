@@ -202,6 +202,9 @@ function parseWebhook(body) {
             flowToken: String(params.flow_token || ""),
             requestCode: String(params.request_code || ""),
             requestToken: String(params.request_token || ""),
+            // An ask sent to several businesses
+            // (docs/ASK_BUSINESSES.md): the link's token.
+            askToken: String(params.ask_token || ""),
           };
           event.text = "";
         } else if (type === "interactive") {

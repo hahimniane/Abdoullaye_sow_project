@@ -14256,5 +14256,389 @@
   "fdrProofNotPaymentTitle": "That is not a payment screenshot",
   "fdrProofNotPaymentBody": "Choose the picture that shows the amount and who you paid.",
   "fdrProofWhatsApp": "Send it on WhatsApp instead",
-  "fdrProofDone": "Done"
+  "fdrProofDone": "Done",
+  "askSelectAll": "Select all",
+  "askSelectedCount": "{selected} of {total} selected",
+  "@askSelectedCount": {
+    "placeholders": {
+      "selected": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "askTickLabel": "Select {business}",
+  "@askTickLabel": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askSlowTag": "Often slow to answer",
+  "askButtonNone": "Select a business first",
+  "askButtonAll": "Ask all {count} for their price",
+  "@askButtonAll": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askButtonSome": "Ask {count} businesses for their price",
+  "@askButtonSome": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askHelperNone": "Tick the businesses you want a price from, or select all.",
+  "askHelperAll": "Each business you select gets your request and sends you its price. You pick the one you like.",
+  "askHelperSome": "Only the {count} businesses you selected get your request.",
+  "@askHelperSome": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askHelperOnePriced": "{business} already has a price for this: {price}. You can book it now.",
+  "@askHelperOnePriced": {
+    "placeholders": {
+      "business": {"type": "String"},
+      "price": {"type": "String"}
+    }
+  },
+  "askHelperOne": "Only {business} gets your request.",
+  "@askHelperOne": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askNothingPaid": "Nothing is paid now.",
+  "askSendingTo": "Sending to",
+  "askWhatTheySee": "What they will see",
+  "askSeeRoute": "To {country} by {mode}",
+  "@askSeeRoute": {
+    "placeholders": {
+      "country": {"type": "String"},
+      "mode": {"type": "String"}
+    }
+  },
+  "askModeSea": "sea",
+  "askModeAir": "air",
+  "askSeePickupArea": "Pickup in {area}",
+  "@askSeePickupArea": {
+    "placeholders": {
+      "area": {"type": "String"}
+    }
+  },
+  "askSeePickup": "Pickup at your address (the street stays hidden)",
+  "askSeeBringIn": "You bring it in",
+  "askHiddenNote": "Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.",
+  "askSentTitle": "Sent to {count} businesses",
+  "@askSentTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askSentSub": "We message you on WhatsApp when a new price arrives.",
+  "askSentPricesSoFar": "Prices so far",
+  "askSentOfCount": "{priced} of {count}",
+  "@askSentOfCount": {
+    "placeholders": {
+      "priced": {"type": "int"},
+      "count": {"type": "int"}
+    }
+  },
+  "askSentFromList": "From its price list",
+  "askSentAskedNow": "Asked just now",
+  "askSentWaiting": "Waiting",
+  "askSentLeftOut": "{count, plural, =1{1 business could not take this and was left out.} other{{count} businesses could not take this and were left out.}}",
+  "@askSentLeftOut": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askSentUntil": "Businesses have until {when} to answer. You can choose now or wait.",
+  "@askSentUntil": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askSeePrices": "See your prices",
+  "askSentClose": "You can close this page. The link is in your WhatsApp.",
+  "askPageTitle": "Your prices",
+  "askAnswered": "{answered} of {total} businesses answered",
+  "@askAnswered": {
+    "placeholders": {
+      "answered": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "askPageSummary": "{pieces} to {country}",
+  "@askPageSummary": {
+    "placeholders": {
+      "pieces": {"type": "String"},
+      "country": {"type": "String"}
+    }
+  },
+  "askHeldUntil": "Prices held until {when}",
+  "@askHeldUntil": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askTimeLeftHours": "{hours} h {minutes} min left to choose",
+  "@askTimeLeftHours": {
+    "placeholders": {
+      "hours": {"type": "int"},
+      "minutes": {"type": "int"}
+    }
+  },
+  "askTimeLeftMinutes": "{minutes} min left to choose",
+  "@askTimeLeftMinutes": {
+    "placeholders": {
+      "minutes": {"type": "int"}
+    }
+  },
+  "askTimeUp": "Time to choose is over",
+  "askSortPrice": "Lowest price",
+  "askSortSoonest": "Leaves first",
+  "askSortRating": "Best rated",
+  "askPickupIncluded": "Pickup included",
+  "askWithPickup": "With {fee} pickup",
+  "@askWithPickup": {
+    "placeholders": {
+      "fee": {"type": "String"}
+    }
+  },
+  "askLeaves": "leaves {day}",
+  "@askLeaves": {
+    "placeholders": {
+      "day": {"type": "String"}
+    }
+  },
+  "askHasNotAnswered": "Has not answered yet",
+  "askDidNotAnswer": "Did not answer",
+  "askNotForThem": "Not for them",
+  "askOfferClosed": "This price is closed",
+  "askChosenTag": "You chose this one",
+  "askChoose": "Choose",
+  "askFooter": "Nothing is paid now. When you choose, the other businesses are told for you.",
+  "askQuestionFrom": "{business} has a question for you",
+  "@askQuestionFrom": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askAnswerHint": "Your answer",
+  "askAnswerSend": "Send answer",
+  "askAnswerSent": "Answer sent.",
+  "askYourAnswer": "Your answer: {answer}",
+  "@askYourAnswer": {
+    "placeholders": {
+      "answer": {"type": "String"}
+    }
+  },
+  "askCancel": "Cancel this request",
+  "askCancelTitle": "Cancel this request?",
+  "askCancelMessage": "The businesses are told. You can ask again later with nothing to retype.",
+  "askCancelConfirm": "Cancel the request",
+  "askCancelKeep": "Keep it",
+  "askCancelled": "Ask cancelled.",
+  "askEndedTitle": "These prices have ended",
+  "askEndedBody": "You didn’t choose a business in time. Your package details are saved.",
+  "askNoPricesTitle": "No business sent a price",
+  "askNoPricesBody": "None of the businesses answered with a price. Ask again, or start a new request.",
+  "askCancelledTitle": "You cancelled this request",
+  "askCancelledBody": "Your package details are saved.",
+  "askEndedAt": "Ended {when}",
+  "@askEndedAt": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askAgain": "Ask again",
+  "askAgainHint": "Sends the same request to the same businesses. Nothing to retype.",
+  "askAgainDone": "Asked again.",
+  "askMovedOn": "You asked again. See your new prices.",
+  "askSeeNewAsk": "See the new prices",
+  "askStartNew": "Start a new request",
+  "askChooseTitle": "Choose {business}",
+  "@askChooseTitle": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askChooseSub": "Pick the day and time for {business}. Only they see your name, number and address.",
+  "@askChooseSub": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askChooseConfirm": "Choose {business}",
+  "@askChooseConfirm": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askChosenTitle": "You chose {business}",
+  "@askChosenTitle": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askChosenBring": "Bring it {when} to {where}.",
+  "@askChosenBring": {
+    "placeholders": {
+      "when": {"type": "String"},
+      "where": {"type": "String"}
+    }
+  },
+  "askChosenPickup": "They pick it up {when} at {where}.",
+  "@askChosenPickup": {
+    "placeholders": {
+      "when": {"type": "String"},
+      "where": {"type": "String"}
+    }
+  },
+  "askTotal": "Total",
+  "askNext1Title": "{business} gets your details",
+  "@askNext1Title": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askNext1Body": "Only they see your name, number and address.",
+  "askNext2Title": "The other businesses are told for you",
+  "askNext2Body": "You don’t have to call or cancel anything.",
+  "askNext3Title": "You get a tracking code",
+  "askNext3Body": "Once {business} has your goods.",
+  "@askNext3Body": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askSeeRequest": "See your request",
+  "askSwitch": "Choose another business",
+  "askSwitchHint": "You can switch until your package is picked up. {business} is told right away.",
+  "@askSwitchHint": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askSwitched": "Changed. The first business is told.",
+  "askChosenDone": "Chosen. The other businesses are told.",
+  "askMineTitle": "Asked {count} businesses",
+  "@askMineTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askMineChooseBy": "Choose before {when}",
+  "@askMineChooseBy": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askMineStatus": "Waiting for prices",
+  "askErrUnavailable": "Asking several businesses isn’t available right now. Choose one business.",
+  "askErrTooFew": "Fewer than two businesses can take this. Choose one business instead.",
+  "askErrTooMany": "You can ask up to 20 businesses at once.",
+  "askErrOpen": "You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.",
+  "askErrNotFound": "We can’t find this request.",
+  "askErrClosed": "This request is closed.",
+  "askErrOfferUnavailable": "This price is no longer available.",
+  "askErrSwitchClosed": "It’s too late to change: the package was picked up or dropped off, or the prices ended.",
+  "askErrPaid": "This request was paid by card, so it can’t be changed here.",
+  "askErrAnswerLate": "The time to answer this request is over.",
+  "askErrPriceHigher": "A new price can’t be higher than the last one you sent.",
+  "askErrNoContact": "Leave out phone numbers, links and emails. The customer’s details are shared when they choose you.",
+  "askErrQuestionLimit": "You can ask the customer two questions for each request.",
+  "askErrQuestionRequired": "Type something first.",
+  "askErrNotChosen": "The customer hasn’t chosen you yet.",
+  "askOpenTo": "Open to {count} businesses",
+  "@askOpenTo": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askAnswerBy": "Answer by {when}",
+  "@askAnswerBy": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askLockLine": "Name, phone and address show when the customer chooses you.",
+  "askSendPrice": "Send price",
+  "askNotForUs": "Not for us",
+  "askNotForUsTitle": "Not for us?",
+  "askNotForUsMessage": "The customer is told this business can’t take it. A reason is optional.",
+  "askAskQuestion": "Ask the customer a question",
+  "askAskQuestionNote": "Goes through Laawol’s WhatsApp. Your number stays private too.",
+  "askQuestionTitle": "Ask the customer a question",
+  "askQuestionHint": "Your question",
+  "askQuestionSend": "Send question",
+  "askQuestionSentDone": "Question sent.",
+  "askQuestionsTitle": "Your questions",
+  "askQuestionWaiting": "Waiting for the answer",
+  "askQuestionAnswer": "Answer: {answer}",
+  "@askQuestionAnswer": {
+    "placeholders": {
+      "answer": {"type": "String"}
+    }
+  },
+  "askListPriceSent": "Your list price was sent for you",
+  "askListPriceHint": "Nothing to do. If you want this customer, you can send a lower price until {when}.",
+  "@askListPriceHint": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askChangeMyPrice": "Change my price",
+  "askTotalSent": "Total sent",
+  "askUsualTitle": "Usual price on Laawol",
+  "askUsualRange": "Similar packages go for {low} to {high}",
+  "@askUsualRange": {
+    "placeholders": {
+      "low": {"type": "String"},
+      "high": {"type": "String"}
+    }
+  },
+  "askUsualNote": "From prices customers chose in the last 90 days. Not from this request.",
+  "askNeverSee": "Other businesses never see your price.",
+  "askHeld48": "Your price is held for 48 hours.",
+  "askLowerOnly": "You can only send a price at or below your last one: {total}.",
+  "@askLowerOnly": {
+    "placeholders": {
+      "total": {"type": "String"}
+    }
+  },
+  "askChosenPill": "The customer chose you",
+  "askClosedTitle": "Closed · {count}",
+  "@askClosedTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askOutcomeLost": "Customer chose another business",
+  "askOutcomeNoChoice": "Customer did not choose",
+  "askOutcomeNoAnswer": "You did not answer in time",
+  "askYourPrice": "Your price was {price}.",
+  "@askYourPrice": {
+    "placeholders": {
+      "price": {"type": "String"}
+    }
+  },
+  "askNothingToDo": "Nothing to do.",
+  "askRankSentence": "{rank, select, first{Your price was the lowest of {total}.} second{Your price was 2nd lowest of {total}.} third{Your price was 3rd lowest of {total}.} other{Your price was {position}th lowest of {total}.}}",
+  "@askRankSentence": {
+    "placeholders": {
+      "rank": {"type": "String"},
+      "position": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "askStatSent": "Prices sent this month",
+  "askStatChosen": "Chosen",
+  "askStatRate": "Answer rate",
+  "askStatRateValue": "{percent}%",
+  "@askStatRateValue": {
+    "placeholders": {
+      "percent": {"type": "int"}
+    }
+  },
+  "askStatsSlow": "Customers see you as often slow to answer. Answer or tap Not for us to fix it."
 }

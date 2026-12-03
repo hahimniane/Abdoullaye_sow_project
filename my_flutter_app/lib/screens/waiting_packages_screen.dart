@@ -11,6 +11,7 @@ import '../services/line_pieces.dart' show LineGroupSummary, piecesLineFields;
 import '../services/lot_customers.dart';
 import '../services/lot_ledger.dart' show LotKnownCar, LotStaff;
 import '../services/package_coming_today.dart';
+import '../services/package_asks.dart' show isChosenAskChild;
 import '../services/package_request_feed.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
@@ -29,6 +30,7 @@ import '../widgets/app_back_button.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_money.dart';
+import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/phone_account_widgets.dart' show RecordPhoneFlagNotes;
 import 'containers_screen.dart';
@@ -1134,6 +1136,14 @@ class ExpectedRequestCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (isChosenAskChild(request))
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.sm),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AskChosenPill(),
+                ),
+              ),
             if (request.isCardOrder || request.whatsappUnreachable)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),

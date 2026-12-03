@@ -92,6 +92,17 @@ void main() {
     });
   });
 
+  group('rankOptions, a slow business (rankSlow)', () {
+    final rank = map(fixture['rankSlow']);
+    final expected = map(rank['expect']);
+    for (final sort in priceSorts) {
+      test(sort, () {
+        final got = rankOptions(rank['options'] as List, sort);
+        expect([for (final o in got) o['businessId']], expected[sort]);
+      });
+    }
+  });
+
   group('validateRoute, the shared cases', () {
     for (final c in cases('routes')) {
       test(c['name'], () {

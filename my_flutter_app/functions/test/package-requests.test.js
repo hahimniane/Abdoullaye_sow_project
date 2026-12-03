@@ -76,6 +76,34 @@ const validate = (input, opt = option(), biz = business()) =>
   pr.validateSubmission(input, {option: opt, business: biz,
     businessId: "dala", uid: "anon-1", nowMs: NOW});
 
+describe("an ask defers the day and time", () => {
+  const asked = (input, handoff = "bring_in") => pr.validateSubmission(
+      submission({locationId: "", plannedDate: "", handoff, ...input}),
+      {option: option(), business: business(), businessId: "dala",
+        uid: "anon-1", nowMs: NOW, deferWhen: true});
+
+  it("needs no day, time or place to bring in", () => {
+    const out = asked({});
+    assert.deepEqual(out.errors, []);
+    assert.equal(out.record.location, null);
+    assert.equal(out.record.plannedDate, "");
+    assert.equal(out.record.plannedWindow, null);
+  });
+
+  it("still needs the pickup address, and a request still needs a day",
+      () => {
+        assert.deepEqual(asked({}, "collect").errors,
+            ["pickup_address_required"]);
+        const out = asked({pickup: {address: "123 Main St, Bronx, NY"}},
+            "collect");
+        assert.deepEqual(out.errors, []);
+        assert.equal(out.record.pickup.address, "123 Main St, Bronx, NY");
+        assert.equal(out.record.pickup.date, "");
+        assert.ok(validate(submission({plannedDate: ""}))
+            .errors.includes("planned_date_invalid"));
+      });
+});
+
 describe("request link slug", () => {
   it("comes from the business name and stays valid", () => {
     assert.equal(pr.slugFromName("Dala Shipping & Co."), "dala-shipping-co");

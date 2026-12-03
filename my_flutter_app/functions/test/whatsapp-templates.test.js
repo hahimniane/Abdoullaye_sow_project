@@ -1022,3 +1022,87 @@ describe("the request received template", () => {
     }
   });
 });
+
+// Asking several businesses (docs/ASK_BUSINESSES.md §7).
+describe("the ask templates", () => {
+  const {
+    ASK_TEMPLATE, ASK_TEMPLATE_VARIABLES, askTemplateForUpdate,
+    askTemplateMessage,
+  } = require("../whatsapp_templates");
+  const values = {name: "Fatou Diallo",
+    pricesEn: "2 prices are ready", pricesFr: "2 prix sont prêts",
+    countEn: "All 4 businesses answered", countFr: "Les 4 ont répondu",
+    destinationEn: "Guinea", destinationFr: "Guinée",
+    lowestEn: "$175.00", lowestFr: "175,00 $",
+    endsEn: "Fri, Dec 4, 6:00 PM", endsFr: "ven. 4 déc., 18:00",
+    business: "Dala Shipping", question: "Is it a gift?\nOr sold?",
+    token: "A".repeat(43)};
+
+  it("maps every update to its template", () => {
+    for (const update of ["ask_first", "ask_summary", "ask_resend"]) {
+      assert.equal(askTemplateForUpdate(update), "package_ask_prices_2lang");
+    }
+    assert.equal(askTemplateForUpdate("ask_no_prices"),
+        "package_ask_no_price_2lang");
+    assert.equal(askTemplateForUpdate("ask_ending"),
+        "package_ask_ending_2lang");
+    assert.equal(askTemplateForUpdate("ask_question_q1"),
+        "package_ask_question_2lang");
+    assert.equal(askTemplateForUpdate(" ask_first "),
+        ASK_TEMPLATE.PRICES_2LANG);
+    for (const update of ["", "ask_question_", "ask_other", "estimate_v1",
+      "request_received", null, undefined]) {
+      assert.equal(askTemplateForUpdate(update), null, String(update));
+    }
+  });
+
+  it("has the variable counts of the contract", () => {
+    assert.deepEqual(Object.values(ASK_TEMPLATE_VARIABLES)
+        .map((list) => list.length), [9, 5, 7, 5]);
+    assert.deepEqual(ASK_TEMPLATE_VARIABLES.package_ask_prices_2lang, [
+      "name", "pricesEn", "destinationEn", "lowestEn", "endsEn",
+      "pricesFr", "destinationFr", "lowestFr", "endsFr"]);
+  });
+
+  it("fills the prices template and the /a/ button", () => {
+    const body = askTemplateMessage({phone: "+1 646 555 0100",
+      update: "ask_first", values});
+    assert.equal(body.to, "16465550100");
+    assert.equal(body.template.name, "package_ask_prices_2lang");
+    assert.deepEqual(body.template.language, {code: "en"});
+    assert.deepEqual(body.template.components[0].parameters
+        .map((p) => p.text), ["Fatou Diallo", "2 prices are ready", "Guinea",
+      "$175.00", "Fri, Dec 4, 6:00 PM", "2 prix sont prêts", "Guinée",
+      "175,00 $", "ven. 4 déc., 18:00"]);
+    assert.deepEqual(body.template.components[1], {type: "button",
+      sub_type: "url", index: "0",
+      parameters: [{type: "text", text: "A".repeat(43)}]});
+  });
+
+  it("fills the other three templates", () => {
+    const text = (update) => askTemplateMessage({phone: "+16465550100",
+      update, values}).template.components[0].parameters.map((p) => p.text);
+    assert.deepEqual(text("ask_no_prices"), ["Fatou Diallo",
+      "All 4 businesses answered", "Guinea", "Les 4 ont répondu", "Guinée"]);
+    assert.deepEqual(text("ask_ending"), ["Fatou Diallo",
+      "2 prices are ready", "Guinea", "Fri, Dec 4, 6:00 PM",
+      "2 prix sont prêts", "Guinée", "ven. 4 déc., 18:00"]);
+    assert.deepEqual(text("ask_question_q2"), ["Fatou Diallo",
+      "Dala Shipping", "Is it a gift? Or sold?", "Dala Shipping",
+      "Is it a gift? Or sold?"]);
+  });
+
+  it("never sends an empty parameter and ignores an unknown update", () => {
+    for (const update of ["ask_first", "ask_no_prices", "ask_ending",
+      "ask_question_q1"]) {
+      const body = askTemplateMessage({phone: "+16465550100", update,
+        values: {}});
+      for (const parameter of body.template.components[0].parameters) {
+        assert.ok(parameter.text.length > 0, update);
+      }
+      assert.ok(body.template.components[1].parameters[0].text.length > 0);
+    }
+    assert.equal(askTemplateMessage({phone: "+1", update: "x", values}),
+        null);
+  });
+});

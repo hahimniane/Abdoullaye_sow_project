@@ -1,0 +1,1274 @@
+/// Ask several businesses for a price (docs/ASK_BUSINESSES.md).
+///
+/// One request goes to several businesses; each sends a price and the
+/// customer picks one. Everything here is pure: reading what the server
+/// answers (`getPackageRequestByToken {askToken}`, the `packageAsks` and
+/// `packageAskStats` documents), the tick-box rules of the comparison, the
+/// payloads of the `ask` actions, and the small words-free decisions the
+/// screens make (time left, sort, which button, which state). The screens are
+/// thin glue over it, tested in `test/package_asks_test.dart`.
+///
+/// The server is the authority: every check here is advisory, and a refusal
+/// is mapped from its `details.reason`, never from its English message.
+library;
+
+import 'eastern_clock.dart' show easternWall;
+import 'package_request_compare.dart' show ComparisonRow;
+import 'package_requests.dart';
+
+// ---------------------------------------------------------------------------
+// Limits (docs/ASK_BUSINESSES.md §4 `ASK_TIMER`).
+// ---------------------------------------------------------------------------
+
+const askMinBusinesses = 2;
+const askMaxBusinesses = 20;
+
+/// A business's question to the customer.
+const askQuestionMax = 300;
+
+/// The customer's answer.
+const askAnswerMax = 500;
+const askQuestionsPerBusiness = 2;
+
+/// Every price is held this long from the moment the customer asked.
+const askHold = Duration(hours: 48);
+
+/// A business answers within this long.
+const askAnswerWindow = Duration(hours: 24);
+
+/// The ask page reads itself again this often while it is open.
+const askRefreshEvery = Duration(seconds: 30);
+
+/// The refusal reasons of an ask (docs/ASK_BUSINESSES.md §9): each has words
+/// in `requestReasonText`.
+const askRefusalReasons = <String>[
+  'ask_unavailable',
+  'ask_too_few',
+  'ask_too_many',
+  'ask_open',
+  'ask_not_found',
+  'ask_closed',
+  'ask_offer_unavailable',
+  'ask_switch_closed',
+  'ask_paid',
+  'ask_answer_late',
+  'ask_price_higher',
+  'ask_no_contact',
+  'ask_question_limit',
+  'question_required',
+  'ask_not_chosen',
+];
+
+// ---------------------------------------------------------------------------
+// Small readers.
+// ---------------------------------------------------------------------------
+
+String _text(Object? value) => value == null ? '' : value.toString().trim();
+
+int? _intOrNull(Object? value) {
+  if (value is int) return value;
+  if (value is num && value.isFinite) return value.toInt();
+  return int.tryParse(_text(value));
+}
+
+int _int(Object? value) => _intOrNull(value) ?? 0;
+
+bool _bool(Object? value) => value == true;
+
+Map<String, dynamic> _map(Object? value) => value is Map
+    ? {for (final e in value.entries) e.key.toString(): e.value}
+    : <String, dynamic>{};
+
+List<Object?> _list(Object? value) =>
+    value is List ? List<Object?>.of(value) : const [];
+
+// ---------------------------------------------------------------------------
+// Vocabulary.
+// ---------------------------------------------------------------------------
+
+/// `packageAsks.status`.
+enum AskStatus {
+  open,
+  chosen,
+  ended,
+  cancelled;
+
+  static AskStatus of(String value) => switch (value) {
+    'chosen' => AskStatus.chosen,
+    'ended' => AskStatus.ended,
+    'cancelled' => AskStatus.cancelled,
+    _ => AskStatus.open,
+  };
+}
+
+/// What one business's card on the ask page says (`offerState` on the
+/// server).
+enum AskOfferState {
+  waiting,
+  priced,
+  declined,
+  noAnswer,
+  chosen,
+  notChosen,
+  closed;
+
+  static AskOfferState of(String value) => switch (value) {
+    'priced' => AskOfferState.priced,
+    'declined' => AskOfferState.declined,
+    'no_answer' => AskOfferState.noAnswer,
+    'chosen' => AskOfferState.chosen,
+    'not_chosen' => AskOfferState.notChosen,
+    'closed' => AskOfferState.closed,
+    _ => AskOfferState.waiting,
+  };
+
+  /// It has a price the customer can read.
+  bool get hasPrice =>
+      this == AskOfferState.priced ||
+      this == AskOfferState.chosen ||
+      this == AskOfferState.notChosen ||
+      this == AskOfferState.closed;
+}
+
+/// The sorts of the prices list.
+const askSorts = <String>['price', 'rating', 'soonest'];
+
+// ---------------------------------------------------------------------------
+// The ask page (§5.3).
+// ---------------------------------------------------------------------------
+
+class AskQuestion {
+  const AskQuestion({
+    required this.id,
+    required this.text,
+    this.askedAt,
+    this.answer = '',
+    this.answeredAt,
+  });
+
+  static AskQuestion? fromMap(Object? value) {
+    if (value is! Map) return null;
+    final m = _map(value);
+    final id = _text(m['id']);
+    if (id.isEmpty) return null;
+    return AskQuestion(
+      id: id,
+      text: _text(m['text']),
+      askedAt: requestTime(m['askedAt']),
+      answer: _text(m['answer']),
+      answeredAt: requestTime(m['answeredAt']),
+    );
+  }
+
+  final String id;
+  final String text;
+  final DateTime? askedAt;
+  final String answer;
+  final DateTime? answeredAt;
+
+  bool get answered => answer.isNotEmpty;
+}
+
+class AskOfferPiece {
+  const AskOfferPiece({required this.id, required this.cents});
+
+  final String id;
+  final int cents;
+}
+
+/// Where and when a business takes the package: what the customer picks
+/// from after choosing it.
+class AskWhen {
+  const AskWhen({
+    this.timeZone = requestDefaultTimeZone,
+    this.locations = const [],
+  });
+
+  factory AskWhen.fromMap(Object? value) {
+    final m = _map(value);
+    final zone = _text(m['timeZone']);
+    return AskWhen(
+      timeZone: zone.isEmpty ? requestDefaultTimeZone : zone,
+      locations: [
+        for (final l in _list(m['locations']))
+          if (RequestLocation.fromMap(l) case final RequestLocation x)
+            if (x.id.isNotEmpty) x,
+      ],
+    );
+  }
+
+  final String timeZone;
+  final List<RequestLocation> locations;
+}
+
+/// One business's answer.
+class AskOffer {
+  const AskOffer({
+    required this.requestId,
+    required this.businessId,
+    required this.businessName,
+    this.profileImageUrl = '',
+    this.rating,
+    this.reviewCount = 0,
+    this.coversLoss = false,
+    this.departureKey = '',
+    this.slow = false,
+    this.state = AskOfferState.waiting,
+    this.auto = false,
+    this.version = 0,
+    this.totalCents,
+    this.itemsCents,
+    this.pickupFeeCents,
+    this.pieces = const [],
+    this.note = '',
+    this.sentAt,
+    this.choosable = false,
+    this.questions = const [],
+    this.when = const AskWhen(),
+  });
+
+  factory AskOffer.fromMap(Object? value) {
+    final m = _map(value);
+    return AskOffer(
+      requestId: _text(m['requestId']),
+      businessId: _text(m['businessId']),
+      businessName: _text(m['businessName']),
+      profileImageUrl: _text(m['profileImageUrl']),
+      rating: m['rating'] is num && (m['rating'] as num).isFinite
+          ? (m['rating'] as num).toDouble()
+          : null,
+      reviewCount: _int(m['reviewCount']),
+      coversLoss: _bool(m['coversLoss']),
+      departureKey: _text(m['departureKey']),
+      slow: _bool(m['slow']),
+      state: AskOfferState.of(_text(m['state'])),
+      auto: _bool(m['auto']),
+      version: _int(m['version']),
+      totalCents: _intOrNull(m['totalCents']),
+      itemsCents: _intOrNull(m['itemsCents']),
+      pickupFeeCents: _intOrNull(m['pickupFeeCents']),
+      pieces: [
+        for (final p in _list(m['pieces']))
+          if (p is Map && _text(p['id']).isNotEmpty)
+            AskOfferPiece(id: _text(p['id']), cents: _int(p['cents'])),
+      ],
+      note: _text(m['note']),
+      sentAt: requestTime(m['sentAt']),
+      choosable: _bool(m['choosable']),
+      questions: [
+        for (final q in _list(m['questions']))
+          if (AskQuestion.fromMap(q) case final AskQuestion x) x,
+      ],
+      when: AskWhen.fromMap(m['when']),
+    );
+  }
+
+  final String requestId;
+  final String businessId;
+  final String businessName;
+  final String profileImageUrl;
+  final double? rating;
+  final int reviewCount;
+  final bool coversLoss;
+
+  /// The next departure's day key, '' when none.
+  final String departureKey;
+  final bool slow;
+  final AskOfferState state;
+
+  /// Sent for the business from its price list.
+  final bool auto;
+  final int version;
+  final int? totalCents;
+  final int? itemsCents;
+  final int? pickupFeeCents;
+  final List<AskOfferPiece> pieces;
+  final String note;
+  final DateTime? sentAt;
+
+  /// The customer may choose it right now.
+  final bool choosable;
+  final List<AskQuestion> questions;
+  final AskWhen when;
+
+  bool get hasRating => rating != null && reviewCount > 0;
+  bool get hasPrice => state.hasPrice && totalCents != null;
+
+  /// A question waiting for the customer's answer.
+  AskQuestion? get openQuestion {
+    for (final q in questions) {
+      if (!q.answered) return q;
+    }
+    return null;
+  }
+}
+
+/// The business the customer chose.
+class AskChosen {
+  const AskChosen({
+    required this.requestId,
+    required this.businessId,
+    required this.businessName,
+    this.businessPhone = '',
+    this.token = '',
+    this.code = '',
+    this.status = '',
+    this.totalCents,
+    this.plannedDate = '',
+    this.plannedWindow,
+    this.pickupDate = '',
+    this.pickupWindow = '',
+    this.locationLabel = '',
+    this.locationAddress = '',
+  });
+
+  static AskChosen? fromMap(Object? value) {
+    if (value is! Map) return null;
+    final m = _map(value);
+    final requestId = _text(m['requestId']);
+    if (requestId.isEmpty) return null;
+    final pickup = _map(m['pickup']);
+    final location = _map(m['location']);
+    return AskChosen(
+      requestId: requestId,
+      businessId: _text(m['businessId']),
+      businessName: _text(m['businessName']),
+      businessPhone: _text(m['businessPhone']),
+      token: _text(m['token']),
+      code: _text(m['code']),
+      status: _text(m['status']),
+      totalCents: _intOrNull(m['totalCents']),
+      plannedDate: _text(m['plannedDate']),
+      plannedWindow: RequestTimeWindow.fromMap(m['plannedWindow']),
+      pickupDate: _text(pickup['date']),
+      pickupWindow: _text(pickup['window']),
+      locationLabel: _text(location['label']),
+      locationAddress: _text(location['address']),
+    );
+  }
+
+  final String requestId;
+  final String businessId;
+  final String businessName;
+  final String businessPhone;
+
+  /// The chosen request's own token: "See your request" opens it.
+  final String token;
+  final String code;
+  final String status;
+  final int? totalCents;
+
+  /// A bring-in: the day and 2-hour window.
+  final String plannedDate;
+  final RequestTimeWindow? plannedWindow;
+
+  /// A pickup: the day and window (`"HH:MM-HH:MM"`).
+  final String pickupDate;
+  final String pickupWindow;
+  final String locationLabel;
+  final String locationAddress;
+
+  String get day => pickupDate.isNotEmpty ? pickupDate : plannedDate;
+
+  /// The window as `"HH:MM-HH:MM"`, '' when none.
+  String get window {
+    if (pickupWindow.isNotEmpty) return pickupWindow;
+    final w = plannedWindow;
+    return w == null ? '' : '${w.from}-${w.to}';
+  }
+}
+
+/// The customer's page of an ask (`getPackageRequestByToken {askToken}`).
+class PackageAsk {
+  const PackageAsk({
+    required this.id,
+    required this.token,
+    this.status = AskStatus.open,
+    this.endReason = '',
+    this.language = 'en',
+    this.shipMode = '',
+    this.handoff = '',
+    this.destinationId = '',
+    this.destinationName = '',
+    this.senderName = '',
+    this.receiverName = '',
+    this.pickupAddress = '',
+    this.pieces = const [],
+    this.count = 0,
+    this.answeredCount = 0,
+    this.pricedCount = 0,
+    this.lowestCents,
+    this.createdAt,
+    this.answerBy,
+    this.endsAt,
+    this.now,
+    this.offers = const [],
+    this.chosen,
+    this.canChoose = false,
+    this.canSwitch = false,
+    this.canAskAgain = false,
+    this.canCancel = false,
+    this.nextAskToken = '',
+    this.skew = Duration.zero,
+  });
+
+  /// [deviceNow] is the phone's clock when the answer arrived: the page then
+  /// counts time from the server's `now`, not from a clock a customer may
+  /// have set wrong.
+  factory PackageAsk.fromMap(Object? value, {DateTime? deviceNow}) {
+    final m = _map(value);
+    final destination = _map(m['destination']);
+    final serverNow = requestTime(m['now']);
+    return PackageAsk(
+      id: _text(m['id']),
+      token: _text(m['token']),
+      status: AskStatus.of(_text(m['status'])),
+      endReason: _text(m['endReason']),
+      language: _text(m['language']).isEmpty ? 'en' : _text(m['language']),
+      shipMode: _text(m['shipMode']),
+      handoff: _text(m['handoff']),
+      destinationId: _text(destination['id']),
+      destinationName: _text(destination['name']),
+      senderName: _text(_map(m['sender'])['name']),
+      receiverName: _text(_map(m['receiver'])['name']),
+      pickupAddress: _text(m['pickupAddress']),
+      pieces: [for (final p in _list(m['pieces'])) RequestPiece.fromMap(p)],
+      count: _int(m['count']),
+      answeredCount: _int(m['answeredCount']),
+      pricedCount: _int(m['pricedCount']),
+      lowestCents: _intOrNull(m['lowestCents']),
+      createdAt: requestTime(m['createdAt']),
+      answerBy: requestTime(m['answerBy']),
+      endsAt: requestTime(m['endsAt']),
+      now: serverNow,
+      offers: [
+        for (final o in _list(m['offers']))
+          if (o is Map) AskOffer.fromMap(o),
+      ],
+      chosen: AskChosen.fromMap(m['chosen']),
+      canChoose: _bool(m['canChoose']),
+      canSwitch: _bool(m['canSwitch']),
+      canAskAgain: _bool(m['canAskAgain']),
+      canCancel: _bool(m['canCancel']),
+      nextAskToken: _text(m['nextAskToken']),
+      skew: serverNow == null || deviceNow == null
+          ? Duration.zero
+          : serverNow.difference(deviceNow),
+    );
+  }
+
+  final String id;
+  final String token;
+  final AskStatus status;
+
+  /// `no_choice`, `no_prices` or ''.
+  final String endReason;
+  final String language;
+  final String shipMode;
+  final String handoff;
+  final String destinationId;
+  final String destinationName;
+  final String senderName;
+  final String receiverName;
+  final String pickupAddress;
+  final List<RequestPiece> pieces;
+  final int count;
+  final int answeredCount;
+  final int pricedCount;
+  final int? lowestCents;
+  final DateTime? createdAt;
+  final DateTime? answerBy;
+  final DateTime? endsAt;
+
+  /// The server's clock when it answered.
+  final DateTime? now;
+  final List<AskOffer> offers;
+  final AskChosen? chosen;
+  final bool canChoose;
+  final bool canSwitch;
+  final bool canAskAgain;
+  final bool canCancel;
+
+  /// The ask this one was replaced by ("Ask again" was pressed).
+  final String nextAskToken;
+
+  /// Server time minus the phone's at the moment it answered.
+  final Duration skew;
+
+  bool get isCollect => handoff == requestHandoffCollect;
+  bool get isOpen => status == AskStatus.open;
+  bool get isChosen => status == AskStatus.chosen;
+  bool get isEnded =>
+      status == AskStatus.ended || status == AskStatus.cancelled;
+  bool get noPrices => endReason == 'no_prices';
+
+  AskOffer? offerOf(String requestId) {
+    for (final o in offers) {
+      if (o.requestId == requestId) return o;
+    }
+    return null;
+  }
+
+  /// The offers that carry a price.
+  List<AskOffer> get priced => [
+    for (final o in offers)
+      if (o.hasPrice) o,
+  ];
+
+  /// Time left to choose at [deviceNow] (the phone's clock), counted from
+  /// the server's clock; zero when over or unknown.
+  Duration timeLeft(DateTime deviceNow) => askTimeLeft(
+    endsAt: endsAt,
+    serverNow: deviceNow.add(skew),
+  );
+
+  /// Time left for businesses to answer.
+  Duration answerTimeLeft(DateTime deviceNow) => askTimeLeft(
+    endsAt: answerBy,
+    serverNow: deviceNow.add(skew),
+  );
+}
+
+/// [endsAt] minus [serverNow], never below zero; zero when [endsAt] is
+/// unknown.
+Duration askTimeLeft({required DateTime? endsAt, required DateTime serverNow}) {
+  if (endsAt == null) return Duration.zero;
+  final left = endsAt.difference(serverNow);
+  return left.isNegative ? Duration.zero : left;
+}
+
+/// Whole hours and the minutes after them ("5 h 12 min"); minutes round up
+/// so the last minute never reads 0.
+({int hours, int minutes}) askTimeParts(Duration left) {
+  final total = left.inSeconds <= 0 ? 0 : (left.inSeconds + 59) ~/ 60;
+  return (hours: total ~/ 60, minutes: total % 60);
+}
+
+// ---------------------------------------------------------------------------
+// Sorting the prices.
+// ---------------------------------------------------------------------------
+
+/// The offers in the order the page shows them: those with a price first
+/// (by [sort]: `price` lowest first, `rating` best first, `soonest` earliest
+/// departure first), then those still waiting, then the rest (did not
+/// answer, not for them). Each group keeps the server's order for ties.
+List<AskOffer> sortOffers(Iterable<AskOffer> offers, {String sort = 'price'}) {
+  final list = offers.toList();
+  int groupOf(AskOffer o) => o.hasPrice
+      ? 0
+      : o.state == AskOfferState.waiting
+      ? 1
+      : 2;
+  int total(AskOffer o) => o.totalCents ?? 1 << 52;
+  double rating(AskOffer o) => o.hasRating ? o.rating! : -1;
+  String departure(AskOffer o) =>
+      o.departureKey.isEmpty ? '9999-99-99' : o.departureKey;
+  int Function(AskOffer, AskOffer) within;
+  switch (sort) {
+    case 'rating':
+      within = (a, b) {
+        var c = rating(b).compareTo(rating(a));
+        if (c != 0) return c;
+        c = b.reviewCount - a.reviewCount;
+        return c != 0 ? c : total(a) - total(b);
+      };
+    case 'soonest':
+      within = (a, b) {
+        final c = departure(a).compareTo(departure(b));
+        return c != 0 ? c : total(a) - total(b);
+      };
+    default:
+      within = (a, b) => total(a) - total(b);
+  }
+  final indexed = [for (final (i, o) in list.indexed) (i, o)];
+  indexed.sort((a, b) {
+    var c = groupOf(a.$2) - groupOf(b.$2);
+    if (c != 0) return c;
+    if (groupOf(a.$2) == 0) {
+      c = within(a.$2, b.$2);
+      if (c != 0) return c;
+    }
+    return a.$1 - b.$1;
+  });
+  return [for (final e in indexed) e.$2];
+}
+
+/// What a price card is tagged with: the lowest price, the earliest
+/// departure, the best rating among [offers] that carry a price. Null for a
+/// tag nobody earns (a single price is not "the lowest").
+class AskHighlights {
+  const AskHighlights({this.lowest, this.leavesFirst, this.bestRated});
+
+  factory AskHighlights.of(Iterable<AskOffer> offers) {
+    final priced = [
+      for (final o in offers)
+        if (o.hasPrice) o,
+    ];
+    if (priced.length < 2) return const AskHighlights();
+    final lowest = priced.reduce(
+      (a, b) => (b.totalCents ?? 1 << 52) < (a.totalCents ?? 1 << 52) ? b : a,
+    );
+    final withDeparture = [
+      for (final o in priced)
+        if (o.departureKey.isNotEmpty) o,
+    ];
+    final first = withDeparture.isEmpty
+        ? null
+        : withDeparture.reduce(
+            (a, b) => b.departureKey.compareTo(a.departureKey) < 0 ? b : a,
+          );
+    final rated = [
+      for (final o in priced)
+        if (o.hasRating) o,
+    ];
+    final best = rated.isEmpty
+        ? null
+        : rated.reduce((a, b) => b.rating! > a.rating! ? b : a);
+    return AskHighlights(
+      lowest: lowest.requestId,
+      leavesFirst: first?.requestId,
+      bestRated: best?.requestId,
+    );
+  }
+
+  final String? lowest;
+  final String? leavesFirst;
+  final String? bestRated;
+}
+
+// ---------------------------------------------------------------------------
+// The tick boxes of the comparison (§8.1).
+// ---------------------------------------------------------------------------
+
+/// The rules of which businesses are ticked. [rows] are in the order shown.
+class AskPicks {
+  const AskPicks._();
+
+  /// An ask needs 2 or more businesses; the customer can choose at least
+  /// this many to be asking at all.
+  static bool offered({
+    required bool askEnabled,
+    required bool fromBusinessLink,
+    required Iterable<ComparisonRow> rows,
+  }) =>
+      askEnabled &&
+      !fromBusinessLink &&
+      rows.where((r) => r.available).length >= askMinBusinesses;
+
+  /// The businesses the customer can tick: those they can choose at all.
+  static List<String> availableIds(Iterable<ComparisonRow> rows) => [
+    for (final r in rows)
+      if (r.available) r.option.businessId,
+  ];
+
+  /// What "Select all" ticks: every available business that is not "often
+  /// slow to answer" (docs/ASK_BUSINESSES.md decision 10), the first
+  /// [askMaxBusinesses]. When every one is slow it ticks them all, so the
+  /// button never does nothing.
+  static Set<String> selectAllIds(Iterable<ComparisonRow> rows) {
+    final available = [
+      for (final r in rows)
+        if (r.available) r,
+    ];
+    final steady = [
+      for (final r in available)
+        if (!r.option.askSlow) r.option.businessId,
+    ];
+    final ids = steady.isEmpty
+        ? [for (final r in available) r.option.businessId]
+        : steady;
+    return ids.take(askMaxBusinesses).toSet();
+  }
+
+  /// What is ticked: the customer's own choice ([explicit], once they touch a
+  /// box) else "Select all", limited to businesses still available.
+  static Set<String> ticked(Set<String>? explicit, Iterable<ComparisonRow> rows) {
+    final available = availableIds(rows).toSet();
+    return (explicit ?? selectAllIds(rows)).intersection(available);
+  }
+
+  /// The "Select all" box is on when everything it would tick is ticked.
+  static bool allSelected(Set<String> ticked, Iterable<ComparisonRow> rows) {
+    final ids = selectAllIds(rows);
+    return ids.isNotEmpty && ids.every(ticked.contains);
+  }
+
+  /// The ticks after the customer taps one box. A business beyond
+  /// [askMaxBusinesses] stays unticked.
+  static Set<String> toggle(Set<String> ticked, String businessId) {
+    if (ticked.contains(businessId)) {
+      return {...ticked}..remove(businessId);
+    }
+    if (ticked.length >= askMaxBusinesses) return ticked;
+    return {...ticked, businessId};
+  }
+
+  /// The ticks after "Select all": all off when all are on, else all on.
+  static Set<String> toggleAll(Set<String> ticked, Iterable<ComparisonRow> rows) =>
+      allSelected(ticked, rows) ? <String>{} : selectAllIds(rows);
+
+  /// The ticked rows, in the order shown.
+  static List<ComparisonRow> pickedRows(
+    Set<String> ticked,
+    Iterable<ComparisonRow> rows,
+  ) => [
+    for (final r in rows)
+      if (r.available && ticked.contains(r.option.businessId)) r,
+  ];
+}
+
+/// Which text the comparison's button carries (§8.1).
+enum AskButtonKind {
+  /// "Select a business first".
+  none,
+
+  /// One business, priced in full: "Continue with Company B" (today's flow).
+  continueOne,
+
+  /// One business, price on request: "Ask Company C for its price" (today's
+  /// flow).
+  askOne,
+
+  /// Every business offered: "Ask all 4 for their price".
+  askAll,
+
+  /// Some of them: "Ask 3 businesses for their price".
+  askSome,
+}
+
+class AskButton {
+  const AskButton(this.kind, {this.count = 0, this.name = ''});
+
+  final AskButtonKind kind;
+
+  /// How many are ticked.
+  final int count;
+
+  /// The business's name, for one.
+  final String name;
+
+  /// Two or more: the ask flow.
+  bool get isAsk => kind == AskButtonKind.askAll || kind == AskButtonKind.askSome;
+}
+
+/// [picked] are the ticked rows; [offered] how many businesses the customer
+/// could have ticked.
+AskButton askButtonFor({
+  required List<ComparisonRow> picked,
+  required int offered,
+}) {
+  if (picked.isEmpty) return const AskButton(AskButtonKind.none);
+  if (picked.length == 1) {
+    final row = picked.single;
+    final priced = row.basket.allPriced && !row.feePending;
+    return AskButton(
+      priced ? AskButtonKind.continueOne : AskButtonKind.askOne,
+      count: 1,
+      name: row.option.businessName,
+    );
+  }
+  return AskButton(
+    picked.length >= offered ? AskButtonKind.askAll : AskButtonKind.askSome,
+    count: picked.length,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sending an ask (§5.2).
+// ---------------------------------------------------------------------------
+
+/// The `submitPackageRequest` body of an ask. [drafts] hold one
+/// [RequestDraft] per ticked business (each built for that business by the
+/// same `basketDrafts` a single request uses); the people, handoff and key
+/// are the same in all of them. [photoBusinessId] is the one business whose
+/// folder the photos were uploaded to.
+Map<String, Object?> submitAskPayload(
+  List<RequestDraft> drafts, {
+  required String photoBusinessId,
+}) {
+  assert(drafts.isNotEmpty);
+  final first = drafts.first;
+  final collect = first.handoff == requestHandoffCollect;
+  return {
+    'ask': true,
+    'businessIds': [for (final d in drafts) d.businessId],
+    'destinationCountryId': first.destinationCountryId,
+    'handoff': first.handoff,
+    if (first.shipMode.isNotEmpty) 'shipMode': first.shipMode,
+    'channel': first.channel.isEmpty ? 'app' : first.channel,
+    if (collect) 'pickup': {'address': first.pickupAddress.trim()},
+    'sender': {
+      'name': first.senderName.trim(),
+      'phoneE164': first.senderPhone.trim(),
+    },
+    'receiver': {
+      'name': first.receiverName.trim(),
+      'phoneE164': first.receiverPhone.trim(),
+    },
+    'piecesByBusiness': {
+      for (final d in drafts)
+        d.businessId: [for (final p in d.pieces) requestPiecePayload(p)],
+    },
+    'photoBusinessId': photoBusinessId,
+    'language': first.language,
+    'idempotencyKey': first.idempotencyKey,
+  };
+}
+
+/// What `submitPackageRequest {ask: true}` and `ask_again` answer.
+class AskSubmitted {
+  const AskSubmitted({
+    required this.askId,
+    required this.token,
+    this.count = 0,
+    this.pricedCount = 0,
+    this.lowestCents,
+    this.answerByMs,
+    this.endsAtMs,
+    this.skipped = const [],
+    this.replayed = false,
+  });
+
+  factory AskSubmitted.fromResponse(Object? data) {
+    final m = _map(data);
+    return AskSubmitted(
+      askId: _text(m['askId']),
+      token: _text(m['token']),
+      count: _int(m['count']),
+      pricedCount: _int(m['pricedCount']),
+      lowestCents: _intOrNull(m['lowestCents']),
+      answerByMs: _intOrNull(m['answerByMs']),
+      endsAtMs: _intOrNull(m['endsAtMs']),
+      skipped: [
+        for (final s in _list(m['skipped']))
+          if (s is Map)
+            AskSkipped(
+              businessId: _text(s['businessId']),
+              reason: _text(s['reason']),
+            ),
+      ],
+      replayed: _bool(m['replayed']),
+    );
+  }
+
+  final String askId;
+  final String token;
+
+  /// How many businesses were asked after the skips.
+  final int count;
+  final int pricedCount;
+  final int? lowestCents;
+  final int? answerByMs;
+  final int? endsAtMs;
+  final List<AskSkipped> skipped;
+  final bool replayed;
+
+  DateTime? get answerBy => answerByMs == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(answerByMs!);
+  DateTime? get endsAt =>
+      endsAtMs == null ? null : DateTime.fromMillisecondsSinceEpoch(endsAtMs!);
+}
+
+/// A business the server left out (it stopped taking requests, does not
+/// offer the handoff or mode, or cannot pick up at the address).
+class AskSkipped {
+  const AskSkipped({required this.businessId, this.reason = ''});
+
+  final String businessId;
+  final String reason;
+}
+
+// ---------------------------------------------------------------------------
+// Choosing, asking again, cancelling, answering (§5.4).
+// ---------------------------------------------------------------------------
+
+/// The day and time the customer picks for the business they chose.
+class AskWhenChoice {
+  const AskWhenChoice.bringIn({
+    required this.locationId,
+    required this.day,
+    required this.window,
+  }) : note = '',
+       isPickup = false;
+
+  const AskWhenChoice.pickup({
+    required this.day,
+    required this.window,
+    this.note = '',
+  }) : locationId = '',
+       isPickup = true;
+
+  final bool isPickup;
+  final String locationId;
+
+  /// "YYYY-MM-DD".
+  final String day;
+
+  /// `"HH:MM-HH:MM"` (`requestWindowKey`).
+  final String window;
+  final String note;
+
+  RequestTimeWindow? get timeWindow {
+    final parts = window.split('-');
+    return parts.length == 2
+        ? RequestTimeWindow(from: parts[0], to: parts[1])
+        : null;
+  }
+
+  /// Null when the day or time is missing: the codes `cleanWhen` would say.
+  String? get problem {
+    if (requestDayFromKey(day) == null) {
+      return isPickup ? 'pickup_date_invalid' : 'planned_date_invalid';
+    }
+    if (timeWindow == null) {
+      return isPickup ? 'pickup_window_invalid' : 'window_invalid';
+    }
+    if (!isPickup && locationId.isEmpty) return 'location_invalid';
+    return null;
+  }
+
+  Map<String, Object?> toMap() {
+    final window = timeWindow;
+    return isPickup
+        ? {
+            'pickup': {
+              'date': day,
+              'window': this.window,
+              if (note.trim().isNotEmpty) 'note': note.trim(),
+            },
+          }
+        : {
+            'locationId': locationId,
+            'plannedDate': day,
+            'plannedWindow': {'from': window?.from, 'to': window?.to},
+          };
+  }
+}
+
+Map<String, Object?> chooseOfferPayload({
+  required String token,
+  required String requestId,
+  required int version,
+  required AskWhenChoice when,
+}) => {
+  'askToken': token,
+  'action': 'choose',
+  'requestId': requestId,
+  'version': version,
+  'when': when.toMap(),
+};
+
+Map<String, Object?> askAgainPayload(String token) => {
+  'askToken': token,
+  'action': 'ask_again',
+};
+
+Map<String, Object?> cancelAskPayload(String token) => {
+  'askToken': token,
+  'action': 'cancel',
+};
+
+Map<String, Object?> answerQuestionPayload({
+  required String token,
+  required String requestId,
+  required String questionId,
+  required String text,
+}) => {
+  'askToken': token,
+  'action': 'answer',
+  'requestId': requestId,
+  'questionId': questionId,
+  'text': text.trim(),
+};
+
+/// The business's question (`sendPackageEstimate {action: "question"}`).
+Map<String, Object?> askQuestionPayload({
+  required String businessId,
+  required String requestId,
+  required String text,
+}) => {
+  'action': 'question',
+  'businessId': businessId,
+  'requestId': requestId,
+  'text': text.trim(),
+};
+
+/// What `{action: "choose"}` answers.
+class AskChosenResult {
+  const AskChosenResult({
+    required this.requestId,
+    this.token = '',
+    this.code = '',
+    this.switched = false,
+  });
+
+  factory AskChosenResult.fromResponse(Object? data) {
+    final m = _map(data);
+    return AskChosenResult(
+      requestId: _text(m['requestId']),
+      token: _text(m['token']),
+      code: _text(m['code']),
+      switched: _bool(m['switched']),
+    );
+  }
+
+  final String requestId;
+  final String token;
+  final String code;
+  final bool switched;
+}
+
+// ---------------------------------------------------------------------------
+// Words a person types.
+// ---------------------------------------------------------------------------
+
+final _digitsRun = RegExp(r'(?:\d[\s().-]*){7,}');
+final _linkLike = RegExp(r'https?:|www\.|\.(com|net|org|io|co)\b', caseSensitive: false);
+
+/// A phone number (7+ digits), a link, an email or an "@": the server
+/// refuses a business's question or note that carries one
+/// (`ask_no_contact`). Mirrors `hasContact`.
+bool askTextHasContact(String text) =>
+    text.contains('@') || _digitsRun.hasMatch(text) || _linkLike.hasMatch(text);
+
+/// Null when a business's question is acceptable; else the server's code.
+String? askQuestionProblem(String text) {
+  final t = text.trim();
+  if (t.isEmpty) return 'question_required';
+  if (t.length > askQuestionMax) return 'text_too_long';
+  if (askTextHasContact(t)) return 'ask_no_contact';
+  return null;
+}
+
+/// Null when the customer's answer is acceptable.
+String? askAnswerProblem(String text) {
+  final t = text.trim();
+  if (t.isEmpty) return 'question_required';
+  if (t.length > askAnswerMax) return 'text_too_long';
+  return null;
+}
+
+/// A new price may not be above the last one sent on an open ask.
+bool askPriceHigher({required int newTotalCents, required int? lastSentCents}) =>
+    lastSentCents != null && newTotalCents > lastSentCents;
+
+// ---------------------------------------------------------------------------
+// The customer's asks (`packageAsks`, read by `sender.uid`).
+// ---------------------------------------------------------------------------
+
+/// One ask in "My requests": no prices (the document holds none).
+class AskSummary {
+  const AskSummary({
+    required this.id,
+    required this.token,
+    this.status = AskStatus.open,
+    this.destinationName = '',
+    this.count = 0,
+    this.createdAtMs,
+    this.endsAtMs,
+    this.chosenBusinessName = '',
+  });
+
+  factory AskSummary.fromMap(String id, Map<String, dynamic> d) {
+    final chosenId = _text(d['chosenBusinessId']);
+    final children = _map(d['children']);
+    return AskSummary(
+      id: id,
+      token: _text(d['token']),
+      status: AskStatus.of(_text(d['status'])),
+      destinationName: _text(d['destinationCountryName']),
+      count: _int(d['count']),
+      createdAtMs: _intOrNull(d['createdAtMs']),
+      endsAtMs: _intOrNull(d['endsAtMs']),
+      chosenBusinessName: chosenId.isEmpty
+          ? ''
+          : _text(_map(children[chosenId])['businessName']),
+    );
+  }
+
+  final String id;
+  final String token;
+  final AskStatus status;
+  final String destinationName;
+  final int count;
+  final int? createdAtMs;
+  final int? endsAtMs;
+  final String chosenBusinessName;
+
+  DateTime? get createdAt => createdAtMs == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(createdAtMs!);
+  DateTime? get endsAt =>
+      endsAtMs == null ? null : DateTime.fromMillisecondsSinceEpoch(endsAtMs!);
+
+  /// Open and chosen asks are the ones worth a card above the requests: an
+  /// ended or cancelled ask has nothing left to do, and a chosen one is
+  /// already a request of its own.
+  bool get isLive => status == AskStatus.open;
+}
+
+/// The asks "My requests" lists above the requests: still open for
+/// choosing, newest first.
+List<AskSummary> liveAsks(Iterable<AskSummary> asks) {
+  final list = [
+    for (final a in asks)
+      if (a.isLive && a.token.isNotEmpty) a,
+  ];
+  list.sort((a, b) => (b.createdAtMs ?? 0).compareTo(a.createdAtMs ?? 0));
+  return list;
+}
+
+// ---------------------------------------------------------------------------
+// The business side: counters and the usual range.
+// ---------------------------------------------------------------------------
+
+/// `startPackageEstimate`'s `usualRange` for a child of an ask.
+class AskUsualRange {
+  const AskUsualRange({required this.lowCents, required this.highCents});
+
+  static AskUsualRange? fromMap(Object? value) {
+    if (value is! Map) return null;
+    final m = _map(value);
+    final low = _intOrNull(m['lowCents']);
+    final high = _intOrNull(m['highCents']);
+    if (low == null || high == null || high < low) return null;
+    return AskUsualRange(lowCents: low, highCents: high);
+  }
+
+  final int lowCents;
+  final int highCents;
+}
+
+/// One month of `packageAskStats/{businessId}.months`.
+class AskMonth {
+  const AskMonth({
+    this.asked = 0,
+    this.priced = 0,
+    this.declined = 0,
+    this.missed = 0,
+    this.won = 0,
+  });
+
+  factory AskMonth.fromMap(Object? value) {
+    final m = _map(value);
+    return AskMonth(
+      asked: _int(m['asked']),
+      priced: _int(m['priced']),
+      declined: _int(m['declined']),
+      missed: _int(m['missed']),
+      won: _int(m['won']),
+    );
+  }
+
+  final int asked;
+  final int priced;
+  final int declined;
+  final int missed;
+  final int won;
+}
+
+/// A business's own counters (`packageAskStats/{businessId}`).
+class AskStats {
+  const AskStats({this.missStreak = 0, this.months = const {}});
+
+  factory AskStats.fromMap(Map<String, dynamic>? d) {
+    final m = d ?? const <String, dynamic>{};
+    return AskStats(
+      missStreak: _int(m['missStreak']),
+      months: {
+        for (final e in _map(m['months']).entries)
+          e.key: AskMonth.fromMap(e.value),
+      },
+    );
+  }
+
+  final int missStreak;
+  final Map<String, AskMonth> months;
+
+  /// "Often slow to answer": 5 unanswered asks in a row.
+  bool get isSlow => missStreak >= 5;
+
+  AskMonth month(String key) => months[key] ?? const AskMonth();
+
+  /// Prices sent this month.
+  int pricedIn(String monthKey) => month(monthKey).priced;
+
+  /// Requests the customer chose this business for, this month.
+  int wonIn(String monthKey) => month(monthKey).won;
+
+  /// (priced + declined) / (priced + declined + missed) over [monthKey] and
+  /// the two months before it; null under 3 closed asks.
+  double? answerRate(String monthKey) {
+    var answered = 0, missed = 0;
+    for (final key in askMonthKeys(monthKey, 3)) {
+      final month = this.month(key);
+      answered += month.priced + month.declined;
+      missed += month.missed;
+    }
+    final closed = answered + missed;
+    return closed < 3 ? null : answered / closed;
+  }
+}
+
+/// "YYYY-MM" of [instant] in the shop's zone (the business zone the stats
+/// are keyed by).
+String askMonthKey(DateTime instant) {
+  final wall = easternWall(instant);
+  return '${wall.year.toString().padLeft(4, '0')}-'
+      '${wall.month.toString().padLeft(2, '0')}';
+}
+
+/// [monthKey] and the [count] - 1 months before it, newest first.
+List<String> askMonthKeys(String monthKey, int count) {
+  final parts = monthKey.split('-');
+  var year = int.tryParse(parts.first) ?? 0;
+  var month = parts.length == 2 ? int.tryParse(parts[1]) ?? 1 : 1;
+  final out = <String>[];
+  for (var i = 0; i < count; i++) {
+    out.add('${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}');
+    month -= 1;
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    }
+  }
+  return out;
+}
+
+/// What a closed child says to the business (`ask.state`).
+enum AskOutcome { lost, noChoice, noAnswer }
+
+AskOutcome? askOutcomeOf(String state) => switch (state) {
+  askStateLost => AskOutcome.lost,
+  askStateNoChoice => AskOutcome.noChoice,
+  askStateNoAnswer => AskOutcome.noAnswer,
+  _ => null,
+};
+
+/// The price a business sent on a request: the last estimate's total, else
+/// null.
+int? askPriceSent(PackageRequest request) =>
+    request.estimate?.totalCents ?? request.confirmedTotalCents;
+
+/// A request the business still waits on, or has to answer, as a child of
+/// an ask: open to several businesses and not chosen.
+bool isOpenAskChild(PackageRequest request) =>
+    request.ask?.state == askStateOpen;
+
+/// The customer chose this business: it is a normal confirmed request now.
+bool isChosenAskChild(PackageRequest request) =>
+    request.ask?.state == askStateChosen;
+
+/// "Answer by ..." shows while the business has not answered yet.
+bool askShowsAnswerBy(PackageRequest request) =>
+    isOpenAskChild(request) &&
+    request.status == requestStatusNew &&
+    request.ask?.answerByMs != null;
+
+/// A list price was sent for the business and nothing else changed:
+/// "Your list price was sent for you" and "Change my price".
+bool askListPriceSent(PackageRequest request) =>
+    isOpenAskChild(request) &&
+    request.ask!.listPriceAuto &&
+    request.status == requestStatusEstimateSent;

@@ -38,6 +38,13 @@ describe("package price list, the shared cases", () => {
           .map((o) => o.businessId), fixture.rank.expect[sort]);
     });
   }
+  it("rank: a slow business comes last in best, other sorts unchanged",
+      () => {
+        for (const sort of pl.SORTS) {
+          assert.deepEqual(pl.rankOptions(fixture.rankSlow.options, sort)
+              .map((o) => o.businessId), fixture.rankSlow.expect[sort]);
+        }
+      });
   for (const c of fixture.routes) {
     it(`route: ${c.name}`, () => {
       assert.deepEqual(pl.validateRoute(c.raw), c.expect);

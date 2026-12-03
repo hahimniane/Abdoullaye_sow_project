@@ -14,6 +14,7 @@ import '../services/barrel_shipment_service.dart'
 import '../services/box_sizes.dart';
 import '../services/business_price_list.dart' show priceLbText;
 import '../services/eastern_clock.dart' show easternWall;
+import '../services/package_asks.dart';
 import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
@@ -32,6 +33,7 @@ import '../widgets/lot_sheets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/structured_address_fields.dart';
+import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
 
 /// What `/package-request` carries: a business chosen by its request link.
@@ -239,6 +241,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   CompareFilters _filters = const CompareFilters();
   String _businessId = '';
 
+  /// The businesses the customer ticked (docs/ASK_BUSINESSES.md §8.1); null
+  /// until they touch a box, which reads as "Select all".
+  Set<String>? _askTicks;
+
   // When.
   String _locationId = '';
   String _plannedDate = '';
@@ -423,6 +429,33 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     return null;
   }
 
+  /// The rows the comparison shows: filtered and sorted (a business's own
+  /// link shows its one row as it is).
+  List<ComparisonRow> _shownRows(List<ComparisonRow> rows) => _fromBusinessLink
+      ? rows
+      : arrangeRows(rows, sort: _sort, filters: _filters);
+
+  /// Whether the comparison has tick boxes: the server's gate is on, the
+  /// form did not come through a business's own link, and the customer can
+  /// choose two or more businesses.
+  bool _askActive(List<ComparisonRow> shown) =>
+      _handoff.isNotEmpty &&
+      (_handoff != requestHandoffCollect || _quotesFresh) &&
+      _basket.hasPriceable &&
+      AskPicks.offered(
+        askEnabled: _options?.askEnabled ?? false,
+        fromBusinessLink: _fromBusinessLink,
+        rows: shown,
+      );
+
+  /// The ticked rows, in the order shown; empty when the form is not asking.
+  List<ComparisonRow> _askPickedRows() {
+    if (_handoff.isEmpty) return const [];
+    final shown = _shownRows(_rows);
+    if (!_askActive(shown)) return const [];
+    return AskPicks.pickedRows(AskPicks.ticked(_askTicks, shown), shown);
+  }
+
   /// Keeps the chosen business one the customer can still choose, and picks
   /// the only one there is.
   void _reconcileBusiness() {
@@ -475,6 +508,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     _quotes = null;
     _quotesAddress = '';
     _businessId = '';
+    _askTicks = null;
     _errors = {};
     _banner = '';
     _reconcileBusiness();
@@ -495,6 +529,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     // Box sizes are Sea only.
     if (mode == 'air') _boxes.clear();
     _businessId = '';
+    _askTicks = null;
     _errors = {};
     _banner = '';
     _reconcileBusiness();
@@ -995,13 +1030,27 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     }
     final locale = dateLocaleOf(context);
     final rows = _handoff.isEmpty ? const <ComparisonRow>[] : _rows;
+    final shown = _handoff.isEmpty ? const <ComparisonRow>[] : _shownRows(rows);
+    final asking = _askActive(shown);
+    var picked = const <ComparisonRow>[];
+    if (asking) {
+      picked = AskPicks.pickedRows(AskPicks.ticked(_askTicks, shown), shown);
+      // One ticked business is today's single request; two or more are an
+      // ask and choose none yet. Idempotent: a repeat build changes nothing.
+      _setBusiness(
+        picked.length == 1 ? picked.single.option.businessId : '',
+      );
+    }
     final chosen = _chosenRow(rows);
     return [
       ..._itemsStep(l10n, countryName),
       ..._handoffStep(l10n, offered),
-      if (_handoff.isNotEmpty) ..._compareStep(l10n, rows, chosen, locale),
+      if (_handoff.isNotEmpty)
+        ..._compareStep(l10n, rows, chosen, locale, shown, asking, picked),
       if (chosen != null) ..._whenStep(l10n, chosen, locale),
       if (chosen != null) ..._peopleAndSend(l10n, chosen),
+      if (asking && picked.length >= askMinBusinesses)
+        ..._peopleAndSend(l10n, picked.first, askRows: picked),
     ];
   }
 
@@ -1663,15 +1712,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     List<ComparisonRow> rows,
     ComparisonRow? chosen,
     String locale,
+    List<ComparisonRow> shown,
+    bool asking,
+    List<ComparisonRow> picked,
   ) {
     final collect = _handoff == requestHandoffCollect;
     // A pickup is priced once the address has been checked.
     if (collect && !_quotesFresh) return const [];
     final basket = _basket;
     final single = _fromBusinessLink;
-    final shown = single
-        ? rows
-        : arrangeRows(rows, sort: _sort, filters: _filters);
+    final ticked = {for (final r in picked) r.option.businessId};
     return [
       RequestSectionTitle(single ? l10n.spkStepYourPrice : l10n.spkStepCompare),
       if (!basket.hasPriceable)
@@ -1697,23 +1747,149 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             key: const Key('request-no-rows'),
             style: const TextStyle(color: AppColors.muted),
           ),
+        if (asking) _selectAllBar(l10n, shown, ticked),
         for (final row in shown)
           RequestComparisonCard(
             key: ValueKey('request-business:${row.option.businessId}'),
             row: row,
             locale: locale,
             showRadio: !single,
-            selected: chosen?.option.businessId == row.option.businessId,
+            tickBox: asking,
+            selected: asking
+                ? ticked.contains(row.option.businessId)
+                : chosen?.option.businessId == row.option.businessId,
             onTap: () {
               AppHaptics.selection();
-              setState(() => _setBusiness(row.option.businessId));
+              setState(() {
+                if (asking) {
+                  _askTicks = AskPicks.toggle(
+                    AskPicks.ticked(_askTicks, shown),
+                    row.option.businessId,
+                  );
+                  _clear(const []);
+                } else {
+                  _setBusiness(row.option.businessId);
+                }
+              });
             },
           ),
-        if (!single && shown.where((r) => r.available).length > 1)
+        if (asking)
+          ..._askHelper(l10n, shown, picked)
+        else if (!single && shown.where((r) => r.available).length > 1)
           Text(
             l10n.spkChooseHint,
             style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
           ),
+      ],
+    ];
+  }
+
+  /// "Select all" and "N of M selected" above the tick boxes.
+  Widget _selectAllBar(
+    AppLocalizations l10n,
+    List<ComparisonRow> shown,
+    Set<String> ticked,
+  ) {
+    final all = AskPicks.allSelected(ticked, shown);
+    final available = AskPicks.availableIds(shown).length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: PressableScale(
+              key: const Key('ask-select-all'),
+              scale: 0.98,
+              onTap: () {
+                AppHaptics.selection();
+                setState(
+                  () => _askTicks = AskPicks.toggleAll(
+                    AskPicks.ticked(_askTicks, shown),
+                    shown,
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Semantics(
+                      checked: all,
+                      label: l10n.askSelectAll,
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          all ? Icons.check_box : Icons.check_box_outline_blank,
+                          size: 22,
+                          color: all ? AppColors.cobalt : AppColors.muted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: Text(
+                        l10n.askSelectAll,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            flex: 2,
+            child: Text(
+              l10n.askSelectedCount(ticked.length, available),
+              key: const Key('ask-selected-count'),
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// What the next step is, for the ticks the customer has made (§8.1).
+  List<Widget> _askHelper(
+    AppLocalizations l10n,
+    List<ComparisonRow> shown,
+    List<ComparisonRow> picked,
+  ) {
+    final button = askButtonFor(
+      picked: picked,
+      offered: AskPicks.availableIds(shown).length,
+    );
+    final text = switch (button.kind) {
+      AskButtonKind.none => l10n.askHelperNone,
+      AskButtonKind.continueOne => l10n.askHelperOnePriced(
+        button.name,
+        formatRequestCents(picked.single.basket.totalCents ?? 0),
+      ),
+      AskButtonKind.askOne => l10n.askHelperOne(button.name),
+      AskButtonKind.askAll => l10n.askHelperAll,
+      AskButtonKind.askSome => l10n.askHelperSome(button.count),
+    };
+    return [
+      const SizedBox(height: 2),
+      Text(
+        text,
+        key: const Key('ask-helper'),
+        style: const TextStyle(fontSize: 12.5, height: 1.35, color: AppColors.muted),
+      ),
+      if (button.kind == AskButtonKind.none) ...[
+        const SizedBox(height: AppSpacing.md),
+        RequestPrimaryButton(
+          key: const Key('ask-button-none'),
+          label: l10n.askButtonNone,
+          onTap: null,
+        ),
       ],
     ];
   }
@@ -1939,8 +2115,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   // Step: who, and Send.
   // -------------------------------------------------------------------------
 
-  List<Widget> _peopleAndSend(AppLocalizations l10n, ComparisonRow chosen) {
+  List<Widget> _peopleAndSend(
+    AppLocalizations l10n,
+    ComparisonRow chosen, {
+    List<ComparisonRow>? askRows,
+  }) {
     final option = chosen.option;
+    final asking = askRows != null;
     final receiverCountry =
         CallingCodeCatalog.countryCodeForReference(option.countryId) ??
         CallingCodeCatalog.countryCodeForReference(option.countryName) ??
@@ -1949,6 +2130,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final basket = chosen.basket;
     final ready = basket.allPriced && !chosen.feePending;
     return [
+      if (asking) ..._askSummary(l10n, askRows),
       RequestSectionTitle(l10n.prqSender),
       TextField(
         key: const Key('request-sender-name'),
@@ -1998,24 +2180,35 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             setState(() => _clear(const ['receiver_phone_invalid'])),
       ),
       const SizedBox(height: AppSpacing.lg),
-      Text(
-        ready
-            ? (collect
-                  ? l10n.spkSendReadyPickup(
-                      formatRequestCents(basket.totalCents ?? 0),
-                    )
-                  : l10n.spkSendReadyBring(
-                      formatRequestCents(basket.totalCents ?? 0),
-                    ))
-            : l10n.spkSendQuote(option.businessName),
-        key: const Key('request-estimate-note'),
-        style: const TextStyle(
-          fontSize: 13,
-          height: 1.4,
-          color: AppColors.muted,
+      if (asking)
+        Text(
+          l10n.askHiddenNote,
+          key: const Key('ask-hidden-note'),
+          style: const TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: AppColors.muted,
+          ),
+        )
+      else
+        Text(
+          ready
+              ? (collect
+                    ? l10n.spkSendReadyPickup(
+                        formatRequestCents(basket.totalCents ?? 0),
+                      )
+                    : l10n.spkSendReadyBring(
+                        formatRequestCents(basket.totalCents ?? 0),
+                      ))
+              : l10n.spkSendQuote(option.businessName),
+          key: const Key('request-estimate-note'),
+          style: const TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: AppColors.muted,
+          ),
         ),
-      ),
-      if (basket.weighsAtCounter)
+      if (!asking && basket.weighsAtCounter)
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text(
@@ -2036,14 +2229,175 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           icon: Icons.error_outline,
           color: AppColors.errorRed,
         ),
-      RequestPrimaryButton(
-        key: const Key('request-send'),
-        label: l10n.prqSendRequest,
-        busyLabel: l10n.prqSending,
-        busy: _busy,
-        onTap: _send,
+      if (asking)
+        RequestPrimaryButton(
+          key: const Key('ask-send'),
+          label: askRows.length >= AskPicks.availableIds(_shownRows(_rows)).length
+              ? l10n.askButtonAll(askRows.length)
+              : l10n.askButtonSome(askRows.length),
+          busyLabel: l10n.prqSending,
+          busy: _busy,
+          onTap: _sendAsk,
+        )
+      else
+        RequestPrimaryButton(
+          key: const Key('request-send'),
+          label: l10n.prqSendRequest,
+          busyLabel: l10n.prqSending,
+          busy: _busy,
+          onTap: _send,
+        ),
+      if (asking)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Text(
+            l10n.askNothingPaid,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+          ),
+        ),
+    ];
+  }
+
+  /// "Sending to ...", and what those businesses will see (§8.2).
+  List<Widget> _askSummary(AppLocalizations l10n, List<ComparisonRow> picked) {
+    final collect = _handoff == requestHandoffCollect;
+    final option = picked.first.option;
+    final area = collect ? _pickupArea(_pickupAddressValue) : '';
+    final basket = _basket;
+    final lines = [
+      requestPiecesSummary(
+        l10n,
+        PieceCounts(
+          barrels: basket.barrels,
+          boxes: basket.boxes.fold(0, (sum, b) => sum + b.quantity),
+          others:
+              basket.items.length + basket.weights.length + basket.others.length,
+        ),
+      ),
+      l10n.askSeeRoute(
+        option.countryName.isEmpty ? option.countryId : option.countryName,
+        _mode == 'air' ? l10n.askModeAir : l10n.askModeSea,
+      ),
+      if (collect)
+        area.isEmpty ? l10n.askSeePickup : l10n.askSeePickupArea(area)
+      else
+        l10n.askSeeBringIn,
+    ];
+    return [
+      RequestSectionTitle(l10n.askSendingTo),
+      Text(
+        [for (final r in picked) r.option.businessName].join(', '),
+        key: const Key('ask-sending-to'),
+        style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.ink),
+      ),
+      RequestSectionTitle(l10n.askWhatTheySee),
+      RequestCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final line in lines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(
+                  line,
+                  style: const TextStyle(fontSize: 13.5, color: AppColors.ink),
+                ),
+              ),
+          ],
+        ),
       ),
     ];
+  }
+
+  /// "Bronx, NY 10456": the area of a pickup address, never the street.
+  String _pickupArea(StructuredAddress address) {
+    final stateZip = [address.state, address.postalCode]
+        .where((p) => p.trim().isNotEmpty)
+        .join(' ');
+    return [address.city, stateZip].where((p) => p.trim().isNotEmpty).join(', ');
+  }
+
+  Future<void> _sendAsk() async {
+    final l10n = AppLocalizations.of(context)!;
+    final picked = _askPickedRows();
+    if (_busy || picked.length < askMinBusinesses) return;
+    final reasons = <String>{};
+    for (final row in picked) {
+      reasons.addAll(
+        validateRequestDraft(
+          _draft(row.option),
+          option: row.option,
+          today: _today,
+          skipWhen: true,
+        ),
+      );
+    }
+    if (reasons.isNotEmpty) {
+      AppHaptics.refuse();
+      setState(() {
+        _errors = reasons;
+        final general = reasons.where(_bannerReasons.contains).toList();
+        _banner = general.isEmpty
+            ? l10n.prqFixErrors
+            : requestReasonText(l10n, general.first) ?? l10n.prqFixErrors;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _banner = '';
+      _errors = {};
+    });
+    try {
+      // The photos go up once, to the first ticked business; the server
+      // copies them into the others' folders.
+      final photoBusinessId = picked.first.option.businessId;
+      if (!await _uploadPhotos(photoBusinessId)) {
+        if (!mounted) return;
+        AppHaptics.refuse();
+        setState(() => _banner = l10n.spkErrPhotoUpload);
+        return;
+      }
+      final sent = await _service.submitAsk(
+        submitAskPayload([
+          for (final row in picked) _draft(row.option),
+        ], photoBusinessId: photoBusinessId),
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PackageAskSentScreen(
+            submitted: sent,
+            asked: [
+              for (final row in picked)
+                AskSentBusiness(
+                  businessId: row.option.businessId,
+                  name: row.option.businessName,
+                  listPriceCents: row.basket.allPriced && !row.feePending
+                      ? row.basket.totalCents
+                      : null,
+                ),
+            ],
+            service: _service,
+          ),
+        ),
+      );
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      setState(() {
+        _errors = failure.refusal.reasons.toSet();
+        _banner = requestRefusalText(l10n, failure.refusal);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      setState(() => _banner = l10n.prqErrGeneric);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 }
 

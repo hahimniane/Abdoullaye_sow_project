@@ -76,6 +76,14 @@ for (const sort of SORTS) {
     );
   });
 }
+for (const sort of SORTS) {
+  test(`rankSlow: ${sort}`, () => {
+    assert.deepEqual(
+      rankOptions(fixture.rankSlow.options, sort).map((o) => o.businessId),
+      fixture.rankSlow.expect[sort],
+    );
+  });
+}
 for (const c of fixture.routes) {
   test(`route: ${c.name}`, () => {
     assert.deepEqual(validateRoute(c.raw), c.expect);

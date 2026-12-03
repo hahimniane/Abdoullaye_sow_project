@@ -391,6 +391,9 @@ export type CompareRow = {
   reviewCount: number;
   departure: NextDepartureResult;
   departureKey: string;
+  /** Often slow to answer an ask (docs/ASK_BUSINESSES.md): last in "Best match", never ticked by "Select all". */
+  slow: boolean;
+  answerRate: number | null;
 };
 
 const NO_DEPARTURE: NextDepartureResult = { dateKey: "", source: "none", approximate: false };
@@ -431,6 +434,8 @@ export function compareRows(
       reviewCount: Number(option.reviewCount) > 0 ? Number(option.reviewCount) : 0,
       departure,
       departureKey: departure.dateKey,
+      slow: option.ask?.slow === true,
+      answerRate: typeof option.ask?.answerRate === "number" ? option.ask.answerRate : null,
     });
   }
   return rows;

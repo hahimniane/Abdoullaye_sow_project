@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:my_flutter_app/services/business_price_list.dart';
+import 'package:my_flutter_app/services/package_asks.dart';
 import 'package:my_flutter_app/services/package_request_service.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
 
@@ -170,6 +171,95 @@ class FakePackageRequests implements PackageRequestService {
 
   @override
   Future<String> photoUrl(String path) async => '';
+
+  // Ask several businesses.
+
+  AskSubmitted askSubmitted = const AskSubmitted(
+    askId: 'ask1',
+    token: 'ask_tok_abcdefghijklmnopqrstuvwxyz0123456789ABC',
+    count: 3,
+  );
+
+  /// What the ask page answers; null refuses with `ask_not_found`. A list
+  /// answers one page per call, the last one repeating.
+  PackageAsk? askByToken;
+  final List<PackageAsk> askPages = [];
+  AskChosenResult askChosen = const AskChosenResult(
+    requestId: 'child1',
+    token: 'chosen_tok_abcdefghijklmnopqrstuvwxyz0123456789',
+    code: 'R-YS86B',
+  );
+
+  @override
+  Future<AskSubmitted> submitAsk(Map<String, Object?> payload) async {
+    await _record('submitPackageRequest', payload);
+    return askSubmitted;
+  }
+
+  @override
+  Future<PackageAsk> getAskByToken(String token) async {
+    await _record('getPackageRequestByToken', {'askToken': token});
+    if (askPages.isNotEmpty) {
+      return askPages.length > 1 ? askPages.removeAt(0) : askPages.first;
+    }
+    final ask = askByToken;
+    if (ask == null) {
+      throw failure('failed-precondition', {'reason': 'ask_not_found'});
+    }
+    return ask;
+  }
+
+  @override
+  Future<AskChosenResult> chooseOffer(Map<String, Object?> payload) async {
+    await _record('confirmPackageEstimate', payload);
+    return askChosen;
+  }
+
+  @override
+  Future<AskSubmitted> askAgain(String token) async {
+    await _record('confirmPackageEstimate', askAgainPayload(token));
+    return askSubmitted;
+  }
+
+  @override
+  Future<void> cancelAsk(String token) =>
+      _record('confirmPackageEstimate', cancelAskPayload(token));
+
+  @override
+  Future<void> answerQuestion(Map<String, Object?> payload) =>
+      _record('confirmPackageEstimate', payload);
+
+  @override
+  Future<void> askQuestion(Map<String, Object?> payload) =>
+      _record('sendPackageEstimate', payload);
+
+  final myAsks = StreamController<List<AskSummary>>.broadcast();
+  List<AskSummary>? initialMyAsks;
+  final outcomes = StreamController<List<PackageRequest>>.broadcast();
+  List<PackageRequest>? initialOutcomes;
+  final askStats = StreamController<AskStats?>.broadcast();
+  AskStats? initialAskStats;
+
+  @override
+  Stream<List<AskSummary>> watchMyAsks(String uid) async* {
+    calls.add(('watchMyAsks', {'uid': uid}));
+    final first = initialMyAsks;
+    if (first != null) yield first;
+    yield* myAsks.stream;
+  }
+
+  @override
+  Stream<List<PackageRequest>> watchAskOutcomes(String businessId) async* {
+    final first = initialOutcomes;
+    if (first != null) yield first;
+    yield* outcomes.stream;
+  }
+
+  @override
+  Stream<AskStats?> watchAskStats(String businessId) async* {
+    yield initialAskStats;
+    yield* askStats.stream;
+  }
 
   @override
   Stream<List<PackageRequest>> watchOpen(String businessId) async* {

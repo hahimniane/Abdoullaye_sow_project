@@ -1,0 +1,958 @@
+"use strict";
+
+/**
+ * Asking several businesses for a price (docs/ASK_BUSINESSES.md §4).
+ *
+ * One customer request goes to several businesses: an ask (parent) with one
+ * ordinary package request per business (child). Everything here is pure: no
+ * Firestore, no network, no clock except the `nowMs` the caller passes. A
+ * child is a plain stored request object with its id: `{id, ...fields}`.
+ *
+ * This module is required by package_requests.js (it contributes
+ * ASK_MESSAGES), so it must not require that module at load time: the rules
+ * that need it load it inside the function.
+ */
+
+const requests = () => require("./package_requests");
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const ASK_STATUS = Object.freeze({
+  OPEN: "open",
+  CHOSEN: "chosen",
+  ENDED: "ended",
+  CANCELLED: "cancelled",
+});
+
+const ASK_STATE = Object.freeze({
+  OPEN: "open",
+  CHOSEN: "chosen",
+  LOST: "lost",
+  NO_CHOICE: "no_choice",
+  NO_ANSWER: "no_answer",
+  DECLINED: "declined",
+  CANCELLED: "cancelled",
+});
+
+const ASK_TIMER = Object.freeze({
+  ANSWER_MS: 24 * HOUR_MS,
+  HOLD_MS: 48 * HOUR_MS,
+  REMIND_BEFORE_MS: 6 * HOUR_MS,
+  QUESTIONS_PER_BUSINESS: 2,
+  QUESTION_MAX: 300,
+  ANSWER_MAX: 500,
+  MAX_BUSINESSES: 20,
+  MIN_BUSINESSES: 2,
+  SLOW_STREAK: 5,
+  RANGE_DAYS: 90,
+  RANGE_MIN_ROWS: 5,
+  RANGE_MIN_BUSINESSES: 3,
+  RANGE_ROUND_CENTS: 500,
+  RATE_MIN_CLOSED: 3,
+});
+
+// What a refusal says, in English (merged into REQUEST_MESSAGES). Clients
+// show their own copy per code.
+const ASK_MESSAGES = Object.freeze({
+  ask_unavailable: "Asking several businesses is not available yet.",
+  ask_too_few: "Choose at least 2 businesses that can take this.",
+  ask_too_many: "You can ask up to 20 businesses at once.",
+  ask_open: "You already asked businesses for a price to this country. " +
+    "Your prices and the link to choose come on WhatsApp.",
+  ask_not_found: "We could not find that request.",
+  ask_closed: "This request is closed.",
+  ask_offer_unavailable: "That price is no longer available.",
+  ask_switch_closed: "It is too late to change: your package is already " +
+    "with the business, or the prices ended.",
+  ask_paid: "This request was paid by card, so it cannot be changed here.",
+  ask_answer_late: "The time to answer this request is over.",
+  ask_price_higher: "A new price cannot be higher than the one you sent.",
+  ask_no_contact: "Do not write phone numbers, links or emails. " +
+    "The customer sees your name once they choose you.",
+  ask_question_limit: "You can ask the customer 2 questions at most.",
+  question_required: "Write your question.",
+  ask_not_chosen: "The customer has not chosen this business yet.",
+});
+
+// ---------------------------------------------------------------------------
+// Words about a child.
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {object} child A stored child request.
+ * @return {boolean} Whether the business sent a price (any estimate with a
+ *   total) and did not decline or miss the ask.
+ */
+function hasPrice(child) {
+  const total = Number(child?.estimate?.totalCents);
+  const state = child?.ask?.state;
+  return Number.isFinite(total) && total > 0 &&
+    state !== ASK_STATE.DECLINED && state !== ASK_STATE.NO_ANSWER;
+}
+
+/**
+ * @param {object} child A stored child request.
+ * @return {string} "waiting"|"priced"|"declined"|"no_answer"|"chosen"|
+ *   "not_chosen"|"closed".
+ */
+function offerState(child) {
+  const state = child?.ask?.state;
+  if (state === ASK_STATE.CHOSEN) return "chosen";
+  if (state === ASK_STATE.LOST) return "not_chosen";
+  if (state === ASK_STATE.DECLINED) return "declined";
+  if (state === ASK_STATE.NO_ANSWER) return "no_answer";
+  if (state === ASK_STATE.NO_CHOICE || state === ASK_STATE.CANCELLED) {
+    return "closed";
+  }
+  return hasPrice(child) ? "priced" : "waiting";
+}
+
+/**
+ * @param {object} child A stored child request.
+ * @return {boolean} Whether the business has answered (a price or "Not for
+ *   us"): a miss is not an answer.
+ */
+function isAnswered(child) {
+  const state = offerState(child);
+  return state !== "waiting" && state !== "no_answer";
+}
+
+/**
+ * @param {*} value Any text.
+ * @return {string} Trimmed text.
+ */
+function plain(value) {
+  return String(value ?? "").trim();
+}
+
+// ---------------------------------------------------------------------------
+// Privacy of what a business writes or sees.
+// ---------------------------------------------------------------------------
+
+const US_STATES = /^[A-Za-z]{2}$/;
+// ", City, ST 12345" at the end of an address.
+const TAIL_PATTERN = new RegExp(
+    ",\\s*([^,\\d][^,]{0,58}),\\s*([A-Za-z]{2})\\.?" +
+    "(?:\\s+(\\d{5})(?:-\\d{4})?)?\\s*$");
+
+/**
+ * The part of an address a business may see before it is chosen: city,
+ * state and ZIP, never the street.
+ *
+ * @param {string} address What the customer typed.
+ * @param {object} [quote] The server's geocoded measurement: {city,
+ *   borough, state, zip}. Wins over parsing the text.
+ * @return {string} "Bronx, NY 10456", "" when nothing is safe to show.
+ */
+function areaLabel(address, quote) {
+  const q = quote && typeof quote === "object" ? quote : {};
+  const place = plain(q.city || q.borough).slice(0, 60);
+  const state = plain(q.state).toUpperCase();
+  const zip = plain(q.zip || q.postalCode).match(/^\d{5}/)?.[0] || "";
+  if (place && US_STATES.test(state)) {
+    return `${place}, ${state}${zip ? ` ${zip}` : ""}`;
+  }
+  const text = plain(address).replace(/,?\s*(USA|US|United States)\.?$/i, "");
+  const match = TAIL_PATTERN.exec(text);
+  if (!match) return "";
+  const city = match[1].trim();
+  if (!city || /\d/.test(city)) return "";
+  return `${city}, ${match[2].toUpperCase()}${match[3] ? ` ${match[3]}` : ""}`;
+}
+
+const LINK_PATTERN = new RegExp(
+    "(https?:|www\\.|wa\\.me|t\\.me|" +
+    "\\b[a-z0-9-]+\\.(com|net|org|io|co|me|app|info|biz|us|fr|gn|sn)\\b)",
+    "i");
+
+/**
+ * Whether a note carries a way to reach the person outside Laawol.
+ *
+ * @param {string} value A note or question.
+ * @return {boolean} A phone number (7 or more digits, even spaced or dashed),
+ *   a link, an email or an "@". "2 boxes 24x18x18" and "$175.00" are not.
+ */
+function hasContact(value) {
+  const textValue = String(value ?? "");
+  if (textValue.includes("@")) return true;
+  if (LINK_PATTERN.test(textValue)) return true;
+  const runs = textValue.match(/\+?\d(?:[\s().-]?\d)*/g) || [];
+  return runs.some((run) => run.replace(/\D/g, "").length >= 7);
+}
+
+/**
+ * The price-history key of a set of pieces: kind or box size with a count,
+ * sorted, so the same load always gives the same key.
+ *
+ * @param {object[]} pieces Stored pieces.
+ * @return {string} e.g. "barrel*2|box:M*1".
+ */
+function askSignature(pieces) {
+  const counts = new Map();
+  for (const piece of Array.isArray(pieces) ? pieces : []) {
+    let key = "other";
+    if (piece?.kind === "barrel") {
+      key = "barrel";
+    } else if (piece?.kind === "box") {
+      key = `box:${plain(piece.boxSize) || "custom"}`;
+    } else if (plain(piece?.price?.label)) {
+      key = `item:${plain(piece.price.label).toLowerCase().slice(0, 40)}`;
+    }
+    const quantity = Number(piece?.price?.quantity);
+    const n = Number.isInteger(quantity) && quantity > 0 ? quantity : 1;
+    counts.set(key, (counts.get(key) || 0) + n);
+  }
+  return Array.from(counts.entries())
+      .map(([key, n]) => `${key}*${n}`).sort().join("|");
+}
+
+// ---------------------------------------------------------------------------
+// The ask over time.
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {object} ask A chosen ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @return {boolean} Whether the business the customer chose has closed
+ *   (cancelled, declined, expired) or is gone.
+ */
+function chosenClosed(ask, children) {
+  const chosen = (children || []).find((c) => c.id === ask.chosenRequestId);
+  return !chosen || ["cancelled", "declined", "customer_declined",
+    "expired"].includes(chosen.status);
+}
+
+/**
+ * The ask's phase as of now: a chosen business that closed (cancelled,
+ * declined, expired) reopens choosing while the hold lasts; an open ask past
+ * its end is ended.
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @param {number} nowMs Now.
+ * @return {string} "open"|"chosen"|"ended"|"cancelled".
+ */
+function askPhase(ask, children, nowMs) {
+  const status = ask?.status;
+  if (status === ASK_STATUS.CANCELLED) return ASK_STATUS.CANCELLED;
+  if (status === ASK_STATUS.ENDED) return ASK_STATUS.ENDED;
+  const ends = Number(ask?.endsAtMs) || 0;
+  if (status === ASK_STATUS.OPEN) {
+    return ends && nowMs >= ends ? ASK_STATUS.ENDED : ASK_STATUS.OPEN;
+  }
+  if (status !== ASK_STATUS.CHOSEN) return ASK_STATUS.ENDED;
+  if (!chosenClosed(ask, children)) return ASK_STATUS.CHOSEN;
+  return ends && nowMs < ends ? ASK_STATUS.OPEN : ASK_STATUS.ENDED;
+}
+
+/**
+ * What is due now for an ask, and when the next thing is due.
+ *
+ * Expects on the ask: status, answerByMs, endsAtMs, remindAtMs, messages
+ * {firstAtMs, summaryAtMs, endingAtMs}, chosenRequestId. On a child: id,
+ * status, estimate {totalCents, sentAtMs}, ask.state, closedAtMs.
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @param {number} nowMs Now.
+ * @return {{expireChildren: {id: string, state: string}[], end: ?string,
+ *   messages: string[], nextAction: string, nextActionAtMs: ?number}}
+ *   `expireChildren`: children to close (`no_answer` for a business that
+ *   never answered, `no_choice` for a price nobody chose). `end`: null, or
+ *   "no_choice" / "no_prices" (the ask ends). `messages`: some of "first",
+ *   "summary", "no_prices", "ending". `nextAction`: "expire_unanswered" |
+ *   "remind" | "end" | "".
+ */
+function askStep(ask, children, nowMs) {
+  const none = {expireChildren: [], end: null, messages: [],
+    nextAction: "", nextActionAtMs: null};
+  const reopened = ask?.status === ASK_STATUS.CHOSEN &&
+    chosenClosed(ask, children);
+  if (ask?.status !== ASK_STATUS.OPEN && !reopened) return none;
+  const sent = ask.messages || {};
+  const answerBy = Number(ask.answerByMs) || 0;
+  const remindAt = Number(ask.remindAtMs) || 0;
+  const endsAt = Number(ask.endsAtMs) || 0;
+  const open = (children || []).filter((c) =>
+    c.ask?.state === ASK_STATE.OPEN);
+  const expire = [];
+  const out = {...none, expireChildren: expire, messages: []};
+  const lateSilent = open.filter((c) => !isAnswered(c));
+  if (answerBy && nowMs >= answerBy) {
+    lateSilent.forEach((c) => expire.push({id: c.id,
+      state: ASK_STATE.NO_ANSWER}));
+  }
+  const silentLeft = lateSilent.length - expire.length;
+  // After a switch away from a business that closed, the prices the customer
+  // passed over are still in play (state lost).
+  const priced = (children || []).filter((c) => hasPrice(c) &&
+    (c.ask?.state === ASK_STATE.OPEN || (reopened &&
+      c.ask?.state === ASK_STATE.LOST)));
+  const settled = silentLeft === 0;
+  const ended = endsAt && nowMs >= endsAt;
+  if (ended) {
+    out.end = priced.length > 0 ? "no_choice" : "no_prices";
+    priced.forEach((c) => expire.push({id: c.id,
+      state: ASK_STATE.NO_CHOICE}));
+    // A late sweep may still owe the customer the news that no price came.
+    if (priced.length === 0 && !sent.summaryAtMs && settled) {
+      out.messages.push("no_prices");
+    }
+    return out;
+  }
+  let firstAt = Number(sent.firstAtMs) || 0;
+  if (priced.length > 0 && !firstAt) {
+    out.messages.push("first");
+    firstAt = nowMs;
+  }
+  if (settled && !sent.summaryAtMs) {
+    if (priced.length === 0) {
+      out.messages.push("no_prices");
+      out.end = "no_prices";
+    } else {
+      // The first message already said everything when every business had
+      // answered before it went out.
+      const lastAnswerMs = Math.max(0, ...open.map((c) => {
+        const own = Number(c.estimate?.sentAtMs) ||
+          requests().toMillis(c.estimate?.sentAt);
+        return Math.max(own || 0, Number(c.closedAtMs) || 0);
+      }));
+      const complete = expire.length === 0 && firstAt > 0 &&
+        firstAt >= lastAnswerMs;
+      if (!complete) out.messages.push("summary");
+    }
+  }
+  if (out.end === null && !sent.endingAtMs && remindAt &&
+      nowMs >= remindAt && priced.length > 0) {
+    out.messages.push("ending");
+  }
+  if (out.end !== null) return out;
+  const due = [];
+  if (!settled && answerBy && nowMs < answerBy) {
+    due.push({action: "expire_unanswered", at: answerBy});
+  }
+  if (!sent.endingAtMs && remindAt && nowMs < remindAt) {
+    due.push({action: "remind", at: remindAt});
+  }
+  if (endsAt && nowMs < endsAt) due.push({action: "end", at: endsAt});
+  due.sort((a, b) => a.at - b.at);
+  if (due.length > 0) {
+    out.nextAction = due[0].action;
+    out.nextActionAtMs = due[0].at;
+  }
+  return out;
+}
+
+/**
+ * Whether the customer may choose (or switch to) a business now.
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @param {string} requestId The child chosen.
+ * @param {number} version The estimate version the customer saw.
+ * @param {number} nowMs Now.
+ * @return {{action: string, code: string, from: string}} action "choose" |
+ *   "switch" | "already" | "refuse"; `code` the refusal; `from` the chosen
+ *   child a switch leaves.
+ */
+function chooseDecision(ask, children, requestId, version, nowMs) {
+  const refuse = (code) => ({action: "refuse", code, from: ""});
+  const phase = askPhase(ask, children, nowMs);
+  if (phase === ASK_STATUS.CANCELLED || phase === ASK_STATUS.ENDED) {
+    return refuse(ask?.status === ASK_STATUS.CHOSEN ? "ask_switch_closed" :
+      "ask_closed");
+  }
+  const list = children || [];
+  const child = list.find((c) => c.id === requestId);
+  if (!child) return refuse("ask_offer_unavailable");
+  if (phase === ASK_STATUS.CHOSEN && ask.chosenRequestId === requestId) {
+    return {action: "already", code: "", from: ""};
+  }
+  if (phase === ASK_STATUS.CHOSEN && Number(ask.endsAtMs) <= nowMs) {
+    return refuse("ask_switch_closed");
+  }
+  const state = child.ask?.state;
+  if (!hasPrice(child) || (state !== ASK_STATE.OPEN &&
+      state !== ASK_STATE.LOST)) {
+    return refuse("ask_offer_unavailable");
+  }
+  if (requests().estimateVersion(child) !== Number(version)) {
+    return refuse("estimate_changed");
+  }
+  if (phase === ASK_STATUS.OPEN) {
+    return {action: "choose", code: "", from: ""};
+  }
+  const from = list.find((c) => c.id === ask.chosenRequestId);
+  if (!from || from.status === "received") return refuse("ask_switch_closed");
+  if (requests().isCardPaid(from)) return refuse("ask_paid");
+  return {action: "switch", code: "", from: from.id};
+}
+
+/**
+ * Whether a business may send (or change) a price on a child of an ask.
+ *
+ * @param {object} child The child request.
+ * @param {number} totalCents The new total.
+ * @param {number} nowMs Now.
+ * @return {?string} ask_closed | ask_answer_late | ask_price_higher | null.
+ */
+function priceSendRefusal(child, totalCents, nowMs) {
+  if (child?.ask?.state !== ASK_STATE.OPEN) return "ask_closed";
+  const ends = Number(child.ask.endsAtMs) || 0;
+  if (ends && nowMs >= ends) return "ask_closed";
+  const answerBy = Number(child.ask.answerByMs) || 0;
+  const sentBefore = Number(child.estimate?.totalCents) > 0;
+  if (!sentBefore && answerBy && nowMs >= answerBy) {
+    return "ask_answer_late";
+  }
+  if (sentBefore && Number(totalCents) > Number(child.estimate.totalCents)) {
+    return "ask_price_higher";
+  }
+  return null;
+}
+
+/**
+ * Whether a business may ask the customer a question.
+ *
+ * @param {object} child The child request.
+ * @param {string} value The question.
+ * @return {?string} ask_closed | ask_question_limit | question_required |
+ *   text_too_long | ask_no_contact | null.
+ */
+function questionRefusal(child, value) {
+  if (child?.ask?.state !== ASK_STATE.OPEN) return "ask_closed";
+  const asked = Array.isArray(child.ask.questions) ?
+    child.ask.questions.length : 0;
+  if (asked >= ASK_TIMER.QUESTIONS_PER_BUSINESS) return "ask_question_limit";
+  const body = plain(value);
+  if (!body) return "question_required";
+  if (body.length > ASK_TIMER.QUESTION_MAX) return "text_too_long";
+  if (hasContact(body)) return "ask_no_contact";
+  return null;
+}
+
+/**
+ * The rank of every price once the ask is over.
+ *
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @return {object} `{<id>: {position, of}}` among the children with a price,
+ *   lowest first; equal prices share a position (1, 1, 3).
+ */
+function ranks(children) {
+  const priced = (children || []).filter(hasPrice)
+      .map((c) => ({id: c.id, cents: Number(c.estimate.totalCents)}))
+      .sort((a, b) => a.cents - b.cents);
+  const result = {};
+  priced.forEach((row, index) => {
+    const same = index > 0 && priced[index - 1].cents === row.cents;
+    result[row.id] = {position: same ? result[priced[index - 1].id].position :
+      index + 1, of: priced.length};
+  });
+  return result;
+}
+
+/**
+ * The usual price range of a load, from what customers chose.
+ *
+ * @param {object[]} rows `{itemsCents, businessId, void?}` of one country,
+ *   mode and signature in the last 90 days (the caller filters).
+ * @return {?{lowCents: number, highCents: number}} The 10th and 90th
+ *   percentiles to the nearest $5, null with fewer than 5 rows or 3
+ *   businesses.
+ */
+function usualRange(rows) {
+  const live = (rows || []).filter((r) => r && r.void !== true &&
+    Number.isInteger(r.itemsCents) && r.itemsCents > 0);
+  const businesses = new Set(live.map((r) => r.businessId));
+  if (live.length < ASK_TIMER.RANGE_MIN_ROWS ||
+      businesses.size < ASK_TIMER.RANGE_MIN_BUSINESSES) {
+    return null;
+  }
+  const sorted = live.map((r) => r.itemsCents).sort((a, b) => a - b);
+  const at = (p) => sorted[Math.min(sorted.length - 1,
+      Math.max(0, Math.ceil(p * sorted.length) - 1))];
+  const round = (v) => Math.round(v / ASK_TIMER.RANGE_ROUND_CENTS) *
+    ASK_TIMER.RANGE_ROUND_CENTS;
+  return {lowCents: round(at(0.1)), highCents: round(at(0.9))};
+}
+
+// ---------------------------------------------------------------------------
+// Counters per business.
+// ---------------------------------------------------------------------------
+
+const STAT_FIELD = Object.freeze({asked: "asked", priced: "priced",
+  declined: "declined", missed: "missed", won: "won"});
+
+/**
+ * What one event adds to a business's packageAskStats document.
+ *
+ * @param {string} event asked | priced | declined | missed | won | unwon.
+ * @param {string} monthKey "YYYY-MM" in the business's zone.
+ * @return {?{increments: object, missStreak: ?object}}
+ *   `increments` by field path ("months.2026-12.priced": 1); `missStreak`
+ *   sets 0 after an answer (priced, declined), adds 1 after a miss; null
+ *   for an unknown event or month.
+ */
+function statsPatch(event, monthKey) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(monthKey))) return null;
+  const field = event === "unwon" ? "won" : STAT_FIELD[event];
+  if (!field) return null;
+  let missStreak = null;
+  if (event === "priced" || event === "declined") missStreak = {set: 0};
+  if (event === "missed") missStreak = {inc: 1};
+  return {increments: {[`months.${monthKey}.${field}`]:
+    event === "unwon" ? -1 : 1}, missStreak};
+}
+
+/**
+ * @param {string} monthKey "YYYY-MM".
+ * @param {number} back Months back.
+ * @return {string} The month key `back` months earlier.
+ */
+function monthBack(monthKey, back) {
+  const [y, m] = monthKey.split("-").map(Number);
+  const index = y * 12 + (m - 1) - back;
+  return `${Math.floor(index / 12)}-${String(index % 12 + 1)
+      .padStart(2, "0")}`;
+}
+
+/**
+ * @param {object} stats A packageAskStats document.
+ * @param {string} monthKey The current "YYYY-MM".
+ * @return {?number} (priced + declined) / (priced + declined + missed) over
+ *   this and the two previous months, 0 to 1 with two decimals; null under
+ *   3 closed asks.
+ */
+function answerRate(stats, monthKey) {
+  if (!/^\d{4}-\d{2}$/.test(String(monthKey))) return null;
+  let answered = 0;
+  let missed = 0;
+  for (let back = 0; back < 3; back += 1) {
+    const month = stats?.months?.[monthBack(monthKey, back)] || {};
+    answered += (Number(month.priced) || 0) + (Number(month.declined) || 0);
+    missed += Number(month.missed) || 0;
+  }
+  const total = answered + missed;
+  if (total < ASK_TIMER.RATE_MIN_CLOSED) return null;
+  return Math.round(answered / total * 100) / 100;
+}
+
+/**
+ * @param {object} stats A packageAskStats document.
+ * @return {boolean} Whether the business missed 5 asks in a row.
+ */
+function isSlow(stats) {
+  return (Number(stats?.missStreak) || 0) >= ASK_TIMER.SLOW_STREAK;
+}
+
+// ---------------------------------------------------------------------------
+// The customer's page.
+// ---------------------------------------------------------------------------
+
+const iso = (ms) => Number(ms) > 0 ? new Date(Number(ms)).toISOString() : "";
+
+/**
+ * The customer's view of an ask (the token is the capability). A business's
+ * price, rating and answers only; never another customer's data and never a
+ * business's phone before it is chosen.
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @param {object} extras {options: {<businessId>: {profileImageUrl, rating,
+ *   reviewCount, coversLoss, departureKey, slow, timeZone, locations}},
+ *   chosenBusinessPhone, nextAskToken}.
+ * @param {number} nowMs Now.
+ * @return {object} The view of §5.3.
+ */
+function askView(ask, children, extras, nowMs) {
+  const list = children || [];
+  const options = extras?.options || {};
+  const phase = askPhase(ask, list, nowMs);
+  const order = Array.isArray(ask.businessIds) ? ask.businessIds : [];
+  const position = (child) => {
+    const index = order.indexOf(child.businessId);
+    return index < 0 ? order.length : index;
+  };
+  const decisionFor = (child) => chooseDecision(ask, list, child.id,
+      requests().estimateVersion(child), nowMs);
+  const rows = list.map((child) => {
+    const option = options[child.businessId] || {};
+    const state = offerState(child);
+    const estimate = state === "waiting" || !child.estimate ? null :
+      child.estimate;
+    const total = estimate ? Number(estimate.totalCents) || 0 : null;
+    const fee = estimate ? Number(estimate.pickupFeeCents) || 0 : null;
+    const action = decisionFor(child).action;
+    const rating = Number(option.rating);
+    return {
+      sortCents: hasPrice(child) ? Number(child.estimate.totalCents) : null,
+      order: position(child),
+      offer: {
+        requestId: child.id,
+        businessId: plain(child.businessId),
+        businessName: plain(child.businessName ||
+          ask.children?.[child.businessId]?.businessName).slice(0, 120),
+        profileImageUrl: plain(option.profileImageUrl),
+        rating: Number.isFinite(rating) && Number(option.reviewCount) > 0 ?
+          rating : null,
+        reviewCount: Number(option.reviewCount) || 0,
+        coversLoss: option.coversLoss === true,
+        departureKey: plain(option.departureKey),
+        slow: option.slow === true,
+        state,
+        auto: child.ask?.listPriceAuto === true,
+        version: estimate ? requests().estimateVersion(child) : 0,
+        totalCents: total,
+        itemsCents: estimate ? Math.max(0, total - fee) : null,
+        pickupFeeCents: fee,
+        pieces: estimate ? (estimate.pieces || []).map((row) => ({
+          id: plain(row.id).slice(0, 10), cents: Number(row.cents) || 0})) :
+          [],
+        note: estimate ? plain(estimate.note).slice(0, 300) : "",
+        sentAt: estimate ? iso(estimate.sentAtMs ||
+          requests().toMillis(estimate.sentAt)) : "",
+        choosable: action === "choose" || action === "switch",
+        questions: (child.ask?.questions || []).map((q) => ({
+          id: plain(q.id).slice(0, 40),
+          text: plain(q.text).slice(0, ASK_TIMER.QUESTION_MAX),
+          askedAt: iso(q.askedAtMs),
+          answer: plain(q.answer).slice(0, ASK_TIMER.ANSWER_MAX),
+          answeredAt: iso(q.answeredAtMs),
+        })),
+        when: {
+          timeZone: requests().businessTimeZone(option.timeZone),
+          locations: (option.locations || []).map((l) => ({
+            id: plain(l.id), label: plain(l.label),
+            address: plain(l.address), hours: l.hours || null})),
+        },
+      },
+    };
+  });
+  const rank = (row) => row.sortCents !== null ? 0 :
+    (row.offer.state === "waiting" ? 1 : 2);
+  rows.sort((a, b) => rank(a) - rank(b) ||
+    (rank(a) === 0 ? a.sortCents - b.sortCents : 0) || a.order - b.order ||
+    a.offer.requestId.localeCompare(b.offer.requestId));
+  const offers = rows.map((row) => row.offer);
+  const pricedRows = rows.filter((row) => row.sortCents !== null);
+  const chosenChild = phase === ASK_STATUS.CHOSEN ?
+    list.find((c) => c.id === ask.chosenRequestId) : null;
+  const first = list[0] || {};
+  const canSwitch = phase === ASK_STATUS.CHOSEN &&
+    offers.some((o) => o.choosable);
+  return {
+    id: plain(ask.id),
+    token: plain(ask.token),
+    status: phase,
+    endReason: phase === ASK_STATUS.ENDED ? plain(ask.endReason) : "",
+    language: plain(ask.language) === "fr" ? "fr" : "en",
+    shipMode: ask.shipMode === "air" ? "air" : "sea",
+    handoff: plain(ask.handoff),
+    destination: {id: plain(ask.destinationCountryId),
+      name: plain(ask.destinationCountryName)},
+    sender: {name: plain(ask.sender?.name).slice(0, 80)},
+    receiver: {name: plain(ask.receiver?.name).slice(0, 80)},
+    pickupAddress: plain(ask.pickup?.address).slice(0, 200),
+    pieces: (first.pieces || []).map((p) => ({
+      id: plain(p.id).slice(0, 10),
+      kind: plain(p.kind).slice(0, 20),
+      description: plain(p.description).slice(0, 120),
+      sizeIn: p.sizeIn || null,
+      boxSize: plain(p.boxSize).slice(0, 10),
+      dimsIn: p.dimsIn || null,
+      photoCount: Array.isArray(p.photoPaths) ? p.photoPaths.length : 0,
+    })),
+    count: Number(ask.count) || list.length,
+    answeredCount: list.filter(isAnswered).length,
+    pricedCount: pricedRows.length,
+    lowestCents: pricedRows.length ? pricedRows[0].sortCents : null,
+    createdAt: iso(ask.createdAtMs),
+    answerBy: iso(ask.answerByMs),
+    endsAt: iso(ask.endsAtMs),
+    now: new Date(nowMs).toISOString(),
+    offers,
+    chosen: chosenChild ? {
+      requestId: chosenChild.id,
+      businessId: plain(chosenChild.businessId),
+      businessName: plain(chosenChild.businessName).slice(0, 120),
+      businessPhone: plain(extras?.chosenBusinessPhone).slice(0, 40),
+      token: plain(chosenChild.token),
+      code: plain(chosenChild.code).slice(0, 20),
+      status: plain(chosenChild.status),
+      totalCents: Number(chosenChild.estimate?.totalCents) || 0,
+      plannedDate: plain(chosenChild.plannedDate).slice(0, 10),
+      plannedWindow: chosenChild.plannedWindow?.from ? {
+        from: plain(chosenChild.plannedWindow.from).slice(0, 5),
+        to: plain(chosenChild.plannedWindow.to).slice(0, 5)} : null,
+      pickup: chosenChild.handoff === "collect" && chosenChild.pickup ? {
+        date: plain(chosenChild.pickup.date).slice(0, 10),
+        window: plain(chosenChild.pickup.window).slice(0, 20)} : null,
+      location: chosenChild.location ? {
+        label: plain(chosenChild.location.label).slice(0, 120),
+        address: plain(chosenChild.location.address).slice(0, 300)} : null,
+    } : null,
+    canChoose: phase === ASK_STATUS.OPEN && offers.some((o) => o.choosable),
+    canSwitch,
+    canAskAgain: (phase === ASK_STATUS.ENDED ||
+      phase === ASK_STATUS.CANCELLED) && !plain(ask.nextAskId),
+    canCancel: phase === ASK_STATUS.OPEN,
+    nextAskToken: plain(extras?.nextAskToken),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Words: WhatsApp values and business alerts, English and French.
+// ---------------------------------------------------------------------------
+
+const WEEKDAY_WORDS = Object.freeze({
+  en: {mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri",
+    sat: "Sat", sun: "Sun"},
+  fr: {mon: "lun.", tue: "mar.", wed: "mer.", thu: "jeu.", fri: "ven.",
+    sat: "sam.", sun: "dim."},
+});
+const MONTH_WORDS = Object.freeze({
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+    "Oct", "Nov", "Dec"],
+  fr: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août",
+    "sept.", "oct.", "nov.", "déc."],
+});
+
+/**
+ * A moment as a US-style date and time in a zone.
+ *
+ * @param {number} ms The instant.
+ * @param {string} zone A time zone (America/New_York when blank).
+ * @param {"en"|"fr"} language The language.
+ * @return {string} "Fri, Dec 4, 6:00 PM" / "ven. 4 déc., 18:00".
+ */
+function askTimeText(ms, zone, language) {
+  const pr = requests();
+  const tz = pr.businessTimeZone(zone);
+  const key = pr.dateKeyIn(ms, tz);
+  const parts = new Intl.DateTimeFormat("en-US", {timeZone: tz,
+    hourCycle: "h23", hour: "numeric", minute: "numeric"})
+      .formatToParts(new Date(ms));
+  const pick = (type) => Number(parts.find((p) => p.type === type).value);
+  const hour = pick("hour") % 24;
+  const minute = String(pick("minute")).padStart(2, "0");
+  const [, month, day] = key.split("-").map(Number);
+  const weekday = pr.weekdayOf(key);
+  if (language === "fr") {
+    return `${WEEKDAY_WORDS.fr[weekday]} ${day} ${MONTH_WORDS.fr[month - 1]}` +
+      `, ${String(hour).padStart(2, "0")}:${minute}`;
+  }
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${WEEKDAY_WORDS.en[weekday]}, ${MONTH_WORDS.en[month - 1]} ` +
+    `${day}, ${h12}:${minute} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+/**
+ * @param {number} n A positive count.
+ * @param {"en"|"fr"} language The language.
+ * @return {string} "2nd" / "2e" (1st / 1er).
+ */
+function ordinal(n, language) {
+  if (language === "fr") return n === 1 ? "1er" : `${n}e`;
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${({1: "st", 2: "nd", 3: "rd"})[n % 10] || "th"}`;
+}
+
+/**
+ * @param {?{position: number, of: number}} rank A child's rank.
+ * @param {"en"|"fr"} language The language.
+ * @return {string} "Your price was the lowest of 3." / "Your price was 2nd
+ *   lowest of 3."; "" without a rank or with a single price.
+ */
+function rankText(rank, language) {
+  const position = Number(rank?.position);
+  const of = Number(rank?.of);
+  if (!Number.isInteger(position) || !Number.isInteger(of) || of < 2 ||
+      position < 1 || position > of) {
+    return "";
+  }
+  if (language === "fr") {
+    return position === 1 ? `Votre prix était le plus bas sur ${of}.` :
+      `Votre prix était le ${ordinal(position, "fr")} plus bas sur ${of}.`;
+  }
+  return position === 1 ? `Your price was the lowest of ${of}.` :
+    `Your price was ${ordinal(position, "en")} lowest of ${of}.`;
+}
+
+/**
+ * @param {number} priced Prices received.
+ * @param {number} asked Businesses asked.
+ * @param {number} answered Businesses that answered.
+ * @param {string} update The ask update.
+ * @param {"en"|"fr"} language The language.
+ * @return {string} "2 prices are ready" / "All 4 businesses answered: 3
+ *   prices" and their French.
+ */
+function pricesText(priced, asked, answered, update, language) {
+  const fr = language === "fr";
+  if (update === "ask_summary") {
+    const prices = fr ? `${priced} prix` :
+      `${priced} price${priced === 1 ? "" : "s"}`;
+    if (answered >= asked) {
+      return fr ? `Les ${asked} entreprises ont répondu : ${prices}` :
+        `All ${asked} businesses answered: ${prices}`;
+    }
+    return fr ? `${answered} entreprises sur ${asked} ont répondu : ${prices}` :
+      `${answered} of ${asked} businesses answered: ${prices}`;
+  }
+  if (fr) {
+    return priced === 1 ? "1 prix est prêt" : `${priced} prix sont prêts`;
+  }
+  return priced === 1 ? "1 price is ready" : `${priced} prices are ready`;
+}
+
+/**
+ * The values of an ask message (whatsapp_templates.js ASK_TEMPLATE_VARIABLES)
+ * in both languages.
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @param {string} update ask_first | ask_summary | ask_resend |
+ *   ask_no_prices | ask_ending | ask_question_<id>.
+ * @param {number} nowMs Now (kept for symmetry with the other builders).
+ * @param {object} [args] {destinationFr}.
+ * @return {object} By VARIABLE name, `token` for the button.
+ */
+function askMessageValues(ask, children, update, nowMs, args = {}) {
+  const pr = requests();
+  const list = children || [];
+  const priced = list.filter(hasPrice);
+  const lowest = priced.length ? Math.min(...priced
+      .map((c) => Number(c.estimate.totalCents))) : 0;
+  const asked = Number(ask.count) || list.length;
+  const answered = list.filter(isAnswered).length;
+  const zone = ask.timeZone || pr.DEFAULT_TIME_ZONE;
+  const questionId = String(update).startsWith("ask_question_") ?
+    String(update).slice("ask_question_".length) : "";
+  let question = "";
+  let business = "";
+  if (questionId) {
+    for (const child of list) {
+      const found = (child.ask?.questions || [])
+          .find((q) => q.id === questionId);
+      if (found) {
+        question = plain(found.text);
+        business = plain(child.businessName);
+        break;
+      }
+    }
+  }
+  const destinationEn = plain(ask.destinationCountryName).slice(0, 80);
+  return {
+    name: plain(ask.sender?.name).slice(0, 60),
+    business,
+    question,
+    pricesEn: pricesText(priced.length, asked, answered, update, "en"),
+    pricesFr: pricesText(priced.length, asked, answered, update, "fr"),
+    countEn: `${asked} businesses`,
+    countFr: `${asked} entreprises`,
+    destinationEn,
+    destinationFr: plain(args.destinationFr || destinationEn).slice(0, 80),
+    lowestEn: lowest ? pr.moneyText(lowest, "en") : "",
+    lowestFr: lowest ? pr.moneyText(lowest, "fr") : "",
+    endsEn: askTimeText(Number(ask.endsAtMs) || nowMs, zone, "en"),
+    endsFr: askTimeText(Number(ask.endsAtMs) || nowMs, zone, "fr"),
+    token: plain(ask.token),
+  };
+}
+
+/**
+ * A business's bell and push text for an ask event.
+ *
+ * @param {string} event ask_new | ask_list_price | ask_won | ask_lost |
+ *   ask_no_choice | ask_switched_away | ask_answer | ask_missed.
+ * @param {object} child The business's child request.
+ * @param {"en"|"fr"} language The reader's language.
+ * @param {object} [extra] {answer: the customer's answer text}.
+ * @return {{title: string, body: string}}
+ */
+function askNotificationText(event, child, language, extra = {}) {
+  const pr = requests();
+  const fr = language === "fr";
+  const lang = fr ? "fr" : "en";
+  const what = pr.describePieces(child?.pieces, lang);
+  const code = plain(child?.code).slice(0, 20);
+  const count = Number(child?.ask?.count) || 0;
+  const area = plain(child?.ask?.areaLabel);
+  const who = plain(child?.sender?.name).slice(0, 60) ||
+    (fr ? "Un client" : "A customer");
+  const rank = rankText(extra?.rank || child?.ask?.rank, lang);
+  const join = (...parts) => parts.filter(Boolean).join(" · ");
+  const zone = child?.timeZone;
+  const by = Number(child?.ask?.answerByMs) > 0 ?
+    askTimeText(Number(child.ask.answerByMs), zone, lang) : "";
+  switch (event) {
+    case "ask_new":
+      return {
+        title: fr ? `Nouvelle demande ouverte à ${count} entreprises` :
+          `New request open to ${count} businesses`,
+        body: join(what, area, by &&
+          (fr ? `Répondez avant ${by}` : `Answer by ${by}`)),
+      };
+    case "ask_list_price":
+      return {
+        title: fr ? "Votre prix de liste a été envoyé" :
+          "Your list price was sent",
+        body: join(what, area, pr.moneyText(child?.estimate?.totalCents,
+            lang), by && (fr ? `Baissez-le avant ${by}` :
+          `You can lower it until ${by}`)),
+      };
+    case "ask_won":
+      return {title: fr ? "Le client vous a choisi" :
+        "The customer chose you", body: join(who, what, code)};
+    case "ask_lost":
+      return {title: fr ? "Le client a choisi une autre entreprise" :
+        "The customer chose another business", body: join(what, rank)};
+    case "ask_no_choice":
+      return {title: fr ? "Le client n'a pas choisi" :
+        "Customer did not choose", body: join(what, rank)};
+    case "ask_switched_away":
+      return {title: fr ? "Le client a changé d'entreprise" :
+        "The customer changed to another business", body: join(what, code)};
+    case "ask_answer":
+      return {title: fr ? "Le client a répondu à votre question" :
+        "The customer answered your question",
+      body: join(plain(extra?.answer).slice(0, 120), what)};
+    case "ask_missed":
+      return {title: fr ? "Vous n'avez pas répondu à temps" :
+        "You did not answer in time",
+      body: join(what, fr ? `Demande envoyée à ${count} entreprises` :
+        `Asked to ${count} businesses`)};
+    default:
+      return {title: fr ? "Demande de prix" : "Price request",
+        body: join(what, area)};
+  }
+}
+
+module.exports = {
+  ASK_STATUS,
+  ASK_STATE,
+  ASK_TIMER,
+  ASK_MESSAGES,
+  areaLabel,
+  hasContact,
+  hasPrice,
+  isAnswered,
+  askSignature,
+  offerState,
+  askPhase,
+  askStep,
+  chooseDecision,
+  priceSendRefusal,
+  questionRefusal,
+  ranks,
+  usualRange,
+  statsPatch,
+  answerRate,
+  isSlow,
+  askView,
+  askTimeText,
+  rankText,
+  askMessageValues,
+  askNotificationText,
+};

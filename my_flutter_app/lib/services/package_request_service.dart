@@ -8,8 +8,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
 import 'business_activity_queries.dart'
-    show packageRequestsMineSpec, packageRequestsOpenSpec;
+    show
+        packageAskOutcomesSpec,
+        packageAsksMineSpec,
+        packageRequestsMineSpec,
+        packageRequestsOpenSpec;
 import 'business_price_list.dart';
+import 'package_asks.dart';
 import 'package_requests.dart';
 import 'waiting_package_service.dart'
     show ContainerCallableCaller, callContainerCallable;
@@ -28,9 +33,17 @@ class RequestFailure implements Exception {
 
 /// The estimate lock as `startPackageEstimate` granted it.
 class RequestLockGrant {
-  const RequestLockGrant({required this.lock, required this.version});
+  const RequestLockGrant({
+    required this.lock,
+    required this.version,
+    this.usualRange,
+  });
 
   final RequestLock lock;
+
+  /// A child of an ask: what similar packages usually go for (prices
+  /// customers chose in the last 90 days), or null with too little history.
+  final AskUsualRange? usualRange;
 
   /// The estimate's current version (0 when none).
   final int version;
@@ -111,6 +124,39 @@ abstract interface class PackageRequestService {
 
   /// The signed-in customer's own requests, newest first.
   Stream<List<PackageRequest>> watchMine(String uid);
+
+  // Ask several businesses (docs/ASK_BUSINESSES.md).
+
+  /// `submitPackageRequest {ask: true}` ([submitAskPayload]).
+  Future<AskSubmitted> submitAsk(Map<String, Object?> payload);
+
+  /// The ask page (`getPackageRequestByToken {askToken}`).
+  Future<PackageAsk> getAskByToken(String token);
+
+  /// `confirmPackageEstimate {askToken, action: "choose"}`: also the switch
+  /// to another business.
+  Future<AskChosenResult> chooseOffer(Map<String, Object?> payload);
+
+  /// `{action: "ask_again"}`: a new ask with the same content.
+  Future<AskSubmitted> askAgain(String token);
+
+  /// `{action: "cancel"}`: every open child closes.
+  Future<void> cancelAsk(String token);
+
+  /// `{action: "answer"}`: the customer's answer to a business's question.
+  Future<void> answerQuestion(Map<String, Object?> payload);
+
+  /// `sendPackageEstimate {action: "question"}`: the business's question.
+  Future<void> askQuestion(Map<String, Object?> payload);
+
+  /// The signed-in customer's own asks, newest first.
+  Stream<List<AskSummary>> watchMyAsks(String uid);
+
+  /// A business's recent asks that ended for it (newest first).
+  Stream<List<PackageRequest>> watchAskOutcomes(String businessId);
+
+  /// The business's own ask counters; null before the first ask.
+  Stream<AskStats?> watchAskStats(String businessId);
 
   /// One request document (the sender, or the business's staff).
   Stream<PackageRequest?> watchRequest(String requestId);
@@ -340,6 +386,77 @@ class FirebasePackageRequestService implements PackageRequestService {
     }),
   );
 
+  @override
+  Future<AskSubmitted> submitAsk(Map<String, Object?> payload) async {
+    await _ensureSession();
+    return AskSubmitted.fromResponse(
+      await _call('submitPackageRequest', payload),
+    );
+  }
+
+  @override
+  Future<PackageAsk> getAskByToken(String token) async {
+    final data = await _call('getPackageRequestByToken', {'askToken': token});
+    final m = data is Map ? data : const {};
+    final ask = m['ask'];
+    if (ask is! Map) {
+      throw const RequestFailure(
+        RequestRefusal(code: 'not-found', reasons: ['ask_not_found']),
+      );
+    }
+    return PackageAsk.fromMap(ask, deviceNow: DateTime.now());
+  }
+
+  @override
+  Future<AskChosenResult> chooseOffer(Map<String, Object?> payload) async =>
+      AskChosenResult.fromResponse(
+        await _call('confirmPackageEstimate', payload),
+      );
+
+  @override
+  Future<AskSubmitted> askAgain(String token) async =>
+      AskSubmitted.fromResponse(
+        await _call('confirmPackageEstimate', askAgainPayload(token)),
+      );
+
+  @override
+  Future<void> cancelAsk(String token) async {
+    await _call('confirmPackageEstimate', cancelAskPayload(token));
+  }
+
+  @override
+  Future<void> answerQuestion(Map<String, Object?> payload) async {
+    await _call('confirmPackageEstimate', payload);
+  }
+
+  @override
+  Future<void> askQuestion(Map<String, Object?> payload) async {
+    await _call('sendPackageEstimate', payload);
+  }
+
+  @override
+  Stream<List<AskSummary>> watchMyAsks(String uid) =>
+      packageAsksMineSpec(uid).build(_db).snapshots().map(
+        (snap) => [
+          for (final d in snap.docs) AskSummary.fromMap(d.id, d.data()),
+        ],
+      );
+
+  @override
+  Stream<List<PackageRequest>> watchAskOutcomes(String businessId) =>
+      packageAskOutcomesSpec(businessId).build(_db).snapshots().map(
+        (snap) => [
+          for (final d in snap.docs) PackageRequest.fromMap(d.id, d.data()),
+        ],
+      );
+
+  @override
+  Stream<AskStats?> watchAskStats(String businessId) => _db
+      .collection('packageAskStats')
+      .doc(businessId)
+      .snapshots()
+      .map((doc) => doc.exists ? AskStats.fromMap(doc.data()) : null);
+
   List<PackageRequest> _rows(QuerySnapshot<Map<String, dynamic>> snap) =>
       sortRequestsNewestFirst([
         for (final d in snap.docs) PackageRequest.fromMap(d.id, d.data()),
@@ -427,6 +544,7 @@ class FirebasePackageRequestService implements PackageRequestService {
     return RequestLockGrant(
       lock: lock,
       version: (m['version'] as num?)?.toInt() ?? 0,
+      usualRange: AskUsualRange.fromMap(m['usualRange']),
     );
   }
 

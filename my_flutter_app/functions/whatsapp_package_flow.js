@@ -36,7 +36,7 @@ const {BOX_SIZE_IMAGES} = require("./box_size_images");
 // version in Meta (ops/whatsapp/package_flow.py new-version); FLOW_REVISION
 // counts this file's layout so a deploy can tell which one it serves.
 const FLOW_VERSION = "6.0";
-const FLOW_REVISION = 2;
+const FLOW_REVISION = 3;
 const DATA_API_VERSION = "3.0";
 const SCREENS = Object.freeze(["WHERE", "ITEMS", "AMOUNTS", "BOXES", "HOW",
   "PICK", "WHEN", "PEOPLE", "REVIEW"]);
@@ -129,6 +129,20 @@ const T = Object.freeze({
     errPhotoBig: "A photo is too large. Pick a smaller one or remove it.",
     errPhotoMany: "Send at most 3 photos.",
     photos: "Photos", inchesUnit: "in",
+    // Ask several businesses (docs/ASK_BUSINESSES.md §8).
+    pickTick: "Tick the businesses you want a price from.",
+    pickBusinesses: "Businesses", slowToAnswer: "Often slow to answer",
+    askAsking: "Asking",
+    askPay: "Each business sends its price here on WhatsApp. You choose " +
+      "one, then pick the day and time.",
+    errAskOpen: "You already asked businesses for a price for this " +
+      "country. Check your WhatsApp messages for the prices.",
+    errAskFew: "Fewer than 2 of these businesses can take it now. Go back " +
+      "and choose again.",
+    errAskMany: "Too many businesses. Go back and tick 20 at most.",
+    errAskOff: "Asking several businesses is not available now. Go back " +
+      "and choose one business.",
+    errBusy: "Too many tries. Wait a little and try again.",
   },
   fr: {
     whereTitle: "Envoyer un colis", country: "Pays", mode: "Par",
@@ -196,6 +210,19 @@ const T = Object.freeze({
       "petite ou retirez-la.",
     errPhotoMany: "Envoyez 3 photos au plus.",
     photos: "Photos", inchesUnit: "po",
+    pickTick: "Cochez les entreprises dont vous voulez le prix.",
+    pickBusinesses: "Entreprises", slowToAnswer: "Souvent lent à répondre",
+    askAsking: "Demande à",
+    askPay: "Chaque entreprise vous envoie son prix ici sur WhatsApp. " +
+      "Vous en choisissez une, puis le jour et l'heure.",
+    errAskOpen: "Vous avez déjà demandé un prix pour ce pays. Regardez " +
+      "vos messages WhatsApp pour les prix.",
+    errAskFew: "Moins de 2 de ces entreprises peuvent le prendre " +
+      "maintenant. Revenez en arrière et choisissez à nouveau.",
+    errAskMany: "Trop d'entreprises. Revenez en arrière : 20 au plus.",
+    errAskOff: "Demander à plusieurs entreprises n'est pas disponible " +
+      "maintenant. Revenez en arrière et choisissez une entreprise.",
+    errBusy: "Trop d'essais. Attendez un peu et réessayez.",
   },
 });
 /**
@@ -204,6 +231,39 @@ const T = Object.freeze({
  */
 function words(lang) {
   return lang === "fr" ? T.fr : T.en;
+}
+
+/**
+ * The send button of an ask (Meta's Footer limit is 35 characters; 20
+ * businesses is the most).
+ *
+ * @param {number} count How many businesses.
+ * @param {string} lang "en" | "fr".
+ * @return {string} "Ask 3 businesses for their price".
+ */
+function askSendLabel(count, lang) {
+  return lang === "fr" ? `Demander leur prix à ${count} entreprises` :
+    `Ask ${count} businesses for their price`;
+}
+
+/**
+ * The chat message after an ask was sent (WhatsApp, both languages apart).
+ *
+ * @param {object} args {count, pricedCount, lowestCents, lang, link}.
+ * @return {string} The text.
+ */
+function askDoneText({count, pricedCount, lowestCents, lang, link}) {
+  const fr = lang === "fr";
+  const priced = Number(pricedCount) || 0;
+  const first = priced > 0 && Number.isFinite(Number(lowestCents)) ?
+    (fr ? ` ${priced} prix déjà reçu${priced > 1 ? "s" : ""}, le plus bas ` +
+      `: ${money(lowestCents, lang)}.` : ` ${priced} price${priced > 1 ?
+      "s" : ""} already in, lowest ${money(lowestCents, lang)}.`) : "";
+  return fr ?
+    `Votre demande est partie chez ${count} entreprises ✅ Leurs prix ` +
+      `arrivent ici sur WhatsApp.${first}${link ? ` Détails : ${link}` : ""}` :
+    `Your request went to ${count} businesses ✅ Their prices will arrive ` +
+      `here on WhatsApp.${first}${link ? ` Details: ${link}` : ""}`;
 }
 
 const clip = (value, max) => {
@@ -335,7 +395,8 @@ function flowJson() {
       WHERE: ["ITEMS"], ITEMS: ["AMOUNTS", "HOW"],
       AMOUNTS: ["BOXES", "HOW"], BOXES: ["HOW"],
       HOW: ["PICK", "WHEN"],
-      PICK: ["WHEN"], WHEN: ["PEOPLE"], PEOPLE: ["REVIEW"], REVIEW: [],
+      PICK: ["WHEN", "PEOPLE"], WHEN: ["PEOPLE"], PEOPLE: ["REVIEW"],
+      REVIEW: [],
     },
     screens: [
       {id: "WHERE", title: "Laawol", data: {
@@ -404,15 +465,28 @@ function flowJson() {
       ]}},
       {id: "PICK", title: "Laawol", data: {
         l_title: str("Choose a business"), l_intro: str("Best match"),
-        l_business: str("Business"), l_next: str("Next"),
+        l_business: str("Business"), l_businesses: str("Businesses"),
+        l_tick: str("Tick the businesses you want a price from."),
+        l_next: str("Next"), single: bool(true), multi: bool(false),
         businesses: list()},
       layout: {type: "SingleColumnLayout", children: [
         {type: "TextHeading", text: "${data.l_title}"},
         {type: "TextCaption", text: "${data.l_intro}"},
+        // A published Flow is static: both pickers are in it and the data
+        // switches them. One business (radio) is today's way; several
+        // (tick boxes, 20 at most) only when the endpoint says multi.
+        {type: "TextCaption", text: "${data.l_tick}",
+          visible: "${data.multi}"},
         {type: "RadioButtonsGroup", name: "business",
           label: "${data.l_business}", "data-source": "${data.businesses}",
-          required: true},
-        footer("PICK", {business: "${form.business}"}),
+          required: "${data.single}", visible: "${data.single}"},
+        {type: "CheckboxGroup", name: "businesses",
+          label: "${data.l_businesses}",
+          "data-source": "${data.businesses}",
+          required: "${data.multi}", visible: "${data.multi}",
+          "min-selected-items": 1, "max-selected-items": MAX_BUSINESSES},
+        footer("PICK", {business: "${form.business}",
+          businesses: "${form.businesses}"}),
       ]}},
       {id: "WHEN", title: "Laawol", data: {
         l_title: str("When"), l_when: str("Day and time"),
@@ -931,7 +1005,8 @@ function labels(screen, lang) {
         l_address_help: w.addressHelp, l_next: w.next};
     case "PICK":
       return {l_title: w.pickTitle, l_intro: w.pickIntro,
-        l_business: w.business, l_next: w.next};
+        l_business: w.business, l_businesses: w.pickBusinesses,
+        l_tick: w.pickTick, l_next: w.next, single: true, multi: false};
     case "WHEN":
       return {l_title: w.whenTitle, l_when: w.when, l_next: w.next};
     case "PEOPLE":
@@ -964,6 +1039,33 @@ function flowWeightUnit(single, options) {
 }
 
 /**
+ * What a refused ask says (docs/ASK_BUSINESSES.md §9). The Flow's last
+ * screen cannot route back, so every refusal is shown there.
+ *
+ * @param {object} error What createAsk threw (an HttpsError: details.reason
+ *   and details.reasons[]).
+ * @param {object} w The words.
+ * @return {string} The sentence.
+ */
+function askRefusalText(error, w) {
+  const details = error?.details || {};
+  const codes = [details.reason, ...(Array.isArray(details.reasons) ?
+    details.reasons : [])].map((c) => String(c || ""));
+  const code = codes.find(Boolean) || "";
+  if (code === "ask_open") return w.errAskOpen;
+  if (code === "ask_too_few") return w.errAskFew;
+  if (code === "ask_too_many") return w.errAskMany;
+  if (code === "ask_unavailable") return w.errAskOff;
+  if (code === "rate_limited") return w.errBusy;
+  if (code.startsWith("receiver_phone")) return w.errPhone;
+  if (code.startsWith("sender_") || code.startsWith("receiver_")) {
+    return w.errNames;
+  }
+  if (code === "pickup_address_required") return w.errAddress;
+  return w.errSend;
+}
+
+/**
  * The Flow endpoint's brain.
  *
  * @param {object} deps {
@@ -972,6 +1074,11 @@ function flowWeightUnit(single, options) {
  *   loadOptions({slug}) -> {business|null, options: requestOption[]},
  *   pickupQuotes(address, businessIds) -> quote[],
  *   createRequest(data, session) -> {code, token, status, totalCents},
+ *   askEnabled() -> Promise<boolean> (the gate, appConfig/packageAsks;
+ *     absent = off),
+ *   createAsk(ask, session) -> {token, count, pricedCount, lowestCents,
+ *     skipped} (docs/ASK_BUSINESSES.md §5.2; refusals carry
+ *     details.reason),
  *   nowMs() -> number, todayKey(zone) -> "YYYY-MM-DD",
  *   nowMinutes(zone) -> number,
  *   storePhoto(path, buffer, contentType), copyPhoto(from, to),
@@ -999,6 +1106,24 @@ function createPackageFlow(deps) {
   const countryOptions = (session, all) => all.filter((o) =>
     o.country.id === session.country &&
     (session.mode !== "air" || o.shipsByAir));
+
+  const askGate = async () => {
+    if (typeof deps.askEnabled !== "function") return false;
+    try {
+      return (await deps.askEnabled()) === true;
+    } catch (error) {
+      return false;
+    }
+  };
+  // The ticked businesses of an ask, in the order they were shown.
+  const askOptions = (session, all) => {
+    const ids = Array.isArray(session.askBusinessIds) ?
+      session.askBusinessIds : [];
+    const here = countryOptions(session, all);
+    return session.askMode && ids.length >= 2 ?
+      ids.map((id) => here.find((o) => o.businessId === id))
+          .filter(Boolean) : [];
+  };
 
   async function handle(payload) {
     const action = String(payload?.action || "");
@@ -1239,7 +1364,12 @@ function createPackageFlow(deps) {
           reachable: handoff !== "collect" || quote?.available !== false};
       }).filter((row) => row.reachable);
       if (!rows.length) return fail(session, "HOW", w.noPickup);
-      await deps.saveSession(token, {handoff, address});
+      // Several businesses can be asked at once (docs/ASK_BUSINESSES.md):
+      // only with the gate on, off a business's own link, with 2+ rows.
+      const askOn = !business && !session.slug && rows.length >= 2 &&
+        await askGate();
+      await deps.saveSession(token, {handoff, address, askMode: askOn,
+        askBusinessIds: []});
       if (business || rows.length === 1) {
         const only = rows[0];
         await deps.saveSession(token, {businessId: only.businessId});
@@ -1248,13 +1378,64 @@ function createPackageFlow(deps) {
           todayKey: deps.todayKey(only.option.timeZone),
           nowMinutes: deps.nowMinutes(only.option.timeZone), lang})});
       }
-      const businesses = priceList.rankOptions(rows, "best")
-          .slice(0, MAX_BUSINESSES).map((row) => ({id: row.businessId,
-            title: clip(row.businessName, 30),
-            description: rowDescription({option: row.option,
-              basket: row.basket, mode: session.mode, quote: row.quote,
-              lang})}));
-      return screenOut(token, session, "PICK", {businesses});
+      const slowOf = (row) => askOn && row.option.ask?.slow === true;
+      let ranked = priceList.rankOptions(rows.map((row) => ({...row,
+        slow: slowOf(row)})), "best");
+      // Slow businesses come last (kept in order), whatever the sort said.
+      if (askOn) {
+        ranked = [...ranked.filter((row) => !slowOf(row)),
+          ...ranked.filter(slowOf)];
+      }
+      ranked = ranked.slice(0, MAX_BUSINESSES);
+      const businesses = ranked.map((row) => {
+        const text = rowDescription({option: row.option,
+          basket: row.basket, mode: session.mode, quote: row.quote, lang});
+        return {id: row.businessId, title: clip(row.businessName, 30),
+          description: slowOf(row) ? clip(`${w.slowToAnswer} · ${text}`,
+              300) : text};
+      });
+      if (askOn) {
+        await deps.saveSession(token, {pickOrder: businesses.map((b) =>
+          b.id)});
+      }
+      return screenOut(token, session, "PICK", {businesses, single: !askOn,
+        multi: askOn});
+    }
+
+    if (screen === "PICK" && session.askMode) {
+      const here = countryOptions(session, options);
+      const order = Array.isArray(session.pickOrder) ? session.pickOrder : [];
+      const many = Array.isArray(data.businesses) ? data.businesses :
+        String(data.businesses || "").split(",");
+      // A customer still on the Flow version from before tick boxes sends
+      // the one business its radio list holds: that is one tick.
+      const raw = many.some((id) => String(id).trim()) ? many :
+        [data.business];
+      const ticked = [...new Set(raw.map((id) => String(id || "").trim())
+          .filter(Boolean))]
+          .filter((id) => order.includes(id) &&
+            here.some((o) => o.businessId === id))
+          .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      if (!ticked.length) return fail(session, "PICK", w.errPick);
+      if (ticked.length > MAX_BUSINESSES) {
+        return fail(session, "PICK", w.errAskMany);
+      }
+      if (ticked.length === 1) {
+        // One business: today's way (its day and time next).
+        const only = here.find((o) => o.businessId === ticked[0]);
+        await deps.saveSession(token, {businessId: only.businessId,
+          askBusinessIds: []});
+        return screenOut(token, session, "WHEN", {whens: whenChoices({
+          handoff: session.handoff, locations: only.bringIn?.locations,
+          todayKey: deps.todayKey(only.timeZone),
+          nowMinutes: deps.nowMinutes(only.timeZone), lang})});
+      }
+      if (!await askGate()) return fail(session, "PICK", w.errAskOff);
+      // Two or more: no day and time yet (they come after choosing).
+      await deps.saveSession(token, {askBusinessIds: ticked,
+        businessId: ""});
+      return screenOut(token, session, "PEOPLE", {sender_name:
+        clip(session.profileName || "", 80)});
     }
 
     if (screen === "PICK") {
@@ -1291,6 +1472,29 @@ function createPackageFlow(deps) {
       if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
         return fail(session, "PEOPLE", w.errPhone);
       }
+      const asked = askOptions(session, options);
+      if (session.askMode && asked.length >= 2) {
+        const lineTexts = (session.lines || []).map((l) => lineText(l,
+            lang));
+        if (session.other) lineTexts.push(session.other);
+        const photoCount = (session.boxPhotos || []).length;
+        const summary = [
+          askSendLabel(asked.length, lang),
+          asked.map((o) => o.businessName).join(", "),
+          `${session.countryName || ""} · ${session.mode === "air" ?
+            w.air : w.sea}`,
+          `${w.items}: ${lineTexts.join(", ")}`,
+          ...(photoCount ? [`${w.photos}: ${photoCount}`] : []),
+          `${session.handoff === "collect" ? w.pickup : w.bring}` +
+            (session.handoff === "collect" ? `: ${session.address}` : ""),
+          `${w.from}: ${sender} · ${w.to}: ${receiver} (${phone})`,
+        ].join("\n");
+        await deps.saveSession(token, {senderName: sender,
+          receiverName: receiver, receiverPhone: phone});
+        return screenOut(token, session, "REVIEW", {summary: clip(summary,
+            4000), l_pay: w.askPay, l_next: askSendLabel(asked.length,
+            lang)});
+      }
       const option = countryOptions(session, options)
           .find((o) => o.businessId === session.businessId);
       if (!option) return fail(session, "PEOPLE", w.errPick);
@@ -1322,6 +1526,63 @@ function createPackageFlow(deps) {
         receiverName: receiver, receiverPhone: phone});
       return screenOut(token, session, "REVIEW", {summary: clip(summary,
           4000)});
+    }
+
+    if (screen === "REVIEW" && askOptions(session, options).length >= 2) {
+      const asked = askOptions(session, options);
+      // The photos were staged before any business was known: copy them
+      // once, into the first asked business's folder; the server copies
+      // them into the others (docs/ASK_BUSINESSES.md §5.2).
+      const photoBusinessId = asked[0].businessId;
+      const staged = Array.isArray(session.boxPhotos) ? session.boxPhotos :
+        [];
+      const photoPaths = staged.map((path) =>
+        `${packageRequests.PHOTO_ROOT}/${photoBusinessId}/` +
+        `${requestUid(session.phone)}/${path.split("/").pop()}`);
+      try {
+        for (let i = 0; i < staged.length; i++) {
+          await deps.copyPhoto(staged[i], photoPaths[i]);
+        }
+      } catch (error) {
+        return fail(session, "REVIEW", w.errSend);
+      }
+      const piecesByBusiness = {};
+      for (const option of asked) {
+        const route = priceList.routeOf({routes: {[option.country.id]:
+          option.routes}}, option.country.id, session.mode);
+        piecesByBusiness[option.businessId] = piecesFor(session.lines || [],
+            route, session.other, photoPaths);
+      }
+      const ask = {
+        ask: true,
+        businessIds: asked.map((o) => o.businessId),
+        destinationCountryId: asked[0].country.id,
+        handoff: session.handoff,
+        shipMode: session.mode,
+        channel: "whatsapp",
+        ...(session.handoff === "collect" ? {pickup: {address:
+          session.address}} : {}),
+        sender: {name: session.senderName, phoneE164: session.phone},
+        receiver: {name: session.receiverName,
+          phoneE164: session.receiverPhone},
+        piecesByBusiness,
+        photoBusinessId,
+        language: lang,
+        idempotencyKey: `wa-${token.slice(0, 40)}`,
+      };
+      let created = null;
+      try {
+        created = await deps.createAsk(ask, session);
+      } catch (error) {
+        return fail(session, "REVIEW", askRefusalText(error, w));
+      }
+      await deps.saveSession(token, {askToken: created.token,
+        askCount: created.count, askPricedCount: created.pricedCount || 0,
+        askLowestCents: Number.isFinite(created.lowestCents) ?
+          created.lowestCents : null, doneAtMs: deps.nowMs()});
+      await dropPhotos(staged);
+      return {screen: "SUCCESS", data: {extension_message_response: {
+        params: {flow_token: token, ask_token: created.token}}}};
     }
 
     if (screen === "REVIEW") {
@@ -1391,6 +1652,9 @@ module.exports = {
   SESSION_MS,
   OPEN_WORDS,
   flowJson,
+  askSendLabel,
+  askDoneText,
+  askRefusalText,
   decryptFlowRequest,
   encryptFlowResponse,
   openRequest,

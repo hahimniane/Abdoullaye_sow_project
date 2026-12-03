@@ -227,6 +227,7 @@ void main() {
       'containers: the rest of split packages':
           containerLineGroupsSpec(_business, const ['r1']),
       'package requests: open': packageRequestsOpenSpec(_business),
+      'package asks: closed outcomes': packageAskOutcomesSpec(_business),
       for (final spec in knownCarRecentSpecs(_business))
         'VIN memory: recent ${spec.collection}': spec,
       for (final spec in knownCarVinSpecs(_business, '1HGCM82633A004352'))
@@ -317,6 +318,16 @@ void main() {
         );
       });
     }
+
+    test('a customer\'s own asks: by sender, newest first, capped, indexed', () {
+      final spec = packageAsksMineSpec('u1');
+      expect(spec.isBounded, isTrue);
+      expect(spec.compositeIndex, const [
+        IndexFieldSpec('sender.uid'),
+        IndexFieldSpec('createdAtMs', descending: true),
+      ]);
+      expect(hasIndex(spec, spec.compositeIndex!), isTrue);
+    });
 
     test('the marketplace pages, and its narrowed pages are indexed too', () {
       for (final spec in [

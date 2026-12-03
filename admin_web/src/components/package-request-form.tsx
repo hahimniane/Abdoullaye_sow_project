@@ -3,7 +3,7 @@
 import { deviceStorage, loadPackageOptions, readCachedPackageOptions } from "@/lib/package-request-options";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, Box, CheckCircle2, CreditCard, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck } from "lucide-react";
+import { ArrowLeft, Box, CheckCircle2, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck } from "lucide-react";
 
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { BoxLineCard } from "@/components/box-designer/box-line-card";
@@ -64,6 +64,31 @@ import {
   type ShipMode,
   type SortKey,
 } from "@/lib/package-compare";
+import {
+  ASK_MAX_BUSINESSES,
+  allTicked,
+  askErrorStep,
+  askHeading,
+  askModeApplies,
+  askPayload,
+  askSendLabel,
+  askedNames,
+  compareButton,
+  effectiveTicks,
+  namesText,
+  readAskSent,
+  selectedCountText,
+  sentHeading,
+  selectableRows,
+  sentPricesText,
+  skippedNames,
+  tickedRows,
+  toggleAllTicks,
+  toggleTick,
+  type AskSent,
+  type Ticks,
+} from "@/lib/package-ask-form";
+import { askDeadlineText } from "@/lib/package-ask";
 import { BOX_PHOTO_LIMIT, boxPricesOf, lowestBoxPrices, type BoxLine } from "@/lib/package-box";
 import { SIZE_PRESETS } from "@/lib/package-price-list";
 import {
@@ -90,6 +115,9 @@ const LOAD_TIMEOUT_MS = 20_000;
 type Step = RequestFieldStep | "compare" | "sent";
 
 type SentRequest = { requestId: string; code: string; token: string; status: string; totalCents: number | null };
+
+/** What an ask's "sent" screen shows (docs/ASK_BUSINESSES.md §8.3). */
+type AskSnapshot = { sent: AskSent; asked: string[]; notAsked: string[] };
 
 type SentSnapshot = {
   result: SentRequest;
@@ -178,6 +206,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const [sending, setSending] = useState(false);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [sent, setSent] = useState<SentSnapshot | null>(null);
+  // Asking several businesses (docs/ASK_BUSINESSES.md): the gate, the ticks
+  // on the compare step, the businesses of the ask being filled in, its result.
+  const [askEnabled, setAskEnabled] = useState(false);
+  const [ticks, setTicks] = useState<Ticks | null>(null);
+  const [askSend, setAskSend] = useState<string[]>([]);
+  const [askSent, setAskSent] = useState<AskSnapshot | null>(null);
   // One key per filled-in form: a double tap or a retry after a timeout is
   // the same request (the server answers the first one again).
   const idempotencyKey = useRef(newIdempotencyKey());
@@ -192,10 +226,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   useEffect(() => {
     let active = true;
     setLoadError("");
-    type Answer = { business: RequestBusinessHeader | null; options: RequestOption[] };
+    type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean };
     const apply = (result: Answer) => {
       const list = Array.isArray(result.options) ? result.options : [];
       setOptions(list);
+      setAskEnabled((result as { askEnabled?: unknown }).askEnabled === true);
       setBusiness(result.business ?? null);
       if (result.business) {
         const countries = [...new Set(list.map((o) => o.country.id))];
@@ -233,10 +268,18 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     };
   }, [slug, reload]);
 
-  // A new screen opens at its top (the card is taller than a phone).
+  // A new screen opens at its top (the card is taller than a phone), and its
+  // heading takes the focus so a screen reader starts reading there.
+  const firstStep = useRef(true);
   useEffect(() => {
     try {
       cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      const heading = cardRef.current?.querySelector("h2");
+      if (heading && !firstStep.current) {
+        heading.setAttribute("tabindex", "-1");
+        heading.focus({ preventScroll: true });
+      }
+      firstStep.current = false;
     } catch {
       // Older browsers: the page just stays where it is.
     }
@@ -256,7 +299,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     () => (draft.handoff ? compareRows(options, { countryId: draft.countryId, mode: draft.shipMode, lines: draft.lines, handoff: draft.handoff, quotes }) : []),
     [options, draft.countryId, draft.shipMode, draft.lines, draft.handoff, quotes],
   );
-  const shown = useMemo(() => visibleRows(rows, sort, filters), [rows, sort, filters]);
+  // The tick boxes (contract §8.1): only with the gate on, not on a business's own link, and with two
+  // businesses or more to choose from. Otherwise the radio list is today's.
+  const askMode = askModeApplies({ askEnabled, viaBusiness, rows });
+  const shown = useMemo(() => visibleRows(rows, sort, askMode ? NO_FILTERS : filters), [rows, sort, filters, askMode]);
+  const pickable = useMemo(() => selectableRows(rows), [rows]);
+  const tickedIds = useMemo(() => (askMode ? effectiveTicks(rows, ticks) : []), [askMode, rows, ticks]);
+  const tickedSet = useMemo(() => new Set(tickedIds), [tickedIds]);
+  const ticked = useMemo(() => tickedRows(shown.shown, tickedIds), [shown, tickedIds]);
+  const askRows = useMemo(() => tickedRows(shown.shown, askSend), [shown, askSend]);
+  const asking = step === "people" && askMode && askRows.length >= 2;
+  const button = useMemo(() => compareButton(ticked, pickable.length, lang), [ticked, pickable.length, lang]);
   // On a business's own link the business is the only one in the list.
   const chosenId = draft.businessId || (viaBusiness ? onlyBusinessId : "");
   const chosen: CompareRow | null = rows.find((row) => row.businessId === chosenId && !row.blocked) ?? null;
@@ -366,7 +419,36 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     go(viaBusiness ? "when" : "compare");
   }
 
+  function changeTicks(next: Ticks) {
+    setError("");
+    setServerErrors([]);
+    // A new set of businesses is a new ask: never replay an older one's key.
+    idempotencyKey.current = newIdempotencyKey();
+    setTicks(next);
+  }
+
   function continueFromCompare() {
+    if (askMode) {
+      if (ticked.length === 0) {
+        setError(CHOOSE_BUSINESS);
+        return;
+      }
+      if (ticked.length > ASK_MAX_BUSINESSES) {
+        setError(REQUEST_ERROR_MESSAGES.ask_too_many);
+        return;
+      }
+      if (ticked.length === 1) {
+        // One business is today's single request (price in full: confirmed in the form).
+        setAskSend([]);
+        update({ businessId: ticked[0].businessId, locationId: "", plannedDate: "", plannedWindow: "" });
+        go("when");
+        return;
+      }
+      setAskSend(ticked.map((row) => row.businessId));
+      update({ businessId: "" });
+      go("people");
+      return;
+    }
     if (!chosen) {
       setError(CHOOSE_BUSINESS);
       return;
@@ -427,6 +509,57 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return { lines: next, failed };
   }
 
+  /** The ask (docs/ASK_BUSINESSES.md §5.2): photos once, a basket per business, no day or time. */
+  async function sendAsk() {
+    if (askRows.length < 2) return;
+    if (peopleErrors.length > 0 || itemErrors.length > 0) {
+      setTried("people");
+      return;
+    }
+    setSending(true);
+    setError("");
+    try {
+      await ensureRequestSession();
+      let lines = draft.lines;
+      // One folder for every photo: the first business's. The server copies them to the others.
+      const photoBusinessId = askRows[0].businessId;
+      if (lines.some((line) => (line.type === "other" || line.type === "box") && line.photos.length > 0)) {
+        setUploadingPhotos(true);
+        const uploaded = await uploadPhotos(lines, photoBusinessId);
+        setUploadingPhotos(false);
+        lines = uploaded.lines;
+        setDraft((d) => ({ ...d, lines }));
+        if (uploaded.failed) {
+          setServerErrors(["photo_invalid"]);
+          setError(REQUEST_ERROR_MESSAGES.photo_invalid);
+          setStep("items");
+          return;
+        }
+      }
+      const result = readAskSent(
+        await call<unknown>("submitPackageRequest", askPayload({ ...draft, lines }, askRows, { lang, idempotencyKey: idempotencyKey.current, photoBusinessId })),
+      );
+      if (!result) {
+        setError(REQUEST_ERROR_MESSAGES.ask_unavailable);
+        return;
+      }
+      setSent(null);
+      setAskSent({ sent: result, asked: askedNames(askRows, result), notAsked: skippedNames(askRows, result) });
+      setStep("sent");
+    } catch (err) {
+      const failure = requestFailure(err);
+      setServerErrors(failure.reasons);
+      setError(failure.message);
+      const back = askErrorStep(failure.reasons, (reason) => REQUEST_ERROR_STEP[reason]);
+      if (back && back !== "people") setStep(back as Step);
+      // A new key after a refusal: the next try is a new ask, not a replay.
+      if (back) idempotencyKey.current = newIdempotencyKey();
+    } finally {
+      setUploadingPhotos(false);
+      setSending(false);
+    }
+  }
+
   async function send() {
     if (!option || !chosen) return;
     if (peopleErrors.length > 0 || whenErrors.length > 0 || itemErrors.length > 0) {
@@ -456,6 +589,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         "submitPackageRequest",
         submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness }),
       );
+      setAskSent(null);
       setSent({
         result,
         handoff: draft.handoff === "collect" ? "collect" : "bring_in",
@@ -508,6 +642,39 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       </div>
     </header>
   ) : null;
+
+  if (step === "sent" && askSent) {
+    const { sent: ask, asked, notAsked } = askSent;
+    return (
+      <section className="pkr-card pkr-sent" ref={cardRef}>
+        <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
+        <h2 data-no-translate>{sentHeading(ask.count - notAsked.length, lang)}</h2>
+        <p className="pkr-hint">We message you on WhatsApp when a new price arrives.</p>
+        <div className="pkr-ask-list">
+          <div className="pkr-ask-list-head">
+            <h3>Prices so far</h3>
+            <span data-no-translate>{sentPricesText(ask, lang)}</span>
+          </div>
+          <p className="pkr-ask-names" data-no-translate>{namesText(asked, lang)}</p>
+          {notAsked.length > 0 && (
+            <p className="pkr-notice" role="status">
+              <span>These could not take your request, so they were not asked:</span>{" "}
+              <span data-no-translate>{namesText(notAsked, lang)}</span>
+            </p>
+          )}
+          {ask.answerByMs > 0 && (
+            <p className="pkr-hint">
+              <span>Businesses have until</span>{" "}
+              <strong data-no-translate>{askDeadlineText(ask.answerByMs, "", lang)}</strong>{" "}
+              <span>to answer. You can choose now or wait.</span>
+            </p>
+          )}
+        </div>
+        <a className="primary-button" href={`/a/${ask.token}`}>See your prices</a>
+        <p className="pkr-hint">You can close this page. The link is in your WhatsApp.</p>
+      </section>
+    );
+  }
 
   if (step === "sent" && sent) {
     const view = sentView(
@@ -843,13 +1010,19 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       { key: "coversLoss", label: "Pays back if lost" },
       { key: "rated", label: "Has a rating" },
     ];
+    // "Pay barrels now by card" belongs to the one business that is chosen or ticked alone.
+    const payRow = askMode ? (ticked.length === 1 ? ticked[0] : null) : chosen;
     const renderRow = (row: CompareRow) => {
       const rating = ratingText(row.rating, row.reviewCount);
       const departure = departureText(row.departure, draft.shipMode, lang);
-      const selected = draft.businessId === row.businessId;
+      const selected = askMode ? tickedSet.has(row.businessId) : draft.businessId === row.businessId;
       return (
-        <label className={`pkr-compare-row ${selected ? "active" : ""} ${row.blocked ? "blocked" : ""}`} key={row.businessId}>
-          <input checked={selected} disabled={row.blocked} name="pkr-business" onChange={() => update({ businessId: row.businessId, locationId: "", plannedDate: "", plannedWindow: "" })} type="radio" />
+        <label className={`pkr-compare-row ${askMode ? "ask" : ""} ${selected ? "active" : ""} ${row.blocked ? "blocked" : ""}`} key={row.businessId}>
+          {askMode ? (
+            <input checked={selected} disabled={row.blocked} onChange={() => changeTicks(toggleTick(rows, ticks, row.businessId))} type="checkbox" />
+          ) : (
+            <input checked={selected} disabled={row.blocked} name="pkr-business" onChange={() => update({ businessId: row.businessId, locationId: "", plannedDate: "", plannedWindow: "" })} type="radio" />
+          )}
           <span className="pkr-compare-logo" aria-hidden="true">
             {row.option.profileImageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -865,6 +1038,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             <span className="pkr-tags">
               {row.coversLoss && <span className="pkr-tag">Pays back if lost</span>}
               {row.picksUp && draft.handoff === "bring_in" && <span className="pkr-tag">Picks up</span>}
+              {askMode && row.slow && <span className="pkr-tag pkr-tag-slow">Often slow to answer</span>}
             </span>
           </span>
           <span className="pkr-compare-total">
@@ -900,6 +1074,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                   ))}
                 </select>
               </label>
+              {!askMode && (
               <fieldset className="pkr-segments">
                 <legend>Show only</legend>
                 {filterDefs.filter((def) => !def.hidden).map((def) => (
@@ -909,8 +1084,18 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                   </label>
                 ))}
               </fieldset>
+              )}
             </div>
-            <div className="pkr-compare" role="radiogroup" aria-label="Businesses">
+            {askMode && (
+              <div className="pkr-select-all">
+                <label className="pkr-select-all-box">
+                  <input checked={allTicked(rows, ticks)} onChange={() => changeTicks(toggleAllTicks(rows, ticks))} type="checkbox" />
+                  <span>Select all</span>
+                </label>
+                <span aria-live="polite" data-no-translate>{selectedCountText(tickedIds.length, pickable.length, lang)}</span>
+              </div>
+            )}
+            <div className="pkr-compare" role={askMode ? "group" : "radiogroup"} aria-label="Businesses">
               {shown.shown.map(renderRow)}
               {shown.blocked.map(renderRow)}
             </div>
@@ -921,8 +1106,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               </p>
             )}
             <p className="pkr-hint">These are today&apos;s prices. Items that are weighed get their final price at the counter.</p>
-            {chosen?.option.cardBarrelBooking && onPayByCard && allBarrels && (
-              <button className="text-button pkr-card-pay" onClick={() => onPayByCard(chosen.option)} type="button">
+            {askMode && <p className="pkr-hint" data-no-translate>{button.helper}</p>}
+            {payRow?.option.cardBarrelBooking && onPayByCard && allBarrels && (
+              <button className="text-button pkr-card-pay" onClick={() => onPayByCard(payRow.option)} type="button">
                 <CreditCard aria-hidden="true" size={16} /> Pay barrels now by card
               </button>
             )}
@@ -931,9 +1117,91 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         {!none && (
           <div className="pkr-actions">
-            <button className="primary-button" onClick={continueFromCompare} type="button">Continue</button>
+            {askMode ? (
+              <button className="primary-button" data-no-translate disabled={button.action === "none"} onClick={continueFromCompare} type="button">{button.label}</button>
+            ) : (
+              <button className="primary-button" onClick={continueFromCompare} type="button">Continue</button>
+            )}
+            {askMode && <p className="pkr-hint">Nothing is paid now.</p>}
           </div>
         )}
+      </section>
+    );
+  }
+
+  const peopleFields = (
+    <>
+    <div className="pkr-group">
+      <h3>Who is sending it?</h3>
+      <label className="pkr-field">
+        <span>Your name</span>
+        <input autoComplete="name" maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} />
+        <FieldError codes={shownPeople} show={["sender_name_required"]} />
+      </label>
+      <CustomerPhoneField
+        error={shownPeople.includes("sender_phone_invalid") ? REQUEST_ERROR_MESSAGES.sender_phone_invalid : undefined}
+        id="pkr-sender-phone"
+        initialCountryCode="US"
+        label="Your WhatsApp number"
+        onChange={(value) => update({ senderPhone: value })}
+        value={draft.senderPhone}
+      />
+    </div>
+    <div className="pkr-group">
+      <h3>Who receives it?</h3>
+      <label className="pkr-field">
+        <span>Receiver&apos;s name</span>
+        <input maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} />
+        <FieldError codes={shownPeople} show={["receiver_name_required"]} />
+      </label>
+      <CustomerPhoneField
+        error={shownPeople.includes("receiver_phone_invalid") ? REQUEST_ERROR_MESSAGES.receiver_phone_invalid : undefined}
+        id="pkr-receiver-phone"
+        initialCountryCode={receiverCountry}
+        key={receiverCountry}
+        label="Receiver's phone"
+        onChange={(value) => update({ receiverPhone: value })}
+        value={draft.receiverPhone}
+      />
+    </div>
+    </>
+  );
+
+  if (step === "people" && asking) {
+    const names = askRows.map((row) => row.businessName);
+    const countryLabel = modeOpts[0] ? countryName(modeOpts[0].country, lang) : "";
+    return (
+      <section className="pkr-card pkr-ask-people" ref={cardRef}>
+        <button className="text-button pkr-back" disabled={sending} onClick={() => go("compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+        <h2 data-no-translate>{askHeading(askRows.length, lang)}</h2>
+        <p className="pkr-lede">One request. Each business sends you its price. You pick one.</p>
+        <div className="pkr-ask-box">
+          <div>
+            <small>Sending to</small>
+            <strong data-no-translate>{namesText(names, lang)}</strong>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go("compare")} type="button">Change</button>
+        </div>
+        <div className="pkr-ask-box column">
+          <small>What they will see</small>
+          <strong data-no-translate>{piecesCountText(pieceCount(draft.lines), lang)}</strong>
+          <span data-no-translate>{countryLabel}</span>
+          <span>{draft.shipMode === "air" ? "By air" : "By sea"}</span>
+          <span>{handoff === "collect" ? "Pickup: they see the area only, never your street" : "You drop it off at the business"}</span>
+        </div>
+        {peopleFields}
+        <div className="pkr-ask-lock">
+          <Lock aria-hidden="true" size={18} />
+          <p>Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.</p>
+        </div>
+        <FieldError codes={shownPeople} show={["text_too_long"]} />
+        {error && <p className="customer-field-error" role="alert">{error}</p>}
+        <div className="pkr-actions">
+          <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void sendAsk()} type="button">
+            {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(askRows.length, lang)}</span>}
+          </button>
+          <p className="pkr-hint">Nothing is paid now.</p>
+        </div>
       </section>
     );
   }
@@ -1071,39 +1339,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           ? whenText(draft.pickupDate, draft.pickupWindow, lang)
           : whenText(draft.plannedDate, draft.plannedWindow, lang)}
       </p>
-      <div className="pkr-group">
-        <h3>Who is sending it?</h3>
-        <label className="pkr-field">
-          <span>Your name</span>
-          <input autoComplete="name" maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} />
-          <FieldError codes={shownPeople} show={["sender_name_required"]} />
-        </label>
-        <CustomerPhoneField
-          error={shownPeople.includes("sender_phone_invalid") ? REQUEST_ERROR_MESSAGES.sender_phone_invalid : undefined}
-          id="pkr-sender-phone"
-          initialCountryCode="US"
-          label="Your WhatsApp number"
-          onChange={(value) => update({ senderPhone: value })}
-          value={draft.senderPhone}
-        />
-      </div>
-      <div className="pkr-group">
-        <h3>Who receives it?</h3>
-        <label className="pkr-field">
-          <span>Receiver&apos;s name</span>
-          <input maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} />
-          <FieldError codes={shownPeople} show={["receiver_name_required"]} />
-        </label>
-        <CustomerPhoneField
-          error={shownPeople.includes("receiver_phone_invalid") ? REQUEST_ERROR_MESSAGES.receiver_phone_invalid : undefined}
-          id="pkr-receiver-phone"
-          initialCountryCode={receiverCountry}
-          key={receiverCountry}
-          label="Receiver's phone"
-          onChange={(value) => update({ receiverPhone: value })}
-          value={draft.receiverPhone}
-        />
-      </div>
+      {peopleFields}
       <FieldError codes={shownPeople} show={["text_too_long"]} />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
       <div className="pkr-actions">

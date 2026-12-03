@@ -550,6 +550,7 @@ class ComparisonRow {
     rating: option.rating,
     reviewCount: option.reviewCount,
     departureKey: departure.dateKey,
+    slow: option.askSlow,
   );
 }
 

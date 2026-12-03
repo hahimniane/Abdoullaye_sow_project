@@ -928,9 +928,10 @@ const SORTS = Object.freeze(["best", "price", "rating", "soonest"]);
 /**
  * Orders the businesses a customer compares.
  *
- * - best (default): every piece priced first, then the fewest pieces left
- *   to quote, then lowest total (known total, else what is priced so far),
- *   then rating, then name;
+ * - best (default): a slow-to-answer business last (`slow: true`, see
+ *   docs/ASK_BUSINESSES.md), then every piece priced first, then the
+ *   fewest pieces left to quote, then lowest total (known total, else
+ *   what is priced so far), then rating, then name;
  * - price: the same without the rating;
  * - rating: highest rating first, unrated last;
  * - soonest: earliest next departure first, none last.
@@ -956,7 +957,8 @@ function rankOptions(options, sort = "best") {
       .localeCompare(String(b.businessName || "")) ||
     String(a.businessId).localeCompare(String(b.businessId));
   const by = {
-    best: (a, b) => (Number(!!b.allPriced) - Number(!!a.allPriced)) ||
+    best: (a, b) => (Number(a.slow === true) - Number(b.slow === true)) ||
+      (Number(!!b.allPriced) - Number(!!a.allPriced)) ||
       left(a) - left(b) ||
       (a.allPriced ? total(a) - total(b) : partial(a) - partial(b)) ||
       rating(b) - rating(a) || name(a, b),

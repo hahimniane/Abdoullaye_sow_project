@@ -852,6 +852,28 @@ service cloud.firestore {
         resource.data.get('sender', {}).get('uid', '') == request.auth.uid);
       allow write: if false;
     }
+    // One request sent to several businesses (docs/ASK_BUSINESSES.md §3).
+    // The ask holds the customer's name, number and street until they choose
+    // a business, so no business ever reads it: only the signed-in customer
+    // who sent it (sender.uid; everyone else goes through the /a/ token and
+    // getPackageRequestByToken). Server writes only.
+    match /packageAsks/{askId} {
+      allow read: if request.auth != null &&
+        resource.data.get('sender', {}).get('uid', '') == request.auth.uid;
+      allow write: if false;
+    }
+    // A business's own answer counts (prices sent, chosen, answer rate).
+    match /packageAskStats/{businessId} {
+      allow read: if request.auth != null && (
+        isAdmin(request.auth.uid) ||
+        canManageBusinessSection(request.auth.uid, businessId,
+            'containers'));
+      allow write: if false;
+    }
+    // The prices customers chose, for the usual range: server only.
+    match /packageAskPrices/{priceId} {
+      allow read, write: if false;
+    }
     // A business's price list (docs/PACKAGE_PRICE_LIST.md §3): its people
     // with the containers section read it; customers get it through
     // listPackageRequestOptions. Written by setPackageRequestSettings only.

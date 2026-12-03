@@ -340,6 +340,7 @@ class RequestComparisonCard extends StatelessWidget {
     required this.onTap,
     required this.locale,
     this.showRadio = true,
+    this.tickBox = false,
   });
 
   final ComparisonRow row;
@@ -347,6 +348,10 @@ class RequestComparisonCard extends StatelessWidget {
   final VoidCallback onTap;
   final String locale;
   final bool showRadio;
+
+  /// A tick box instead of a radio: the customer may ask several businesses
+  /// (docs/ASK_BUSINESSES.md §8.1). [selected] then means ticked.
+  final bool tickBox;
 
   @override
   Widget build(BuildContext context) {
@@ -379,7 +384,23 @@ class RequestComparisonCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (showRadio) ...[
+                  if (tickBox && enabled) ...[
+                    Semantics(
+                      checked: selected,
+                      label: l10n.askTickLabel(option.businessName),
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          selected
+                              ? Icons.check_box
+                              : Icons.check_box_outline_blank,
+                          key: Key('request-tick:${option.businessId}'),
+                          size: 22,
+                          color: selected ? AppColors.cobalt : AppColors.muted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                  ] else if (showRadio && !tickBox) ...[
                     Icon(
                       selected
                           ? Icons.radio_button_checked
@@ -443,6 +464,19 @@ class RequestComparisonCard extends StatelessWidget {
                 key: Key('request-row-rating:${option.businessId}'),
                 style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
               ),
+              if (tickBox && enabled && option.askSlow)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    l10n.askSlowTag,
+                    key: Key('request-row-slow:${option.businessId}'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.warn,
+                    ),
+                  ),
+                ),
               if (departure != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),

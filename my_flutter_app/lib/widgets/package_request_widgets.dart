@@ -312,6 +312,22 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       // Receive: a piece has no price (`price_required`), or every price is
       // $0 (docs/PACKAGE_PRICE_REQUIRED.md).
       'price_required' || 'piece_price_required' => l10n.pcsErrPriceRequired,
+      // Ask several businesses (docs/ASK_BUSINESSES.md §9).
+      'ask_unavailable' => l10n.askErrUnavailable,
+      'ask_too_few' => l10n.askErrTooFew,
+      'ask_too_many' => l10n.askErrTooMany,
+      'ask_open' => l10n.askErrOpen,
+      'ask_not_found' => l10n.askErrNotFound,
+      'ask_closed' => l10n.askErrClosed,
+      'ask_offer_unavailable' => l10n.askErrOfferUnavailable,
+      'ask_switch_closed' => l10n.askErrSwitchClosed,
+      'ask_paid' => l10n.askErrPaid,
+      'ask_answer_late' => l10n.askErrAnswerLate,
+      'ask_price_higher' => l10n.askErrPriceHigher,
+      'ask_no_contact' => l10n.askErrNoContact,
+      'ask_question_limit' => l10n.askErrQuestionLimit,
+      'question_required' => l10n.askErrQuestionRequired,
+      'ask_not_chosen' => l10n.askErrNotChosen,
       'package_price_required' => l10n.pcsErrPackagePriceRequired,
       // The payment taken at Received follows addWaitingPackage's rules
       // and reasons: those already have words.

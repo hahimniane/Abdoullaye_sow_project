@@ -8,6 +8,7 @@ import '../navigation/app_launch_gate.dart';
 import '../navigation/app_navigator.dart';
 import '../providers/auth_provider.dart';
 import '../screens/inventory_sell_screen.dart';
+import '../screens/package_ask_screen.dart';
 import '../screens/package_request_detail_screen.dart';
 import '../screens/package_request_form_screen.dart';
 import '../screens/package_result_screen.dart';
@@ -28,6 +29,7 @@ import 'staff_invites.dart';
 Widget packageRequestLinkPage(PackageRequestLink link) => switch (link) {
   EstimateRequestLink(:final token) => PackageRequestDetailScreen(token: token),
   FormRequestLink(:final slug) => PackageRequestFormScreen(slug: slug),
+  AskRequestLink(:final token) => PackageAskScreen(token: token),
 };
 
 /// Tracking links that open the app: `https://customer.laawoldigital.com/t/

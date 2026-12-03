@@ -250,6 +250,31 @@ export function usePackageRequests(businessId: string, enabled: boolean): Busine
 }
 
 /**
+ * The asks that ended for this business (docs/ASK_BUSINESSES.md §8 "Closed"):
+ * the customer chose another business, did not choose, or this business did
+ * not answer. Newest first, the page of 20 the list shows, on the
+ * businessId + ask.state + closedAtMs index. The panel keeps the last 14 days.
+ */
+export function usePackageAskClosed(businessId: string, enabled: boolean): BusinessRowsResult {
+  return useBusinessCollection("packageRequests", businessId, enabled, {
+    pageSize: 20,
+    orderBy: "closedAtMs",
+    direction: "desc",
+    where: [["ask.state", "in", ["lost", "no_choice", "no_answer"]]],
+    sort: "query",
+  });
+}
+
+/**
+ * This business's ask counters (`packageAskStats/{businessId}`, docs/ASK_BUSINESSES.md
+ * §3): one live document, read by admins and people of the business with the
+ * containers section. A missing document is "nothing yet".
+ */
+export function usePackageAskStats(businessId: string, enabled: boolean): FirestoreRow | null {
+  return useLiveDoc("packageAskStats", businessId, enabled);
+}
+
+/**
  * A shop's products, live: the ones on sale (`archived == false`) or the ones
  * put away (`archived == true`), whole - a shop's catalogue is bounded the way
  * its team is. Two equalities, so no composite index; the list orders itself

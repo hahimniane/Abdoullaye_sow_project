@@ -161,6 +161,18 @@ const VARIABLE = Object.freeze({
   HOURS_FR: "hoursFr",
   REQUEST_CODE: "requestCode",
   TOKEN: "token",
+  // Asking several businesses (docs/ASK_BUSINESSES.md §7): "2 prices are
+  // ready", how many answered, the lowest price, when the prices end, and a
+  // business's question.
+  PRICES_EN: "pricesEn",
+  PRICES_FR: "pricesFr",
+  COUNT_EN: "countEn",
+  COUNT_FR: "countFr",
+  LOWEST_EN: "lowestEn",
+  LOWEST_FR: "lowestFr",
+  ENDS_EN: "endsEn",
+  ENDS_FR: "endsFr",
+  QUESTION: "question",
   // Parked cars (docs/PARKING_WHATSAPP.md): the car ("2014 Toyota
   // Corolla"), the day it was parked, its daily rate, a payment's amount,
   // what has been paid in all, the balance sentence ("Balance owed: $45.00"
@@ -225,6 +237,14 @@ const VARIABLE_LANGUAGE = Object.freeze({
   [VARIABLE.PIECES_FR]: "fr",
   [VARIABLE.HOURS_EN]: "en",
   [VARIABLE.HOURS_FR]: "fr",
+  [VARIABLE.PRICES_EN]: "en",
+  [VARIABLE.PRICES_FR]: "fr",
+  [VARIABLE.COUNT_EN]: "en",
+  [VARIABLE.COUNT_FR]: "fr",
+  [VARIABLE.LOWEST_EN]: "en",
+  [VARIABLE.LOWEST_FR]: "fr",
+  [VARIABLE.ENDS_EN]: "en",
+  [VARIABLE.ENDS_FR]: "fr",
   [VARIABLE.CAR_EN]: "en",
   [VARIABLE.CAR_FR]: "fr",
   [VARIABLE.CARS_EN]: "en",
@@ -460,6 +480,18 @@ const FALLBACK = Object.freeze({
   [VARIABLE.HOURS_FR]: {fr: "aux heures d'ouverture"},
   [VARIABLE.REQUEST_CODE]: {en: "-", fr: "-", both: "-"},
   [VARIABLE.TOKEN]: {en: "-", fr: "-", both: "-"},
+  // Never reached in practice: an ask message always has them. These keep a
+  // blank from being refused.
+  [VARIABLE.PRICES_EN]: {en: "Your prices are ready"},
+  [VARIABLE.PRICES_FR]: {fr: "Vos prix sont prêts"},
+  [VARIABLE.COUNT_EN]: {en: "the businesses"},
+  [VARIABLE.COUNT_FR]: {fr: "les entreprises"},
+  [VARIABLE.LOWEST_EN]: {en: "see the link"},
+  [VARIABLE.LOWEST_FR]: {fr: "voir le lien"},
+  [VARIABLE.ENDS_EN]: {en: "soon"},
+  [VARIABLE.ENDS_FR]: {fr: "bientôt"},
+  [VARIABLE.QUESTION]: {en: "a question", fr: "une question",
+    both: "a question / une question"},
   // Never reached in practice: a parked car always has a make, a day and a
   // rate. These keep a blank from being refused.
   [VARIABLE.CAR_EN]: {en: "car"},
@@ -525,6 +557,15 @@ const MAX_PARAMETER = {
   [VARIABLE.HOURS_FR]: 200,
   [VARIABLE.REQUEST_CODE]: 20,
   [VARIABLE.TOKEN]: 80,
+  [VARIABLE.PRICES_EN]: 60,
+  [VARIABLE.PRICES_FR]: 60,
+  [VARIABLE.COUNT_EN]: 60,
+  [VARIABLE.COUNT_FR]: 60,
+  [VARIABLE.LOWEST_EN]: 40,
+  [VARIABLE.LOWEST_FR]: 40,
+  [VARIABLE.ENDS_EN]: 40,
+  [VARIABLE.ENDS_FR]: 40,
+  [VARIABLE.QUESTION]: 300,
   [VARIABLE.CAR_EN]: 100,
   [VARIABLE.CAR_FR]: 100,
   [VARIABLE.CARS_EN]: 160,
@@ -878,6 +919,106 @@ function requestTemplateMessage(args) {
 }
 
 // ---------------------------------------------------------------------------
+// Asking several businesses (docs/ASK_BUSINESSES.md §7). Four bilingual
+// Utility templates (language "en"), each with one dynamic URL button
+// https://customer.laawoldigital.com/a/{{1}} whose parameter is the ask's
+// token. Like the request templates, they are not part of TEMPLATE.
+// ---------------------------------------------------------------------------
+
+const ASK_TEMPLATE = Object.freeze({
+  PRICES_2LANG: "package_ask_prices_2lang",
+  NO_PRICE_2LANG: "package_ask_no_price_2lang",
+  ENDING_2LANG: "package_ask_ending_2lang",
+  QUESTION_2LANG: "package_ask_question_2lang",
+});
+
+const ASK_TEMPLATE_VARIABLES = Object.freeze({
+  // 1 name, 2 prices EN, 3 destination EN, 4 lowest EN, 5 ends EN,
+  // 6 prices FR, 7 destination FR, 8 lowest FR, 9 ends FR.
+  [ASK_TEMPLATE.PRICES_2LANG]: Object.freeze([
+    VARIABLE.NAME,
+    VARIABLE.PRICES_EN, VARIABLE.DESTINATION_EN, VARIABLE.LOWEST_EN,
+    VARIABLE.ENDS_EN,
+    VARIABLE.PRICES_FR, VARIABLE.DESTINATION_FR, VARIABLE.LOWEST_FR,
+    VARIABLE.ENDS_FR,
+  ]),
+  // 1 name, 2 count EN, 3 destination EN, 4 count FR, 5 destination FR.
+  [ASK_TEMPLATE.NO_PRICE_2LANG]: Object.freeze([
+    VARIABLE.NAME,
+    VARIABLE.COUNT_EN, VARIABLE.DESTINATION_EN,
+    VARIABLE.COUNT_FR, VARIABLE.DESTINATION_FR,
+  ]),
+  // 1 name, 2 prices EN, 3 destination EN, 4 ends EN, 5 prices FR,
+  // 6 destination FR, 7 ends FR.
+  [ASK_TEMPLATE.ENDING_2LANG]: Object.freeze([
+    VARIABLE.NAME,
+    VARIABLE.PRICES_EN, VARIABLE.DESTINATION_EN, VARIABLE.ENDS_EN,
+    VARIABLE.PRICES_FR, VARIABLE.DESTINATION_FR, VARIABLE.ENDS_FR,
+  ]),
+  // 1 name, 2 business, 3 question, 4 business, 5 question.
+  [ASK_TEMPLATE.QUESTION_2LANG]: Object.freeze([
+    VARIABLE.NAME,
+    VARIABLE.BUSINESS, VARIABLE.QUESTION,
+    VARIABLE.BUSINESS, VARIABLE.QUESTION,
+  ]),
+});
+
+/**
+ * @param {string} update An ask row's update: `ask_first`, `ask_summary`,
+ *   `ask_resend`, `ask_no_prices`, `ask_ending` or `ask_question_<id>`.
+ * @return {string|null} Its template, or null.
+ */
+function askTemplateForUpdate(update) {
+  const value = String(update ?? "").trim();
+  if (value === "ask_first" || value === "ask_summary" ||
+      value === "ask_resend") {
+    return ASK_TEMPLATE.PRICES_2LANG;
+  }
+  if (value === "ask_no_prices") return ASK_TEMPLATE.NO_PRICE_2LANG;
+  if (value === "ask_ending") return ASK_TEMPLATE.ENDING_2LANG;
+  if (/^ask_question_.+/.test(value)) return ASK_TEMPLATE.QUESTION_2LANG;
+  return null;
+}
+
+/**
+ * The /messages body for one ask message.
+ *
+ * @param {object} args {phone, update, values} - values by VARIABLE name,
+ *   `token` (the ask's) for the button.
+ * @return {object|null} The request body, or null for an unknown update.
+ */
+function askTemplateMessage(args) {
+  const template = askTemplateForUpdate(args?.update);
+  if (!template) return null;
+  const values = args.values || {};
+  const parameter = (value) => ({type: "text", text: value});
+  return {
+    messaging_product: "whatsapp",
+    to: String(args.phone ?? "").replace(/\D/g, ""),
+    type: "template",
+    template: {
+      name: template,
+      language: {code: BILINGUAL_TEMPLATE_LANGUAGE},
+      components: [
+        {
+          type: "body",
+          parameters: ASK_TEMPLATE_VARIABLES[template].map((variable) =>
+            parameter(variableText(variable, values, "both"))),
+        },
+        {
+          // https://customer.laawoldigital.com/a/{{1}}
+          type: "button",
+          sub_type: "url",
+          index: "0",
+          parameters: [parameter(variableText(VARIABLE.TOKEN, values,
+              "both"))],
+        },
+      ],
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Parked cars (docs/PARKING_WHATSAPP.md §2). Four bilingual Utility
 // templates (language "en"), each with the tracking URL button
 // https://customer.laawoldigital.com/t/{{1}} (the car's tracking code). Like
@@ -1177,6 +1318,10 @@ module.exports = {
   REQUEST_TEMPLATE_VARIABLES,
   requestTemplateForUpdate,
   requestTemplateMessage,
+  ASK_TEMPLATE,
+  ASK_TEMPLATE_VARIABLES,
+  askTemplateForUpdate,
+  askTemplateMessage,
   LOGIN_TEMPLATE,
   LOGIN_TEMPLATE_LANGUAGES,
   loginCodeTemplateMessage,

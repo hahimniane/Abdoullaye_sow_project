@@ -8,7 +8,7 @@ import 'container_manifest.dart'
         containerStatusLoading,
         containerStatusShipped;
 import 'firestore_query_spec.dart';
-import 'package_requests.dart' show requestOpenStatuses;
+import 'package_requests.dart' show askClosedStates, requestOpenStatuses;
 
 /// Every query a business screen runs against its own records, as data.
 ///
@@ -368,6 +368,35 @@ FirestoreQuerySpec packageRequestsOpenSpec(String businessId) =>
 FirestoreQuerySpec packageRequestsMineSpec(String uid) => FirestoreQuerySpec(
   collection: 'packageRequests',
   filters: [QueryFilterSpec('sender.uid', QueryFilterOp.equal, uid.trim())],
+);
+
+/// How many closed asks the business's "Closed" section reads.
+const int askOutcomesLimit = 20;
+
+/// A business's recent asks that ended for it: another business chosen, the
+/// customer never chose, or it never answered (docs/ASK_BUSINESSES.md §8).
+/// Needs `packageRequests: businessId, ask.state, closedAtMs desc`.
+FirestoreQuerySpec packageAskOutcomesSpec(String businessId) =>
+    FirestoreQuerySpec(
+      collection: 'packageRequests',
+      filters: [
+        _business(businessId),
+        QueryFilterSpec('ask.state', QueryFilterOp.whereIn, askClosedStates),
+      ],
+      orderBy: 'closedAtMs',
+      descending: true,
+      limit: askOutcomesLimit,
+    );
+
+/// A signed-in customer's own asks ("My requests"): the rule lets the sender
+/// read them by `sender.uid` (docs/ASK_BUSINESSES.md §3). Not business
+/// scoped (the customer is not a business), newest first and capped.
+FirestoreQuerySpec packageAsksMineSpec(String uid) => FirestoreQuerySpec(
+  collection: 'packageAsks',
+  filters: [QueryFilterSpec('sender.uid', QueryFilterOp.equal, uid.trim())],
+  orderBy: 'createdAtMs',
+  descending: true,
+  limit: 30,
 );
 
 // ---------------------------------------------------------------------------

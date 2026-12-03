@@ -32,6 +32,9 @@
   # claims both; without it the browser lands on the form or the estimate.
   RewriteRule ^r/([A-Za-z0-9-]{3,40})/?$ /?service=package-request&r=$1 [R=302,L]
   RewriteRule ^e/([A-Za-z0-9_-]{43})/?$ /?service=package-estimate&t=$1 [R=302,L]
+  # An ask to several businesses (docs/ASK_BUSINESSES.md §2): /a/<token>.
+  # Not claimed by the apps' iOS file yet: it opens the website.
+  RewriteRule ^a/([A-Za-z0-9_-]{43})/?$ /?service=package-ask&a=$1 [R=302,L]
   # Staff invitations sent on WhatsApp (docs/STAFF_PHONE_INVITES.md §6): the
   # Accept button's /j/<token>. The app claims /j/; without it the browser
   # lands on the invitation page, which signs in with the invited number.

@@ -2479,6 +2479,74 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "packageAsks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "phoneKey",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "packageAsks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "sender.uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAtMs",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "packageAskPrices",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "countryId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "shipMode",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "signature",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "chosenAtMs",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "packageRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "businessId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ask.state",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "closedAtMs",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [

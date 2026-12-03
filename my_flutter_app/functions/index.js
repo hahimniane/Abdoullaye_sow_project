@@ -236,6 +236,8 @@ const {
 // Customer package requests (docs/PACKAGE_REQUESTS.md §8). Namespaced: the
 // pure rules share names (toMillis, moneyText) with helpers in this file.
 const packageRequests = require("./package_requests");
+// Asking several businesses for a price (docs/ASK_BUSINESSES.md).
+const packageAsks = require("./package_asks");
 const packagePriceList = require("./package_price_list");
 // Pay now on package requests (docs/PACKAGE_BOX_SIZES_PAY_NOW.md §3): the
 // pure rules, and the glue that index.js wires further down.
@@ -250,6 +252,7 @@ const {
   loginCodeTemplateMessage,
   parkingTemplateMessage,
   requestTemplateMessage,
+  askTemplateMessage,
 } = require("./whatsapp_templates");
 // Parking customers on WhatsApp (docs/PARKING_WHATSAPP.md).
 const parkingWhatsApp = require("./parking_whatsapp");
@@ -25590,6 +25593,22 @@ async function openPackageFlow({phone, lang, slug, profileName}) {
  */
 async function packageFlowCompleted({phone, lang, reply}) {
   const db = admin.firestore();
+  // A request sent to several businesses: how many were asked, and the link
+  // of the page where their prices arrive (free text: the customer wrote
+  // to us a moment ago).
+  if (reply.askToken) {
+    const session = reply.flowToken ? (await db
+        .collection(PACKAGE_FLOW_SESSIONS).doc(String(reply.flowToken))
+        .get()).data() || {} : {};
+    await sendWhatsAppMessage(whatsappInbox.freeFormBody({phone,
+      text: packageFlow.askDoneText({
+        count: Number(session.askCount) || 0,
+        pricedCount: Number(session.askPricedCount) || 0,
+        lowestCents: session.askLowestCents ?? null,
+        lang,
+        link: `https://customer.laawoldigital.com/a/${reply.askToken}`})}));
+    return;
+  }
   const code = packageRequests.normalizeRequestCode(reply.requestCode);
   const claim = code ? await db.collection("packageRequestCodes").doc(code)
       .get() : null;
@@ -25678,6 +25697,12 @@ function packageFlowEndpoint() {
     pickupQuotes: (address, ids) => pickupQuotesFor(db, address, ids,
         safeSecretValue(googleMapsApiKey)),
     createRequest: (data, session) => createPackageRequest(db, {
+      uid: `whatsapp:${String(session.phone).replace(/\D/g, "")}`,
+      anonymous: true, data, mapsKey: safeSecretValue(googleMapsApiKey)}),
+    // One request to several businesses (docs/ASK_BUSINESSES.md): the gate,
+    // and the ask itself (a refusal travels as the error's details.reason).
+    askEnabled: () => packageAsksEnabled(db),
+    createAsk: (data, session) => createPackageAsk(db, {
       uid: `whatsapp:${String(session.phone).replace(/\D/g, "")}`,
       anonymous: true, data, mapsKey: safeSecretValue(googleMapsApiKey)}),
     nowMs: () => Date.now(),
@@ -26679,6 +26704,10 @@ async function recordContainerUpdateAttempt(db, rowRef, row, fields) {
     await recordPackageRequestMessageAttempt(db, rowRef, row, fields);
     return;
   }
+  if (row && row.askId) {
+    await recordPackageAskMessageAttempt(db, rowRef, row, fields);
+    return;
+  }
   const lineRef = db.collection("containerLines")
       .doc(String(row.lineId || "-"));
   await db.runTransaction(async (tx) => {
@@ -27419,6 +27448,11 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
       if (claim.action !== "claim") return;
       if (row.requestId) {
         await deliverPackageRequestMessage(db, rowRef, row, claim);
+        return;
+      }
+      // A message about an ask sent to several businesses.
+      if (row.askId) {
+        await deliverPackageAskMessage(db, rowRef, row, claim);
         return;
       }
       const lineDoc = await db.collection("containerLines")
@@ -51256,6 +51290,8 @@ async function allPackageRequestOptions(db) {
   }
   options.sort((a, b) => a.country.name.localeCompare(b.country.name) ||
     a.businessName.localeCompare(b.businessName));
+  // Each row says how often its business answers an ask (§5.1).
+  await addAskFields(db, options);
   return options;
 }
 
@@ -51322,6 +51358,1508 @@ async function pickupQuotesFor(db, address, businessIds, key) {
   return quotes;
 }
 
+// ---------------------------------------------------------------------------
+// Asking several businesses for a price (docs/ASK_BUSINESSES.md): one
+// customer request becomes an ask (packageAsks) with one ordinary request per
+// business (its children). Everything is an action on an existing callable;
+// the rules are package_asks.js.
+// ---------------------------------------------------------------------------
+const PACKAGE_ASKS = "packageAsks";
+const PACKAGE_ASK_STATS = "packageAskStats";
+const PACKAGE_ASK_PRICES = "packageAskPrices";
+const PACKAGE_ASK_SWEEP_PAGE = 100;
+const PACKAGE_ASK_GATE_MS = 60 * 1000;
+const ASK_RESEND_GAP_MS = 60 * 60 * 1000;
+const ASK_USUAL_RANGE_LIMIT = 300;
+const ASK_DAY_MS = 24 * 60 * 60 * 1000;
+// What askStep calls a message, and the update of its queue row.
+const ASK_MESSAGE_UPDATE = Object.freeze({
+  first: "ask_first",
+  summary: "ask_summary",
+  no_prices: "ask_no_prices",
+  ending: "ask_ending",
+});
+const ASK_MESSAGE_FLAG = Object.freeze({
+  first: "firstAtMs",
+  summary: "summaryAtMs",
+  no_prices: "summaryAtMs",
+  ending: "endingAtMs",
+});
+// A business that cannot take the load is left out of the ask, not an error.
+const ASK_PICKUP_SKIPS = Object.freeze(["pickup_out_of_area",
+  "pickup_out_of_range", "pickup_origin_missing"]);
+
+let packageAsksGate = {value: false, atMs: 0};
+
+/**
+ * The gate of the feature: appConfig/packageAsks {enabled: true}, read at
+ * most once a minute (every time in the emulator, so a test can switch it).
+ *
+ * @param {object} db Firestore.
+ * @return {Promise<boolean>} Whether asking several businesses is on.
+ */
+async function packageAsksEnabled(db) {
+  const nowMs = Date.now();
+  const emulator = process.env.FUNCTIONS_EMULATOR === "true";
+  if (!emulator && nowMs - packageAsksGate.atMs < PACKAGE_ASK_GATE_MS) {
+    return packageAsksGate.value;
+  }
+  try {
+    const snap = await db.collection("appConfig").doc("packageAsks").get();
+    packageAsksGate = {value: snap.data()?.enabled === true, atMs: nowMs};
+  } catch (error) {
+    logger.warn("Package ask gate not read",
+        {error: String(error?.message || error)});
+    return false;
+  }
+  return packageAsksGate.value;
+}
+
+/**
+ * @param {number} nowMs Now.
+ * @param {string} zone A business time zone.
+ * @return {string} "YYYY-MM" in that zone.
+ */
+function askMonthKey(nowMs, zone) {
+  return packageRequests.dateKeyIn(nowMs,
+      packageRequests.businessTimeZone(zone)).slice(0, 7);
+}
+
+/**
+ * Counts events on a business's packageAskStats document (blind writes:
+ * increments need no read, so this is safe anywhere in a transaction).
+ *
+ * @param {object} tx The transaction.
+ * @param {object} db Firestore.
+ * @param {string} businessId The business.
+ * @param {string[]} events asked | priced | declined | missed | won | unwon.
+ * @param {string} zone The business's time zone.
+ * @param {number} nowMs Now.
+ * @return {void}
+ */
+function askStatsWrite(tx, db, businessId, events, zone, nowMs) {
+  const month = askMonthKey(nowMs, zone);
+  const counts = {};
+  let reset = false;
+  let misses = 0;
+  for (const event of events) {
+    const patch = packageAsks.statsPatch(event, month);
+    if (!patch) continue;
+    for (const [path, amount] of Object.entries(patch.increments)) {
+      const field = path.split(".")[2];
+      counts[field] = (counts[field] || 0) + amount;
+    }
+    if (patch.missStreak && patch.missStreak.set !== undefined) reset = true;
+    if (patch.missStreak && patch.missStreak.inc) {
+      misses += patch.missStreak.inc;
+    }
+  }
+  const body = {updatedAt: FirestoreFieldValue.serverTimestamp()};
+  if (Object.keys(counts).length > 0) {
+    body.months = {[month]: Object.fromEntries(Object.entries(counts)
+        .map(([field, amount]) =>
+          [field, FirestoreFieldValue.increment(amount)]))};
+  }
+  if (reset) body.missStreak = 0;
+  else if (misses) body.missStreak = FirestoreFieldValue.increment(misses);
+  tx.set(db.collection(PACKAGE_ASK_STATS).doc(businessId), body,
+      {merge: true});
+}
+
+/**
+ * Adds `ask: {answerRate, slow}` to every option row (the gate off or no
+ * history: null and false) and answers whether the feature is on.
+ *
+ * @param {object} db Firestore.
+ * @param {object[]} options requestOption rows (changed in place).
+ * @return {Promise<boolean>} The gate.
+ */
+async function addAskFields(db, options) {
+  const enabled = await packageAsksEnabled(db);
+  const stats = new Map();
+  if (enabled) {
+    const ids = [...new Set(options.map((option) => option.businessId))];
+    for (const group of inGroups(ids, 100)) {
+      const snaps = await db.getAll(...group.map((id) =>
+        db.collection(PACKAGE_ASK_STATS).doc(id)));
+      snaps.forEach((snap) => {
+        if (snap.exists) stats.set(snap.id, snap.data() || {});
+      });
+    }
+  }
+  const nowMs = Date.now();
+  for (const option of options) {
+    const row = stats.get(option.businessId);
+    option.ask = row ? {
+      answerRate: packageAsks.answerRate(row,
+          askMonthKey(nowMs, option.timeZone)),
+      slow: packageAsks.isSlow(row),
+    } : {answerRate: null, slow: false};
+  }
+  return enabled;
+}
+
+/**
+ * @param {object} db Firestore.
+ * @param {string} askId The ask.
+ * @return {Promise<object[]>} Its children as `{id, ...request}`.
+ */
+async function packageAskChildren(db, askId) {
+  const snap = await db.collection(PACKAGE_REQUESTS)
+      .where("askId", "==", askId).get();
+  return snap.docs.map((doc) => ({id: doc.id, ...doc.data()}));
+}
+
+/**
+ * Finds an ask by the token of its link (/a/<token>).
+ *
+ * @param {object} db Firestore.
+ * @param {*} token The token.
+ * @return {Promise<object>} The ask snapshot.
+ */
+async function packageAskByToken(db, token) {
+  const value = String(token || "").trim();
+  if (!REQUEST_TOKEN_PATTERN.test(value)) {
+    throw requestError("not-found", "ask_not_found");
+  }
+  const snap = await db.collection(PACKAGE_ASKS)
+      .where("token", "==", value).limit(1).get();
+  if (snap.empty) throw requestError("not-found", "ask_not_found");
+  return snap.docs[0];
+}
+
+/**
+ * The write that closes a child of an ask: the ordinary close patch with its
+ * `ask` object and any other fields changed in the same write, so the timers
+ * are worked out from the request as it will be.
+ *
+ * @param {object} child The child as stored (with or without its id).
+ * @param {object} args {status, entry, nowMs, reason, extra}.
+ * @return {object} The patch.
+ */
+function askChildClosePatch(child, {status, entry, nowMs, reason = "",
+  extra = {}}) {
+  const merged = {...child, ...extra};
+  return {...closeRequestPatch(merged, status, entry, nowMs, reason),
+    ...extra};
+}
+
+/**
+ * The sentence "Name / area / pieces" the notifications use needs the child
+ * as it will be stored: a stored child with a patch laid over it.
+ *
+ * @param {object} child The child.
+ * @param {object} patch What was written (sentinels do not matter).
+ * @return {object} The merged child.
+ */
+function askChildAfter(child, patch) {
+  return {...child, ...patch};
+}
+
+/**
+ * Tells a business about an ask event, in each reader's language.
+ *
+ * @param {object} db Firestore.
+ * @param {string} event ask_new | ask_list_price | ask_won | ask_lost |
+ *   ask_no_choice | ask_switched_away | ask_answer | ask_missed.
+ * @param {object} child The business's child (as it is now).
+ * @param {object} [extra] {rank, answer}.
+ * @return {Promise<number>} How many people were told.
+ */
+function notifyPackageAskBusiness(db, event, child, extra = {}) {
+  return notifyPackageRequestStaff(db, {
+    businessId: String(child.businessId), requestId: String(child.id),
+    request: child, event,
+    words: (language) => packageAsks.askNotificationText(event, child,
+        language, extra),
+  });
+}
+
+/**
+ * Queues one ask message on the WhatsApp queue (containerUpdates), at most
+ * once per row id. Never fails the caller: the ask is already written.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {askId, update, rowKey (a message that may go more
+ *   than once keys its row)}.
+ * @return {Promise<void>}
+ */
+async function queuePackageAskMessage(db, {askId, update, rowKey}) {
+  try {
+    const askRef = db.collection(PACKAGE_ASKS).doc(askId);
+    const rowRef = db.collection("containerUpdates")
+        .doc(`ask_${askId}_${rowKey || update}`
+            .replace(/[^A-Za-z0-9_-]/g, ""));
+    const status = containerWhatsAppConfigured() ?
+      CONTAINER_UPDATE_STATUS.QUEUED : CONTAINER_UPDATE_STATUS.WAITING;
+    await db.runTransaction(async (tx) => {
+      const [askDoc, rowDoc] = await tx.getAll(askRef, rowRef);
+      if (!askDoc.exists || rowDoc.exists) return;
+      const ask = askDoc.data() || {};
+      const phone = packageRequests.e164(ask.sender?.phoneE164);
+      if (!phone) {
+        tx.update(askRef, {
+          whatsapp: {update, status: "skipped", error: "no_phone",
+            atMs: Date.now()},
+        });
+        return;
+      }
+      tx.create(rowRef, {
+        businessId: "",
+        requestId: "",
+        askId,
+        containerId: "",
+        lineId: "",
+        update,
+        role: "sender",
+        name: String(ask.sender?.name || ""),
+        phone,
+        trackingCode: "",
+        businessName: "",
+        status,
+        attempts: 0,
+        createdAt: FirestoreFieldValue.serverTimestamp(),
+      });
+      tx.update(askRef, {
+        whatsapp: {update, status, error: "", atMs: Date.now()},
+      });
+    });
+  } catch (error) {
+    logger.error("Could not queue the package ask message", {
+      askId, update, error: String(error),
+    });
+  }
+}
+
+/**
+ * Records one send attempt of an ask message on its row and on the ask.
+ *
+ * @param {object} db Firestore.
+ * @param {object} rowRef The containerUpdates row.
+ * @param {object} row The row as claimed.
+ * @param {object} fields What to write on the row (status included).
+ * @return {Promise<void>}
+ */
+async function recordPackageAskMessageAttempt(db, rowRef, row, fields) {
+  const askRef = db.collection(PACKAGE_ASKS).doc(String(row.askId || "-"));
+  await db.runTransaction(async (tx) => {
+    const askDoc = await tx.get(askRef);
+    tx.update(rowRef, {...fields,
+      updatedAt: FirestoreFieldValue.serverTimestamp()});
+    if (!askDoc.exists) return;
+    tx.update(askRef, {
+      whatsapp: {update: String(row.update || ""),
+        status: String(fields.status || ""),
+        error: String(fields.error || "").slice(0, 300), atMs: Date.now()},
+    });
+  });
+}
+
+/**
+ * Why a queued ask message should not go out any more, "" when it should.
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @param {string} update The row's update.
+ * @param {number} nowMs Now.
+ * @return {string} The reason, or "".
+ */
+function packageAskMessageSkipReason(ask, children, update, nowMs) {
+  const phase = packageAsks.askPhase(ask, children, nowMs);
+  if (update === "ask_no_prices") {
+    return phase === "chosen" || phase === "cancelled" ?
+      `The request is ${phase}.` : "";
+  }
+  if (phase !== "open") return `The request is ${phase}.`;
+  if (/^ask_question_/.test(update)) {
+    const id = update.slice("ask_question_".length);
+    const child = children.find((c) => (c.ask?.questions || [])
+        .some((q) => q.id === id));
+    const question = child ? child.ask.questions.find((q) => q.id === id) :
+      null;
+    if (!question) return "The question no longer exists.";
+    if (question.answer) return "The question was already answered.";
+    if (child.ask.state !== "open") return "The business closed its offer.";
+    return "";
+  }
+  return children.some(packageAsks.hasPrice) ? "" : "No price yet.";
+}
+
+/**
+ * Sends one claimed ask message (deliverContainerCustomerUpdate hands ask
+ * rows here). Built at send time from the ask as it is now.
+ *
+ * @param {object} db Firestore.
+ * @param {object} rowRef The row.
+ * @param {object} row The row as claimed.
+ * @param {object} claim The claim decision (attempts).
+ * @return {Promise<void>}
+ */
+async function deliverPackageAskMessage(db, rowRef, row, claim) {
+  const askDoc = await db.collection(PACKAGE_ASKS)
+      .doc(String(row.askId)).get();
+  if (!askDoc.exists) {
+    await recordPackageAskMessageAttempt(db, rowRef, row, {
+      status: CONTAINER_UPDATE_STATUS.FAILED, leaseUntilMs: 0,
+      error: "The request no longer exists."});
+    return;
+  }
+  const ask = {id: askDoc.id, ...askDoc.data()};
+  const children = await packageAskChildren(db, ask.id);
+  const nowMs = Date.now();
+  const skip = packageAskMessageSkipReason(ask, children,
+      String(row.update || ""), nowMs);
+  if (skip) {
+    await rowRef.update({status: "skipped", leaseUntilMs: 0, error: skip,
+      updatedAt: FirestoreFieldValue.serverTimestamp()});
+    return;
+  }
+  const message = askTemplateMessage({
+    phone: row.phone,
+    update: row.update,
+    values: packageAsks.askMessageValues(ask, children, row.update, nowMs, {
+      destinationFr: containerDestinationName(ask, null, "fr")}),
+  });
+  if (!message) {
+    await recordPackageAskMessageAttempt(db, rowRef, row, {
+      status: CONTAINER_UPDATE_STATUS.FAILED, leaseUntilMs: 0,
+      error: `No WhatsApp template for the update "${row.update}".`});
+    return;
+  }
+  const sent = await sendWhatsAppMessage(message);
+  const status = statusAfterAttempt(whatsappSendOutcome(sent),
+      claim.attempts);
+  const waitingForTemplate =
+    status === CONTAINER_UPDATE_STATUS.WAITING_TEMPLATE;
+  await recordPackageAskMessageAttempt(db, rowRef, row, {
+    status,
+    leaseUntilMs: 0,
+    ...(waitingForTemplate ?
+      {attempts: Math.max(0, claim.attempts - 1)} : {}),
+    whatsappMessageId: sent.messageId,
+    error: status === CONTAINER_UPDATE_STATUS.SENT ? "" : sent.error,
+    ...(status === CONTAINER_UPDATE_STATUS.SENT ?
+      {sentAt: FirestoreFieldValue.serverTimestamp()} : {}),
+  });
+  if (status === CONTAINER_UPDATE_STATUS.RETRYING) {
+    throw new Error(`Ask message ${rowRef.id} will be retried: ` +
+      sent.error);
+  }
+}
+
+/**
+ * Brings an ask up to date: children nobody answered in time close, an ask
+ * that was not chosen in time ends (ranks are written), the customer's
+ * messages are queued and the businesses are told. Idempotent: it does only
+ * what is due (askStep) and runs from the sweep, from every ask action and
+ * when the customer opens the ask.
+ *
+ * @param {object} db Firestore.
+ * @param {string} askId The ask.
+ * @param {number} [nowMs] Now.
+ * @return {Promise<?object>} {messages, ended}, or null for a missing ask.
+ */
+async function processPackageAsk(db, askId, nowMs = Date.now()) {
+  const askRef = db.collection(PACKAGE_ASKS).doc(askId);
+  const done = await db.runTransaction(async (tx) => {
+    const askSnap = await tx.get(askRef);
+    if (!askSnap.exists) return null;
+    const ask = {id: askSnap.id, ...askSnap.data()};
+    const kids = await tx.get(db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", askId));
+    const children = kids.docs.map((doc) => ({id: doc.id, ...doc.data()}));
+    const step = packageAsks.askStep(ask, children, nowMs);
+    const expiring = new Map(step.expireChildren.map((e) => [e.id, e.state]));
+    const rankOf = step.end ? packageAsks.ranks(children) : {};
+    const missed = [];
+    const noChoice = [];
+    const closed = [];
+    for (const child of children) {
+      const state = expiring.get(child.id);
+      const rank = rankOf[child.id] || null;
+      if (!state && !rank) continue;
+      const nextAsk = {...(child.ask || {}),
+        ...(state ? {state, closedAtMs: nowMs} : {}),
+        ...(rank ? {rank} : {})};
+      const ref = db.collection(PACKAGE_REQUESTS).doc(child.id);
+      if (state && packageRequests.isOpenStatus(child.status)) {
+        const silent = state === packageAsks.ASK_STATE.NO_ANSWER;
+        const patch = askChildClosePatch(child, {
+          status: packageRequests.STATUS.EXPIRED,
+          entry: {action: "expired", byUid: "", byName: ""}, nowMs,
+          reason: silent ? "No answer in time" : "Not chosen in time",
+          extra: {ask: nextAsk}});
+        tx.update(ref, patch);
+        closed.push(child.id);
+        const after = askChildAfter(child, patch);
+        if (silent) {
+          askStatsWrite(tx, db, child.businessId, ["missed"],
+              child.timeZone, nowMs);
+          missed.push(after);
+        } else {
+          noChoice.push(after);
+        }
+      } else {
+        tx.update(ref, {ask: nextAsk,
+          updatedAt: FirestoreFieldValue.serverTimestamp()});
+      }
+    }
+    const patch = {};
+    for (const message of step.messages) {
+      patch[`messages.${ASK_MESSAGE_FLAG[message]}`] = nowMs;
+    }
+    if (step.end) {
+      patch.status = packageAsks.ASK_STATUS.ENDED;
+      patch.endReason = step.end;
+      patch.closedAtMs = nowMs;
+    }
+    const wantAt = step.end ? 0 : Number(step.nextActionAtMs) || 0;
+    const haveAt = packageRequests.toMillis(ask.nextActionAt);
+    const wantAction = step.end ? "" : step.nextAction;
+    if (wantAction !== String(ask.nextAction || "") || wantAt !== haveAt) {
+      patch.nextAction = wantAction;
+      patch.nextActionAt = wantAt ?
+        FirestoreTimestamp.fromMillis(wantAt) : null;
+    }
+    if (Object.keys(patch).length > 0) {
+      tx.update(askRef, {...patch,
+        updatedAt: FirestoreFieldValue.serverTimestamp()});
+    }
+    return {messages: step.messages, ended: Boolean(step.end), missed,
+      noChoice, closed};
+  });
+  if (!done) return null;
+  for (const message of done.messages) {
+    await queuePackageAskMessage(db, {askId,
+      update: ASK_MESSAGE_UPDATE[message]});
+  }
+  await Promise.all([
+    ...done.missed.map((child) =>
+      notifyPackageAskBusiness(db, "ask_missed", child)),
+    ...done.noChoice.map((child) =>
+      notifyPackageAskBusiness(db, "ask_no_choice", child)),
+    ...done.closed.map((id) => packagePayNowHandlers.closeSessions(id)),
+  ]);
+  return {messages: done.messages, ended: done.ended};
+}
+
+/**
+ * The open ask of a phone number for a destination, if there is a real one:
+ * an ask whose deadline passed is brought up to date first.
+ *
+ * @param {object} db Firestore.
+ * @param {string} phoneKey "<digits>|<countryId>".
+ * @param {number} nowMs Now.
+ * @return {Promise<?{ask: object, children: object[]}>} The ask.
+ */
+async function openPackageAskFor(db, phoneKey, nowMs) {
+  const snap = await db.collection(PACKAGE_ASKS)
+      .where("phoneKey", "==", phoneKey).where("status", "==", "open")
+      .limit(5).get();
+  for (const doc of snap.docs) {
+    let ask = {id: doc.id, ...doc.data()};
+    let children = await packageAskChildren(db, doc.id);
+    if (packageAsks.askPhase(ask, children, nowMs) !== "open") {
+      await processPackageAsk(db, doc.id, nowMs);
+      ask = {id: doc.id, ...(await doc.ref.get()).data()};
+      if (ask.status !== "open") continue;
+      children = await packageAskChildren(db, doc.id);
+    }
+    return {ask, children};
+  }
+  return null;
+}
+
+/**
+ * Sends the link of an open ask to its customer again, at most once an hour
+ * and only when there is a price to look at.
+ *
+ * @param {object} db Firestore.
+ * @param {{ask: object, children: object[]}} found The open ask.
+ * @param {number} nowMs Now.
+ * @return {Promise<void>}
+ */
+async function resendPackageAskLink(db, found, nowMs) {
+  if (!found.children.some(packageAsks.hasPrice)) return;
+  const ref = db.collection(PACKAGE_ASKS).doc(found.ask.id);
+  const claimed = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const last = Number(snap.data()?.messages?.resendAtMs) || 0;
+    if (!snap.exists || nowMs - last < ASK_RESEND_GAP_MS) return false;
+    tx.update(ref, {"messages.resendAtMs": nowMs});
+    return true;
+  });
+  if (claimed) {
+    await queuePackageAskMessage(db, {askId: found.ask.id,
+      update: "ask_resend", rowKey: `ask_resend_${nowMs}`});
+  }
+}
+
+/**
+ * What the customer is told when an ask is created (or replayed).
+ *
+ * @param {object} ask The ask as stored.
+ * @param {object[]} children Its children.
+ * @param {boolean} replayed Whether this is a replay.
+ * @return {object} The answer of §5.2.
+ */
+function packageAskAnswer(ask, children, replayed) {
+  const priced = children.filter(packageAsks.hasPrice)
+      .map((child) => Number(child.estimate.totalCents));
+  return {
+    success: true,
+    ask: true,
+    askId: ask.id,
+    token: ask.token,
+    count: Number(ask.count) || children.length,
+    pricedCount: priced.length,
+    lowestCents: priced.length ? Math.min(...priced) : null,
+    answerByMs: Number(ask.answerByMs) || 0,
+    endsAtMs: Number(ask.endsAtMs) || 0,
+    skipped: Array.isArray(ask.skipped) ? ask.skipped : [],
+    replayed,
+  };
+}
+
+/**
+ * Creates an ask: one request to several businesses
+ * (docs/ASK_BUSINESSES.md §3 and §5.2). The website, the app and the WhatsApp
+ * form all come through here (submitPackageRequest with `ask: true`).
+ *
+ * Each business's pieces are checked and priced with that business's own
+ * list by the same rules as a single request (validateSubmission with the
+ * day and time deferred: they come after the customer chooses). The
+ * customer's name, number and street stay in the ask; the children carry
+ * only the area.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {uid (the session), anonymous, data (the
+ *   submission), mapsKey, previousAskId (an "Ask again")}.
+ * @return {Promise<object>} {success, ask, askId, token, count,
+ *   pricedCount, lowestCents, answerByMs, endsAtMs, skipped, replayed}.
+ */
+async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
+  previousAskId = ""}) {
+  if (!(await packageAsksEnabled(db))) {
+    throw requestError("failed-precondition", "ask_unavailable");
+  }
+  const nowMs = Date.now();
+  const ids = [...new Set((Array.isArray(data.businessIds) ?
+    data.businessIds : []).map((id) => String(id || "").trim())
+      .filter((id) => id && !id.includes("/")))];
+  if (ids.length > packageAsks.ASK_TIMER.MAX_BUSINESSES) {
+    throw requestInvalid(["ask_too_many"]);
+  }
+  if (ids.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
+    throw requestError("failed-precondition", "ask_too_few");
+  }
+  // The same key from the same session within 10 minutes is the same ask.
+  const key = String(data.idempotencyKey || "").trim();
+  const keyRef = key ? db.collection("packageRequestKeys").doc(
+      crypto.createHash("sha256").update(`${uid}|${key}`)
+          .digest("hex")) : null;
+  const replayOf = async (keyDoc) => {
+    const stored = keyDoc.exists ? keyDoc.data() || {} : null;
+    if (!stored || !stored.askId || nowMs - Number(stored.createdAtMs || 0) >
+        packageRequests.TIMER.IDEMPOTENCY_MS) {
+      return null;
+    }
+    const first = await db.collection(PACKAGE_ASKS).doc(stored.askId).get();
+    if (!first.exists) return null;
+    return packageAskAnswer({id: first.id, ...first.data()},
+        await packageAskChildren(db, first.id), true);
+  };
+  if (keyRef) {
+    const replay = await replayOf(await keyRef.get());
+    if (replay) return replay;
+  }
+  const countryId = String(data.destinationCountryId || "").trim();
+  const channel = String(data.channel || "").trim();
+  if (!["web", "app", "whatsapp"].includes(channel)) {
+    throw requestInvalid(["channel_invalid"]);
+  }
+  const photoWanted = String(data.photoBusinessId || "").trim();
+  const photoBusinessId = ids.includes(photoWanted) ? photoWanted : ids[0];
+  const piecesBy = data.piecesByBusiness &&
+    typeof data.piecesByBusiness === "object" ? data.piecesByBusiness : {};
+  const loaded = await Promise.all(ids.map(async (businessId) => {
+    const businessDoc = await db.collection("businesses").doc(businessId)
+        .get();
+    const business = businessDoc.exists ? businessDoc.data() || {} : null;
+    const option = business ? await loadPackageRequestOption(db, businessId,
+        business, countryId) : null;
+    return {businessId, business, option};
+  }));
+  // Each business is checked as a single request whose day and time are left
+  // for later; one that cannot take it is skipped, a bad form is refused.
+  const kept = [];
+  const skipped = [];
+  const errors = [];
+  for (const entry of loaded) {
+    const checked = packageRequests.validateSubmission({
+      handoff: data.handoff,
+      shipMode: data.shipMode,
+      channel,
+      foundVia: "laawol",
+      language: data.language,
+      idempotencyKey: key,
+      destinationCountryId: countryId,
+      sender: data.sender,
+      receiver: data.receiver,
+      pieces: piecesBy[entry.businessId],
+      ...(data.pickup ? {pickup: {address: data.pickup.address}} : {}),
+    }, {option: entry.option, business: entry.business,
+      businessId: photoBusinessId, uid, nowMs, deferWhen: true,
+      priceListDoc: entry.option ? entry.option.priceListDoc : null});
+    if (checked.precondition) {
+      skipped.push({businessId: entry.businessId,
+        reason: checked.precondition});
+      continue;
+    }
+    checked.errors.forEach((code) => {
+      if (!errors.includes(code)) errors.push(code);
+    });
+    kept.push({...entry, checked});
+  }
+  if (errors.length > 0) throw requestInvalid(errors);
+  const collect = kept.length > 0 &&
+    kept[0].checked.record.handoff === packageRequests.HANDOFF.COLLECT;
+  // The pickup fee of each business that prices pickups; one that does not
+  // reach the address is skipped, one without pricing is asked unpriced.
+  if (collect) {
+    await Promise.all(kept.map(async (entry) => {
+      entry.quote = null;
+      const config = resolveServicePickup(entry.business.pickupPlan,
+          "packages");
+      if (!config) return;
+      try {
+        entry.quote = await computePlanPickupFee({config,
+          business: entry.business,
+          address: entry.checked.record.pickup.address, key: mapsKey});
+      } catch (error) {
+        const reason = String(error?.details?.reason || "");
+        if (!ASK_PICKUP_SKIPS.includes(reason)) throw error;
+        entry.skip = reason;
+      }
+    }));
+    for (const entry of kept.filter((e) => e.skip)) {
+      skipped.push({businessId: entry.businessId, reason: entry.skip});
+    }
+    kept.splice(0, kept.length, ...kept.filter((e) => !e.skip));
+  }
+  if (kept.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
+    throw requestError("failed-precondition", "ask_too_few", {skipped});
+  }
+  const sender = kept[0].checked.record.sender;
+  const receiver = kept[0].checked.record.receiver;
+  const phoneKey = `${sender.phoneE164.replace(/\D/g, "")}|${countryId}`;
+  // One open ask per phone number and destination: its link goes again, the
+  // other ask's token never comes back.
+  const open = await openPackageAskFor(db, phoneKey, nowMs);
+  if (open) {
+    await resendPackageAskLink(db, open, nowMs);
+    throw requestError("failed-precondition", "ask_open");
+  }
+  // Every photo must be one of this session's own uploads, a real image
+  // under the size the rule allows (checked once, whoever receives it).
+  const sources = [...new Set(kept.flatMap((e) => e.checked.photoPaths))];
+  const bucket = requestPhotoBucket();
+  if (sources.length > 0) {
+    const metas = await Promise.all(sources.map((path) =>
+      bucket.file(path).getMetadata().then(([meta]) => meta)
+          .catch(() => null)));
+    if (metas.some((meta) => !packageRequests.photoMetadataValid(meta))) {
+      throw requestInvalid(["photo_invalid"]);
+    }
+  }
+  try {
+    await enforceRateLimitForIdentity(
+        `phone:${sender.phoneE164.replace(/\D/g, "")}`,
+        {name: "packageRequestPhone", limit: 5, windowSeconds: 60 * 60});
+  } catch (error) {
+    if (error?.code === "resource-exhausted") {
+      throw requestError("resource-exhausted", "rate_limited");
+    }
+    throw error;
+  }
+  // Each business gets its own copy of the photos, in its own folder.
+  const copies = [];
+  for (const entry of kept) {
+    entry.photos = new Map(entry.checked.photoPaths.map((path) =>
+      [path, `${packageRequests.PHOTO_ROOT}/${entry.businessId}/${uid}/` +
+        path.split("/").pop()]));
+    for (const [from, to] of entry.photos) {
+      if (from !== to) {
+        copies.push(bucket.file(from).copy(bucket.file(to)));
+      }
+    }
+  }
+  try {
+    await Promise.all(copies);
+  } catch (error) {
+    logger.warn("Ask photos not copied",
+        {error: String(error?.message || error)});
+    throw requestInvalid(["photo_invalid"]);
+  }
+  const askRef = db.collection(PACKAGE_ASKS).doc();
+  const token = crypto.randomBytes(32).toString("base64url");
+  const answerByMs = nowMs + packageAsks.ASK_TIMER.ANSWER_MS;
+  const endsAtMs = nowMs + packageAsks.ASK_TIMER.HOLD_MS;
+  const remindAtMs = endsAtMs - packageAsks.ASK_TIMER.REMIND_BEFORE_MS;
+  const pickupAddress = collect ?
+    kept[0].checked.record.pickup.address : "";
+  const children = kept.map((entry) => {
+    const base = entry.checked.record;
+    const pieces = base.pieces.map((piece) => ({...piece,
+      photoPaths: (piece.photoPaths || []).map((path) =>
+        entry.photos.get(path) || path)}));
+    const fee = entry.quote;
+    const pickupPriced = !collect || Boolean(fee);
+    const feeCents = fee ? fee.feeCents : 0;
+    const automatic = packageRequests.automaticEstimate(pieces, nowMs);
+    const estimate = automatic && pickupPriced ? {...automatic,
+      pickupFeeCents: feeCents,
+      totalCents: automatic.totalCents + feeCents} : null;
+    const area = collect ? (packageAsks.areaLabel(pickupAddress, null) ||
+      String(fee?.borough || "")) : "";
+    return {
+      ref: db.collection(PACKAGE_REQUESTS).doc(),
+      token: crypto.randomBytes(32).toString("base64url"),
+      entry, pieces, estimate, area,
+      pickup: collect ? {address: area, date: "", window: "", note: "",
+        hidden: true,
+        ...(fee ? {feeCents, quote: {model: fee.model,
+          borough: fee.borough || "",
+          distanceMiles: fee.distanceMiles ?? null}} : {})} : null,
+      record: base,
+    };
+  });
+  let created = null;
+  let replay = null;
+  for (let attempt = 0; attempt < 6 && !created; attempt++) {
+    const codes = new Set();
+    while (codes.size < children.length) codes.add(newRequestCode());
+    const codeList = [...codes];
+    try {
+      replay = await db.runTransaction(async (tx) => {
+        const keyDoc = keyRef ? await tx.get(keyRef) : null;
+        const previousRef = previousAskId ?
+          db.collection(PACKAGE_ASKS).doc(previousAskId) : null;
+        const previous = previousRef ? await tx.get(previousRef) : null;
+        if (keyDoc) {
+          const stored = keyDoc.exists ? keyDoc.data() || {} : null;
+          if (stored && nowMs - Number(stored.createdAtMs || 0) <=
+              packageRequests.TIMER.IDEMPOTENCY_MS) {
+            return stored;
+          }
+        }
+        if (previous && previous.data()?.nextAskId) {
+          throw requestError("failed-precondition", "ask_open");
+        }
+        const askRecord = {
+          token,
+          status: packageAsks.ASK_STATUS.OPEN,
+          endReason: "",
+          sender: {...sender, ...(anonymous ? {} : {uid})},
+          receiver,
+          submittedByUid: uid,
+          language: kept[0].checked.record.language,
+          channel,
+          foundVia: "laawol",
+          destinationCountryId: countryId,
+          destinationCountryName:
+            kept[0].checked.record.destinationCountryName,
+          shipMode: kept[0].checked.record.shipMode,
+          handoff: kept[0].checked.record.handoff,
+          pickup: collect ? {address: pickupAddress,
+            areaLabel: children[0].area} : null,
+          input: {piecesByBusiness: piecesBy, photoBusinessId,
+            businessIds: ids},
+          businessIds: kept.map((e) => e.businessId),
+          children: Object.fromEntries(children.map((c) =>
+            [c.entry.businessId, {requestId: c.ref.id,
+              businessName: c.record.businessName}])),
+          count: kept.length,
+          skipped,
+          phoneKey,
+          timeZone: kept[0].checked.record.timeZone,
+          createdAtMs: nowMs,
+          answerByMs,
+          endsAtMs,
+          remindAtMs,
+          messages: {firstAtMs: 0, summaryAtMs: 0, endingAtMs: 0,
+            resendAtMs: 0},
+          chosenRequestId: "",
+          chosenBusinessId: "",
+          chosenAtMs: 0,
+          switches: [],
+          previousAskId,
+          nextAskId: "",
+          whatsapp: null,
+          nextAction: "",
+          nextActionAt: null,
+          closedAtMs: 0,
+          createdAt: FirestoreTimestamp.fromMillis(nowMs),
+          updatedAt: FirestoreFieldValue.serverTimestamp(),
+        };
+        tx.create(askRef, askRecord);
+        children.forEach((child, index) => {
+          const base = child.record;
+          const state = child.estimate ? packageRequests.STATUS.ESTIMATE_SENT :
+            packageRequests.STATUS.NEW;
+          const record = {
+            ...base,
+            businessId: child.entry.businessId,
+            pieces: child.pieces,
+            sender: {name: "", phoneE164: ""},
+            receiver: {name: "", phoneE164: ""},
+            locationId: "",
+            location: null,
+            plannedDate: "",
+            plannedWindow: null,
+            pickup: child.pickup,
+            submittedByUid: uid,
+            askId: askRef.id,
+            ask: {count: kept.length, answerByMs, endsAtMs,
+              state: packageAsks.ASK_STATE.OPEN,
+              listPriceAuto: Boolean(child.estimate),
+              areaLabel: child.area, rank: null, questions: [],
+              closedAtMs: 0},
+            code: codeList[index],
+            token: child.token,
+            status: state,
+            estimate: child.estimate ? {...child.estimate,
+              sentAt: FirestoreTimestamp.fromMillis(nowMs)} : null,
+            estimateHistory: child.estimate ? [child.estimate] : [],
+            confirmedVersion: null,
+            confirmedAt: null,
+            confirmedAtMs: 0,
+            confirmedVia: "",
+            confirmedTotalCents: null,
+            priceDropped: false,
+            lock: null,
+            reminders: {},
+            lineId: "",
+            trackingCode: "",
+            receivedAt: null,
+            receivedAtMs: 0,
+            payment: {timing: "at_handoff", paidCents: 0},
+            cardOrder: null,
+            declineReason: "",
+            whatsapp: null,
+            whatsappUnreachable: false,
+            history: packageRequests.appendHistory([], {
+              atMs: nowMs, action: "submitted", byUid: "", byName: "",
+              ...(child.estimate ? {version: 1,
+                totalCents: child.estimate.totalCents} : {}),
+            }),
+            closedAt: null,
+            closedAtMs: 0,
+            photosDeletedAt: null,
+            createdAt: FirestoreTimestamp.fromMillis(nowMs),
+            createdAtMs: nowMs,
+            updatedAt: FirestoreFieldValue.serverTimestamp(),
+          };
+          child.stored = record;
+          tx.create(db.collection("packageRequestCodes")
+              .doc(codeList[index]), {requestId: child.ref.id,
+            createdAt: FirestoreFieldValue.serverTimestamp()});
+          tx.create(child.ref, {...record, ...requestTimerFields(record)});
+          askStatsWrite(tx, db, child.entry.businessId,
+              child.estimate ? ["asked", "priced"] : ["asked"],
+              record.timeZone, nowMs);
+        });
+        if (keyRef) {
+          tx.set(keyRef, {askId: askRef.id, createdAtMs: nowMs,
+            expiresAt: FirestoreTimestamp.fromMillis(nowMs +
+              packageRequests.TIMER.IDEMPOTENCY_MS * 6)});
+        }
+        if (previousRef) {
+          tx.update(previousRef, {nextAskId: askRef.id,
+            updatedAt: FirestoreFieldValue.serverTimestamp()});
+        }
+        return null;
+      });
+      created = true;
+    } catch (error) {
+      // A code was taken a moment ago: try other ones.
+      if (error?.code !== 6 && error?.code !== "already-exists") throw error;
+    }
+  }
+  if (replay) {
+    const answer = await replayOf({exists: true, data: () => replay});
+    if (answer) return answer;
+  }
+  if (!created) throw new HttpsError("internal", "Could not send the request.");
+  // Tag every file so the stray-upload sweep leaves them alone.
+  await Promise.all(children.flatMap((child) => [...child.entry.photos
+      .values()].map((path) => bucket.file(path).setMetadata({metadata:
+        {askId: askRef.id, requestId: child.ref.id}})
+      .catch((error) => logger.warn("Ask photo not tagged", {
+        path, error: String(error)})))));
+  const keptSources = new Set(kept.flatMap((e) => [...e.photos.values()]));
+  await Promise.all(sources.filter((path) => !keptSources.has(path))
+      .map((path) => bucket.file(path).setMetadata({metadata:
+        {askId: askRef.id}}).catch(() => null)));
+  await Promise.all(children.map((child) => {
+    const event = child.estimate ? "ask_list_price" : "ask_new";
+    const stored = {id: child.ref.id, ...child.stored};
+    return notifyPackageAskBusiness(db, event, stored);
+  }));
+  await processPackageAsk(db, askRef.id, nowMs).catch((error) =>
+    logger.error("The new ask could not be processed",
+        {askId: askRef.id, error: String(error?.message || error)}));
+  return packageAskAnswer({id: askRef.id, token, count: kept.length,
+    answerByMs, endsAtMs, skipped},
+  children.map((child) => ({estimate: child.estimate,
+    ask: {state: packageAsks.ASK_STATE.OPEN}})), false);
+}
+
+/**
+ * The customer's page of an ask (§5.3): up to date first, then the view with
+ * what each business's option adds (rating, next departure, drop-off spots).
+ *
+ * @param {object} db Firestore.
+ * @param {object} askDoc The ask snapshot (found by token).
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {ask: view}.
+ */
+async function packageAskPage(db, askDoc, nowMs) {
+  await processPackageAsk(db, askDoc.id, nowMs);
+  const fresh = await askDoc.ref.get();
+  const ask = {id: fresh.id, ...fresh.data()};
+  const children = await packageAskChildren(db, ask.id);
+  const gate = await packageAsksEnabled(db);
+  const stats = new Map();
+  if (gate) {
+    const snaps = await db.getAll(...children.map((child) =>
+      db.collection(PACKAGE_ASK_STATS).doc(String(child.businessId))));
+    snaps.forEach((snap) => {
+      if (snap.exists) stats.set(snap.id, snap.data() || {});
+    });
+  }
+  const options = {};
+  const phones = {};
+  await Promise.all(children.map(async (child) => {
+    const businessDoc = await db.collection("businesses")
+        .doc(String(child.businessId)).get();
+    const business = businessDoc.data() || {};
+    phones[child.businessId] = String(business.phone || "");
+    const option = await loadPackageRequestOption(db, child.businessId,
+        business, ask.destinationCountryId);
+    options[child.businessId] = {
+      profileImageUrl: String(option?.profileImageUrl ||
+        business.profileImageUrl || ""),
+      rating: option ? option.rating : null,
+      reviewCount: option ? option.reviewCount : 0,
+      coversLoss: option ? option.coversLoss === true : false,
+      departureKey: String(option?.departures?.[ask.shipMode]?.dateKey || ""),
+      slow: packageAsks.isSlow(stats.get(child.businessId)),
+      timeZone: option ? option.timeZone : child.timeZone,
+      locations: option ? option.bringIn.locations : [],
+    };
+  }));
+  let nextAskToken = "";
+  if (ask.nextAskId) {
+    nextAskToken = String((await db.collection(PACKAGE_ASKS)
+        .doc(String(ask.nextAskId)).get()).data()?.token || "");
+  }
+  return {ask: packageAsks.askView(ask, children, {options,
+    chosenBusinessPhone: phones[ask.chosenBusinessId] || "",
+    nextAskToken}, nowMs)};
+}
+
+/**
+ * The customer chooses a business of an ask, or changes to another one
+ * (§5.4): that business's request is confirmed with the customer's contact,
+ * day and time; the others close.
+ *
+ * @param {object} db Firestore.
+ * @param {object} askDoc The ask snapshot.
+ * @param {object} data {requestId, version, when}.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {success, status, requestId, token, code,
+ *   switched}.
+ */
+async function choosePackageAskOffer(db, askDoc, data, nowMs) {
+  const requestId = String(data.requestId || "").trim();
+  const chosenRef = requestId && !requestId.includes("/") ?
+    db.collection(PACKAGE_REQUESTS).doc(requestId) : null;
+  const chosenSnap = chosenRef ? await chosenRef.get() : null;
+  if (!chosenSnap || !chosenSnap.exists ||
+      String(chosenSnap.data()?.askId) !== askDoc.id) {
+    throw requestError("failed-precondition", "ask_offer_unavailable");
+  }
+  const businessId = String(chosenSnap.data().businessId);
+  const businessDoc = await db.collection("businesses").doc(businessId).get();
+  const option = businessDoc.exists ? await loadPackageRequestOption(db,
+      businessId, businessDoc.data() || {},
+      String(askDoc.data().destinationCountryId || "")) : null;
+  if (!option) {
+    throw requestError("failed-precondition", "ask_offer_unavailable");
+  }
+  const result = await db.runTransaction(async (tx) => {
+    const askSnap = await tx.get(askDoc.ref);
+    const ask = {id: askSnap.id, ...askSnap.data()};
+    const kids = await tx.get(db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", ask.id));
+    const children = kids.docs.map((doc) => ({id: doc.id, ...doc.data()}));
+    const priceRows = await tx.get(db.collection(PACKAGE_ASK_PRICES)
+        .where("askId", "==", ask.id));
+    const decision = packageAsks.chooseDecision(ask, children, requestId,
+        Number(data.version), nowMs);
+    if (decision.action === "refuse") {
+      throw requestError("failed-precondition", decision.code);
+    }
+    const chosen = children.find((c) => c.id === requestId);
+    if (decision.action === "already") {
+      return {already: true, chosen};
+    }
+    // The day and time of the chosen business (the pickup's real address
+    // comes from the ask: the children never held it).
+    const handoff = ask.handoff;
+    const input = data.when && typeof data.when === "object" ? data.when : {};
+    const when = packageRequests.cleanWhen(handoff ===
+      packageRequests.HANDOFF.COLLECT ? {pickup: {...(input.pickup || {}),
+        address: ask.pickup?.address || ""}} : input,
+    {option, handoff, nowMs});
+    if (when.errors.length > 0) throw requestInvalid(when.errors);
+    const ranks = packageAsks.ranks(children);
+    const total = Number(chosen.estimate?.totalCents) || 0;
+    const version = packageRequests.estimateVersion(chosen);
+    const sender = {name: String(ask.sender?.name || ""),
+      phoneE164: String(ask.sender?.phoneE164 || ""),
+      ...(ask.sender?.uid ? {uid: ask.sender.uid} : {})};
+    const receiver = {name: String(ask.receiver?.name || ""),
+      phoneE164: String(ask.receiver?.phoneE164 || "")};
+    let where = {
+      locationId: when.location?.id || "",
+      location: when.location ? {id: when.location.id,
+        label: when.location.label, address: when.location.address} : null,
+      plannedDate: when.plannedDate,
+      plannedWindow: when.plannedWindow,
+    };
+    if (handoff === packageRequests.HANDOFF.COLLECT) {
+      where = {pickup: {
+        address: when.pickup.address, date: when.pickup.date,
+        window: when.pickup.window, note: when.pickup.note,
+        ...(chosen.pickup?.feeCents !== undefined ?
+          {feeCents: chosen.pickup.feeCents} : {}),
+        ...(chosen.pickup?.quote ? {quote: {...chosen.pickup.quote,
+          address: when.pickup.address}} : {}),
+      }};
+    }
+    const chosenPatch = requestPatch(chosen, {
+      status: packageRequests.STATUS.CONFIRMED,
+      confirmedVersion: version,
+      confirmedAt: FirestoreTimestamp.fromMillis(nowMs),
+      confirmedAtMs: nowMs,
+      confirmedVia: packageRequests.CONFIRMED_VIA.LINK,
+      confirmedTotalCents: total,
+      priceDropped: false,
+      declineReason: "",
+      closedAt: null,
+      closedAtMs: 0,
+      sender,
+      receiver,
+      ...where,
+      ask: {...chosen.ask, state: packageAsks.ASK_STATE.CHOSEN,
+        rank: ranks[chosen.id] || null, closedAtMs: 0},
+      history: packageRequests.appendHistory(chosen.history, {
+        atMs: nowMs, action: "chosen", byUid: "", byName: sender.name,
+        version, totalCents: total}),
+    });
+    tx.update(db.collection(PACKAGE_REQUESTS).doc(chosen.id), chosenPatch);
+    askStatsWrite(tx, db, chosen.businessId, ["won"], chosen.timeZone, nowMs);
+    const lostPriced = [];
+    let left = null;
+    const closed = [];
+    for (const other of children) {
+      if (other.id === chosen.id) continue;
+      const rank = ranks[other.id] || null;
+      const ref = db.collection(PACKAGE_REQUESTS).doc(other.id);
+      const nextAsk = {...other.ask, state: packageAsks.ASK_STATE.LOST,
+        closedAtMs: nowMs, ...(rank ? {rank} : {})};
+      if (other.id === decision.from) {
+        // The business the customer leaves: its contact, street and day go
+        // away again and its price no longer counts.
+        const fee = other.pickup || {};
+        const patch = askChildClosePatch(other, {
+          status: packageRequests.STATUS.CUSTOMER_DECLINED,
+          entry: {action: "customer_declined", byUid: "", byName: ""},
+          nowMs, reason: "Customer chose another business",
+          extra: {
+            ask: nextAsk,
+            history: (other.history || []).map((h) =>
+              h.byName === sender.name ? {...h, byName: ""} : h),
+            sender: {name: "", phoneE164: ""},
+            receiver: {name: "", phoneE164: ""},
+            plannedDate: "", plannedWindow: null, locationId: "",
+            location: null,
+            pickup: other.handoff === packageRequests.HANDOFF.COLLECT ? {
+              address: String(other.ask?.areaLabel || ""), date: "",
+              window: "", note: "", hidden: true,
+              ...(fee.feeCents !== undefined ?
+                {feeCents: fee.feeCents} : {}),
+              ...(fee.quote ? {quote: {model: fee.quote.model || "",
+                borough: fee.quote.borough || "",
+                distanceMiles: fee.quote.distanceMiles ?? null}} : {}),
+            } : null,
+            confirmedVia: "", confirmedVersion: null, confirmedAt: null,
+            confirmedAtMs: 0, confirmedTotalCents: null,
+          }});
+        tx.update(ref, patch);
+        askStatsWrite(tx, db, other.businessId, ["unwon"], other.timeZone,
+            nowMs);
+        priceRows.docs.filter((row) => row.data().requestId === other.id &&
+          row.data().void !== true).forEach((row) =>
+          tx.update(row.ref, {void: true}));
+        left = askChildAfter(other, patch);
+        closed.push(other.id);
+      } else if (other.ask?.state === packageAsks.ASK_STATE.OPEN &&
+          packageRequests.isOpenStatus(other.status)) {
+        const patch = askChildClosePatch(other, {
+          status: packageRequests.STATUS.CUSTOMER_DECLINED,
+          entry: {action: "customer_declined", byUid: "", byName: ""},
+          nowMs, reason: "Customer chose another business",
+          extra: {ask: nextAsk}});
+        tx.update(ref, patch);
+        closed.push(other.id);
+        if (packageAsks.hasPrice(other)) {
+          lostPriced.push({child: askChildAfter(other, patch), rank});
+        }
+      } else if (rank) {
+        tx.update(ref, {ask: {...other.ask, rank},
+          updatedAt: FirestoreFieldValue.serverTimestamp()});
+      }
+    }
+    tx.create(db.collection(PACKAGE_ASK_PRICES).doc(), {
+      countryId: String(ask.destinationCountryId || ""),
+      shipMode: shipModeOf(ask.shipMode),
+      signature: packageAsks.askSignature(chosen.pieces),
+      itemsCents: Math.max(0, total - (Number(chosen.estimate?.
+          pickupFeeCents) || 0)),
+      businessId: chosen.businessId,
+      askId: ask.id,
+      requestId: chosen.id,
+      chosenAtMs: nowMs,
+      void: false,
+    });
+    const switches = decision.action === "switch" ?
+      [...(Array.isArray(ask.switches) ? ask.switches : []),
+        {fromRequestId: decision.from, toRequestId: chosen.id,
+          atMs: nowMs}].slice(-20) : (ask.switches || []);
+    tx.update(askDoc.ref, {
+      status: packageAsks.ASK_STATUS.CHOSEN,
+      chosenRequestId: chosen.id,
+      chosenBusinessId: chosen.businessId,
+      chosenAtMs: nowMs,
+      switches,
+      nextAction: "",
+      nextActionAt: null,
+      updatedAt: FirestoreFieldValue.serverTimestamp(),
+    });
+    return {already: false, chosen: askChildAfter(chosen, chosenPatch),
+      lostPriced, left, closed, switched: decision.action === "switch"};
+  });
+  if (result.already) {
+    return {success: true, status: "chosen", requestId,
+      token: String(result.chosen.token), code: String(result.chosen.code),
+      switched: false};
+  }
+  await Promise.all([
+    notifyPackageAskBusiness(db, "ask_won", result.chosen),
+    ...result.lostPriced.map(({child, rank}) =>
+      notifyPackageAskBusiness(db, "ask_lost", child, {rank})),
+    ...(result.left ? [notifyPackageAskBusiness(db, "ask_switched_away",
+        result.left)] : []),
+    ...result.closed.map((id) => packagePayNowHandlers.closeSessions(id)),
+  ]);
+  await packagePayNowHandlers.syncRequest(requestId);
+  await phoneAccounts.afterRecordWrite(PACKAGE_REQUESTS, requestId);
+  return {success: true, status: "chosen", requestId,
+    token: String(result.chosen.token), code: String(result.chosen.code),
+    switched: result.switched};
+}
+
+/**
+ * "Ask again" on an ended or cancelled ask (§5.4): a new ask from the same
+ * content, people and businesses, without retyping anything.
+ *
+ * @param {object} db Firestore.
+ * @param {object} askDoc The ask snapshot.
+ * @param {string} mapsKey The Google Maps key.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} The answer of §5.2.
+ */
+async function askPackageAskAgain(db, askDoc, mapsKey, nowMs) {
+  const ask = {id: askDoc.id, ...askDoc.data()};
+  if (ask.nextAskId) {
+    const next = await db.collection(PACKAGE_ASKS)
+        .doc(String(ask.nextAskId)).get();
+    if (next.exists) {
+      return packageAskAnswer({id: next.id, ...next.data()},
+          await packageAskChildren(db, next.id), true);
+    }
+  }
+  const children = await packageAskChildren(db, ask.id);
+  const phase = packageAsks.askPhase(ask, children, nowMs);
+  if (phase !== "ended" && phase !== "cancelled") {
+    throw requestError("failed-precondition", "ask_open");
+  }
+  const input = ask.input || {};
+  return createPackageAsk(db, {
+    uid: String(ask.submittedByUid || ""),
+    anonymous: !ask.sender?.uid,
+    mapsKey,
+    previousAskId: ask.id,
+    data: {
+      ask: true,
+      businessIds: input.businessIds || ask.businessIds || [],
+      destinationCountryId: ask.destinationCountryId,
+      handoff: ask.handoff,
+      shipMode: ask.shipMode,
+      channel: ask.channel,
+      language: ask.language,
+      sender: {name: ask.sender?.name, phoneE164: ask.sender?.phoneE164},
+      receiver: ask.receiver,
+      ...(ask.pickup ? {pickup: {address: ask.pickup.address}} : {}),
+      piecesByBusiness: input.piecesByBusiness || {},
+      photoBusinessId: input.photoBusinessId || "",
+      idempotencyKey: crypto.randomBytes(18).toString("base64url"),
+    },
+  });
+}
+
+/**
+ * The customer cancels an ask nobody was chosen in (§5.4).
+ *
+ * @param {object} db Firestore.
+ * @param {object} askDoc The ask snapshot.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {success, status}.
+ */
+async function cancelPackageAsk(db, askDoc, nowMs) {
+  const closed = await db.runTransaction(async (tx) => {
+    const askSnap = await tx.get(askDoc.ref);
+    const ask = {id: askSnap.id, ...askSnap.data()};
+    const kids = await tx.get(db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", ask.id));
+    const children = kids.docs.map((doc) => ({id: doc.id, ...doc.data()}));
+    if (ask.status !== packageAsks.ASK_STATUS.OPEN ||
+        packageAsks.askPhase(ask, children, nowMs) !==
+          packageAsks.ASK_STATUS.OPEN) {
+      throw requestError("failed-precondition", "ask_closed");
+    }
+    const ids = [];
+    for (const child of children) {
+      if (child.ask?.state !== packageAsks.ASK_STATE.OPEN ||
+          !packageRequests.isOpenStatus(child.status)) {
+        continue;
+      }
+      tx.update(db.collection(PACKAGE_REQUESTS).doc(child.id),
+          askChildClosePatch(child, {
+            status: packageRequests.STATUS.CANCELLED,
+            entry: {action: "cancelled", byUid: "", byName: ""},
+            nowMs, reason: "Cancelled by the customer",
+            extra: {ask: {...child.ask,
+              state: packageAsks.ASK_STATE.CANCELLED, closedAtMs: nowMs}}}));
+      ids.push(child.id);
+    }
+    tx.update(askDoc.ref, {
+      status: packageAsks.ASK_STATUS.CANCELLED,
+      closedAtMs: nowMs,
+      nextAction: "",
+      nextActionAt: null,
+      updatedAt: FirestoreFieldValue.serverTimestamp(),
+    });
+    return ids;
+  });
+  await Promise.all(closed.map((id) =>
+    packagePayNowHandlers.closeSessions(id)));
+  return {success: true, status: packageAsks.ASK_STATUS.CANCELLED};
+}
+
+/**
+ * The customer answers a business's question (§5.4); the business is told.
+ *
+ * @param {object} db Firestore.
+ * @param {object} askDoc The ask snapshot.
+ * @param {object} data {requestId, questionId, text}.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {success}.
+ */
+async function answerPackageAskQuestion(db, askDoc, data, nowMs) {
+  const body = String(data.text ?? "").trim();
+  if (!body) throw requestInvalid(["question_required"]);
+  if (body.length > packageAsks.ASK_TIMER.ANSWER_MAX) {
+    throw requestInvalid(["text_too_long"]);
+  }
+  const requestId = String(data.requestId || "").trim();
+  const questionId = String(data.questionId || "").trim();
+  if (!requestId || requestId.includes("/")) {
+    throw requestError("failed-precondition", "ask_offer_unavailable");
+  }
+  const ref = db.collection(PACKAGE_REQUESTS).doc(requestId);
+  const result = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const child = snap.exists ? {id: snap.id, ...snap.data()} : null;
+    if (!child || child.askId !== askDoc.id) {
+      throw requestError("failed-precondition", "ask_offer_unavailable");
+    }
+    if (child.ask?.state !== packageAsks.ASK_STATE.OPEN) {
+      throw requestError("failed-precondition", "ask_closed");
+    }
+    const questions = Array.isArray(child.ask.questions) ?
+      child.ask.questions : [];
+    const found = questions.find((q) => q.id === questionId);
+    if (!found) {
+      throw requestError("failed-precondition", "ask_offer_unavailable");
+    }
+    if (found.answer) return {already: true, child};
+    const patch = {ask: {...child.ask, questions: questions.map((q) =>
+      q.id === questionId ? {...q, answer: body, answeredAtMs: nowMs} : q)},
+    updatedAt: FirestoreFieldValue.serverTimestamp()};
+    tx.update(ref, patch);
+    return {already: false, child: askChildAfter(child, patch)};
+  });
+  if (!result.already) {
+    await notifyPackageAskBusiness(db, "ask_answer", result.child,
+        {answer: body});
+  }
+  return {success: true};
+}
+
+/**
+ * The actions of confirmPackageEstimate that carry an ask token (§5.4).
+ *
+ * @param {object} db Firestore.
+ * @param {object} data The callable data ({askToken, action, ...}).
+ * @param {string} mapsKey The Google Maps key (Ask again).
+ * @return {Promise<object>} The action's answer.
+ */
+async function packageAskAction(db, data, mapsKey) {
+  const askDoc = await packageAskByToken(db, data.askToken);
+  const nowMs = Date.now();
+  await processPackageAsk(db, askDoc.id, nowMs);
+  switch (String(data.action || "")) {
+    case "choose":
+      return choosePackageAskOffer(db, askDoc, data, nowMs);
+    case "ask_again":
+      return askPackageAskAgain(db, askDoc, mapsKey, nowMs);
+    case "cancel":
+      return cancelPackageAsk(db, askDoc, nowMs);
+    case "answer":
+      return answerPackageAskQuestion(db, askDoc, data, nowMs);
+    default:
+      throw new HttpsError("invalid-argument", "Unknown action.",
+          {reason: "action_invalid"});
+  }
+}
+
+/**
+ * A business writes to the customer of an ask through Laawol (§5.5): the
+ * question is kept on its request and goes out as the WhatsApp message.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {ref, businessId, user, data {text}, nowMs}.
+ * @return {Promise<object>} {success, questionId}.
+ */
+async function sendPackageAskQuestion(db, {ref, businessId, user, data,
+  nowMs}) {
+  const name = requestStaffName(user);
+  const result = await db.runTransaction(async (tx) => {
+    const row = await readBusinessRequestIn(tx, ref, businessId);
+    const refusal = packageAsks.questionRefusal(row, data.text);
+    if (refusal) {
+      if (["question_required", "text_too_long", "ask_no_contact"]
+          .includes(refusal)) {
+        throw requestInvalid([refusal]);
+      }
+      throw requestError("failed-precondition", refusal);
+    }
+    const id = crypto.randomBytes(5).toString("hex");
+    tx.update(ref, requestPatch(row, {ask: {...row.ask, questions: [
+      ...row.ask.questions, {id, text: String(data.text).trim(),
+        byName: name, askedAtMs: nowMs, answer: "", answeredAtMs: 0}]}}));
+    return {id, askId: String(row.askId)};
+  });
+  await queuePackageAskMessage(db, {askId: result.askId,
+    update: `ask_question_${result.id}`});
+  return {success: true, questionId: result.id};
+}
+
+/**
+ * The price range customers chose for the same load in the last 90 days
+ * (§5.5), for a business writing its price.
+ *
+ * @param {object} db Firestore.
+ * @param {object} row The child request.
+ * @param {number} nowMs Now.
+ * @return {Promise<?{lowCents: number, highCents: number}>} The range.
+ */
+async function packageAskUsualRange(db, row, nowMs) {
+  const snap = await db.collection(PACKAGE_ASK_PRICES)
+      .where("countryId", "==", String(row.destinationCountryId || ""))
+      .where("shipMode", "==", shipModeOf(row.shipMode))
+      .where("signature", "==", packageAsks.askSignature(row.pieces))
+      .where("chosenAtMs", ">=", nowMs -
+        packageAsks.ASK_TIMER.RANGE_DAYS * ASK_DAY_MS)
+      .orderBy("chosenAtMs", "desc")
+      .limit(ASK_USUAL_RANGE_LIMIT).get();
+  return packageAsks.usualRange(snap.docs.map((doc) => doc.data())
+      .filter((price) => price.void !== true));
+}
+
+/**
+ * Refuses staff steps on a business that was not chosen yet: receiving,
+ * confirming by phone, the code look-up and the Pay now actions.
+ *
+ * @param {object} request A stored request.
+ * @return {void}
+ */
+function requireAskChosen(request) {
+  if (packageRequests.askIsOpen(request)) {
+    throw requestError("failed-precondition", "ask_not_chosen");
+  }
+}
+
+/**
+ * Runs the due asks, oldest first, a page at a time, under a deadline (the
+ * second half of the hourly sweep).
+ *
+ * @param {object} db Firestore.
+ * @param {number} startedMs When the sweep started.
+ * @param {number} deadlineMs When to stop.
+ * @return {Promise<number>} How many asks were looked at.
+ */
+async function sweepPackageAsks(db, startedMs, deadlineMs) {
+  let cursor = null;
+  let count = 0;
+  while (Date.now() < deadlineMs) {
+    let query = db.collection(PACKAGE_ASKS)
+        .where("nextActionAt", "<=", FirestoreTimestamp.fromMillis(startedMs))
+        .orderBy("nextActionAt")
+        .limit(PACKAGE_ASK_SWEEP_PAGE);
+    if (cursor) query = query.startAfter(cursor);
+    const snap = await query.get();
+    if (snap.empty) break;
+    for (const doc of snap.docs) {
+      if (Date.now() >= deadlineMs) break;
+      try {
+        await processPackageAsk(db, doc.id, Date.now());
+        count += 1;
+      } catch (error) {
+        logger.warn("Package ask timer failed", {
+          askId: doc.id, error: String(error?.message || error)});
+      }
+    }
+    cursor = snap.docs[snap.docs.length - 1];
+    if (snap.size < PACKAGE_ASK_SWEEP_PAGE) break;
+  }
+  return count;
+}
+
 exports.listPackageRequestOptions = onCall(
     {
       enforceAppCheck: ENFORCE_APP_CHECK,
@@ -51362,7 +52900,9 @@ exports.listPackageRequestOptions = onCall(
         const settings = packageRequests.requestSettingsOf(business);
         const options = settings.acceptRequests ?
           await packageRequestOptionsOf(db, businessDoc) : [];
+        const askEnabled = await addAskFields(db, options);
         return {
+          askEnabled,
           business: {
             businessId,
             name: String(business.name || businessId),
@@ -51374,7 +52914,9 @@ exports.listPackageRequestOptions = onCall(
           options,
         };
       }
-      return {business: null, options: await allPackageRequestOptions(db)};
+      const options = await allPackageRequestOptions(db);
+      return {business: null, askEnabled: await packageAsksEnabled(db),
+        options};
     },
 );
 
@@ -51400,6 +52942,12 @@ exports.submitPackageRequest = onCall(
           throw requestError("resource-exhausted", "rate_limited");
         }
         throw error;
+      }
+      // One request to several businesses (docs/ASK_BUSINESSES.md §5.2).
+      if (data.ask === true) {
+        return createPackageAsk(admin.firestore(), {uid,
+          anonymous: isAnonymousCaller(request.auth), data,
+          mapsKey: googleMapsApiKey.value()});
       }
       return createPackageRequest(admin.firestore(), {uid,
         anonymous: isAnonymousCaller(request.auth), data,
@@ -51658,6 +53206,11 @@ exports.getPackageRequestByToken = onCall(
         windowSeconds: 60 * 60,
       });
       const db = admin.firestore();
+      // The page of an ask (docs/ASK_BUSINESSES.md §5.3).
+      if (request.data?.askToken) {
+        return packageAskPage(db, await packageAskByToken(db,
+            request.data.askToken), Date.now());
+      }
       const doc = await requestByToken(db, request.data?.token);
       const row = doc.data() || {};
       const businessDoc = await db.collection("businesses")
@@ -51725,7 +53278,8 @@ exports.confirmPackageEstimate = onCall(
       invoker: "public",
       // The optional pay link goes out on confirming (Pay now); a session
       // of a link that changed is expired on Stripe.
-      secrets: [whatsappAccessToken, whatsappPhoneNumberId, stripeSecretKey],
+      secrets: [whatsappAccessToken, whatsappPhoneNumberId, stripeSecretKey,
+        googleMapsApiKey],
     },
     async (request) => {
       await enforceCallableRateLimit(request, {
@@ -51734,6 +53288,11 @@ exports.confirmPackageEstimate = onCall(
         windowSeconds: 60 * 60,
       });
       const db = admin.firestore();
+      // Choosing among the prices of an ask (docs/ASK_BUSINESSES.md §5.4).
+      if (request.data?.askToken) {
+        return packageAskAction(db, request.data,
+            safeSecretValue(googleMapsApiKey));
+      }
       const doc = await requestByToken(db, request.data?.token);
       const version = request.data?.version;
       const nowMs = Date.now();
@@ -51743,6 +53302,7 @@ exports.confirmPackageEstimate = onCall(
       const outcome = await db.runTransaction(async (tx) => {
         const fresh = await tx.get(doc.ref);
         const row = fresh.data() || {};
+        requireAskChosen(row);
         const decision = packageRequests.confirmDecision(row, version);
         if (decision.action === "refuse") {
           throw requestError("failed-precondition", decision.code,
@@ -51803,6 +53363,7 @@ exports.declinePackageEstimate = onCall(
       const outcome = await db.runTransaction(async (tx) => {
         const fresh = await tx.get(doc.ref);
         const row = fresh.data() || {};
+        requireAskChosen(row);
         const decision = packageRequests.customerDeclineDecision(row);
         if (decision.action === "refuse") {
           throw requestError("failed-precondition", decision.code,
@@ -51978,6 +53539,8 @@ async function repriceOpenPackageRequests(db, {businessId, routes,
       const snap = await tx.get(doc.ref);
       const row = snap.data() || {};
       if (!packageRequests.isOpenStatus(row.status)) return null;
+      // The price of an ask is held: a list change never reprices it.
+      if (row.askId) return null;
       if (row.estimate && row.estimate.auto !== true) return null;
       if (packageRequests.isCardPaid(row)) return null;
       const route = packagePriceList.routeOf(routes,
@@ -52065,6 +53628,13 @@ exports.setPackageRequestSettings = onCall(
       // Pay now (docs/PACKAGE_BOX_SIZES_PAY_NOW.md §3): refund, resend, the
       // weekly payouts. Each checks its own caller.
       if (packagePayNowHandlers.isAction(request.data?.action)) {
+        // A business that was not chosen yet takes no payment.
+        const payId = String(request.data?.requestId || "").trim();
+        if (payId && !payId.includes("/")) {
+          const payRow = await admin.firestore().collection(PACKAGE_REQUESTS)
+              .doc(payId).get();
+          requireAskChosen(payRow.data() || {});
+        }
         return packagePayNowHandlers.handleAction(request);
       }
       const uid = requireAuth(request);
@@ -52210,7 +53780,7 @@ exports.startPackageEstimate = onCall(
         await loadStaffPackageRequest(db, uid, request.data);
       const name = requestStaffName(user);
       const nowMs = Date.now();
-      return db.runTransaction(async (tx) => {
+      const started = await db.runTransaction(async (tx) => {
         const row = await readBusinessRequestIn(tx, ref, businessId);
         const decision = packageRequests.lockDecision(row, {uid, nowMs});
         if (decision.action === "closed") {
@@ -52235,9 +53805,13 @@ exports.startPackageEstimate = onCall(
             reason: decision.previous.name});
         }
         tx.update(ref, patch);
-        return {success: true, lock,
-          version: packageRequests.estimateVersion(row)};
+        return {answer: {success: true, lock,
+          version: packageRequests.estimateVersion(row)}, row};
       });
+      // A child of an ask also learns what customers usually choose.
+      if (!started.row.askId) return started.answer;
+      return {...started.answer, usualRange: await packageAskUsualRange(db,
+          started.row, nowMs)};
     },
 );
 
@@ -52273,6 +53847,16 @@ exports.sendPackageEstimate = onCall(
         await loadStaffPackageRequest(db, uid, data);
       const name = requestStaffName(user);
       const nowMs = Date.now();
+      // A child of an ask: the ask is brought up to date first, and "Ask the
+      // customer a question" is its own action (docs/ASK_BUSINESSES.md §5.5).
+      const first = (await ref.get()).data() || {};
+      if (first.askId) {
+        await processPackageAsk(db, String(first.askId), nowMs);
+      }
+      if (data.action === "question") {
+        return sendPackageAskQuestion(db, {ref, businessId, user, data,
+          nowMs});
+      }
       const sent = await db.runTransaction(async (tx) => {
         const row = await readBusinessRequestIn(tx, ref, businessId);
         const refusal = packageRequests.estimateSendRefusal(row, {
@@ -52284,6 +53868,20 @@ exports.sendPackageEstimate = onCall(
         const {estimate: body, errors} =
           packageRequests.cleanEstimateInput(data, row, nowMs);
         if (errors.length > 0) throw requestInvalid(errors);
+        const asked = packageRequests.askIsOpen(row);
+        if (asked) {
+          const late = packageAsks.priceSendRefusal(row, body.totalCents,
+              nowMs);
+          if (late) throw requestError("failed-precondition", late);
+          if (packageAsks.hasContact(body.note)) {
+            throw requestInvalid(["ask_no_contact"]);
+          }
+          // The first price counts as an answer; the list price already did.
+          if (!(Number(row.estimate?.totalCents) > 0)) {
+            askStatsWrite(tx, db, businessId, ["priced"], row.timeZone,
+                nowMs);
+          }
+        }
         const version = packageRequests.estimateVersion(row) + 1;
         const after = packageRequests.statusAfterEstimate(row,
             body.totalCents);
@@ -52307,12 +53905,22 @@ exports.sendPackageEstimate = onCall(
               p.estimateCents})),
           priceDropped: after.priceDropped,
           lock: null,
+          ...(asked ? {ask: {...row.ask, listPriceAuto: false}} : {}),
           history: packageRequests.appendHistory(row.history, {
             atMs: nowMs, action: "estimate_sent", byUid: uid, byName: name,
             version, totalCents: body.totalCents}),
         }));
-        return {version, ...after, totalCents: body.totalCents};
+        return {version, ...after, totalCents: body.totalCents, asked,
+          askId: String(row.askId || "")};
       });
+      if (sent.asked) {
+        // The ask's own messages tell the customer (no message per price).
+        await processPackageAsk(db, sent.askId, nowMs);
+        return {success: true, version: sent.version, status: sent.status,
+          totalCents: sent.totalCents,
+          reconfirmRequired: sent.reconfirmRequired,
+          priceDropped: sent.priceDropped};
+      }
       await queuePackageRequestMessage(db, {requestId: ref.id,
         update: `estimate_v${sent.version}`});
       // A confirmed request whose price moved keeps (or changes) its pay link.
@@ -52337,6 +53945,7 @@ exports.confirmPackageRequestByPhone = onCall(
       const nowMs = Date.now();
       const already = await db.runTransaction(async (tx) => {
         const row = await readBusinessRequestIn(tx, ref, businessId);
+        requireAskChosen(row);
         const decision = packageRequests.confirmDecision(row, data.version);
         if (decision.action === "refuse") {
           throw requestError("failed-precondition", decision.code,
@@ -52376,27 +53985,48 @@ async function closePackageRequestByStaff(request, kind) {
   const uid = requireAuth(request);
   const db = admin.firestore();
   const data = request.data || {};
-  const {reason, error} = packageRequests.cleanReason(data.reason);
-  if (error) throw requestInvalid([error]);
+  const cleaned = packageRequests.cleanReason(data.reason);
+  // "Not for us" on a child of an ask needs no reason (docs/ASK_BUSINESSES.md
+  // §5.5): whether it is one is known once the request is read.
+  const reasonOptional = kind === "decline" &&
+    cleaned.error === "reason_required";
+  if (cleaned.error && !reasonOptional) {
+    throw requestInvalid([cleaned.error]);
+  }
   const {ref, user, businessId} = await loadStaffPackageRequest(db, uid,
       data);
   const name = requestStaffName(user);
   const nowMs = Date.now();
   const status = kind === "decline" ? packageRequests.STATUS.DECLINED :
     packageRequests.STATUS.CANCELLED;
-  await db.runTransaction(async (tx) => {
+  const closed = await db.runTransaction(async (tx) => {
     const row = await readBusinessRequestIn(tx, ref, businessId);
+    const asked = packageRequests.askIsOpen(row);
+    if (asked && kind === "cancel") requireAskChosen(row);
+    if (reasonOptional && !asked) throw requestInvalid([cleaned.error]);
     const refusal = packageRequests.staffCloseRefusal(row, kind);
     if (refusal) {
       throw requestError("failed-precondition", refusal.code,
           refusal.details);
     }
-    tx.update(ref, closeRequestPatch(row, status, {
-      action: kind === "decline" ? "declined" : "cancelled",
-      byUid: uid, byName: name}, nowMs, reason));
+    const entry = {action: kind === "decline" ? "declined" : "cancelled",
+      byUid: uid, byName: name};
+    if (!asked) {
+      tx.update(ref, closeRequestPatch(row, status, entry, nowMs,
+          cleaned.reason));
+      return {askId: ""};
+    }
+    tx.update(ref, askChildClosePatch(row, {status, entry, nowMs,
+      reason: cleaned.reason || "Not for us",
+      extra: {ask: {...row.ask, state: packageAsks.ASK_STATE.DECLINED,
+        closedAtMs: nowMs}}}));
+    askStatsWrite(tx, db, businessId, ["declined"], row.timeZone, nowMs);
+    return {askId: String(row.askId)};
   });
   // The Checkout Session the customer may still have open.
   await packagePayNowHandlers.closeSessions(ref.id);
+  // An answer of "Not for us" can finish the ask early.
+  if (closed.askId) await processPackageAsk(db, closed.askId, nowMs);
   return {success: true, status};
 }
 
@@ -52443,6 +54073,7 @@ exports.receivePackageRequest = onCall(
         throw requestError("failed-precondition", "request_closed",
             {status: first.status});
       }
+      requireAskChosen(first);
       const card = packageRequests.isCardPaid(first);
       const {pieces, errors} =
         requestReceive.cleanReceivePieces(data.pieces, first);
@@ -52536,6 +54167,7 @@ exports.receivePackageRequest = onCall(
           throw requestError("failed-precondition", "request_closed",
               {status: row.status});
         }
+        requireAskChosen(row);
         // The online payment moved (paid or refunded) while this was
         // being typed: look again before the counter takes money.
         if (!card && packagePayNow.netPaidCents(row.payNow) !==
@@ -52669,6 +54301,7 @@ async function lookupPackageRequestByCode(db, {uid, data}) {
   if (!snap.exists || String(snap.data()?.businessId) !== businessId) {
     throw notFound();
   }
+  requireAskChosen(snap.data() || {});
   const {token, ...request} = snap.data() || {};
   void token;
   return {success: true, request: {id: snap.id, ...request}};
@@ -53074,6 +54707,14 @@ exports.sweepPackageRequests = onSchedule(
         if (snap.size < PACKAGE_REQUEST_SWEEP_PAGE) break;
       }
       logger.info("Package requests swept", tally);
+      // Asks whose next step is due (docs/ASK_BUSINESSES.md §6).
+      try {
+        const asks = await sweepPackageAsks(db, startedMs, deadlineMs);
+        if (asks > 0) logger.info("Package asks swept", {asks});
+      } catch (error) {
+        logger.warn("Package ask sweep failed",
+            {error: String(error?.message || error)});
+      }
     },
 );
 

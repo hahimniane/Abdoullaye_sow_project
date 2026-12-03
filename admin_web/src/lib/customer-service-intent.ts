@@ -12,6 +12,8 @@ export const customerServices = [
   // one business by /r/<slug>, and the estimate page /e/<token>.
   "package-request",
   "package-estimate",
+  // An ask to several businesses (docs/ASK_BUSINESSES.md): /a/<token>.
+  "package-ask",
   // A staff invitation sent on WhatsApp (docs/STAFF_PHONE_INVITES.md §6):
   // the Accept button's /j/<token>.
   "staff-invite",
@@ -48,6 +50,8 @@ const ITEM_TAG_PATH = /^\/i\/[A-Za-z0-9-]{1,60}\/?$/;
 const REQUEST_PATH = /^\/r\/[A-Za-z0-9-]{3,40}\/?$/;
 /** `/e/<token>`: the WhatsApp estimate button. */
 const ESTIMATE_PATH = /^\/e\/[A-Za-z0-9_-]{43}\/?$/;
+/** `/a/<token>`: the WhatsApp button of an ask to several businesses. */
+const ASK_PATH = /^\/a\/[A-Za-z0-9_-]{43}\/?$/;
 /** `/j/<token>`: the WhatsApp staff invitation's Accept button. */
 const JOIN_PATH = /^\/j\/[A-Za-z0-9_-]{43}\/?$/;
 /** `/c/<code>`: a business card. */
@@ -69,8 +73,9 @@ export function customerServiceFromLocation(
     (ITEM_TAG_PATH.test(path) ? "item-tag" :
       REQUEST_PATH.test(path) ? "package-request" :
         ESTIMATE_PATH.test(path) ? "package-estimate" :
-          JOIN_PATH.test(path) ? "staff-invite" :
-            CARD_PATH.test(path) ? "business-card" : null)
+          ASK_PATH.test(path) ? "package-ask" :
+            JOIN_PATH.test(path) ? "staff-invite" :
+              CARD_PATH.test(path) ? "business-card" : null)
   );
 }
 

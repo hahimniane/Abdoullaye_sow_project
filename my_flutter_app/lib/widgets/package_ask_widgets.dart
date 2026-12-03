@@ -1,0 +1,587 @@
+/// The pieces of "ask several businesses" that staff and customers share:
+/// dates in the shop's clock, what an open ask says on a request card, the
+/// question dialog, the Closed section and the counters
+/// (docs/ASK_BUSINESSES.md §8). Words only through `AppLocalizations`; the
+/// rules are in `package_asks.dart`.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../l10n/app_localizations.dart';
+import '../services/eastern_clock.dart' show easternWallAsLocal;
+import '../services/package_asks.dart';
+import '../services/package_request_compare.dart'
+    show requestWindowShortText;
+import '../services/package_requests.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_motion.dart';
+import '../theme/app_spacing.dart';
+import '../utils/date_display.dart';
+import 'package_request_widgets.dart';
+
+// ---------------------------------------------------------------------------
+// Words.
+// ---------------------------------------------------------------------------
+
+/// "Fri, Dec 4, 6:00 PM" / "ven. 4 déc., 18:00" in the shop's clock, so a
+/// deadline reads the same for the customer, the business and the server
+/// whatever zone the phone is in.
+String askMomentText(DateTime instant, String locale) {
+  final wall = easternWallAsLocal(instant);
+  return '${displayWeekdayMonthDay(wall, locale)}, ${displayTime(wall, locale)}';
+}
+
+/// "Fri, Dec 4" in the shop's clock.
+String askDayText(DateTime instant, String locale) =>
+    displayWeekdayMonthDay(easternWallAsLocal(instant), locale);
+
+/// "Sat, Dec 5, 10 AM-12 PM" for a day key and a `"HH:MM-HH:MM"` window.
+String askDayWindowText(
+  AppLocalizations l10n,
+  String day,
+  String window,
+  String locale,
+) {
+  final dayText = requestDayText(day, locale);
+  final parts = window.split('-');
+  final windowText = parts.length == 2
+      ? requestWindowShortText(parts[0], parts[1], l10n.localeName)
+      : null;
+  return windowText == null ? dayText : l10n.prqDayWindow(dayText, windowText);
+}
+
+/// "2nd lowest of 3": the sentence of a business's rank after an ask closed.
+String askRankText(AppLocalizations l10n, RequestAskRank rank) =>
+    l10n.askRankSentence(
+      switch (rank.position) {
+        1 => 'first',
+        2 => 'second',
+        3 => 'third',
+        _ => 'other',
+      },
+      rank.position,
+      rank.of,
+    );
+
+/// The outcome of a closed ask for the business, in words.
+String askOutcomeLabel(AppLocalizations l10n, AskOutcome outcome) =>
+    switch (outcome) {
+      AskOutcome.lost => l10n.askOutcomeLost,
+      AskOutcome.noChoice => l10n.askOutcomeNoChoice,
+      AskOutcome.noAnswer => l10n.askOutcomeNoAnswer,
+    };
+
+// ---------------------------------------------------------------------------
+// A request that is open to several businesses.
+// ---------------------------------------------------------------------------
+
+/// What a request card and the estimate screen say about an ask the customer
+/// has not decided: how many were asked, the deadline, the area (never the
+/// street) and why there is no name or number.
+class AskOpenBlock extends StatelessWidget {
+  const AskOpenBlock({super.key, required this.request, this.showArea = true});
+
+  final PackageRequest request;
+
+  /// The estimate screen shows the area in its own line.
+  final bool showArea;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = dateLocaleOf(context);
+    final ask = request.ask;
+    if (ask == null) return const SizedBox.shrink();
+    final answerBy = ask.answerBy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            RequestBadge(
+              key: const Key('ask-open-to'),
+              icon: Icons.groups_outlined,
+              label: l10n.askOpenTo(ask.count),
+            ),
+            if (askListPriceSent(request))
+              RequestBadge(
+                key: const Key('ask-list-price-pill'),
+                icon: Icons.sell_outlined,
+                label: l10n.askListPriceSent,
+                color: AppColors.sage,
+              ),
+          ],
+        ),
+        if (showArea && ask.areaLabel.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              ask.areaLabel,
+              key: const Key('ask-area'),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+        if (askShowsAnswerBy(request) && answerBy != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              l10n.askAnswerBy(askMomentText(answerBy, locale)),
+              key: const Key('ask-answer-by'),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.warn,
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.lock_outline,
+                  size: 13,
+                  color: AppColors.muted,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  l10n.askLockLine,
+                  key: const Key('ask-lock-line'),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.3,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Your list price was sent for you", what was sent and "Change my price".
+class AskListPriceBlock extends StatelessWidget {
+  const AskListPriceBlock({
+    super.key,
+    required this.request,
+    this.onChange,
+    this.busy = false,
+  });
+
+  final PackageRequest request;
+
+  /// Opens the price to lower it; null hides the button.
+  final VoidCallback? onChange;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = dateLocaleOf(context);
+    final ends = request.ask?.endsAtMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(request.ask!.endsAtMs!);
+    final total = request.totalCents;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (total != null)
+          Text(
+            '${l10n.askTotalSent} ${formatRequestCents(total)}',
+            key: const Key('ask-total-sent'),
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.cobaltDeep,
+            ),
+          ),
+        if (ends != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              l10n.askListPriceHint(askDayText(ends, locale)),
+              key: const Key('ask-list-price-hint'),
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.3,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+        if (onChange != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('ask-change-price'),
+              onPressed: busy ? null : onChange,
+              child: Text(l10n.askChangeMyPrice),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// "The customer chose you", on an Expected card.
+class AskChosenPill extends StatelessWidget {
+  const AskChosenPill({super.key});
+
+  @override
+  Widget build(BuildContext context) => RequestBadge(
+    key: const Key('ask-chosen-pill'),
+    icon: Icons.check_circle_outline,
+    label: AppLocalizations.of(context)!.askChosenPill,
+    color: AppColors.sage,
+  );
+}
+
+/// The questions asked of the customer and what they answered.
+class AskQuestionsBlock extends StatelessWidget {
+  const AskQuestionsBlock({super.key, required this.questions});
+
+  final List<RequestAskQuestion> questions;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (questions.isEmpty) return const SizedBox.shrink();
+    return Column(
+      key: const Key('ask-questions'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RequestSectionTitle(l10n.askQuestionsTitle),
+        for (final q in questions)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: RequestCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    q.text,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    q.answered
+                        ? l10n.askQuestionAnswer(q.answer)
+                        : l10n.askQuestionWaiting,
+                    key: Key('ask-question-state:${q.id}'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: q.answered ? AppColors.cobaltDeep : AppColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Asks for the text of a question to the customer. Answers the text, or
+/// null when dismissed. Checks the length and that it carries no contact
+/// detail before it closes.
+Future<String?> askCustomerQuestion(BuildContext context) =>
+    showDialog<String>(
+      context: context,
+      builder: (_) => const _QuestionDialog(),
+    );
+
+class _QuestionDialog extends StatefulWidget {
+  const _QuestionDialog();
+
+  @override
+  State<_QuestionDialog> createState() => _QuestionDialogState();
+}
+
+class _QuestionDialogState extends State<_QuestionDialog> {
+  final _controller = TextEditingController();
+  String _error = '';
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final l10n = AppLocalizations.of(context)!;
+    final problem = askQuestionProblem(_controller.text);
+    if (problem != null) {
+      setState(
+        () => _error = requestReasonText(l10n, problem) ?? l10n.prqErrGeneric,
+      );
+      return;
+    }
+    Navigator.of(context).pop(_controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(l10n.askQuestionTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.askAskQuestionNote,
+            style: const TextStyle(fontSize: 13, color: AppColors.muted),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            key: const Key('ask-question-field'),
+            controller: _controller,
+            autofocus: true,
+            maxLength: askQuestionMax,
+            minLines: 2,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) {
+              if (_error.isNotEmpty) setState(() => _error = '');
+            },
+            decoration: InputDecoration(
+              labelText: l10n.askQuestionHint,
+              errorText: _error.isEmpty ? null : _error,
+              errorMaxLines: 3,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const Key('ask-question-send'),
+          onPressed: _send,
+          child: Text(l10n.askQuestionSend),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Closed asks and the counters.
+// ---------------------------------------------------------------------------
+
+/// One ask that ended for the business: what happened, what it sent and
+/// where its price ranked.
+class AskOutcomeCard extends StatelessWidget {
+  const AskOutcomeCard({super.key, required this.request, this.onTap});
+
+  final PackageRequest request;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final ask = request.ask;
+    final outcome = ask == null ? null : askOutcomeOf(ask.state);
+    final sent = askPriceSent(request);
+    final rank = ask?.rank;
+    final noAnswer = outcome == AskOutcome.noAnswer;
+    final card = RequestCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              requestPiecesSummary(l10n, countRequestPieces(request)),
+              if (request.destinationCountryName.isNotEmpty)
+                request.destinationCountryName,
+              request.code,
+            ].where((s) => s.isNotEmpty).join(' · '),
+            style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+          ),
+          if (outcome != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                askOutcomeLabel(l10n, outcome),
+                key: Key('ask-outcome:${request.id}'),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: noAnswer ? AppColors.errorRed : AppColors.ink,
+                ),
+              ),
+            ),
+          if (!noAnswer && sent != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                [
+                  l10n.askYourPrice(formatRequestCents(sent)),
+                  if (outcome == AskOutcome.lost) l10n.askNothingToDo,
+                ].join(' '),
+                key: Key('ask-outcome-price:${request.id}'),
+                style: const TextStyle(fontSize: 13, color: AppColors.ink),
+              ),
+            ),
+          if (rank != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                askRankText(l10n, rank),
+                key: Key('ask-outcome-rank:${request.id}'),
+                style: const TextStyle(fontSize: 13, color: AppColors.muted),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (onTap == null) return card;
+    return PressableScale(scale: 0.985, onTap: onTap, child: card);
+  }
+}
+
+/// The three counters of a business's asks, and a nudge when it is slow.
+class AskStatsStrip extends StatelessWidget {
+  const AskStatsStrip({super.key, required this.stats, required this.monthKey});
+
+  final AskStats stats;
+  final String monthKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final rate = stats.answerRate(monthKey);
+    Widget tile(String key, String value, String label) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.parchment,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+          border: Border.all(color: AppColors.rule),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              key: Key(key),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.cobaltDeep,
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Column(
+      key: const Key('ask-stats'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            tile('ask-stat-sent', '${stats.pricedIn(monthKey)}', l10n.askStatSent),
+            const SizedBox(width: AppSpacing.sm),
+            tile('ask-stat-chosen', '${stats.wonIn(monthKey)}', l10n.askStatChosen),
+            const SizedBox(width: AppSpacing.sm),
+            tile(
+              'ask-stat-rate',
+              rate == null
+                  ? '—'
+                  : l10n.askStatRateValue((rate * 100).round()),
+              l10n.askStatRate,
+            ),
+          ],
+        ),
+        if (stats.isSlow)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: RequestBanner(
+              key: const Key('ask-stats-slow'),
+              text: l10n.askStatsSlow,
+              icon: Icons.schedule,
+              color: AppColors.warn,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The Closed list: the asks that ended for the business, newest first.
+class AskOutcomesList extends StatelessWidget {
+  const AskOutcomesList({
+    super.key,
+    required this.outcomes,
+    required this.onOpen,
+    this.focusId = '',
+  });
+
+  final List<PackageRequest> outcomes;
+  final ValueChanged<PackageRequest> onOpen;
+
+  /// A request a notification is about: marked in the list.
+  final String focusId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (outcomes.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          Text(
+            l10n.askClosedTitle(0),
+            key: const Key('ask-closed-empty'),
+            style: const TextStyle(color: AppColors.muted),
+          ),
+        ],
+      );
+    }
+    return ListView.builder(
+      key: const Key('ask-closed-list'),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        48,
+      ),
+      itemCount: outcomes.length,
+      itemBuilder: (context, i) => AskOutcomeCard(
+        key: ValueKey('ask-outcome-card:${outcomes[i].id}'),
+        request: outcomes[i],
+        onTap: () => onOpen(outcomes[i]),
+      ),
+    );
+  }
+}

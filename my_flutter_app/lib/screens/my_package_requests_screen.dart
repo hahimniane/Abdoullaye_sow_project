@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../services/package_asks.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
@@ -10,7 +11,9 @@ import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
 import '../widgets/lot_sheets.dart';
+import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
 import 'package_request_form_screen.dart';
 
@@ -34,9 +37,14 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
       widget.service ?? FirebasePackageRequestService();
 
   StreamSubscription<List<PackageRequest>>? _sub;
+  StreamSubscription<List<AskSummary>>? _asksSub;
   Timer? _safety;
   String _uid = '';
   List<PackageRequest>? _requests;
+
+  /// Asks still open for choosing (docs/ASK_BUSINESSES.md); a failure to
+  /// read them leaves the requests as they were.
+  List<AskSummary> _asks = const [];
   Object? _error;
 
   @override
@@ -53,8 +61,10 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
 
   void _listen() {
     _sub?.cancel();
+    _asksSub?.cancel();
     _safety?.cancel();
     _requests = null;
+    _asks = const [];
     _error = null;
     if (_uid.isEmpty) return;
     _safety = Timer(const Duration(seconds: 20), () {
@@ -83,13 +93,32 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
             setState(() => _error = error);
           },
         );
+    _asksSub = _service
+        .watchMyAsks(_uid)
+        .listen(
+          (list) {
+            if (!mounted) return;
+            setState(() => _asks = liveAsks(list));
+          },
+          onError: (Object _) {},
+        );
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    _asksSub?.cancel();
     _safety?.cancel();
     super.dispose();
+  }
+
+  void _openAsk(AskSummary ask) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            PackageAskScreen(token: ask.token, service: _service),
+      ),
+    );
   }
 
   void _open(PackageRequest request) {
@@ -145,7 +174,7 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
       );
     } else if (requests == null) {
       body = const Center(child: CircularProgressIndicator());
-    } else if (requests.isEmpty) {
+    } else if (requests.isEmpty && _asks.isEmpty) {
       body = ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
@@ -166,15 +195,26 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
           AppSpacing.lg,
           120,
         ),
-        itemCount: requests.length,
-        itemBuilder: (context, i) => RiseIn(
-          key: ValueKey(requests[i].id),
-          index: i,
-          child: MyRequestCard(
-            request: requests[i],
-            onTap: () => _open(requests[i]),
-          ),
-        ),
+        itemCount: _asks.length + requests.length,
+        itemBuilder: (context, i) {
+          if (i < _asks.length) {
+            final ask = _asks[i];
+            return RiseIn(
+              key: ValueKey('ask:${ask.id}'),
+              index: i,
+              child: MyAskCard(ask: ask, onTap: () => _openAsk(ask)),
+            );
+          }
+          final request = requests[i - _asks.length];
+          return RiseIn(
+            key: ValueKey(request.id),
+            index: i,
+            child: MyRequestCard(
+              request: request,
+              onTap: () => _open(request),
+            ),
+          );
+        },
       );
     }
     return Scaffold(
@@ -202,6 +242,82 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// An ask sent to several businesses that is still open for choosing: how
+/// many were asked, where to and until when the prices hold.
+class MyAskCard extends StatelessWidget {
+  const MyAskCard({super.key, required this.ask, required this.onTap});
+
+  final AskSummary ask;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = dateLocaleOf(context);
+    final ends = ask.endsAt;
+    return PressableScale(
+      scale: 0.985,
+      onTap: () {
+        AppHaptics.selection();
+        onTap();
+      },
+      child: RequestCard(
+        key: Key('my-ask:${ask.id}'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.askMineTitle(ask.count),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(
+                  child: RequestBadge(
+                    icon: Icons.groups_outlined,
+                    label: l10n.askMineStatus,
+                    color: AppColors.cobalt,
+                  ),
+                ),
+              ],
+            ),
+            if (ask.destinationName.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  ask.destinationName,
+                  style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                ),
+              ),
+            if (ends != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  l10n.askMineChooseBy(askMomentText(ends, locale)),
+                  key: Key('my-ask-ends:${ask.id}'),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

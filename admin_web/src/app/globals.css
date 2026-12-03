@@ -18729,3 +18729,161 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .lst-field.fleet-phone .customer-phone-label { display: flex; flex-direction: column; gap: 6px; }
 .fleet-car-note { grid-column: 1 / -1; margin: 0; }
 .lst-field.fleet-phone .customer-phone-control { border: 1.5px solid var(--rule); border-radius: 12px; }
+
+/* Asking several businesses for a price (docs/ASK_BUSINESSES.md): the tick boxes,
+   the people note, the sent screen and the ask page (pkr-ask-*), and this
+   business's share in the console (pkq-ask-*). */
+.pkr-compare-row.ask input {
+  accent-color: var(--brand);
+  flex: none;
+  height: 22px;
+  margin: 0;
+  opacity: 1;
+  position: static;
+  width: 22px;
+}
+
+.pkr-select-all {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.pkr-select-all-box {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  font-weight: 600;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.pkr-select-all-box input { accent-color: var(--brand); height: 22px; margin: 0; width: 22px; }
+.pkr-select-all > span { color: var(--muted); font-size: 14px; }
+.pkr-tag-slow { background: #fffbeb; border-color: #fcd34d; }
+
+.pkr-ask-box {
+  align-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 14px 16px;
+}
+
+.pkr-ask-box.column { align-items: flex-start; display: grid; gap: 2px; }
+.pkr-ask-box small { color: var(--muted); display: block; }
+
+.pkr-ask-lock {
+  align-items: flex-start;
+  background: var(--paper-soft);
+  border-radius: 8px;
+  display: flex;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+.pkr-ask-lock svg { color: var(--brand); flex: none; margin-top: 2px; }
+.pkr-ask-lock p { margin: 0; }
+
+.pkr-ask-list { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; text-align: left; width: 100%; }
+.pkr-ask-list-head { align-items: baseline; display: flex; justify-content: space-between; }
+.pkr-ask-names { color: var(--muted); margin: 0; }
+
+.pkr-ask-row {
+  align-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+
+.pkr-ask-title { font-size: 22px; letter-spacing: -0.02em; margin: 0; outline: none; }
+.pkr-ask-head { display: grid; gap: 6px; }
+.pkr-ask-left { align-items: center; color: var(--brand-strong); display: inline-flex; font-weight: 600; gap: 6px; margin: 0; }
+.pkr-ask-ended { color: var(--muted); }
+.pkr-ask-facts { display: grid; gap: 6px; text-align: left; width: 100%; }
+.pkr-ask-facts p { display: flex; justify-content: space-between; margin: 0; }
+.pkr-ask-actions { display: grid; gap: 10px; width: 100%; }
+.pkr-ask-actions .primary-button, .pkr-ask-actions .secondary-button { justify-content: center; min-height: 44px; text-align: center; }
+
+.pkr-ask-sort { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.pkr-ask-sort button {
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.pkr-ask-sort button.active { background: var(--mist); border-color: var(--brand); font-weight: 600; }
+
+.pkr-ask-cards { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+
+.pkr-ask-card {
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.pkr-ask-card.muted { background: var(--paper-soft); }
+.pkr-ask-card-top { align-items: center; display: flex; gap: 12px; }
+.pkr-ask-card-foot { align-items: center; display: flex; gap: 12px; justify-content: space-between; }
+.pkr-ask-card-foot .primary-button { min-height: 44px; min-width: 96px; }
+.pkr-ask-label { align-items: center; color: var(--muted); display: inline-flex; flex: none; gap: 6px; max-width: 45%; text-align: right; }
+.pkr-ask-question { background: var(--paper-soft); border-radius: 8px; display: grid; gap: 6px; padding: 12px; }
+.pkr-ask-question p { margin: 0; }
+.pkr-ask-answer { display: grid; gap: 8px; }
+.pkr-ask-answer textarea { border: 1px solid var(--rule-strong); border-radius: 8px; font: inherit; padding: 10px 12px; width: 100%; }
+.pkr-ask-answer .secondary-button { min-height: 44px; }
+
+@media (max-width: 540px) {
+  .pkr-ask-card-top { align-items: flex-start; flex-wrap: wrap; }
+  .pkr-ask-label { max-width: none; text-align: left; }
+}
+
+/* The business console's share of an ask (docs/ASK_BUSINESSES.md §8). */
+.pkq-card.ask, .pkq-card.closed { gap: 8px; padding: 16px; }
+.pkq-ask-head { align-items: flex-start; display: flex; gap: 12px; justify-content: space-between; }
+.pkq-ask-questions { display: grid; gap: 8px; }
+.pkq-ask-questions p { margin: 0; }
+.pkq-breakdown { background: var(--paper-soft); border-radius: 8px; display: grid; gap: 6px; padding: 12px 16px; }
+.pkq-breakdown p { align-items: baseline; display: flex; gap: 12px; justify-content: space-between; margin: 0; }
+.pkq-breakdown p.total { border-top: 1px solid var(--rule); font-size: 15px; padding-top: 8px; }
+
+.pkq-usual {
+  background: var(--mist);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  display: grid;
+  gap: 2px;
+  margin: 12px 0;
+  padding: 12px 16px;
+}
+
+.pkq-usual small { color: var(--muted); }
+.pkq-ask-notes { color: var(--muted); display: grid; font-size: 13px; gap: 4px; margin: 12px 0; padding-left: 18px; }
+.pkq-closed { margin: 16px 0 0; }
+.pkq-closed h3 { font-size: 15px; margin: 8px 0; }
+
+.pkq-counters {
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 16px;
+  padding: 16px 0 0;
+}
+
+.pkq-counters p { display: grid; gap: 2px; margin: 0; }
+.pkq-counters span { color: var(--muted); font-size: 13px; }
+.pkq-counters strong { font-size: 22px; letter-spacing: -0.02em; }

@@ -1,0 +1,1658 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../l10n/app_localizations.dart';
+import '../services/eastern_clock.dart' show easternWall;
+import '../services/package_asks.dart';
+import '../services/package_request_compare.dart';
+import '../services/package_request_service.dart';
+import '../services/package_requests.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_motion.dart';
+import '../theme/app_spacing.dart';
+import '../utils/date_display.dart';
+import '../widgets/app_snackbars.dart';
+import '../widgets/day_picker.dart';
+import '../widgets/lot_sheets.dart';
+import '../widgets/package_ask_widgets.dart';
+import '../widgets/package_request_compare_widgets.dart';
+import '../widgets/package_request_widgets.dart';
+import 'package_request_detail_screen.dart';
+import 'package_request_form_screen.dart';
+
+/// What `/package-ask` carries: the ask by its link token.
+class PackageAskArguments {
+  const PackageAskArguments({required this.token});
+
+  final String token;
+}
+
+/// Refusals after which the page's own data is out of date: the sheet
+/// closes and the page reads the ask again, which shows what is true now.
+const _staleChooseReasons = <String>[
+  'ask_not_found',
+  'ask_closed',
+  'ask_offer_unavailable',
+  'ask_switch_closed',
+  'ask_paid',
+  'estimate_changed',
+];
+
+// ---------------------------------------------------------------------------
+// After Send: who was asked.
+// ---------------------------------------------------------------------------
+
+/// A business the customer asked, with the price its list gave at once.
+class AskSentBusiness {
+  const AskSentBusiness({
+    required this.businessId,
+    required this.name,
+    this.listPriceCents,
+  });
+
+  final String businessId;
+  final String name;
+
+  /// What its price list gave the customer's items, or null when it will
+  /// send a price.
+  final int? listPriceCents;
+}
+
+/// "Sent to 4 businesses": who was asked, what already arrived and where
+/// the prices will show (docs/ASK_BUSINESSES.md §8.3).
+class PackageAskSentScreen extends StatelessWidget {
+  const PackageAskSentScreen({
+    super.key,
+    required this.submitted,
+    required this.asked,
+    this.service,
+    this.clock = DateTime.now,
+  });
+
+  final AskSubmitted submitted;
+  final List<AskSentBusiness> asked;
+  final PackageRequestService? service;
+  final DateTime Function() clock;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = dateLocaleOf(context);
+    final skipped = {for (final s in submitted.skipped) s.businessId};
+    final shown = [
+      for (final b in asked)
+        if (!skipped.contains(b.businessId)) b,
+    ];
+    final count = submitted.count > 0 ? submitted.count : shown.length;
+    final answerBy = submitted.answerBy;
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      body: SafeArea(
+        child: ListView(
+          key: const Key('ask-sent'),
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            const SizedBox(height: AppSpacing.xl),
+            const Icon(
+              Icons.check_circle_outline,
+              size: 48,
+              color: AppColors.sage,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              l10n.askSentTitle(count),
+              key: const Key('ask-sent-title'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 22,
+                height: 1.3,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.askSentSub,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: AppColors.muted,
+              ),
+            ),
+            RequestSectionTitle(l10n.askSentPricesSoFar),
+            RequestCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.askSentOfCount(submitted.pricedCount, count),
+                    key: const Key('ask-sent-priced'),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (final b in shown)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  b.name,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                                Text(
+                                  b.listPriceCents == null
+                                      ? l10n.askSentAskedNow
+                                      : l10n.askSentFromList,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            b.listPriceCents == null
+                                ? l10n.askSentWaiting
+                                : formatRequestCents(b.listPriceCents!),
+                            key: Key('ask-sent-row:${b.businessId}'),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: b.listPriceCents == null
+                                  ? AppColors.muted
+                                  : AppColors.cobaltDeep,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (submitted.skipped.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  l10n.askSentLeftOut(submitted.skipped.length),
+                  key: const Key('ask-sent-left-out'),
+                  style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                ),
+              ),
+            if (answerBy != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: Text(
+                  l10n.askSentUntil(askMomentText(answerBy, locale)),
+                  key: const Key('ask-sent-until'),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            const SizedBox(height: AppSpacing.lg),
+            RequestPrimaryButton(
+              key: const Key('ask-see-prices'),
+              label: l10n.askSeePrices,
+              onTap: () => Navigator.of(context).pushReplacement(
+                MaterialPageRoute<void>(
+                  builder: (_) => PackageAskScreen(
+                    token: submitted.token,
+                    service: service,
+                    clock: clock,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.askSentClose,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+            ),
+            TextButton(
+              key: const Key('ask-sent-done'),
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: Text(l10n.done),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The ask page.
+// ---------------------------------------------------------------------------
+
+/// "Your prices" (docs/ASK_BUSINESSES.md §8.4-8.6): one card per business
+/// with its price, a Choose button, the business's questions; then what the
+/// customer chose and how to change it; or why the prices ended and Ask
+/// again. Reads the ask by its link token, which is the capability, so no
+/// sign-in is needed. Reads again every 30 seconds while it is open, on
+/// resume and on a pull down.
+class PackageAskScreen extends StatefulWidget {
+  const PackageAskScreen({
+    super.key,
+    required this.token,
+    this.service,
+    this.clock = DateTime.now,
+  });
+
+  final String token;
+  final PackageRequestService? service;
+
+  /// Now; tests set it.
+  final DateTime Function() clock;
+
+  @override
+  State<PackageAskScreen> createState() => _PackageAskScreenState();
+}
+
+class _PackageAskScreenState extends State<PackageAskScreen>
+    with WidgetsBindingObserver {
+  late final PackageRequestService _service =
+      widget.service ?? FirebasePackageRequestService();
+
+  PackageAsk? _ask;
+  Object? _error;
+  bool _loading = true;
+  String _sort = 'price';
+
+  /// '' or the action running: `cancel`, `again`, `answer:<question id>`.
+  String _busy = '';
+
+  /// "Choose another business" was tapped on a chosen ask.
+  bool _switching = false;
+  int _ticket = 0;
+  Timer? _refresh;
+  Timer? _safety;
+  final Map<String, TextEditingController> _answers = {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // A call that never answers is a spinner that never stops.
+    _safety = Timer(const Duration(seconds: 20), () {
+      if (mounted && _loading) {
+        setState(() {
+          _loading = false;
+          _error ??= const RequestFailure(RequestRefusal(code: 'unavailable'));
+        });
+      }
+    });
+    _refresh = Timer.periodic(askRefreshEvery, (_) {
+      if (mounted && _busy.isEmpty && _wantsRefresh) unawaited(_fetch());
+    });
+    unawaited(_fetch());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refresh?.cancel();
+    _safety?.cancel();
+    for (final c in _answers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) unawaited(_fetch());
+  }
+
+  /// Only a page that can still change is read on a timer.
+  bool get _wantsRefresh {
+    final ask = _ask;
+    if (ask == null) return true;
+    return ask.isOpen || (ask.isChosen && ask.canSwitch);
+  }
+
+  Future<void> _fetch({bool manual = false}) async {
+    final ticket = ++_ticket;
+    try {
+      final ask = await _service
+          .getAskByToken(widget.token)
+          .timeout(const Duration(seconds: 25));
+      if (!mounted || ticket != _ticket) return;
+      _safety?.cancel();
+      setState(() {
+        _ask = ask;
+        _error = null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted || ticket != _ticket) return;
+      _safety?.cancel();
+      if (_ask == null) {
+        setState(() {
+          _error = error is TimeoutException
+              ? const RequestFailure(RequestRefusal(code: 'unavailable'))
+              : error;
+          _loading = false;
+        });
+      } else if (manual) {
+        showErrorSnackBar(
+          context,
+          requestErrorText(AppLocalizations.of(context)!, error),
+        );
+      }
+    }
+  }
+
+  Future<void> _retry() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    await _fetch();
+  }
+
+  TextEditingController _answerField(String questionId) =>
+      _answers[questionId] ??= TextEditingController();
+
+  // -------------------------------------------------------------------------
+  // Actions.
+  // -------------------------------------------------------------------------
+
+  Future<void> _choose(AskOffer offer) async {
+    final l10n = AppLocalizations.of(context)!;
+    final ask = _ask;
+    if (_busy.isNotEmpty || ask == null) return;
+    final outcome = await showLotSheet<Object?>(
+      context,
+      _ChooseWhenSheet(
+        ask: ask,
+        offer: offer,
+        service: _service,
+        clock: widget.clock,
+      ),
+    );
+    if (outcome == null || !mounted) return;
+    if (outcome is RequestFailure) {
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, outcome.refusal));
+    } else if (outcome is AskChosenResult) {
+      AppHaptics.commit();
+      showSuccessSnackBar(
+        context,
+        outcome.switched ? l10n.askSwitched : l10n.askChosenDone,
+      );
+      setState(() => _switching = false);
+    }
+    await _fetch();
+  }
+
+  Future<void> _cancel() async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy.isNotEmpty) return;
+    // The busy flag stays off while the question is open: a spinner under a
+    // dialog never lets a widget test settle.
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.askCancelTitle),
+        content: Text(l10n.askCancelMessage),
+        actions: [
+          TextButton(
+            key: const Key('ask-cancel-keep'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.askCancelKeep),
+          ),
+          FilledButton(
+            key: const Key('ask-cancel-confirm'),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.errorRed),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.askCancelConfirm),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() => _busy = 'cancel');
+    try {
+      await _service.cancelAsk(widget.token);
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.askCancelled);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+    if (mounted) await _fetch();
+  }
+
+  Future<void> _askAgain() async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy.isNotEmpty) return;
+    setState(() => _busy = 'again');
+    try {
+      final sent = await _service.askAgain(widget.token);
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.askAgainDone);
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PackageAskScreen(
+            token: sent.token,
+            service: _service,
+            clock: widget.clock,
+          ),
+        ),
+      );
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  Future<void> _sendAnswer(AskOffer offer, AskQuestion question) async {
+    final l10n = AppLocalizations.of(context)!;
+    final field = _answerField(question.id);
+    final key = 'answer:${question.id}';
+    if (_busy.isNotEmpty) return;
+    final problem = askAnswerProblem(field.text);
+    if (problem != null) {
+      AppHaptics.refuse();
+      showErrorSnackBar(
+        context,
+        requestReasonText(l10n, problem) ?? l10n.prqErrGeneric,
+      );
+      return;
+    }
+    setState(() => _busy = key);
+    try {
+      await _service.answerQuestion(
+        answerQuestionPayload(
+          token: widget.token,
+          requestId: offer.requestId,
+          questionId: question.id,
+          text: field.text,
+        ),
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      field.clear();
+      showSuccessSnackBar(context, l10n.askAnswerSent);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+    if (mounted) await _fetch();
+  }
+
+  void _openChosenRequest(AskChosen chosen) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PackageRequestDetailScreen(
+          requestId: chosen.requestId,
+          token: chosen.token,
+          service: _service,
+        ),
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Build.
+  // -------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final ask = _ask;
+    Widget body;
+    if (_loading && ask == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (ask == null) {
+      body = Center(
+        child: RequestLoadFailed(
+          message: requestErrorText(l10n, _error ?? 'unknown'),
+          onRetry: _retry,
+        ),
+      );
+    } else {
+      body = RefreshIndicator(
+        onRefresh: () => _fetch(manual: true),
+        child: ListView(
+          key: const Key('ask-page'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            48,
+          ),
+          children: switch (ask.status) {
+            AskStatus.open => _openView(l10n, ask),
+            AskStatus.chosen => _chosenView(l10n, ask),
+            AskStatus.ended || AskStatus.cancelled => _endedView(l10n, ask),
+          },
+        ),
+      );
+    }
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      body: Column(
+        children: [
+          RequestPageHeader(
+            title: l10n.askPageTitle,
+            subtitle: ask != null && ask.destinationName.isNotEmpty
+                ? ask.destinationName
+                : null,
+          ),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  String _piecesText(AppLocalizations l10n, PackageAsk ask) =>
+      requestPiecesSummary(
+        l10n,
+        countPieceKinds(ask.pieces.map((p) => p.kind)),
+      );
+
+  // -------------------------------------------------------------------------
+  // Waiting for prices, and choosing.
+  // -------------------------------------------------------------------------
+
+  List<Widget> _openView(AppLocalizations l10n, PackageAsk ask) {
+    final locale = dateLocaleOf(context);
+    final left = ask.timeLeft(widget.clock());
+    final parts = askTimeParts(left);
+    final timeText = left == Duration.zero
+        ? l10n.askTimeUp
+        : parts.hours > 0
+        ? l10n.askTimeLeftHours(parts.hours, parts.minutes)
+        : l10n.askTimeLeftMinutes(parts.minutes);
+    final offers = sortOffers(ask.offers, sort: _sort);
+    final highlights = AskHighlights.of(ask.offers);
+    return [
+      Text(
+        l10n.askAnswered(ask.answeredCount, ask.count),
+        key: const Key('ask-answered'),
+        style: const TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: AppColors.ink,
+        ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        l10n.askPageSummary(_piecesText(l10n, ask), ask.destinationName),
+        key: const Key('ask-summary'),
+        style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
+      ),
+      if (ask.endsAt != null)
+        Text(
+          l10n.askHeldUntil(askMomentText(ask.endsAt!, locale)),
+          key: const Key('ask-held-until'),
+          style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
+        ),
+      const SizedBox(height: AppSpacing.sm),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: RequestBadge(
+          key: const Key('ask-time-left'),
+          icon: Icons.schedule,
+          label: timeText,
+          color: left == Duration.zero ? AppColors.errorRed : AppColors.warn,
+        ),
+      ),
+      if (ask.priced.length > 1) ..._sortChips(l10n),
+      const SizedBox(height: AppSpacing.md),
+      for (final offer in offers)
+        AskOfferCard(
+          key: ValueKey('ask-offer:${offer.requestId}'),
+          offer: offer,
+          highlights: highlights,
+          collect: ask.isCollect,
+          locale: locale,
+          canChoose: ask.canChoose,
+          busy: _busy,
+          answerField: _answerField,
+          onChoose: () => _choose(offer),
+          onAnswer: (q) => _sendAnswer(offer, q),
+        ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        l10n.askFooter,
+        key: const Key('ask-footer'),
+        style: const TextStyle(fontSize: 12.5, height: 1.4, color: AppColors.muted),
+      ),
+      if (ask.canCancel)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.md),
+          child: TextButton(
+            key: const Key('ask-cancel'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.errorRed),
+            onPressed: _busy.isEmpty ? _cancel : null,
+            child: _busy == 'cancel'
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(l10n.askCancel),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _sortChips(AppLocalizations l10n) => [
+    const SizedBox(height: AppSpacing.md),
+    Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        for (final (sort, label) in [
+          ('price', l10n.askSortPrice),
+          ('soonest', l10n.askSortSoonest),
+          ('rating', l10n.askSortRating),
+        ])
+          RequestPill(
+            key: Key('ask-sort:$sort'),
+            label: label,
+            selected: _sort == sort,
+            onTap: () => setState(() => _sort = sort),
+          ),
+      ],
+    ),
+  ];
+
+  // -------------------------------------------------------------------------
+  // Chosen.
+  // -------------------------------------------------------------------------
+
+  List<Widget> _chosenView(AppLocalizations l10n, PackageAsk ask) {
+    final locale = dateLocaleOf(context);
+    final chosen = ask.chosen;
+    if (chosen == null) return _openView(l10n, ask);
+    final when = askDayWindowText(l10n, chosen.day, chosen.window, locale);
+    final where = ask.isCollect
+        ? ask.pickupAddress
+        : [
+            chosen.locationLabel,
+            chosen.locationAddress,
+          ].where((s) => s.isNotEmpty).join(', ');
+    final steps = [
+      (l10n.askNext1Title(chosen.businessName), l10n.askNext1Body),
+      (l10n.askNext2Title, l10n.askNext2Body),
+      (l10n.askNext3Title, l10n.askNext3Body(chosen.businessName)),
+    ];
+    return [
+      const SizedBox(height: AppSpacing.md),
+      const Icon(Icons.check_circle_outline, size: 44, color: AppColors.sage),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        l10n.askChosenTitle(chosen.businessName),
+        key: const Key('ask-chosen-title'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 22,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+          color: AppColors.ink,
+        ),
+      ),
+      if (chosen.day.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            ask.isCollect
+                ? l10n.askChosenPickup(when, where)
+                : l10n.askChosenBring(when, where),
+            key: const Key('ask-chosen-when'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.4,
+              color: AppColors.muted,
+            ),
+          ),
+        ),
+      const SizedBox(height: AppSpacing.lg),
+      RequestCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.askTotal,
+                    style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                  ),
+                ),
+                Text(
+                  formatRequestCents(chosen.totalCents ?? 0),
+                  key: const Key('ask-chosen-total'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.cobaltDeep,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.prqSentCode,
+                    style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                  ),
+                ),
+                SelectableText(
+                  chosen.code,
+                  key: const Key('ask-chosen-code'),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              ask.isCollect ? l10n.prqPayAtPickup : l10n.prqPayAtDropOff,
+              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            ),
+          ],
+        ),
+      ),
+      RequestSectionTitle(l10n.prqNextSteps),
+      for (var i = 0; i < steps.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: AppColors.mist,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '${i + 1}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.cobaltDeep,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      steps[i].$1,
+                      key: Key('ask-next:$i'),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    Text(
+                      steps[i].$2,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      RequestPrimaryButton(
+        key: const Key('ask-see-request'),
+        label: l10n.askSeeRequest,
+        onTap: chosen.token.isEmpty ? null : () => _openChosenRequest(chosen),
+      ),
+      if (ask.canSwitch) ...[
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton(
+          key: const Key('ask-switch'),
+          onPressed: _busy.isEmpty
+              ? () => setState(() => _switching = !_switching)
+              : null,
+          child: Text(l10n.askSwitch),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            l10n.askSwitchHint(chosen.businessName),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.35,
+              color: AppColors.muted,
+            ),
+          ),
+        ),
+        if (_switching) ...[
+          const SizedBox(height: AppSpacing.md),
+          for (final offer in sortOffers(
+            ask.offers.where((o) => o.requestId != chosen.requestId),
+            sort: _sort,
+          ))
+            AskOfferCard(
+              key: ValueKey('ask-offer:${offer.requestId}'),
+              offer: offer,
+              highlights: const AskHighlights(),
+              collect: ask.isCollect,
+              locale: locale,
+              canChoose: ask.canSwitch,
+              busy: _busy,
+              answerField: _answerField,
+              onChoose: () => _choose(offer),
+              onAnswer: (q) => _sendAnswer(offer, q),
+            ),
+        ],
+      ],
+    ];
+  }
+
+  // -------------------------------------------------------------------------
+  // Ended.
+  // -------------------------------------------------------------------------
+
+  List<Widget> _endedView(AppLocalizations l10n, PackageAsk ask) {
+    final locale = dateLocaleOf(context);
+    final cancelled = ask.status == AskStatus.cancelled;
+    final title = cancelled
+        ? l10n.askCancelledTitle
+        : ask.noPrices
+        ? l10n.askNoPricesTitle
+        : l10n.askEndedTitle;
+    final body = cancelled
+        ? l10n.askCancelledBody
+        : ask.noPrices
+        ? l10n.askNoPricesBody
+        : l10n.askEndedBody;
+    final prices = sortOffers(ask.priced);
+    return [
+      const SizedBox(height: AppSpacing.md),
+      Icon(
+        cancelled ? Icons.cancel_outlined : Icons.schedule,
+        size: 40,
+        color: AppColors.muted,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        title,
+        key: const Key('ask-ended-title'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 20,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+          color: AppColors.ink,
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        body,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.muted),
+      ),
+      if (!cancelled && ask.endsAt != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            l10n.askEndedAt(askMomentText(ask.endsAt!, locale)),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+          ),
+        ),
+      const SizedBox(height: AppSpacing.lg),
+      RequestCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _piecesText(l10n, ask),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
+            ),
+            Text(
+              [
+                l10n.askSeeRoute(
+                  ask.destinationName,
+                  ask.shipMode == 'air' ? l10n.askModeAir : l10n.askModeSea,
+                ),
+              ].join(' · '),
+              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            ),
+            for (final offer in prices)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        offer.businessName,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      formatRequestCents(offer.totalCents ?? 0),
+                      key: Key('ask-ended-price:${offer.requestId}'),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.cobaltDeep,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      if (ask.nextAskToken.isNotEmpty) ...[
+        RequestBanner(
+          key: const Key('ask-moved-on'),
+          text: l10n.askMovedOn,
+          icon: Icons.refresh,
+        ),
+        RequestPrimaryButton(
+          key: const Key('ask-see-new'),
+          label: l10n.askSeeNewAsk,
+          onTap: () => Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => PackageAskScreen(
+                token: ask.nextAskToken,
+                service: _service,
+                clock: widget.clock,
+              ),
+            ),
+          ),
+        ),
+      ] else ...[
+        if (ask.canAskAgain) ...[
+          RequestPrimaryButton(
+            key: const Key('ask-again'),
+            label: l10n.askAgain,
+            busyLabel: l10n.prqSending,
+            busy: _busy == 'again',
+            onTap: _busy.isEmpty ? _askAgain : null,
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              l10n.askAgainHint,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.35,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+        ],
+        if (ask.noPrices || !ask.canAskAgain)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: OutlinedButton(
+              key: const Key('ask-start-new'),
+              onPressed: () => Navigator.of(context).pushReplacement(
+                MaterialPageRoute<void>(
+                  builder: (_) => PackageRequestFormScreen(service: _service),
+                ),
+              ),
+              child: Text(l10n.askStartNew),
+            ),
+          ),
+      ],
+    ];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// A business's card.
+// ---------------------------------------------------------------------------
+
+/// One business's card on the ask page: its price and what is in it, how it
+/// compares, a Choose button, and a question it asked.
+class AskOfferCard extends StatelessWidget {
+  const AskOfferCard({
+    super.key,
+    required this.offer,
+    required this.highlights,
+    required this.collect,
+    required this.locale,
+    required this.canChoose,
+    required this.onChoose,
+    required this.answerField,
+    required this.onAnswer,
+    this.busy = '',
+  });
+
+  final AskOffer offer;
+  final AskHighlights highlights;
+  final bool collect;
+  final String locale;
+
+  /// The customer may choose a business right now.
+  final bool canChoose;
+  final VoidCallback onChoose;
+
+  /// The text field of an answer, by question id.
+  final TextEditingController Function(String questionId) answerField;
+  final ValueChanged<AskQuestion> onAnswer;
+
+  /// What the page is doing (`answer:<id>`), or ''.
+  final String busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final hasPrice = offer.hasPrice;
+    final chosen = offer.state == AskOfferState.chosen;
+    final fee = offer.pickupFeeCents;
+    final departure = offer.departureKey.isEmpty
+        ? null
+        : l10n.askLeaves(compareDayText(offer.departureKey, locale));
+    final rating = offer.hasRating
+        ? l10n.spkRating(
+            offer.rating!.toStringAsFixed(1),
+            '${offer.reviewCount}',
+          )
+        : l10n.spkNoRating;
+    final tags = [
+      if (highlights.lowest == offer.requestId) l10n.askSortPrice,
+      if (highlights.leavesFirst == offer.requestId) l10n.askSortSoonest,
+      if (highlights.bestRated == offer.requestId) l10n.askSortRating,
+    ];
+    final question = offer.openQuestion;
+    final answered = [
+      for (final q in offer.questions)
+        if (q.answered) q,
+    ];
+    final muted = hasPrice || chosen ? AppColors.ink : AppColors.muted;
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: chosen ? AppColors.mist : AppColors.parchment,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        border: Border.all(
+          color: chosen ? AppColors.cobalt : AppColors.rule,
+          width: chosen ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  offer.businessName,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Text(
+                  hasPrice
+                      ? formatRequestCents(offer.totalCents ?? 0)
+                      : offer.state == AskOfferState.waiting
+                      ? l10n.askSentWaiting
+                      : '',
+                  key: Key('ask-offer-total:${offer.requestId}'),
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: hasPrice ? 17 : 13,
+                    fontWeight: FontWeight.w700,
+                    color: hasPrice ? AppColors.cobaltDeep : AppColors.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          if (offer.state == AskOfferState.waiting)
+            Text(
+              l10n.askHasNotAnswered,
+              key: Key('ask-offer-state:${offer.requestId}'),
+              style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+            )
+          else ...[
+            Text(
+              [rating, ?departure].join(' · '),
+              key: Key('ask-offer-meta:${offer.requestId}'),
+              style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+            ),
+            if (!hasPrice)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  switch (offer.state) {
+                    AskOfferState.noAnswer => l10n.askDidNotAnswer,
+                    AskOfferState.declined => l10n.askNotForThem,
+                    _ => l10n.askOfferClosed,
+                  },
+                  key: Key('ask-offer-state:${offer.requestId}'),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ),
+          ],
+          if (hasPrice && collect)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                fee != null && fee > 0
+                    ? l10n.askWithPickup(formatRequestCents(fee))
+                    : l10n.askPickupIncluded,
+                style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+              ),
+            ),
+          if (hasPrice &&
+              (tags.isNotEmpty ||
+                  offer.coversLoss ||
+                  offer.auto ||
+                  chosen ||
+                  offer.slow))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (chosen)
+                    RequestBadge(
+                      key: Key('ask-offer-chosen:${offer.requestId}'),
+                      icon: Icons.check_circle_outline,
+                      label: l10n.askChosenTag,
+                      color: AppColors.sage,
+                    ),
+                  for (final tag in tags)
+                    RequestBadge(icon: Icons.star_outline, label: tag),
+                  if (offer.coversLoss)
+                    RequestBadge(
+                      icon: Icons.verified_user_outlined,
+                      label: l10n.spkFilterPaysBack,
+                      color: AppColors.sage,
+                    ),
+                  if (offer.auto)
+                    RequestBadge(
+                      icon: Icons.sell_outlined,
+                      label: l10n.askSentFromList,
+                      color: AppColors.muted,
+                    ),
+                ],
+              ),
+            ),
+          if (hasPrice && offer.note.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                offer.note,
+                key: Key('ask-offer-note:${offer.requestId}'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          for (final q in answered)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${q.text} ${l10n.askYourAnswer(q.answer)}',
+                style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+              ),
+            ),
+          if (question != null) _questionBox(l10n, question),
+          if (canChoose && offer.choosable && hasPrice && !chosen)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: RequestPrimaryButton(
+                key: Key('ask-choose:${offer.requestId}'),
+                label: l10n.askChoose,
+                onTap: onChoose,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _questionBox(AppLocalizations l10n, AskQuestion question) {
+    final key = 'answer:${question.id}';
+    return Container(
+      key: Key('ask-question:${question.id}'),
+      margin: const EdgeInsets.only(top: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.askQuestionFrom(offer.businessName),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            question.text,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            key: Key('ask-answer-field:${question.id}'),
+            controller: answerField(question.id),
+            maxLength: askAnswerMax,
+            minLines: 1,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              labelText: l10n.askAnswerHint,
+              counterText: '',
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          RequestPrimaryButton(
+            key: Key('ask-answer-send:${question.id}'),
+            label: l10n.askAnswerSend,
+            busyLabel: l10n.prqSending,
+            busy: busy == key,
+            onTap: busy.isEmpty ? () => onAnswer(question) : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Day and time after choosing.
+// ---------------------------------------------------------------------------
+
+/// The business's day and time: a drop-off place, day and 2-hour window, or
+/// a pickup day, window and note. Sends the choice itself and pops the
+/// [AskChosenResult], or the [RequestFailure] of a refusal that leaves the
+/// page out of date.
+class _ChooseWhenSheet extends StatefulWidget {
+  const _ChooseWhenSheet({
+    required this.ask,
+    required this.offer,
+    required this.service,
+    required this.clock,
+  });
+
+  final PackageAsk ask;
+  final AskOffer offer;
+  final PackageRequestService service;
+  final DateTime Function() clock;
+
+  @override
+  State<_ChooseWhenSheet> createState() => _ChooseWhenSheetState();
+}
+
+class _ChooseWhenSheetState extends State<_ChooseWhenSheet> {
+  String _locationId = '';
+  String _day = '';
+  String _window = '';
+  final _note = TextEditingController();
+  String _error = '';
+  bool _busy = false;
+
+  bool get _collect => widget.ask.isCollect;
+
+  @override
+  void initState() {
+    super.initState();
+    final locations = widget.offer.when.locations;
+    if (locations.length == 1) _locationId = locations.first.id;
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  DateTime get _today => requestToday(widget.clock());
+
+  RequestLocation? get _location {
+    for (final l in widget.offer.when.locations) {
+      if (l.id == _locationId) return l;
+    }
+    return null;
+  }
+
+  int get _nowMinutes {
+    final wall = easternWall(widget.clock());
+    return wall.hour * 60 + wall.minute;
+  }
+
+  List<RequestTimeWindow> _windowsOn(DateTime day) {
+    final isToday = requestDayKey(day) == requestDayKey(_today);
+    if (_collect) {
+      return pickupWindowSlots(afterMinutes: isToday ? _nowMinutes : null);
+    }
+    final hours = _location?.hours?.forDate(day);
+    if (hours == null) return const [];
+    return dropOffWindows(hours, afterMinutes: isToday ? _nowMinutes : null);
+  }
+
+  Future<void> _chooseLocation() async {
+    final l10n = AppLocalizations.of(context)!;
+    final picked = await pickLotOption<String>(
+      context,
+      title: l10n.prqDropOffAt,
+      selected: _locationId,
+      options: [
+        for (final l in widget.offer.when.locations)
+          LotOption(
+            l.id,
+            l.title,
+            detail: l.label.isNotEmpty && l.address.isNotEmpty
+                ? l.address
+                : null,
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _locationId = picked;
+      _day = '';
+      _window = '';
+      _error = '';
+    });
+  }
+
+  Future<void> _chooseDay() async {
+    final today = _today;
+    final picked = await pickCalendarDay(
+      context,
+      initial: requestDayFromKey(_day) ?? today,
+      first: today,
+      last: requestLastPlannedDay(today),
+      selectable: _collect ? null : (day) => _windowsOn(day).isNotEmpty,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _day = requestDayKey(picked);
+      _window = '';
+      _error = '';
+    });
+  }
+
+  AskWhenChoice get _choice => _collect
+      ? AskWhenChoice.pickup(day: _day, window: _window, note: _note.text)
+      : AskWhenChoice.bringIn(
+          locationId: _locationId,
+          day: _day,
+          window: _window,
+        );
+
+  Future<void> _confirm() async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy) return;
+    final choice = _choice;
+    final problem = choice.problem;
+    if (problem != null) {
+      AppHaptics.refuse();
+      setState(
+        () => _error = problem == 'window_invalid' ||
+                problem == 'pickup_window_invalid'
+            ? l10n.spkErrWindow
+            : requestReasonText(l10n, problem) ?? l10n.prqErrGeneric,
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      final result = await widget.service
+          .chooseOffer(
+            chooseOfferPayload(
+              token: widget.ask.token,
+              requestId: widget.offer.requestId,
+              version: widget.offer.version,
+              when: choice,
+            ),
+          )
+          .timeout(const Duration(seconds: 25));
+      if (!mounted) return;
+      Navigator.of(context).pop(result);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      if (_staleChooseReasons.any(failure.refusal.has)) {
+        Navigator.of(context).pop(failure);
+        return;
+      }
+      setState(() => _error = requestRefusalText(l10n, failure.refusal));
+    } catch (_) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      setState(() => _error = l10n.prqErrGeneric);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = dateLocaleOf(context);
+    final language = Localizations.localeOf(context).languageCode;
+    final offer = widget.offer;
+    final day = requestDayFromKey(_day);
+    final windows = day == null ? null : _windowsOn(day);
+    final locations = offer.when.locations;
+    final location = _location;
+    final hours = day == null ? null : location?.hours?.forDate(day);
+    return LotSheetShell(
+      title: l10n.askChooseTitle(offer.businessName),
+      subtitle: l10n.askChooseSub(offer.businessName),
+      footer: RequestPrimaryButton(
+        key: const Key('ask-choose-confirm'),
+        label: l10n.askChooseConfirm(offer.businessName),
+        busyLabel: l10n.prqSending,
+        busy: _busy,
+        onTap: _confirm,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_collect) ...[
+            if (locations.length > 1)
+              LotPickerField(
+                key: const Key('ask-choose-location'),
+                label: l10n.prqDropOffAt,
+                value: location?.title,
+                placeholder: l10n.prqDropOffAt,
+                onTap: _chooseLocation,
+              )
+            else if (location != null)
+              RequestCard(
+                color: AppColors.parchment,
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.storefront_outlined,
+                      size: 18,
+                      color: AppColors.cobaltDeep,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        [
+                          location.label,
+                          location.address,
+                        ].where((s) => s.isNotEmpty).join(' · '),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          LotPickerField(
+            key: const Key('ask-choose-day'),
+            label: _collect ? l10n.prqPickupDay : l10n.prqPlannedDay,
+            value: _day.isEmpty ? null : requestDayText(_day, locale),
+            placeholder: l10n.prqPickDay,
+            onTap: !_collect && location == null ? () {} : _chooseDay,
+          ),
+          if (hours != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                hours.open
+                    ? l10n.prqHoursOn(
+                        requestClockText(hours.from, locale),
+                        requestClockText(hours.to, locale),
+                      )
+                    : l10n.prqClosedThatDay,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: hours.open ? AppColors.muted : AppColors.errorRed,
+                ),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            l10n.spkWindowTitle,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (windows == null)
+            Text(
+              l10n.spkPickDayFirst,
+              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            )
+          else if (windows.isEmpty)
+            Text(
+              l10n.spkNoWindowsLeft,
+              style: const TextStyle(fontSize: 13, color: AppColors.errorRed),
+            )
+          else
+            RequestWindowChips(
+              keyPrefix: 'ask-choose-window',
+              windows: windows,
+              selected: _window,
+              languageCode: language,
+              onChanged: (w) => setState(() {
+                _window = requestWindowKey(w);
+                _error = '';
+              }),
+            ),
+          if (_collect) ...[
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              key: const Key('ask-choose-note'),
+              controller: _note,
+              maxLength: requestMaxNote,
+              minLines: 1,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: l10n.prqPickupNote,
+                counterText: '',
+              ),
+            ),
+          ],
+          if (_error.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: Text(
+                _error,
+                key: const Key('ask-choose-error'),
+                style: const TextStyle(fontSize: 13, color: AppColors.errorRed),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

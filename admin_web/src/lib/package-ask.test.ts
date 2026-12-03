@@ -1,0 +1,285 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { translateValue } from "./french-dom.ts";
+import {
+  ANSWER_MAX,
+  EMPTY_WHEN,
+  OFFER_BADGE_TEXT,
+  OFFER_LABEL_TEXT,
+  OFFER_SORT_LABELS,
+  answerPayload,
+  answeredText,
+  askAgainPayload,
+  askDeadlineText,
+  askLink,
+  askQueryLink,
+  askRefusal,
+  askScreen,
+  cancelPayload,
+  chooseButtonText,
+  choosePayload,
+  chooseWhenPayload,
+  chooseWhenProblems,
+  chosenPlanText,
+  chosenSteps,
+  endedText,
+  heldUntilText,
+  loadPayload,
+  mayChoose,
+  offerBadges,
+  offerLabel,
+  offerPickupText,
+  readAskView,
+  serverNowMs,
+  shouldPoll,
+  sortOffers,
+  timeLeftText,
+  whenHeadingText,
+  youChoseText,
+  type AskOffer,
+  type AskView,
+} from "./package-ask.ts";
+import { askTokenFromLocation, requestPathRedirect, REQUEST_ERROR_MESSAGES } from "./package-requests.ts";
+import { customerServiceFromLocation } from "./customer-service-intent.ts";
+import { serviceEntryApplies } from "./console-routing.ts";
+
+const TOKEN = "a".repeat(43);
+const HOURS = {
+  mon: { open: true, from: "09:00", to: "18:00" },
+  tue: { open: true, from: "09:00", to: "18:00" },
+  wed: { open: true, from: "09:00", to: "18:00" },
+  thu: { open: true, from: "09:00", to: "18:00" },
+  fri: { open: true, from: "09:00", to: "18:00" },
+  sat: { open: true, from: "10:00", to: "14:00" },
+  sun: { open: false, from: "09:00", to: "18:00" },
+};
+// Tuesday, Nov 3 2026, 12:00 noon in New York.
+const NOW = Date.UTC(2026, 10, 3, 17, 0, 0);
+
+function offer(id: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    requestId: `r-${id}`, businessId: id, businessName: `Company ${id.toUpperCase()}`, profileImageUrl: "", rating: 4.5, reviewCount: 10,
+    coversLoss: false, departureKey: "2026-12-15", slow: false, state: "priced", auto: false, version: 1, totalCents: 18800,
+    itemsCents: 18800, pickupFeeCents: 0, pieces: [], note: "", sentAt: "", choosable: true, questions: [],
+    when: { timeZone: "America/New_York", locations: [{ id: "bronx", label: "Bronx", address: "410 E 138th St", hours: HOURS }] },
+    ...extra,
+  };
+}
+
+function rawView(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "ask1", token: TOKEN, status: "open", endReason: "", language: "en", shipMode: "sea", handoff: "bring_in",
+    destination: { id: "guinea", name: "Guinea" }, sender: { name: "Aminata" }, receiver: { name: "Mamadou" }, pickupAddress: "",
+    pieces: [{ id: "p1", kind: "barrel", description: "", photoCount: 0 }], count: 4, answeredCount: 3, pricedCount: 3, lowestCents: 17500,
+    createdAt: "2026-12-04T12:00:00.000Z", answerBy: "2026-12-05T12:00:00.000Z", endsAt: "2026-12-06T12:00:00.000Z", now: "2026-12-04T13:00:00.000Z",
+    offers: [offer("a", { totalCents: 22000, departureKey: "2026-12-11" }), offer("b"), offer("c", { totalCents: 17500, coversLoss: true }), offer("d", { state: "waiting", totalCents: null, choosable: false })],
+    chosen: null, canChoose: true, canSwitch: false, canAskAgain: false, canCancel: true, nextAskToken: "",
+    ...extra,
+  };
+}
+
+const view = (extra: Record<string, unknown> = {}): AskView => readAskView(rawView(extra)) as AskView;
+
+test("the page reads the server's view, and refuses what is not one", () => {
+  assert.equal(readAskView(null), null);
+  assert.equal(readAskView({ token: TOKEN, status: "weird" }), null);
+  const v = view();
+  assert.deepEqual([v.status, v.count, v.offers.length, v.canChoose, v.destination.name], ["open", 4, 4, true, "Guinea"]);
+  assert.equal(v.offers[0].when.locations[0].id, "bronx");
+  // A server that leaves fields out never breaks the page.
+  const bare = readAskView({ token: TOKEN, status: "ended" }) as AskView;
+  assert.deepEqual([bare.offers, bare.chosen, bare.canAskAgain, bare.handoff], [[], null, false, "bring_in"]);
+});
+
+test("links: /a/<token> and its query form", () => {
+  assert.equal(askLink(TOKEN), `/a/${TOKEN}`);
+  assert.equal(askQueryLink(TOKEN), `/?service=package-ask&a=${TOKEN}`);
+  assert.equal(askTokenFromLocation(`/a/${TOKEN}`, ""), TOKEN);
+  assert.equal(askTokenFromLocation("/", `?service=package-ask&a=${TOKEN}`), TOKEN);
+  assert.equal(askTokenFromLocation("/a/short", ""), "");
+  assert.equal(requestPathRedirect(`/a/${TOKEN}`), `/?service=package-ask&a=${TOKEN}`);
+  assert.equal(customerServiceFromLocation(`/a/${TOKEN}`, ""), "package-ask");
+  assert.equal(customerServiceFromLocation("/", "?service=package-ask"), "package-ask");
+  assert.equal(customerServiceFromLocation("/a/short", ""), null);
+  for (const kind of ["customer", "business", "admin", null] as const) assert.equal(serviceEntryApplies("package-ask", kind), true);
+  assert.equal(serviceEntryApplies("package-ask", "unsupported"), false);
+});
+
+test("the router and the web server know /a/", () => {
+  const htaccess = readFileSync("public/.htaccess", "utf8");
+  assert.match(htaccess, /RewriteRule \^a\/\(\[A-Za-z0-9_-\]\{43\}\)\/\?\$ \/\?service=package-ask&a=\$1 \[R=302,L\]/);
+  // The iOS association file is not touched until every allowed app version can show an ask.
+  const aasa = readFileSync("public/.well-known/apple-app-site-association", "utf8");
+  assert.equal(aasa.includes("/a/"), false);
+});
+
+test("time left comes from the server's clock, not the device's", () => {
+  const v = view();
+  const fetchedAt = 1_000_000;
+  assert.equal(serverNowMs(v, fetchedAt, fetchedAt), Date.parse("2026-12-04T13:00:00.000Z"));
+  assert.equal(serverNowMs(v, fetchedAt, fetchedAt + 90_000), Date.parse("2026-12-04T13:01:30.000Z"));
+  // A device clock that jumped backwards never moves the server's time back.
+  assert.equal(serverNowMs(v, fetchedAt, fetchedAt - 5000), Date.parse("2026-12-04T13:00:00.000Z"));
+  assert.equal(serverNowMs({ now: "" }, 1, 777), 777);
+});
+
+test("time left text, in both languages", () => {
+  const end = Date.parse("2026-12-06T12:00:00.000Z");
+  const at = (ms: number) => end - ms;
+  assert.equal(timeLeftText(end, at(29 * 3_600_000 + 5 * 60_000), "en"), "1 day 5 h left");
+  assert.equal(timeLeftText(end, at(5 * 3_600_000 + 12 * 60_000), "en"), "5 h 12 min left");
+  assert.equal(timeLeftText(end, at(42 * 60_000), "en"), "42 min left");
+  assert.equal(timeLeftText(end, at(20_000), "en"), "Less than a minute left");
+  assert.equal(timeLeftText(end, end, "en"), "");
+  assert.equal(timeLeftText(end, at(5 * 3_600_000 + 12 * 60_000), "fr"), "Il reste 5 h 12 min");
+  assert.equal(timeLeftText(0, 5, "en"), "");
+});
+
+test("dates are US month-first and 12-hour in English", () => {
+  const ms = Date.parse("2026-12-04T23:00:00.000Z");
+  assert.equal(askDeadlineText(ms, "America/New_York", "en"), "Fri, Dec 4, 6:00 PM");
+  assert.match(askDeadlineText(ms, "America/New_York", "fr"), /18:00/);
+  assert.equal(askDeadlineText(0, "", "en"), "");
+  assert.equal(heldUntilText(Date.parse("2026-12-06T00:00:00.000Z") + 12 * 3_600_000, "en").startsWith("held until "), true);
+  assert.match(endedText(ms, "en"), /^Ended /);
+});
+
+test("answered, pickup, and name sentences", () => {
+  assert.equal(answeredText({ answeredCount: 3, count: 4 }, "en"), "3 of 4 businesses answered");
+  assert.equal(answeredText({ answeredCount: 1, count: 4 }, "fr"), "1 entreprise sur 4 a répondu");
+  assert.equal(offerPickupText({ pickupFeeCents: 2000 }, "collect", "en"), "With $20.00 pickup");
+  assert.equal(offerPickupText({ pickupFeeCents: 0 }, "collect", "en"), "Pickup included");
+  assert.equal(offerPickupText({ pickupFeeCents: 2000 }, "bring_in", "en"), "");
+  assert.equal(youChoseText("Company C", "en"), "You chose Company C");
+  assert.equal(chooseButtonText("Company C", false, "en"), "Choose Company C");
+  assert.equal(chooseButtonText("Company C", true, "fr"), "Passer à Company C");
+  assert.equal(whenHeadingText("collect", "Company C", "en"), "When should Company C come?");
+  assert.equal(whenHeadingText("bring_in", "Company C", "en"), "When will you bring it to Company C?");
+  assert.equal(chosenSteps("Company C", 4, "en")[1].title, "The other 3 are told for you");
+});
+
+test("offers sort: prices first, then waiting, then the rest", () => {
+  const v = view({
+    offers: [
+      offer("d", { state: "waiting", totalCents: null, choosable: false }),
+      offer("x", { state: "declined", totalCents: null, choosable: false }),
+      offer("a", { totalCents: 22000, departureKey: "2026-12-11", rating: 4.6 }),
+      offer("b", { totalCents: 18800, departureKey: "2026-12-18", rating: 4.8 }),
+      offer("c", { totalCents: 17500, departureKey: "2026-12-15", rating: 4.9 }),
+    ],
+  });
+  const ids = (sort: "price" | "soonest" | "rating") => sortOffers(v.offers, sort).map((o) => o.businessId);
+  assert.deepEqual(ids("price"), ["c", "b", "a", "d", "x"]);
+  assert.deepEqual(ids("soonest"), ["a", "c", "b", "d", "x"]);
+  assert.deepEqual(ids("rating"), ["c", "b", "a", "d", "x"]);
+});
+
+test("each card's note: the lowest price, the earliest departure, or the refund promise", () => {
+  const v = view();
+  const badges = offerBadges(v.offers);
+  assert.equal(badges["r-c"], "lowest");
+  assert.equal(badges["r-a"], "leaves_first");
+  assert.equal(badges["r-b"], "");
+  assert.deepEqual(offerBadges([]), {});
+  // One price alone is not "the lowest".
+  assert.equal(offerBadges([view().offers[0]])["r-a"], "");
+});
+
+test("an offer without a price says why", () => {
+  const states = ["waiting", "declined", "no_answer", "not_chosen"] as const;
+  for (const state of states) assert.equal(offerLabel({ state, totalCents: null }), state);
+  assert.equal(offerLabel({ state: "priced", totalCents: 100 }), "");
+  assert.equal(offerLabel({ state: "closed", totalCents: null }), "closed");
+});
+
+test("which screen: prices, chosen, ended or cancelled", () => {
+  assert.equal(askScreen(view()), "prices");
+  const chosen = { requestId: "r-c", businessId: "c", businessName: "Company C", businessPhone: "", token: "t".repeat(43), code: "R-YS86B", status: "confirmed", totalCents: 17500, plannedDate: "2026-12-05", plannedWindow: { from: "10:00", to: "12:00" }, pickup: null, location: { label: "Bronx", address: "410 E 138th St" } };
+  assert.equal(askScreen(view({ status: "chosen", chosen })), "chosen");
+  assert.equal(askScreen(view({ status: "chosen" })), "prices", "a chosen ask without its business falls back to the prices");
+  assert.equal(askScreen(view({ status: "ended" })), "ended");
+  assert.equal(askScreen(view({ status: "cancelled" })), "cancelled");
+});
+
+test("Choose is offered by the server's own flags", () => {
+  const v = view();
+  assert.equal(mayChoose(v, v.offers[0]), true);
+  assert.equal(mayChoose(v, v.offers[3]), false, "waiting: nothing to choose");
+  assert.equal(mayChoose({ ...v, canChoose: false }, v.offers[0]), false);
+  const chosen = view({ status: "chosen", canChoose: false, canSwitch: true, chosen: { requestId: "r-a", businessId: "a", businessName: "Company A" } });
+  assert.equal(mayChoose(chosen, chosen.offers[0]), false, "the chosen one is not offered again");
+  assert.equal(mayChoose(chosen, chosen.offers[1]), true);
+  assert.equal(mayChoose({ ...chosen, canSwitch: false }, chosen.offers[1]), false);
+});
+
+test("polling: only an open ask, never a hidden tab", () => {
+  assert.equal(shouldPoll(view(), false), true);
+  assert.equal(shouldPoll(view(), true), false);
+  assert.equal(shouldPoll(view({ status: "ended" }), false), false);
+  assert.equal(shouldPoll(null, false), false);
+});
+
+test("the day and time of the chosen business are checked like the server", () => {
+  const when = view().offers[0].when;
+  const ok = { ...EMPTY_WHEN, locationId: "bronx", plannedDate: "2026-11-05", plannedWindow: "10:00-12:00" };
+  assert.deepEqual(chooseWhenProblems("bring_in", when, ok, NOW), []);
+  assert.deepEqual(chooseWhenProblems("bring_in", when, { ...ok, plannedDate: "" }, NOW), ["planned_date_invalid"]);
+  assert.deepEqual(chooseWhenProblems("bring_in", when, { ...ok, plannedDate: "2026-11-08" }, NOW), ["planned_day_closed"]);
+  assert.deepEqual(chooseWhenProblems("bring_in", when, { ...ok, plannedWindow: "08:00-09:00" }, NOW), ["window_invalid"]);
+  // A location the business does not have: its only location is used.
+  assert.deepEqual(chooseWhenProblems("bring_in", when, { ...ok, locationId: "nope" }, NOW), []);
+  const pickup = { ...EMPTY_WHEN, pickupDate: "2026-11-05", pickupWindow: "10:00-12:00", pickupNote: "Ring twice" };
+  assert.deepEqual(chooseWhenProblems("collect", when, pickup, NOW), []);
+  assert.deepEqual(chooseWhenProblems("collect", when, { ...pickup, pickupWindow: "" }, NOW), ["pickup_window_invalid"]);
+  assert.deepEqual(chooseWhenProblems("collect", when, { ...pickup, pickupDate: "2025-01-01" }, NOW), ["pickup_date_invalid"]);
+  assert.deepEqual(chooseWhenProblems("collect", when, { ...pickup, pickupNote: "x".repeat(301) }, NOW), ["text_too_long"]);
+});
+
+test("the choose payload is exactly the contract's", () => {
+  const v = view();
+  const when = v.offers[0].when;
+  const bring = chooseWhenPayload("bring_in", when, { ...EMPTY_WHEN, plannedDate: "2026-11-05", plannedWindow: "10:00-12:00" });
+  assert.deepEqual(bring, { locationId: "bronx", plannedDate: "2026-11-05", plannedWindow: { from: "10:00", to: "12:00" } });
+  assert.deepEqual(choosePayload(TOKEN, v.offers[0], bring), {
+    askToken: TOKEN, action: "choose", requestId: "r-a", version: 1,
+    when: { locationId: "bronx", plannedDate: "2026-11-05", plannedWindow: { from: "10:00", to: "12:00" } },
+  });
+  const collect = chooseWhenPayload("collect", when, { ...EMPTY_WHEN, pickupDate: "2026-11-05", pickupWindow: "10:00-12:00", pickupNote: " ring " });
+  assert.deepEqual(collect, { pickup: { date: "2026-11-05", window: "10:00-12:00", note: "ring" } });
+});
+
+test("the other actions' payloads", () => {
+  assert.deepEqual(loadPayload(TOKEN), { askToken: TOKEN });
+  assert.deepEqual(askAgainPayload(TOKEN), { askToken: TOKEN, action: "ask_again" });
+  assert.deepEqual(cancelPayload(TOKEN), { askToken: TOKEN, action: "cancel" });
+  assert.deepEqual(answerPayload(TOKEN, "r-a", "q1", "  Yes, 2 boxes "), { askToken: TOKEN, action: "answer", requestId: "r-a", questionId: "q1", text: "Yes, 2 boxes" });
+  assert.equal(answerPayload(TOKEN, "r", "q", "x".repeat(900)).text.length, ANSWER_MAX);
+});
+
+test("refusals: the price changed reloads and says so", () => {
+  assert.deepEqual(askRefusal("estimate_changed"), { message: REQUEST_ERROR_MESSAGES.estimate_changed, reload: true, changed: true });
+  assert.equal(askRefusal("ask_closed").reload, true);
+  assert.equal(askRefusal("ask_offer_unavailable").reload, true);
+  assert.equal(askRefusal("planned_day_closed").reload, false);
+  assert.equal(askRefusal("planned_day_closed").message, REQUEST_ERROR_MESSAGES.planned_day_closed);
+  assert.equal(askRefusal("who_knows").message, "");
+});
+
+test("the chosen screen's plan sentence", () => {
+  const chosen = { requestId: "r-c", businessId: "c", businessName: "Company C", businessPhone: "", token: "", code: "R-YS86B", status: "confirmed", totalCents: 17500, plannedDate: "2026-12-05", plannedWindow: { from: "10:00", to: "12:00" }, pickup: { date: "2026-12-05", window: "10:00-12:00" }, location: { label: "Bronx", address: "410 E 138th St" } };
+  const bring = chosenPlanText(chosen, { handoff: "bring_in", pickupAddress: "" }, "en");
+  assert.equal(bring, "You bring it Sat, Dec 5, 10 AM–12 PM to Bronx, 410 E 138th St");
+  const collect = chosenPlanText(chosen, { handoff: "collect", pickupAddress: "1500 Grand Concourse, Bronx" }, "en");
+  assert.equal(collect, "Company C picks it up Sat, Dec 5, 10 AM–12 PM at 1500 Grand Concourse, Bronx");
+  assert.match(chosenPlanText(chosen, { handoff: "collect", pickupAddress: "x" }, "fr"), /^Company C vient le chercher/);
+  assert.equal(chosenPlanText({ ...chosen, plannedDate: "" }, { handoff: "bring_in", pickupAddress: "" }, "en"), "");
+});
+
+test("every fixed word of the ask page has a French entry", () => {
+  const fixed = [
+    ...Object.values(OFFER_SORT_LABELS), ...Object.values(OFFER_BADGE_TEXT), ...Object.values(OFFER_LABEL_TEXT),
+  ];
+  for (const text of fixed) assert.notEqual(translateValue(text, "fr"), text, text);
+});

@@ -40,6 +40,8 @@ import {
   useLiveDoc,
   useWaitingPackages,
   usePackageRequests,
+  usePackageAskClosed,
+  usePackageAskStats,
   useBusinessOfficeLocations,
 } from "@/lib/business-data";
 import { useDocsWhereIn } from "@/lib/use-paged-query";
@@ -407,6 +409,9 @@ export function ContainersPanel({
   // Controlled inside the Shipping page; its own state when used alone.
   const embedded = controlledView !== undefined;
   const view = controlledView ?? ownView;
+  // Asks that ended for this business and its counters (docs/ASK_BUSINESSES.md): only read on the Requests list.
+  const askClosed = usePackageAskClosed(businessId, enabled && view === "requests");
+  const askStats = usePackageAskStats(businessId, enabled && view === "requests");
   // Read through a ref so setView never changes identity: the focus effects
   // below depend on it, and a new callback from the page on every render
   // must not re-run them (they clear the open container).
@@ -1625,6 +1630,9 @@ export function ContainersPanel({
           enabled={enabled}
           focusId={focusRequestId}
           canRefund={canRefundPayNow}
+          closedRows={askClosed.rows}
+          stats={askStats}
+          timeZone={text((business as Row | null)?.packageRequestSettings && ((business as Row).packageRequestSettings as Row).timeZone, "") || undefined}
         />
       ) : view === "waiting" ? (
         <WaitingPackagesPanel

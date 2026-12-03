@@ -28,7 +28,7 @@ export function serviceEntryApplies(
   if (service === "item-tag") return kind !== "unsupported";
   // The estimate page is the customer's (the token is the capability); a
   // staff member opening a customer's link sees the customer's page too.
-  if (service === "package-estimate") return kind !== "unsupported";
+  if (service === "package-estimate" || service === "package-ask") return kind !== "unsupported";
   // A staff invitation's page (/j/<token>) handles every state itself:
   // signed out, a customer accepting, or someone signed in with another
   // account who must sign out first (docs/STAFF_PHONE_INVITES.md §6).

@@ -41069,6 +41069,918 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Done'**
   String get fdrProofDone;
+
+  /// No description provided for @askSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get askSelectAll;
+
+  /// No description provided for @askSelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{selected} of {total} selected'**
+  String askSelectedCount(int selected, int total);
+
+  /// No description provided for @askTickLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Select {business}'**
+  String askTickLabel(String business);
+
+  /// No description provided for @askSlowTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Often slow to answer'**
+  String get askSlowTag;
+
+  /// No description provided for @askButtonNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a business first'**
+  String get askButtonNone;
+
+  /// No description provided for @askButtonAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask all {count} for their price'**
+  String askButtonAll(int count);
+
+  /// No description provided for @askButtonSome.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask {count} businesses for their price'**
+  String askButtonSome(int count);
+
+  /// No description provided for @askHelperNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the businesses you want a price from, or select all.'**
+  String get askHelperNone;
+
+  /// No description provided for @askHelperAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Each business you select gets your request and sends you its price. You pick the one you like.'**
+  String get askHelperAll;
+
+  /// No description provided for @askHelperSome.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the {count} businesses you selected get your request.'**
+  String askHelperSome(int count);
+
+  /// No description provided for @askHelperOnePriced.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} already has a price for this: {price}. You can book it now.'**
+  String askHelperOnePriced(String business, String price);
+
+  /// No description provided for @askHelperOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {business} gets your request.'**
+  String askHelperOne(String business);
+
+  /// No description provided for @askNothingPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is paid now.'**
+  String get askNothingPaid;
+
+  /// No description provided for @askSendingTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending to'**
+  String get askSendingTo;
+
+  /// No description provided for @askWhatTheySee.
+  ///
+  /// In en, this message translates to:
+  /// **'What they will see'**
+  String get askWhatTheySee;
+
+  /// No description provided for @askSeeRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'To {country} by {mode}'**
+  String askSeeRoute(String country, String mode);
+
+  /// No description provided for @askModeSea.
+  ///
+  /// In en, this message translates to:
+  /// **'sea'**
+  String get askModeSea;
+
+  /// No description provided for @askModeAir.
+  ///
+  /// In en, this message translates to:
+  /// **'air'**
+  String get askModeAir;
+
+  /// No description provided for @askSeePickupArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup in {area}'**
+  String askSeePickupArea(String area);
+
+  /// No description provided for @askSeePickup.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup at your address (the street stays hidden)'**
+  String get askSeePickup;
+
+  /// No description provided for @askSeeBringIn.
+  ///
+  /// In en, this message translates to:
+  /// **'You bring it in'**
+  String get askSeeBringIn;
+
+  /// No description provided for @askHiddenNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.'**
+  String get askHiddenNote;
+
+  /// No description provided for @askSentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {count} businesses'**
+  String askSentTitle(int count);
+
+  /// No description provided for @askSentSub.
+  ///
+  /// In en, this message translates to:
+  /// **'We message you on WhatsApp when a new price arrives.'**
+  String get askSentSub;
+
+  /// No description provided for @askSentPricesSoFar.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices so far'**
+  String get askSentPricesSoFar;
+
+  /// No description provided for @askSentOfCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{priced} of {count}'**
+  String askSentOfCount(int priced, int count);
+
+  /// No description provided for @askSentFromList.
+  ///
+  /// In en, this message translates to:
+  /// **'From its price list'**
+  String get askSentFromList;
+
+  /// No description provided for @askSentAskedNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked just now'**
+  String get askSentAskedNow;
+
+  /// No description provided for @askSentWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get askSentWaiting;
+
+  /// No description provided for @askSentLeftOut.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 business could not take this and was left out.} other{{count} businesses could not take this and were left out.}}'**
+  String askSentLeftOut(int count);
+
+  /// No description provided for @askSentUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Businesses have until {when} to answer. You can choose now or wait.'**
+  String askSentUntil(String when);
+
+  /// No description provided for @askSeePrices.
+  ///
+  /// In en, this message translates to:
+  /// **'See your prices'**
+  String get askSeePrices;
+
+  /// No description provided for @askSentClose.
+  ///
+  /// In en, this message translates to:
+  /// **'You can close this page. The link is in your WhatsApp.'**
+  String get askSentClose;
+
+  /// No description provided for @askPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your prices'**
+  String get askPageTitle;
+
+  /// No description provided for @askAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'{answered} of {total} businesses answered'**
+  String askAnswered(int answered, int total);
+
+  /// No description provided for @askPageSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{pieces} to {country}'**
+  String askPageSummary(String pieces, String country);
+
+  /// No description provided for @askHeldUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices held until {when}'**
+  String askHeldUntil(String when);
+
+  /// No description provided for @askTimeLeftHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min left to choose'**
+  String askTimeLeftHours(int hours, int minutes);
+
+  /// No description provided for @askTimeLeftMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min left to choose'**
+  String askTimeLeftMinutes(int minutes);
+
+  /// No description provided for @askTimeUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Time to choose is over'**
+  String get askTimeUp;
+
+  /// No description provided for @askSortPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Lowest price'**
+  String get askSortPrice;
+
+  /// No description provided for @askSortSoonest.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaves first'**
+  String get askSortSoonest;
+
+  /// No description provided for @askSortRating.
+  ///
+  /// In en, this message translates to:
+  /// **'Best rated'**
+  String get askSortRating;
+
+  /// No description provided for @askPickupIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup included'**
+  String get askPickupIncluded;
+
+  /// No description provided for @askWithPickup.
+  ///
+  /// In en, this message translates to:
+  /// **'With {fee} pickup'**
+  String askWithPickup(String fee);
+
+  /// No description provided for @askLeaves.
+  ///
+  /// In en, this message translates to:
+  /// **'leaves {day}'**
+  String askLeaves(String day);
+
+  /// No description provided for @askHasNotAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Has not answered yet'**
+  String get askHasNotAnswered;
+
+  /// No description provided for @askDidNotAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Did not answer'**
+  String get askDidNotAnswer;
+
+  /// No description provided for @askNotForThem.
+  ///
+  /// In en, this message translates to:
+  /// **'Not for them'**
+  String get askNotForThem;
+
+  /// No description provided for @askOfferClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'This price is closed'**
+  String get askOfferClosed;
+
+  /// No description provided for @askChosenTag.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose this one'**
+  String get askChosenTag;
+
+  /// No description provided for @askChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get askChoose;
+
+  /// No description provided for @askFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is paid now. When you choose, the other businesses are told for you.'**
+  String get askFooter;
+
+  /// No description provided for @askQuestionFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} has a question for you'**
+  String askQuestionFrom(String business);
+
+  /// No description provided for @askAnswerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer'**
+  String get askAnswerHint;
+
+  /// No description provided for @askAnswerSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send answer'**
+  String get askAnswerSend;
+
+  /// No description provided for @askAnswerSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer sent.'**
+  String get askAnswerSent;
+
+  /// No description provided for @askYourAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer: {answer}'**
+  String askYourAnswer(String answer);
+
+  /// No description provided for @askCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this request'**
+  String get askCancel;
+
+  /// No description provided for @askCancelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this request?'**
+  String get askCancelTitle;
+
+  /// No description provided for @askCancelMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The businesses are told. You can ask again later with nothing to retype.'**
+  String get askCancelMessage;
+
+  /// No description provided for @askCancelConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the request'**
+  String get askCancelConfirm;
+
+  /// No description provided for @askCancelKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get askCancelKeep;
+
+  /// No description provided for @askCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask cancelled.'**
+  String get askCancelled;
+
+  /// No description provided for @askEndedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'These prices have ended'**
+  String get askEndedTitle;
+
+  /// No description provided for @askEndedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You didn’t choose a business in time. Your package details are saved.'**
+  String get askEndedBody;
+
+  /// No description provided for @askNoPricesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No business sent a price'**
+  String get askNoPricesTitle;
+
+  /// No description provided for @askNoPricesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'None of the businesses answered with a price. Ask again, or start a new request.'**
+  String get askNoPricesBody;
+
+  /// No description provided for @askCancelledTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You cancelled this request'**
+  String get askCancelledTitle;
+
+  /// No description provided for @askCancelledBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your package details are saved.'**
+  String get askCancelledBody;
+
+  /// No description provided for @askEndedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended {when}'**
+  String askEndedAt(String when);
+
+  /// No description provided for @askAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask again'**
+  String get askAgain;
+
+  /// No description provided for @askAgainHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends the same request to the same businesses. Nothing to retype.'**
+  String get askAgainHint;
+
+  /// No description provided for @askAgainDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked again.'**
+  String get askAgainDone;
+
+  /// No description provided for @askMovedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked again. See your new prices.'**
+  String get askMovedOn;
+
+  /// No description provided for @askSeeNewAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'See the new prices'**
+  String get askSeeNewAsk;
+
+  /// No description provided for @askStartNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new request'**
+  String get askStartNew;
+
+  /// No description provided for @askChooseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose {business}'**
+  String askChooseTitle(String business);
+
+  /// No description provided for @askChooseSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the day and time for {business}. Only they see your name, number and address.'**
+  String askChooseSub(String business);
+
+  /// No description provided for @askChooseConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose {business}'**
+  String askChooseConfirm(String business);
+
+  /// No description provided for @askChosenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose {business}'**
+  String askChosenTitle(String business);
+
+  /// No description provided for @askChosenBring.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring it {when} to {where}.'**
+  String askChosenBring(String when, String where);
+
+  /// No description provided for @askChosenPickup.
+  ///
+  /// In en, this message translates to:
+  /// **'They pick it up {when} at {where}.'**
+  String askChosenPickup(String when, String where);
+
+  /// No description provided for @askTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get askTotal;
+
+  /// No description provided for @askNext1Title.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} gets your details'**
+  String askNext1Title(String business);
+
+  /// No description provided for @askNext1Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Only they see your name, number and address.'**
+  String get askNext1Body;
+
+  /// No description provided for @askNext2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'The other businesses are told for you'**
+  String get askNext2Title;
+
+  /// No description provided for @askNext2Body.
+  ///
+  /// In en, this message translates to:
+  /// **'You don’t have to call or cancel anything.'**
+  String get askNext2Body;
+
+  /// No description provided for @askNext3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'You get a tracking code'**
+  String get askNext3Title;
+
+  /// No description provided for @askNext3Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Once {business} has your goods.'**
+  String askNext3Body(String business);
+
+  /// No description provided for @askSeeRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'See your request'**
+  String get askSeeRequest;
+
+  /// No description provided for @askSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another business'**
+  String get askSwitch;
+
+  /// No description provided for @askSwitchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'You can switch until your package is picked up. {business} is told right away.'**
+  String askSwitchHint(String business);
+
+  /// No description provided for @askSwitched.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed. The first business is told.'**
+  String get askSwitched;
+
+  /// No description provided for @askChosenDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen. The other businesses are told.'**
+  String get askChosenDone;
+
+  /// No description provided for @askMineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked {count} businesses'**
+  String askMineTitle(int count);
+
+  /// No description provided for @askMineChooseBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose before {when}'**
+  String askMineChooseBy(String when);
+
+  /// No description provided for @askMineStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for prices'**
+  String get askMineStatus;
+
+  /// No description provided for @askErrUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Asking several businesses isn’t available right now. Choose one business.'**
+  String get askErrUnavailable;
+
+  /// No description provided for @askErrTooFew.
+  ///
+  /// In en, this message translates to:
+  /// **'Fewer than two businesses can take this. Choose one business instead.'**
+  String get askErrTooFew;
+
+  /// No description provided for @askErrTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask up to 20 businesses at once.'**
+  String get askErrTooMany;
+
+  /// No description provided for @askErrOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.'**
+  String get askErrOpen;
+
+  /// No description provided for @askErrNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'We can’t find this request.'**
+  String get askErrNotFound;
+
+  /// No description provided for @askErrClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'This request is closed.'**
+  String get askErrClosed;
+
+  /// No description provided for @askErrOfferUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This price is no longer available.'**
+  String get askErrOfferUnavailable;
+
+  /// No description provided for @askErrSwitchClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'It’s too late to change: the package was picked up or dropped off, or the prices ended.'**
+  String get askErrSwitchClosed;
+
+  /// No description provided for @askErrPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'This request was paid by card, so it can’t be changed here.'**
+  String get askErrPaid;
+
+  /// No description provided for @askErrAnswerLate.
+  ///
+  /// In en, this message translates to:
+  /// **'The time to answer this request is over.'**
+  String get askErrAnswerLate;
+
+  /// No description provided for @askErrPriceHigher.
+  ///
+  /// In en, this message translates to:
+  /// **'A new price can’t be higher than the last one you sent.'**
+  String get askErrPriceHigher;
+
+  /// No description provided for @askErrNoContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave out phone numbers, links and emails. The customer’s details are shared when they choose you.'**
+  String get askErrNoContact;
+
+  /// No description provided for @askErrQuestionLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask the customer two questions for each request.'**
+  String get askErrQuestionLimit;
+
+  /// No description provided for @askErrQuestionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Type something first.'**
+  String get askErrQuestionRequired;
+
+  /// No description provided for @askErrNotChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer hasn’t chosen you yet.'**
+  String get askErrNotChosen;
+
+  /// No description provided for @askOpenTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Open to {count} businesses'**
+  String askOpenTo(int count);
+
+  /// No description provided for @askAnswerBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer by {when}'**
+  String askAnswerBy(String when);
+
+  /// No description provided for @askLockLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Name, phone and address show when the customer chooses you.'**
+  String get askLockLine;
+
+  /// No description provided for @askSendPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Send price'**
+  String get askSendPrice;
+
+  /// No description provided for @askNotForUs.
+  ///
+  /// In en, this message translates to:
+  /// **'Not for us'**
+  String get askNotForUs;
+
+  /// No description provided for @askNotForUsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Not for us?'**
+  String get askNotForUsTitle;
+
+  /// No description provided for @askNotForUsMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer is told this business can’t take it. A reason is optional.'**
+  String get askNotForUsMessage;
+
+  /// No description provided for @askAskQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the customer a question'**
+  String get askAskQuestion;
+
+  /// No description provided for @askAskQuestionNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Goes through Laawol’s WhatsApp. Your number stays private too.'**
+  String get askAskQuestionNote;
+
+  /// No description provided for @askQuestionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the customer a question'**
+  String get askQuestionTitle;
+
+  /// No description provided for @askQuestionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your question'**
+  String get askQuestionHint;
+
+  /// No description provided for @askQuestionSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send question'**
+  String get askQuestionSend;
+
+  /// No description provided for @askQuestionSentDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Question sent.'**
+  String get askQuestionSentDone;
+
+  /// No description provided for @askQuestionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your questions'**
+  String get askQuestionsTitle;
+
+  /// No description provided for @askQuestionWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the answer'**
+  String get askQuestionWaiting;
+
+  /// No description provided for @askQuestionAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer: {answer}'**
+  String askQuestionAnswer(String answer);
+
+  /// No description provided for @askListPriceSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your list price was sent for you'**
+  String get askListPriceSent;
+
+  /// No description provided for @askListPriceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to do. If you want this customer, you can send a lower price until {when}.'**
+  String askListPriceHint(String when);
+
+  /// No description provided for @askChangeMyPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Change my price'**
+  String get askChangeMyPrice;
+
+  /// No description provided for @askTotalSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Total sent'**
+  String get askTotalSent;
+
+  /// No description provided for @askUsualTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Usual price on Laawol'**
+  String get askUsualTitle;
+
+  /// No description provided for @askUsualRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Similar packages go for {low} to {high}'**
+  String askUsualRange(String low, String high);
+
+  /// No description provided for @askUsualNote.
+  ///
+  /// In en, this message translates to:
+  /// **'From prices customers chose in the last 90 days. Not from this request.'**
+  String get askUsualNote;
+
+  /// No description provided for @askNeverSee.
+  ///
+  /// In en, this message translates to:
+  /// **'Other businesses never see your price.'**
+  String get askNeverSee;
+
+  /// No description provided for @askHeld48.
+  ///
+  /// In en, this message translates to:
+  /// **'Your price is held for 48 hours.'**
+  String get askHeld48;
+
+  /// No description provided for @askLowerOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'You can only send a price at or below your last one: {total}.'**
+  String askLowerOnly(String total);
+
+  /// No description provided for @askChosenPill.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer chose you'**
+  String get askChosenPill;
+
+  /// No description provided for @askClosedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed · {count}'**
+  String askClosedTitle(int count);
+
+  /// No description provided for @askOutcomeLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer chose another business'**
+  String get askOutcomeLost;
+
+  /// No description provided for @askOutcomeNoChoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer did not choose'**
+  String get askOutcomeNoChoice;
+
+  /// No description provided for @askOutcomeNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'You did not answer in time'**
+  String get askOutcomeNoAnswer;
+
+  /// No description provided for @askYourPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Your price was {price}.'**
+  String askYourPrice(String price);
+
+  /// No description provided for @askNothingToDo.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to do.'**
+  String get askNothingToDo;
+
+  /// No description provided for @askRankSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'{rank, select, first{Your price was the lowest of {total}.} second{Your price was 2nd lowest of {total}.} third{Your price was 3rd lowest of {total}.} other{Your price was {position}th lowest of {total}.}}'**
+  String askRankSentence(String rank, int position, int total);
+
+  /// No description provided for @askStatSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices sent this month'**
+  String get askStatSent;
+
+  /// No description provided for @askStatChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen'**
+  String get askStatChosen;
+
+  /// No description provided for @askStatRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer rate'**
+  String get askStatRate;
+
+  /// No description provided for @askStatRateValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}%'**
+  String askStatRateValue(int percent);
+
+  /// No description provided for @askStatsSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Customers see you as often slow to answer. Answer or tap Not for us to fix it.'**
+  String get askStatsSlow;
 }
 
 class _AppLocalizationsDelegate

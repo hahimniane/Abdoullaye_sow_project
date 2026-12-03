@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
+import '../services/package_asks.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
@@ -17,6 +18,7 @@ import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/box_size_widgets.dart';
 import '../widgets/day_picker.dart';
+import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
 
@@ -86,6 +88,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   int _baseVersion = 0;
   bool _stale = false;
   bool _started = false;
+
+  /// An ask child: what similar packages usually go for.
+  AskUsualRange? _usual;
 
   final Map<String, TextEditingController> _prices = {};
   final _pickupFee = TextEditingController();
@@ -192,7 +197,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           _otherLock = lock;
           _heartbeat?.cancel();
         }
-        if (!request.isOpen || request.isCardOrder) _lock = _LockState.closed;
+        if (_isClosed(request)) _lock = _LockState.closed;
       }
     });
     if (!_started) unawaited(_start());
@@ -220,14 +225,22 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     _missing = {};
     _invalid = {};
     _errors = {};
-    if (!request.isOpen || request.isCardOrder) _lock = _LockState.closed;
+    if (_isClosed(request)) _lock = _LockState.closed;
   }
+
+  /// Nothing to write: closed, a card order, or an ask that ended.
+  bool _isClosed(PackageRequest request) =>
+      !request.isOpen ||
+      request.isCardOrder ||
+      (request.ask != null &&
+          !isOpenAskChild(request) &&
+          !isChosenAskChild(request));
 
   Future<void> _start({bool takeover = false}) async {
     final request = _request;
     if (request == null) return;
     _started = true;
-    if (!request.isOpen || request.isCardOrder) {
+    if (_isClosed(request)) {
       setState(() => _lock = _LockState.closed);
       return;
     }
@@ -242,6 +255,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         _lock = _LockState.mine;
         _lockLost = false;
         _otherLock = null;
+        _usual = grant.usualRange;
         if (grant.version != _baseVersion) _stale = true;
       });
       _heartbeat?.cancel();
@@ -350,6 +364,19 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       });
       return;
     }
+    if (isOpenAskChild(request) &&
+        askPriceHigher(
+          newTotalCents: check.totalCents,
+          lastSentCents: request.estimate?.totalCents,
+        )) {
+      AppHaptics.refuse();
+      setState(() => _errors = {'ask_price_higher'});
+      showErrorSnackBar(
+        context,
+        l10n.askLowerOnly(formatRequestCents(request.estimate!.totalCents)),
+      );
+      return;
+    }
     final schedule = request.isCollect && _scheduleDate.isNotEmpty
         ? RequestSchedule(date: _scheduleDate, window: _scheduleWindow)
         : null;
@@ -407,7 +434,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           untilMs: refusal.untilMs ?? 0,
         );
         _heartbeat?.cancel();
-      } else if (refusal.has('request_closed') || refusal.has('card_order')) {
+      } else if (refusal.has('request_closed') ||
+          refusal.has('card_order') ||
+          refusal.has('ask_closed')) {
         _lock = _LockState.closed;
       }
       _errors = {...refusal.reasons};
@@ -453,11 +482,13 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     final l10n = AppLocalizations.of(context)!;
     final request = _request;
     if (request == null || _busy.isNotEmpty) return;
+    final asking = isOpenAskChild(request);
     final reason = await askRequestReason(
       context,
-      title: l10n.prqDeclineTitle,
-      message: l10n.prqDeclineMessage,
-      confirmLabel: l10n.prqDecline,
+      title: asking ? l10n.askNotForUsTitle : l10n.prqDeclineTitle,
+      message: asking ? l10n.askNotForUsMessage : l10n.prqDeclineMessage,
+      confirmLabel: asking ? l10n.askNotForUs : l10n.prqDecline,
+      required: !asking,
     );
     if (reason == null || !mounted) return;
     setState(() => _busy = 'decline');
@@ -472,6 +503,33 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       AppHaptics.commit();
       showSuccessSnackBar(context, l10n.prqDeclined);
       Navigator.of(context).maybePop();
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      _onRefusal(failure.refusal);
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  Future<void> _askQuestion() async {
+    final l10n = AppLocalizations.of(context)!;
+    final request = _request;
+    if (request == null || _busy.isNotEmpty) return;
+    final text = await askCustomerQuestion(context);
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    setState(() => _busy = 'question');
+    try {
+      await _service.askQuestion(
+        askQuestionPayload(
+          businessId: widget.businessId,
+          requestId: request.id,
+          text: text,
+        ),
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.askQuestionSentDone);
     } on RequestFailure catch (failure) {
       if (!mounted) return;
       AppHaptics.refuse();
@@ -554,7 +612,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             title: request == null || request.code.isEmpty
                 ? l10n.prqEstimateTitle
                 : l10n.prqDetailTitle(request.code),
-            subtitle: request?.senderName,
+            subtitle: request != null && request.ask != null
+                ? null
+                : request?.senderName,
           ),
           Expanded(
             child: request == null
@@ -652,7 +712,18 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
               child: Text(l10n.prqRefresh),
             ),
           ),
-        _CustomerFacts(request: request, locale: locale, onCall: _call),
+        if (request.ask != null && !isChosenAskChild(request)) ...[
+          _AskFacts(request: request, locale: locale),
+          if (isOpenAskChild(request) && _usual != null)
+            _UsualBox(usual: _usual!),
+          if (isOpenAskChild(request) && request.ask!.questions.isNotEmpty)
+            AskQuestionsBlock(questions: request.ask!.questions),
+        ] else
+          _CustomerFacts(request: request, locale: locale, onCall: _call),
+        if (request.ask != null &&
+            !isOpenAskChild(request) &&
+            !isChosenAskChild(request))
+          AskOutcomeCard(request: request),
         BusinessPayNowSection(
           request: request,
           canRefund: _canRefund,
@@ -761,13 +832,45 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         if (request.isOpen && !request.isCardOrder)
           RequestPrimaryButton(
             key: const Key('estimate-send'),
-            label: l10n.prqSendEstimate,
+            label: isOpenAskChild(request)
+                ? (askListPriceSent(request) || request.estimate != null
+                      ? l10n.askChangeMyPrice
+                      : l10n.askSendPrice)
+                : l10n.prqSendEstimate,
             busyLabel: l10n.prqSending,
             busy: _busy == 'send',
             onTap: editing && _busy.isEmpty ? _send : null,
           ),
+        if (isOpenAskChild(request)) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(
+              '${l10n.askNeverSee} ${l10n.askHeld48}',
+              key: const Key('ask-private-note'),
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.3,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: OutlinedButton.icon(
+              key: const Key('ask-ask-question'),
+              onPressed:
+                  _busy.isEmpty &&
+                      request.ask!.questions.length < askQuestionsPerBusiness
+                  ? _askQuestion
+                  : null,
+              icon: const Icon(Icons.chat_bubble_outline, size: 18),
+              label: Text(l10n.askAskQuestion),
+            ),
+          ),
+        ],
         if (request.status == requestStatusEstimateSent &&
-            request.estimate != null)
+            request.estimate != null &&
+            !isOpenAskChild(request))
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: OutlinedButton.icon(
@@ -798,12 +901,124 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(l10n.prqDecline),
+                  : Text(
+                      isOpenAskChild(request)
+                          ? l10n.askNotForUs
+                          : l10n.prqDecline,
+                    ),
             ),
           ),
         RequestSectionTitle(l10n.lotHistory),
         _History(request: request, locale: locale),
       ],
+    );
+  }
+}
+
+/// An ask child: the area, who it is open to, never a name or a number.
+class _AskFacts extends StatelessWidget {
+  const _AskFacts({required this.request, required this.locale});
+
+  final PackageRequest request;
+  final String locale;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final when = request.isCollect
+        ? (request.handoffDay.isEmpty
+              ? l10n.prqNoDay
+              : l10n.prqCollectOn(
+                  requestDayText(request.handoffDay, locale),
+                  requestWindowLabel(l10n, request.handoffWindow),
+                ))
+        : l10n.prqBringIn;
+    return RequestCard(
+      key: const Key('ask-facts'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  request.isCollect ? l10n.prqCollect : l10n.prqBringIn,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+              RequestStatusPill(status: request.status),
+            ],
+          ),
+          if (request.isCollect)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                when,
+                key: const Key('estimate-when'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          const SizedBox(height: 6),
+          AskOpenBlock(request: request),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Similar packages go for $40 to $65" for a business writing an ask price.
+class _UsualBox extends StatelessWidget {
+  const _UsualBox({required this.usual});
+
+  final AskUsualRange usual;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Container(
+      key: const Key('ask-usual-box'),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.parchment,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.askUsualTitle,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            l10n.askUsualRange(
+              formatRequestCents(usual.lowCents),
+              formatRequestCents(usual.highCents),
+            ),
+            key: const Key('ask-usual-range'),
+            style: const TextStyle(fontSize: 14, color: AppColors.ink),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            l10n.askUsualNote,
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+        ],
+      ),
     );
   }
 }

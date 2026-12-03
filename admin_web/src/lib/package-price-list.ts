@@ -257,6 +257,8 @@ export type RankOption = {
   rating?: number | null;
   reviewCount?: number;
   departureKey?: string;
+  /** An ask's slow business (docs/ASK_BUSINESSES.md): last in "best". */
+  slow?: boolean;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -967,6 +969,7 @@ export function rankOptions<O extends RankOption>(options: O[], sort = "best"): 
     String(a.businessId).localeCompare(String(b.businessId));
   const by: Record<string, (a: O, b: O) => number> = {
     best: (a, b) =>
+      Number(!!a.slow) - Number(!!b.slow) ||
       Number(!!b.allPriced) - Number(!!a.allPriced) ||
       left(a) - left(b) ||
       (a.allPriced ? total(a) - total(b) : partial(a) - partial(b)) ||

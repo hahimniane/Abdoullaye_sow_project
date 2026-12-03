@@ -827,7 +827,8 @@ describe("whatsapp package flow", () => {
         const l = flow.labels(screen, lang);
         for (const [key, value] of Object.entries(l)) {
           if (["l_title", "l_intro", "l_pay", "l_other_help",
-            "l_address_help", "l_phone_help", "show_pay", "d_photos"]
+            "l_address_help", "l_phone_help", "show_pay", "d_photos",
+            "l_tick"]
               .includes(key) || key.startsWith("show_dims_")) {
             continue;
           }
@@ -988,5 +989,306 @@ describe("whatsapp package flow, kilos", () => {
       assert.ok(w.kilos.length <= 20, w.kilos);
       assert.ok(w.pounds.length <= 20, w.pounds);
     }
+  });
+  describe("asking several businesses", () => {
+    const ASKED = {token: "A".repeat(43), count: 2, pricedCount: 1,
+      lowestCents: 12000, skipped: []};
+    const askHarness = (over = {}) => {
+      const asks = [];
+      const calls = {gate: 0};
+      const h = harness({options: over.options, deps: {
+        askEnabled: async () => {
+          calls.gate += 1;
+          return over.gate !== false;
+        },
+        createAsk: async (payload) => {
+          if (over.refuse) throw over.refuse;
+          asks.push(payload);
+          return ASKED;
+        },
+        ...over.deps,
+      }});
+      return {...h, asks, calls};
+    };
+    const toPick = async (f, how = "bring_in", address = "") => {
+      await step(f, "WHERE", {country: "gn", mode: "air"});
+      await step(f, "ITEMS", {item_1: "i:electronics|phone"});
+      await step(f, "AMOUNTS", {qty_1: "2"});
+      return step(f, "HOW", {how, address});
+    };
+    const people = {sender_name: "Fatou D", receiver_name: "Mariama",
+      receiver_phone: "224 620 00 00 00"};
+    const three = [option("a", "Atlantic"),
+      option("b", "Baobab", {ask: {answerRate: 0.9, slow: false}}),
+      option("c", "Cedar", {ask: {answerRate: 0.1, slow: true},
+        routes: {sea: null, air: {items: [{id: "i_phone",
+          categoryId: "electronics", label: "Phone", priceCents: 1000,
+          includedLb: 0}], perLbCents: {}}}})];
+
+    it("gate off: today's single pick, createAsk never asked", async () => {
+      const {f, created, asks} = askHarness({gate: false});
+      const pick = await toPick(f);
+      assert.equal(pick.screen, "PICK");
+      assert.equal(pick.data.single, true);
+      assert.equal(pick.data.multi, false);
+      const when = await step(f, "PICK", {business: "a"});
+      assert.equal(when.screen, "WHEN");
+      await step(f, "WHEN", {when: "2026-11-04|09:00|11:00|hq"});
+      await step(f, "PEOPLE", people);
+      const done = await step(f, "REVIEW", {});
+      assert.equal(done.data.extension_message_response.params.request_code,
+          "R-B2C3D");
+      assert.equal(created.length, 1);
+      assert.equal(asks.length, 0);
+    });
+
+    it("no askEnabled dep, or a gate that throws, means off", async () => {
+      const a = harness();
+      assert.equal((await toPick(a.f)).data.multi, false);
+      const b = askHarness({deps: {askEnabled: async () => {
+        throw new Error("down");
+      }}});
+      assert.equal((await toPick(b.f)).data.multi, false);
+    });
+
+    it("gate on, a business's own link: single only", async () => {
+      const {f} = askHarness({deps: {loadOptions: async () => ({business:
+        {businessId: "a", name: "Atlantic"}, options: [option("a",
+          "Atlantic")]})}});
+      await step(f, "WHERE", {country: "gn", mode: "air"});
+      await step(f, "ITEMS", {item_1: "i:electronics|phone"});
+      await step(f, "AMOUNTS", {qty_1: "2"});
+      const next = await step(f, "HOW", {how: "bring_in"});
+      assert.equal(next.screen, "WHEN");
+    });
+
+    it("gate on: the multi-select shows, slow businesses last", async () => {
+      const {f} = askHarness({options: three});
+      const pick = await toPick(f);
+      assert.equal(pick.screen, "PICK");
+      assert.equal(pick.data.multi, true);
+      assert.equal(pick.data.single, false);
+      assert.equal(pick.data.l_tick,
+          "Tick the businesses you want a price from.");
+      const ids = pick.data.businesses.map((b) => b.id);
+      assert.equal(ids[ids.length - 1], "c", "slow is last though cheapest");
+      assert.match(pick.data.businesses[2].description,
+          /^Often slow to answer · /);
+      assert.doesNotMatch(pick.data.businesses[0].description, /slow/);
+    });
+
+    it("one tick: today's path, createRequest once, no ask", async () => {
+      const {f, created, asks, sessions} = askHarness({options: three});
+      await toPick(f);
+      const when = await step(f, "PICK", {businesses: ["b"]});
+      assert.equal(when.screen, "WHEN");
+      assert.equal(sessions.get("tok").businessId, "b");
+      await step(f, "WHEN", {when: "2026-11-04|09:00|11:00|hq"});
+      await step(f, "PEOPLE", people);
+      const done = await step(f, "REVIEW", {});
+      assert.equal(done.data.extension_message_response.params.request_code,
+          "R-B2C3D");
+      assert.equal(created.length, 1);
+      assert.equal(created[0].businessId, "b");
+      assert.equal(asks.length, 0);
+    });
+
+    it("two ticks: WHEN skipped, one createAsk with the contract shape",
+        async () => {
+          const {f, created, asks, sessions} = askHarness({options: three});
+          await toPick(f);
+          const next = await step(f, "PICK", {businesses: ["c", "a"]});
+          assert.equal(next.screen, "PEOPLE", "no day and time");
+          assert.equal(next.data.sender_name, "Fatou");
+          const review = await step(f, "PEOPLE", people);
+          assert.equal(review.screen, "REVIEW");
+          assert.equal(review.data.l_next,
+              "Ask 2 businesses for their price");
+          assert.match(review.data.summary, /Atlantic, Cedar/,
+              "in the order shown");
+          assert.match(review.data.l_pay, /on WhatsApp/);
+          const done = await step(f, "REVIEW", {});
+          assert.equal(done.screen, "SUCCESS");
+          assert.deepEqual(done.data.extension_message_response.params,
+              {flow_token: "tok", ask_token: ASKED.token});
+          assert.equal(created.length, 0);
+          assert.equal(asks.length, 1);
+          const phone = {priceItemId: "i_phone", quantity: 2,
+            label: "Phone", kind: "other"};
+          assert.deepEqual(asks[0], {
+            ask: true, businessIds: ["a", "c"], destinationCountryId: "gn",
+            handoff: "bring_in", shipMode: "air", channel: "whatsapp",
+            sender: {name: "Fatou D", phoneE164: "+16465550100"},
+            receiver: {name: "Mariama", phoneE164: "+224620000000"},
+            piecesByBusiness: {a: [phone], c: [phone]},
+            photoBusinessId: "a", language: "en",
+            idempotencyKey: "wa-tok",
+          });
+          assert.equal(sessions.get("tok").askToken, ASKED.token);
+          assert.equal(sessions.get("tok").askCount, 2);
+        });
+
+    it("a pickup ask carries the address; photos copy once", async () => {
+      const copies = [];
+      const {f, asks, sessions} = askHarness({options: three, deps: {
+        copyPhoto: async (from, to) => copies.push([from, to]),
+      }});
+      await toPick(f, "collect", "5 Elm St, Bronx");
+      sessions.set("tok", {...sessions.get("tok"), boxPhotos:
+        ["whatsappFlowPhotos/tok/p1.jpg"], lines: [{kind: "box_size",
+        label: "Small box", boxSize: "small", chosenSize: "small",
+        amount: 1}]});
+      await step(f, "PICK", {businesses: ["a", "c"]});
+      await step(f, "PEOPLE", people);
+      await step(f, "REVIEW", {});
+      assert.deepEqual(asks[0].pickup, {address: "5 Elm St, Bronx"});
+      assert.equal(asks[0].handoff, "collect");
+      assert.equal(copies.length, 1, "once, not per business");
+      assert.match(copies[0][1], /^packageRequestPhotos\/a\/whatsapp:/);
+      assert.equal(asks[0].photoBusinessId, "a");
+      const photos = (id) => asks[0].piecesByBusiness[id][0].photoPaths;
+      assert.deepEqual(photos("a"), [copies[0][1]]);
+      assert.deepEqual(photos("c"), [copies[0][1]]);
+    });
+
+    it("refuses zero ticks, unknown ids and a gate turned off", async () => {
+      const state = {on: true};
+      const {f} = askHarness({options: three, deps: {askEnabled:
+        async () => state.on}});
+      await toPick(f);
+      assert.equal((await step(f, "PICK", {businesses: []})).data
+          .error_message, "Choose a business.");
+      assert.equal((await step(f, "PICK", {businesses: ["zzz"]})).screen,
+          "PICK");
+      state.on = false;
+      const off = await step(f, "PICK", {businesses: ["a", "b"]});
+      assert.equal(off.screen, "PICK");
+      assert.match(off.data.error_message, /not available/);
+    });
+
+    it("the old Flow version's single pick still works with the gate on",
+        async () => {
+          // A customer who opened the form before the new version was
+          // published has a radio list: it sends `business`, no ticks.
+          const {f, sessions} = askHarness({options: three});
+          await toPick(f);
+          const next = await step(f, "PICK", {business: "b"});
+          assert.equal(next.screen, "WHEN");
+          assert.equal(sessions.get("tok").businessId, "b");
+          assert.deepEqual(sessions.get("tok").askBusinessIds, []);
+        });
+
+    it("maps createAsk refusals to a readable error, both languages",
+        async () => {
+          const cases = {
+            ask_open: /already asked/, ask_too_few: /Fewer than 2/,
+            ask_too_many: /20 at most/, ask_unavailable: /not available/,
+            rate_limited: /Too many tries/, sender_name_required:
+              /both names/, receiver_phone_invalid: /receiver's phone/,
+            pickup_address_required: /pickup address/, weird: /could not/,
+          };
+          for (const [reason, pattern] of Object.entries(cases)) {
+            const err = Object.assign(new Error("x"), {details: {reason}});
+            const {f} = askHarness({options: three, refuse: err});
+            await toPick(f);
+            await step(f, "PICK", {businesses: ["a", "b"]});
+            await step(f, "PEOPLE", people);
+            const out = await step(f, "REVIEW", {});
+            assert.equal(out.screen, "REVIEW", reason);
+            assert.match(out.data.error_message, pattern, reason);
+          }
+          const w = flow.words("fr");
+          const reasons = Object.assign(new Error("x"), {details:
+            {reasons: ["ask_open"]}});
+          assert.equal(flow.askRefusalText(reasons, w), w.errAskOpen);
+          assert.match(w.errAskOpen, /déjà demandé/);
+        });
+
+    it("BACK from PEOPLE in the ask path returns to PICK as shown",
+        async () => {
+          const {f} = askHarness({options: three});
+          const pick = await toPick(f);
+          await step(f, "PICK", {businesses: ["a", "b"]});
+          const back = await f.handle({action: "BACK", screen: "PICK",
+            flow_token: "tok", data: {}});
+          assert.equal(back.screen, "PICK");
+          assert.deepEqual(back.data.businesses, pick.data.businesses);
+          assert.equal(back.data.multi, true);
+          // Going forward again with one tick undoes the ask.
+          const when = await step(f, "PICK", {businesses: ["b"]});
+          assert.equal(when.screen, "WHEN");
+        });
+
+    it("one tick after two clears the ask: REVIEW sends one request",
+        async () => {
+          const {f, created, asks} = askHarness({options: three});
+          await toPick(f);
+          await step(f, "PICK", {businesses: ["a", "b"]});
+          await step(f, "PICK", {businesses: ["b"]});
+          await step(f, "WHEN", {when: "2026-11-04|09:00|11:00|hq"});
+          await step(f, "PEOPLE", people);
+          await step(f, "REVIEW", {});
+          assert.equal(created.length, 1);
+          assert.equal(asks.length, 0);
+        });
+
+    it("French: words, slow label, send button, done text", async () => {
+      const {f, sessions} = askHarness({options: three});
+      sessions.set("tok", {...sessions.get("tok"), lang: "fr"});
+      const pick = await toPick(f);
+      assert.equal(pick.data.l_tick,
+          "Cochez les entreprises dont vous voulez le prix.");
+      assert.match(pick.data.businesses[2].description,
+          /^Souvent lent à répondre · /);
+      await step(f, "PICK", {businesses: ["a", "b", "c"]});
+      const review = await step(f, "PEOPLE", people);
+      assert.equal(review.data.l_next,
+          "Demander leur prix à 3 entreprises");
+      assert.match(review.data.l_pay, /sur WhatsApp/);
+      for (const lang of ["en", "fr"]) {
+        assert.ok(flow.askSendLabel(20, lang).length <= 35, lang);
+        const w = flow.words(lang);
+        assert.ok(w.pickBusinesses.length <= 30);
+      }
+      assert.match(flow.askDoneText({count: 3, pricedCount: 1,
+        lowestCents: 12000, lang: "fr"}), /3 entreprises.*\$|3 entreprises/);
+    });
+
+    it("the done text says how many businesses and where prices come",
+        () => {
+          const text = flow.askDoneText({count: 4, pricedCount: 2,
+            lowestCents: 9500, lang: "en", link: "https://x/a/T"});
+          assert.match(text, /went to 4 businesses/);
+          assert.match(text, /arrive here on WhatsApp/);
+          assert.match(text, /2 prices already in, lowest \$95/);
+          assert.match(text, /Details: https:\/\/x\/a\/T/);
+          assert.doesNotMatch(flow.askDoneText({count: 2, pricedCount: 0,
+            lowestCents: null, lang: "en"}), /already in/);
+        });
+
+    it("the flow json has the multi-select, switched by data", () => {
+      const json = flow.flowJson();
+      assert.ok(flow.FLOW_REVISION >= 3);
+      assert.ok(json.routing_model.PICK.includes("WHEN"));
+      assert.ok(json.routing_model.PICK.includes("PEOPLE"));
+      const pick = json.screens.find((s) => s.id === "PICK");
+      const kids = pick.layout.children;
+      const radio = kids.find((c) => c.type === "RadioButtonsGroup");
+      const boxes = kids.find((c) => c.type === "CheckboxGroup");
+      assert.equal(radio.name, "business");
+      assert.equal(radio.visible, "${data.single}");
+      assert.equal(boxes.name, "businesses");
+      assert.equal(boxes.visible, "${data.multi}");
+      assert.equal(boxes.required, "${data.multi}");
+      assert.equal(boxes["data-source"], "${data.businesses}");
+      assert.ok(boxes["max-selected-items"] <= 20, "Meta's 20 options");
+      const footer = kids.find((c) => c.type === "Footer");
+      const payload = footer["on-click-action"].payload;
+      assert.equal(payload.business, "${form.business}");
+      assert.equal(payload.businesses, "${form.businesses}");
+      assert.equal(payload.screen, "PICK");
+      assert.equal(pick.data.single.type, "boolean");
+      assert.equal(pick.data.multi.type, "boolean");
+    });
   });
 });

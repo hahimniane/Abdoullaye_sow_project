@@ -96,6 +96,8 @@ export type RequestOption = {
   reviewCount?: number;
   coversLoss?: boolean;
   pickupPricing?: PickupPricing | null;
+  /** How this business answers asks (docs/ASK_BUSINESSES.md §5.1); missing on an older server. */
+  ask?: { answerRate: number | null; slow: boolean };
 };
 
 /** What a business prices on one destination by one mode (public part of a route). */
@@ -214,6 +216,7 @@ export function e164(value: unknown): string {
 
 const SLUG_PATH = /^\/r\/([a-z0-9-]{3,40})\/?$/i;
 const TOKEN_PATH = /^\/e\/([A-Za-z0-9_-]{43})\/?$/;
+const ASK_PATH = /^\/a\/([A-Za-z0-9_-]{43})\/?$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 /** The slug of `/r/<slug>` (or `?r=`), lower-cased, or "". */
@@ -232,8 +235,16 @@ export function estimateTokenFromLocation(pathname: string, search: string): str
   return TOKEN.test(param) ? param : "";
 }
 
+/** The token of `/a/<token>` (or `?a=`), or "": an ask to several businesses. */
+export function askTokenFromLocation(pathname: string, search: string): string {
+  const match = ASK_PATH.exec(String(pathname ?? ""));
+  if (match) return match[1];
+  const param = new URLSearchParams(search).get("a") ?? "";
+  return TOKEN.test(param) ? param : "";
+}
+
 /**
- * `/r/<slug>` and `/e/<token>` in their query form, for a host that serves
+ * `/r/<slug>`, `/e/<token>` and `/a/<token>` in their query form, for a host that serves
  * the not-found page on unknown paths; "" for any other path.
  */
 export function requestPathRedirect(pathname: string): string {
@@ -241,6 +252,8 @@ export function requestPathRedirect(pathname: string): string {
   if (slug) return `/?service=package-request&r=${slug[1].toLowerCase()}`;
   const token = TOKEN_PATH.exec(String(pathname ?? ""));
   if (token) return `/?service=package-estimate&t=${token[1]}`;
+  const ask = ASK_PATH.exec(String(pathname ?? ""));
+  if (ask) return `/?service=package-ask&a=${ask[1]}`;
   return "";
 }
 
@@ -639,6 +652,22 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   pickup_out_of_area: "This business does not pick up at that address.",
   pickup_out_of_range: "That address is too far for this business.",
   pickup_origin_missing: "This business has not set where pickups start.",
+  // Asking several businesses (docs/ASK_BUSINESSES.md §9).
+  ask_unavailable: "Asking several businesses is not available right now. Choose one business.",
+  ask_too_few: "Fewer than two of these businesses can take this request. Choose one business.",
+  ask_too_many: "You can ask up to 20 businesses at once.",
+  ask_open: "You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.",
+  ask_not_found: "We could not find that request for prices.",
+  ask_closed: "This request for prices is closed.",
+  ask_offer_unavailable: "That price is not available any more. Choose another business.",
+  ask_switch_closed: "It is too late to change: your package was picked up or dropped off, or the prices have ended.",
+  ask_paid: "You already paid this business by card. Contact it to change.",
+  ask_answer_late: "The time to answer this request is over.",
+  ask_price_higher: "Your new price cannot be higher than the price you sent.",
+  ask_no_contact: "Do not write a phone number, link or email. Laawol passes messages on.",
+  ask_question_limit: "You already asked this customer two questions.",
+  question_required: "Write your question.",
+  ask_not_chosen: "The customer has not chosen you yet.",
 };
 
 export const REQUEST_GENERIC_ERROR = "Something went wrong. Try again.";

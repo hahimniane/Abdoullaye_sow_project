@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/destination_country.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
+import '../services/package_asks.dart';
 import '../services/package_coming_today.dart';
 import '../services/package_price_mode_source.dart';
 import '../services/package_receipt.dart';
@@ -19,6 +20,7 @@ import '../utils/action_confirmation.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/lot_sheets.dart';
+import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import 'containers_screen.dart' show containerPiecesSummary;
 import 'package_estimate_screen.dart';
@@ -153,6 +155,14 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
       (_ownFeed = PackageRequestFeed(widget.businessId, service: _service));
 
   BusinessRequestStage _stage = BusinessRequestStage.needsEstimate;
+
+  /// The "Closed" pile: asks that ended for this business.
+  bool _closedTab = false;
+  List<PackageRequest> _outcomes = const [];
+  AskStats? _askStats;
+  bool _outcomesLoaded = false;
+  StreamSubscription<List<PackageRequest>>? _outcomesSub;
+  StreamSubscription<AskStats?>? _statsSub;
   bool _focused = false;
   String _busy = '';
 
@@ -160,12 +170,31 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
   void initState() {
     super.initState();
     _feed.addListener(_onFeed);
+    _outcomesSub = _service
+        .watchAskOutcomes(widget.businessId)
+        .listen(
+          (list) {
+            if (!mounted) return;
+            setState(() {
+              _outcomes = list;
+              _outcomesLoaded = true;
+            });
+          },
+          onError: (Object _) {
+            if (mounted) setState(() => _outcomesLoaded = true);
+          },
+        );
+    _statsSub = _service.watchAskStats(widget.businessId).listen((stats) {
+      if (mounted) setState(() => _askStats = stats);
+    }, onError: (Object _) {});
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus());
   }
 
   @override
   void dispose() {
     _feed.removeListener(_onFeed);
+    _outcomesSub?.cancel();
+    _statsSub?.cancel();
     _ownFeed?.dispose();
     super.dispose();
   }
@@ -183,6 +212,10 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
     if (_focused || id.isEmpty || !mounted || !_feed.loaded) return;
     _focused = true;
     final request = _feed.byId(id);
+    if (request == null && _outcomes.any((r) => r.id == id)) {
+      // A closed ask: it is in the Closed pile, not the open feed.
+      setState(() => _closedTab = true);
+    }
     if (request != null) {
       final stage = businessStageOf(request);
       if (stage == BusinessRequestStage.waitingForCustomer ||
@@ -250,6 +283,62 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
     }
   }
 
+  Future<void> _notForUs(PackageRequest request) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy.isNotEmpty) return;
+    final reason = await askRequestReason(
+      context,
+      title: l10n.askNotForUsTitle,
+      message: l10n.askNotForUsMessage,
+      confirmLabel: l10n.askNotForUs,
+      required: false,
+    );
+    if (reason == null || !mounted) return;
+    setState(() => _busy = request.id);
+    try {
+      await _service.decline(
+        businessId: widget.businessId,
+        requestId: request.id,
+        reason: reason,
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.prqDeclined);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  Future<void> _askQuestion(PackageRequest request) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy.isNotEmpty) return;
+    final text = await askCustomerQuestion(context);
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    setState(() => _busy = request.id);
+    try {
+      await _service.askQuestion(
+        askQuestionPayload(
+          businessId: widget.businessId,
+          requestId: request.id,
+          text: text,
+        ),
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.askQuestionSentDone);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
   void _openSettings() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -296,6 +385,33 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
           onRetry: _feed.retry,
         ),
       );
+    } else if (_closedTab) {
+      body = !_outcomesLoaded
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                if (_askStats != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      0,
+                    ),
+                    child: AskStatsStrip(
+                      stats: _askStats!,
+                      monthKey: askMonthKey(DateTime.now()),
+                    ),
+                  ),
+                Expanded(
+                  child: AskOutcomesList(
+                    outcomes: _outcomes,
+                    focusId: widget.focusRequestId,
+                    onOpen: (r) => _open(r.id, r),
+                  ),
+                ),
+              ],
+            );
     } else {
       body = BusinessRequestsList(
         requests: shown,
@@ -304,6 +420,8 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
         busyId: _busy,
         onOpen: (r) => _open(r.id, r),
         onAgreedByPhone: _agreedByPhone,
+        onNotForUs: _notForUs,
+        onAskQuestion: _askQuestion,
       );
     }
     return Scaffold(
@@ -340,19 +458,32 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
                 ChoiceChip(
                   key: const Key('requests-chip-needs'),
                   label: Text(l10n.prqChipNeedsEstimate(needs.length)),
-                  selected: _stage == BusinessRequestStage.needsEstimate,
-                  onSelected: (_) => setState(
-                    () => _stage = BusinessRequestStage.needsEstimate,
-                  ),
+                  selected:
+                      !_closedTab &&
+                      _stage == BusinessRequestStage.needsEstimate,
+                  onSelected: (_) => setState(() {
+                    _closedTab = false;
+                    _stage = BusinessRequestStage.needsEstimate;
+                  }),
                 ),
                 ChoiceChip(
                   key: const Key('requests-chip-waiting'),
                   label: Text(l10n.prqChipWaitingCustomer(waiting.length)),
-                  selected: _stage == BusinessRequestStage.waitingForCustomer,
-                  onSelected: (_) => setState(
-                    () => _stage = BusinessRequestStage.waitingForCustomer,
-                  ),
+                  selected:
+                      !_closedTab &&
+                      _stage == BusinessRequestStage.waitingForCustomer,
+                  onSelected: (_) => setState(() {
+                    _closedTab = false;
+                    _stage = BusinessRequestStage.waitingForCustomer;
+                  }),
                 ),
+                if (_outcomes.isNotEmpty || _askStats != null || _closedTab)
+                  ChoiceChip(
+                    key: const Key('requests-chip-closed'),
+                    label: Text(l10n.askClosedTitle(_outcomes.length)),
+                    selected: _closedTab,
+                    onSelected: (_) => setState(() => _closedTab = true),
+                  ),
               ],
             ),
           ),
@@ -372,6 +503,8 @@ class BusinessRequestsList extends StatelessWidget {
     required this.service,
     required this.onOpen,
     required this.onAgreedByPhone,
+    this.onNotForUs,
+    this.onAskQuestion,
     this.busyId = '',
     this.nowMs,
   });
@@ -381,6 +514,8 @@ class BusinessRequestsList extends StatelessWidget {
   final PackageRequestService service;
   final ValueChanged<PackageRequest> onOpen;
   final ValueChanged<PackageRequest> onAgreedByPhone;
+  final ValueChanged<PackageRequest>? onNotForUs;
+  final ValueChanged<PackageRequest>? onAskQuestion;
   final String busyId;
   final int? nowMs;
 
@@ -421,6 +556,12 @@ class BusinessRequestsList extends StatelessWidget {
           nowMs: nowMs,
           onTap: () => onOpen(requests[i]),
           onAgreedByPhone: () => onAgreedByPhone(requests[i]),
+          onNotForUs: onNotForUs == null
+              ? null
+              : () => onNotForUs!(requests[i]),
+          onAskQuestion: onAskQuestion == null
+              ? null
+              : () => onAskQuestion!(requests[i]),
         ),
       ),
     );
@@ -436,6 +577,8 @@ class BusinessRequestCard extends StatelessWidget {
     required this.service,
     required this.onTap,
     required this.onAgreedByPhone,
+    this.onNotForUs,
+    this.onAskQuestion,
     this.busy = false,
     this.nowMs,
   });
@@ -444,6 +587,8 @@ class BusinessRequestCard extends StatelessWidget {
   final PackageRequestService service;
   final VoidCallback onTap;
   final VoidCallback onAgreedByPhone;
+  final VoidCallback? onNotForUs;
+  final VoidCallback? onAskQuestion;
   final bool busy;
   final int? nowMs;
 
@@ -470,6 +615,7 @@ class BusinessRequestCard extends StatelessWidget {
                   ?requestWindowText(request, l10n.localeName),
                 ].join(' · '));
     final total = request.totalCents;
+    final asking = isOpenAskChild(request);
     return PressableScale(
       scale: 0.985,
       onTap: () {
@@ -503,35 +649,60 @@ class BusinessRequestCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        request.senderName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                      Text(
-                        [
-                          request.isCollect ? l10n.prqCollect : l10n.prqBringIn,
-                          when,
-                        ].join(' · '),
-                        key: const Key('request-card-when'),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                      RequestPickupNote(request: request),
-                      Text(
-                        [
+                      if (asking)
+                        Text(
                           containerPiecesSummary(
                             l10n,
                             requestLinePieces(request),
                           ),
+                          key: const Key('request-card-pieces'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
+                        )
+                      else ...[
+                        Text(
+                          request.senderName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        Text(
+                          [
+                            request.isCollect
+                                ? l10n.prqCollect
+                                : l10n.prqBringIn,
+                            when,
+                          ].join(' · '),
+                          key: const Key('request-card-when'),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        RequestPickupNote(request: request),
+                      ],
+                      if (asking)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, bottom: 2),
+                          child: AskOpenBlock(request: request),
+                        ),
+                      Text(
+                        [
+                          if (!asking)
+                            containerPiecesSummary(
+                              l10n,
+                              requestLinePieces(request),
+                            ),
                           if (request.destinationCountryName.isNotEmpty)
                             request.destinationCountryName,
                           request.code,
@@ -584,7 +755,55 @@ class BusinessRequestCard extends StatelessWidget {
                   ],
                 ),
               ),
-            if (request.status == requestStatusEstimateSent &&
+            if (asking) ...[
+              if (askListPriceSent(request))
+                AskListPriceBlock(
+                  request: request,
+                  onChange: busy ? null : onTap,
+                  busy: busy,
+                ),
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: 4,
+                  children: [
+                    if (!askListPriceSent(request))
+                      FilledButton(
+                        key: ValueKey('ask-send-price:${request.id}'),
+                        onPressed: busy ? null : onTap,
+                        child: Text(l10n.askSendPrice),
+                      ),
+                    if (onNotForUs != null)
+                      TextButton(
+                        key: ValueKey('ask-not-for-us:${request.id}'),
+                        onPressed: busy ? null : onNotForUs,
+                        child: Text(l10n.askNotForUs),
+                      ),
+                    if (onAskQuestion != null)
+                      TextButton(
+                        key: ValueKey('ask-question-btn:${request.id}'),
+                        onPressed:
+                            busy ||
+                                request.ask!.questions.length >=
+                                    askQuestionsPerBusiness
+                            ? null
+                            : onAskQuestion,
+                        child: Text(l10n.askAskQuestion),
+                      ),
+                  ],
+                ),
+              ),
+            ] else if (isChosenAskChild(request))
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.sm),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AskChosenPill(),
+                ),
+              ),
+            if (!asking &&
+                request.status == requestStatusEstimateSent &&
                 request.estimate != null &&
                 !request.isCardOrder)
               Align(

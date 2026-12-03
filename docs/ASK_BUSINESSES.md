@@ -403,3 +403,99 @@ Business (console `PackageRequestsPanel` + `ExpectedRequestsSection`; app
 
 Each has an English sentence in `ASK_MESSAGES`, a French entry on the
 website (`french-dom.ts`) and both ARB files in the app.
+
+### 9.1 Settled in the server wiring (2026-12-03)
+
+- `validateSubmission` takes `ctx.deferWhen`: an ask checks only the pickup
+  address (no day, time or place); a plain request is unchanged.
+- Codes: `ask_too_many` is invalid-argument; `ask_too_few`, `ask_open`,
+  `ask_unavailable` are failed-precondition. `ask_answer_late` is hardly
+  reachable: `processPackageAsk` runs first, so a late price gets
+  `request_closed`. An unknown `confirmPackageEstimate` action is
+  `action_invalid`.
+- `sendPackageEstimate` still needs `baseVersion` (an auto list price is
+  version 1). `action: "question"` takes `text` and returns `questionId`.
+- `ask_open` is thrown whether or not a resend went: the link is queued
+  (`ask_resend_<ms>`, at most hourly) only when at least one price exists.
+- A business never sees the customer's name, even in history: the entries of
+  a lost, cancelled or switched-away child carry no `byName`.
+- Extra ask fields: `skipped`, `timeZone`, `whatsapp`, `input.businessIds`,
+  `submittedByUid`. Idempotency docs hold `{askId, createdAtMs, expiresAt}`.
+- A chosen ask clears `nextAction`; a reopened-late edge case is handled only
+  when the page or an action opens. No new Firestore index was needed.
+- Tests: `npm run test:asks` (`test/package-ask-callables.test.js`).
+
+## 10. Template wording (for Meta)
+
+Four bilingual templates, language `en`, category Utility, one URL button
+`https://customer.laawoldigital.com/a/{{1}}` (the ask token; the button's
+own `{{1}}` is separate from the body's). Each is a service message about a
+request the customer made: no offers, no promotion. Variables are numbered
+in the order of §7 and of `ASK_TEMPLATE_VARIABLES`
+(`functions/whatsapp_templates.js`). Every body is under 550 characters with
+its variables filled. Example values: name "Fatou", `{{2}}` "2 prices are
+ready", `{{3}}` "Guinea", `{{4}}` "$175.00", `{{5}}` "Fri, Dec 4, 6:00 PM".
+
+### `package_ask_prices_2lang` (button "See prices" / "Voir les prix")
+
+Updates `ask_first`, `ask_summary`, `ask_resend`. Variables: 1 name,
+2 prices EN, 3 destination EN, 4 lowest EN, 5 ends EN, 6 prices FR,
+7 destination FR, 8 lowest FR, 9 ends FR.
+
+```
+Hello / Bonjour {{1}},
+
+{{2}} for your package to {{3}}. Lowest price: {{4}}. The prices are held
+until {{5}}. Tap below to compare and choose.
+
+{{6}} pour votre colis vers {{7}}. Prix le plus bas : {{8}}. Les prix sont
+valables jusqu'à {{9}}. Touchez ci-dessous pour comparer et choisir.
+```
+
+### `package_ask_no_price_2lang` (button "Ask again" / "Demander à nouveau")
+
+Update `ask_no_prices`. Variables: 1 name, 2 count EN ("4 businesses"),
+3 destination EN, 4 count FR ("4 entreprises"), 5 destination FR.
+
+```
+Hello / Bonjour {{1}},
+
+None of the {{2}} you asked sent a price for your package to {{3}}. Tap
+below to ask again, or to start a new request.
+
+Aucune des {{4}} sollicitées n'a envoyé de prix pour votre colis vers {{5}}.
+Touchez ci-dessous pour demander à nouveau, ou pour faire une nouvelle
+demande.
+```
+
+### `package_ask_ending_2lang` (button "Choose now" / "Choisir maintenant")
+
+Update `ask_ending`. Variables: 1 name, 2 prices EN, 3 destination EN,
+4 ends EN, 5 prices FR, 6 destination FR, 7 ends FR.
+
+```
+Hello / Bonjour {{1}},
+
+Reminder: {{2}} for your package to {{3}}, and you have not chosen yet. The
+prices end {{4}}. Tap below to choose a business.
+
+Rappel : {{5}} pour votre colis vers {{6}}, et vous n'avez pas encore choisi.
+Les prix se terminent {{7}}. Touchez ci-dessous pour choisir une entreprise.
+```
+
+### `package_ask_question_2lang` (button "Answer" / "Répondre")
+
+Updates `ask_question_<id>`. Variables: 1 name, 2 business, 3 question,
+4 business, 5 question (the French half repeats them, as the other
+templates repeat the business name; the question is the business's own
+words, at most 300 characters, no contact details).
+
+```
+Hello / Bonjour {{1}},
+
+{{2}} has a question about your package: {{3}}
+
+{{4}} a une question sur votre colis : {{5}}
+
+Tap below to answer. / Touchez ci-dessous pour répondre.
+```

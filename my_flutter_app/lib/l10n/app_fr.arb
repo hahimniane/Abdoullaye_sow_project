@@ -14246,5 +14246,389 @@
   "fdrProofNotPaymentTitle": "Ce n’est pas une capture de paiement",
   "fdrProofNotPaymentBody": "Choisissez l’image qui montre le montant et la personne payée.",
   "fdrProofWhatsApp": "L’envoyer plutôt sur WhatsApp",
-  "fdrProofDone": "Terminé"
+  "fdrProofDone": "Terminé",
+  "askSelectAll": "Tout sélectionner",
+  "askSelectedCount": "{selected} sur {total} sélectionnées",
+  "@askSelectedCount": {
+    "placeholders": {
+      "selected": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "askTickLabel": "Sélectionner {business}",
+  "@askTickLabel": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askSlowTag": "Souvent lent à répondre",
+  "askButtonNone": "Choisissez d’abord une entreprise",
+  "askButtonAll": "Demander un prix à {count} entreprises",
+  "@askButtonAll": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askButtonSome": "Demander un prix à {count} entreprises",
+  "@askButtonSome": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askHelperNone": "Cochez les entreprises à qui demander un prix, ou sélectionnez-les toutes.",
+  "askHelperAll": "Chaque entreprise sélectionnée reçoit votre demande et vous envoie son prix. Vous choisissez celle qui vous convient.",
+  "askHelperSome": "Seules les {count} entreprises sélectionnées reçoivent votre demande.",
+  "@askHelperSome": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askHelperOnePriced": "{business} a déjà un prix pour cet envoi : {price}. Vous pouvez réserver maintenant.",
+  "@askHelperOnePriced": {
+    "placeholders": {
+      "business": {"type": "String"},
+      "price": {"type": "String"}
+    }
+  },
+  "askHelperOne": "Seule {business} reçoit votre demande.",
+  "@askHelperOne": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askNothingPaid": "Rien n’est payé maintenant.",
+  "askSendingTo": "Envoi à",
+  "askWhatTheySee": "Ce qu’elles verront",
+  "askSeeRoute": "Vers {country} par {mode}",
+  "@askSeeRoute": {
+    "placeholders": {
+      "country": {"type": "String"},
+      "mode": {"type": "String"}
+    }
+  },
+  "askModeSea": "bateau",
+  "askModeAir": "avion",
+  "askSeePickupArea": "Ramassage à {area}",
+  "@askSeePickupArea": {
+    "placeholders": {
+      "area": {"type": "String"}
+    }
+  },
+  "askSeePickup": "Ramassage à votre adresse (la rue reste cachée)",
+  "askSeeBringIn": "Vous l’apportez",
+  "askHiddenNote": "Votre nom, votre numéro et votre adresse restent cachés jusqu’à ce que vous choisissiez une entreprise. Personne ne vous appelle pour vendre.",
+  "askSentTitle": "Envoyé à {count} entreprises",
+  "@askSentTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askSentSub": "Nous vous écrivons sur WhatsApp quand un nouveau prix arrive.",
+  "askSentPricesSoFar": "Prix reçus",
+  "askSentOfCount": "{priced} sur {count}",
+  "@askSentOfCount": {
+    "placeholders": {
+      "priced": {"type": "int"},
+      "count": {"type": "int"}
+    }
+  },
+  "askSentFromList": "D’après sa grille de prix",
+  "askSentAskedNow": "Demandé à l’instant",
+  "askSentWaiting": "En attente",
+  "askSentLeftOut": "{count, plural, =1{1 entreprise ne peut pas prendre cet envoi et a été écartée.} other{{count} entreprises ne peuvent pas prendre cet envoi et ont été écartées.}}",
+  "@askSentLeftOut": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askSentUntil": "Les entreprises ont jusqu’à {when} pour répondre. Vous pouvez choisir maintenant ou attendre.",
+  "@askSentUntil": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askSeePrices": "Voir vos prix",
+  "askSentClose": "Vous pouvez fermer cette page. Le lien est dans votre WhatsApp.",
+  "askPageTitle": "Vos prix",
+  "askAnswered": "{answered} entreprises sur {total} ont répondu",
+  "@askAnswered": {
+    "placeholders": {
+      "answered": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "askPageSummary": "{pieces} vers {country}",
+  "@askPageSummary": {
+    "placeholders": {
+      "pieces": {"type": "String"},
+      "country": {"type": "String"}
+    }
+  },
+  "askHeldUntil": "Prix garantis jusqu’à {when}",
+  "@askHeldUntil": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askTimeLeftHours": "Il reste {hours} h {minutes} min pour choisir",
+  "@askTimeLeftHours": {
+    "placeholders": {
+      "hours": {"type": "int"},
+      "minutes": {"type": "int"}
+    }
+  },
+  "askTimeLeftMinutes": "Il reste {minutes} min pour choisir",
+  "@askTimeLeftMinutes": {
+    "placeholders": {
+      "minutes": {"type": "int"}
+    }
+  },
+  "askTimeUp": "Le temps pour choisir est écoulé",
+  "askSortPrice": "Prix le plus bas",
+  "askSortSoonest": "Part en premier",
+  "askSortRating": "Mieux notée",
+  "askPickupIncluded": "Ramassage inclus",
+  "askWithPickup": "Avec {fee} de ramassage",
+  "@askWithPickup": {
+    "placeholders": {
+      "fee": {"type": "String"}
+    }
+  },
+  "askLeaves": "part le {day}",
+  "@askLeaves": {
+    "placeholders": {
+      "day": {"type": "String"}
+    }
+  },
+  "askHasNotAnswered": "N’a pas encore répondu",
+  "askDidNotAnswer": "N’a pas répondu",
+  "askNotForThem": "Pas pour elle",
+  "askOfferClosed": "Ce prix est clos",
+  "askChosenTag": "Votre choix",
+  "askChoose": "Choisir",
+  "askFooter": "Rien n’est payé maintenant. Quand vous choisissez, les autres entreprises sont prévenues pour vous.",
+  "askQuestionFrom": "{business} a une question pour vous",
+  "@askQuestionFrom": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askAnswerHint": "Votre réponse",
+  "askAnswerSend": "Envoyer la réponse",
+  "askAnswerSent": "Réponse envoyée.",
+  "askYourAnswer": "Votre réponse : {answer}",
+  "@askYourAnswer": {
+    "placeholders": {
+      "answer": {"type": "String"}
+    }
+  },
+  "askCancel": "Annuler cette demande",
+  "askCancelTitle": "Annuler cette demande ?",
+  "askCancelMessage": "Les entreprises sont prévenues. Vous pourrez redemander plus tard sans rien retaper.",
+  "askCancelConfirm": "Annuler la demande",
+  "askCancelKeep": "La garder",
+  "askCancelled": "Demande annulée.",
+  "askEndedTitle": "Ces prix sont terminés",
+  "askEndedBody": "Vous n’avez pas choisi d’entreprise à temps. Les détails de votre colis sont enregistrés.",
+  "askNoPricesTitle": "Aucune entreprise n’a envoyé de prix",
+  "askNoPricesBody": "Aucune entreprise n’a répondu avec un prix. Redemandez, ou commencez une nouvelle demande.",
+  "askCancelledTitle": "Vous avez annulé cette demande",
+  "askCancelledBody": "Les détails de votre colis sont enregistrés.",
+  "askEndedAt": "Terminé le {when}",
+  "@askEndedAt": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askAgain": "Redemander",
+  "askAgainHint": "Envoie la même demande aux mêmes entreprises. Rien à retaper.",
+  "askAgainDone": "Demande renvoyée.",
+  "askMovedOn": "Vous avez redemandé. Voyez vos nouveaux prix.",
+  "askSeeNewAsk": "Voir les nouveaux prix",
+  "askStartNew": "Commencer une nouvelle demande",
+  "askChooseTitle": "Choisir {business}",
+  "@askChooseTitle": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askChooseSub": "Choisissez le jour et l’heure pour {business}. Elle seule voit votre nom, votre numéro et votre adresse.",
+  "@askChooseSub": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askChooseConfirm": "Choisir {business}",
+  "@askChooseConfirm": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askChosenTitle": "Vous avez choisi {business}",
+  "@askChosenTitle": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askChosenBring": "Apportez-le {when} à {where}.",
+  "@askChosenBring": {
+    "placeholders": {
+      "when": {"type": "String"},
+      "where": {"type": "String"}
+    }
+  },
+  "askChosenPickup": "Elle le ramasse {when} à {where}.",
+  "@askChosenPickup": {
+    "placeholders": {
+      "when": {"type": "String"},
+      "where": {"type": "String"}
+    }
+  },
+  "askTotal": "Total",
+  "askNext1Title": "{business} reçoit vos coordonnées",
+  "@askNext1Title": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askNext1Body": "Elle seule voit votre nom, votre numéro et votre adresse.",
+  "askNext2Title": "Les autres entreprises sont prévenues pour vous",
+  "askNext2Body": "Vous n’avez rien à appeler ni à annuler.",
+  "askNext3Title": "Vous recevez un code de suivi",
+  "askNext3Body": "Dès que {business} a vos marchandises.",
+  "@askNext3Body": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askSeeRequest": "Voir votre demande",
+  "askSwitch": "Choisir une autre entreprise",
+  "askSwitchHint": "Vous pouvez changer jusqu’à ce que votre colis soit récupéré. {business} est prévenue tout de suite.",
+  "@askSwitchHint": {
+    "placeholders": {
+      "business": {"type": "String"}
+    }
+  },
+  "askSwitched": "Changement fait. La première entreprise est prévenue.",
+  "askChosenDone": "Choix fait. Les autres entreprises sont prévenues.",
+  "askMineTitle": "Demande envoyée à {count} entreprises",
+  "@askMineTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askMineChooseBy": "Choisissez avant le {when}",
+  "@askMineChooseBy": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askMineStatus": "En attente de prix",
+  "askErrUnavailable": "Demander à plusieurs entreprises n’est pas disponible pour le moment. Choisissez une entreprise.",
+  "askErrTooFew": "Moins de deux entreprises peuvent prendre cet envoi. Choisissez plutôt une entreprise.",
+  "askErrTooMany": "Vous pouvez demander à 20 entreprises au maximum à la fois.",
+  "askErrOpen": "Vous avez déjà demandé un prix à des entreprises pour ce pays. Vos prix et le lien pour choisir arrivent sur WhatsApp.",
+  "askErrNotFound": "Cette demande est introuvable.",
+  "askErrClosed": "Cette demande est terminée.",
+  "askErrOfferUnavailable": "Ce prix n’est plus disponible.",
+  "askErrSwitchClosed": "Il est trop tard pour changer : le colis a été récupéré ou déposé, ou les prix sont terminés.",
+  "askErrPaid": "Cette demande a été payée par carte, elle ne peut pas être changée ici.",
+  "askErrAnswerLate": "Le temps pour répondre à cette demande est écoulé.",
+  "askErrPriceHigher": "Un nouveau prix ne peut pas dépasser le dernier que vous avez envoyé.",
+  "askErrNoContact": "N’indiquez ni numéro, ni lien, ni e-mail. Les coordonnées du client sont partagées quand il vous choisit.",
+  "askErrQuestionLimit": "Vous pouvez poser deux questions au client pour chaque demande.",
+  "askErrQuestionRequired": "Écrivez d’abord quelque chose.",
+  "askErrNotChosen": "Le client ne vous a pas encore choisi.",
+  "askOpenTo": "Ouverte à {count} entreprises",
+  "@askOpenTo": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askAnswerBy": "Répondez avant le {when}",
+  "@askAnswerBy": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askLockLine": "Le nom, le téléphone et l’adresse s’affichent quand le client vous choisit.",
+  "askSendPrice": "Envoyer le prix",
+  "askNotForUs": "Pas pour nous",
+  "askNotForUsTitle": "Pas pour nous ?",
+  "askNotForUsMessage": "Le client est prévenu que cette entreprise ne peut pas le prendre. Un motif est facultatif.",
+  "askAskQuestion": "Poser une question au client",
+  "askAskQuestionNote": "Passe par le WhatsApp de Laawol. Votre numéro reste privé aussi.",
+  "askQuestionTitle": "Poser une question au client",
+  "askQuestionHint": "Votre question",
+  "askQuestionSend": "Envoyer la question",
+  "askQuestionSentDone": "Question envoyée.",
+  "askQuestionsTitle": "Vos questions",
+  "askQuestionWaiting": "En attente de la réponse",
+  "askQuestionAnswer": "Réponse : {answer}",
+  "@askQuestionAnswer": {
+    "placeholders": {
+      "answer": {"type": "String"}
+    }
+  },
+  "askListPriceSent": "Votre prix de grille a été envoyé pour vous",
+  "askListPriceHint": "Rien à faire. Si vous voulez ce client, vous pouvez envoyer un prix plus bas jusqu’au {when}.",
+  "@askListPriceHint": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
+  "askChangeMyPrice": "Changer mon prix",
+  "askTotalSent": "Total envoyé",
+  "askUsualTitle": "Prix habituel sur Laawol",
+  "askUsualRange": "Des colis similaires se vendent de {low} à {high}",
+  "@askUsualRange": {
+    "placeholders": {
+      "low": {"type": "String"},
+      "high": {"type": "String"}
+    }
+  },
+  "askUsualNote": "D’après les prix choisis par les clients ces 90 derniers jours. Pas d’après cette demande.",
+  "askNeverSee": "Les autres entreprises ne voient jamais votre prix.",
+  "askHeld48": "Votre prix est garanti pendant 48 heures.",
+  "askLowerOnly": "Vous ne pouvez envoyer qu’un prix égal ou inférieur au dernier : {total}.",
+  "@askLowerOnly": {
+    "placeholders": {
+      "total": {"type": "String"}
+    }
+  },
+  "askChosenPill": "Le client vous a choisi",
+  "askClosedTitle": "Terminées · {count}",
+  "@askClosedTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "askOutcomeLost": "Le client a choisi une autre entreprise",
+  "askOutcomeNoChoice": "Le client n’a pas choisi",
+  "askOutcomeNoAnswer": "Vous n’avez pas répondu à temps",
+  "askYourPrice": "Votre prix était de {price}.",
+  "@askYourPrice": {
+    "placeholders": {
+      "price": {"type": "String"}
+    }
+  },
+  "askNothingToDo": "Rien à faire.",
+  "askRankSentence": "{rank, select, first{Votre prix était le moins cher sur {total}.} other{Votre prix était le {position}e moins cher sur {total}.}}",
+  "@askRankSentence": {
+    "placeholders": {
+      "rank": {"type": "String"},
+      "position": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "askStatSent": "Prix envoyés ce mois-ci",
+  "askStatChosen": "Choisis",
+  "askStatRate": "Taux de réponse",
+  "askStatRateValue": "{percent} %",
+  "@askStatRateValue": {
+    "placeholders": {
+      "percent": {"type": "int"}
+    }
+  },
+  "askStatsSlow": "Les clients vous voient comme souvent lent à répondre. Répondez ou touchez Pas pour nous pour y remédier."
 }

@@ -24395,4 +24395,583 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fdrProofDone => 'Done';
+
+  @override
+  String get askSelectAll => 'Select all';
+
+  @override
+  String askSelectedCount(int selected, int total) {
+    return '$selected of $total selected';
+  }
+
+  @override
+  String askTickLabel(String business) {
+    return 'Select $business';
+  }
+
+  @override
+  String get askSlowTag => 'Often slow to answer';
+
+  @override
+  String get askButtonNone => 'Select a business first';
+
+  @override
+  String askButtonAll(int count) {
+    return 'Ask all $count for their price';
+  }
+
+  @override
+  String askButtonSome(int count) {
+    return 'Ask $count businesses for their price';
+  }
+
+  @override
+  String get askHelperNone =>
+      'Tick the businesses you want a price from, or select all.';
+
+  @override
+  String get askHelperAll =>
+      'Each business you select gets your request and sends you its price. You pick the one you like.';
+
+  @override
+  String askHelperSome(int count) {
+    return 'Only the $count businesses you selected get your request.';
+  }
+
+  @override
+  String askHelperOnePriced(String business, String price) {
+    return '$business already has a price for this: $price. You can book it now.';
+  }
+
+  @override
+  String askHelperOne(String business) {
+    return 'Only $business gets your request.';
+  }
+
+  @override
+  String get askNothingPaid => 'Nothing is paid now.';
+
+  @override
+  String get askSendingTo => 'Sending to';
+
+  @override
+  String get askWhatTheySee => 'What they will see';
+
+  @override
+  String askSeeRoute(String country, String mode) {
+    return 'To $country by $mode';
+  }
+
+  @override
+  String get askModeSea => 'sea';
+
+  @override
+  String get askModeAir => 'air';
+
+  @override
+  String askSeePickupArea(String area) {
+    return 'Pickup in $area';
+  }
+
+  @override
+  String get askSeePickup => 'Pickup at your address (the street stays hidden)';
+
+  @override
+  String get askSeeBringIn => 'You bring it in';
+
+  @override
+  String get askHiddenNote =>
+      'Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.';
+
+  @override
+  String askSentTitle(int count) {
+    return 'Sent to $count businesses';
+  }
+
+  @override
+  String get askSentSub =>
+      'We message you on WhatsApp when a new price arrives.';
+
+  @override
+  String get askSentPricesSoFar => 'Prices so far';
+
+  @override
+  String askSentOfCount(int priced, int count) {
+    return '$priced of $count';
+  }
+
+  @override
+  String get askSentFromList => 'From its price list';
+
+  @override
+  String get askSentAskedNow => 'Asked just now';
+
+  @override
+  String get askSentWaiting => 'Waiting';
+
+  @override
+  String askSentLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count businesses could not take this and were left out.',
+      one: '1 business could not take this and was left out.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String askSentUntil(String when) {
+    return 'Businesses have until $when to answer. You can choose now or wait.';
+  }
+
+  @override
+  String get askSeePrices => 'See your prices';
+
+  @override
+  String get askSentClose =>
+      'You can close this page. The link is in your WhatsApp.';
+
+  @override
+  String get askPageTitle => 'Your prices';
+
+  @override
+  String askAnswered(int answered, int total) {
+    return '$answered of $total businesses answered';
+  }
+
+  @override
+  String askPageSummary(String pieces, String country) {
+    return '$pieces to $country';
+  }
+
+  @override
+  String askHeldUntil(String when) {
+    return 'Prices held until $when';
+  }
+
+  @override
+  String askTimeLeftHours(int hours, int minutes) {
+    return '$hours h $minutes min left to choose';
+  }
+
+  @override
+  String askTimeLeftMinutes(int minutes) {
+    return '$minutes min left to choose';
+  }
+
+  @override
+  String get askTimeUp => 'Time to choose is over';
+
+  @override
+  String get askSortPrice => 'Lowest price';
+
+  @override
+  String get askSortSoonest => 'Leaves first';
+
+  @override
+  String get askSortRating => 'Best rated';
+
+  @override
+  String get askPickupIncluded => 'Pickup included';
+
+  @override
+  String askWithPickup(String fee) {
+    return 'With $fee pickup';
+  }
+
+  @override
+  String askLeaves(String day) {
+    return 'leaves $day';
+  }
+
+  @override
+  String get askHasNotAnswered => 'Has not answered yet';
+
+  @override
+  String get askDidNotAnswer => 'Did not answer';
+
+  @override
+  String get askNotForThem => 'Not for them';
+
+  @override
+  String get askOfferClosed => 'This price is closed';
+
+  @override
+  String get askChosenTag => 'You chose this one';
+
+  @override
+  String get askChoose => 'Choose';
+
+  @override
+  String get askFooter =>
+      'Nothing is paid now. When you choose, the other businesses are told for you.';
+
+  @override
+  String askQuestionFrom(String business) {
+    return '$business has a question for you';
+  }
+
+  @override
+  String get askAnswerHint => 'Your answer';
+
+  @override
+  String get askAnswerSend => 'Send answer';
+
+  @override
+  String get askAnswerSent => 'Answer sent.';
+
+  @override
+  String askYourAnswer(String answer) {
+    return 'Your answer: $answer';
+  }
+
+  @override
+  String get askCancel => 'Cancel this request';
+
+  @override
+  String get askCancelTitle => 'Cancel this request?';
+
+  @override
+  String get askCancelMessage =>
+      'The businesses are told. You can ask again later with nothing to retype.';
+
+  @override
+  String get askCancelConfirm => 'Cancel the request';
+
+  @override
+  String get askCancelKeep => 'Keep it';
+
+  @override
+  String get askCancelled => 'Ask cancelled.';
+
+  @override
+  String get askEndedTitle => 'These prices have ended';
+
+  @override
+  String get askEndedBody =>
+      'You didn’t choose a business in time. Your package details are saved.';
+
+  @override
+  String get askNoPricesTitle => 'No business sent a price';
+
+  @override
+  String get askNoPricesBody =>
+      'None of the businesses answered with a price. Ask again, or start a new request.';
+
+  @override
+  String get askCancelledTitle => 'You cancelled this request';
+
+  @override
+  String get askCancelledBody => 'Your package details are saved.';
+
+  @override
+  String askEndedAt(String when) {
+    return 'Ended $when';
+  }
+
+  @override
+  String get askAgain => 'Ask again';
+
+  @override
+  String get askAgainHint =>
+      'Sends the same request to the same businesses. Nothing to retype.';
+
+  @override
+  String get askAgainDone => 'Asked again.';
+
+  @override
+  String get askMovedOn => 'You asked again. See your new prices.';
+
+  @override
+  String get askSeeNewAsk => 'See the new prices';
+
+  @override
+  String get askStartNew => 'Start a new request';
+
+  @override
+  String askChooseTitle(String business) {
+    return 'Choose $business';
+  }
+
+  @override
+  String askChooseSub(String business) {
+    return 'Pick the day and time for $business. Only they see your name, number and address.';
+  }
+
+  @override
+  String askChooseConfirm(String business) {
+    return 'Choose $business';
+  }
+
+  @override
+  String askChosenTitle(String business) {
+    return 'You chose $business';
+  }
+
+  @override
+  String askChosenBring(String when, String where) {
+    return 'Bring it $when to $where.';
+  }
+
+  @override
+  String askChosenPickup(String when, String where) {
+    return 'They pick it up $when at $where.';
+  }
+
+  @override
+  String get askTotal => 'Total';
+
+  @override
+  String askNext1Title(String business) {
+    return '$business gets your details';
+  }
+
+  @override
+  String get askNext1Body => 'Only they see your name, number and address.';
+
+  @override
+  String get askNext2Title => 'The other businesses are told for you';
+
+  @override
+  String get askNext2Body => 'You don’t have to call or cancel anything.';
+
+  @override
+  String get askNext3Title => 'You get a tracking code';
+
+  @override
+  String askNext3Body(String business) {
+    return 'Once $business has your goods.';
+  }
+
+  @override
+  String get askSeeRequest => 'See your request';
+
+  @override
+  String get askSwitch => 'Choose another business';
+
+  @override
+  String askSwitchHint(String business) {
+    return 'You can switch until your package is picked up. $business is told right away.';
+  }
+
+  @override
+  String get askSwitched => 'Changed. The first business is told.';
+
+  @override
+  String get askChosenDone => 'Chosen. The other businesses are told.';
+
+  @override
+  String askMineTitle(int count) {
+    return 'Asked $count businesses';
+  }
+
+  @override
+  String askMineChooseBy(String when) {
+    return 'Choose before $when';
+  }
+
+  @override
+  String get askMineStatus => 'Waiting for prices';
+
+  @override
+  String get askErrUnavailable =>
+      'Asking several businesses isn’t available right now. Choose one business.';
+
+  @override
+  String get askErrTooFew =>
+      'Fewer than two businesses can take this. Choose one business instead.';
+
+  @override
+  String get askErrTooMany => 'You can ask up to 20 businesses at once.';
+
+  @override
+  String get askErrOpen =>
+      'You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.';
+
+  @override
+  String get askErrNotFound => 'We can’t find this request.';
+
+  @override
+  String get askErrClosed => 'This request is closed.';
+
+  @override
+  String get askErrOfferUnavailable => 'This price is no longer available.';
+
+  @override
+  String get askErrSwitchClosed =>
+      'It’s too late to change: the package was picked up or dropped off, or the prices ended.';
+
+  @override
+  String get askErrPaid =>
+      'This request was paid by card, so it can’t be changed here.';
+
+  @override
+  String get askErrAnswerLate => 'The time to answer this request is over.';
+
+  @override
+  String get askErrPriceHigher =>
+      'A new price can’t be higher than the last one you sent.';
+
+  @override
+  String get askErrNoContact =>
+      'Leave out phone numbers, links and emails. The customer’s details are shared when they choose you.';
+
+  @override
+  String get askErrQuestionLimit =>
+      'You can ask the customer two questions for each request.';
+
+  @override
+  String get askErrQuestionRequired => 'Type something first.';
+
+  @override
+  String get askErrNotChosen => 'The customer hasn’t chosen you yet.';
+
+  @override
+  String askOpenTo(int count) {
+    return 'Open to $count businesses';
+  }
+
+  @override
+  String askAnswerBy(String when) {
+    return 'Answer by $when';
+  }
+
+  @override
+  String get askLockLine =>
+      'Name, phone and address show when the customer chooses you.';
+
+  @override
+  String get askSendPrice => 'Send price';
+
+  @override
+  String get askNotForUs => 'Not for us';
+
+  @override
+  String get askNotForUsTitle => 'Not for us?';
+
+  @override
+  String get askNotForUsMessage =>
+      'The customer is told this business can’t take it. A reason is optional.';
+
+  @override
+  String get askAskQuestion => 'Ask the customer a question';
+
+  @override
+  String get askAskQuestionNote =>
+      'Goes through Laawol’s WhatsApp. Your number stays private too.';
+
+  @override
+  String get askQuestionTitle => 'Ask the customer a question';
+
+  @override
+  String get askQuestionHint => 'Your question';
+
+  @override
+  String get askQuestionSend => 'Send question';
+
+  @override
+  String get askQuestionSentDone => 'Question sent.';
+
+  @override
+  String get askQuestionsTitle => 'Your questions';
+
+  @override
+  String get askQuestionWaiting => 'Waiting for the answer';
+
+  @override
+  String askQuestionAnswer(String answer) {
+    return 'Answer: $answer';
+  }
+
+  @override
+  String get askListPriceSent => 'Your list price was sent for you';
+
+  @override
+  String askListPriceHint(String when) {
+    return 'Nothing to do. If you want this customer, you can send a lower price until $when.';
+  }
+
+  @override
+  String get askChangeMyPrice => 'Change my price';
+
+  @override
+  String get askTotalSent => 'Total sent';
+
+  @override
+  String get askUsualTitle => 'Usual price on Laawol';
+
+  @override
+  String askUsualRange(String low, String high) {
+    return 'Similar packages go for $low to $high';
+  }
+
+  @override
+  String get askUsualNote =>
+      'From prices customers chose in the last 90 days. Not from this request.';
+
+  @override
+  String get askNeverSee => 'Other businesses never see your price.';
+
+  @override
+  String get askHeld48 => 'Your price is held for 48 hours.';
+
+  @override
+  String askLowerOnly(String total) {
+    return 'You can only send a price at or below your last one: $total.';
+  }
+
+  @override
+  String get askChosenPill => 'The customer chose you';
+
+  @override
+  String askClosedTitle(int count) {
+    return 'Closed · $count';
+  }
+
+  @override
+  String get askOutcomeLost => 'Customer chose another business';
+
+  @override
+  String get askOutcomeNoChoice => 'Customer did not choose';
+
+  @override
+  String get askOutcomeNoAnswer => 'You did not answer in time';
+
+  @override
+  String askYourPrice(String price) {
+    return 'Your price was $price.';
+  }
+
+  @override
+  String get askNothingToDo => 'Nothing to do.';
+
+  @override
+  String askRankSentence(String rank, int position, int total) {
+    String _temp0 = intl.Intl.selectLogic(rank, {
+      'first': 'Your price was the lowest of $total.',
+      'second': 'Your price was 2nd lowest of $total.',
+      'third': 'Your price was 3rd lowest of $total.',
+      'other': 'Your price was ${position}th lowest of $total.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get askStatSent => 'Prices sent this month';
+
+  @override
+  String get askStatChosen => 'Chosen';
+
+  @override
+  String get askStatRate => 'Answer rate';
+
+  @override
+  String askStatRateValue(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get askStatsSlow =>
+      'Customers see you as often slow to answer. Answer or tap Not for us to fix it.';
 }

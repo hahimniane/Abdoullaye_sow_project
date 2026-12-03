@@ -1356,6 +1356,7 @@ class RankKey {
     this.rating,
     this.reviewCount = 0,
     this.departureKey = '',
+    this.slow = false,
   });
 
   factory RankKey.fromMap(Map<String, dynamic> m) => RankKey(
@@ -1370,6 +1371,7 @@ class RankKey {
         ? 0
         : _jsNumber(m['reviewCount']).toInt(),
     departureKey: _text(m['departureKey'], 10),
+    slow: _truthy(m['slow']),
   );
 
   final String businessId;
@@ -1385,6 +1387,10 @@ class RankKey {
 
   /// "" when there is no departure.
   final String departureKey;
+
+  /// Often slow to answer an ask (docs/ASK_BUSINESSES.md): in the `best`
+  /// sort it comes after every business that is not slow.
+  final bool slow;
 }
 
 const _maxSafe = 9007199254740991;
@@ -1450,6 +1456,7 @@ List<T> rankBy<T>(
       };
     default:
       compare = (a, b) {
+        if (a.slow != b.slow) return a.slow ? 1 : -1;
         var c = priced(a, b);
         if (c != 0) return c;
         c = left(a) - left(b);

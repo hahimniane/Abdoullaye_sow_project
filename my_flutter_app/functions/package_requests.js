@@ -16,6 +16,9 @@
 
 const {isInternationalPhone} = require("./container_manifest");
 const priceList = require("./package_price_list");
+// package_asks.js loads package_requests.js only inside its functions, so
+// this top-level require never meets a half-built module.
+const {ASK_MESSAGES} = require("./package_asks");
 const {resolveServicePickup} = require("./pickup_plan");
 
 const STATUS = Object.freeze({
@@ -871,11 +874,101 @@ function pieceCounts(pieces) {
 }
 
 /**
+ * The day and place of the hand-off: a bring-in location, day and window, or
+ * a pickup address, day, window and note. Shared by a request's submission
+ * and by the day and time a customer picks after choosing a business of an
+ * ask (docs/ASK_BUSINESSES.md §4).
+ *
+ * @param {object} input {locationId, plannedDate, plannedWindow} for a
+ *   bring-in, {pickup: {address, date, window, note}} for a collect.
+ * @param {object} ctx {option (a requestOption), handoff, nowMs}.
+ * @return {{errors: string[], location: ?object, plannedDate: string,
+ *   plannedWindow: ?object, pickup: ?object}} The refusal codes and what
+ *   was understood.
+ */
+function cleanWhen(input, {option, handoff, nowMs}) {
+  const zone = option.timeZone;
+  const errors = [];
+  const add = (code) => {
+    if (!errors.includes(code)) errors.push(code);
+  };
+  let location = null;
+  let plannedDate = "";
+  let plannedWindow = null;
+  let pickup = null;
+  if (handoff === HANDOFF.BRING_IN) {
+    const spots = option.bringIn.locations;
+    const wanted = text(input.locationId, 120);
+    location = wanted ? spots.find((spot) => spot.id === wanted) :
+      (spots.length === 1 ? spots[0] : null);
+    if (!location) add("location_invalid");
+    plannedDate = text(input.plannedDate, 10);
+    if (!pickableDate(plannedDate, nowMs, zone)) {
+      add("planned_date_invalid");
+    } else if (location && location.hours[weekdayOf(plannedDate)]?.open !==
+        true) {
+      add("planned_day_closed");
+    } else if (location && input.plannedWindow !== undefined &&
+        input.plannedWindow !== null && input.plannedWindow !== "") {
+      plannedWindow = cleanWindow(input.plannedWindow,
+          location.hours[weekdayOf(plannedDate)]);
+      if (!plannedWindow) add("window_invalid");
+    }
+  } else if (handoff === HANDOFF.COLLECT) {
+    const raw = input.pickup && typeof input.pickup === "object" ?
+      input.pickup : {};
+    const address = String(raw.address ?? "").trim();
+    const note = String(raw.note ?? "").trim();
+    if (!address) add("pickup_address_required");
+    if (address.length > LIMIT.ADDRESS || note.length > LIMIT.NOTE) {
+      add("text_too_long");
+    }
+    const date = text(raw.date, 10);
+    if (!pickableDate(date, nowMs, zone)) add("pickup_date_invalid");
+    let window = text(raw.window, 20);
+    if (!PICKUP_WINDOWS.includes(window)) {
+      // A 2-hour window ("14:00-16:00") from newer clients.
+      const timed = cleanWindow(window, PICKUP_DAY);
+      if (timed) window = `${timed.from}-${timed.to}`;
+      else add("pickup_window_invalid");
+    }
+    pickup = {address: address.slice(0, LIMIT.ADDRESS), date, window,
+      note: note.slice(0, LIMIT.NOTE)};
+  }
+  return {errors, location, plannedDate, plannedWindow, pickup};
+}
+
+/**
+ * What validateSubmission checks of the hand-off when the day and time are
+ * left for later (an ask): a pickup address, nothing else.
+ *
+ * @param {object} input The submission.
+ * @param {string} handoff The hand-off.
+ * @return {{errors: string[], location: null, plannedDate: string,
+ *   plannedWindow: null, pickup: ?object}} Shaped like cleanWhen's answer.
+ */
+function deferredWhen(input, handoff) {
+  const errors = [];
+  let pickup = null;
+  if (handoff === HANDOFF.COLLECT) {
+    const raw = input.pickup && typeof input.pickup === "object" ?
+      input.pickup : {};
+    const address = String(raw.address ?? "").trim();
+    if (!address) errors.push("pickup_address_required");
+    if (address.length > LIMIT.ADDRESS) errors.push("text_too_long");
+    pickup = {address: address.slice(0, LIMIT.ADDRESS), date: "", window: "",
+      note: ""};
+  }
+  return {errors, location: null, plannedDate: "", plannedWindow: null,
+    pickup};
+}
+
+/**
  * Validates a customer's submission against the business's offer.
  *
  * @param {object} input The callable's data.
  * @param {object} ctx {option (requestOption or null), businessId, uid,
- *   nowMs, business (doc or null)}.
+ *   nowMs, business (doc or null), deferWhen (an ask: no day or time yet)}.
  * @return {{precondition: string, errors: string[], record: ?object,
  *   photoPaths: string[]}} `precondition`: a failed-precondition code (the
  *   offer itself is not there), else `errors` (invalid-argument codes).
@@ -921,50 +1014,15 @@ function validateSubmission(input, ctx) {
     return {precondition: "collect_unavailable", errors: [], record: null,
       photoPaths: []};
   }
+  // An ask (docs/ASK_BUSINESSES.md §4) asks for the price first: the day,
+  // the time and the place come after the customer chooses a business, so
+  // only the pickup address is checked here.
+  const when = ctx.deferWhen === true ?
+    deferredWhen(data, handoff) :
+    cleanWhen(data, {option, handoff, nowMs: ctx.nowMs});
+  when.errors.forEach(add);
+  const {location, plannedDate, plannedWindow, pickup} = when;
   const zone = option.timeZone;
-  let location = null;
-  let plannedDate = "";
-  let plannedWindow = null;
-  let pickup = null;
-  if (handoff === HANDOFF.BRING_IN) {
-    const spots = option.bringIn.locations;
-    const wanted = text(data.locationId, 120);
-    location = wanted ? spots.find((spot) => spot.id === wanted) :
-      (spots.length === 1 ? spots[0] : null);
-    if (!location) add("location_invalid");
-    plannedDate = text(data.plannedDate, 10);
-    if (!pickableDate(plannedDate, ctx.nowMs, zone)) {
-      add("planned_date_invalid");
-    } else if (location && location.hours[weekdayOf(plannedDate)]?.open !==
-        true) {
-      add("planned_day_closed");
-    } else if (location && data.plannedWindow !== undefined &&
-        data.plannedWindow !== null && data.plannedWindow !== "") {
-      plannedWindow = cleanWindow(data.plannedWindow,
-          location.hours[weekdayOf(plannedDate)]);
-      if (!plannedWindow) add("window_invalid");
-    }
-  } else if (handoff === HANDOFF.COLLECT) {
-    const raw = data.pickup && typeof data.pickup === "object" ?
-      data.pickup : {};
-    const address = String(raw.address ?? "").trim();
-    const note = String(raw.note ?? "").trim();
-    if (!address) add("pickup_address_required");
-    if (address.length > LIMIT.ADDRESS || note.length > LIMIT.NOTE) {
-      add("text_too_long");
-    }
-    const date = text(raw.date, 10);
-    if (!pickableDate(date, ctx.nowMs, zone)) add("pickup_date_invalid");
-    let window = text(raw.window, 20);
-    if (!PICKUP_WINDOWS.includes(window)) {
-      // A 2-hour window ("14:00-16:00") from newer clients.
-      const timed = cleanWindow(window, PICKUP_DAY);
-      if (timed) window = `${timed.from}-${timed.to}`;
-      else add("pickup_window_invalid");
-    }
-    pickup = {address: address.slice(0, LIMIT.ADDRESS), date, window,
-      note: note.slice(0, LIMIT.NOTE)};
-  }
   const person = (raw, role) => {
     const value = raw && typeof raw === "object" ? raw : {};
     const name = String(value.name ?? "").trim();
@@ -1363,6 +1421,15 @@ function msOf(request, field) {
 }
 
 /**
+ * @param {object} request A stored request.
+ * @return {boolean} Whether it belongs to an ask still open: the ask, not
+ *   the request, owns its deadlines (docs/ASK_BUSINESSES.md §4).
+ */
+function askIsOpen(request) {
+  return Boolean(request?.ask && request.ask.state === "open");
+}
+
+/**
  * When an open request expires.
  *
  * @param {object} request A stored request (createdAtMs, estimate.sentAtMs,
@@ -1371,6 +1438,8 @@ function msOf(request, field) {
  */
 function expiryMs(request) {
   const status = text(request.status, 40);
+  // A request of an open ask lives and dies with its ask.
+  if (askIsOpen(request)) return 0;
   const zone = request.timeZone;
   if (status === STATUS.NEW) {
     return msOf(request, "createdAt") + TIMER.NEW_EXPIRY_MS;
@@ -1428,11 +1497,13 @@ function nextTimer(request, extra = {}) {
   const candidates = [];
   const expires = expiryMs(request);
   if (expires) candidates.push({action: ACTION.EXPIRE, atMs: expires});
-  if (status === STATUS.NEW && !reminders.staffAlert3dAt) {
+  const driven = askIsOpen(request);
+  if (status === STATUS.NEW && !reminders.staffAlert3dAt && !driven) {
     candidates.push({action: ACTION.STAFF_ALERT,
       atMs: msOf(request, "createdAt") + TIMER.NEW_ALERT_MS});
   }
-  if (status === STATUS.ESTIMATE_SENT && !reminders.estimate24hAt) {
+  if (status === STATUS.ESTIMATE_SENT && !reminders.estimate24hAt &&
+      !driven) {
     const sent = toMillis(request.estimate?.sentAtMs ||
       request.estimate?.sentAt);
     if (sent) {
@@ -1915,7 +1986,7 @@ module.exports = {
   PHOTO_ROOT,
   PHOTO_CONTENT_TYPES,
   PHOTO_MAX_BYTES,
-  REQUEST_MESSAGES,
+  REQUEST_MESSAGES: Object.freeze({...REQUEST_MESSAGES, ...ASK_MESSAGES}),
   e164,
   isOpenStatus,
   REQUEST_RECEIVED_UPDATE,
@@ -1943,6 +2014,8 @@ module.exports = {
   cleanSize,
   cleanPieces,
   cleanWindow,
+  cleanWhen,
+  askIsOpen,
   rescheduleDecision,
   minutesOf,
   comparisonFields,

@@ -34,6 +34,10 @@ const PackageEstimatePage = dynamic(
   () => import("@/components/package-estimate-page").then((m) => m.PackageEstimatePage),
   { ssr: false },
 );
+const PackageAskPage = dynamic(
+  () => import("@/components/package-ask-page").then((m) => m.PackageAskPage),
+  { ssr: false },
+);
 const PackageStaffView = dynamic(
   () => import("@/components/package-staff-view").then((m) => m.PackageStaffView),
   { ssr: false },
@@ -41,7 +45,7 @@ const PackageStaffView = dynamic(
 import { recallGuestContact } from "@/lib/guest-contact";
 import { packageCodeFrom, packageStaffCandidate } from "@/lib/package-staff";
 import { GetAppBanner } from "@/components/get-app-banner";
-import { estimateTokenFromLocation, requestSlugFromLocation } from "@/lib/package-requests";
+import { askTokenFromLocation, estimateTokenFromLocation, requestSlugFromLocation } from "@/lib/package-requests";
 import type { CustomerService } from "@/lib/customer-service-intent";
 import type { UserProfile } from "@/types/admin";
 
@@ -126,11 +130,12 @@ export function CustomerServiceEntry({
   const cars = usePublicCars(initialService === "cars");
   // A request link (/r/<slug>) opens the barrel tab's request form on that
   // business; the estimate link (/e/<token>) opens the estimate page.
-  const [{requestSlug, estimateToken}] = useState(() => {
-    if (typeof window === "undefined") return {requestSlug: "", estimateToken: ""};
+  const [{requestSlug, estimateToken, askToken}] = useState(() => {
+    if (typeof window === "undefined") return {requestSlug: "", estimateToken: "", askToken: ""};
     return {
       requestSlug: requestSlugFromLocation(window.location.pathname, window.location.search),
       estimateToken: estimateTokenFromLocation(window.location.pathname, window.location.search),
+      askToken: askTokenFromLocation(window.location.pathname, window.location.search),
     };
   });
   // Freight is part of Send a package: an old freight link is already
@@ -180,6 +185,8 @@ export function CustomerServiceEntry({
                 ? "Check a booking without signing in."
                 : initialService === "package-estimate"
                   ? "Your estimate, ready to confirm."
+                  : initialService === "package-ask"
+                    ? "Your prices, ready to choose."
                   : "Compare services and prepare your request."}
             </small>
           </span>
@@ -259,6 +266,7 @@ export function CustomerServiceEntry({
         {initialService === "package-estimate" && (
           <PackageEstimatePage token={estimateToken} />
         )}
+        {initialService === "package-ask" && <PackageAskPage token={askToken} />}
         {initialService === "tracking" && (
           <GuestTracking
             authenticated={authenticated}

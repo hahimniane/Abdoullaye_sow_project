@@ -83,6 +83,19 @@
                     android:host="customer.laawoldigital.com"
                     android:pathPrefix="/e/"/>
             </intent-filter>
+            <!-- An ask sent to several businesses (docs/ASK_BUSINESSES.md §2):
+                 /a/<token>, the WhatsApp button. Android only: the iOS
+                 apple-app-site-association file does NOT list /a/* until
+                 every allowed app version can show an ask. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="customer.laawoldigital.com"
+                    android:pathPrefix="/a/"/>
+            </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>

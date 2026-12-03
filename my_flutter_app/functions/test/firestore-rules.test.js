@@ -4435,6 +4435,59 @@ describe("package request rules", () => {
     }
   });
 
+  // One request sent to several businesses (docs/ASK_BUSINESSES.md §3): the
+  // ask holds the customer's name, number and street until they choose.
+  it("keeps an ask from every business; only its signed-in sender reads it",
+      async () => {
+        const {doc, setDoc, getDoc, updateDoc, query, collection, where,
+          orderBy, getDocs} = require("firebase/firestore");
+        await seedRequests();
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          const db = context.firestore();
+          await setDoc(doc(db, "packageAsks/ask_1"), {status: "open",
+            businessIds: ["biz_a", "biz_b"], createdAtMs: 1,
+            sender: {name: "Aminata", phoneE164: "+17185550199",
+              uid: "customer-owner"}});
+          await setDoc(doc(db, "packageAsks/ask_anon"), {status: "open",
+            businessIds: ["biz_a", "biz_b"], createdAtMs: 2,
+            sender: {name: "Guest", phoneE164: "+17185550100"}});
+          await setDoc(doc(db, "packageAskStats/biz_a"), {missStreak: 0});
+          await setDoc(doc(db, "packageAskPrices/p1"), {countryId: "GN"});
+        });
+        const customer = firestoreFor("customer-owner");
+        await assertSucceeds(getDoc(doc(customer, "packageAsks/ask_1")));
+        await assertSucceeds(getDocs(query(
+            collection(customer, "packageAsks"),
+            where("sender.uid", "==", "customer-owner"),
+            orderBy("createdAtMs", "desc"))));
+        await assertFails(getDoc(doc(customer, "packageAsks/ask_anon")));
+        await assertFails(updateDoc(doc(customer, "packageAsks/ask_1"),
+            {status: "chosen"}));
+        // An asked business never reads the ask, owner or staff.
+        for (const uid of ["owner-a", "owner-b", "staff-containers-a",
+          "customer-stranger", null]) {
+          await assertFails(getDoc(doc(firestoreFor(uid),
+              "packageAsks/ask_1")));
+        }
+        await assertFails(getDocs(query(
+            collection(firestoreFor("owner-a"), "packageAsks"),
+            where("businessIds", "array-contains", "biz_a"))));
+        // A business reads its own answer counts, never another's.
+        await assertSucceeds(getDoc(doc(firestoreFor("owner-a"),
+            "packageAskStats/biz_a")));
+        await assertSucceeds(getDoc(doc(firestoreFor("staff-containers-a"),
+            "packageAskStats/biz_a")));
+        await assertFails(getDoc(doc(firestoreFor("owner-b"),
+            "packageAskStats/biz_a")));
+        await assertFails(getDoc(doc(customer, "packageAskStats/biz_a")));
+        await assertFails(setDoc(doc(firestoreFor("owner-a"),
+            "packageAskStats/biz_a"), {missStreak: 0}));
+        for (const uid of ["owner-a", "customer-owner"]) {
+          await assertFails(getDoc(doc(firestoreFor(uid),
+              "packageAskPrices/p1")));
+        }
+      });
+
   function putRequestPhoto(storage, businessId, uploader, fileName,
       options = {}) {
     return storage.ref(

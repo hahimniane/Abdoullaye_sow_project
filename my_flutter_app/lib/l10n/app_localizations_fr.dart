@@ -24768,4 +24768,588 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get fdrProofDone => 'Terminé';
+
+  @override
+  String get askSelectAll => 'Tout sélectionner';
+
+  @override
+  String askSelectedCount(int selected, int total) {
+    return '$selected sur $total sélectionnées';
+  }
+
+  @override
+  String askTickLabel(String business) {
+    return 'Sélectionner $business';
+  }
+
+  @override
+  String get askSlowTag => 'Souvent lent à répondre';
+
+  @override
+  String get askButtonNone => 'Choisissez d’abord une entreprise';
+
+  @override
+  String askButtonAll(int count) {
+    return 'Demander un prix à $count entreprises';
+  }
+
+  @override
+  String askButtonSome(int count) {
+    return 'Demander un prix à $count entreprises';
+  }
+
+  @override
+  String get askHelperNone =>
+      'Cochez les entreprises à qui demander un prix, ou sélectionnez-les toutes.';
+
+  @override
+  String get askHelperAll =>
+      'Chaque entreprise sélectionnée reçoit votre demande et vous envoie son prix. Vous choisissez celle qui vous convient.';
+
+  @override
+  String askHelperSome(int count) {
+    return 'Seules les $count entreprises sélectionnées reçoivent votre demande.';
+  }
+
+  @override
+  String askHelperOnePriced(String business, String price) {
+    return '$business a déjà un prix pour cet envoi : $price. Vous pouvez réserver maintenant.';
+  }
+
+  @override
+  String askHelperOne(String business) {
+    return 'Seule $business reçoit votre demande.';
+  }
+
+  @override
+  String get askNothingPaid => 'Rien n’est payé maintenant.';
+
+  @override
+  String get askSendingTo => 'Envoi à';
+
+  @override
+  String get askWhatTheySee => 'Ce qu’elles verront';
+
+  @override
+  String askSeeRoute(String country, String mode) {
+    return 'Vers $country par $mode';
+  }
+
+  @override
+  String get askModeSea => 'bateau';
+
+  @override
+  String get askModeAir => 'avion';
+
+  @override
+  String askSeePickupArea(String area) {
+    return 'Ramassage à $area';
+  }
+
+  @override
+  String get askSeePickup => 'Ramassage à votre adresse (la rue reste cachée)';
+
+  @override
+  String get askSeeBringIn => 'Vous l’apportez';
+
+  @override
+  String get askHiddenNote =>
+      'Votre nom, votre numéro et votre adresse restent cachés jusqu’à ce que vous choisissiez une entreprise. Personne ne vous appelle pour vendre.';
+
+  @override
+  String askSentTitle(int count) {
+    return 'Envoyé à $count entreprises';
+  }
+
+  @override
+  String get askSentSub =>
+      'Nous vous écrivons sur WhatsApp quand un nouveau prix arrive.';
+
+  @override
+  String get askSentPricesSoFar => 'Prix reçus';
+
+  @override
+  String askSentOfCount(int priced, int count) {
+    return '$priced sur $count';
+  }
+
+  @override
+  String get askSentFromList => 'D’après sa grille de prix';
+
+  @override
+  String get askSentAskedNow => 'Demandé à l’instant';
+
+  @override
+  String get askSentWaiting => 'En attente';
+
+  @override
+  String askSentLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count entreprises ne peuvent pas prendre cet envoi et ont été écartées.',
+      one: '1 entreprise ne peut pas prendre cet envoi et a été écartée.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String askSentUntil(String when) {
+    return 'Les entreprises ont jusqu’à $when pour répondre. Vous pouvez choisir maintenant ou attendre.';
+  }
+
+  @override
+  String get askSeePrices => 'Voir vos prix';
+
+  @override
+  String get askSentClose =>
+      'Vous pouvez fermer cette page. Le lien est dans votre WhatsApp.';
+
+  @override
+  String get askPageTitle => 'Vos prix';
+
+  @override
+  String askAnswered(int answered, int total) {
+    return '$answered entreprises sur $total ont répondu';
+  }
+
+  @override
+  String askPageSummary(String pieces, String country) {
+    return '$pieces vers $country';
+  }
+
+  @override
+  String askHeldUntil(String when) {
+    return 'Prix garantis jusqu’à $when';
+  }
+
+  @override
+  String askTimeLeftHours(int hours, int minutes) {
+    return 'Il reste $hours h $minutes min pour choisir';
+  }
+
+  @override
+  String askTimeLeftMinutes(int minutes) {
+    return 'Il reste $minutes min pour choisir';
+  }
+
+  @override
+  String get askTimeUp => 'Le temps pour choisir est écoulé';
+
+  @override
+  String get askSortPrice => 'Prix le plus bas';
+
+  @override
+  String get askSortSoonest => 'Part en premier';
+
+  @override
+  String get askSortRating => 'Mieux notée';
+
+  @override
+  String get askPickupIncluded => 'Ramassage inclus';
+
+  @override
+  String askWithPickup(String fee) {
+    return 'Avec $fee de ramassage';
+  }
+
+  @override
+  String askLeaves(String day) {
+    return 'part le $day';
+  }
+
+  @override
+  String get askHasNotAnswered => 'N’a pas encore répondu';
+
+  @override
+  String get askDidNotAnswer => 'N’a pas répondu';
+
+  @override
+  String get askNotForThem => 'Pas pour elle';
+
+  @override
+  String get askOfferClosed => 'Ce prix est clos';
+
+  @override
+  String get askChosenTag => 'Votre choix';
+
+  @override
+  String get askChoose => 'Choisir';
+
+  @override
+  String get askFooter =>
+      'Rien n’est payé maintenant. Quand vous choisissez, les autres entreprises sont prévenues pour vous.';
+
+  @override
+  String askQuestionFrom(String business) {
+    return '$business a une question pour vous';
+  }
+
+  @override
+  String get askAnswerHint => 'Votre réponse';
+
+  @override
+  String get askAnswerSend => 'Envoyer la réponse';
+
+  @override
+  String get askAnswerSent => 'Réponse envoyée.';
+
+  @override
+  String askYourAnswer(String answer) {
+    return 'Votre réponse : $answer';
+  }
+
+  @override
+  String get askCancel => 'Annuler cette demande';
+
+  @override
+  String get askCancelTitle => 'Annuler cette demande ?';
+
+  @override
+  String get askCancelMessage =>
+      'Les entreprises sont prévenues. Vous pourrez redemander plus tard sans rien retaper.';
+
+  @override
+  String get askCancelConfirm => 'Annuler la demande';
+
+  @override
+  String get askCancelKeep => 'La garder';
+
+  @override
+  String get askCancelled => 'Demande annulée.';
+
+  @override
+  String get askEndedTitle => 'Ces prix sont terminés';
+
+  @override
+  String get askEndedBody =>
+      'Vous n’avez pas choisi d’entreprise à temps. Les détails de votre colis sont enregistrés.';
+
+  @override
+  String get askNoPricesTitle => 'Aucune entreprise n’a envoyé de prix';
+
+  @override
+  String get askNoPricesBody =>
+      'Aucune entreprise n’a répondu avec un prix. Redemandez, ou commencez une nouvelle demande.';
+
+  @override
+  String get askCancelledTitle => 'Vous avez annulé cette demande';
+
+  @override
+  String get askCancelledBody => 'Les détails de votre colis sont enregistrés.';
+
+  @override
+  String askEndedAt(String when) {
+    return 'Terminé le $when';
+  }
+
+  @override
+  String get askAgain => 'Redemander';
+
+  @override
+  String get askAgainHint =>
+      'Envoie la même demande aux mêmes entreprises. Rien à retaper.';
+
+  @override
+  String get askAgainDone => 'Demande renvoyée.';
+
+  @override
+  String get askMovedOn => 'Vous avez redemandé. Voyez vos nouveaux prix.';
+
+  @override
+  String get askSeeNewAsk => 'Voir les nouveaux prix';
+
+  @override
+  String get askStartNew => 'Commencer une nouvelle demande';
+
+  @override
+  String askChooseTitle(String business) {
+    return 'Choisir $business';
+  }
+
+  @override
+  String askChooseSub(String business) {
+    return 'Choisissez le jour et l’heure pour $business. Elle seule voit votre nom, votre numéro et votre adresse.';
+  }
+
+  @override
+  String askChooseConfirm(String business) {
+    return 'Choisir $business';
+  }
+
+  @override
+  String askChosenTitle(String business) {
+    return 'Vous avez choisi $business';
+  }
+
+  @override
+  String askChosenBring(String when, String where) {
+    return 'Apportez-le $when à $where.';
+  }
+
+  @override
+  String askChosenPickup(String when, String where) {
+    return 'Elle le ramasse $when à $where.';
+  }
+
+  @override
+  String get askTotal => 'Total';
+
+  @override
+  String askNext1Title(String business) {
+    return '$business reçoit vos coordonnées';
+  }
+
+  @override
+  String get askNext1Body =>
+      'Elle seule voit votre nom, votre numéro et votre adresse.';
+
+  @override
+  String get askNext2Title => 'Les autres entreprises sont prévenues pour vous';
+
+  @override
+  String get askNext2Body => 'Vous n’avez rien à appeler ni à annuler.';
+
+  @override
+  String get askNext3Title => 'Vous recevez un code de suivi';
+
+  @override
+  String askNext3Body(String business) {
+    return 'Dès que $business a vos marchandises.';
+  }
+
+  @override
+  String get askSeeRequest => 'Voir votre demande';
+
+  @override
+  String get askSwitch => 'Choisir une autre entreprise';
+
+  @override
+  String askSwitchHint(String business) {
+    return 'Vous pouvez changer jusqu’à ce que votre colis soit récupéré. $business est prévenue tout de suite.';
+  }
+
+  @override
+  String get askSwitched =>
+      'Changement fait. La première entreprise est prévenue.';
+
+  @override
+  String get askChosenDone =>
+      'Choix fait. Les autres entreprises sont prévenues.';
+
+  @override
+  String askMineTitle(int count) {
+    return 'Demande envoyée à $count entreprises';
+  }
+
+  @override
+  String askMineChooseBy(String when) {
+    return 'Choisissez avant le $when';
+  }
+
+  @override
+  String get askMineStatus => 'En attente de prix';
+
+  @override
+  String get askErrUnavailable =>
+      'Demander à plusieurs entreprises n’est pas disponible pour le moment. Choisissez une entreprise.';
+
+  @override
+  String get askErrTooFew =>
+      'Moins de deux entreprises peuvent prendre cet envoi. Choisissez plutôt une entreprise.';
+
+  @override
+  String get askErrTooMany =>
+      'Vous pouvez demander à 20 entreprises au maximum à la fois.';
+
+  @override
+  String get askErrOpen =>
+      'Vous avez déjà demandé un prix à des entreprises pour ce pays. Vos prix et le lien pour choisir arrivent sur WhatsApp.';
+
+  @override
+  String get askErrNotFound => 'Cette demande est introuvable.';
+
+  @override
+  String get askErrClosed => 'Cette demande est terminée.';
+
+  @override
+  String get askErrOfferUnavailable => 'Ce prix n’est plus disponible.';
+
+  @override
+  String get askErrSwitchClosed =>
+      'Il est trop tard pour changer : le colis a été récupéré ou déposé, ou les prix sont terminés.';
+
+  @override
+  String get askErrPaid =>
+      'Cette demande a été payée par carte, elle ne peut pas être changée ici.';
+
+  @override
+  String get askErrAnswerLate =>
+      'Le temps pour répondre à cette demande est écoulé.';
+
+  @override
+  String get askErrPriceHigher =>
+      'Un nouveau prix ne peut pas dépasser le dernier que vous avez envoyé.';
+
+  @override
+  String get askErrNoContact =>
+      'N’indiquez ni numéro, ni lien, ni e-mail. Les coordonnées du client sont partagées quand il vous choisit.';
+
+  @override
+  String get askErrQuestionLimit =>
+      'Vous pouvez poser deux questions au client pour chaque demande.';
+
+  @override
+  String get askErrQuestionRequired => 'Écrivez d’abord quelque chose.';
+
+  @override
+  String get askErrNotChosen => 'Le client ne vous a pas encore choisi.';
+
+  @override
+  String askOpenTo(int count) {
+    return 'Ouverte à $count entreprises';
+  }
+
+  @override
+  String askAnswerBy(String when) {
+    return 'Répondez avant le $when';
+  }
+
+  @override
+  String get askLockLine =>
+      'Le nom, le téléphone et l’adresse s’affichent quand le client vous choisit.';
+
+  @override
+  String get askSendPrice => 'Envoyer le prix';
+
+  @override
+  String get askNotForUs => 'Pas pour nous';
+
+  @override
+  String get askNotForUsTitle => 'Pas pour nous ?';
+
+  @override
+  String get askNotForUsMessage =>
+      'Le client est prévenu que cette entreprise ne peut pas le prendre. Un motif est facultatif.';
+
+  @override
+  String get askAskQuestion => 'Poser une question au client';
+
+  @override
+  String get askAskQuestionNote =>
+      'Passe par le WhatsApp de Laawol. Votre numéro reste privé aussi.';
+
+  @override
+  String get askQuestionTitle => 'Poser une question au client';
+
+  @override
+  String get askQuestionHint => 'Votre question';
+
+  @override
+  String get askQuestionSend => 'Envoyer la question';
+
+  @override
+  String get askQuestionSentDone => 'Question envoyée.';
+
+  @override
+  String get askQuestionsTitle => 'Vos questions';
+
+  @override
+  String get askQuestionWaiting => 'En attente de la réponse';
+
+  @override
+  String askQuestionAnswer(String answer) {
+    return 'Réponse : $answer';
+  }
+
+  @override
+  String get askListPriceSent => 'Votre prix de grille a été envoyé pour vous';
+
+  @override
+  String askListPriceHint(String when) {
+    return 'Rien à faire. Si vous voulez ce client, vous pouvez envoyer un prix plus bas jusqu’au $when.';
+  }
+
+  @override
+  String get askChangeMyPrice => 'Changer mon prix';
+
+  @override
+  String get askTotalSent => 'Total envoyé';
+
+  @override
+  String get askUsualTitle => 'Prix habituel sur Laawol';
+
+  @override
+  String askUsualRange(String low, String high) {
+    return 'Des colis similaires se vendent de $low à $high';
+  }
+
+  @override
+  String get askUsualNote =>
+      'D’après les prix choisis par les clients ces 90 derniers jours. Pas d’après cette demande.';
+
+  @override
+  String get askNeverSee =>
+      'Les autres entreprises ne voient jamais votre prix.';
+
+  @override
+  String get askHeld48 => 'Votre prix est garanti pendant 48 heures.';
+
+  @override
+  String askLowerOnly(String total) {
+    return 'Vous ne pouvez envoyer qu’un prix égal ou inférieur au dernier : $total.';
+  }
+
+  @override
+  String get askChosenPill => 'Le client vous a choisi';
+
+  @override
+  String askClosedTitle(int count) {
+    return 'Terminées · $count';
+  }
+
+  @override
+  String get askOutcomeLost => 'Le client a choisi une autre entreprise';
+
+  @override
+  String get askOutcomeNoChoice => 'Le client n’a pas choisi';
+
+  @override
+  String get askOutcomeNoAnswer => 'Vous n’avez pas répondu à temps';
+
+  @override
+  String askYourPrice(String price) {
+    return 'Votre prix était de $price.';
+  }
+
+  @override
+  String get askNothingToDo => 'Rien à faire.';
+
+  @override
+  String askRankSentence(String rank, int position, int total) {
+    String _temp0 = intl.Intl.selectLogic(rank, {
+      'first': 'Votre prix était le moins cher sur $total.',
+      'other': 'Votre prix était le ${position}e moins cher sur $total.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get askStatSent => 'Prix envoyés ce mois-ci';
+
+  @override
+  String get askStatChosen => 'Choisis';
+
+  @override
+  String get askStatRate => 'Taux de réponse';
+
+  @override
+  String askStatRateValue(int percent) {
+    return '$percent %';
+  }
+
+  @override
+  String get askStatsSlow =>
+      'Les clients vous voient comme souvent lent à répondre. Répondez ou touchez Pas pour nous pour y remédier.';
 }
