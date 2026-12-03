@@ -134,6 +134,49 @@ Finder _field(String label) => find.byWidgetPredicate(
   (w) => w is TextField && w.decoration?.labelText == label,
 );
 
+Future<void> _pick(WidgetTester tester, Key key, String choice) async {
+  final f = find.byKey(key);
+  await tester.ensureVisible(f);
+  await tester.pumpAndSettle();
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(choice).last);
+  await tester.pumpAndSettle();
+}
+
+/// Fills the witness part of the driver form (docs/FLEET.md section 19).
+Future<void> _fillWitness(
+  WidgetTester tester, {
+  String phone = '3475550142',
+}) async {
+  await tester.enterText(_field("Witness's full name"), 'Mariama Diallo');
+  await tester.enterText(_field("Witness's phone"), phone);
+  await _pick(
+    tester,
+    const ValueKey('fleet-witness-relation-'),
+    'Family member',
+  );
+  await tester.enterText(
+    find.byKey(const Key('fleet-witness-address-street')),
+    '1200 Grand Concourse',
+  );
+  // The street looks for suggestions after a short wait; none in a test.
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pumpAndSettle();
+  await _pick(
+    tester,
+    const ValueKey('fleet-witness-address-state-'),
+    'New York',
+  );
+  await _pick(
+    tester,
+    const ValueKey('fleet-witness-address-city-NY-'),
+    'Bronx',
+  );
+  await _pick(tester, const ValueKey('fleet-witness-id-type-'), 'State ID');
+  await tester.enterText(_field('ID number'), '123 456 789');
+}
+
 Future<void> _tapKey(WidgetTester tester, String key) async {
   final f = find.byKey(Key(key));
   await tester.ensureVisible(f);
@@ -301,12 +344,163 @@ void main() {
     await _tapKey(tester, 'fleet-add-driver');
     await tester.enterText(_field('Full name'), 'Cara Sow');
     await tester.enterText(_field('Phone'), '3475550103');
+    await _fillWitness(tester);
     await _tapKey(tester, 'fleet-sheet-submit');
 
     final sent = rig.backend.of('driver_save').single;
     expect((sent['driver'] as Map)['name'], 'Cara Sow');
     expect((sent['driver'] as Map).containsKey('status'), isFalse);
+    // The witness who came with the driver goes with the save.
+    final witness = (sent['driver'] as Map)['witness'] as Map;
+    expect(witness['name'], 'Mariama Diallo');
+    expect(fleetWitnessPhone(witness['phone']), '+13475550142');
+    expect(witness['relation'], 'family');
+    expect(witness['address'], {
+      'line1': '1200 Grand Concourse',
+      'city': 'Bronx',
+      'state': 'NY',
+      'zip': '',
+    });
+    expect(witness['idType'], 'state_id');
+    expect(witness['idNumber'], '123 456 789');
     expect(find.text('Cara Sow'), findsOneWidget);
+  });
+
+  testWidgets('a new driver needs a witness: each missing part is named', (
+    tester,
+  ) async {
+    final rig = _rig();
+    await _pump(tester, rig);
+    await _openTab(tester, 'Drivers');
+    await _tapKey(tester, 'fleet-add-driver');
+    await tester.enterText(_field('Full name'), 'Cara Sow');
+    await tester.enterText(_field('Phone'), '3475550103');
+
+    await _tapKey(tester, 'fleet-sheet-submit');
+    expect(find.text("Enter the witness's full name."), findsOneWidget);
+
+    await tester.enterText(_field("Witness's full name"), 'Mariama Diallo');
+    await _tapKey(tester, 'fleet-sheet-submit');
+    expect(
+      find.text("Enter the witness's phone number with its area code."),
+      findsOneWidget,
+    );
+
+    // The driver's own number is not a witness.
+    await _fillWitness(tester, phone: '3475550103');
+    await _tapKey(tester, 'fleet-sheet-submit');
+    expect(
+      find.text(
+        "The witness cannot be the driver. Enter another person's phone number.",
+      ),
+      findsOneWidget,
+    );
+    expect(rig.backend.of('driver_save'), isEmpty);
+
+    await tester.enterText(_field("Witness's phone"), '3475550142');
+    await _tapKey(tester, 'fleet-sheet-submit');
+    expect(rig.backend.of('driver_save'), hasLength(1));
+  });
+
+  testWidgets(
+    'a driver from before the rule: no witness on file, edited without one, then given one',
+    (tester) async {
+      final rig = _rig();
+      await _pump(tester, rig);
+      await tester.tap(find.byKey(const Key('fleet-payment-row-d1')));
+      await tester.pumpAndSettle();
+      expect(find.text('No witness on file'), findsOneWidget);
+
+      // An edit that leaves the witness empty still saves.
+      await _tapKey(tester, 'fleet-driver-edit');
+      await _tapKey(tester, 'fleet-sheet-submit');
+      expect(rig.backend.of('driver_save'), hasLength(1));
+      expect(find.text('No witness on file'), findsOneWidget);
+
+      // A half-filled witness is refused, with the missing part named.
+      await _tapKey(tester, 'fleet-driver-witness-add');
+      await tester.enterText(_field("Witness's full name"), 'Mariama Diallo');
+      await _tapKey(tester, 'fleet-sheet-submit');
+      expect(
+        find.text("Enter the witness's phone number with its area code."),
+        findsOneWidget,
+      );
+      expect(rig.backend.of('driver_save'), hasLength(1));
+
+      await _fillWitness(tester);
+      await _tapKey(tester, 'fleet-sheet-submit');
+      expect(rig.backend.of('driver_save'), hasLength(2));
+      expect(find.text('No witness on file'), findsNothing);
+      expect(find.text('Mariama Diallo · Family member'), findsOneWidget);
+      expect(
+        find.text('+13475550142 · 1200 Grand Concourse, Bronx, NY'),
+        findsOneWidget,
+      );
+      expect(find.text('State ID 123 456 789'), findsOneWidget);
+    },
+  );
+
+  testWidgets('the server refusing a witness is said in words', (tester) async {
+    final rig = _rig();
+    await _pump(tester, rig);
+    await _openTab(tester, 'Drivers');
+    await _tapKey(tester, 'fleet-add-driver');
+    await tester.enterText(_field('Full name'), 'Cara Sow');
+    await _fillWitness(tester);
+    rig.backend.errors['driver_save'] = fleetRefusal('fleet_witness_required');
+    await _tapKey(tester, 'fleet-sheet-submit');
+    expect(
+      find.text(
+        "Add the witness's full name, phone, relationship, address and ID.",
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('French on a 320 px phone: the witness form and block fit', (
+    tester,
+  ) async {
+    final rig = _rig(
+      data: FleetData(
+        drivers: [
+          FleetDriver(
+            id: 'd1',
+            name: 'Amy Bah',
+            phone: '+13475550101',
+            witness: FleetWitness.fromRaw(const {
+              'name': 'Mariama Diallo',
+              'phone': '+13475550142',
+              'relation': 'coworker',
+              'address': {
+                'line1': '1200 Grand Concourse',
+                'city': 'Bronx',
+                'state': 'NY',
+                'zip': '10456',
+              },
+              'idType': 'driver_license',
+              'idNumber': '123 456 789',
+            }),
+          ),
+        ],
+        cars: _data().cars,
+        assignments: _data().assignments,
+        bills: _data().bills,
+        payments: _data().payments,
+      ),
+    );
+    await _pump(tester, rig, language: 'fr', width: 320);
+    await tester.tap(find.byKey(const Key('fleet-payment-row-d1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Témoin'), findsOneWidget);
+    expect(find.text('Mariama Diallo · Collègue'), findsOneWidget);
+    expect(find.text('Permis de conduire 123 456 789'), findsOneWidget);
+
+    await _tapKey(tester, 'fleet-driver-edit');
+    expect(find.text('Nom complet du témoin'), findsOneWidget);
+    expect(find.text('Lien du témoin avec le chauffeur'), findsOneWidget);
+    expect(find.text('Pièce d’identité présentée'), findsOneWidget);
+    expect(find.text('Numéro de la pièce'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a driver needs a name', (tester) async {

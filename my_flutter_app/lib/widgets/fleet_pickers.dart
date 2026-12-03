@@ -307,10 +307,15 @@ class FleetAddressFields extends StatefulWidget {
     required this.zip,
     this.enabled = true,
     this.fetchSuggestions,
+    this.keyPrefix = 'fleet-address',
   });
 
   final TextEditingController line1, city, state, zip;
   final bool enabled;
+
+  /// Starts the keys of the street, state and city fields, so a form with
+  /// two addresses (the driver's and the witness's) can tell them apart.
+  final String keyPrefix;
 
   /// Test seam; defaults to the app's `suggestPickupAddresses` callable.
   final Future<List<BarrelAddressSuggestion>> Function(String query)?
@@ -409,7 +414,7 @@ class _FleetAddressFieldsState extends State<FleetAddressFields> {
             onSelected: _picked,
             fieldViewBuilder: (context, controller, focus, onSubmit) =>
                 TextField(
-                  key: const Key('fleet-address-street'),
+                  key: Key('${widget.keyPrefix}-street'),
                   controller: controller,
                   focusNode: focus,
                   enabled: widget.enabled,
@@ -442,7 +447,7 @@ class _FleetAddressFieldsState extends State<FleetAddressFields> {
         ),
         _gap(
           DropdownButtonFormField<String>(
-            key: ValueKey('fleet-address-state-$code'),
+            key: ValueKey('${widget.keyPrefix}-state-$code'),
             isExpanded: true,
             initialValue: code,
             decoration: _dec(l10n.fltFieldState),
@@ -468,7 +473,7 @@ class _FleetAddressFieldsState extends State<FleetAddressFields> {
         ),
         _gap(
           DropdownButtonFormField<String>(
-            key: ValueKey('fleet-address-city-$code-$cityValue'),
+            key: ValueKey('${widget.keyPrefix}-city-$code-$cityValue'),
             isExpanded: true,
             initialValue: cityValue,
             decoration: _dec(l10n.fltFieldCity),
@@ -512,6 +517,46 @@ class _FleetAddressFieldsState extends State<FleetAddressFields> {
           enabled: widget.enabled,
         ),
       ],
+    );
+  }
+}
+
+/// One choice out of a short fixed list (a witness's relationship, the kind
+/// of ID shown). '' is "not chosen yet" and shows [emptyLabel].
+class FleetChoiceField extends StatelessWidget {
+  const FleetChoiceField({
+    super.key,
+    required this.fieldKey,
+    required this.label,
+    required this.emptyLabel,
+    required this.value,
+    required this.choices,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final String fieldKey;
+  final String label, emptyLabel, value;
+  final List<FleetFixedChoice> choices;
+  final ValueChanged<String> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final known = choices.any((c) => c.value == value) ? value : '';
+    return _gap(
+      DropdownButtonFormField<String>(
+        key: ValueKey('$fieldKey-$known'),
+        isExpanded: true,
+        initialValue: known,
+        decoration: _dec(label),
+        items: [
+          DropdownMenuItem(value: '', child: Text(emptyLabel)),
+          for (final c in choices)
+            DropdownMenuItem(value: c.value, child: Text(c.label)),
+        ],
+        onChanged: enabled ? (v) => onChanged(v ?? '') : null,
+      ),
     );
   }
 }

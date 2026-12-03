@@ -26,7 +26,11 @@ const build = (over = {}) => view.driverFleetView({businessId: "biz",
   business: business(), driverId: "d1",
   driver: {name: "Awa Test #49", status: "active", creditCents: 0,
     notes: "office only", rememberedSenders: ["SOMEONE ELSE"],
-    address: {line1: "1 Main St"}},
+    address: {line1: "1 Main St"},
+    // The witness is the office's (docs/FLEET.md section 19).
+    witness: {name: "Witness Person", phone: "+13475550142",
+      relation: "family", address: {line1: "9 Witness Ave"},
+      idType: "state_id", idNumber: "WID-778"}},
   bills: [bill("b1")], payments: [], assignments: [assignment()],
   carsById: cars, claims: [], todayKey: TODAY, ...over});
 
@@ -57,7 +61,9 @@ describe("driverFleetView", () => {
     for (const secret of ["office only", "SOMEONE ELSE", "1 Main St",
       "office note", "staff-1", "txn", "matchedBy", "allocations",
       "mediaPath", "support_cases", "fromPhone", "payerName", "VINVINVIN",
-      "premiumCents", "rememberedSenders", "P-1", "policyNumber"]) {
+      "premiumCents", "rememberedSenders", "P-1", "policyNumber",
+      "witness", "Witness Person", "+13475550142", "9 Witness Ave",
+      "WID-778"]) {
       assert.equal(flat.includes(secret), false, secret);
     }
     assert.deepEqual(v.payments, [{id: "p1", amountCents: 40000,

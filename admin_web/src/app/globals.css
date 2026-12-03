@@ -17969,6 +17969,13 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .fleet-facts { display: grid; gap: 12px 28px; grid-template-columns: repeat(auto-fit, minmax(120px, max-content)); }
 .fleet-facts small { color: var(--muted); display: block; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .fleet-facts b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+/* A driver's witness (docs/FLEET.md section 19). */
+.fleet-witness { border-top: 1px solid var(--rule); display: grid; gap: 2px; justify-items: start; margin-top: 12px; max-width: 420px; padding-top: 10px; }
+.fleet-witness small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.fleet-witness b { font-size: 15px; }
+.fleet-witness .lst-hint { margin: 0; }
+.fleet-witness .ghost-button { margin-top: 6px; }
+.lst-form-grid > .fleet-witness-hint { grid-column: 1 / -1; margin: 0; }
 .fleet-facts-wide { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: 12px; }
 .fleet-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .fleet-saved { color: #047857; font-size: 13px; font-weight: 700; }

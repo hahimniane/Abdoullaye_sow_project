@@ -30,6 +30,17 @@ import {
 } from "@/lib/fleet";
 import { driverBalance, type FleetBill } from "@/lib/fleet-billing";
 import { CHARGE_REASONS, composeChargeLabel, splitChargeLabel } from "@/lib/fleet-pickers";
+import {
+  normalizeWitness,
+  WITNESS_ID_TYPE_LABELS,
+  WITNESS_ID_TYPES,
+  WITNESS_RELATION_LABELS,
+  WITNESS_RELATIONS,
+  witnessDecision,
+  witnessPhone,
+  witnessRefusalMessage,
+  witnessSummary,
+} from "@/lib/fleet-witness";
 import { moneyText } from "@/lib/invoice-ledger";
 import { staffNameFrom, staffNameIndex } from "@/lib/staff-names";
 
@@ -246,6 +257,12 @@ function DriverFormDialog({
     notes: s(driver?.notes),
     status: s(driver?.status) === "left" ? "left" : "active",
   });
+  // The person who came with the driver (docs/FLEET.md section 19): asked of
+  // every new driver; a driver from before the rule may stay without one.
+  const onFile = useMemo(() => normalizeWitness(driver?.witness), [driver]);
+  const [witness, setWitness] = useState(onFile);
+  const setW = (key: "name" | "relation" | "idType" | "idNumber") => (event: { target: { value: string } }) =>
+    setWitness((w) => ({ ...w, [key]: event.target.value }));
   const { busy, error, setError, run } = useFleetRun(businessId);
   const set = (key: keyof typeof draft) => (event: { target: { value: string } }) =>
     setDraft((d) => ({ ...d, [key]: event.target.value }));
@@ -253,6 +270,16 @@ function DriverFormDialog({
   async function save() {
     if (!draft.name.trim()) {
       setError("Some details are missing or not valid.");
+      return;
+    }
+    // The server decides the same way; this only says which part is missing.
+    const decision = witnessDecision(witness, {
+      adding: !driver,
+      driverPhone: witnessPhone(draft.phone),
+      hasWitness: Boolean(onFile.name),
+    });
+    if (decision.action === "refuse") {
+      setError(witnessRefusalMessage(decision));
       return;
     }
     const result = await run<{ driverId?: string }>("driver_save", {
@@ -264,6 +291,7 @@ function DriverFormDialog({
         address: { line1: draft.line1, city: draft.city, state: draft.state, zip: draft.zip },
         notes: draft.notes,
         status: driver ? draft.status : undefined,
+        witness,
       },
     });
     if (result) onSaved(result.driverId || driver?.id || "");
@@ -311,6 +339,44 @@ function DriverFormDialog({
           <span>Notes</span>
           <textarea data-no-translate disabled={busy} maxLength={1000} rows={3} value={draft.notes} onChange={set("notes")} />
         </label>
+        <div className="lst-form-section" id="fleet-witness-section">Witness</div>
+        <p className="lst-hint fleet-witness-hint">The person who came with the driver. Check their ID and write down what it says.</p>
+        <label className="lst-field wide">
+          <span>Witness&apos;s full name</span>
+          <input id="fleet-witness-name" data-no-translate disabled={busy} maxLength={120} value={witness.name} onChange={setW("name")} />
+        </label>
+        <FleetPhoneField
+          id="fleet-witness-phone"
+          label="Witness's phone"
+          value={witness.phone}
+          onChange={(phone) => setWitness((w) => ({ ...w, phone }))}
+          disabled={busy}
+        />
+        <label className="lst-field">
+          <span>How the witness knows the driver</span>
+          <select id="fleet-witness-relation" disabled={busy} value={witness.relation} onChange={setW("relation")}>
+            <option value="">Choose</option>
+            {WITNESS_RELATIONS.map((r) => <option key={r} value={r}>{WITNESS_RELATION_LABELS[r]}</option>)}
+          </select>
+        </label>
+        <FleetAddressFields
+          idPrefix="fleet-witness"
+          value={witness.address}
+          onChange={(address) => setWitness((w) => ({ ...w, address }))}
+          disabled={busy}
+        />
+        <label className="lst-field">
+          <span>Kind of ID shown</span>
+          <select id="fleet-witness-id-type" disabled={busy} value={witness.idType} onChange={setW("idType")}>
+            <option value="">Choose</option>
+            {WITNESS_ID_TYPES.map((k) => <option key={k} value={k}>{WITNESS_ID_TYPE_LABELS[k]}</option>)}
+          </select>
+        </label>
+        <label className="lst-field">
+          <span>ID number</span>
+          <input id="fleet-witness-id-number" data-no-translate disabled={busy} maxLength={40} value={witness.idNumber} onChange={setW("idNumber")} />
+        </label>
+        <p className="lst-hint fleet-witness-hint">After saving, add a photo of the witness&apos;s ID under Office notes and files.</p>
       </div>
     </FleetModal>
   );
@@ -393,6 +459,7 @@ function DriverPage({
   const balance = useMemo(() => driverBalance(bills, Number(driver.creditCents) || 0, state.todayKey), [bills, driver, state.todayKey]);
   const address = (driver.address ?? {}) as Record<string, unknown>;
   const addressLine = [address.line1, address.city, address.state, address.zip].map(s).filter(Boolean).join(", ");
+  const witness = useMemo(() => witnessSummary(driver.witness), [driver]);
 
   return (
     <div className="stack fleet-page">
@@ -414,6 +481,26 @@ function DriverPage({
             </p>
             {s(driver.notes) && <p className="lst-hint" data-no-translate>{s(driver.notes)}</p>}
             <span className={`fleet-chip ${s(driver.status) === "left" ? "muted" : "ok"}`}>{s(driver.status) === "left" ? "Left" : "Active"}</span>
+            <div className="fleet-witness" id="fleet-driver-witness">
+              <small>Witness</small>
+              {witness ? (
+                <>
+                  <b>
+                    <span data-no-translate>{witness.name}</span>
+                    {witness.relation && <> · <span>{witness.relation}</span></>}
+                  </b>
+                  <p className="lst-hint" data-no-translate>{[witness.phone, witness.address].filter(Boolean).join(" · ")}</p>
+                  <p className="lst-hint">
+                    <span>{witness.idLabel}</span> <span data-no-translate>{witness.idNumber}</span>
+                  </p>
+                </>
+              ) : (
+                <>
+                  <b>No witness on file</b>
+                  <button className="ghost-button compact" type="button" onClick={() => setDialog("edit")}>Add the witness</button>
+                </>
+              )}
+            </div>
           </div>
           <div className="fleet-facts">
             <ProfileTenureFacts driver={driver} state={state} />

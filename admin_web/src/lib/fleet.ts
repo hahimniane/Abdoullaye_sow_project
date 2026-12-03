@@ -19,6 +19,8 @@ export const FLEET_REFUSALS: Record<string, string> = {
   fleet_not_found: "That record was not found.",
   fleet_car_taken: "This plate already has a driver. Get it back first.",
   fleet_bad_input: "Some details are missing or not valid.",
+  fleet_witness_required: "Add the witness's full name, phone, relationship, address and ID.",
+  fleet_witness_same: "The witness cannot be the driver. Enter another person's phone number.",
   fleet_no_amount: "Enter an amount.",
   fleet_already_undone: "That payment was already undone.",
   fleet_not_open: "Only an open bill can be waived.",

@@ -283,6 +283,14 @@ class FakeFleetBackend {
         id: id,
         name: d['name'] as String,
         phone: d['phone'] as String,
+        // Like the server: a blank witness never empties the one on file.
+        witness: FleetWitness.fromRaw(d['witness']).isBlank
+            ? (data.drivers
+                      .where((x) => x.id == id)
+                      .map((x) => x.witness)
+                      .firstOrNull ??
+                  const FleetWitness())
+            : FleetWitness.fromRaw(d['witness']),
       ),
     ];
     _put(

@@ -85,6 +85,8 @@ const fleetRefusalReasons = <String>[
   'fleet_car_overlap',
   'fleet_already_returned',
   'fleet_driver_has_plate',
+  'fleet_witness_required',
+  'fleet_witness_same',
 ];
 
 /// A Fleet call the server refused, or that never reached it.
@@ -192,6 +194,10 @@ abstract final class FleetRequests {
 
     /// 'active' | 'left' when editing; null when adding.
     String? status,
+
+    /// The witness as typed (`FleetWitness.toMap`); the server refuses an
+    /// incomplete one for a new driver.
+    Map<String, Object?>? witness,
   }) => _req('driver_save', b, {
     if (driverId.isNotEmpty) 'driverId': driverId,
     'driver': {
@@ -201,6 +207,7 @@ abstract final class FleetRequests {
       'address': {'line1': line1, 'city': city, 'state': state, 'zip': zip},
       'notes': notes,
       'status': ?status,
+      'witness': ?witness,
     },
   });
 

@@ -85,10 +85,69 @@ String fleetRefusalText(AppLocalizations l10n, FleetFailure failure) {
       return l10n.fltRefusalAlreadyReturned;
     case 'fleet_driver_has_plate':
       return l10n.fltRefusalDriverHasPlate;
+    case 'fleet_witness_required':
+      return l10n.fltRefusalWitnessRequired;
+    case 'fleet_witness_same':
+      return l10n.fltRefusalWitnessSame;
   }
   if (failure.offline) return l10n.fltErrOffline;
   if (failure.notAllowed) return l10n.fltRefusalStaffOnly;
   return l10n.fltErrUnknown;
+}
+
+/// How a witness knows the driver, in words ('' for an unknown value).
+String fleetWitnessRelationText(AppLocalizations l10n, String relation) {
+  switch (relation) {
+    case 'family':
+      return l10n.fltWitnessRelFamily;
+    case 'friend':
+      return l10n.fltWitnessRelFriend;
+    case 'coworker':
+      return l10n.fltWitnessRelCoworker;
+    case 'other':
+      return l10n.fltWitnessRelOther;
+  }
+  return '';
+}
+
+/// The kind of ID a witness showed, in words ('' for an unknown value).
+String fleetWitnessIdTypeText(AppLocalizations l10n, String idType) {
+  switch (idType) {
+    case 'driver_license':
+      return l10n.fltWitnessIdDriverLicense;
+    case 'state_id':
+      return l10n.fltWitnessIdStateId;
+    case 'passport':
+      return l10n.fltWitnessIdPassport;
+    case 'tlc_license':
+      return l10n.fltWitnessIdTlc;
+    case 'other':
+      return l10n.fltWitnessIdOther;
+  }
+  return '';
+}
+
+/// What the driver form says for a refused witness: the first missing part.
+String fleetWitnessRefusalText(
+  AppLocalizations l10n,
+  FleetWitnessDecision decision,
+) {
+  if (decision.reason == 'fleet_witness_same') {
+    return l10n.fltRefusalWitnessSame;
+  }
+  switch (decision.missing.isEmpty ? 'name' : decision.missing.first) {
+    case 'phone':
+      return l10n.fltWitnessMissingPhone;
+    case 'relation':
+      return l10n.fltWitnessMissingRelation;
+    case 'address':
+      return l10n.fltWitnessMissingAddress;
+    case 'idType':
+      return l10n.fltWitnessMissingIdType;
+    case 'idNumber':
+      return l10n.fltWitnessMissingIdNumber;
+  }
+  return l10n.fltWitnessMissingName;
 }
 
 /// Why a bank deposit waits, in the office's words.

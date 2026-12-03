@@ -28841,6 +28841,174 @@ abstract class AppLocalizations {
   /// **'This driver still has a plate. Get it back first, or ask a Fleet admin to use Driver has left.'**
   String get fltRefusalDriverHasPlate;
 
+  /// No description provided for @fltRefusalWitnessRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the witness\'s full name, phone, relationship, address and ID.'**
+  String get fltRefusalWitnessRequired;
+
+  /// No description provided for @fltRefusalWitnessSame.
+  ///
+  /// In en, this message translates to:
+  /// **'The witness cannot be the driver. Enter another person\'s phone number.'**
+  String get fltRefusalWitnessSame;
+
+  /// No description provided for @fltWitness.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness'**
+  String get fltWitness;
+
+  /// No description provided for @fltWitnessHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The person who came with the driver. Check their ID and write down what it says.'**
+  String get fltWitnessHint;
+
+  /// No description provided for @fltWitnessName.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness\'s full name'**
+  String get fltWitnessName;
+
+  /// No description provided for @fltWitnessPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness\'s phone'**
+  String get fltWitnessPhone;
+
+  /// No description provided for @fltWitnessRelation.
+  ///
+  /// In en, this message translates to:
+  /// **'How the witness knows the driver'**
+  String get fltWitnessRelation;
+
+  /// No description provided for @fltWitnessChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get fltWitnessChoose;
+
+  /// No description provided for @fltWitnessRelFamily.
+  ///
+  /// In en, this message translates to:
+  /// **'Family member'**
+  String get fltWitnessRelFamily;
+
+  /// No description provided for @fltWitnessRelFriend.
+  ///
+  /// In en, this message translates to:
+  /// **'Friend'**
+  String get fltWitnessRelFriend;
+
+  /// No description provided for @fltWitnessRelCoworker.
+  ///
+  /// In en, this message translates to:
+  /// **'Co-worker'**
+  String get fltWitnessRelCoworker;
+
+  /// No description provided for @fltWitnessRelOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get fltWitnessRelOther;
+
+  /// No description provided for @fltWitnessIdType.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind of ID shown'**
+  String get fltWitnessIdType;
+
+  /// No description provided for @fltWitnessIdDriverLicense.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver\'s license'**
+  String get fltWitnessIdDriverLicense;
+
+  /// No description provided for @fltWitnessIdStateId.
+  ///
+  /// In en, this message translates to:
+  /// **'State ID'**
+  String get fltWitnessIdStateId;
+
+  /// No description provided for @fltWitnessIdPassport.
+  ///
+  /// In en, this message translates to:
+  /// **'Passport'**
+  String get fltWitnessIdPassport;
+
+  /// No description provided for @fltWitnessIdTlc.
+  ///
+  /// In en, this message translates to:
+  /// **'TLC license'**
+  String get fltWitnessIdTlc;
+
+  /// No description provided for @fltWitnessIdOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other ID'**
+  String get fltWitnessIdOther;
+
+  /// No description provided for @fltWitnessIdNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'ID number'**
+  String get fltWitnessIdNumber;
+
+  /// No description provided for @fltWitnessPhotoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'After saving, add a photo of the witness\'s ID under Office notes.'**
+  String get fltWitnessPhotoHint;
+
+  /// No description provided for @fltWitnessNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No witness on file'**
+  String get fltWitnessNone;
+
+  /// No description provided for @fltWitnessAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the witness'**
+  String get fltWitnessAdd;
+
+  /// No description provided for @fltWitnessMissingName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the witness\'s full name.'**
+  String get fltWitnessMissingName;
+
+  /// No description provided for @fltWitnessMissingPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the witness\'s phone number with its area code.'**
+  String get fltWitnessMissingPhone;
+
+  /// No description provided for @fltWitnessMissingRelation.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how the witness knows the driver.'**
+  String get fltWitnessMissingRelation;
+
+  /// No description provided for @fltWitnessMissingAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the witness\'s street, city and state.'**
+  String get fltWitnessMissingAddress;
+
+  /// No description provided for @fltWitnessMissingIdType.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the kind of ID the witness showed.'**
+  String get fltWitnessMissingIdType;
+
+  /// No description provided for @fltWitnessMissingIdNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the number on the witness\'s ID.'**
+  String get fltWitnessMissingIdNumber;
+
   /// No description provided for @fltWaitingSharedPayer.
   ///
   /// In en, this message translates to:

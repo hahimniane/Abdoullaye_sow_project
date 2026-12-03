@@ -33,7 +33,9 @@ decided 2026-11-01 → 2026-11-11 (memory: project_fleet_module).
 - `fleetDrivers/{id}`: `businessId, name, phone (E.164), tlcLicense, address
   {line1, city, state, zip}, status "active"|"left", personalCents (1–99,
   unique among the business's active drivers), rememberedSenders [string],
-  creditCents, notes, importKey, createdAt, updatedAt`.
+  creditCents, notes, importKey, createdAt, updatedAt`, and `witness {name,
+  phone (E.164), relation, address {line1, city, state, zip}, idType,
+  idNumber}` (section 19).
 - `fleetCars/{id}`: `businessId, plate (upper case), company, vehicleType, vin,
   registrationExpiry (dayKey), diamondExpiry (dayKey), insurer, policyNumber,
   premiumCents, insuranceDueDay, insuranceAutopay, insurancePaidBy, ownership
@@ -593,3 +595,49 @@ more drivers"). Edits, notes, charges, waives, settings: no alert.
 that plate; `driver_added` and `payment_recorded` -> that driver (Payments
 when no driver); `bank_matched` -> Fleet, Payments. Drivers never receive
 these, and an alert never carries the insurance policy number.
+
+## 19. A driver's witness (2026-12-03)
+
+Owner, 2026-12-03: "when someone comes to become a driver the person needs to
+bring a witness", and "collect the necessary informations about the witness".
+
+**What is kept** (`fleetDrivers.witness`, written by `driver_save` only):
+
+| Field | Rule |
+|---|---|
+| `name` | full name, required, 120 characters |
+| `phone` | required, stored E.164 (10 digits = US), at least 8 digits |
+| `relation` | required, one of `family`, `friend`, `coworker`, `other` |
+| `address` | `line1`, `city`, `state` required; `zip` optional |
+| `idType` | required, one of `driver_license`, `state_id`, `passport`, `tlc_license`, `other` |
+| `idNumber` | required, 40 characters |
+
+A photo of the ID is not a field: the office adds it under the driver's
+office notes and files (the form says so).
+
+**Rules** (one pure function, `witnessDecision`, the same on the server
+`functions/fleet_witness.js`, the website `admin_web/src/lib/fleet-witness.ts`
+and the app `lib/services/fleet_witness.dart`; shared cases in
+`functions/test/fixtures/fleet-witness-cases.json`):
+
+- **Adding a driver:** the witness must be complete, or the save is refused
+  (`fleet_witness_required`). The forms name the first missing part.
+- **Editing a driver from before the rule** (none on file): the witness may
+  stay empty; the driver's page says "No witness on file" with "Add the
+  witness". A half-filled witness is refused.
+- **A witness on file is never emptied.** It can be replaced by another
+  complete one.
+- **The witness is never the driver:** same phone number as the driver is
+  refused (`fleet_witness_same`).
+- **Older apps** (before 1.0.36) send no `witness` at all: the server changes
+  nothing for them, so they can still add and edit drivers; a driver they add
+  shows "No witness on file" until the office adds one. The website always
+  sends it.
+
+**Who sees it.** The business's Fleet people, on the driver's page (name,
+relationship, phone, address, kind of ID and its number). The driver's own
+account never receives it: `fleet_driver_view.js` sends chosen fields only
+(tested). The import, the alerts and the WhatsApp messages do not carry it.
+No new function, rule or index: `driver_save` is an action of the Fleet
+callable.
+

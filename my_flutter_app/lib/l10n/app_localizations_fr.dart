@@ -17038,6 +17038,99 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce chauffeur a encore une plaque. Récupérez-la d’abord, ou demandez à un administrateur de la flotte d’utiliser « Le chauffeur est parti ».';
 
   @override
+  String get fltRefusalWitnessRequired =>
+      'Ajoutez le nom complet, le téléphone, le lien, l’adresse et la pièce d’identité du témoin.';
+
+  @override
+  String get fltRefusalWitnessSame =>
+      'Le témoin ne peut pas être le chauffeur. Saisissez le numéro d’une autre personne.';
+
+  @override
+  String get fltWitness => 'Témoin';
+
+  @override
+  String get fltWitnessHint =>
+      'La personne venue avec le chauffeur. Vérifiez sa pièce d’identité et notez ce qui y est écrit.';
+
+  @override
+  String get fltWitnessName => 'Nom complet du témoin';
+
+  @override
+  String get fltWitnessPhone => 'Téléphone du témoin';
+
+  @override
+  String get fltWitnessRelation => 'Lien du témoin avec le chauffeur';
+
+  @override
+  String get fltWitnessChoose => 'Choisir';
+
+  @override
+  String get fltWitnessRelFamily => 'Membre de la famille';
+
+  @override
+  String get fltWitnessRelFriend => 'Ami(e)';
+
+  @override
+  String get fltWitnessRelCoworker => 'Collègue';
+
+  @override
+  String get fltWitnessRelOther => 'Autre';
+
+  @override
+  String get fltWitnessIdType => 'Pièce d’identité présentée';
+
+  @override
+  String get fltWitnessIdDriverLicense => 'Permis de conduire';
+
+  @override
+  String get fltWitnessIdStateId => 'Carte d’identité d’État';
+
+  @override
+  String get fltWitnessIdPassport => 'Passeport';
+
+  @override
+  String get fltWitnessIdTlc => 'Licence TLC';
+
+  @override
+  String get fltWitnessIdOther => 'Autre pièce d’identité';
+
+  @override
+  String get fltWitnessIdNumber => 'Numéro de la pièce';
+
+  @override
+  String get fltWitnessPhotoHint =>
+      'Après l’enregistrement, ajoutez une photo de la pièce d’identité du témoin dans Notes du bureau.';
+
+  @override
+  String get fltWitnessNone => 'Aucun témoin enregistré';
+
+  @override
+  String get fltWitnessAdd => 'Ajouter le témoin';
+
+  @override
+  String get fltWitnessMissingName => 'Saisissez le nom complet du témoin.';
+
+  @override
+  String get fltWitnessMissingPhone =>
+      'Saisissez le numéro de téléphone du témoin avec son indicatif.';
+
+  @override
+  String get fltWitnessMissingRelation =>
+      'Choisissez le lien du témoin avec le chauffeur.';
+
+  @override
+  String get fltWitnessMissingAddress =>
+      'Saisissez la rue, la ville et l’État du témoin.';
+
+  @override
+  String get fltWitnessMissingIdType =>
+      'Choisissez la pièce d’identité présentée par le témoin.';
+
+  @override
+  String get fltWitnessMissingIdNumber =>
+      'Saisissez le numéro de la pièce d’identité du témoin.';
+
+  @override
   String get fltWaitingSharedPayer =>
       'Cette personne paie pour plus d’un chauffeur. Choisissez le chauffeur.';
 

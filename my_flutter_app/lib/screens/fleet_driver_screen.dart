@@ -222,6 +222,14 @@ class _FleetDriverScreenState extends State<FleetDriverScreen> {
                     : l10n.fltStatusLeft,
                 tone: driver.isActive ? FleetTone.ok : FleetTone.muted,
               ),
+              const Divider(height: AppSpacing.xl),
+              _WitnessBlock(
+                driver: driver,
+                onAdd: () => showFleetSheet(
+                  context,
+                  (_) => FleetDriverFormSheet(controller: c, driver: driver),
+                ),
+              ),
               const SizedBox(height: AppSpacing.lg),
               Wrap(
                 spacing: AppSpacing.lg,
@@ -892,6 +900,66 @@ class _PaymentLine extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The witness on a driver's page: who came with them, how to reach that
+/// person and the ID they showed; or that none is on file yet.
+class _WitnessBlock extends StatelessWidget {
+  const _WitnessBlock({required this.driver, required this.onAdd});
+
+  final FleetDriver driver;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final w = driver.witness;
+    const muted = TextStyle(color: AppColors.muted);
+    final relation = fleetWitnessRelationText(l10n, w.relation);
+    final idLine = [
+      fleetWitnessIdTypeText(l10n, w.idType),
+      w.idNumber,
+    ].where((p) => p.isNotEmpty).join(' ');
+    final contact = [w.phone, w.addressLine].where((p) => p.isNotEmpty);
+    return Column(
+      key: const Key('fleet-driver-witness'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.fltWitness,
+          style: const TextStyle(
+            color: AppColors.muted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        if (!driver.hasWitness) ...[
+          Text(
+            l10n.fltWitnessNone,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          TextButton(
+            key: const Key('fleet-driver-witness-add'),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(48, 44),
+              alignment: AlignmentDirectional.centerStart,
+            ),
+            onPressed: onAdd,
+            child: Text(l10n.fltWitnessAdd),
+          ),
+        ] else ...[
+          Text(
+            [w.name, relation].where((p) => p.isNotEmpty).join(' · '),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          if (contact.isNotEmpty) Text(contact.join(' · '), style: muted),
+          if (idLine.isNotEmpty) Text(idLine, style: muted),
+        ],
+      ],
     );
   }
 }

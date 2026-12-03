@@ -5,6 +5,7 @@
 // Day keys are "YYYY-MM-DD" (America/New_York); money is whole cents.
 
 import 'eastern_clock.dart' show shopToday;
+import 'fleet_witness.dart';
 import 'invoice_ledger.dart' show dayLabel, invoiceTodayKey;
 import 'lot_ledger.dart' show formatLotCents;
 import '../utils/money_input.dart' show parseMoneyCents;
@@ -237,6 +238,7 @@ class FleetDriver {
     this.notes = '',
     this.licenseHistory = const [],
     this.payerNames = const [],
+    this.witness = const FleetWitness(),
   });
 
   factory FleetDriver.fromMap(String id, Map<String, dynamic> m) {
@@ -255,8 +257,15 @@ class FleetDriver {
       notes: _s(m['notes']),
       licenseHistory: _maps(m['licenseHistory']),
       payerNames: fleetReadPayerNames(m['rememberedSenders']),
+      witness: FleetWitness.fromRaw(m['witness']),
     );
   }
+
+  /// The person who came with the driver (docs/FLEET.md section 19); blank
+  /// for a driver from before the rule. Office-only: the driver's own app
+  /// never receives it.
+  final FleetWitness witness;
+  bool get hasWitness => witness.name.isNotEmpty;
 
   final String id, name, phone, tlcLicense, line1, city, state, zip;
   final String status, notes;

@@ -13,6 +13,7 @@ const fleetClaims = require("./fleet_claims");
 const fleetDriverView = require("./fleet_driver_view");
 const fleetDriverPush = require("./fleet_driver_push");
 const fleetMembers = require("./fleet_member_services");
+const fleetWitness = require("./fleet_witness");
 const {messageDocId} = require("./whatsapp_conversations");
 const {parseFleetSheet, previousMonth} = require("./fleet_import");
 
@@ -32,6 +33,10 @@ const FLEET_REFUSALS = Object.freeze({
   fleet_already_returned: "This plate was already returned.",
   fleet_driver_has_plate: "This driver still has a plate. Get it back first.",
   fleet_bad_input: "Some details are missing or not valid.",
+  fleet_witness_required: "Add the witness's full name, phone, " +
+    "relationship, address and ID.",
+  fleet_witness_same: "The witness cannot be the driver. " +
+    "Enter another person's phone number.",
   fleet_no_amount: "Enter an amount.",
   fleet_already_undone: "That payment was already undone.",
   fleet_not_open: "Only an open bill can be waived.",
@@ -323,11 +328,23 @@ function createFleetHandlers(deps) {
     if (d.status === "active" || d.status === "left") fields.status = d.status;
     const col = db().collection("fleetDrivers");
     const driverId = text(data.driverId, 180);
+    // The witness who came with the driver (docs/FLEET.md section 19). An
+    // app from before witnesses sends none: nothing changes for it.
+    const witnessFor = (hasWitness) => {
+      const decision = fleetWitness.witnessDecision(d.witness,
+          {adding: !driverId, driverPhone: fields.phone, hasWitness});
+      if (decision.action === "refuse") {
+        throw refuse(decision.reason, "invalid-argument");
+      }
+      return decision.action === "save" ? decision.witness : null;
+    };
     if (driverId) {
       const doc = await col.doc(driverId).get();
       if (!doc.exists || doc.get("businessId") !== businessId) {
         throw refuse("fleet_not_found", "not-found");
       }
+      const witness = witnessFor(!!doc.get("witness")?.name);
+      if (witness) fields.witness = witness;
       // A driver who still has a plate has not left: end the plate first
       // (or use driver_leave).
       if (fields.status === "left" && doc.get("status") !== "left" &&
@@ -352,6 +369,8 @@ function createFleetHandlers(deps) {
           "fleet_driver_saved", `Driver ${name} edited`);
       return {success: true, driverId};
     }
+    const witness = witnessFor(false);
+    if (witness) fields.witness = witness;
     const ref = col.doc();
     // No personal cents any more (docs/FLEET_PAYMENT_PROOF.md Q6).
     await ref.set({...fields, status: "active", creditCents: 0,

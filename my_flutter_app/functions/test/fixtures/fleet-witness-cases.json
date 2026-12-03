@@ -1,0 +1,513 @@
+{
+  "about": "Shared by functions/fleet_witness.js, admin_web/src/lib/fleet-witness.ts and my_flutter_app/lib/services/fleet_witness.dart (docs/FLEET.md section 19). A case without `raw` sends no witness at all.",
+  "relations": [
+    "family",
+    "friend",
+    "coworker",
+    "other"
+  ],
+  "idTypes": [
+    "driver_license",
+    "state_id",
+    "passport",
+    "tlc_license",
+    "other"
+  ],
+  "cases": [
+    {
+      "name": "an older app sends no witness: a new driver is saved without one",
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "keep"
+      }
+    },
+    {
+      "name": "an older app edits a driver: the witness on file stays",
+      "ctx": {
+        "adding": false,
+        "driverPhone": "+19175550100",
+        "hasWitness": true
+      },
+      "expect": {
+        "action": "keep"
+      }
+    },
+    {
+      "name": "a new driver with a complete witness",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "(347) 555-0142",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "save",
+        "witness": {
+          "name": "Mariama Diallo",
+          "phone": "+13475550142",
+          "relation": "family",
+          "address": {
+            "line1": "1200 Grand Concourse",
+            "city": "Bronx",
+            "state": "NY",
+            "zip": "10456"
+          },
+          "idType": "state_id",
+          "idNumber": "123 456 789"
+        }
+      }
+    },
+    {
+      "name": "a new driver with an empty witness is refused, every part named",
+      "raw": {
+        "name": "",
+        "phone": "",
+        "relation": "",
+        "address": {
+          "line1": "",
+          "city": "",
+          "state": "",
+          "zip": ""
+        },
+        "idType": "",
+        "idNumber": ""
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_required",
+        "missing": [
+          "name",
+          "phone",
+          "relation",
+          "address",
+          "idType",
+          "idNumber"
+        ]
+      }
+    },
+    {
+      "name": "a new driver, witness without a phone",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_required",
+        "missing": [
+          "phone"
+        ]
+      }
+    },
+    {
+      "name": "a phone too short to be a number",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "5550",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_required",
+        "missing": [
+          "phone"
+        ]
+      }
+    },
+    {
+      "name": "an unknown relationship counts as missing",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "(347) 555-0142",
+        "relation": "neighbor",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_required",
+        "missing": [
+          "relation"
+        ]
+      }
+    },
+    {
+      "name": "an address without a city",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "(347) 555-0142",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_required",
+        "missing": [
+          "address"
+        ]
+      }
+    },
+    {
+      "name": "the ZIP is optional",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "(347) 555-0142",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": ""
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "save",
+        "witness": {
+          "name": "Mariama Diallo",
+          "phone": "+13475550142",
+          "relation": "family",
+          "address": {
+            "line1": "1200 Grand Concourse",
+            "city": "Bronx",
+            "state": "NY",
+            "zip": ""
+          },
+          "idType": "state_id",
+          "idNumber": "123 456 789"
+        }
+      }
+    },
+    {
+      "name": "no ID type and no ID number",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "(347) 555-0142",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "",
+        "idNumber": ""
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_required",
+        "missing": [
+          "idType",
+          "idNumber"
+        ]
+      }
+    },
+    {
+      "name": "the witness cannot be the driver",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "917-555-0100",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_same"
+      }
+    },
+    {
+      "name": "a driver from before the rule is edited with the witness left empty",
+      "raw": {
+        "name": "",
+        "phone": "",
+        "relation": "",
+        "address": {
+          "line1": "",
+          "city": "",
+          "state": "",
+          "zip": ""
+        },
+        "idType": "",
+        "idNumber": ""
+      },
+      "ctx": {
+        "adding": false,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "keep"
+      }
+    },
+    {
+      "name": "a driver from before the rule gets a witness",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "(347) 555-0142",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": false,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "save",
+        "witness": {
+          "name": "Mariama Diallo",
+          "phone": "+13475550142",
+          "relation": "family",
+          "address": {
+            "line1": "1200 Grand Concourse",
+            "city": "Bronx",
+            "state": "NY",
+            "zip": "10456"
+          },
+          "idType": "state_id",
+          "idNumber": "123 456 789"
+        }
+      }
+    },
+    {
+      "name": "a half-filled witness on an old driver is refused",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "",
+        "relation": "",
+        "address": {
+          "line1": "",
+          "city": "",
+          "state": "",
+          "zip": ""
+        },
+        "idType": "",
+        "idNumber": ""
+      },
+      "ctx": {
+        "adding": false,
+        "driverPhone": "+19175550100",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_required",
+        "missing": [
+          "phone",
+          "relation",
+          "address",
+          "idType",
+          "idNumber"
+        ]
+      }
+    },
+    {
+      "name": "a witness on file is never emptied",
+      "raw": {
+        "name": "",
+        "phone": "",
+        "relation": "",
+        "address": {
+          "line1": "",
+          "city": "",
+          "state": "",
+          "zip": ""
+        },
+        "idType": "",
+        "idNumber": ""
+      },
+      "ctx": {
+        "adding": false,
+        "driverPhone": "+19175550100",
+        "hasWitness": true
+      },
+      "expect": {
+        "action": "refuse",
+        "reason": "fleet_witness_required",
+        "missing": [
+          "name",
+          "phone",
+          "relation",
+          "address",
+          "idType",
+          "idNumber"
+        ]
+      }
+    },
+    {
+      "name": "a witness on file can be replaced",
+      "raw": {
+        "name": "  Ibrahima Sow ",
+        "phone": "(347) 555-0142",
+        "relation": "friend",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "passport",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": false,
+        "driverPhone": "+19175550100",
+        "hasWitness": true
+      },
+      "expect": {
+        "action": "save",
+        "witness": {
+          "name": "Ibrahima Sow",
+          "phone": "+13475550142",
+          "relation": "friend",
+          "address": {
+            "line1": "1200 Grand Concourse",
+            "city": "Bronx",
+            "state": "NY",
+            "zip": "10456"
+          },
+          "idType": "passport",
+          "idNumber": "123 456 789"
+        }
+      }
+    },
+    {
+      "name": "a driver without a phone still needs a complete witness",
+      "raw": {
+        "name": "Mariama Diallo",
+        "phone": "(347) 555-0142",
+        "relation": "family",
+        "address": {
+          "line1": "1200 Grand Concourse",
+          "city": "Bronx",
+          "state": "NY",
+          "zip": "10456"
+        },
+        "idType": "state_id",
+        "idNumber": "123 456 789"
+      },
+      "ctx": {
+        "adding": true,
+        "driverPhone": "",
+        "hasWitness": false
+      },
+      "expect": {
+        "action": "save",
+        "witness": {
+          "name": "Mariama Diallo",
+          "phone": "+13475550142",
+          "relation": "family",
+          "address": {
+            "line1": "1200 Grand Concourse",
+            "city": "Bronx",
+            "state": "NY",
+            "zip": "10456"
+          },
+          "idType": "state_id",
+          "idNumber": "123 456 789"
+        }
+      }
+    }
+  ]
+}

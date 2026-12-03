@@ -8,3 +8,4 @@ export 'fleet_driver_rules.dart';
 export 'fleet_models.dart';
 export 'fleet_requests.dart';
 export 'fleet_views.dart';
+export 'fleet_witness.dart';

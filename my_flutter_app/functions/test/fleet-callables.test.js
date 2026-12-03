@@ -184,6 +184,51 @@ describe("the driver profile: license history, notes, friends", () => {
     assert.ok(a.licenseHistory[0].toDayKey);
   });
 
+  it("a new driver comes with a witness (docs/FLEET.md section 19)",
+      async () => {
+        const witness = {name: "Test Witness", phone: "(212) 555-0177",
+          relation: "family", address: {line1: "1 Test St", city: "Bronx",
+            state: "NY", zip: "10451"}, idType: "state_id",
+          idNumber: "T-000-111"};
+        const none = {name: "", phone: "", relation: "", address: {},
+          idType: "", idNumber: ""};
+        // Nothing filled in, a part missing, the driver's own number.
+        await assert.rejects(act(STAFF, "driver_save", {driver: {
+          name: "Test Witnessed", phone: "2125550160", witness: none}}),
+        refused("fleet_witness_required"));
+        await assert.rejects(act(STAFF, "driver_save", {driver: {
+          name: "Test Witnessed", phone: "2125550160",
+          witness: {...witness, idNumber: ""}}}),
+        refused("fleet_witness_required"));
+        await assert.rejects(act(STAFF, "driver_save", {driver: {
+          name: "Test Witnessed", phone: "2125550160",
+          witness: {...witness, phone: "212-555-0160"}}}),
+        refused("fleet_witness_same"));
+        const id = (await act(STAFF, "driver_save", {driver: {
+          name: "Test Witnessed", phone: "2125550160", witness}})).driverId;
+        assert.deepEqual((await doc("fleetDrivers", id)).witness,
+            {...witness, phone: "+12125550177"});
+        // On file: it can be replaced, never emptied; an older app that
+        // sends none leaves it alone.
+        await assert.rejects(act(STAFF, "driver_save", {driverId: id,
+          driver: {name: "Test Witnessed", phone: "2125550160",
+            witness: none}}), refused("fleet_witness_required"));
+        await act(STAFF, "driver_save", {driverId: id, driver: {
+          name: "Test Witnessed", phone: "2125550160"}});
+        assert.equal((await doc("fleetDrivers", id)).witness.name,
+            "Test Witness");
+        await act(STAFF, "driver_save", {driverId: id, driver: {
+          name: "Test Witnessed", phone: "2125550160",
+          witness: {...witness, name: "Second Witness"}}});
+        assert.equal((await doc("fleetDrivers", id)).witness.name,
+            "Second Witness");
+        // A driver from before the rule: edited with the witness left
+        // empty, nothing is asked.
+        await act(STAFF, "driver_save", {driverId: driverB, driver: {
+          name: "Test Driver B", phone: "2125550101", witness: none}});
+        assert.equal((await doc("fleetDrivers", driverB)).witness, undefined);
+      });
+
   it("a plate that moves to another car keeps the car it was on; fixing " +
       "a typo does not", async () => {
     const plate = {plate: "T000009C", company: "Test Base",

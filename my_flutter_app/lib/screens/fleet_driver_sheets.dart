@@ -57,6 +57,35 @@ class _FleetDriverFormSheetState extends State<FleetDriverFormSheet>
   late final _notes = TextEditingController(text: widget.driver?.notes);
   late String _status = widget.driver?.status ?? 'active';
 
+  // The person who came with the driver (docs/FLEET.md section 19): asked of
+  // every new driver; a driver from before the rule may stay without one.
+  FleetWitness get _onFile => widget.driver?.witness ?? const FleetWitness();
+  late final _wName = TextEditingController(text: _onFile.name);
+  late final _wPhone = TextEditingController(text: _onFile.phone);
+  late final _wLine1 = TextEditingController(text: _onFile.line1);
+  late final _wCity = TextEditingController(text: _onFile.city);
+  late final _wState = TextEditingController(
+    text: fleetStateCode(_onFile.state),
+  );
+  late final _wZip = TextEditingController(text: _onFile.zip);
+  late final _wIdNumber = TextEditingController(text: _onFile.idNumber);
+  late String _wRelation = _onFile.relation;
+  late String _wIdType = _onFile.idType;
+
+  Map<String, Object?> get _witness => {
+    'name': _wName.text,
+    'phone': _wPhone.text,
+    'relation': _wRelation,
+    'address': {
+      'line1': _wLine1.text,
+      'city': _wCity.text,
+      'state': _wState.text,
+      'zip': _wZip.text,
+    },
+    'idType': _wIdType,
+    'idNumber': _wIdNumber.text,
+  };
+
   @override
   void dispose() {
     for (final c in [
@@ -68,6 +97,13 @@ class _FleetDriverFormSheetState extends State<FleetDriverFormSheet>
       _state,
       _zip,
       _notes,
+      _wName,
+      _wPhone,
+      _wLine1,
+      _wCity,
+      _wState,
+      _wZip,
+      _wIdNumber,
     ]) {
       c.dispose();
     }
@@ -78,6 +114,17 @@ class _FleetDriverFormSheetState extends State<FleetDriverFormSheet>
     final l10n = AppLocalizations.of(context)!;
     if (_name.text.trim().isEmpty) {
       setState(() => error = l10n.fltRefusalBadInput);
+      return;
+    }
+    // The server decides the same way; this only says which part is missing.
+    final decision = fleetWitnessDecision(
+      _witness,
+      adding: widget.driver == null,
+      driverPhone: fleetWitnessPhone(_phone.text),
+      hasWitness: widget.driver?.hasWitness ?? false,
+    );
+    if (decision.refused) {
+      setState(() => error = fleetWitnessRefusalText(l10n, decision));
       return;
     }
     final c = widget.controller;
@@ -95,6 +142,7 @@ class _FleetDriverFormSheetState extends State<FleetDriverFormSheet>
         zip: _zip.text.trim(),
         notes: _notes.text.trim(),
         status: widget.driver == null ? null : _status,
+        witness: _witness,
       ),
     );
     if (answer != null && mounted) Navigator.of(context).pop(true);
@@ -162,6 +210,83 @@ class _FleetDriverFormSheetState extends State<FleetDriverFormSheet>
           maxLength: 1000,
           maxLines: 3,
           enabled: !busy,
+        ),
+        const Divider(height: AppSpacing.xl),
+        Text(
+          l10n.fltWitness,
+          key: const Key('fleet-witness-title'),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          l10n.fltWitnessHint,
+          style: const TextStyle(color: AppColors.muted),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FleetField(
+          key: const Key('fleet-witness-name'),
+          controller: _wName,
+          label: l10n.fltWitnessName,
+          maxLength: 120,
+          enabled: !busy,
+        ),
+        CountryPhoneField(
+          fieldKey: const Key('fleet-witness-phone'),
+          controller: _wPhone,
+          labelText: l10n.fltWitnessPhone,
+          enabled: !busy,
+          decoration: _fleetPhoneDecoration,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FleetChoiceField(
+          fieldKey: 'fleet-witness-relation',
+          label: l10n.fltWitnessRelation,
+          emptyLabel: l10n.fltWitnessChoose,
+          value: _wRelation,
+          choices: [
+            for (final r in fleetWitnessRelations)
+              FleetFixedChoice(r, fleetWitnessRelationText(l10n, r)),
+          ],
+          enabled: !busy,
+          onChanged: (v) => setState(() => _wRelation = v),
+        ),
+        FleetAddressFields(
+          keyPrefix: 'fleet-witness-address',
+          line1: _wLine1,
+          city: _wCity,
+          state: _wState,
+          zip: _wZip,
+          enabled: !busy,
+        ),
+        FleetChoiceField(
+          fieldKey: 'fleet-witness-id-type',
+          label: l10n.fltWitnessIdType,
+          emptyLabel: l10n.fltWitnessChoose,
+          value: _wIdType,
+          choices: [
+            for (final k in fleetWitnessIdTypes)
+              FleetFixedChoice(k, fleetWitnessIdTypeText(l10n, k)),
+          ],
+          enabled: !busy,
+          onChanged: (v) => setState(() => _wIdType = v),
+        ),
+        FleetField(
+          key: const Key('fleet-witness-id-number'),
+          controller: _wIdNumber,
+          label: l10n.fltWitnessIdNumber,
+          maxLength: 40,
+          enabled: !busy,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Text(
+            l10n.fltWitnessPhotoHint,
+            style: const TextStyle(color: AppColors.muted),
+          ),
         ),
       ],
     );

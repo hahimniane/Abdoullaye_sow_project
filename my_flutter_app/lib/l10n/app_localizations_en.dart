@@ -16788,6 +16788,99 @@ class AppLocalizationsEn extends AppLocalizations {
       'This driver still has a plate. Get it back first, or ask a Fleet admin to use Driver has left.';
 
   @override
+  String get fltRefusalWitnessRequired =>
+      'Add the witness\'s full name, phone, relationship, address and ID.';
+
+  @override
+  String get fltRefusalWitnessSame =>
+      'The witness cannot be the driver. Enter another person\'s phone number.';
+
+  @override
+  String get fltWitness => 'Witness';
+
+  @override
+  String get fltWitnessHint =>
+      'The person who came with the driver. Check their ID and write down what it says.';
+
+  @override
+  String get fltWitnessName => 'Witness\'s full name';
+
+  @override
+  String get fltWitnessPhone => 'Witness\'s phone';
+
+  @override
+  String get fltWitnessRelation => 'How the witness knows the driver';
+
+  @override
+  String get fltWitnessChoose => 'Choose';
+
+  @override
+  String get fltWitnessRelFamily => 'Family member';
+
+  @override
+  String get fltWitnessRelFriend => 'Friend';
+
+  @override
+  String get fltWitnessRelCoworker => 'Co-worker';
+
+  @override
+  String get fltWitnessRelOther => 'Other';
+
+  @override
+  String get fltWitnessIdType => 'Kind of ID shown';
+
+  @override
+  String get fltWitnessIdDriverLicense => 'Driver\'s license';
+
+  @override
+  String get fltWitnessIdStateId => 'State ID';
+
+  @override
+  String get fltWitnessIdPassport => 'Passport';
+
+  @override
+  String get fltWitnessIdTlc => 'TLC license';
+
+  @override
+  String get fltWitnessIdOther => 'Other ID';
+
+  @override
+  String get fltWitnessIdNumber => 'ID number';
+
+  @override
+  String get fltWitnessPhotoHint =>
+      'After saving, add a photo of the witness\'s ID under Office notes.';
+
+  @override
+  String get fltWitnessNone => 'No witness on file';
+
+  @override
+  String get fltWitnessAdd => 'Add the witness';
+
+  @override
+  String get fltWitnessMissingName => 'Enter the witness\'s full name.';
+
+  @override
+  String get fltWitnessMissingPhone =>
+      'Enter the witness\'s phone number with its area code.';
+
+  @override
+  String get fltWitnessMissingRelation =>
+      'Choose how the witness knows the driver.';
+
+  @override
+  String get fltWitnessMissingAddress =>
+      'Enter the witness\'s street, city and state.';
+
+  @override
+  String get fltWitnessMissingIdType =>
+      'Choose the kind of ID the witness showed.';
+
+  @override
+  String get fltWitnessMissingIdNumber =>
+      'Enter the number on the witness\'s ID.';
+
+  @override
   String get fltWaitingSharedPayer =>
       'This person pays for more than one driver. Pick the driver.';
 
