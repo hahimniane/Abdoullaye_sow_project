@@ -606,3 +606,12 @@ Add future project conventions and repeated architectural decisions here.
   is Fleet-only; anything below reads it through `FleetDriverScope`. A new
   thing a driver may see is added to `functions/fleet_driver_view.js` (and
   its "never in the answer" tests), then to `fleet_driver_app.dart`.
+- **A guest who sends a request has a Firebase session with no profile.**
+  (Ask several businesses, 2026-12-03.) `PackageRequestService` signs a guest
+  in without an account (`signInAnonymously`), and that session survives a
+  relaunch. It has no `users/{uid}` document on purpose, so startup must not
+  read "no profile" as a broken account: `profileGapStopsStartup` in
+  `lib/providers/auth_profile_gate.dart` keeps the "profile missing /
+  unavailable" stop for real accounts only. Any new startup or role check
+  that reads the profile asks `isAnonymous` first; a stop there leaves the
+  guest on the opening screen forever.

@@ -685,7 +685,11 @@ class _PackageAskScreenState extends State<PackageAskScreen>
       Text(
         l10n.askFooter,
         key: const Key('ask-footer'),
-        style: const TextStyle(fontSize: 12.5, height: 1.4, color: AppColors.muted),
+        style: const TextStyle(
+          fontSize: 12.5,
+          height: 1.4,
+          color: AppColors.muted,
+        ),
       ),
       if (ask.canCancel)
         Padding(
@@ -788,7 +792,10 @@ class _PackageAskScreenState extends State<PackageAskScreen>
                 Expanded(
                   child: Text(
                     l10n.askTotal,
-                    style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.muted,
+                    ),
                   ),
                 ),
                 Text(
@@ -808,7 +815,10 @@ class _PackageAskScreenState extends State<PackageAskScreen>
                 Expanded(
                   child: Text(
                     l10n.prqSentCode,
-                    style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.muted,
+                    ),
                   ),
                 ),
                 SelectableText(
@@ -971,7 +981,11 @@ class _PackageAskScreenState extends State<PackageAskScreen>
       Text(
         body,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.muted),
+        style: const TextStyle(
+          fontSize: 14,
+          height: 1.4,
+          color: AppColors.muted,
+        ),
       ),
       if (!cancelled && ask.endsAt != null)
         Padding(
@@ -1504,8 +1518,8 @@ class _ChooseWhenSheetState extends State<_ChooseWhenSheet> {
     if (problem != null) {
       AppHaptics.refuse();
       setState(
-        () => _error = problem == 'window_invalid' ||
-                problem == 'pickup_window_invalid'
+        () => _error =
+            problem == 'window_invalid' || problem == 'pickup_window_invalid'
             ? l10n.spkErrWindow
             : requestReasonText(l10n, problem) ?? l10n.prqErrGeneric,
       );
@@ -1555,7 +1569,13 @@ class _ChooseWhenSheetState extends State<_ChooseWhenSheet> {
     final windows = day == null ? null : _windowsOn(day);
     final locations = offer.when.locations;
     final location = _location;
-    final hours = day == null ? null : location?.hours?.forDate(day);
+    // Opening hours are for a customer who brings the package in. On a pickup
+    // the business comes to the customer, so its shop hours say nothing here.
+    final hours = askChooseHours(
+      collect: _collect,
+      day: day,
+      location: location,
+    );
     return LotSheetShell(
       title: l10n.askChooseTitle(offer.businessName),
       subtitle: l10n.askChooseSub(offer.businessName),

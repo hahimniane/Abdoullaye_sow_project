@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:my_flutter_app/l10n/app_localizations_fr.dart';
 import 'package:my_flutter_app/services/package_asks.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
+import 'package:my_flutter_app/widgets/package_ask_widgets.dart';
 
 /// Ask several businesses (docs/ASK_BUSINESSES.md): the pure side.
 
@@ -84,6 +87,37 @@ void main() {
       expect(
         askTimeLeft(endsAt: null, serverNow: DateTime(2026)),
         Duration.zero,
+      );
+    });
+  });
+
+  group('opening hours while picking the day', () {
+    final shop = RequestLocation(
+      id: 'loc1',
+      label: 'Bronx shop',
+      address: '1 Main St',
+      hours: RequestWeekHours.standard(),
+    );
+    final monday = DateTime(2026, 11, 2);
+
+    test('a customer who brings it in sees the hours of that day', () {
+      final hours = askChooseHours(collect: false, day: monday, location: shop);
+      expect(hours?.open, isTrue);
+      expect(hours?.from, '09:00');
+    });
+
+    test('a pickup never shows shop hours: the business comes to them', () {
+      expect(
+        askChooseHours(collect: true, day: monday, location: shop),
+        isNull,
+      );
+    });
+
+    test('no day or no place yet shows nothing', () {
+      expect(askChooseHours(collect: false, day: null, location: shop), isNull);
+      expect(
+        askChooseHours(collect: false, day: monday, location: null),
+        isNull,
       );
     });
   });
@@ -243,10 +277,15 @@ void main() {
   group('links', () {
     test('/a/<token> on the customer host opens the ask', () {
       final link = packageRequestLinkFromUri(
-        Uri.parse('https://customer.laawoldigital.com/a/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'),
+        Uri.parse(
+          'https://customer.laawoldigital.com/a/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+        ),
       );
       expect(link, isA<AskRequestLink>());
-      expect((link as AskRequestLink).token, 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG');
+      expect(
+        (link as AskRequestLink).token,
+        'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+      );
     });
 
     test('the query form opens it too', () {
@@ -256,6 +295,35 @@ void main() {
         ),
       );
       expect(link, isA<AskRequestLink>());
+    });
+  });
+
+  // Seen on the simulator: "jusqu'au sam. 5 déc.. Vous pouvez" - a French
+  // short date already ends with a full stop, so no sentence may end on it.
+  group('French wording for a business on an open ask', () {
+    setUpAll(() => initializeDateFormatting('fr'));
+
+    final fr = AppLocalizationsFr();
+    String day() => askDayText(DateTime.utc(2026, 12, 5, 17), 'fr');
+
+    test('the French short date ends with a full stop', () {
+      expect(day().endsWith('.'), isTrue, reason: day());
+    });
+
+    test('no line shows two full stops after the date', () {
+      final when = day();
+      for (final line in [
+        fr.askPriceHeldUntil(when),
+        fr.askListPriceHint(when),
+      ]) {
+        expect(line.contains('..'), isFalse, reason: line);
+        expect(line.contains(when), isTrue, reason: line);
+      }
+    });
+
+    test('the list price is named as the server and the website name it', () {
+      expect(fr.askListPriceSent, contains('prix de liste'));
+      expect(fr.askListPriceSent, isNot(contains('grille')));
     });
   });
 }

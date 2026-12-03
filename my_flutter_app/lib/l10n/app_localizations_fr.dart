@@ -25264,16 +25264,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get askListPriceSent => 'Votre prix de grille a été envoyé pour vous';
+  String get askListPriceSent => 'Votre prix de liste a été envoyé pour vous';
 
   @override
   String askListPriceHint(String when) {
-    return 'Rien à faire. Si vous voulez ce client, vous pouvez envoyer un prix plus bas jusqu’au $when.';
+    return 'Rien à faire. Jusqu’au $when, vous pouvez envoyer un prix plus bas si vous voulez ce client.';
   }
 
   @override
   String askPriceHeldUntil(String when) {
-    return 'Votre prix est valable jusqu’au $when. Vous pouvez encore envoyer un prix plus bas.';
+    return 'Jusqu’au $when, votre prix reste valable. Vous pouvez encore envoyer un prix plus bas.';
   }
 
   @override

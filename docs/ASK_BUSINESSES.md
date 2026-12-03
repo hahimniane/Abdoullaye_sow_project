@@ -441,6 +441,41 @@ website (`french-dom.ts`) and both ARB files in the app.
   `data-no-translate`: its label carries the business's own name.
 - A refusal in the price dialog and the cancel question scroll into view.
 
+### 9.3 Settled in the app run on the simulator (2026-12-03)
+
+Run by hand on the iPhone simulator against the local emulators, in French,
+with a glance in English: send to four businesses, compare prices,
+question and answer, choose, switch, the reminder window, the end at 48 h,
+Ask again, cancel; and as a business: the open request, a price by hand,
+"Change my price" (a higher price is refused, a lower one goes through),
+"Not for us", the closed list with its rank line.
+
+- **Pickup has no opening hours.** The choose sheet reads a shop's hours
+  only when the customer brings the package in (`askChooseHours` in
+  `lib/services/package_asks.dart`). For a pickup it shows the time
+  windows alone.
+- **A returning guest is not held on the opening screen.** Sending as a
+  guest signs the phone in without an account, and that session has no
+  `users/{uid}` profile by design. `profileGapStopsStartup` in
+  `lib/providers/auth_profile_gate.dart` keeps the "profile missing" stop
+  for real accounts only. This bug is older than this feature and is in
+  the store build; only an app update fixes it.
+- **French wording.** A date never sits right before a full stop ("déc.."):
+  `askPriceHeldUntil` and `askListPriceHint` put the date first. The app
+  says "prix de liste", like the server and the website.
+- A business that said "Not for us" does not get a card in the closed list:
+  that list holds outcomes it did not decide (not chosen, customer did not
+  choose, no answer).
+- Known, left as they are: a guest cannot open "My requests" without
+  signing in, so a guest reaches the prices page from the confirmation page
+  or the WhatsApp link; on a switch the choose sheet starts empty; request
+  cards print the country name as it was stored ("Guinea" in French too);
+  the first tap on a price field claims the request and the second opens
+  the keyboard; the business screen keeps the older titles "Collect from
+  me" and "What are you sending?".
+- Not testable locally: the WhatsApp form and the four templates (they
+  need Meta).
+
 ## 10. Template wording (for Meta)
 
 Four bilingual templates, language `en`, category Utility, one URL button

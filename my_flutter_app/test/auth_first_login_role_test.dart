@@ -52,8 +52,49 @@ void main() {
     });
   });
 
+  group('profileGapStopsStartup', () {
+    test('a guest who sent a request is never held on the opening screen', () {
+      expect(profileGapStopsStartup(anonymous: true), isFalse);
+    });
+
+    test('a real account with no profile is still reported', () {
+      expect(profileGapStopsStartup(anonymous: false), isTrue);
+    });
+  });
+
   group('AuthProvider uses the gate', () {
     final source = File('lib/providers/auth_provider.dart').readAsStringSync();
+
+    test('a guest session with no profile raises no startup issue', () {
+      final lookup = source.substring(
+        source.indexOf('Future<void> _checkUserRoleOnce()'),
+        source.indexOf('Future<void> sendCurrentUserEmailVerification()'),
+      );
+      // Both ways a profile can be absent - not there, or not readable - ask
+      // the gate before stopping the app on its opening screen.
+      expect(
+        RegExp(
+          r'if \(profileGapStopsStartup\(anonymous: signedInUser\.isAnonymous\)\) \{\s*'
+          r'_initializationIssue = AuthInitializationIssue\.profileMissing;',
+        ).hasMatch(lookup),
+        isTrue,
+      );
+      expect(
+        RegExp(
+          r'if \(profileGapStopsStartup\(anonymous: signedInUser\.isAnonymous\)\) \{\s*'
+          r'_initializationIssue = AuthInitializationIssue\.profileUnavailable;',
+        ).hasMatch(lookup),
+        isTrue,
+      );
+      expect(
+        'AuthInitializationIssue.profileMissing;'.allMatches(lookup).length,
+        1,
+      );
+      expect(
+        'AuthInitializationIssue.profileUnavailable;'.allMatches(lookup).length,
+        1,
+      );
+    });
 
     test('a late sign-in event does not wipe a loaded profile', () {
       final handler = source.substring(

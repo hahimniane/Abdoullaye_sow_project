@@ -517,16 +517,12 @@ class PackageAsk {
 
   /// Time left to choose at [deviceNow] (the phone's clock), counted from
   /// the server's clock; zero when over or unknown.
-  Duration timeLeft(DateTime deviceNow) => askTimeLeft(
-    endsAt: endsAt,
-    serverNow: deviceNow.add(skew),
-  );
+  Duration timeLeft(DateTime deviceNow) =>
+      askTimeLeft(endsAt: endsAt, serverNow: deviceNow.add(skew));
 
   /// Time left for businesses to answer.
-  Duration answerTimeLeft(DateTime deviceNow) => askTimeLeft(
-    endsAt: answerBy,
-    serverNow: deviceNow.add(skew),
-  );
+  Duration answerTimeLeft(DateTime deviceNow) =>
+      askTimeLeft(endsAt: answerBy, serverNow: deviceNow.add(skew));
 }
 
 /// [endsAt] minus [serverNow], never below zero; zero when [endsAt] is
@@ -691,7 +687,10 @@ class AskPicks {
 
   /// What is ticked: the customer's own choice ([explicit], once they touch a
   /// box) else "Select all", limited to businesses still available.
-  static Set<String> ticked(Set<String>? explicit, Iterable<ComparisonRow> rows) {
+  static Set<String> ticked(
+    Set<String>? explicit,
+    Iterable<ComparisonRow> rows,
+  ) {
     final available = availableIds(rows).toSet();
     return (explicit ?? selectAllIds(rows)).intersection(available);
   }
@@ -713,8 +712,10 @@ class AskPicks {
   }
 
   /// The ticks after "Select all": all off when all are on, else all on.
-  static Set<String> toggleAll(Set<String> ticked, Iterable<ComparisonRow> rows) =>
-      allSelected(ticked, rows) ? <String>{} : selectAllIds(rows);
+  static Set<String> toggleAll(
+    Set<String> ticked,
+    Iterable<ComparisonRow> rows,
+  ) => allSelected(ticked, rows) ? <String>{} : selectAllIds(rows);
 
   /// The ticked rows, in the order shown.
   static List<ComparisonRow> pickedRows(
@@ -757,7 +758,8 @@ class AskButton {
   final String name;
 
   /// Two or more: the ask flow.
-  bool get isAsk => kind == AskButtonKind.askAll || kind == AskButtonKind.askSome;
+  bool get isAsk =>
+      kind == AskButtonKind.askAll || kind == AskButtonKind.askSome;
 }
 
 /// [picked] are the ticked rows; [offered] how many businesses the customer
@@ -1033,7 +1035,10 @@ class AskChosenResult {
 // ---------------------------------------------------------------------------
 
 final _digitsRun = RegExp(r'(?:\d[\s().-]*){7,}');
-final _linkLike = RegExp(r'https?:|www\.|\.(com|net|org|io|co)\b', caseSensitive: false);
+final _linkLike = RegExp(
+  r'https?:|www\.|\.(com|net|org|io|co)\b',
+  caseSensitive: false,
+);
 
 /// A phone number (7+ digits), a link, an email or an "@": the server
 /// refuses a business's question or note that carries one
@@ -1059,8 +1064,10 @@ String? askAnswerProblem(String text) {
 }
 
 /// A new price may not be above the last one sent on an open ask.
-bool askPriceHigher({required int newTotalCents, required int? lastSentCents}) =>
-    lastSentCents != null && newTotalCents > lastSentCents;
+bool askPriceHigher({
+  required int newTotalCents,
+  required int? lastSentCents,
+}) => lastSentCents != null && newTotalCents > lastSentCents;
 
 // ---------------------------------------------------------------------------
 // The customer's asks (`packageAsks`, read by `sender.uid`).
@@ -1235,7 +1242,9 @@ List<String> askMonthKeys(String monthKey, int count) {
   var month = parts.length == 2 ? int.tryParse(parts[1]) ?? 1 : 1;
   final out = <String>[];
   for (var i = 0; i < count; i++) {
-    out.add('${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}');
+    out.add(
+      '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}',
+    );
     month -= 1;
     if (month < 1) {
       month = 12;
@@ -1280,6 +1289,15 @@ bool askShowsAnswerBy(PackageRequest request) =>
 /// never "Send price" again.
 bool askPriceWaiting(PackageRequest request) =>
     isOpenAskChild(request) && request.status == requestStatusEstimateSent;
+
+/// The opening hours to show while the customer picks a day for the business
+/// they chose. Only when they bring the package in: on a pickup the business
+/// comes to them, and "come any time in those hours" would send them wrong.
+RequestDayHours? askChooseHours({
+  required bool collect,
+  required DateTime? day,
+  required RequestLocation? location,
+}) => collect || day == null ? null : location?.hours?.forDate(day);
 
 /// A list price was sent for the business and nothing else changed:
 /// "Your list price was sent for you" and "Change my price".

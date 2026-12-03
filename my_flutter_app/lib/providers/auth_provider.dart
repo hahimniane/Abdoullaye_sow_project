@@ -650,7 +650,9 @@ class AuthProvider extends ChangeNotifier {
       } else {
         debugPrint('📄 User document not found.');
         _clearProfileState();
-        _initializationIssue = AuthInitializationIssue.profileMissing;
+        if (profileGapStopsStartup(anonymous: signedInUser.isAnonymous)) {
+          _initializationIssue = AuthInitializationIssue.profileMissing;
+        }
       }
       // No longer need to notify here, _onAuthStateChanged will do it.
     } catch (e) {
@@ -661,7 +663,9 @@ class AuthProvider extends ChangeNotifier {
       // to a customer; only an account with no profile yet reports the issue.
       if (_profileUid != _auth.currentUser?.uid) {
         _clearProfileState();
-        _initializationIssue = AuthInitializationIssue.profileUnavailable;
+        if (profileGapStopsStartup(anonymous: signedInUser.isAnonymous)) {
+          _initializationIssue = AuthInitializationIssue.profileUnavailable;
+        }
       }
     } finally {
       // The role is known now (customer when the lookup failed). Notification
