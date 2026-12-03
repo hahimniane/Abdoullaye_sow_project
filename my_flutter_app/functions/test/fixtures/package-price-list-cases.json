@@ -5900,5 +5900,95 @@
         "expect": "10 kg"
       }
     ]
+  },
+  "rankSlow": {
+    "options": [
+      {
+        "businessId": "e",
+        "businessName": "Express Air",
+        "allPriced": false,
+        "unpricedCount": 1,
+        "totalCents": null,
+        "pricedCents": 7000,
+        "rating": 4,
+        "reviewCount": 1,
+        "departureKey": "2026-11-05"
+      },
+      {
+        "businessId": "a",
+        "businessName": "Atlantic",
+        "allPriced": true,
+        "unpricedCount": 0,
+        "totalCents": 30000,
+        "pricedCents": 30000,
+        "rating": 4.2,
+        "reviewCount": 10,
+        "departureKey": "2026-11-14"
+      },
+      {
+        "businessId": "b",
+        "businessName": "Baobab",
+        "allPriced": true,
+        "unpricedCount": 0,
+        "totalCents": 28000,
+        "pricedCents": 28000,
+        "rating": null,
+        "reviewCount": 0,
+        "departureKey": "2026-11-04",
+        "slow": true
+      },
+      {
+        "businessId": "c",
+        "businessName": "Conakry Express",
+        "allPriced": false,
+        "unpricedCount": 1,
+        "totalCents": null,
+        "pricedCents": 9000,
+        "rating": 4.9,
+        "reviewCount": 30,
+        "departureKey": "2026-11-03"
+      },
+      {
+        "businessId": "d",
+        "businessName": "Dakar Direct",
+        "allPriced": false,
+        "unpricedCount": 3,
+        "totalCents": null,
+        "pricedCents": 0,
+        "rating": 3.5,
+        "reviewCount": 2,
+        "departureKey": ""
+      }
+    ],
+    "expect": {
+      "best": [
+        "a",
+        "e",
+        "c",
+        "d",
+        "b"
+      ],
+      "price": [
+        "b",
+        "a",
+        "e",
+        "c",
+        "d"
+      ],
+      "rating": [
+        "c",
+        "a",
+        "e",
+        "d",
+        "b"
+      ],
+      "soonest": [
+        "c",
+        "b",
+        "e",
+        "a",
+        "d"
+      ]
+    }
   }
 }
