@@ -455,6 +455,7 @@ const {
   linesLagStatus,
   inGroups,
 } = require("./container_manifest");
+const containerShip = require("./container_ship");
 const {
   UPDATE_STATUS: CONTAINER_UPDATE_STATUS,
   CONTAINER_UPDATE,
@@ -22766,6 +22767,49 @@ exports.createContainer = onCall(
     },
 );
 
+/**
+ * A correction of a container's sailing day or mattresses
+ * (docs/CONTAINER_SHIP_DAY.md), checked the same way as when it shipped.
+ * Only what was sent and differs is changed.
+ *
+ * @param {object} current The stored container.
+ * @param {object} changes The asked changes.
+ * @return {object} {reason} when refused, else {update, touched}.
+ */
+function containerShipChanges(current, changes) {
+  const out = {update: {}, touched: []};
+  const daySent = changes.shippedOn !== undefined && changes.shippedOn !== null;
+  const mattressesSent = changes.mattresses !== undefined &&
+    changes.mattresses !== null;
+  if (!daySent && !mattressesSent) return out;
+  const air = isAirContainer({...current, ...changes});
+  const storedDay = String(current.sailedOnDayKey || "");
+  if (daySent && containerIsOpen(current)) {
+    return {...out, reason: "ship_day_not_shipped"};
+  }
+  // Only a day that was sent is checked: a stored one is not the request's.
+  const checked = containerShip.shipRequest({
+    shippedOn: daySent ? changes.shippedOn : "",
+    mattresses: mattressesSent ? changes.mattresses : current.mattresses,
+  }, {todayKey: containerShipTodayKey(), air});
+  if (!checked.ok) return {...out, reason: checked.reason};
+  if (daySent && checked.dayKey !== storedDay) {
+    out.update.sailedOnDayKey = checked.dayKey;
+    out.update.sailedAt = FirestoreTimestamp.fromDate(
+        containerShip.pickedDayMoment(checked.dayKey));
+    out.touched.push("shipped date");
+  }
+  if (mattressesSent) {
+    const before = containerShip.normalizeMattresses(current.mattresses);
+    if (before.king !== checked.mattresses.king ||
+      before.queen !== checked.mattresses.queen) {
+      out.update.mattresses = checked.mattresses;
+      out.touched.push("mattresses");
+    }
+  }
+  return out;
+}
+
 exports.updateContainer = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true},
     async (request) => {
@@ -22778,6 +22822,14 @@ exports.updateContainer = onCall(
       const changes = data.changes && typeof data.changes === "object" ?
         data.changes : {};
       const merged = containerRecord({...current, ...changes});
+      // The sailing day and the mattresses stay correctable after sailing
+      // (docs/CONTAINER_SHIP_DAY.md); the day only once it has sailed.
+      const shipFix = containerShipChanges(current, changes);
+      if (shipFix.reason) {
+        throw new HttpsError("invalid-argument",
+            containerShip.SHIP_MESSAGES[shipFix.reason],
+            {reason: shipFix.reason});
+      }
       const errors = validateContainer(merged);
       // The shipping line is not part of the declared list, so it stays
       // choosable after sailing - that is when tracking matters most. Only
@@ -22829,6 +22881,7 @@ exports.updateContainer = onCall(
       await ref.set({
         ...merged,
         ...(carrierChanged ? {carrierScac: carrierAfter} : {}),
+        ...shipFix.update,
         editedByStaffId: uid,
         updatedAt: FirestoreFieldValue.serverTimestamp(),
       }, {merge: true});
@@ -22842,7 +22895,8 @@ exports.updateContainer = onCall(
       }
       const touched = [...changed,
         ...(String(current.notes || "") !== merged.notes ? ["notes"] : []),
-        ...(carrierChanged ? ["carrierScac"] : [])];
+        ...(carrierChanged ? ["carrierScac"] : []),
+        ...shipFix.touched];
       if (touched.length > 0) {
         await containerAudit(businessId, ref.id, "edited", uid,
             `Changed ${touched.join(", ")}`);
@@ -25211,7 +25265,16 @@ async function applyContainerStatus(db, ref, next, by = {}) {
     updatedAt: FirestoreFieldValue.serverTimestamp(),
   };
   if (next === CONTAINER_STATUS.SHIPPED) {
-    update.sailedAt = FirestoreFieldValue.serverTimestamp();
+    // The day it really sailed (docs/CONTAINER_SHIP_DAY.md): now when it
+    // is today, mid-day of the picked day otherwise.
+    const ship = by.ship;
+    update.sailedAt = ship && !ship.isToday ?
+      FirestoreTimestamp.fromDate(containerShip.pickedDayMoment(ship.dayKey)) :
+      FirestoreFieldValue.serverTimestamp();
+    if (ship) {
+      update.sailedOnDayKey = ship.dayKey;
+      update.mattresses = ship.mattresses;
+    }
     update.shippedByStaffId = by.staffId || "";
   } else {
     update.arrivedAt = FirestoreFieldValue.serverTimestamp();
@@ -25288,6 +25351,34 @@ async function recordContainerEvent(ref, eventId, event) {
   }
 }
 
+/**
+ * Today in New York, where the businesses that ship are: the last day a
+ * container may be said to have sailed.
+ *
+ * @return {string} YYYY-MM-DD.
+ */
+function containerShipTodayKey() {
+  return require("./console_summaries").zonedDayKey(new Date(),
+      "America/New_York");
+}
+
+/**
+ * The audit's words for a sailing day and mattresses.
+ *
+ * @param {?object} ship An accepted shipRequest.
+ * @return {string} "" or ", sailed 2026-11-28, mattresses 10 king 15 queen".
+ */
+function containerShipAuditText(ship) {
+  if (!ship || !ship.ok) return "";
+  const parts = [];
+  if (!ship.isToday) parts.push(`sailed ${ship.dayKey}`);
+  if (containerShip.mattressTotal(ship.mattresses) > 0) {
+    parts.push(`mattresses ${ship.mattresses.king} king ` +
+      `${ship.mattresses.queen} queen`);
+  }
+  return parts.length ? `, ${parts.join(", ")}` : "";
+}
+
 exports.setContainerStatus = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true},
     async (request) => {
@@ -25313,11 +25404,26 @@ exports.setContainerStatus = onCall(
               "failed-precondition", CONTAINER_MESSAGES[refusal]);
         }
       }
+      // The sailing day and the mattresses packed around the cars
+      // (docs/CONTAINER_SHIP_DAY.md). Apps from before send neither: today,
+      // no mattresses.
+      let ship = null;
+      if (next === CONTAINER_STATUS.SHIPPED && !repeat) {
+        ship = containerShip.shipRequest(
+            {shippedOn: data.shippedOn, mattresses: data.mattresses},
+            {todayKey: containerShipTodayKey(),
+              air: isAirContainer(current)});
+        if (!ship.ok) {
+          throw new HttpsError("invalid-argument",
+              containerShip.SHIP_MESSAGES[ship.reason],
+              {reason: ship.reason});
+        }
+      }
       const lagging = linesLagStatus(
           lines.docs.map((d) => d.data() || {}), next);
       if (!repeat || lagging) {
         await applyContainerStatus(db, ref, next,
-            {staffId: uid, lineDocs: lines.docs, repair: repeat});
+            {staffId: uid, lineDocs: lines.docs, repair: repeat, ship});
       }
       // A full recount, now that the box is closed to adds, removes and
       // moves (so no increment can be in flight to be overwritten): the
@@ -25341,7 +25447,8 @@ exports.setContainerStatus = onCall(
       if (!repeat) {
         await containerAudit(businessId, ref.id, next, uid,
             next === CONTAINER_STATUS.SHIPPED ?
-              `Shipped with ${lineCount} line${lineCount === 1 ? "" : "s"}` :
+              `Shipped with ${lineCount} line${lineCount === 1 ? "" : "s"}` +
+              containerShipAuditText(ship) :
               "Marked ready for pickup");
       } else if (lagging) {
         await containerAudit(businessId, ref.id, next, uid,

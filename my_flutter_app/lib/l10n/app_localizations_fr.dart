@@ -9258,7 +9258,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get ctrLockedNote =>
-      'Expédié. La liste est le relevé de ce qui est parti ; seules les notes et la compagnie maritime restent modifiables.';
+      'Expédié. La liste est le relevé de ce qui est parti ; la date d’expédition, les matelas, les notes et la compagnie maritime restent modifiables.';
 
   @override
   String get ctrNoContainers => 'Aucun conteneur pour le moment.';
@@ -21781,7 +21781,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get airLockedNote =>
-      'Parti. La liste est le relevé de ce qui est parti ; seules les notes restent modifiables.';
+      'Parti. La liste est le relevé de ce qui est parti ; la date d’expédition et les notes restent modifiables.';
 
   @override
   String get airCustomsList => 'Liste douane';
@@ -25456,4 +25456,78 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get askStatsSlow =>
       'Les clients vous voient comme souvent lent à répondre. Répondez ou touchez Pas pour nous pour y remédier.';
+
+  @override
+  String get ctrShipDate => 'Date d’expédition';
+
+  @override
+  String get ctrShipDateHint =>
+      'Le jour où il a pris la mer. Aujourd’hui, sauf s’il est parti plus tôt.';
+
+  @override
+  String get airShipDateHint =>
+      'Le jour du départ. Aujourd’hui, sauf s’il est parti plus tôt.';
+
+  @override
+  String get ctrMattressesTitle => 'Matelas placés autour des voitures';
+
+  @override
+  String get ctrMattressKing => 'Matelas king';
+
+  @override
+  String get ctrMattressQueen => 'Matelas queen';
+
+  @override
+  String get ctrMattresses => 'Matelas';
+
+  @override
+  String ctrMattressKingCount(int count) {
+    return '$count king';
+  }
+
+  @override
+  String ctrMattressQueenCount(int count) {
+    return '$count queen';
+  }
+
+  @override
+  String get ctrPacking => 'Protection';
+
+  @override
+  String get ctrAroundTheCars => 'Autour des voitures';
+
+  @override
+  String get ctrShipSheetNote =>
+      'La liste est verrouillée dès qu’il prend la mer. Les clients sont prévenus sur WhatsApp.';
+
+  @override
+  String get airShipSheetNote =>
+      'La liste est verrouillée dès le départ. Les clients sont prévenus sur WhatsApp.';
+
+  @override
+  String get ctrShipFixNote =>
+      'La date d’expédition et les matelas peuvent être corrigés plus tard avec Modifier.';
+
+  @override
+  String get airShipFixNote =>
+      'La date d’expédition peut être corrigée plus tard avec Modifier.';
+
+  @override
+  String get ctrShipDayInvalid => 'Choisissez le jour de l’expédition.';
+
+  @override
+  String get ctrShipDayFuture =>
+      'La date d’expédition ne peut pas être après aujourd’hui.';
+
+  @override
+  String get ctrShipDayTooEarly =>
+      'La date d’expédition ne peut pas remonter à plus d’un an.';
+
+  @override
+  String get ctrShipDayNotShipped =>
+      'Marquez-le d’abord comme expédié ; la date d’expédition pourra être changée ensuite.';
+
+  @override
+  String get ctrMattressCountInvalid =>
+      'Saisissez les matelas king et queen en nombres entiers de 0 à 999.';
 }

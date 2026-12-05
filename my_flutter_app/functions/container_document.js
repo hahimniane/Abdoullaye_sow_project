@@ -26,6 +26,7 @@ const {
   pieceSummaryText,
 } = require("./line_pieces");
 const {documentLogo, formatBusinessAddress} = require("./parking_document");
+const {normalizeMattresses, shipListOrder} = require("./container_ship");
 
 const LOGO_URL = "https://laawoldigital.com/assets/logo.png";
 
@@ -106,7 +107,10 @@ function containerDocumentModel({container, lines, business}) {
     arrivedOn: dateLabel(c.arrivedAt),
     notes: text(c.notes, 500),
     counts: containerCounts(rows),
-    lines: rows.map((row) => {
+    // The mattresses packed around the cars, then the cars, then the rest
+    // (docs/CONTAINER_SHIP_DAY.md). A flight carries no mattresses.
+    mattresses: air ? {king: 0, queen: 0} : normalizeMattresses(c.mattresses),
+    lines: shipListOrder(rows).map((row) => {
       const r = row && typeof row === "object" ? row : {};
       const kind = text(r.kind, 20);
       let what = "";
@@ -153,6 +157,17 @@ function renderContainerDocument(model) {
     counts.barrelCount ? `${counts.barrelCount} barrels` : "",
     counts.otherCount ? `${counts.otherCount} other` : "",
   ].filter(Boolean).join(" · ") || "Nothing on board";
+  const mattresses = m.mattresses || {};
+  const packing = [["king", "King mattresses"], ["queen", "Queen mattresses"]]
+      .filter(([size]) => Number(mattresses[size]) > 0)
+      .map(([size, what]) => `<tr class="packing">
+    <td class="n"></td>
+    <td><b>${escape(what)}</b><span class="sub">Packing around the cars</span>
+    </td>
+    <td class="qty">${escape(mattresses[size])}</td>
+    <td>${escape(m.businessName || "")}</td>
+    <td></td>
+  </tr>`).join("");
   const rows = (m.lines || []).map((line, i) => `<tr>
     <td class="n">${i + 1}</td>
     <td><b>${escape(line.what)}</b>${line.vin ?
@@ -221,6 +236,7 @@ function renderContainerDocument(model) {
   td.qty{width:56px;text-align:right;font-variant-numeric:tabular-nums}
   th.qty{text-align:right}
   td b{font-weight:600}
+  tr.packing td{background:#f6f8f8}
   .sub{display:block;color:#5b6b68;font-size:12px;margin-top:2px;
     font-variant-numeric:tabular-nums}
   h2{margin:26px 0 8px;font-size:11px;letter-spacing:.5px;
@@ -265,7 +281,8 @@ function renderContainerDocument(model) {
   <table>
     <thead><tr><th>#</th><th>What</th><th class="qty">Qty</th><th>Whose</th>
     <th>Receiver</th></tr></thead>
-    <tbody>${rows || `<tr><td colspan="5" class="n">Nothing loaded.</td></tr>`}
+    <tbody>${packing}${rows ||
+      `<tr><td colspan="5" class="n">Nothing loaded.</td></tr>`}
     </tbody>
   </table>
   ${m.notes ? `<h2>Notes</h2><p class="notes">${escape(m.notes)}</p>` : ""}

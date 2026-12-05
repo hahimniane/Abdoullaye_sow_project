@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -25,6 +26,7 @@ import '../services/business_weight_unit.dart';
 import '../services/container_feed_plan.dart';
 import '../services/container_manifest.dart';
 import '../services/container_packages.dart';
+import '../services/container_ship.dart';
 import '../services/shipping_home.dart' show airOnlyBusiness;
 import '../services/known_car_lookup.dart';
 import '../services/line_resend.dart';
@@ -2035,8 +2037,10 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
   ShippingContainer? get _container =>
       _containers.where((c) => c.id == widget.containerId).firstOrNull;
 
-  List<ContainerLine> get _lines =>
-      linesOfContainer(_allLines, widget.containerId);
+  /// The cars first, then everything else as it was loaded
+  /// (docs/CONTAINER_SHIP_DAY.md).
+  List<ContainerLine> get _lines => shipListOrder(
+      linesOfContainer(_allLines, widget.containerId), (l) => l.kind);
 
   Map<String, ShippingContainer> get _byId =>
       {for (final c in _containers) c.id: c};
@@ -2211,16 +2215,13 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
     final refusal = containerTransitionRefusal(
         container, containerStatusShipped, _lines.length);
     if (refusal != null) return _refuse(refusal);
-    final ok = await confirmMajorAction(
+    // The day it really sailed and, for a box, the mattresses packed around
+    // the cars (docs/CONTAINER_SHIP_DAY.md).
+    final answer = await showLotSheet<ShipRequest>(
       context,
-      title: container.isAir ? l10n.airShipTitle : l10n.ctrShipTitle,
-      message: l10n.ctrShipMessage,
-      confirmLabel: l10n.ctrShip,
-      icon: container.isAir
-          ? Icons.flight_takeoff
-          : Icons.directions_boat_outlined,
+      _ShipSheet(container: container),
     );
-    if (!ok || !mounted) return;
+    if (answer == null || !answer.ok || !mounted) return;
     await _run('ship', () async {
       await FirebaseFunctions.instance
           .httpsCallable('setContainerStatus')
@@ -2228,6 +2229,8 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
         'businessId': widget.businessId,
         'containerId': widget.containerId,
         'status': containerStatusShipped,
+        'shippedOn': answer.dayKey,
+        'mattresses': answer.mattresses.toMap(),
       });
     }, done: l10n.ctrShippedDone);
   }
@@ -2874,7 +2877,18 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
                             ? l10n.ctrEmptyContainerHint
                             : null,
                       )
-                    else
+                    else ...[
+                      // The mattresses packed around the cars come first,
+                      // then the cars (docs/CONTAINER_SHIP_DAY.md).
+                      for (final size in mattressSizes)
+                        if (container.mattresses.of(size) > 0)
+                          _PackingCard(
+                            key: ValueKey('packing-$size'),
+                            label: size == 'king'
+                                ? l10n.ctrMattressKing
+                                : l10n.ctrMattressQueen,
+                            count: container.mattresses.of(size),
+                          ),
                       for (var i = 0; i < lines.length; i++)
                         RiseIn(
                           key: ValueKey(lines[i].id),
@@ -2898,6 +2912,7 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
                             ),
                           ),
                         ),
+                    ],
                   ],
                 ),
                 if (container.isLoading)
@@ -2983,6 +2998,13 @@ class _DetailFacts extends StatelessWidget {
                 : c.destinationCountryName,
             muted: c.destinationCountryName.isEmpty,
           ),
+          if (!c.isAir && c.mattresses.total > 0)
+            _FactRow(
+              key: const Key('container-mattresses'),
+              icon: Icons.bed_outlined,
+              label: l10n.ctrMattresses,
+              value: mattressSummary(l10n, c.mattresses),
+            ),
           if (c.bookingReference.isNotEmpty)
             _FactRow(
               icon: Icons.confirmation_number_outlined,
@@ -3806,6 +3828,12 @@ class _ContainerFormSheetState extends State<_ContainerFormSheet> {
 
   /// The shipping line's SCAC; '' lets tracking guess it from the number.
   String _carrierScac = '';
+
+  /// Once shipped: the day it sailed and the mattresses stay correctable
+  /// (docs/CONTAINER_SHIP_DAY.md).
+  String _shipDay = '';
+  final _king = TextEditingController();
+  final _queen = TextEditingController();
   bool _busy = false;
   Set<String> _errors = {};
 
@@ -3835,11 +3863,16 @@ class _ContainerFormSheetState extends State<_ContainerFormSheet> {
     _waybill.text = existing.airWaybill;
     _airline.text = existing.airline;
     _plannedDeparture = existing.plannedDepartureDate;
+    _shipDay = existing.sailedOn;
+    _king.text = '${existing.mattresses.king}';
+    _queen.text = '${existing.mattresses.queen}';
   }
 
   @override
   void dispose() {
-    for (final c in [_label, _number, _reference, _notes, _waybill, _airline]) {
+    for (final c in [
+      _label, _number, _reference, _notes, _waybill, _airline, _king, _queen,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -3912,6 +3945,28 @@ class _ContainerFormSheetState extends State<_ContainerFormSheet> {
       setState(() => _errors = errors.toSet());
       return;
     }
+    // A shipped one: only a changed day or changed counts are sent.
+    final shipFix = <String, Object?>{};
+    if (_editing && !_open) {
+      final existing = widget.existing!;
+      final checked = shipRequest(
+        shippedOn: _shipDay,
+        mattresses: {'king': _king.text, 'queen': _queen.text},
+        todayKey: shipTodayKey(),
+        air: _air,
+      );
+      if (!checked.ok) {
+        AppHaptics.refuse();
+        setState(() => _serverNote = containerErrorText(l10n, checked.reason));
+        return;
+      }
+      if (checked.dayKey != existing.sailedOn) {
+        shipFix['shippedOn'] = checked.dayKey;
+      }
+      if (!_air && checked.mattresses != existing.mattresses) {
+        shipFix['mattresses'] = checked.mattresses.toMap();
+      }
+    }
 
     setState(() {
       _busy = true;
@@ -3932,6 +3987,7 @@ class _ContainerFormSheetState extends State<_ContainerFormSheet> {
             ...(_open ? record : {'notes': record['notes']}),
             // A flight has no shipping line at all.
             if (!_air) 'carrierScac': _carrierScac,
+            ...shipFix,
           },
         });
       } else {
@@ -4213,6 +4269,20 @@ class _ContainerFormSheetState extends State<_ContainerFormSheet> {
                     ),
                 ],
               ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (_editing && !_open) ...[
+            ShipFields(
+              dayKey: _shipDay,
+              onDay: (day) => setState(() {
+                _shipDay = day;
+                _serverNote = '';
+              }),
+              king: _king,
+              queen: _queen,
+              air: _air,
+              onChanged: () => _clearError('server'),
             ),
             const SizedBox(height: AppSpacing.md),
           ],
@@ -7025,6 +7095,11 @@ String containerErrorText(
   bool conflictWaiting = false,
 }) {
   return switch (code) {
+    shipDayInvalid => l10n.ctrShipDayInvalid,
+    shipDayFuture => l10n.ctrShipDayFuture,
+    shipDayTooEarly => l10n.ctrShipDayTooEarly,
+    shipDayNotShipped => l10n.ctrShipDayNotShipped,
+    mattressCountInvalid => l10n.ctrMattressCountInvalid,
     'container_label_required' => l10n.ctrErrLabelRequired,
     'container_number_invalid' => l10n.ctrErrNumberInvalid,
     'planned_departure_invalid' => l10n.pplErrPlannedDeparture,
@@ -7551,3 +7626,262 @@ Widget containerLineCardForTesting({
   Widget? delivery,
 }) =>
     _LineCard(line: line, staff: const [], delivery: delivery);
+
+/// "10 king · 15 queen" (the sizes keep their names in French).
+String mattressSummary(AppLocalizations l10n, Mattresses m) => [
+      if (m.king > 0) l10n.ctrMattressKingCount(m.king),
+      if (m.queen > 0) l10n.ctrMattressQueenCount(m.queen),
+    ].join(' · ');
+
+/// One size of mattresses at the top of a container's list: the business's
+/// own packing, not anyone's package (docs/CONTAINER_SHIP_DAY.md).
+class _PackingCard extends StatelessWidget {
+  const _PackingCard({super.key, required this.label, required this.count});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.bed_outlined, size: 20, color: AppColors.muted),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${l10n.ctrPacking} · ${l10n.ctrAroundTheCars}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '× $count',
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Picks a shipped day: today at the latest, a year back at the earliest.
+Future<String?> pickShipDay(BuildContext context, String current) async {
+  final todayKey = shipTodayKey();
+  final today = parseDayKey(todayKey)!;
+  final first = parseDayKey(shipEarliestKey(todayKey))!;
+  var initial = parseDayKey(current) ?? today;
+  if (initial.isAfter(today)) initial = today;
+  if (initial.isBefore(first)) initial = first;
+  final picked = await showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: first,
+    lastDate: today,
+  );
+  if (picked == null) return null;
+  return '${picked.year.toString().padLeft(4, '0')}-'
+      '${picked.month.toString().padLeft(2, '0')}-'
+      '${picked.day.toString().padLeft(2, '0')}';
+}
+
+/// The shipped date and, for a box, the king and queen mattresses packed
+/// around the cars. Used by Mark shipped and by Edit once it has shipped.
+class ShipFields extends StatelessWidget {
+  const ShipFields({
+    super.key,
+    required this.dayKey,
+    required this.onDay,
+    required this.king,
+    required this.queen,
+    required this.air,
+    this.onChanged,
+  });
+
+  final String dayKey;
+  final ValueChanged<String> onDay;
+  final TextEditingController king;
+  final TextEditingController queen;
+  final bool air;
+  final VoidCallback? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final tag = Localizations.localeOf(context).toLanguageTag();
+    final day = parseDayKey(dayKey);
+    Widget count(String key, String label, TextEditingController c) =>
+        Expanded(
+          child: TextField(
+            key: Key(key),
+            controller: c,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            maxLength: 3,
+            onTap: () => c.selection =
+                TextSelection(baseOffset: 0, extentOffset: c.text.length),
+            onChanged: (_) => onChanged?.call(),
+            decoration: InputDecoration(labelText: label, counterText: ''),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KeyedSubtree(
+          key: const Key('ship-date'),
+          child: LotPickerField(
+            label: l10n.ctrShipDate,
+            value: day == null ? null : DateFormat.yMMMd(tag).format(day),
+            placeholder: l10n.ctrShipDate,
+            onTap: () async {
+              final picked = await pickShipDay(context, dayKey);
+              if (picked != null) onDay(picked);
+            },
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          air ? l10n.airShipDateHint : l10n.ctrShipDateHint,
+          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+        if (!air) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            l10n.ctrMattressesTitle,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              count('ship-king', l10n.ctrMattressKing, king),
+              const SizedBox(width: AppSpacing.md),
+              count('ship-queen', l10n.ctrMattressQueen, queen),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Mark shipped: the day it sailed and the mattresses, checked as the
+/// server will; pops the accepted [ShipRequest].
+class _ShipSheet extends StatefulWidget {
+  const _ShipSheet({required this.container});
+
+  final ShippingContainer container;
+
+  @override
+  State<_ShipSheet> createState() => _ShipSheetState();
+}
+
+class _ShipSheetState extends State<_ShipSheet> {
+  String _day = shipTodayKey();
+  final _king = TextEditingController(text: '0');
+  final _queen = TextEditingController(text: '0');
+  String _error = '';
+
+  @override
+  void dispose() {
+    _king.dispose();
+    _queen.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final l10n = AppLocalizations.of(context)!;
+    final checked = shipRequest(
+      shippedOn: _day,
+      mattresses: {'king': _king.text, 'queen': _queen.text},
+      todayKey: shipTodayKey(),
+      air: widget.container.isAir,
+    );
+    if (!checked.ok) {
+      AppHaptics.refuse();
+      setState(() => _error = containerErrorText(l10n, checked.reason));
+      return;
+    }
+    Navigator.of(context).pop(checked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final air = widget.container.isAir;
+    return LotSheetShell(
+      title: air ? l10n.airShipTitle : l10n.ctrShipTitle,
+      subtitle: air ? l10n.airShipSheetNote : l10n.ctrShipSheetNote,
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_error.isNotEmpty) ...[
+            _RefusalNote(text: _error),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          LotSheetButton(
+            key: const Key('ship-confirm'),
+            label: l10n.ctrShip,
+            busy: false,
+            busyLabel: l10n.ctrShip,
+            onTap: _submit,
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShipFields(
+            dayKey: _day,
+            onDay: (day) => setState(() {
+              _day = day;
+              _error = '';
+            }),
+            king: _king,
+            queen: _queen,
+            air: air,
+            onChanged: () {
+              if (_error.isNotEmpty) setState(() => _error = '');
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            air ? l10n.airShipFixNote : l10n.ctrShipFixNote,
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}

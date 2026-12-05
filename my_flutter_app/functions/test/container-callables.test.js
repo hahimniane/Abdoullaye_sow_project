@@ -6923,3 +6923,94 @@ describe("Send receipt", () => {
     });
   });
 });
+
+// docs/CONTAINER_SHIP_DAY.md: the day it really sailed, and the
+// mattresses packed around the cars, asked when it is marked shipped.
+describe("the shipped date and the mattresses", () => {
+  const nyToday = () => new Date().toLocaleDateString("en-CA",
+      {timeZone: "America/New_York"});
+  const daysAgo = (n) => {
+    const d = new Date(`${nyToday()}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it("stores a past sailing day and the counts", async () => {
+    const box = await newContainer();
+    await call("addContainerLine", {containerId: box, line: barrelLine(1)});
+    const day = daysAgo(3);
+    await call("setContainerStatus", {containerId: box, status: "shipped",
+      shippedOn: day, mattresses: {king: 10, queen: 15}});
+    const doc = await db.collection("containers").doc(box).get();
+    assert.equal(doc.get("sailedOnDayKey"), day);
+    assert.equal(doc.get("sailedAt").toDate().toISOString(),
+        `${day}T16:00:00.000Z`);
+    assert.deepEqual(doc.get("mattresses"), {king: 10, queen: 15});
+  });
+
+  it("ships today with no mattresses when an older app sends neither",
+      async () => {
+        const box = await newContainer();
+        await call("addContainerLine",
+            {containerId: box, line: barrelLine(1)});
+        const before = Date.now();
+        await call("setContainerStatus",
+            {containerId: box, status: "shipped"});
+        const doc = await db.collection("containers").doc(box).get();
+        assert.equal(doc.get("sailedOnDayKey"), nyToday());
+        assert.ok(doc.get("sailedAt").toMillis() >= before - 1000);
+        assert.deepEqual(doc.get("mattresses"), {king: 0, queen: 0});
+      });
+
+  it("refuses a day after today and a bad count, and stays loading",
+      async () => {
+        const box = await newContainer();
+        await call("addContainerLine",
+            {containerId: box, line: barrelLine(1)});
+        await assert.rejects(call("setContainerStatus", {containerId: box,
+          status: "shipped", shippedOn: daysAgo(-2)}),
+        (error) => error.code === "invalid-argument" &&
+          error.details?.reason === "ship_day_future");
+        await assert.rejects(call("setContainerStatus", {containerId: box,
+          status: "shipped", mattresses: {king: -1}}),
+        (error) => error.details?.reason === "mattress_count_invalid");
+        const doc = await db.collection("containers").doc(box).get();
+        assert.equal(doc.get("status"), "loading");
+      });
+
+  it("lets the day and the counts be corrected after sailing, not before",
+      async () => {
+        const box = await newContainer();
+        await call("addContainerLine",
+            {containerId: box, line: barrelLine(1)});
+        await assert.rejects(call("updateContainer", {containerId: box,
+          changes: {shippedOn: daysAgo(1)}}),
+        (error) => error.details?.reason === "ship_day_not_shipped");
+        await call("setContainerStatus", {containerId: box, status: "shipped",
+          mattresses: {king: 2, queen: 2}});
+        const day = daysAgo(5);
+        await call("updateContainer", {containerId: box,
+          changes: {shippedOn: day, mattresses: {king: 12, queen: 8}}});
+        const doc = await db.collection("containers").doc(box).get();
+        assert.equal(doc.get("sailedOnDayKey"), day);
+        assert.deepEqual(doc.get("mattresses"), {king: 12, queen: 8});
+        // A notes-only edit leaves both alone.
+        await call("updateContainer", {containerId: box,
+          changes: {notes: "Stacked well"}});
+        const again = await db.collection("containers").doc(box).get();
+        assert.equal(again.get("sailedOnDayKey"), day);
+        assert.deepEqual(again.get("mattresses"), {king: 12, queen: 8});
+      });
+
+  it("gives a flight a day but never mattresses", async () => {
+    const box = await newContainer({shipMode: "air",
+      airWaybill: "176-12345678", airline: "Air France"});
+    await call("addContainerLine", {containerId: box,
+      line: {...barrelLine(1), shipMode: "air"}});
+    await call("setContainerStatus", {containerId: box, status: "shipped",
+      shippedOn: daysAgo(1), mattresses: {king: 5}});
+    const doc = await db.collection("containers").doc(box).get();
+    assert.equal(doc.get("sailedOnDayKey"), daysAgo(1));
+    assert.deepEqual(doc.get("mattresses"), {king: 0, queen: 0});
+  });
+});

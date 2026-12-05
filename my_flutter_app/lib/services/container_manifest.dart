@@ -9,6 +9,7 @@
 /// they are tested the same way.
 library;
 
+import 'container_ship.dart';
 import 'line_pieces.dart';
 import 'lot_ledger.dart' show lotDateOf;
 import 'package_proof.dart';
@@ -426,6 +427,8 @@ class ShippingContainer {
     this.airWaybill = '',
     this.airline = '',
     this.plannedDepartureDate = '',
+    this.mattresses = Mattresses.none,
+    this.sailedOnDayKey = '',
   });
 
   final String id;
@@ -447,6 +450,17 @@ class ShippingContainer {
 
   /// "YYYY-MM-DD" when staff planned its departure, else ''.
   final String plannedDepartureDate;
+
+  /// The king and queen mattresses packed around the cars
+  /// (docs/CONTAINER_SHIP_DAY.md). A flight carries none.
+  final Mattresses mattresses;
+
+  /// The day it sailed as staff gave it ("YYYY-MM-DD"), '' before it did or
+  /// for a box shipped before the day was asked; see [sailedOn].
+  final String sailedOnDayKey;
+
+  /// The day it sailed: the stored day, else the New York day of [sailedAt].
+  String get sailedOn => sailedDayKey(sailedOnDayKey, sailedAt);
 
   bool get isAir => shipMode == containerShipModeAir;
 
@@ -520,6 +534,12 @@ class ShippingContainer {
           : '',
       plannedDepartureDate: containerDayKeyValid(_text(d['plannedDepartureDate'], 10))
           ? _text(d['plannedDepartureDate'], 10)
+          : '',
+      mattresses: containerShipModeOf(d['shipMode']) == containerShipModeAir
+          ? Mattresses.none
+          : Mattresses.fromRaw(d['mattresses']),
+      sailedOnDayKey: shipDayNumberOf(d['sailedOnDayKey']) != null
+          ? _text(d['sailedOnDayKey'], 10)
           : '',
     );
   }

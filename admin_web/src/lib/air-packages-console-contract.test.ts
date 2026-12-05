@@ -25,7 +25,7 @@ test("the container form offers Sea / Air; air asks for the waybill and airline 
   assert.match(panel, /<label className="lst-field"><span>Airline<\/span>/);
   assert.match(panel, /\{!draftAir && \(\s*<label className="lst-field wide"><span>Shipping line<\/span>/);
   // After departure only the note changes on a flight (no shipping line to choose later).
-  assert.match(panel, /const changes = wasOpen \? payload : air \? \{ notes: payload\.notes \} : \{ notes: payload\.notes, carrierScac: payload\.carrierScac \};/);
+  assert.match(panel, /const changes = wasOpen \? payload : air \? \{ notes: payload\.notes, \.\.\.fixed \} : \{ notes: payload\.notes, carrierScac: payload\.carrierScac, \.\.\.fixed \};/);
   // The detail says Air waybill / Airline instead of the number and the line.
   assert.match(panel, /selectedAir \? \(\s*<div><span>Air waybill<\/span>/);
   assert.match(panel, /selectedAir \? \(\s*<div><span>Airline<\/span>/);

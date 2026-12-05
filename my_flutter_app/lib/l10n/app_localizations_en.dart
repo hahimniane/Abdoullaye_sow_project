@@ -9108,7 +9108,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ctrLockedNote =>
-      'Shipped. The list is the record of what went; only the notes and the shipping line stay open.';
+      'Shipped. The list is the record of what went; the shipped date, the mattresses, the notes and the shipping line stay open.';
 
   @override
   String get ctrNoContainers => 'No containers yet.';
@@ -21443,7 +21443,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get airLockedNote =>
-      'Departed. The list is the record of what went; only the notes stay open.';
+      'Departed. The list is the record of what went; the shipped date and the notes stay open.';
 
   @override
   String get airCustomsList => 'Customs list';
@@ -25078,4 +25078,77 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get askStatsSlow =>
       'Customers see you as often slow to answer. Answer or tap Not for us to fix it.';
+
+  @override
+  String get ctrShipDate => 'Shipped date';
+
+  @override
+  String get ctrShipDateHint =>
+      'The day it sailed. Today unless it left earlier.';
+
+  @override
+  String get airShipDateHint =>
+      'The day it departed. Today unless it left earlier.';
+
+  @override
+  String get ctrMattressesTitle => 'Mattresses packed around the cars';
+
+  @override
+  String get ctrMattressKing => 'King mattresses';
+
+  @override
+  String get ctrMattressQueen => 'Queen mattresses';
+
+  @override
+  String get ctrMattresses => 'Mattresses';
+
+  @override
+  String ctrMattressKingCount(int count) {
+    return '$count king';
+  }
+
+  @override
+  String ctrMattressQueenCount(int count) {
+    return '$count queen';
+  }
+
+  @override
+  String get ctrPacking => 'Packing';
+
+  @override
+  String get ctrAroundTheCars => 'Around the cars';
+
+  @override
+  String get ctrShipSheetNote =>
+      'The list is locked once it sails. Customers are told on WhatsApp.';
+
+  @override
+  String get airShipSheetNote =>
+      'The list is locked once it departs. Customers are told on WhatsApp.';
+
+  @override
+  String get ctrShipFixNote =>
+      'The shipped date and the mattresses can be corrected later with Edit.';
+
+  @override
+  String get airShipFixNote =>
+      'The shipped date can be corrected later with Edit.';
+
+  @override
+  String get ctrShipDayInvalid => 'Pick the day it was shipped.';
+
+  @override
+  String get ctrShipDayFuture => 'The shipped date cannot be after today.';
+
+  @override
+  String get ctrShipDayTooEarly =>
+      'The shipped date cannot be more than a year ago.';
+
+  @override
+  String get ctrShipDayNotShipped =>
+      'Mark it shipped first; the shipped date can be changed after that.';
+
+  @override
+  String get ctrMattressCountInvalid =>
+      'Enter the king and queen mattresses as whole numbers from 0 to 999.';
 }

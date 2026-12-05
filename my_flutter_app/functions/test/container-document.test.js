@@ -186,3 +186,38 @@ describe("the loading list of a flight", () => {
     assert.match(renderContainerDocument(model), /Container MSKU1234567/);
   });
 });
+
+describe("mattresses and cars at the top (docs/CONTAINER_SHIP_DAY.md)", () => {
+  const mixed = [
+    {kind: "barrels", barrelCount: 2, customerName: "Awa"},
+    {kind: "car", carYear: 2014, carMake: "Toyota", carModel: "Corolla",
+      vinNumber: "2T1BURHE0EC000001", customerName: "Moussa"},
+    {kind: "other", description: "TV", customerName: "Binta"},
+  ];
+  it("lists the mattresses first, then the cars, then the rest", () => {
+    const model = containerDocumentModel({container: box({
+      mattresses: {king: 10, queen: 15}}), lines: mixed, business});
+    assert.deepEqual(model.mattresses, {king: 10, queen: 15});
+    assert.deepEqual(model.lines.map((l) => l.kind),
+        ["car", "barrels", "other"]);
+    const html = renderContainerDocument(model);
+    const king = html.indexOf("King mattresses");
+    const queen = html.indexOf("Queen mattresses");
+    const car = html.indexOf("2014 Toyota Corolla");
+    assert.ok(king > 0 && queen > king && car > queen, "order");
+    assert.match(html, /<td class="qty">10<\/td>/);
+    assert.match(html, /<td class="qty">15<\/td>/);
+  });
+  it("leaves out a size with none, and a flight carries none", () => {
+    const html = renderContainerDocument(containerDocumentModel({
+      container: box({mattresses: {king: 0, queen: 3}}), lines: mixed,
+      business}));
+    assert.doesNotMatch(html, /King mattresses/);
+    assert.match(html, /Queen mattresses/);
+    const flight = containerDocumentModel({container: box({shipMode: "air",
+      airWaybill: "176-12345678", mattresses: {king: 4}}), lines: mixed,
+    business});
+    assert.deepEqual(flight.mattresses, {king: 0, queen: 0});
+    assert.doesNotMatch(renderContainerDocument(flight), /mattresses/);
+  });
+});

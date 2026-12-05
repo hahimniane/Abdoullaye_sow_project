@@ -75,6 +75,12 @@ test("All keeps the order the lines came in", () => {
   assert.equal(view.count, 3);
 });
 
+test("All puts the cars first (docs/CONTAINER_SHIP_DAY.md)", () => {
+  const rows = [line("b1", { kind: "barrels" }), line("c1", { kind: "car" }), line("o1", { kind: "other" }), line("c2", { kind: "car" })];
+  assert.deepEqual(loadingView(rows, "all", "").groups[0].lines.map((r) => r.id), ["c1", "c2", "b1", "o1"]);
+  assert.deepEqual(rows.map((r) => r.id), ["b1", "c1", "o1", "c2"], "the input is not reordered");
+});
+
 test("Not scanned yet: loadScannedPieces 0 or absent", () => {
   const rows = [
     line("none"),

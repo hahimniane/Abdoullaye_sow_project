@@ -16101,7 +16101,7 @@ abstract class AppLocalizations {
   /// No description provided for @ctrLockedNote.
   ///
   /// In en, this message translates to:
-  /// **'Shipped. The list is the record of what went; only the notes and the shipping line stay open.'**
+  /// **'Shipped. The list is the record of what went; the shipped date, the mattresses, the notes and the shipping line stay open.'**
   String get ctrLockedNote;
 
   /// No description provided for @ctrNoContainers.
@@ -36267,7 +36267,7 @@ abstract class AppLocalizations {
   /// No description provided for @airLockedNote.
   ///
   /// In en, this message translates to:
-  /// **'Departed. The list is the record of what went; only the notes stay open.'**
+  /// **'Departed. The list is the record of what went; the shipped date and the notes stay open.'**
   String get airLockedNote;
 
   /// No description provided for @airCustomsList.
@@ -42167,6 +42167,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Customers see you as often slow to answer. Answer or tap Not for us to fix it.'**
   String get askStatsSlow;
+
+  /// No description provided for @ctrShipDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Shipped date'**
+  String get ctrShipDate;
+
+  /// No description provided for @ctrShipDateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The day it sailed. Today unless it left earlier.'**
+  String get ctrShipDateHint;
+
+  /// No description provided for @airShipDateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The day it departed. Today unless it left earlier.'**
+  String get airShipDateHint;
+
+  /// No description provided for @ctrMattressesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mattresses packed around the cars'**
+  String get ctrMattressesTitle;
+
+  /// No description provided for @ctrMattressKing.
+  ///
+  /// In en, this message translates to:
+  /// **'King mattresses'**
+  String get ctrMattressKing;
+
+  /// No description provided for @ctrMattressQueen.
+  ///
+  /// In en, this message translates to:
+  /// **'Queen mattresses'**
+  String get ctrMattressQueen;
+
+  /// No description provided for @ctrMattresses.
+  ///
+  /// In en, this message translates to:
+  /// **'Mattresses'**
+  String get ctrMattresses;
+
+  /// No description provided for @ctrMattressKingCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} king'**
+  String ctrMattressKingCount(int count);
+
+  /// No description provided for @ctrMattressQueenCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} queen'**
+  String ctrMattressQueenCount(int count);
+
+  /// No description provided for @ctrPacking.
+  ///
+  /// In en, this message translates to:
+  /// **'Packing'**
+  String get ctrPacking;
+
+  /// No description provided for @ctrAroundTheCars.
+  ///
+  /// In en, this message translates to:
+  /// **'Around the cars'**
+  String get ctrAroundTheCars;
+
+  /// No description provided for @ctrShipSheetNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The list is locked once it sails. Customers are told on WhatsApp.'**
+  String get ctrShipSheetNote;
+
+  /// No description provided for @airShipSheetNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The list is locked once it departs. Customers are told on WhatsApp.'**
+  String get airShipSheetNote;
+
+  /// No description provided for @ctrShipFixNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The shipped date and the mattresses can be corrected later with Edit.'**
+  String get ctrShipFixNote;
+
+  /// No description provided for @airShipFixNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The shipped date can be corrected later with Edit.'**
+  String get airShipFixNote;
+
+  /// No description provided for @ctrShipDayInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the day it was shipped.'**
+  String get ctrShipDayInvalid;
+
+  /// No description provided for @ctrShipDayFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'The shipped date cannot be after today.'**
+  String get ctrShipDayFuture;
+
+  /// No description provided for @ctrShipDayTooEarly.
+  ///
+  /// In en, this message translates to:
+  /// **'The shipped date cannot be more than a year ago.'**
+  String get ctrShipDayTooEarly;
+
+  /// No description provided for @ctrShipDayNotShipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark it shipped first; the shipped date can be changed after that.'**
+  String get ctrShipDayNotShipped;
+
+  /// No description provided for @ctrMattressCountInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the king and queen mattresses as whole numbers from 0 to 999.'**
+  String get ctrMattressCountInvalid;
 }
 
 class _AppLocalizationsDelegate

@@ -1,0 +1,53 @@
+{
+  "shipRequest": [
+    {"name": "nothing sent ships today with no mattresses",
+      "raw": {}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": true, "dayKey": "2026-12-05", "isToday": true, "mattresses": {"king": 0, "queen": 0}}},
+    {"name": "today picked, 10 kings and 15 queens",
+      "raw": {"shippedOn": "2026-12-05", "mattresses": {"king": 10, "queen": 15}}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": true, "dayKey": "2026-12-05", "isToday": true, "mattresses": {"king": 10, "queen": 15}}},
+    {"name": "a day last week",
+      "raw": {"shippedOn": "2026-11-28", "mattresses": {"king": 4, "queen": 0}}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": true, "dayKey": "2026-11-28", "isToday": false, "mattresses": {"king": 4, "queen": 0}}},
+    {"name": "counts typed as text are read as numbers",
+      "raw": {"shippedOn": "2026-12-01", "mattresses": {"king": "3", "queen": ""}}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": true, "dayKey": "2026-12-01", "isToday": false, "mattresses": {"king": 3, "queen": 0}}},
+    {"name": "tomorrow is refused",
+      "raw": {"shippedOn": "2026-12-06"}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": false, "reason": "ship_day_future"}},
+    {"name": "more than a year back is refused",
+      "raw": {"shippedOn": "2025-12-01"}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": false, "reason": "ship_day_too_early"}},
+    {"name": "exactly 366 days back is allowed",
+      "raw": {"shippedOn": "2025-12-04"}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": true, "dayKey": "2025-12-04", "isToday": false, "mattresses": {"king": 0, "queen": 0}}},
+    {"name": "not a real day",
+      "raw": {"shippedOn": "2026-02-30"}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": false, "reason": "ship_day_invalid"}},
+    {"name": "US-style day is not a day key",
+      "raw": {"shippedOn": "12/01/2026"}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": false, "reason": "ship_day_invalid"}},
+    {"name": "a negative count is refused",
+      "raw": {"mattresses": {"king": -1, "queen": 2}}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": false, "reason": "mattress_count_invalid"}},
+    {"name": "half a mattress is refused",
+      "raw": {"mattresses": {"king": 1.5}}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": false, "reason": "mattress_count_invalid"}},
+    {"name": "a thousand is a typing mistake",
+      "raw": {"mattresses": {"queen": 1000}}, "ctx": {"todayKey": "2026-12-05", "air": false},
+      "expect": {"ok": false, "reason": "mattress_count_invalid"}},
+    {"name": "a flight carries no mattresses",
+      "raw": {"shippedOn": "2026-12-04", "mattresses": {"king": 5, "queen": 5}}, "ctx": {"todayKey": "2026-12-05", "air": true},
+      "expect": {"ok": true, "dayKey": "2026-12-04", "isToday": false, "mattresses": {"king": 0, "queen": 0}}}
+  ],
+  "normalizeMattresses": [
+    {"raw": null, "expect": {"king": 0, "queen": 0}},
+    {"raw": {"king": 10, "queen": 15}, "expect": {"king": 10, "queen": 15}},
+    {"raw": {"king": "x", "queen": -3, "twin": 4}, "expect": {"king": 0, "queen": 0}}
+  ],
+  "shipListOrder": [
+    {"lines": [{"id": "b1", "kind": "barrels"}, {"id": "c1", "kind": "car"}, {"id": "o1", "kind": "other"}, {"id": "c2", "kind": "car"}],
+      "expect": ["c1", "c2", "b1", "o1"]},
+    {"lines": [], "expect": []}
+  ]
+}

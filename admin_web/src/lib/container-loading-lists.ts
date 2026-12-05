@@ -16,6 +16,7 @@
  * `labelsPieceCount`.
  */
 
+import { shipListOrder } from "./container-ship.ts";
 import { asDate } from "./format.ts";
 import { containerLineTitle, containerLineIsStock, lineCustomerName, lineCustomerPhone } from "./container-manifest.ts";
 import {
@@ -146,7 +147,8 @@ export type LoadingView<T extends object = Row> = {
 
 /**
  * What the container page lists for one chip and one search. The search
- * (code, name, phone) narrows first; "All" keeps the order the lines came in.
+ * (code, name, phone) narrows first; "All" puts the cars first, then the
+ * rest in the order they came in (docs/CONTAINER_SHIP_DAY.md).
  */
 export function loadingView<T extends object>(lines: readonly T[], filter: LoadingFilter, query: string): LoadingView<T> {
   // filterWaitingPackages hands back the very rows it was given.
@@ -161,6 +163,7 @@ export function loadingView<T extends object>(lines: readonly T[], filter: Loadi
   let shown = searched;
   if (filter === "recent") shown = sortRecentlyAdded(searched);
   else if (filter === "unscanned") shown = searched.filter((row) => lineNotScanned(row));
+  else shown = shipListOrder(searched);
   return { groups: [{ key: filter, group: null, lines: shown }], count: shown.length };
 }
 

@@ -159,6 +159,19 @@ import { shippingCopy } from "@/lib/air-only";
 import { PiecesEditor } from "@/components/business/pieces-editor";
 import { OCEAN_CARRIERS, isKnownCarrierScac, oceanCarrierLabel } from "@/lib/ocean-carrier-catalog";
 import {
+  MATTRESS_LABELS,
+  MATTRESS_SIZES,
+  SHIP_MESSAGES,
+  mattressSummaryText,
+  normalizeMattresses,
+  sailedDayKeyOf,
+  shipEarliestKey,
+  shipRequest,
+  shipTodayKey,
+  type MattressSize,
+  type ShipRefusal,
+} from "@/lib/container-ship";
+import {
   DESTINATION_COUNTRIES,
   destinationCountryName,
   destinationCountryOptionForRow,
@@ -259,7 +272,52 @@ type ContainersPanelProps = {
 /** Stands in for a container with no lines, so the loading-list memos below keep a stable input. */
 const NO_ROWS: FirestoreRow[] = [];
 
-type ContainerModal = "" | "container" | "line" | "move" | "history" | "contacts" | "labels" | "assign" | "pickup";
+/**
+ * The shipped date and, for a box, the king and queen mattresses packed
+ * around the cars (docs/CONTAINER_SHIP_DAY.md). Used by "Mark shipped" and
+ * by Edit once it has shipped.
+ */
+function ShipFields({ draft, setDraft, air, max, min, idPrefix, autoFocus = false }: {
+  draft: ShipDraft;
+  setDraft: (update: (d: ShipDraft) => ShipDraft) => void;
+  air: boolean;
+  max: string;
+  min: string;
+  idPrefix: string;
+  autoFocus?: boolean;
+}) {
+  const setCount = (size: MattressSize, value: string) =>
+    setDraft((d) => ({ ...d, [size]: value.replace(/[^0-9]/g, "").slice(0, 3) }));
+  return (
+    <>
+      <label className="lst-field wide" htmlFor={`${idPrefix}-date`}>
+        <span>Shipped date</span>
+        <input id={`${idPrefix}-date`} type="date" value={draft.shippedOn} max={max} min={min} autoFocus={autoFocus}
+          onChange={(e) => setDraft((d) => ({ ...d, shippedOn: e.target.value }))} />
+        <small className="lst-hint">{air ? "The day it departed. Today unless it left earlier." : "The day it sailed. Today unless it left earlier."}</small>
+      </label>
+      {!air && (
+        <>
+          <p className="lst-field wide ctn-ship-mattress-lede"><span>Mattresses packed around the cars</span></p>
+          {MATTRESS_SIZES.map((size) => (
+            <label className="lst-field" key={size} htmlFor={`${idPrefix}-${size}`}>
+              <span>{MATTRESS_LABELS[size]}</span>
+              <input id={`${idPrefix}-${size}`} type="number" inputMode="numeric" min={0} max={999} step={1}
+                value={draft[size]} onChange={(e) => setCount(size, e.target.value)}
+                onFocus={(e) => e.target.select()} />
+            </label>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+type ContainerModal = "" | "container" | "line" | "move" | "history" | "contacts" | "labels" | "assign" | "pickup" | "ship";
+
+/** The "mark shipped" answers, and the same fields when a shipped one is
+ * corrected (docs/CONTAINER_SHIP_DAY.md). Counts as typed. */
+type ShipDraft = { shippedOn: string; king: string; queen: string };
 
 /** The two lists the panel offers: the containers, and the packages still waiting for one. */
 export type ListView = "containers" | "waiting" | "requests";
@@ -432,6 +490,8 @@ export function ContainersPanel({
   }, [focusView, focusRequestId, setView]);
 
   const [modal, setModal] = useState<ContainerModal>("");
+  const [shipDraft, setShipDraft] = useState<ShipDraft>({ shippedOn: "", king: "0", queen: "0" });
+  const [shipContainerId, setShipContainerId] = useState("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState("");
   // Senders of packages just added who have not said yes or no to texts yet.
@@ -729,6 +789,7 @@ export function ContainersPanel({
     setContactsLineId("");
     setPickupContainerId("");
     setPickupTouched(false);
+    setShipContainerId("");
     setLabelsContainerId("");
     setLabelsLineId("");
   }
@@ -753,6 +814,9 @@ export function ContainersPanel({
 
   function openEdit(row: FirestoreRow) {
     setContainerDraft(containerDraftFromRow(row));
+    // A shipped one: its sailing day and mattresses stay correctable.
+    const m = normalizeMattresses(row.mattresses);
+    setShipDraft({ shippedOn: sailedDayKeyOf(row), king: String(m.king), queen: String(m.queen) });
     setEditingContainerId(String(row.id));
     setDraftError("");
     setModal("container");
@@ -786,7 +850,10 @@ export function ContainersPanel({
         // The shipping line stays choosable after sailing: that is when
         // carrier tracking needs it. A flight has none: its waybill and
         // airline are locked with the rest once it has departed.
-        const changes = wasOpen ? payload : air ? { notes: payload.notes } : { notes: payload.notes, carrierScac: payload.carrierScac };
+        const shipped = wasOpen ? null : shipChangesFor(containerById.get(editing));
+        if (shipped && "reason" in shipped) throw new Error(SHIP_MESSAGES[shipped.reason]);
+        const fixed = shipped ? shipped.changes : {};
+        const changes = wasOpen ? payload : air ? { notes: payload.notes, ...fixed } : { notes: payload.notes, carrierScac: payload.carrierScac, ...fixed };
         await httpsCallable(functions, "updateContainer")({ businessId, containerId: editing, changes });
       } else {
         const response = await httpsCallable(functions, "createContainer")({ businessId, ...payload });
@@ -853,20 +920,68 @@ export function ContainersPanel({
       setModal("pickup");
       return;
     }
+    // Shipping asks the day it sailed and, for a box, the mattresses packed
+    // around the cars (docs/CONTAINER_SHIP_DAY.md).
+    if (next === "shipped") {
+      setShipDraft({ shippedOn: shipTodayKey(), king: "0", queen: "0" });
+      setDraftError("");
+      setShipContainerId(String(row.id));
+      setModal("ship");
+      return;
+    }
     const title = containerTitle(row);
     const air = isAirContainer(row);
     const ok = await confirmImportantAction(
-      next === "shipped"
-        ? `Mark ${title} as shipped? Today becomes its ${air ? "departure" : "sailing"} date and the list is locked; only notes can change after this.`
-        : `Mark ${title} ready for pickup? Customers are told on WhatsApp where to collect, and the ${air ? "shipment" : "container"} closes.`,
-      next === "shipped"
-        ? `Marquer ${title} comme expédié ? Aujourd’hui devient sa date de départ et la liste est verrouillée ; seules les notes pourront changer ensuite.`
-        : `Marquer ${title} prêt à récupérer ? Les clients sont prévenus sur WhatsApp de l’endroit où récupérer, et ${air ? "l’envoi" : "le conteneur"} est clôturé.`,
+      `Mark ${title} ready for pickup? Customers are told on WhatsApp where to collect, and the ${air ? "shipment" : "container"} closes.`,
+      `Marquer ${title} prêt à récupérer ? Les clients sont prévenus sur WhatsApp de l’endroit où récupérer, et ${air ? "l’envoi" : "le conteneur"} est clôturé.`,
     );
     if (!ok) return;
-    await runPanelAction(setBusy, setFlash, next === "shipped" ? "Marked as shipped." : "Marked ready for pickup.", async () => {
+    await runPanelAction(setBusy, setFlash, "Marked ready for pickup.", async () => {
       await httpsCallable(functions, "setContainerStatus")({ businessId, containerId: String(row.id), status: next });
     });
+  }
+
+  // The answers to "mark shipped": the day and the mattresses go with the
+  // status change, checked here as the server will.
+  async function markShipped() {
+    const row = shipContainerId ? containerById.get(shipContainerId) : undefined;
+    if (!row) return;
+    const checked = shipRequest(
+      { shippedOn: shipDraft.shippedOn, mattresses: { king: shipDraft.king, queen: shipDraft.queen } },
+      { todayKey: shipTodayKey(), air: isAirContainer(row) },
+    );
+    if (!checked.ok) {
+      setDraftError(SHIP_MESSAGES[checked.reason]);
+      return;
+    }
+    setDraftError("");
+    await runPanelAction(setBusy, setFlash, "Marked as shipped.", async () => {
+      await httpsCallable(functions, "setContainerStatus")({
+        businessId,
+        containerId: String(row.id),
+        status: "shipped",
+        shippedOn: checked.dayKey,
+        mattresses: checked.mattresses,
+      });
+      closeModal();
+    }, failInModal);
+  }
+
+  // A shipped container's corrections: only what changed is sent.
+  function shipChangesFor(row: FirestoreRow | undefined): { changes: Record<string, unknown> } | { reason: ShipRefusal } {
+    if (!row) return { changes: {} };
+    const checked = shipRequest(
+      { shippedOn: shipDraft.shippedOn, mattresses: { king: shipDraft.king, queen: shipDraft.queen } },
+      { todayKey: shipTodayKey(), air: isAirContainer(row) },
+    );
+    if (!checked.ok) return { reason: checked.reason };
+    const changes: Record<string, unknown> = {};
+    if (checked.dayKey !== sailedDayKeyOf(row)) changes.shippedOn = checked.dayKey;
+    const before = normalizeMattresses(row.mattresses);
+    if (!isAirContainer(row) && (before.king !== checked.mattresses.king || before.queen !== checked.mattresses.queen)) {
+      changes.mattresses = checked.mattresses;
+    }
+    return { changes };
   }
 
   // The answer to the pickup question: save the place (unless skipped),
@@ -1318,6 +1433,10 @@ export function ContainersPanel({
   const contactsLineContainer = contactsLine ? containerById.get(text(contactsLine.containerId, "")) : undefined;
   const labelsContainer = labelsContainerId ? containerById.get(labelsContainerId) : undefined;
   const pickupContainer = pickupContainerId ? containerById.get(pickupContainerId) : undefined;
+  const shipContainer = shipContainerId ? containerById.get(shipContainerId) : undefined;
+  const shipTodayValue = shipTodayKey();
+  const shipEarliestValue = shipEarliestKey(shipTodayValue);
+  const selectedMattresses = selected && !selectedAir ? mattressSummaryText(selected.mattresses) : "";
   const pickupErrors = pickupTouched ? pickupAskErrors(pickupDraft) : {};
   const labelsLine = labelsLineId ? lines.rows.find((row) => String(row.id) === labelsLineId) : undefined;
   const conflictContainer = conflictId ? containerById.get(conflictId) : undefined;
@@ -1387,7 +1506,7 @@ export function ContainersPanel({
               </div>
               <div className="ctn-detail-actions">
                 <button className="lst-btn ghost" type="button" disabled={busy} onClick={() => openEdit(selected)}>
-                  <Pencil size={14} /> {selectedOpen ? "Edit" : "Add a note"}
+                  <Pencil size={14} /> Edit
                 </button>
                 <button className="lst-btn ghost" type="button" disabled={busy} aria-busy={busy} onClick={() => void openLoadingList(selected)}>
                   {busy ? <RefreshCw className="spin" size={14} /> : <Printer size={14} />} Loading list
@@ -1434,6 +1553,9 @@ export function ContainersPanel({
               {Boolean(selected.arrivedAt) && <div><span>Ready for pickup</span><b>{formatDate(selected.arrivedAt)}</b></div>}
               {selectedCounts && (
                 <div><span>On board</span><b>{selectedCounts.carCount} · {selectedCounts.barrelCount} · {selectedCounts.otherCount}</b><small>cars · barrels · other</small></div>
+              )}
+              {selectedMattresses && (
+                <div><span>Mattresses</span><b data-no-translate>{selectedMattresses}</b><small>Packing around the cars</small></div>
               )}
               {selectedDelivery && showsDeliveryProgress(selected, selectedDelivery) && (
                 <div><span>Delivered</span><b data-no-translate>{deliveredOfText(selectedDelivery, lang)}</b></div>
@@ -1489,6 +1611,16 @@ export function ContainersPanel({
             <div className="mini-table">
               <div className="ctn-table">
                 <div className="mini-table-head"><span>Cargo</span><span>Whose</span>{selectedStatus === "arrived" ? <span>Delivery</span> : <span>Added</span>}<span aria-hidden="true"></span></div>
+                {/* The mattresses packed around the cars come first, then the
+                    cars (docs/CONTAINER_SHIP_DAY.md). */}
+                {selectedMattresses && activeFilter === "all" && loadSearch.trim().length < 2 && MATTRESS_SIZES.filter((size) => normalizeMattresses(selected.mattresses)[size] > 0).map((size) => (
+                  <div className="mini-table-row ctn-packing-row" key={`mattress-${size}`}>
+                    <span><strong>{MATTRESS_LABELS[size]}</strong><small data-no-translate>× {normalizeMattresses(selected.mattresses)[size]}</small></span>
+                    <span><strong>Packing</strong><small>Around the cars</small></span>
+                    <span></span>
+                    <span aria-hidden="true"></span>
+                  </div>
+                ))}
                 {loadView.groups.map((section) => (
                 <Fragment key={section.key}>
                 {section.group && (
@@ -1814,12 +1946,12 @@ export function ContainersPanel({
           <div className="lst-modal" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
             <header className="lst-modal-head">
               <div>
-                <h3>{!editingContainerId ? (draftAir ? "New shipment" : "New container") : selectedOpen ? (draftAir ? "Edit shipment" : "Edit container") : "Add a note"}</h3>
+                <h3>{!editingContainerId ? (draftAir ? "New shipment" : "New container") : draftAir ? "Edit shipment" : "Edit container"}</h3>
                 <p>{!editingContainerId
                   ? (draftAir ? "Give it a working name now; the air waybill can come later." : "Give it a working name now; the container number can come later.")
                   : selectedOpen
                     ? (draftAir ? "Name, waybill, airline, reference and destination stay editable until it departs." : "Name, number, reference and destination stay editable until it ships.")
-                    : "The list is the record of what went. A correction after sailing is written beside it, as a note."}</p>
+                    : "The list is the record of what went and stays locked. The shipped date, the mattresses and the notes can still be corrected."}</p>
               </div>
               <button className="lst-icon-btn" type="button" onClick={closeModal} aria-label="Close"><X size={18} /></button>
             </header>
@@ -1901,6 +2033,9 @@ export function ContainersPanel({
                     {OCEAN_CARRIERS.map((carrier) => (<option key={carrier.scac} value={carrier.scac} data-no-translate>{`${carrier.name} · ${carrier.scac}`}</option>))}
                   </select>
                 </label>
+                )}
+                {editingContainerId && !selectedOpen && (
+                  <ShipFields draft={shipDraft} setDraft={setShipDraft} air={draftAir} max={shipTodayValue} min={shipEarliestValue} idPrefix="ctn-edit" />
                 )}
                 <label className="lst-field wide"><span>Notes</span><textarea rows={3} value={containerDraft.notes} onChange={(e) => setContainerDraft((d) => ({ ...d, notes: e.target.value }))} /></label>
               </div>
@@ -2138,6 +2273,37 @@ export function ContainersPanel({
               <button className="lst-add" type="button" disabled={busy || moveTargets.length === 0} aria-busy={busy} onClick={() => void moveLine()}>
                 {busy ? <RefreshCw className="spin" size={16} /> : <ArrowRightLeft size={16} />}
                 {busy ? "Moving..." : "Move line"}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {modal === "ship" && shipContainer && (
+        <div className="lst-modal-overlay" role="dialog" aria-modal="true" {...overlayDismiss(closeModal)}>
+          <div className="lst-modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+            <header className="lst-modal-head">
+              <div>
+                <h3>Mark as shipped</h3>
+                <p><strong data-no-translate>{containerTitle(shipContainer)}</strong>{" "}
+                  <span>{isAirContainer(shipContainer)
+                    ? "The list is locked once it departs. Customers are told on WhatsApp."
+                    : "The list is locked once it sails. Customers are told on WhatsApp."}</span></p>
+              </div>
+              <button className="lst-icon-btn" type="button" onClick={closeModal} aria-label="Close"><X size={18} /></button>
+            </header>
+            <div className="lst-modal-body">
+              {draftError && <div className="lst-form-error" role="alert">{draftError}</div>}
+              <div className="lst-form-grid">
+                <ShipFields draft={shipDraft} setDraft={setShipDraft} air={isAirContainer(shipContainer)} max={shipTodayValue} min={shipEarliestValue} idPrefix="ctn-ship" autoFocus />
+              </div>
+              <p className="lst-hint">The shipped date and the mattresses can be corrected later with Edit.</p>
+            </div>
+            <footer className="lst-modal-foot">
+              <button className="lst-btn ghost" type="button" disabled={busy} onClick={closeModal}>Cancel</button>
+              <button className="lst-add" type="button" disabled={busy} aria-busy={busy} onClick={() => void markShipped()}>
+                {busy ? <RefreshCw className="spin" size={16} /> : <Ship size={16} />}
+                {busy ? "Saving..." : "Mark shipped"}
               </button>
             </footer>
           </div>

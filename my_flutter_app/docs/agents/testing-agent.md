@@ -489,6 +489,9 @@ Add recurring failure modes, project-specific fake patterns, and useful commands
 - `app_en.arb` and `app_fr.arb` must have the same keys *including* `@key`
   metadata blocks (`freight_category_test.dart` "catalogs stay key for key
   identical"). Either add the `@key` block to both files or to neither.
+  Insert new keys as text next to a neighbour key; loading and re-dumping an
+  ARB through a JSON library rewrites ~1,100 unrelated lines (escapes,
+  spacing) and buries the real change in review.
 - WhatsApp messages: the template name and `{{n}}` order are tested in
   `functions/test/whatsapp-templates.test.js`, which also checks each
   template's variable count against `docs/WHATSAPP_CONTAINER_UPDATES.md`.
