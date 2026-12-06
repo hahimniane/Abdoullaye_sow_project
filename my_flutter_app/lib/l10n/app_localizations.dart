@@ -42287,6 +42287,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter the king and queen mattresses as whole numbers from 0 to 999.'**
   String get ctrMattressCountInvalid;
+
+  /// No description provided for @parkedVinAlreadyParked.
+  ///
+  /// In en, this message translates to:
+  /// **'This car is already parked: {record}. Open that record instead of parking it again.'**
+  String parkedVinAlreadyParked(String record);
+
+  /// No description provided for @parkedVinSince.
+  ///
+  /// In en, this message translates to:
+  /// **'since {date}'**
+  String parkedVinSince(String date);
+
+  /// No description provided for @parkedVinNoCode.
+  ///
+  /// In en, this message translates to:
+  /// **'no code'**
+  String get parkedVinNoCode;
 }
 
 class _AppLocalizationsDelegate

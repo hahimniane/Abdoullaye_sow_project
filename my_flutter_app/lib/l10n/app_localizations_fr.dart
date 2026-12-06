@@ -25530,4 +25530,17 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get ctrMattressCountInvalid =>
       'Saisissez les matelas king et queen en nombres entiers de 0 à 999.';
+
+  @override
+  String parkedVinAlreadyParked(String record) {
+    return 'Cette voiture est déjà garée : $record. Ouvrez ce dossier au lieu de la garer une deuxième fois.';
+  }
+
+  @override
+  String parkedVinSince(String date) {
+    return 'depuis le $date';
+  }
+
+  @override
+  String get parkedVinNoCode => 'sans code';
 }

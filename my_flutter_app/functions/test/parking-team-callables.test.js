@@ -152,3 +152,63 @@ describe("changing whose car it is", () => {
     (error) => error.code === "invalid-argument");
   });
 });
+
+// One car, one stay at a time (docs/PARKED_VIN_GUARD.md): Keren's Prius was
+// parked by Yao on Dec 4 and again by Abdoulaye on Dec 5, backdated.
+describe("the same car parked twice", () => {
+  const VIN = "JTDKN3DU9D0353089";
+  it("refuses the second stay and names the first; a void frees the car",
+      async () => {
+        const first = await run("createBusinessParkingEntry", MUSA,
+            entry({forStaffId: ABD, vinNumber: VIN, endDate: ""}));
+        const firstId = first.entryId || first.id;
+        await assert.rejects(run("createBusinessParkingEntry", ABD,
+            entry({forStaffId: ABD, vinNumber: "jtdkn3du9d0353089",
+              endDate: ""})), (error) => {
+          assert.equal(error.code, "already-exists");
+          assert.equal(error.details.reason, "vin_already_parked");
+          assert.equal(error.details.existingEntryId, firstId);
+          assert.equal(error.details.existingTrackingCode,
+              first.trackingCode);
+          assert.equal(error.details.existingParkingDate, day(1));
+          assert.match(error.message, /already parked/);
+          return true;
+        });
+        // Editing the first car (its own VIN) is never refused.
+        await run("updateBusinessParkingEntry", MUSA,
+            {entryId: firstId, changes: {carModel: "Prius"}});
+        // Voided by the owner: the car can be parked again.
+        await run("updateBusinessParkingEntry", OWNER,
+            {entryId: firstId, action: "void", reason: "Entered twice"});
+        const again = await run("createBusinessParkingEntry", ABD,
+            entry({forStaffId: ABD, vinNumber: VIN, endDate: ""}));
+        assert.ok(again.entryId || again.id);
+      });
+
+  it("an edit that moves another car onto a parked VIN is refused",
+      async () => {
+        const parked = await run("createBusinessParkingEntry", MUSA,
+            entry({vinNumber: "2T3DFREV7GW486871", customerName: "Fatou Ba",
+              customerPhone: "+12015550102"}));
+        const other = await run("createBusinessParkingEntry", MUSA,
+            entry({vinNumber: "5YFBURHE0EP142170", customerName: "Fatou Ba",
+              customerPhone: "+12015550102"}));
+        await assert.rejects(run("updateBusinessParkingEntry", MUSA,
+            {entryId: other.entryId || other.id,
+              changes: {vinNumber: "2T3DFREV7GW486871"}}),
+        (error) => error.details?.reason === "vin_already_parked" &&
+          error.details.existingEntryId === (parked.entryId || parked.id));
+      });
+
+  it("a car that left can come back the day it left", async () => {
+    await run("createBusinessParkingEntry", MUSA,
+        entry({vinNumber: "JN1BJ1CP7JW108928", startDate: day(1),
+          endDate: day(3), customerName: "Fatou Ba",
+          customerPhone: "+12015550102"}));
+    const back = await run("createBusinessParkingEntry", MUSA,
+        entry({vinNumber: "JN1BJ1CP7JW108928", startDate: day(3),
+          endDate: day(5), customerName: "Fatou Ba",
+          customerPhone: "+12015550102"}));
+    assert.ok(back.entryId || back.id);
+  });
+});

@@ -95,6 +95,7 @@ import {
   withSelectedDestinationCountry,
 } from "@/lib/destination-countries";
 import { confirmImportantAction } from "@/lib/action-confirmation";
+import { parkedVinNotice, parkedVinRefusal } from "@/lib/parked-vin";
 import {
   lotDuplicateGroupsFrom,
   lotDuplicateNotice,
@@ -5438,9 +5439,10 @@ export function ParkingPanel({
             : "Parking record updated.",
       );
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "The parking record could not be updated.",
-      );
+      const parked = parkedVinRefusal(error);
+      setMessage(parked
+        ? parkedVinNotice(parked, formatDayKey, currentLanguage() === "fr" ? "fr" : "en")
+        : error instanceof Error ? error.message : "The parking record could not be updated.");
     } finally {
       setBusy(false);
     }
@@ -5732,7 +5734,12 @@ export function ParkingPanel({
         }
       }
     } catch (error) {
-      setEntryMessage(error instanceof Error ? error.message : "The car could not be recorded.");
+      // The same car already parked (docs/PARKED_VIN_GUARD.md): name the
+      // record to open, in the page's language.
+      const parked = parkedVinRefusal(error);
+      setEntryMessage(parked
+        ? parkedVinNotice(parked, formatDayKey, currentLanguage() === "fr" ? "fr" : "en")
+        : error instanceof Error ? error.message : "The car could not be recorded.");
     } finally {
       setEntryBusy(false);
     }

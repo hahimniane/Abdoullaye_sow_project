@@ -25151,4 +25151,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get ctrMattressCountInvalid =>
       'Enter the king and queen mattresses as whole numbers from 0 to 999.';
+
+  @override
+  String parkedVinAlreadyParked(String record) {
+    return 'This car is already parked: $record. Open that record instead of parking it again.';
+  }
+
+  @override
+  String parkedVinSince(String date) {
+    return 'since $date';
+  }
+
+  @override
+  String get parkedVinNoCode => 'no code';
 }

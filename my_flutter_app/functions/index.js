@@ -661,6 +661,7 @@ const staffExpenseLedger = require("./staff_expense_ledger");
 const staffBalances = require("./staff_balances");
 const staffBalanceMonths = require("./staff_balance_months");
 const staffStatement = require("./staff_statement");
+const parkedVin = require("./parked_vin");
 const teamSettle = require("./team_settle");
 const {
   resolveBillingPlan,
@@ -14346,6 +14347,39 @@ async function parkingTeamFields(db, {businessId, business, staffId, phone}) {
   return {forStaffId: fields.forStaffId, forStaffName: fields.forStaffName};
 }
 
+/**
+ * Inside a transaction: refuses a stay for a car already parked at the
+ * business on overlapping days (docs/PARKED_VIN_GUARD.md). Reads every
+ * parkedCars row of the business with the same VIN (as typed, and without
+ * spaces when that differs).
+ *
+ * @param {object} transaction The transaction (reads before any write).
+ * @param {object} db Firestore.
+ * @param {string} businessId The business.
+ * @param {{vinNumber: string, startDate: Date, endDate: ?Date}} stay The
+ *   new or edited stay.
+ * @param {string} excludeId The record being edited ("" for a new one).
+ * @return {Promise<void>}
+ */
+async function refuseParkedVin(transaction, db, businessId, stay,
+    excludeId = "") {
+  const typed = String(stay?.vinNumber || "").trim().toUpperCase();
+  const key = parkedVin.parkedVinKey(typed);
+  if (key.length < parkedVin.MIN_VIN_KEY) return;
+  const values = [...new Set([typed, key])];
+  const snaps = await Promise.all(values.map((value) => transaction.get(
+      db.collection("parkedCars")
+          .where("businessId", "==", businessId)
+          .where("vinNumber", "==", value))));
+  const rows = snaps.flatMap((snap) => snap.docs.map((doc) =>
+    ({id: doc.id, ...doc.data()})));
+  const clash = parkedVin.parkedVinConflict(stay, rows, {excludeId});
+  if (clash) {
+    throw new HttpsError("already-exists", parkedVin.parkedVinMessage(clash),
+        parkedVin.parkedVinRefusalDetails(clash));
+  }
+}
+
 exports.createBusinessParkingEntry = onCall(
     {
       enforceAppCheck: ENFORCE_APP_CHECK,
@@ -14401,6 +14435,9 @@ exports.createBusinessParkingEntry = onCall(
         }
         const business = businessDoc.data() || {};
         entryBusinessName = String(business.name || "").trim();
+        // One car, one stay at a time: the same VIN parked twice is billed
+        // twice (docs/PARKED_VIN_GUARD.md).
+        await refuseParkedVin(transaction, db, input.businessId, input);
         if (!businessOffersParking(business)) {
           throw new HttpsError(
               "failed-precondition",
@@ -17804,6 +17841,9 @@ exports.updateBusinessParkingEntry = onCall(
           throw new HttpsError("not-found", "Business not found");
         }
         const business = businessDoc.data() || {};
+        // A new VIN or new dates must not land on a car already parked
+        // (docs/PARKED_VIN_GUARD.md); the record itself does not count.
+        await refuseParkedVin(transaction, db, businessId, input, entryRef.id);
         const reservations = await transaction.get(availabilityQuery);
         // This record must not count against its own availability, or moving
         // a car's dates by a day would report the lot as full.

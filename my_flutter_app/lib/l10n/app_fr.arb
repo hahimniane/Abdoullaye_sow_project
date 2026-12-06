@@ -14688,5 +14688,8 @@
   "ctrShipDayFuture": "La date d’expédition ne peut pas être après aujourd’hui.",
   "ctrShipDayTooEarly": "La date d’expédition ne peut pas remonter à plus d’un an.",
   "ctrShipDayNotShipped": "Marquez-le d’abord comme expédié ; la date d’expédition pourra être changée ensuite.",
-  "ctrMattressCountInvalid": "Saisissez les matelas king et queen en nombres entiers de 0 à 999."
+  "ctrMattressCountInvalid": "Saisissez les matelas king et queen en nombres entiers de 0 à 999.",
+  "parkedVinAlreadyParked": "Cette voiture est déjà garée : {record}. Ouvrez ce dossier au lieu de la garer une deuxième fois.",
+  "parkedVinSince": "depuis le {date}",
+  "parkedVinNoCode": "sans code"
 }

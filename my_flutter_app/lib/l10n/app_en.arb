@@ -14698,5 +14698,10 @@
   "ctrShipDayFuture": "The shipped date cannot be after today.",
   "ctrShipDayTooEarly": "The shipped date cannot be more than a year ago.",
   "ctrShipDayNotShipped": "Mark it shipped first; the shipped date can be changed after that.",
-  "ctrMattressCountInvalid": "Enter the king and queen mattresses as whole numbers from 0 to 999."
+  "ctrMattressCountInvalid": "Enter the king and queen mattresses as whole numbers from 0 to 999.",
+  "parkedVinAlreadyParked": "This car is already parked: {record}. Open that record instead of parking it again.",
+  "@parkedVinAlreadyParked": {"placeholders": {"record": {"type": "String"}}},
+  "parkedVinSince": "since {date}",
+  "@parkedVinSince": {"placeholders": {"date": {"type": "String"}}},
+  "parkedVinNoCode": "no code"
 }

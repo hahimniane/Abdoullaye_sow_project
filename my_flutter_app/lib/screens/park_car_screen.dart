@@ -17,6 +17,8 @@ import '../models/parking_availability.dart';
 import '../models/parked_car.dart';
 import '../providers/auth_provider.dart';
 import '../screens/vin_scanner_screen.dart';
+import '../services/parked_vin.dart';
+import '../utils/parked_vin_localization.dart';
 import '../services/vin_catalog_matcher.dart';
 import '../services/lot_customers.dart';
 import '../services/lot_ledger.dart' show LotStaff, withBusinessOwner;
@@ -1244,10 +1246,19 @@ class _ParkCarScreenState extends State<ParkCarScreen> {
       if (!mounted) return;
       // A lot refusal ("that lot is full") is said in the reader's language,
       // never in the server's English.
-      final lotRefusal = parkingLotRefusalText(
-        l10n,
-        parkingLotRefusalReason(error),
-      );
+      final parked = error is FirebaseFunctionsException
+          ? parkedVinRefusalFrom(error.details)
+          : null;
+      final lotRefusal = parked != null
+          ? parkedVinRefusalText(
+              l10n,
+              parked,
+              Localizations.localeOf(context).languageCode,
+            )
+          : parkingLotRefusalText(
+              l10n,
+              parkingLotRefusalReason(error),
+            );
       showErrorSnackBar(
         context,
         lotRefusal.isNotEmpty

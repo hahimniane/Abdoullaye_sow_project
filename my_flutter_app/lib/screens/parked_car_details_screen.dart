@@ -15,6 +15,8 @@ import '../models/parked_car.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../data/car_catalog.dart';
+import '../services/parked_vin.dart';
+import '../utils/parked_vin_localization.dart';
 import '../services/audit_summaries.dart';
 import '../services/business_account_receiver.dart';
 import '../services/business_parking_entry.dart';
@@ -708,7 +710,16 @@ class _ParkedCarDetailsScreenState extends State<ParkedCarDetailsScreen> {
       // The server's refusal says something this screen's copy cannot - "This
       // parking has been paid for and can no longer be edited", or which field
       // it would not accept - so it is shown as written.
-      final message = (error.message ?? '').trim();
+      // The same car already parked under another record
+      // (docs/PARKED_VIN_GUARD.md): named in the reader's language.
+      final parked = parkedVinRefusalFrom(error.details);
+      final message = parked != null
+          ? parkedVinRefusalText(
+              l10n,
+              parked,
+              Localizations.localeOf(context).languageCode,
+            )
+          : (error.message ?? '').trim();
       showErrorSnackBar(
         context,
         message.isEmpty ? l10n.parkingRecordCouldNotBeUpdated : message,
