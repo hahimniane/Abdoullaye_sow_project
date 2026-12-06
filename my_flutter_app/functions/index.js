@@ -25366,12 +25366,15 @@ function containerShipTodayKey() {
  * The audit's words for a sailing day and mattresses.
  *
  * @param {?object} ship An accepted shipRequest.
- * @return {string} "" or ", sailed 2026-11-28, mattresses 10 king 15 queen".
+ * @return {string} "" or ", sailed Nov 28, 2026, mattresses 10 king 15
+ *   queen" (admin_web/src/lib/audit-summaries.ts reads it in French).
  */
 function containerShipAuditText(ship) {
   if (!ship || !ship.ok) return "";
   const parts = [];
-  if (!ship.isToday) parts.push(`sailed ${ship.dayKey}`);
+  if (!ship.isToday) {
+    parts.push(`sailed ${parkingReceiptPdf.usDayKey(ship.dayKey)}`);
+  }
   if (containerShip.mattressTotal(ship.mattresses) > 0) {
     parts.push(`mattresses ${ship.mattresses.king} king ` +
       `${ship.mattresses.queen} queen`);

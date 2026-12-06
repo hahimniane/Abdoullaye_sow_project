@@ -492,6 +492,14 @@ Add recurring failure modes, project-specific fake patterns, and useful commands
   Insert new keys as text next to a neighbour key; loading and re-dumping an
   ARB through a JSON library rewrites ~1,100 unrelated lines (escapes,
   spacing) and buries the real change in review.
+- History sentences (`lotLedgerAudit.summary`) are English on the server and
+  read in French through two mirrored translators:
+  `admin_web/src/lib/audit-summaries.ts` and
+  `lib/services/audit_summaries.dart` (History sheet, Today feed, parked-car
+  history). Both run `functions/test/fixtures/audit-summary-cases.json`. A new
+  or changed server sentence needs its shape in both files and a case in the
+  fixture. Put specific shapes before the generic `Removed …` / `Received …
+  from …` / `Changed …` rules, which otherwise half-translate them.
 - WhatsApp messages: the template name and `{{n}}` order are tested in
   `functions/test/whatsapp-templates.test.js`, which also checks each
   template's variable count against `docs/WHATSAPP_CONTAINER_UPDATES.md`.

@@ -15,6 +15,7 @@ import '../models/parked_car.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../data/car_catalog.dart';
+import '../services/audit_summaries.dart';
 import '../services/business_account_receiver.dart';
 import '../services/business_parking_entry.dart';
 import '../services/container_manifest.dart';
@@ -2399,8 +2400,9 @@ class _ParkedCarDetailsScreenState extends State<ParkedCarDetailsScreen> {
                           Divider(height: 18, color: Colors.grey.shade200),
                       itemBuilder: (context, i) {
                         final d = docs[i].data();
-                        final summary = (d['summary'] ?? d['action'] ?? '')
-                            .toString();
+                        final summary = auditSummaryFor(
+                            (d['summary'] ?? d['action'] ?? '').toString(),
+                            Localizations.localeOf(context).languageCode);
                         final who = _staffLabel(d['byStaffId']);
                         final rawAt = d['at'];
                         final at = rawAt is Timestamp ? rawAt.toDate() : null;

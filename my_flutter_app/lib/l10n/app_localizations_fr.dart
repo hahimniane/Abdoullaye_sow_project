@@ -25491,7 +25491,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get ctrPacking => 'Protection';
+  String get ctrPacking => 'Calage';
 
   @override
   String get ctrAroundTheCars => 'Autour des voitures';

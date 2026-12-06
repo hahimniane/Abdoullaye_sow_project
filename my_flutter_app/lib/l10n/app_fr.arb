@@ -14678,7 +14678,7 @@
   "@ctrMattressKingCount": {"placeholders": {"count": {"type": "int"}}},
   "ctrMattressQueenCount": "{count} queen",
   "@ctrMattressQueenCount": {"placeholders": {"count": {"type": "int"}}},
-  "ctrPacking": "Protection",
+  "ctrPacking": "Calage",
   "ctrAroundTheCars": "Autour des voitures",
   "ctrShipSheetNote": "La liste est verrouillée dès qu’il prend la mer. Les clients sont prévenus sur WhatsApp.",
   "airShipSheetNote": "La liste est verrouillée dès le départ. Les clients sont prévenus sur WhatsApp.",

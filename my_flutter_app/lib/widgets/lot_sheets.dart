@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../l10n/app_localizations.dart';
+import '../services/audit_summaries.dart';
 import '../services/lot_ledger.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
@@ -709,7 +710,8 @@ class LotHistorySheet extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        event.summary,
+                        auditSummaryFor(event.summary,
+                            Localizations.localeOf(context).languageCode),
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,

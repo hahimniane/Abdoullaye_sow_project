@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
+import '../services/audit_summaries.dart';
 import '../services/business_today.dart';
 import '../services/business_today_service.dart';
 import '../services/notification_routing.dart' show BusinessHomeArguments;
@@ -868,7 +869,9 @@ class _LedgerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final parts = <String>[
-      if (event.summary.isNotEmpty) event.summary,
+      if (event.summary.isNotEmpty)
+        auditSummaryFor(
+            event.summary, Localizations.localeOf(context).languageCode),
       if (event.byStaffId.isNotEmpty) l10n.tdyLedgerByStaff,
       if (event.at != null) displayDateTime(event.at!, locale),
     ];

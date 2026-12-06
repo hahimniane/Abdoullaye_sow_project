@@ -8865,7 +8865,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Queen mattresses": "Matelas queen",
   "Mattresses": "Matelas",
   "Packing around the cars": "Protection autour des voitures",
-  "Packing": "Protection",
+  "Packing": "Calage",
   "Around the cars": "Autour des voitures",
   "Mattresses packed around the cars": "Matelas placés autour des voitures",
   "Shipped date": "Date d’expédition",

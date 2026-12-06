@@ -1,0 +1,511 @@
+{
+ "_comment": "Server-written History sentences (lotLedgerAudit.summary) and their French. Run by admin_web/src/lib/audit-summaries.test.ts and my_flutter_app/test/audit_summaries_test.dart; both translators must agree. 'lookup' is the extra dictionary the caller passes (payment-method words). 'untouched' sentences must come back null (left as written).",
+ "lookup": {
+  "Zelle transfer": "Virement Zelle"
+ },
+ "translate": [
+  [
+   "Shipped with 12 lines",
+   "Expédié avec 12 lignes"
+  ],
+  [
+   "Shipped with 1 line",
+   "Expédié avec 1 ligne"
+  ],
+  [
+   "Marked arrived",
+   "Marqué comme arrivé"
+  ],
+  [
+   "Marked ready for pickup",
+   "Marqué prêt à récupérer"
+  ],
+  [
+   "Started Sailing 3 Oct, box 2",
+   "Début du chargement : Sailing 3 Oct, box 2"
+  ],
+  [
+   "Added 3 barrels for Awa Diallo, to Moussa Ba",
+   "Ajout de 3 barils pour Awa Diallo, destinataire Moussa Ba"
+  ],
+  [
+   "Added car 1HGCM82633A004352 for Pickup Express",
+   "Ajout de la voiture 1HGCM82633A004352 pour Pickup Express"
+  ],
+  [
+   "Added 2 × tires (business stock)",
+   "Ajout de 2 × tires (stock de l’entreprise)"
+  ],
+  [
+   "Removed 1 barrel",
+   "Retrait de 1 baril"
+  ],
+  [
+   "Removed a line",
+   "Retrait d’une ligne"
+  ],
+  [
+   "Moved car 1HG to MSKU1234567",
+   "Déplacement de la voiture 1HG vers MSKU1234567"
+  ],
+  [
+   "Received 2 barrels from Box 1",
+   "Réception de 2 barils depuis Box 1"
+  ],
+  [
+   "Changed receiver's phone for Awa Diallo",
+   "Modification : téléphone du destinataire pour Awa Diallo"
+  ],
+  [
+   "Changed customer's name, receiver's WhatsApp updates",
+   "Modification : nom du client, mises à jour WhatsApp du destinataire"
+  ],
+  [
+   "Changed customer's name, customer's phone, sender is the receiver for Mariama",
+   "Modification : nom du client, téléphone du client, l’expéditeur est le destinataire pour Mariama"
+  ],
+  [
+   "Changed label, notes",
+   "Modification : nom, notes"
+  ],
+  [
+   "Changed notes, carrierScac",
+   "Modification : notes, compagnie maritime"
+  ],
+  [
+   "Edited 5 barrels (was 3 barrels): quantity for Fatou",
+   "Modification de 5 barils (auparavant 3 barils) : quantité pour Fatou"
+  ],
+  [
+   "Edited car 1HGCM82633A004352: make, model for Pickup Express",
+   "Modification de la voiture 1HGCM82633A004352 : marque, modèle pour Pickup Express"
+  ],
+  [
+   "Edited 1 barrel (was car 1HGCM82633A004352): kind, owner (business stock)",
+   "Modification de 1 baril (auparavant la voiture 1HGCM82633A004352) : type, propriétaire (stock de l’entreprise)"
+  ],
+  [
+   "Edited 2 × tires (was 3 barrels): kind, receiver's phone for Awa",
+   "Modification de 2 × tires (auparavant 3 barils) : type, téléphone du destinataire pour Awa"
+  ],
+  [
+   "Edited car 2T1BURHE0JC123456 (was car 1HGCM82633A004352): VIN, year, customer's name for Awa Diallo",
+   "Modification de la voiture 2T1BURHE0JC123456 (auparavant la voiture 1HGCM82633A004352) : VIN, année, nom du client pour Awa Diallo"
+  ],
+  [
+   "Edited 3 barrels: description",
+   "Modification de 3 barils : description"
+  ],
+  [
+   "Deleted Box 7",
+   "Suppression de Box 7"
+  ],
+  [
+   "Carrier reported Discharged at terminal",
+   "Le transporteur signale : Déchargé au terminal"
+  ],
+  [
+   "Edited 2 barrels, 1 box (was 3 barrels): pieces for Fatou",
+   "Modification de 2 barils, 1 carton (auparavant 3 barils) : colis pour Fatou"
+  ],
+  [
+   "Edited 2 barrels, 1 box: piece prices for Fatou",
+   "Modification de 2 barils, 1 carton : prix des colis pour Fatou"
+  ],
+  [
+   "Edited 3 barrels, 2 × TV (was 3 barrels, TV): pieces, price for Awa Diallo",
+   "Modification de 3 barils, 2 × TV (auparavant 3 barils, TV) : colis, prix pour Awa Diallo"
+  ],
+  [
+   "Edited 1 barrel, Clothes: pieces (business stock)",
+   "Modification de 1 baril, Clothes : colis (stock de l’entreprise)"
+  ],
+  [
+   "Edited 2 items (was 1 box): pieces, size, destination, pay on arrival for Awa",
+   "Modification de 2 articles (auparavant 1 carton) : colis, taille, destination, paiement à l’arrivée pour Awa"
+  ],
+  [
+   "Added 2 barrels, 1 box for Fatou Diallo, to Mariama Bah",
+   "Ajout de 2 barils, 1 carton pour Fatou Diallo, destinataire Mariama Bah"
+  ],
+  [
+   "Added 2 barrels, 1 box to MSKU1234567",
+   "Ajout de 2 barils, 1 carton à MSKU1234567"
+  ],
+  [
+   "Removed 2 barrels, 1 box",
+   "Retrait de 2 barils, 1 carton"
+  ],
+  [
+   "Split CL-T9W2QA: 2 of 4 pieces to MSKU1234567, 2 stay waiting as CL-T9W2QA-2",
+   "Partage de CL-T9W2QA : 2 colis sur 4 vers MSKU1234567, 2 restent en attente sous CL-T9W2QA-2"
+  ],
+  [
+   "Split CL-T9W2QA-2: 1 of 2 pieces to Sailing 3 Oct, box 2, 1 stay waiting as CL-T9W2QA-3",
+   "Partage de CL-T9W2QA-2 : 1 colis sur 2 vers Sailing 3 Oct, box 2, 1 reste en attente sous CL-T9W2QA-3"
+  ],
+  [
+   "Split from CL-T9W2QA: 2 pieces waiting for a container",
+   "Partagé depuis CL-T9W2QA : 2 colis en attente d’un conteneur"
+  ],
+  [
+   "Split from CL-T9W2QA: 1 piece waiting for a container",
+   "Partagé depuis CL-T9W2QA : 1 colis en attente d’un conteneur"
+  ],
+  [
+   "Marked paid — 45 (Zelle transfer)",
+   "Marqué comme payé — 45 (Virement Zelle)"
+  ],
+  [
+   "Set back to not paid — $40.00 removed — wrong car",
+   "Remis à non payé — $40.00 retiré — wrong car"
+  ],
+  [
+   "Part payment of $20.00 on the website, $5.00 still owed",
+   "Paiement partiel de $20.00 sur le site web, $5.00 encore dû"
+  ],
+  [
+   "Paid $45.00 on the website",
+   "Payé $45.00 sur le site web"
+  ],
+  [
+   "Final payment of $10.00 - settled",
+   "Paiement final de $10.00 - soldé"
+  ],
+  [
+   "Part payment of $10.00, $5.00 still owed",
+   "Paiement partiel de $10.00, $5.00 encore dû"
+  ],
+  [
+   "Marked as not received — counted twice",
+   "Marqué comme non reçu — counted twice"
+  ],
+  [
+   "Marked as received",
+   "Marqué comme reçu"
+  ],
+  [
+   "Voided — duplicate",
+   "Invalidé — duplicate"
+  ],
+  [
+   "Edited — nothing changed",
+   "Modifié — rien n’a changé"
+  ],
+  [
+   "Opened INV-0007 — Shipping for Awa Diallo",
+   "Ouverture de INV-0007 — Shipping pour Awa Diallo"
+  ],
+  [
+   "Removed a line ($0.00) from INV-0007",
+   "Retrait d’une ligne ($0.00) de INV-0007"
+  ],
+  [
+   "Added 2 × Barrel (Cancelled) ($90.00) to INV-0007",
+   "Ajout de 2 × Barrel (Cancelled) ($90.00) à INV-0007"
+  ],
+  [
+   "Received $50.00 (cash) on INV-0007 — paid in full",
+   "Reçu $50.00 (espèces) sur INV-0007 — payé en totalité"
+  ],
+  [
+   "Reverted a $50.00 payment on INV-0007",
+   "Annulation d’un paiement de $50.00 sur INV-0007"
+  ],
+  [
+   "customerName Awa → Awa Ba (+2 more)",
+   "customerName Awa → Awa Ba (+2 de plus)"
+  ],
+  [
+   "Sent 14 items from Bronx store to Harlem store (TR-4K8Q2A)",
+   "Envoi de 14 articles de Bronx store vers Harlem store (TR-4K8Q2A)"
+  ],
+  [
+   "Sent 1 item from Bronx to Harlem (TR-4K8Q2A)",
+   "Envoi de 1 article de Bronx vers Harlem (TR-4K8Q2A)"
+  ],
+  [
+   "Cancelled TR-4K8Q2A: 14 items back in Bronx store",
+   "Annulation de TR-4K8Q2A : 14 articles de retour à Bronx store"
+  ],
+  [
+   "Discarded the draft TR-4K8Q2A",
+   "Brouillon TR-4K8Q2A supprimé"
+  ],
+  [
+   "Harlem store received all 14 items of TR-4K8Q2A",
+   "Harlem store a reçu les 14 articles de TR-4K8Q2A"
+  ],
+  [
+   "Harlem store received all 1 item of TR-4K8Q2A",
+   "Harlem store a reçu l’article de TR-4K8Q2A"
+  ],
+  [
+   "Harlem store received 12 of 14 items of TR-4K8Q2A: 2 missing",
+   "Harlem store a reçu 12 articles sur 14 de TR-4K8Q2A : 2 manquants"
+  ],
+  [
+   "Harlem store received 0 of 1 item of TR-4K8Q2A: 1 missing",
+   "Harlem store a reçu 0 article sur 1 de TR-4K8Q2A : 1 manquant"
+  ],
+  [
+   "Returned 2 of Jordan 11 to Bronx store (TR-4K8Q2A)",
+   "Retour de 2 × Jordan 11 à Bronx store (TR-4K8Q2A)"
+  ],
+  [
+   "Wrote off 2 of Jordan 11 from TR-4K8Q2A: Lost in transit",
+   "Perte de 2 × Jordan 11 sur TR-4K8Q2A : Perdu en route"
+  ],
+  [
+   "Wrote off 1 of Air Force 1 from TR-4K8Q2A: Damaged",
+   "Perte de 1 × Air Force 1 sur TR-4K8Q2A : Endommagé"
+  ],
+  [
+   "Wrote off 1 of Cap from TR-4K8Q2A: Stolen",
+   "Perte de 1 × Cap sur TR-4K8Q2A : Volé"
+  ],
+  [
+   "Wrote off 3 of Cap from TR-4K8Q2A: Other",
+   "Perte de 3 × Cap sur TR-4K8Q2A : Autre"
+  ],
+  [
+   "Pickup received all 2 items of TR-AB12CD",
+   "Pickup a reçu les 2 articles de TR-AB12CD"
+  ],
+  [
+   "Switched to credit: $10.00 paid at the sale (zelle), $30.00 owed by Fatou Bah",
+   "Passée à crédit : $10.00 payés à la vente (Zelle), $30.00 dus par Fatou Bah"
+  ],
+  [
+   "Switched to credit: $40.00 owed by Pickup",
+   "Passée à crédit : $40.00 dus par Pickup"
+  ],
+  [
+   "Switched to credit: $40.00 owed",
+   "Passée à crédit : $40.00 dus"
+  ],
+  [
+   "Switched to paid: $40.00 paid at the sale (cash)",
+   "Passée en payée : $40.00 payés à la vente (espèces)"
+  ],
+  [
+   "Switched to paid: $1,240.50 paid at the sale (card_in_person)",
+   "Passée en payée : $1,240.50 payés à la vente (carte en personne)"
+  ],
+  [
+   "Delivered 3 barrels for Fatou Diallo, collected by Mamadou Bah, with $40.00 still owed",
+   "Livraison de 3 barils pour Fatou Diallo, récupéré par Mamadou Bah, avec $40.00 encore dû"
+  ],
+  [
+   "Delivered 3 barrels for Fatou Diallo, collected by Fatou Diallo",
+   "Livraison de 3 barils pour Fatou Diallo, récupéré par Fatou Diallo"
+  ],
+  [
+   "Delivered 1 barrel for Awa, collected by Pickup",
+   "Livraison de 1 baril pour Awa, récupéré par Pickup"
+  ],
+  [
+   "Delivered 2 barrels, 1 box for Awa, collected by Awa",
+   "Livraison de 2 barils, 1 carton pour Awa, récupéré par Awa"
+  ],
+  [
+   "Delivered car 1HGCM82633A004352 for Ali, collected by Ali, with $1,250.50 still owed",
+   "Livraison de la voiture 1HGCM82633A004352 pour Ali, récupéré par Ali, avec $1,250.50 encore dû"
+  ],
+  [
+   "Delivered 2 × TV, collected by Bob",
+   "Livraison de 2 × TV, récupéré par Bob"
+  ],
+  [
+   "Delivered a package",
+   "Livraison d’un colis"
+  ],
+  [
+   "Undid the delivery of 3 barrels for Fatou Diallo",
+   "Livraison annulée : 3 barils pour Fatou Diallo"
+  ],
+  [
+   "Undid the delivery of a package",
+   "Livraison annulée : un colis"
+  ],
+  [
+   "Abdoulaye Sow's expenses come off Abd Sow's parking bill",
+   "Les dépenses de Abdoulaye Sow sont déduites de la facture de parking de Abd Sow"
+  ],
+  [
+   "Abdoulaye Sow unlinked from Abd Sow",
+   "Abdoulaye Sow n’est plus lié(e) à Abd Sow"
+  ],
+  [
+   "Abdoulaye Sow unlinked from their parking bill",
+   "Abdoulaye Sow n’est plus lié(e) à sa facture de parking"
+  ],
+  [
+   "Paid back $448.31 for expenses (cash)",
+   "Remboursé $448.31 de dépenses (espèces)"
+  ],
+  [
+   "Paid back $15.00 for expenses (zelle) — Saturday",
+   "Remboursé $15.00 de dépenses (Zelle) — Saturday"
+  ],
+  [
+   "Voided a $15.00 payback",
+   "Remboursement de $15.00 invalidé"
+  ],
+  [
+   "Voided a $15.00 payback — wrong person",
+   "Remboursement de $15.00 invalidé — wrong person"
+  ],
+  [
+   "Added 2 barrels, Pickup for Fatou",
+   "Ajout de 2 barils, Pickup pour Fatou"
+  ],
+  [
+   "Discount of $500.00 given (Long stay)",
+   "Remise de $500.00 accordée (Long stay)"
+  ],
+  [
+   "Settled for $1500.00: discount of $500.00 (Agreed)",
+   "Réglé pour $1500.00 : remise de $500.00 (Agreed)"
+  ],
+  [
+   "Discount of $32.00 undone",
+   "Remise de $32.00 annulée"
+  ],
+  [
+   "Stopped after October 2026",
+   "Arrêtée après octobre 2026"
+  ],
+  [
+   "Resumed",
+   "Reprise"
+  ],
+  [
+   "Paid by: The business → Yao from October 2026",
+   "Payé par : L’entreprise → Yao à partir d’octobre 2026"
+  ],
+  [
+   "Paid by: Yao → The business from March 2027",
+   "Payé par : Yao → L’entreprise à partir de mars 2027"
+  ],
+  [
+   "Changed shipped date, mattresses",
+   "Modification : date d’expédition, matelas"
+  ],
+  [
+   "Changed notes, shipped date",
+   "Modification : notes, date d’expédition"
+  ],
+  [
+   "Shipped with 4 lines, sailed Nov 28, 2026, mattresses 10 king 15 queen",
+   "Expédié avec 4 lignes, parti le 28 nov. 2026, matelas : 10 king, 15 queen"
+  ],
+  [
+   "Shipped with 1 line, sailed Sep 3, 2026",
+   "Expédié avec 1 ligne, parti le 3 sept. 2026"
+  ],
+  [
+   "Shipped with 2 lines, mattresses 0 king 4 queen",
+   "Expédié avec 2 lignes, matelas : 0 king, 4 queen"
+  ],
+  [
+   "Finished marking 3 lines shipped",
+   "Fin du marquage de 3 lignes : expédié"
+  ],
+  [
+   "Finished marking 1 line arrived",
+   "Fin du marquage de 1 ligne : prêt à récupérer"
+  ],
+  [
+   "Put back to loading (was shipped)",
+   "Remis en chargement (était expédié)"
+  ],
+  [
+   "Put back to loading (was ready for pickup)",
+   "Remis en chargement (était prêt à récupérer)"
+  ],
+  [
+   "Sent the current status (shipped) to 3 people; 2 already had it",
+   "Statut actuel (expédié) envoyé à 3 personnes ; 2 l’avaient déjà"
+  ],
+  [
+   "Sent the current status (arrived) to 1 person",
+   "Statut actuel (arrivé) envoyé à 1 personne"
+  ],
+  [
+   "Sent the current status (at_port) to 0 people; 1 already had it",
+   "Statut actuel (au port) envoyé à 0 personne ; 1 l’avait déjà"
+  ],
+  [
+   "Removed waiting 3 barrels for Fatou Diallo",
+   "Retrait du colis en attente : 3 barils pour Fatou Diallo"
+  ],
+  [
+   "Removed waiting a package",
+   "Retrait du colis en attente : un colis"
+  ],
+  [
+   "Sent 2 barrels, 1 box for Awa back to waiting",
+   "Renvoi en attente : 2 barils, 1 carton pour Awa"
+  ],
+  [
+   "Added 2 waiting packages: 3 barrels for Fatou; car 1HGCM82633A004352 for Ali",
+   "Ajout de 2 colis en attente : 3 barils pour Fatou ; la voiture 1HGCM82633A004352 pour Ali"
+  ],
+  [
+   "Added 1 waiting package: 2 × TV for Awa",
+   "Ajout de 1 colis en attente : 2 × TV pour Awa"
+  ],
+  [
+   "Added 7 waiting packages: 1 barrel for A; 1 barrel for B; 1 barrel for C; 1 barrel for D; 1 barrel for E and 2 more",
+   "Ajout de 7 colis en attente : 1 baril pour A ; 1 baril pour B ; 1 baril pour C ; 1 baril pour D ; 1 baril pour E et 2 de plus"
+  ],
+  [
+   "Received 3 barrels for Fatou, going to Guinea, waiting for a container",
+   "Réception de 3 barils pour Fatou, à destination de Guinea, en attente d’un conteneur"
+  ],
+  [
+   "Received 2 barrels, 1 box for Awa, waiting for a container",
+   "Réception de 2 barils, 1 carton pour Awa, en attente d’un conteneur"
+  ],
+  [
+   "Received 1 box for Awa from request REQ-7K2Q, going to Senegal, waiting for a container",
+   "Réception de 1 carton pour Awa depuis la demande REQ-7K2Q, à destination de Senegal, en attente d’un conteneur"
+  ],
+  [
+   "Received $50.00 (cash) by Yao (entered by Ali) for 3 barrels for Fatou — paid in full",
+   "Reçu $50.00 (espèces) par Yao (saisi par Ali) pour 3 barils pour Fatou — payé en totalité"
+  ],
+  [
+   "Received $20.00 (zelle) for 1 box for Awa",
+   "Reçu $20.00 (Zelle) pour 1 carton pour Awa"
+  ],
+  [
+   "Received $1,250.50 (card_in_person) by Yao for car 1HGCM82633A004352 for Ali",
+   "Reçu $1,250.50 (carte en personne) par Yao pour la voiture 1HGCM82633A004352 pour Ali"
+  ],
+  [
+   "Reverted a $50.00 (cash) payment for 3 barrels for Fatou",
+   "Annulation d’un paiement de $50.00 (espèces) pour 3 barils pour Fatou"
+  ],
+  [
+   "Changed price $80.00 → $90.00 for 3 barrels for Fatou",
+   "Modification : prix $80.00 → $90.00 pour 3 barils pour Fatou"
+  ],
+  [
+   "Changed price no price → $90.00, pay on arrival on for 2 barrels, 1 box for Awa",
+   "Modification : prix sans prix → $90.00, paiement à l’arrivée activé pour 2 barils, 1 carton pour Awa"
+  ],
+  [
+   "Changed pay on arrival off for a package",
+   "Modification : paiement à l’arrivée désactivé pour un colis"
+  ]
+ ],
+ "untouched": [
+  "Edited 2 barrels, 1 box: colour for Fatou",
+  "Wrote off 2 of Cap from TR-4K8Q2A: Eaten",
+  "Changed the weather for Pickup",
+  "Edited 3 barrels: colour for Pickup",
+  "Changed price $80.00 → $90.00, colour for Fatou"
+ ]
+}

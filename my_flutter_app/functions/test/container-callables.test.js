@@ -6946,6 +6946,15 @@ describe("the shipped date and the mattresses", () => {
     assert.equal(doc.get("sailedAt").toDate().toISOString(),
         `${day}T16:00:00.000Z`);
     assert.deepEqual(doc.get("mattresses"), {king: 10, queen: 15});
+    // History says the day month-first (US dates), in a shape the console
+    // and the app translate (audit-summary-cases.json).
+    const audits = await db.collection("lotLedgerAudit")
+        .where("entityId", "==", box).where("action", "==", "shipped").get();
+    const [y, m, d] = day.split("-").map(Number);
+    const us = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US",
+        {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"});
+    assert.deepEqual(audits.docs.map((a) => a.get("summary")),
+        [`Shipped with 1 line, sailed ${us}, mattresses 10 king 15 queen`]);
   });
 
   it("ships today with no mattresses when an older app sends neither",

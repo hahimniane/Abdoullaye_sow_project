@@ -37,6 +37,33 @@ const CONTAINER_FIELDS: Record<string, string> = {
   destinationCountryName: "pays de destination",
   notes: "notes",
   carrierScac: "compagnie maritime",
+  // docs/CONTAINER_SHIP_DAY.md: corrected after shipping.
+  "shipped date": "date d’expédition",
+  mattresses: "matelas",
+};
+
+// A sailing day in History is month-first ("Nov 28, 2026"); French puts the
+// day first with these short months, as the screens do ("28 nov. 2026").
+const SHORT_MONTHS_FR: Record<string, string> = {
+  Jan: "janv.", Feb: "févr.", Mar: "mars", Apr: "avr.", May: "mai", Jun: "juin",
+  Jul: "juil.", Aug: "août", Sep: "sept.", Oct: "oct.", Nov: "nov.", Dec: "déc.",
+};
+
+// setContainerStatus "Finished marking … <status>" names the stored status.
+const CONTAINER_STATUSES_FR: Record<string, string> = {
+  shipped: "expédié",
+  arrived: "prêt à récupérer",
+};
+
+// container_updates.js CONTAINER_UPDATE: the update a status message sends.
+const CONTAINER_UPDATES_FR: Record<string, string> = {
+  received: "reçu",
+  confirm: "confirmation",
+  shipped: "expédié",
+  at_port: "au port",
+  arrived: "arrivé",
+  delivered: "livré",
+  receipt: "reçu (document)",
 };
 
 // container_manifest.js LINE_FIELD_LABELS: what an edited line names.
@@ -152,6 +179,18 @@ function fieldList(value: string): string | null {
   return out.join(", ");
 }
 
+/** One part of a package price change: "price $80.00 → $90.00",
+ * "pay on arrival on"; null for anything else. */
+function priceChangePart(value: string): string | null {
+  const amount = `(${MONEY}|no price)`;
+  const match = new RegExp(`^price ${amount} → ${amount}$`).exec(value);
+  const fr = (v: string) => (v === "no price" ? "sans prix" : v);
+  if (match) return `prix ${fr(match[1])} → ${fr(match[2])}`;
+  if (value === "pay on arrival on") return "paiement à l’arrivée activé";
+  if (value === "pay on arrival off") return "paiement à l’arrivée désactivé";
+  return null;
+}
+
 function via(value: string, lookup: Lookup) {
   return PAYMENT_METHODS[value] ?? lookup(value) ?? value;
 }
@@ -234,7 +273,30 @@ const rules: Rule[] = [
     `Perte de ${m[1]} × ${m[2]} sur ${m[3]} : ${WRITE_OFF_REASONS_FR[m[4]]}`],
 
   // --- Containers (containerAudit) ---
-  [/^Shipped with (\d+) lines?$/, (m) => `Expédié avec ${m[1]} ${plural(m[1], "ligne", "lignes")}`],
+  // Mark shipped, with the day it sailed when it was not today and the
+  // mattresses packed around the cars (docs/CONTAINER_SHIP_DAY.md).
+  [/^Shipped with (\d+) lines?(?:, sailed (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4}))?(?:, mattresses (\d+) king (\d+) queen)?$/, (m) =>
+    `Expédié avec ${m[1]} ${plural(m[1], "ligne", "lignes")}` +
+      (m[2] ? `, parti le ${m[3]} ${SHORT_MONTHS_FR[m[2]]} ${m[4]}` : "") +
+      (m[5] ? `, matelas : ${m[5]} king, ${m[6]} queen` : "")],
+  [/^Finished marking (\d+) lines? (shipped|arrived)$/, (m) =>
+    `Fin du marquage de ${m[1]} ${plural(m[1], "ligne", "lignes")} : ${CONTAINER_STATUSES_FR[m[2]]}`],
+  [/^Put back to loading \(was (shipped|ready for pickup)\)$/, (m) =>
+    `Remis en chargement (était ${m[1] === "shipped" ? "expédié" : "prêt à récupérer"})`],
+  [/^Sent the current status \((\w+)\) to (\d+) (?:person|people)(?:; (\d+) already had it)?$/, (m) =>
+    `Statut actuel (${CONTAINER_UPDATES_FR[m[1]] ?? m[1]}) envoyé à ${m[2]} ${frPlural(m[2], "personne", "personnes")}` +
+      (m[3] ? ` ; ${m[3]} ${frPlural(m[3], "l’avait", "l’avaient")} déjà` : "")],
+  // Waiting packages: put on a container, sent back, removed, received.
+  [/^Added (\d+) waiting packages?: (.+?)(?: and (\d+) more)?$/, (m) =>
+    `Ajout de ${m[1]} colis en attente : ${m[2].split("; ").map(lineTitle).join(" ; ")}` +
+      (m[3] ? ` et ${m[3]} de plus` : "")],
+  [/^Sent (.+) back to waiting$/, (m) => `Renvoi en attente : ${lineTitle(m[1])}`],
+  [/^Removed waiting (.+)$/, (m) => `Retrait du colis en attente : ${lineTitle(m[1])}`],
+  [/^Received (.+?)(?: from request (\S+))?(?:, going to (.+?))?, waiting for a container$/, (m) =>
+    `Réception de ${lineTitle(m[1])}` +
+      (m[2] ? ` depuis la demande ${m[2]}` : "") +
+      (m[3] ? `, à destination de ${m[3]}` : "") +
+      ", en attente d’un conteneur"],
   [/^Marked arrived$/, () => "Marqué comme arrivé"],
   [/^Marked ready for pickup$/, () => "Marqué prêt à récupérer"],
   // A package handed over at the destination (container_delivery.js
@@ -286,7 +348,20 @@ const rules: Rule[] = [
     `Reçu ${m[1]} (${via(m[2], lookup)}) sur ${m[3]}` +
       (m[4] ? ` pour ${m[4]}` : "") +
       (m[5] ? " — payé en totalité" : "")],
+  // A package payment (containerPaymentSummary): who took it, who typed it.
+  [new RegExp(`^Received (${MONEY}) \\(([^)]+)\\)(?: by (.+?))?(?: \\(entered by (.+?)\\))? for (.+?)( — paid in full)?$`), (m, lookup) =>
+    `Reçu ${m[1]} (${via(m[2], lookup)})` +
+      (m[3] ? ` par ${m[3]}` : "") +
+      (m[4] ? ` (saisi par ${m[4]})` : "") +
+      ` pour ${lineTitle(m[5])}` +
+      (m[6] ? " — payé en totalité" : "")],
   [/^Received (.+?) from (.+)$/, (m) => `Réception de ${lineWhat(m[1])} depuis ${m[2]}`],
+  // A package's price or pay-on-arrival changed (setContainerLinePrice).
+  [/^Changed (.+?) for (.+)$/, (m) => {
+    const parts = m[1].split(", ").map(priceChangePart);
+    if (parts.some((part) => part === null)) return null;
+    return `Modification : ${parts.join(", ")} pour ${lineTitle(m[2])}`;
+  }],
   [new RegExp(`^Changed (.+) to (${MONEY}) on (.+)$`), (m) =>
     `Modification de ${m[1]} : ${m[2]} sur ${m[3]}`],
   [/^Changed (.+?)(?: for (.+))?$/, (m) => {
@@ -298,6 +373,8 @@ const rules: Rule[] = [
   [/^Deleted (\S+) — (.*)$/, (m) => `Suppression de ${m[1]} — ${m[2]}`],
   [/^Deleted (.+)$/, (m) => `Suppression de ${m[1]}`],
   [/^Opened (\S+) — (.+) for (.+)$/, (m) => `Ouverture de ${m[1]} — ${m[2]} pour ${m[3]}`],
+  [new RegExp(`^Reverted a (${MONEY}) \\(([^)]+)\\) payment for (.+)$`), (m, lookup) =>
+    `Annulation d’un paiement de ${m[1]} (${via(m[2], lookup)}) pour ${lineTitle(m[3])}`],
   [new RegExp(`^Reverted a (${MONEY}) payment on (.+)$`), (m) =>
     `Annulation d’un paiement de ${m[1]} sur ${m[2]}`],
 

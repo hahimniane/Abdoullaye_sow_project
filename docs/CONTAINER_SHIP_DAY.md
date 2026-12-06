@@ -67,6 +67,10 @@ rule in all three files and in the fixture together.
 - `updateContainer` accepts `changes.shippedOn` and `changes.mattresses`. It
   writes only values that changed. The audit line reads "Changed shipped date,
   mattresses".
+- History on mark shipped: "Shipped with 4 lines, sailed Nov 28, 2026,
+  mattresses 10 king 15 queen" (the date month-first; the sailed part only when
+  it was not today). The app and the console show it in French from the shared
+  audit translator (`audit-summary-cases.json`).
 - Monthly volume rollups recompute from `sailedAt` on every container write,
   so moving the date moves the container to the right month.
 - The printed loading list (`container_document.js`) prints the mattress rows
