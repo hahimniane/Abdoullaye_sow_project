@@ -114,6 +114,14 @@ before(async () => {
     lines.doc("bill-line-3").set({businessId: BIZ, kind: "barrels",
       rootLineId: "bill-line-3", receivedAt: at(`${PREV}-10T15:00:00Z`),
       pieces: [{id: "p1", kind: "barrel", priceCents: 9000}]}),
+    // The month's two cars (Volume counts cars: 2): one shipped for
+    // $2,700, one with no price yet.
+    lines.doc("bill-car-line-1").set({businessId: BIZ, kind: "car",
+      rootLineId: "bill-car-line-1", receivedAt: at(`${PREV}-06T15:00:00Z`),
+      priceCents: 270000}),
+    lines.doc("bill-car-line-2").set({businessId: BIZ, kind: "car",
+      rootLineId: "bill-car-line-2", receivedAt: at(`${PREV}-07T15:00:00Z`),
+      priceCents: null}),
     lines.doc("bill-line-4").set({businessId: BIZ, kind: "other",
       rootLineId: "bill-line-4", receivedAt: at(`${PREV2}-20T15:00:00Z`),
       pieces: [{id: "p1", kind: "box", description: "Old",
@@ -278,6 +286,15 @@ describe("Laawol bills", () => {
     const daily = await call({action: "whatIf", businessId: BIZ, month: PREV,
       deal: {parking: {mode: "perCarDay", centsEach: 99}}}, FINANCE);
     assert.equal(daily.alt.amountCents, 14 * 99);
+    // 1% of each car's shipping price, at least $10 a car: $27 + $10.
+    const carPct = await call({action: "whatIf", businessId: BIZ,
+      month: PREV, deal: {shippedCar: {mode: "percent", bps: 100,
+        minCents: 1000}}}, FINANCE);
+    const carLine = carPct.alt.lines.find((l) => l.key === "shippedCars");
+    assert.deepEqual([carLine.mode, carLine.quantity, carLine.pricedCents,
+      carLine.noPriceCount, carLine.cents], ["percent", 2, 270000, 1, 3700]);
+    assert.equal(carPct.alt.amountCents, 3700);
+    assert.equal(carPct.usage.carPrices, undefined);
     await assert.rejects(call({action: "whatIf", month: PREV,
       deal: {barrel: {centsEach: -1}}}, FINANCE),
     refusedWith("amount_invalid"));

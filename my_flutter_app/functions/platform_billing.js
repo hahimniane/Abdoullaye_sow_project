@@ -281,8 +281,23 @@ function normalizeDeal(raw) {
     }
   }
 
+  // Shipped cars: per car (deals saved before have no mode), or a
+  // percentage of what the business charged to ship each car, with an
+  // optional minimum per car (owner, 2026-12-05).
   const car = charge(raw.shippedCar);
-  if (car) deal.shippedCar = {centsEach: unit(car.centsEach)};
+  if (car) {
+    if (car.mode === undefined || car.mode === null || car.mode === "fixed") {
+      deal.shippedCar = {centsEach: unit(car.centsEach)};
+    } else if (car.mode === "percent") {
+      const min = car.minCents === undefined || car.minCents === null ?
+        0 : car.minCents;
+      if (!wholeIn(min, 0, MAX_UNIT_CENTS)) errors.add("minimum_invalid");
+      deal.shippedCar = {mode: "percent", bps: rate(car.bps),
+        minCents: wholeIn(min, 0, MAX_UNIT_CENTS) ? min : 0};
+    } else {
+      errors.add("charge_mode_invalid");
+    }
+  }
 
   const parking = charge(raw.parking);
   if (parking) {
@@ -381,7 +396,9 @@ function isEmptyDeal(deal) {
  */
 function dealNeeds(deal) {
   return {
-    packagePrices: deal?.package?.mode === "percent",
+    // Line prices: a percent package or a percent shipped car.
+    packagePrices: deal?.package?.mode === "percent" ||
+      deal?.shippedCar?.mode === "percent",
     parking: Boolean(deal?.parking),
     items: Boolean(deal?.itemSold),
     bank: Boolean(deal?.bankConnection || deal?.bankCheck),
@@ -494,14 +511,19 @@ function normalizeUsage(raw) {
   const row = isObject(raw) ? raw : {};
   const maybe = (value) => value === null || value === undefined ? null :
     count(value);
-  const prices = Array.isArray(row.packagePrices) ?
-    row.packagePrices.map((price) => price === null || price === undefined ?
+  const priceList = (list) => Array.isArray(list) ?
+    list.map((price) => price === null || price === undefined ?
       null : count(price)) : null;
+  const prices = priceList(row.packagePrices);
+  const carPrices = priceList(row.carPrices);
   return {
     barrels: count(row.barrels),
     packages: prices ? prices.length : count(row.packages),
     cars: count(row.cars),
     packagePrices: prices,
+    // What the business charged to ship each car (null: no price); read
+    // only for a percent car deal. The car count stays Volume's.
+    carPrices,
     parkingCars: maybe(row.parkingCars),
     // Days cars spent on the lot in the month, summed over the cars.
     parkingCarDays: maybe(row.parkingCarDays),
@@ -538,6 +560,26 @@ function packagePricesOfLines(lines) {
   return prices;
 }
 
+/**
+ * The car shipping prices of a set of lines: one entry per car piece, its
+ * recorded price or null for "no price".
+ *
+ * @param {Array<object>} lines Stored lines (already this month's).
+ * @return {Array<number|null>} The prices.
+ */
+function carPricesOfLines(lines) {
+  const prices = [];
+  for (const line of Array.isArray(lines) ? lines : []) {
+    for (const piece of piecesOfLine(line)) {
+      if (piece.kind !== "car") continue;
+      const price = piece.priceCents;
+      prices.push(typeof price === "number" && Number.isInteger(price) &&
+        price >= 0 ? price : null);
+    }
+  }
+  return prices;
+}
+
 // -------------------------------------------------------------------------
 // The bill.
 // -------------------------------------------------------------------------
@@ -554,8 +596,38 @@ function packageLine(rule, usage) {
     return {key: "packages", mode: "fixed", quantity: usage.packages,
       centsEach: rule.centsEach, cents: usage.packages * rule.centsEach};
   }
-  const prices = usage.packagePrices ||
-    Array.from({length: usage.packages}, () => null);
+  return percentPriceLine("packages", rule, usage.packagePrices,
+      usage.packages);
+}
+
+/**
+ * The shipped-car line of a bill.
+ *
+ * @param {object} rule The deal's shipped-car charge.
+ * @param {object} usage Normalized usage.
+ * @return {object} The line.
+ */
+function shippedCarLine(rule, usage) {
+  if (rule.mode !== "percent") {
+    return {key: "shippedCars", mode: "fixed", quantity: usage.cars,
+      centsEach: rule.centsEach, cents: usage.cars * rule.centsEach};
+  }
+  return percentPriceLine("shippedCars", rule, usage.carPrices, usage.cars);
+}
+
+/**
+ * A line charged as a percentage of each piece's price, at least the
+ * minimum per piece; a piece without a price pays the minimum. Prices not
+ * read count `fallbackCount` pieces at the minimum.
+ *
+ * @param {string} key The line key.
+ * @param {{bps: number, minCents: number}} rule The charge.
+ * @param {Array<number|null>|null} known The prices, or null when not read.
+ * @param {number} fallbackCount Pieces when the prices were not read.
+ * @return {object} The line.
+ */
+function percentPriceLine(key, rule, known, fallbackCount) {
+  const prices = known || Array.from({length: fallbackCount}, () => null);
   let cents = 0;
   let noPrice = 0;
   let atMinimum = 0;
@@ -576,10 +648,10 @@ function packageLine(rule, usage) {
       cents += share;
     }
   }
-  return {key: "packages", mode: "percent", quantity: prices.length,
+  return {key, mode: "percent", quantity: prices.length,
     bps: rule.bps, minCents: rule.minCents, pricedCents,
     noPriceCount: noPrice, atMinimumCount: atMinimum,
-    pricesUnknown: !usage.packagePrices, cents};
+    pricesUnknown: !known, cents};
 }
 
 /**
@@ -602,11 +674,7 @@ function computeBill({deal, usage, commissionCents = 0}) {
         cents: u.barrels * deal.barrel.centsEach});
     }
     if (deal.package) lines.push(packageLine(deal.package, u));
-    if (deal.shippedCar) {
-      lines.push({key: "shippedCars", mode: "fixed", quantity: u.cars,
-        centsEach: deal.shippedCar.centsEach,
-        cents: u.cars * deal.shippedCar.centsEach});
-    }
+    if (deal.shippedCar) lines.push(shippedCarLine(deal.shippedCar, u));
     if (deal.parking) {
       if (deal.parking.mode === "perCar") {
         const cars = u.parkingCars || 0;
@@ -694,6 +762,8 @@ const DRIFT_KEYS = Object.freeze([
   ["packagesNoPrice", "count"],
   ["packagePriceCents", "cents"],
   ["cars", "count"],
+  ["carsNoPrice", "count"],
+  ["carPriceCents", "cents"],
   ["parkingCars", "count"],
   ["parkingCarDays", "count"],
   ["parkingBilledCents", "cents"],
@@ -721,6 +791,10 @@ function driftFigures(usage, commissionCents) {
     packagePriceCents: prices ?
       prices.reduce((sum, p) => sum + (p || 0), 0) : null,
     cars: u.cars,
+    carsNoPrice: u.carPrices ?
+      u.carPrices.filter((p) => p === null).length : null,
+    carPriceCents: u.carPrices ?
+      u.carPrices.reduce((sum, p) => sum + (p || 0), 0) : null,
     parkingCars: u.parkingCars,
     parkingCarDays: u.parkingCarDays,
     parkingBilledCents: u.parkingBilledCents,
@@ -1077,6 +1151,7 @@ module.exports = {
   normalizeUsage,
   orderCandidates,
   packagePricesOfLines,
+  carPricesOfLines,
   pastOpenMonths,
   paymentBalanceRefusal,
   adjustmentsOutstanding,

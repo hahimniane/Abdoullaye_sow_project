@@ -92,6 +92,8 @@ function usageOf(state: State, id: string, month: string, current: string): Usag
     packages: count,
     cars: row?.cars ?? 0,
     packagePrices: prices,
+    // Sample car shipping prices ($2,200 to $3,400; every fifth has none yet).
+    carPrices: Array.from({ length: row?.cars ?? 0 }, (_, i) => (i % 5 === 4 ? null : 220000 + ((i * 30000 + back * 10000) % 120000))),
     parkingCars: business?.parking ? parkingCars : null,
     parkingCarDays: business?.parking ? parkingCars * 18 : null,
     parkingBilledCents: business?.parking ? parkingCars * 31500 : null,

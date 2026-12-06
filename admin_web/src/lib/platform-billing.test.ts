@@ -81,12 +81,12 @@ test("bank charge keys, drift figures and deal needs follow the server", () => {
   assert.deepEqual([...billing.CHARGE_KEYS], [...server.CHARGE_KEYS]);
   for (const key of billing.CHARGE_KEYS) assert.ok(billing.CHARGE_LABELS[key], key);
   // Every drift figure differs, so the server lists them all, in its order.
-  const before = { barrels: 1, packages: 1, packagePrices: [100], cars: 1, parkingCars: 1, parkingCarDays: 1, parkingBilledCents: 1, itemsSold: 1, itemsRevenueCents: 1, bankConnected: false, bankRefreshes: 1 };
-  const after = { barrels: 2, packages: 2, packagePrices: [null, 300], cars: 2, parkingCars: 2, parkingCarDays: 2, parkingBilledCents: 2, itemsSold: 2, itemsRevenueCents: 2, bankConnected: true, bankRefreshes: 3 };
+  const before = { barrels: 1, packages: 1, packagePrices: [100], cars: 1, carPrices: [100], parkingCars: 1, parkingCarDays: 1, parkingBilledCents: 1, itemsSold: 1, itemsRevenueCents: 1, bankConnected: false, bankRefreshes: 1 };
+  const after = { barrels: 2, packages: 2, packagePrices: [null, 300], cars: 2, carPrices: [null, 300], parkingCars: 2, parkingCarDays: 2, parkingBilledCents: 2, itemsSold: 2, itemsRevenueCents: 2, bankConnected: true, bankRefreshes: 3 };
   const drift = server.billDrift({ usage: before, deal: null, bill: { commissionCents: 1, amountCents: 0 } }, after, 2);
   assert.deepEqual(drift.items.map((item) => item.key), billing.DRIFT_KEYS.map(([key]) => key));
   for (const [key] of billing.DRIFT_KEYS) assert.ok(billing.DRIFT_LABELS[key], key);
-  for (const raw of [null, { bankConnection: { centsEach: 300 } }, { bankCheck: { centsEach: 20 } }, { itemSold: { centsEach: 5 }, parking: { mode: "perCar", centsEach: 100 } }]) {
+  for (const raw of [null, { bankConnection: { centsEach: 300 } }, { bankCheck: { centsEach: 20 } }, { itemSold: { centsEach: 5 }, parking: { mode: "perCar", centsEach: 100 } }, { shippedCar: { mode: "percent", bps: 100 } }]) {
     const deal = raw === null ? null : billing.normalizeDeal(raw).deal;
     assert.deepEqual(billing.dealNeeds(deal), server.dealNeeds(raw === null ? null : server.normalizeDeal(raw).deal), JSON.stringify(raw));
   }
@@ -313,4 +313,25 @@ test("shop items: per item or a percentage of shop sales", () => {
   assert.deepEqual(billing.dealFromDraft(draft).deal?.itemSold, { mode: "percent", bps: 300 });
   assert.equal(billing.draftFromDeal(pct.deal).itemPct, "3");
   assert.deepEqual(billing.dealSegments(pct.deal)[0], { key: "itemsSold", label: "Shop items", bps: 300, unit: "of shop sales" });
+});
+
+test("shipped cars can be charged a percentage of each car's shipping price", () => {
+  const draft = { ...billing.emptyDealDraft(), shippedCarMode: "percent" as const, shippedCarPct: "1", shippedCarMin: "10" };
+  const { deal, errors } = billing.dealFromDraft(draft);
+  assert.deepEqual(errors, {});
+  assert.deepEqual(deal?.shippedCar, { mode: "percent", bps: 100, minCents: 1000 });
+  // The server's validator reads the same deal back unchanged; old per-car deals keep their shape.
+  assert.deepEqual(billing.normalizeDeal(deal).deal?.shippedCar, { mode: "percent", bps: 100, minCents: 1000 });
+  assert.deepEqual(billing.normalizeDeal({ shippedCar: { centsEach: 200 } }).deal?.shippedCar, { centsEach: 200 });
+  // And the form opens on what was saved.
+  const back = billing.draftFromDeal(deal!);
+  assert.equal(back.shippedCarMode, "percent");
+  assert.equal(back.shippedCarPct, "1");
+  assert.equal(back.shippedCarMin, "10");
+  assert.equal(billing.dealNeeds(deal).packagePrices, true);
+  const bill = billing.computeBill({ deal, usage: { cars: 2, carPrices: [270000, null] } });
+  assert.equal(bill.lines.find((l) => l.key === "shippedCars")?.cents, 2700 + 1000);
+  assert.equal(billing.dealSegments(deal)[0]?.unit, "of the car's shipping price");
+  const bad = billing.dealFromDraft({ ...billing.emptyDealDraft(), shippedCarMode: "percent", shippedCarPct: "" });
+  assert.ok(bad.errors.shippedCarPct);
 });

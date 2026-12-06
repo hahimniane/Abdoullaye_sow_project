@@ -643,3 +643,48 @@ describe("parking per car per day (owner, 2026-11-05)", () => {
     assert.equal(older.changed, false);
   });
 });
+
+describe("shipped cars: per car or a percentage of each car's price", () => {
+  it("reads old deals as per car and refuses an unknown mode", () => {
+    assert.deepEqual(billing.normalizeDeal({shippedCar: {centsEach: 200}})
+        .deal.shippedCar, {centsEach: 200});
+    assert.deepEqual(billing.normalizeDeal({shippedCar: {mode: "fixed",
+      centsEach: 200}}).deal.shippedCar, {centsEach: 200});
+    assert.deepEqual(billing.normalizeDeal({shippedCar: {mode: "percent",
+      bps: 100}}).deal.shippedCar, {mode: "percent", bps: 100, minCents: 0});
+    assert.ok(billing.normalizeDeal({shippedCar: {mode: "weekly"}}).errors
+        .includes("charge_mode_invalid"));
+    assert.ok(billing.normalizeDeal({shippedCar: {mode: "percent", bps: 0}})
+        .errors.includes("rate_invalid"));
+    assert.ok(billing.normalizeDeal({shippedCar: {mode: "percent", bps: 100,
+      minCents: -1}}).errors.includes("minimum_invalid"));
+  });
+
+  it("asks for line prices only for a percent car deal", () => {
+    const pct = billing.normalizeDeal({shippedCar: {mode: "percent",
+      bps: 100}}).deal;
+    const fixed = billing.normalizeDeal({shippedCar: {centsEach: 200}}).deal;
+    assert.equal(billing.dealNeeds(pct).packagePrices, true);
+    assert.equal(billing.dealNeeds(fixed).packagePrices, false);
+  });
+
+  it("reads each car's price from the month's lines, packages apart", () => {
+    const lines = [
+      {kind: "car", priceCents: 270000},
+      {kind: "car"},
+      {kind: "barrels", quantity: 2, priceCents: 20000},
+    ];
+    assert.deepEqual(billing.carPricesOfLines(lines), [270000, null]);
+    assert.deepEqual(billing.packagePricesOfLines(lines), []);
+  });
+
+  it("drifts when a car's price changes after the month closed", () => {
+    const deal = {shippedCar: {mode: "percent", bps: 100, minCents: 0}};
+    const drift = billing.billDrift({deal, usage: {cars: 1,
+      carPrices: [270000]}, bill: {amountCents: 2700, commissionCents: 0}},
+    {cars: 1, carPrices: [300000]}, 0);
+    assert.equal(drift.changed, true);
+    assert.equal(drift.amountNowCents, 3000);
+    assert.deepEqual(drift.items.map((i) => i.key), ["carPriceCents"]);
+  });
+});

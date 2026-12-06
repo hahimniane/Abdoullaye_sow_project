@@ -227,6 +227,7 @@ function createPlatformBillingHandlers(deps) {
       if (lineMonthKey(data, id, timeZone, root) === month) lines.push(data);
     }
     return {prices: billing.packagePricesOfLines(lines),
+      carPrices: billing.carPricesOfLines(lines),
       complete: read.complete};
   }
 
@@ -326,6 +327,7 @@ function createPlatformBillingHandlers(deps) {
       packages: row.packages,
       cars: row.cars,
       packagePrices: prices ? prices.prices : null,
+      carPrices: prices ? prices.carPrices : null,
       parkingCars: parking ? parking.carsOnLot : null,
       parkingCarDays: parking ? parking.carDays : null,
       parkingBilledCents: parking ? parking.billedCents : null,
@@ -555,6 +557,7 @@ function createPlatformBillingHandlers(deps) {
     if (!usage) return usage;
     const rest = {...usage};
     delete rest.packagePrices;
+    delete rest.carPrices;
     return rest;
   }
 

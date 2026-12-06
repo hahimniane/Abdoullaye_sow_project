@@ -19,6 +19,8 @@ export const MAX_NOTE = 300;
 export type PackageCharge =
   | { mode: "fixed"; centsEach: number }
   | { mode: "percent"; bps: number; minCents: number };
+/** Shipped cars: per car (deals saved before have no mode), or a percentage of each car's shipping price with an optional minimum per car. */
+export type CarCharge = { mode?: undefined; centsEach: number } | { mode: "percent"; bps: number; minCents: number };
 export type ParkingCharge =
   | { mode: "perCar"; centsEach: number }
   | { mode: "perCarDay"; centsEach: number }
@@ -29,7 +31,7 @@ export type ItemCharge = { mode: "fixed"; centsEach: number } | { mode: "percent
 export type Deal = {
   barrel: { centsEach: number } | null;
   package: PackageCharge | null;
-  shippedCar: { centsEach: number } | null;
+  shippedCar: CarCharge | null;
   parking: ParkingCharge | null;
   itemSold: ItemCharge | null;
   /** Check bank (docs/ZELLE_BANK_CHECK.md): a month's price when the business had an active bank link. Deals saved before have none. */
@@ -46,6 +48,8 @@ export type Usage = {
   packages: number;
   cars: number;
   packagePrices?: Array<number | null> | null;
+  /** What the business charged to ship each car (null: no price); read only for a percent car deal. */
+  carPrices?: Array<number | null> | null;
   parkingCars: number | null;
   /** Days cars spent on the lot in the month, summed over the cars; null when not read. */
   parkingCarDays?: number | null;
@@ -103,6 +107,8 @@ export type DriftKey =
   | "packagesNoPrice"
   | "packagePriceCents"
   | "cars"
+  | "carsNoPrice"
+  | "carPriceCents"
   | "parkingCars"
   | "parkingCarDays"
   | "parkingBilledCents"
@@ -359,7 +365,17 @@ export function normalizeDeal(raw: unknown): { deal: Deal | null; errors: string
     }
   }
   const car = charge(raw.shippedCar);
-  if (car) deal.shippedCar = { centsEach: unit(car.centsEach) };
+  if (car) {
+    if (car.mode === undefined || car.mode === null || car.mode === "fixed") {
+      deal.shippedCar = { centsEach: unit(car.centsEach) };
+    } else if (car.mode === "percent") {
+      const min = car.minCents === undefined || car.minCents === null ? 0 : car.minCents;
+      if (!wholeIn(min, 0, MAX_UNIT_CENTS)) errors.add("minimum_invalid");
+      deal.shippedCar = { mode: "percent", bps: rate(car.bps), minCents: wholeIn(min, 0, MAX_UNIT_CENTS) ? min : 0 };
+    } else {
+      errors.add("charge_mode_invalid");
+    }
+  }
   const parking = charge(raw.parking);
   if (parking) {
     if (parking.mode === "perCar") deal.parking = { mode: "perCar", centsEach: unit(parking.centsEach) };
@@ -415,14 +431,16 @@ export function isEmptyDeal(deal: Deal | null | undefined): boolean {
 export function normalizeUsage(raw: unknown): Usage {
   const row = isObject(raw) ? raw : {};
   const maybe = (value: unknown) => (value === null || value === undefined ? null : count(value));
-  const prices = Array.isArray(row.packagePrices)
-    ? row.packagePrices.map((price) => (price === null || price === undefined ? null : count(price)))
-    : null;
+  const priceList = (list: unknown) =>
+    Array.isArray(list) ? list.map((price) => (price === null || price === undefined ? null : count(price))) : null;
+  const prices = priceList(row.packagePrices);
+  const carPrices = priceList(row.carPrices);
   return {
     barrels: count(row.barrels),
     packages: prices ? prices.length : count(row.packages),
     cars: count(row.cars),
     packagePrices: prices,
+    carPrices,
     parkingCars: maybe(row.parkingCars),
     parkingCarDays: maybe(row.parkingCarDays),
     parkingBilledCents: maybe(row.parkingBilledCents),
@@ -439,7 +457,8 @@ export type DealNeeds = { packagePrices: boolean; parking: boolean; items: boole
 /** Which records a deal needs read beyond the Volume rollup (the server's dealNeeds). */
 export function dealNeeds(deal: Deal | null | undefined): DealNeeds {
   return {
-    packagePrices: deal?.package?.mode === "percent",
+    // Line prices: a percent package or a percent shipped car.
+    packagePrices: deal?.package?.mode === "percent" || deal?.shippedCar?.mode === "percent",
     parking: Boolean(deal?.parking),
     items: Boolean(deal?.itemSold),
     bank: Boolean(deal?.bankConnection || deal?.bankCheck),
@@ -462,6 +481,8 @@ export const DRIFT_KEYS: ReadonlyArray<readonly [DriftKey, "count" | "cents"]> =
   ["packagesNoPrice", "count"],
   ["packagePriceCents", "cents"],
   ["cars", "count"],
+  ["carsNoPrice", "count"],
+  ["carPriceCents", "cents"],
   ["parkingCars", "count"],
   ["parkingCarDays", "count"],
   ["parkingBilledCents", "cents"],
@@ -476,7 +497,19 @@ function packageLine(rule: PackageCharge, usage: Usage): BillLine {
   if (rule.mode === "fixed") {
     return { key: "packages", mode: "fixed", quantity: usage.packages, centsEach: rule.centsEach, cents: usage.packages * rule.centsEach };
   }
-  const prices = usage.packagePrices ?? Array.from({ length: usage.packages }, () => null);
+  return percentPriceLine("packages", rule, usage.packagePrices ?? null, usage.packages);
+}
+
+function shippedCarLine(rule: CarCharge, usage: Usage): BillLine {
+  if (rule.mode !== "percent") {
+    return { key: "shippedCars", mode: "fixed", quantity: usage.cars, centsEach: rule.centsEach, cents: usage.cars * rule.centsEach };
+  }
+  return percentPriceLine("shippedCars", rule, usage.carPrices ?? null, usage.cars);
+}
+
+/** A line charged as a percentage of each piece's price, at least the minimum per piece (the server's percentPriceLine). */
+function percentPriceLine(key: ChargeKey, rule: { bps: number; minCents: number }, known: Array<number | null> | null, fallbackCount: number): BillLine {
+  const prices = known ?? Array.from({ length: fallbackCount }, () => null);
   let cents = 0;
   let noPrice = 0;
   let atMinimum = 0;
@@ -498,7 +531,7 @@ function packageLine(rule: PackageCharge, usage: Usage): BillLine {
     }
   }
   return {
-    key: "packages",
+    key,
     mode: "percent",
     quantity: prices.length,
     bps: rule.bps,
@@ -506,7 +539,7 @@ function packageLine(rule: PackageCharge, usage: Usage): BillLine {
     pricedCents,
     noPriceCount: noPrice,
     atMinimumCount: atMinimum,
-    pricesUnknown: !usage.packagePrices,
+    pricesUnknown: !known,
     cents,
   };
 }
@@ -529,9 +562,7 @@ export function computeBill({
       lines.push({ key: "barrels", mode: "fixed", quantity: u.barrels, centsEach: deal.barrel.centsEach, cents: u.barrels * deal.barrel.centsEach });
     }
     if (deal.package) lines.push(packageLine(deal.package, u));
-    if (deal.shippedCar) {
-      lines.push({ key: "shippedCars", mode: "fixed", quantity: u.cars, centsEach: deal.shippedCar.centsEach, cents: u.cars * deal.shippedCar.centsEach });
-    }
+    if (deal.shippedCar) lines.push(shippedCarLine(deal.shippedCar, u));
     if (deal.parking) {
       if (deal.parking.mode === "perCar") {
         const cars = u.parkingCars ?? 0;
@@ -655,8 +686,10 @@ export type DealDraft = {
   packageCents: string;
   packagePct: string;
   packageMin: string;
-  shippedCarMode: "none" | "fixed";
+  shippedCarMode: "none" | "fixed" | "percent";
   shippedCar: string;
+  shippedCarPct: string;
+  shippedCarMin: string;
   parkingMode: "none" | "perCar" | "perCarDay" | "percent";
   parkingCents: string;
   parkingPct: string;
@@ -706,6 +739,8 @@ export function emptyDealDraft(): DealDraft {
     packageMin: "",
     shippedCarMode: "none",
     shippedCar: "",
+    shippedCarPct: "",
+    shippedCarMin: "",
     parkingMode: "none",
     parkingCents: "",
     parkingPct: "",
@@ -737,7 +772,11 @@ export function draftFromDeal(deal: Deal | null | undefined): DealDraft {
     draft.packagePct = bpsToInput(deal.package.bps);
     draft.packageMin = deal.package.minCents > 0 ? centsToInput(deal.package.minCents) : "";
   }
-  if (deal.shippedCar) {
+  if (deal.shippedCar?.mode === "percent") {
+    draft.shippedCarMode = "percent";
+    draft.shippedCarPct = bpsToInput(deal.shippedCar.bps);
+    draft.shippedCarMin = deal.shippedCar.minCents > 0 ? centsToInput(deal.shippedCar.minCents) : "";
+  } else if (deal.shippedCar) {
     draft.shippedCarMode = "fixed";
     draft.shippedCar = centsToInput(deal.shippedCar.centsEach);
   }
@@ -812,6 +851,9 @@ export function dealFromDraft(draft: DealDraft): { deal: Deal | null; errors: Dr
     deal.package = { mode: "percent", bps: percent("packagePct"), minCents: money("packageMin", { optional: true, zero: true }) ?? 0 };
   }
   if (draft.shippedCarMode === "fixed") deal.shippedCar = { centsEach: money("shippedCar") ?? 0 };
+  if (draft.shippedCarMode === "percent") {
+    deal.shippedCar = { mode: "percent", bps: percent("shippedCarPct"), minCents: money("shippedCarMin", { optional: true, zero: true }) ?? 0 };
+  }
   if (draft.parkingMode === "perCar") deal.parking = { mode: "perCar", centsEach: money("parkingCents") ?? 0 };
   if (draft.parkingMode === "perCarDay") deal.parking = { mode: "perCarDay", centsEach: money("parkingCents") ?? 0 };
   if (draft.parkingMode === "percent") deal.parking = { mode: "percent", bps: percent("parkingPct") };
@@ -878,6 +920,8 @@ export const DRIFT_LABELS: Record<DriftKey, string> = {
   packagesNoPrice: "Packages with no price",
   packagePriceCents: "Package prices",
   cars: "Shipped cars",
+  carsNoPrice: "Cars with no price",
+  carPriceCents: "Car shipping prices",
   parkingCars: "Parked cars",
   parkingCarDays: "Days cars were parked",
   parkingBilledCents: "Parking billed",
@@ -973,7 +1017,17 @@ export function dealSegments(deal: Deal | null | undefined): DealSegment[] {
       minCents: deal.package.minCents > 0 ? deal.package.minCents : undefined,
     });
   }
-  if (deal.shippedCar) out.push({ key: "shippedCars", label: DEAL_LABELS.shippedCars, cents: deal.shippedCar.centsEach, unit: "per car" });
+  if (deal.shippedCar?.mode === "percent") {
+    out.push({
+      key: "shippedCars",
+      label: DEAL_LABELS.shippedCars,
+      bps: deal.shippedCar.bps,
+      unit: "of the car's shipping price",
+      minCents: deal.shippedCar.minCents > 0 ? deal.shippedCar.minCents : undefined,
+    });
+  } else if (deal.shippedCar) {
+    out.push({ key: "shippedCars", label: DEAL_LABELS.shippedCars, cents: deal.shippedCar.centsEach, unit: "per car" });
+  }
   if (deal.parking?.mode === "perCar") {
     out.push({ key: "parking", label: DEAL_LABELS.parking, cents: deal.parking.centsEach, unit: "per car" });
   } else if (deal.parking?.mode === "perCarDay") {

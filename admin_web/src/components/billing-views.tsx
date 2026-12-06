@@ -240,21 +240,27 @@ function DealSummary({ deal, empty = "No deal" }: { deal: Deal | null | undefine
 
 /** What a bill line is made of: "87 × $1.00 each", "5% of the price, minimum $1.00 each". */
 function LineDetail({ line }: { line: BillLine }) {
-  if (line.key === "packages" && line.mode === "percent") {
+  if ((line.key === "packages" || line.key === "shippedCars") && line.mode === "percent") {
+    const car = line.key === "shippedCars";
     return (
       <>
         <span>
           <span data-no-translate>
             <Count value={line.quantity} /> ×{" "}
           </span>
-          <Pct bps={line.bps ?? 0} /> <span>of the price</span>
+          <Pct bps={line.bps ?? 0} /> <span>{car ? "of the car's shipping price" : "of the price"}</span>
           {(line.minCents ?? 0) > 0 && (
             <>
               {" · "}
-              <span>minimum</span> <Money cents={line.minCents ?? 0} /> <span>per package</span>
+              <span>minimum</span> <Money cents={line.minCents ?? 0} /> <span>{car ? "per car" : "per package"}</span>
             </>
           )}
         </span>
+        {car && (line.pricedCents ?? 0) > 0 && (
+          <span className="bl-line-note">
+            <span>Cars shipped for</span> <Money cents={line.pricedCents ?? 0} />
+          </span>
+        )}
         {(line.noPriceCount ?? 0) > 0 && (
           <span className="bl-line-note">
             <Count value={line.noPriceCount} /> <span>with no price</span>
@@ -526,10 +532,31 @@ function DealForm({
           <select disabled={disabled} onChange={(e) => set("shippedCarMode", e.target.value as DealDraft["shippedCarMode"])} value={draft.shippedCarMode}>
             <option value="none">No charge</option>
             <option value="fixed">Per shipped car</option>
+            <option value="percent">Percent of the car&apos;s shipping price</option>
           </select>
         </label>
         {draft.shippedCarMode === "fixed" && (
           <MoneyField disabled={disabled} error={errors.shippedCar} label="Per car" onChange={(v) => set("shippedCar", v)} value={draft.shippedCar} />
+        )}
+        {draft.shippedCarMode === "percent" && (
+          <div className="bl-field-pair">
+            <MoneyField
+              disabled={disabled}
+              error={errors.shippedCarPct}
+              label="Percent of the shipping price"
+              onChange={(v) => set("shippedCarPct", v)}
+              prefix="%"
+              value={draft.shippedCarPct}
+            />
+            <MoneyField
+              disabled={disabled}
+              error={errors.shippedCarMin}
+              hint="Optional. A car with no price pays this."
+              label="Minimum per car"
+              onChange={(v) => set("shippedCarMin", v)}
+              value={draft.shippedCarMin}
+            />
+          </div>
         )}
       </fieldset>
       <fieldset className="lst-fieldset">

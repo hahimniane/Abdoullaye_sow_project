@@ -140,6 +140,27 @@
       "usage": {"bankRefreshes": 10},
       "commissionCents": 0,
       "expect": {"lines": {"bankChecks": 250}, "chargesCents": 250, "amountCents": 1000, "minimumAdjustmentCents": 750, "capAdjustmentCents": 0, "earnedCents": 1000}
+    },
+    {
+      "name": "shipped cars at 1% of each car's shipping price; a car without a price pays nothing without a minimum",
+      "deal": {"shippedCar": {"mode": "percent", "bps": 100}},
+      "usage": {"cars": 4, "carPrices": [270000, 300000, 250000, null]},
+      "commissionCents": 0,
+      "expect": {"lines": {"shippedCars": 8200}, "chargesCents": 8200, "amountCents": 8200, "minimumAdjustmentCents": 0, "capAdjustmentCents": 0, "earnedCents": 8200}
+    },
+    {
+      "name": "shipped cars at 1% with a $10 minimum per car",
+      "deal": {"shippedCar": {"mode": "percent", "bps": 100, "minCents": 1000}},
+      "usage": {"cars": 3, "carPrices": [270000, null, 50000]},
+      "commissionCents": 0,
+      "expect": {"lines": {"shippedCars": 4700}, "chargesCents": 4700, "amountCents": 4700, "minimumAdjustmentCents": 0, "capAdjustmentCents": 0, "earnedCents": 4700}
+    },
+    {
+      "name": "shipped cars at a percentage with prices not read count each car at the minimum",
+      "deal": {"shippedCar": {"mode": "percent", "bps": 100, "minCents": 500}},
+      "usage": {"cars": 3},
+      "commissionCents": 0,
+      "expect": {"lines": {"shippedCars": 1500}, "chargesCents": 1500, "amountCents": 1500, "minimumAdjustmentCents": 0, "capAdjustmentCents": 0, "earnedCents": 1500}
     }
   ]
 }
