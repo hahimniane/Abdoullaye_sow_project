@@ -26,6 +26,7 @@ const fixture = JSON.parse(readFileSync(fixtureUrl, "utf8")) as {
     customers: StatementCustomer[];
     ctx: Record<string, unknown>;
     expected: Record<string, unknown>[];
+    expectedBill?: Record<string, unknown>;
     customerKeys: Record<string, string>;
   }[];
 };
@@ -48,6 +49,20 @@ for (const c of fixture.cases) {
     const ctx = { monthKey: c.monthKey, ...c.ctx };
     const mine = staffStatements(c.customers, ctx);
     assert.deepEqual(mine.statements.map(pick), c.expected);
+    if (c.expectedBill) {
+      // Older bills paid by older expenses drop off (§6.1).
+      const st = mine.statements[0];
+      const bill = st.customer as unknown as { olderCars: { id: string; dueCents: number }[]; cars: { priorUnpaidCents: number }[]; olderActivities: { id: string; dueCents: number }[] };
+      assert.deepEqual({
+        coveredCents: st.coveredCents,
+        priorUnpaidCents: st.priorUnpaidCents,
+        olderCars: bill.olderCars.map((x) => ({ id: x.id, dueCents: x.dueCents })),
+        carsPriorUnpaid: bill.cars.map((x) => x.priorUnpaidCents),
+        olderActivities: bill.olderActivities.map((x) => ({ id: x.id, dueCents: x.dueCents })),
+      }, c.expectedBill);
+      assert.equal(st.customer.priorUnpaidCents, st.priorUnpaidCents);
+      assert.equal(st.customer.expenseCreditCents, st.expenseCents);
+    }
     assert.deepEqual(mine.customerKeys, c.customerKeys);
     // And the server says the same, to the cent.
     const theirs = server.staffStatements(c.customers, ctx);

@@ -35,6 +35,20 @@ describe("a team member's statement (the shared fixture)", () => {
         stillParked: s.stillParked,
       })), c.expected);
       assert.deepEqual(out.customerKeys, c.customerKeys);
+      if (c.expectedBill) {
+        // Older bills paid by older expenses drop off (§6.1).
+        const st = out.statements[0];
+        assert.deepEqual({
+          coveredCents: st.coveredCents,
+          priorUnpaidCents: st.priorUnpaidCents,
+          olderCars: st.customer.olderCars.map((x) =>
+            ({id: x.id, dueCents: x.dueCents})),
+          carsPriorUnpaid: st.customer.cars.map((x) => x.priorUnpaidCents),
+          olderActivities: st.customer.olderActivities.map((x) =>
+            ({id: x.id, dueCents: x.dueCents})),
+        }, c.expectedBill);
+        assert.equal(st.customer.expenseCreditCents, st.expenseCents);
+      }
     });
   }
 });

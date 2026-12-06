@@ -19,15 +19,15 @@ ParkingMonthBill _bill(Map<String, dynamic> j, String monthKey) =>
     ParkingMonthBill(
       id: '${j['id']}',
       monthKey: monthKey,
-      periodFrom: '2026-10-02',
+      periodFrom: '${j['periodFrom'] ?? '2026-10-02'}',
       periodTo: '2026-10-20',
       days: 19,
       dayRateCents: 5000,
       monthCents: 0,
       monthPaidCents: 0,
       monthUnpaidCents: 0,
-      priorUnpaidCents: 0,
-      dueCents: 0,
+      priorUnpaidCents: j['priorUnpaidCents'] as int? ?? 0,
+      dueCents: j['dueCents'] as int? ?? 0,
       owes: false,
       stillParked: j['stillParked'] == true,
       partialMonth: false,
@@ -39,7 +39,49 @@ ParkingMonthBill _bill(Map<String, dynamic> j, String monthKey) =>
       trackingCode: '',
     );
 
+ParkingCarriedCar _carried(Map<String, dynamic> j, String monthKey) =>
+    ParkingCarriedCar(
+      id: '${j['id']}',
+      monthKey: monthKey,
+      periodFrom: '${j['periodFrom']}',
+      periodTo: '${j['periodFrom']}',
+      days: 1,
+      accruedCents: j['dueCents'] as int? ?? 0,
+      dueCents: j['dueCents'] as int? ?? 0,
+      customerName: '',
+      customerPhone: '',
+      customerEmail: '',
+      vehicle: 'Car',
+      vinNumber: '',
+      trackingCode: '',
+    );
+
+ParkingMonthActivity _older(Map<String, dynamic> j, String monthKey) =>
+    ParkingMonthActivity(
+      id: '${j['id']}',
+      monthKey: monthKey,
+      date: '${j['date']}',
+      label: 'Buyer fee',
+      feeCents: j['dueCents'] as int? ?? 0,
+      paidCents: 0,
+      dueCents: j['dueCents'] as int? ?? 0,
+      prior: true,
+      customerName: '',
+      customerPhone: '',
+      customerEmail: '',
+      vehicle: '',
+      vinNumber: '',
+    );
+
 ParkingMonthCustomer _customer(Map<String, dynamic> j, String monthKey) {
+  final olderCars = [
+    for (final c in (j['olderCars'] as List? ?? const []))
+      _carried((c as Map).cast<String, dynamic>(), monthKey),
+  ];
+  final older = [
+    for (final a in (j['olderActivities'] as List? ?? const []))
+      _older((a as Map).cast<String, dynamic>(), monthKey),
+  ];
   final cars = [
     for (final c in (j['cars'] as List? ?? const []))
       _bill((c as Map).cast<String, dynamic>(), monthKey),
@@ -55,9 +97,11 @@ ParkingMonthCustomer _customer(Map<String, dynamic> j, String monthKey) {
     cars: cars,
     registeredTo: [for (final _ in cars) ''],
     activities: const [],
-    olderActivities: const [],
+    olderActivities: older,
     activityRegisteredTo: const [],
-    olderRegisteredTo: const [],
+    olderRegisteredTo: [for (final _ in older) ''],
+    olderCars: olderCars,
+    olderCarsRegisteredTo: [for (final _ in olderCars) ''],
     monthCents: month,
     monthPaidCents: j['monthPaidCents'] as int? ?? 0,
     monthUnpaidCents: j['monthUnpaidCents'] as int? ?? 0,
@@ -133,6 +177,29 @@ void main() {
           expect(got.stillParked, w['stillParked']);
         }
         expect(result.customerKeys, (c['customerKeys'] as Map).cast());
+        final bill = c['expectedBill'] as Map<String, dynamic>?;
+        if (bill != null) {
+          // Older bills paid by older expenses drop off (§6.1).
+          final st = result.statements.first;
+          expect(st.coveredCents, bill['coveredCents']);
+          expect(st.customer.priorUnpaidCents, bill['priorUnpaidCents']);
+          expect([
+            for (final x in st.customer.olderCars)
+              {'id': x.id, 'dueCents': x.dueCents},
+          ], bill['olderCars']);
+          expect([
+            for (final x in st.customer.cars) x.priorUnpaidCents,
+          ], bill['carsPriorUnpaid']);
+          expect([
+            for (final x in st.customer.olderActivities)
+              {'id': x.id, 'dueCents': x.dueCents},
+          ], bill['olderActivities']);
+          expect(st.customer.olderCarsRegisteredTo.length,
+              st.customer.olderCars.length);
+          expect(st.customer.olderRegisteredTo.length,
+              st.customer.olderActivities.length);
+          expect(st.customer.expenseCreditCents, st.expenseCents);
+        }
       });
     }
   });

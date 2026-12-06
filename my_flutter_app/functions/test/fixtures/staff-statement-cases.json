@@ -1,5 +1,5 @@
 {
-  "description": "Staff statements (docs/PARKING_INVOICES.md section 6): a team member's month-end numbers. owes = parking and lot jobs - expenses not yet credited + cash held at the month's end. Run by the server (test/staff-statement.test.js), the console (admin_web/src/lib/staff-statement.test.ts) and the app (test/staff_statement_test.dart). `customers` are month-end customers AFTER staff expenses were netted (only the fields the statement reads); `ctx.held` is the cash each person held at the month's end.",
+  "description": "Staff statements (docs/PARKING_INVOICES.md section 6): a team member's month-end numbers. owes = parking and lot jobs - expenses not yet credited + cash held at the month's end. Run by the server (test/staff-statement.test.js), the console (admin_web/src/lib/staff-statement.test.ts) and the app (test/staff_statement_test.dart). `customers` are month-end customers AFTER staff expenses were netted (only the fields the statement reads); `ctx.held` is the cash each person held at the month's end. A case may add `expectedBill`: the statement's coveredCents and the bill's lines after older expenses paid the oldest items (docs/PARKING_INVOICES.md section 6.1).",
   "cases": [
     {
       "name": "Alhoussaine, October 2026: $1,226 + jobs, a September expense not yet credited, $36 held = owes $1,227",
@@ -200,6 +200,17 @@
         }
       ],
       "customerKeys": {"phone:3475550103": "sira", "staff:sira": "sira"}
+    },
+    {
+      "name": "older bills paid by older expenses drop off (owner 2026-12-06): $90 of October expenses pay the two September cars and part of an October one; what is owed does not change",
+      "monthKey": "2026-11",
+      "customers": [
+        {"key": "staff:abd", "customerName": "Abdoulaye Sow", "customerPhone": "+13475550123", "linkedStaffIds": [], "monthCents": 30000, "monthPaidCents": 0, "monthUnpaidCents": 30000, "priorUnpaidCents": 16200, "dueBeforeExpensesCents": 46200, "cars": [{"id": "car-on-lot", "stillParked": true, "periodFrom": "2026-11-01", "priorUnpaidCents": 1000, "dueCents": 31000}], "olderCars": [{"id": "sep-14", "periodFrom": "2026-09-14", "dueCents": 2400}, {"id": "oct-26", "periodFrom": "2026-10-26", "dueCents": 7200}, {"id": "sep-18", "periodFrom": "2026-09-18", "dueCents": 3600}], "olderActivities": [{"id": "fee-oct-28", "date": "2026-10-28", "dueCents": 2000}]}
+      ],
+      "ctx": {"entries": [{"id": "e-oct", "paidByStaffId": "abd", "amountCents": 9000, "month": "2026-10", "spentAtMs": 1792065600000, "note": "tires"}, {"id": "e-nov", "paidByStaffId": "abd", "amountCents": 5000, "month": "2026-11", "spentAtMs": 1794312000000, "note": "cups"}], "repayments": [], "lines": [], "staffNames": {"abd": "Abdoulaye Sow"}, "held": {}},
+      "expected": [{"staffId": "abd", "name": "Abdoulaye Sow", "key": "staff:abd", "parkingJobsCents": 37200, "expenseCents": 5000, "expenseLineCount": 1, "earlierExpenseCents": 0, "cashHeldCents": 0, "owesCents": 32200, "stillParked": true}],
+      "expectedBill": {"coveredCents": 9000, "priorUnpaidCents": 7200, "olderCars": [{"id": "oct-26", "dueCents": 4200}], "carsPriorUnpaid": [1000], "olderActivities": [{"id": "fee-oct-28", "dueCents": 2000}]},
+      "customerKeys": {"staff:abd": "abd"}
     }
   ]
 }

@@ -335,6 +335,78 @@ function mergedBill(bills, name) {
 }
 
 /**
+ * Older bills paid by older expenses (owner 2026-12-06,
+ * docs/PARKING_INVOICES.md §6.1): a member's expenses from earlier months
+ * pay their oldest unpaid items first, so those items drop off the
+ * statement instead of showing as "unpaid from before" with the same
+ * expenses taken off again. `coverCents` (at most what is unpaid from
+ * before) is spread oldest first over the cars that left before the month,
+ * the earlier days of cars still on the bill and the older lot jobs - by
+ * day, a car's earlier days at the month's start, the order the bill's
+ * payments use. Fully covered lines go; a part covered one keeps what is
+ * left. Pure; mirrors the console and the app.
+ *
+ * @param {object} bill The member's bills as one month-end customer.
+ * @param {number} coverCents What earlier expenses pay.
+ * @return {object} The bill with those items paid.
+ */
+function coverOlderItems(bill, coverCents) {
+  const whole = (v) => Math.round(Number(v) || 0);
+  let left = Math.max(0, Math.min(whole(coverCents),
+      whole(bill.priorUnpaidCents)));
+  const covered = left;
+  const olderCars = Array.isArray(bill.olderCars) ? bill.olderCars : [];
+  const cars = Array.isArray(bill.cars) ? bill.cars : [];
+  const olderActs = Array.isArray(bill.olderActivities) ?
+    bill.olderActivities : [];
+  const due = (x) => Math.max(0, whole(x?.dueCents));
+  const items = [
+    ...olderCars.map((x, index) => ({kind: "olderCar", index,
+      dayKey: text(x?.periodFrom, 10), amountCents: due(x)})),
+    ...cars.map((x, index) => ({kind: "car", index,
+      dayKey: text(x?.periodFrom, 10),
+      amountCents: Math.min(Math.max(0, whole(x?.priorUnpaidCents)),
+          due(x))})),
+    ...olderActs.map((x, index) => ({kind: "olderActivity", index,
+      dayKey: text(x?.date, 10), amountCents: due(x)})),
+  ].filter((x) => x.amountCents > 0);
+  // A stable sort keeps the order above within a day.
+  items.sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ?
+    1 : 0));
+  const take = {olderCar: new Map(), car: new Map(),
+    olderActivity: new Map()};
+  for (const item of items) {
+    if (left <= 0) break;
+    const part = Math.min(item.amountCents, left);
+    left -= part;
+    take[item.kind].set(item.index, part);
+  }
+  const lessDue = (list, kind) => list
+      .map((x, i) => (take[kind].has(i) ?
+        {...x, dueCents: due(x) - take[kind].get(i)} : x))
+      .filter((x, i) => !take[kind].has(i) || due(x) > 0);
+  const dueCents = whole(bill.dueBeforeExpensesCents) - covered;
+  const monthCents = whole(bill.monthCents);
+  return {
+    ...bill,
+    ...(Array.isArray(bill.olderCars) ?
+      {olderCars: lessDue(olderCars, "olderCar")} : {}),
+    ...(Array.isArray(bill.cars) ? {cars: cars.map((x, i) => {
+      const part = take.car.get(i);
+      return part ? {...x, priorUnpaidCents: whole(x.priorUnpaidCents) - part,
+        dueCents: due(x) - part} : x;
+    })} : {}),
+    ...(Array.isArray(bill.olderActivities) ?
+      {olderActivities: lessDue(olderActs, "olderActivity")} : {}),
+    priorUnpaidCents: whole(bill.priorUnpaidCents) - covered,
+    dueBeforeExpensesCents: dueCents,
+    dueCents,
+    owes: dueCents > 0,
+    paid: parkingMonthCustomerPaid({monthCents, dueCents}),
+  };
+}
+
+/**
  * Each team member's statement for the month.
  *
  * @param {object[]} customers The month's customers AFTER staff expenses
@@ -349,7 +421,10 @@ function mergedBill(bills, name) {
  *   no figures of their own). Each statement: `{staffId, name, key (the card
  *   that carries it), customerKeys, monthKey, monthCents, priorUnpaidCents,
  *   monthPaidCents, parkingJobsCents, expenseCents, expenseLines,
- *   earlierExpenseCents, cashHeldCents, owesCents, stillParked, customer
+ *   earlierExpenseCents, coveredCents (older items paid by earlier
+ *   expenses, already off priorUnpaidCents/parkingJobsCents and
+ *   expenseCents/earlierExpenseCents), cashHeldCents, owesCents,
+ *   stillParked, customer
  *   (the person's bills as one month-end customer)}`.
  */
 function staffStatements(customers, ctx) {
@@ -379,9 +454,8 @@ function staffStatements(customers, ctx) {
     const name = text(names[staffId], 120) ||
       text(bills.find((b) => text(b.key).startsWith("staff:"))
           ?.customerName, 120) || text(bills[0].customerName, 120);
-    const customer = mergedBill(bills, name);
-    const parkingJobsCents = customer.dueCents;
-    const expenseCents = credits[staffId]?.creditCents || 0;
+    const whole = mergedBill(bills, name);
+    const creditCents = credits[staffId]?.creditCents || 0;
     const expenseLines = monthExpenseLines(entries, monthKey, [staffId],
         labels).map((l) => {
       const day = l.spentAtMs > 0 ? dayNumber(new Date(l.spentAtMs)) : null;
@@ -396,6 +470,16 @@ function staffStatements(customers, ctx) {
         staffName: name,
       };
     });
+    // Earlier months' expenses pay the oldest unpaid items first: those
+    // drop off, and the same amount comes off "from before" and the
+    // expenses alike, so what they owe does not change (§6.1).
+    const earlierCredit = earlierExpenseCents(creditCents, expenseLines);
+    const coveredCents = Math.max(0, Math.min(earlierCredit,
+        whole.priorUnpaidCents));
+    const customer = coverOlderItems(whole, coveredCents);
+    const parkingJobsCents = customer.dueCents;
+    const expenseCents = creditCents - coveredCents;
+    const earlier = earlierCredit - coveredCents;
     const cashHeldCents = signed(held[staffId]);
     const owesCents = parkingJobsCents - expenseCents + cashHeldCents;
     statements.push({
@@ -410,13 +494,14 @@ function staffStatements(customers, ctx) {
       parkingJobsCents,
       expenseCents,
       expenseLines,
-      earlierExpenseCents: earlierExpenseCents(expenseCents, expenseLines),
+      earlierExpenseCents: earlier,
+      coveredCents,
       cashHeldCents,
       owesCents,
       stillParked: customer.cars.some((b) => b.stillParked === true),
       customer: {...customer, linkedStaffIds: [staffId],
         expenseCreditCents: expenseCents, expenseLines,
-        earlierExpenseCents: earlierExpenseCents(expenseCents, expenseLines)},
+        earlierExpenseCents: earlier},
     });
   }
   statements.sort((a, b) => a.name.localeCompare(b.name) ||
@@ -425,6 +510,7 @@ function staffStatements(customers, ctx) {
 }
 
 module.exports = {
+  coverOlderItems,
   handoverMs,
   memberOf,
   monthEndMs,

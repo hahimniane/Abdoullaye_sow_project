@@ -38,6 +38,7 @@ class StaffStatement {
     required this.expenseCents,
     required this.expenseLines,
     required this.earlierExpenseCents,
+    this.coveredCents = 0,
     required this.cashHeldCents,
     required this.owesCents,
     required this.stillParked,
@@ -59,6 +60,11 @@ class StaffStatement {
   final int expenseCents;
   final List<ParkingMonthExpenseLine> expenseLines;
   final int earlierExpenseCents;
+
+  /// Older unpaid items paid by earlier months' expenses: off "from before"
+  /// and off the expenses alike (docs/PARKING_INVOICES.md §6.1). The
+  /// figures above are after it.
+  final int coveredCents;
 
   /// The cash they hold for the business at the month's end (signed).
   final int cashHeldCents;
@@ -153,6 +159,201 @@ ParkingMonthCustomer _mergedBill(
   );
 }
 
+/// Older bills paid by older expenses (owner 2026-12-06,
+/// docs/PARKING_INVOICES.md §6.1): a member's expenses from earlier months
+/// pay their oldest unpaid items first, so those items drop off the
+/// statement instead of showing as "unpaid from before" with the same
+/// expenses taken off again. [coverCents] (at most what is unpaid from
+/// before) is spread oldest first over the cars that left before the month,
+/// the earlier days of cars still on the bill and the older lot jobs - by
+/// day, a car's earlier days at the month's start, the order the bill's
+/// payments use. Fully covered lines go; a part covered one keeps what is
+/// left. Pure; mirrors the server and the console.
+ParkingMonthCustomer coverOlderItems(
+  ParkingMonthCustomer bill,
+  int coverCents,
+) {
+  var left = coverCents < 0 ? 0 : coverCents;
+  if (left > bill.priorUnpaidCents) left = bill.priorUnpaidCents;
+  final covered = left;
+  if (covered <= 0) return bill;
+  int nonNeg(int v) => v < 0 ? 0 : v;
+  final items = <({int kind, int index, String dayKey, int amount})>[
+    for (var i = 0; i < bill.olderCars.length; i++)
+      (
+        kind: 0,
+        index: i,
+        dayKey: bill.olderCars[i].periodFrom,
+        amount: nonNeg(bill.olderCars[i].dueCents),
+      ),
+    for (var i = 0; i < bill.cars.length; i++)
+      (
+        kind: 1,
+        index: i,
+        dayKey: bill.cars[i].periodFrom,
+        amount:
+            nonNeg(bill.cars[i].priorUnpaidCents) <
+                nonNeg(bill.cars[i].dueCents)
+            ? nonNeg(bill.cars[i].priorUnpaidCents)
+            : nonNeg(bill.cars[i].dueCents),
+      ),
+    for (var i = 0; i < bill.olderActivities.length; i++)
+      (
+        kind: 2,
+        index: i,
+        dayKey: bill.olderActivities[i].date,
+        amount: nonNeg(bill.olderActivities[i].dueCents),
+      ),
+  ].where((x) => x.amount > 0).toList();
+  // A stable sort keeps the order above within a day.
+  final order = [for (var i = 0; i < items.length; i++) i]
+    ..sort((a, b) {
+      final byDay = items[a].dayKey.compareTo(items[b].dayKey);
+      return byDay != 0 ? byDay : a.compareTo(b);
+    });
+  final take = [<int, int>{}, <int, int>{}, <int, int>{}];
+  for (final i in order) {
+    if (left <= 0) break;
+    final part = items[i].amount < left ? items[i].amount : left;
+    left -= part;
+    take[items[i].kind][items[i].index] = part;
+  }
+  final olderCars = <ParkingCarriedCar>[];
+  final olderCarsTo = <String>[];
+  for (var i = 0; i < bill.olderCars.length; i++) {
+    final c = bill.olderCars[i];
+    final due = nonNeg(c.dueCents) - (take[0][i] ?? 0);
+    if (take[0].containsKey(i) && due <= 0) continue;
+    olderCars.add(
+      take[0].containsKey(i)
+          ? ParkingCarriedCar(
+              id: c.id,
+              monthKey: c.monthKey,
+              periodFrom: c.periodFrom,
+              periodTo: c.periodTo,
+              days: c.days,
+              accruedCents: c.accruedCents,
+              dueCents: due,
+              customerName: c.customerName,
+              customerPhone: c.customerPhone,
+              customerEmail: c.customerEmail,
+              vehicle: c.vehicle,
+              vinNumber: c.vinNumber,
+              trackingCode: c.trackingCode,
+              forStaffId: c.forStaffId,
+              paymentMethod: c.paymentMethod,
+              recordable: c.recordable,
+            )
+          : c,
+    );
+    olderCarsTo.add(
+      i < bill.olderCarsRegisteredTo.length
+          ? bill.olderCarsRegisteredTo[i]
+          : '',
+    );
+  }
+  final older = <ParkingMonthActivity>[];
+  final olderTo = <String>[];
+  for (var i = 0; i < bill.olderActivities.length; i++) {
+    final a = bill.olderActivities[i];
+    final due = nonNeg(a.dueCents) - (take[2][i] ?? 0);
+    if (take[2].containsKey(i) && due <= 0) continue;
+    older.add(
+      take[2].containsKey(i)
+          ? ParkingMonthActivity(
+              id: a.id,
+              monthKey: a.monthKey,
+              date: a.date,
+              label: a.label,
+              feeCents: a.feeCents,
+              paidCents: a.paidCents,
+              dueCents: due,
+              prior: a.prior,
+              customerName: a.customerName,
+              customerPhone: a.customerPhone,
+              customerEmail: a.customerEmail,
+              vehicle: a.vehicle,
+              vinNumber: a.vinNumber,
+              forStaffId: a.forStaffId,
+              paidVia: a.paidVia,
+            )
+          : a,
+    );
+    olderTo.add(
+      i < bill.olderRegisteredTo.length ? bill.olderRegisteredTo[i] : '',
+    );
+  }
+  final cars = [
+    for (var i = 0; i < bill.cars.length; i++)
+      if (take[1].containsKey(i))
+        ParkingMonthBill(
+          id: bill.cars[i].id,
+          monthKey: bill.cars[i].monthKey,
+          periodFrom: bill.cars[i].periodFrom,
+          periodTo: bill.cars[i].periodTo,
+          days: bill.cars[i].days,
+          dayRateCents: bill.cars[i].dayRateCents,
+          monthCents: bill.cars[i].monthCents,
+          monthPaidCents: bill.cars[i].monthPaidCents,
+          monthDiscountCents: bill.cars[i].monthDiscountCents,
+          monthUnpaidCents: bill.cars[i].monthUnpaidCents,
+          priorUnpaidCents: bill.cars[i].priorUnpaidCents - take[1][i]!,
+          dueCents: nonNeg(bill.cars[i].dueCents) - take[1][i]!,
+          owes: bill.cars[i].owes,
+          stillParked: bill.cars[i].stillParked,
+          partialMonth: bill.cars[i].partialMonth,
+          customerName: bill.cars[i].customerName,
+          customerPhone: bill.cars[i].customerPhone,
+          customerEmail: bill.cars[i].customerEmail,
+          vehicle: bill.cars[i].vehicle,
+          vinNumber: bill.cars[i].vinNumber,
+          trackingCode: bill.cars[i].trackingCode,
+          forStaffId: bill.cars[i].forStaffId,
+          paymentMethod: bill.cars[i].paymentMethod,
+          paidVia: bill.cars[i].paidVia,
+          recordable: bill.cars[i].recordable,
+        )
+      else
+        bill.cars[i],
+  ];
+  final due = bill.dueBeforeExpensesCents - covered;
+  return ParkingMonthCustomer(
+    key: bill.key,
+    monthKey: bill.monthKey,
+    customerName: bill.customerName,
+    customerPhone: bill.customerPhone,
+    customerEmail: bill.customerEmail,
+    cars: cars,
+    registeredTo: bill.registeredTo,
+    activities: bill.activities,
+    olderActivities: older,
+    activityRegisteredTo: bill.activityRegisteredTo,
+    olderRegisteredTo: olderTo,
+    monthCents: bill.monthCents,
+    monthPaidCents: bill.monthPaidCents,
+    monthDiscountCents: bill.monthDiscountCents,
+    monthUnpaidCents: bill.monthUnpaidCents,
+    priorUnpaidCents: bill.priorUnpaidCents - covered,
+    dueCents: due,
+    owes: due > 0,
+    paid: parkingMonthCustomerPaid(monthCents: bill.monthCents, dueCents: due),
+    paidVia: bill.paidVia,
+    partialMonth: bill.partialMonth,
+    forStaffId: bill.forStaffId,
+    dueBeforeExpensesCents: due,
+    expenseCreditCents: bill.expenseCreditCents,
+    expenseLines: bill.expenseLines,
+    earlierExpenseCents: bill.earlierExpenseCents,
+    linkedStaffIds: bill.linkedStaffIds,
+    olderCars: olderCars,
+    olderCarsRegisteredTo: olderCarsTo,
+    cashHeldCents: bill.cashHeldCents,
+    statementOwesCents: bill.statementOwesCents,
+    statementStaffId: bill.statementStaffId,
+    includedInStatementOf: bill.includedInStatementOf,
+  );
+}
+
 /// Each team member's statement for the month.
 ///
 /// [customers] are the month's customers AFTER staff expenses were netted
@@ -210,11 +411,11 @@ StaffStatements staffStatements(
         120,
       );
     }
-    final parkingJobs = bills.fold<int>(
+    final parkingJobsBefore = bills.fold<int>(
       0,
       (s, b) => s + b.dueBeforeExpensesCents,
     );
-    final expense = credits[staffId]?.creditCents ?? 0;
+    final credit = credits[staffId]?.creditCents ?? 0;
     final expenseLines = [
       for (final line in monthExpenseLines(entries, monthKey, [
         staffId,
@@ -228,21 +429,33 @@ StaffStatements staffStatements(
           staffName: name,
         ),
     ];
-    final cash = held[staffId] ?? 0;
-    final owes = parkingJobs - expense + cash;
-    final earlier = earlierExpenseCents(
-      expense,
+    // Earlier months' expenses pay the oldest unpaid items first: those
+    // drop off, and the same amount comes off "from before" and the
+    // expenses alike, so what they owe does not change (§6.1).
+    final earlierCredit = earlierExpenseCents(
+      credit,
       expenseLines.map((l) => l.amountCents),
     );
-    final merged = _mergedBill(
-      bills,
-      name,
-      cash,
-      owes,
-      staffId,
-      expense,
-      expenseLines,
-      earlier,
+    final prior = bills.fold<int>(0, (s, b) => s + b.priorUnpaidCents);
+    var covered = earlierCredit < prior ? earlierCredit : prior;
+    if (covered < 0) covered = 0;
+    final parkingJobs = parkingJobsBefore - covered;
+    final expense = credit - covered;
+    final earlier = earlierCredit - covered;
+    final cash = held[staffId] ?? 0;
+    final owes = parkingJobs - expense + cash;
+    final merged = coverOlderItems(
+      _mergedBill(
+        bills,
+        name,
+        cash,
+        owes,
+        staffId,
+        expense,
+        expenseLines,
+        earlier,
+      ),
+      covered,
     );
     statements.add(
       StaffStatement(
@@ -255,6 +468,7 @@ StaffStatements staffStatements(
         expenseCents: expense,
         expenseLines: expenseLines,
         earlierExpenseCents: earlier,
+        coveredCents: covered,
         cashHeldCents: cash,
         owesCents: owes,
         stillParked: merged.cars.any((b) => b.stillParked),

@@ -231,3 +231,27 @@ until it arrives (or if it fails) team members show as before, with a note.
 The card shows "Owes the business $X" with "parking and jobs - expenses +
 cash held", a "Cash held for the business" line, and the bill (PDF / text)
 says "STATEMENT". Send invoices lists statements with a "Statement" badge.
+
+### 6.1 Older bills paid by older expenses drop off (owner decision, 2026-12-06)
+
+Before: a member's older car stays and jobs that their expenses had paid
+stayed "unpaid" on the car (Mark all paid records only the netted amount,
+STAFF_EXPENSE_CREDIT.md §3), so every later statement listed them again as
+"unpaid from before" and took the same expenses off again under "Expenses
+from earlier months". Right total, but Abdoulaye's November read "$695.31
+from before" when only $152 was really open.
+
+Now `staffStatements` (server `staff_statement.js`, console
+`staff-statement.ts`, app `staff_statement.dart`, via `coverOlderItems`):
+
+- `coveredCents` = min(expenses from earlier months, unpaid from before).
+- It pays the oldest items first - cars that left before the month, a car's
+  earlier days (dated at the month's start) and older lot jobs, by day, the
+  order the bill's payments use. A fully paid line leaves the statement; a
+  part-paid one shows what is left.
+- The same amount comes off `priorUnpaidCents`/`parkingJobsCents` and off
+  `expenseCents`/`earlierExpenseCents`, so `owesCents` and the settle
+  limits (`settleLimits`) do not change.
+- Display only: nothing is written to the cars; ordinary customers'
+  bills are unchanged. Shared fixture case "older bills paid by older
+  expenses drop off" (`expectedBill`) runs in all three suites.
