@@ -18,7 +18,9 @@ import urllib.request
 PROJECT = "laawol-a855a"
 GRAPH = "https://graph.facebook.com/v21.0"
 GCLOUD = "/opt/homebrew/bin/gcloud"
-PROMPTS = ["\U0001F4E6 Send a package", "\U0001F4E6 Envoyer un colis"]
+# No emoji: Meta stores a 4-byte emoji in a prompt as U+FFFD ("�"), seen
+# 2026-12-06.
+PROMPTS = ["Send a package", "Envoyer un colis"]
 
 
 def secret(name):
@@ -46,7 +48,7 @@ def phone_id():
 
 
 def cmd_show():
-    print(json.dumps(call("GET", f"{phone_id()}/conversational_automation"),
+    print(json.dumps(call("GET", f"{phone_id()}?fields=conversational_automation"),
                      indent=2, ensure_ascii=False))
 
 

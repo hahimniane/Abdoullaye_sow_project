@@ -96,10 +96,11 @@ estimate's `totalCents`.
 
 ## 6. Send a package on WhatsApp: findability
 
-- **Ice breakers** "📦 Send a package" / "📦 Envoyer un colis" on +1
-  347-559-6214. Set them with `ops/whatsapp/ice_breakers.py set`; a person
-  must tap-test them on a real phone. `whatsapp_inbox.fold()` strips the
-  emoji, so they open the Flow like the keyword does.
+- **Ice breakers** "Send a package" / "Envoyer un colis" on +1
+  347-559-6214, LIVE since 2026-12-06. Set them with
+  `ops/whatsapp/ice_breakers.py set`; a person must tap-test them on a real
+  phone. They open the Flow like the keyword does. No emoji: Meta stored
+  "📦" as "�".
 - **Welcome reply** (`whatsapp_welcome.js`): a welcome with a Send a package
   button, sent in reply to any message.
   - Never sent when the phone dealt with a business in the last 7 days:
