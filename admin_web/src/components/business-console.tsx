@@ -100,7 +100,9 @@ import {
   useBusinessDestinations,
   useBusinessHasSeaContainer,
   useBusinessStaff,
+  usePackageRequestsWaiting,
 } from "@/lib/business-data";
+import { WaitingRequestsReminder } from "@/components/business/waiting-requests";
 import { airOnlyBusiness, shippingCopy, shippingStepsFor } from "@/lib/air-only";
 import { PICKUP_ATTENTION_LABEL, destinationsMissingPickup } from "@/lib/destination-pickup";
 import { shipsByAirOf } from "@/lib/package-proof";
@@ -531,6 +533,20 @@ export function BusinessConsole({
     shippingCounts.containers ?? "",
   );
   const airOnly = airOnlyBusiness(flies, hasSeaContainer);
+  // Requests waiting for this business's price (docs/WAITING_REQUESTS.md):
+  // live, for whoever may open the Requests list; never in a Laawol preview.
+  const waitingRequests = usePackageRequestsWaiting(
+    businessId,
+    enabled && Boolean(businessId) && canOpenContainerLists && !previewMode,
+  );
+  const openWaitingRequest = useCallback((requestId: string) => {
+    setActiveTab("containers", "requests");
+    setNotificationFocusView("requests");
+    // Cleared first so "Answer now" on the same request opens it again.
+    setNotificationFocusId("");
+    window.requestAnimationFrame(() => setNotificationFocusId(requestId));
+  }, [setActiveTab]);
+
   const shippingStepsShown = useMemo(() => shippingStepsFor(shippingSteps, airOnly), [airOnly, shippingSteps]);
   // Fleet leads for a plate-leasing business (docs/FLEET.md section 17):
   // Fleet, then Shipping (it opens on Requests), then everything as before.
@@ -915,6 +931,9 @@ export function BusinessConsole({
             <div className="error-box">
               {businessError || "Business account is not configured."}
             </div>
+          )}
+          {businessId && canOpenContainerLists && !previewMode && (
+            <WaitingRequestsReminder rows={waitingRequests.rows} onOpen={openWaitingRequest} />
           )}
           {businessId && payoutStatus.state !== "ready" && (
             <StripeSetupBanner

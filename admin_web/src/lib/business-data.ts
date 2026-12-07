@@ -250,6 +250,21 @@ export function usePackageRequests(businessId: string, enabled: boolean): Busine
 }
 
 /**
+ * The business's requests still waiting for its price (status "new"), live,
+ * for the pop-up and red bar on every page (docs/WAITING_REQUESTS.md). On
+ * the businessId + status + createdAt index.
+ */
+export function usePackageRequestsWaiting(businessId: string, enabled: boolean): BusinessRowsResult {
+  return useBusinessCollection("packageRequests", businessId, enabled, {
+    pageSize: null,
+    orderBy: "createdAt",
+    direction: "desc",
+    where: [["status", "==", "new"]],
+    sort: "query",
+  });
+}
+
+/**
  * The asks that ended for this business (docs/ASK_BUSINESSES.md §8 "Closed"):
  * the customer chose another business, did not choose, or this business did
  * not answer. Newest first, the page of 20 the list shows, on the

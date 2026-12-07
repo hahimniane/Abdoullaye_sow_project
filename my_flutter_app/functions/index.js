@@ -54649,6 +54649,17 @@ async function runPackageRequestTimer(db, ref, nowMs) {
       case packageRequests.ACTION.STAFF_ALERT:
         reminders.staffAlert3dAt = nowMs;
         break;
+      case packageRequests.ACTION.STAFF_REMIND: {
+        // Every reminder due now goes as one push (docs/WAITING_REQUESTS.md).
+        const due = packageRequests.dueStaffReminders(row, nowMs);
+        if (!due) {
+          tx.update(ref, requestTimerFields(row, extra));
+          return {action: ""};
+        }
+        for (const key of due.keys) reminders[key] = nowMs;
+        tx.update(ref, requestPatch(row, {reminders}, extra));
+        return {action: timer.action, row, event: due.event};
+      }
       case packageRequests.ACTION.ESTIMATE_REMINDER:
         reminders.estimate24hAt = nowMs;
         break;
@@ -54687,6 +54698,11 @@ async function runPackageRequestTimer(db, ref, nowMs) {
       await notifyPackageRequestStaff(db, {
         businessId: String(after.row.businessId), requestId: ref.id,
         request: after.row, event: "stale_new"});
+      break;
+    case packageRequests.ACTION.STAFF_REMIND:
+      await notifyPackageRequestStaff(db, {
+        businessId: String(after.row.businessId), requestId: ref.id,
+        request: after.row, event: after.event});
       break;
     case packageRequests.ACTION.ESTIMATE_REMINDER:
       await queuePackageRequestMessage(db, {requestId: ref.id,
@@ -54876,6 +54892,68 @@ exports.sweepPackageRequests = onSchedule(
       }
     },
 );
+
+// ---------------------------------------------------------------------------
+// Waiting requests (docs/WAITING_REQUESTS.md, owner 2026-12-06): the
+// requests still waiting for a price whose 1 h / 4 h / "2 hours left"
+// reminder is due. Run by flushStaffActivityAlerts every 10 minutes (a
+// function of its own would break the reserved-CPU budget). Only due ones
+// are written, so requests saved before this existed are reminded too.
+// ---------------------------------------------------------------------------
+
+const WAITING_REMINDER_SCAN = 500;
+
+/**
+ * Sends one waiting-request reminder when it is due (a transaction, so two
+ * runs never send it twice).
+ *
+ * @param {object} db Firestore.
+ * @param {object} ref The request.
+ * @param {number} nowMs Now.
+ * @return {Promise<boolean>} Whether a push went out.
+ */
+async function remindWaitingRequest(db, ref, nowMs) {
+  const after = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const row = snap.data();
+    if (!row) return null;
+    const due = packageRequests.dueStaffReminders(row, nowMs);
+    if (!due) return null;
+    const reminders = {...(row.reminders || {})};
+    for (const key of due.keys) reminders[key] = nowMs;
+    tx.update(ref, requestPatch(row, {reminders}));
+    return {row, event: due.event};
+  });
+  if (!after) return false;
+  await notifyPackageRequestStaff(db, {
+    businessId: String(after.row.businessId), requestId: ref.id,
+    request: after.row, event: after.event});
+  return true;
+}
+
+/**
+ * @param {object} db Firestore.
+ * @param {number} nowMs Now.
+ * @param {number} deadlineMs Stop starting new ones after this.
+ * @return {Promise<{waiting: number, sent: number}>} Counts.
+ */
+async function sweepWaitingRequestReminders(db, nowMs, deadlineMs) {
+  const snap = await db.collection(PACKAGE_REQUESTS)
+      .where("status", "==", packageRequests.STATUS.NEW)
+      .limit(WAITING_REMINDER_SCAN).get();
+  let sent = 0;
+  for (const doc of snap.docs) {
+    if (Date.now() >= deadlineMs) break;
+    if (!packageRequests.dueStaffReminders(doc.data() || {}, nowMs)) continue;
+    try {
+      if (await remindWaitingRequest(db, doc.ref, nowMs)) sent += 1;
+    } catch (error) {
+      logger.warn("Waiting request reminder failed", {
+        requestId: doc.id, error: String(error?.message || error)});
+    }
+  }
+  return {waiting: snap.size, sent};
+}
 
 // ---------------------------------------------------------------------------
 // Staff activity alerts (staff_activity_alerts.js): a car parked or a package
@@ -55420,5 +55498,15 @@ exports.flushStaffActivityAlerts = onSchedule(
             return flushPlatformActivityWindow(db, doc, {nowMs, admins});
           },
           "Platform activity");
+      // Requests still waiting for a price (docs/WAITING_REQUESTS.md).
+      // Never fails the alert flush.
+      try {
+        const reminded = await sweepWaitingRequestReminders(db, nowMs,
+            deadlineMs);
+        logger.info("Waiting request reminders", reminded);
+      } catch (error) {
+        logger.warn("Waiting request reminders failed",
+            {error: String(error?.message || error)});
+      }
     },
 );

@@ -1221,8 +1221,20 @@ describe("the hourly sweep", () => {
       async () => {
         const {requestId} = await submit();
         await backdate(requestId, {createdAtMs: Date.now() - 3 * DAY - 1000});
+        // The waiting reminders come first (docs/WAITING_REQUESTS.md): the
+        // 1 h and 4 h ones, overdue together, go as one push.
         await sweep();
         let stored = await requestDoc(requestId);
+        assert.ok(stored.reminders.staff1hAt);
+        assert.ok(stored.reminders.staff4hAt);
+        const waiting = await db.collection("users").doc(OWNER)
+            .collection("notifications")
+            .where("data.requestId", "==", requestId)
+            .where("data.event", "==", "waiting_4h").get();
+        assert.equal(waiting.size, 1);
+        await backdate(requestId, {});
+        await sweep();
+        stored = await requestDoc(requestId);
         assert.ok(stored.reminders.staffAlert3dAt);
         const bell = await db.collection("users").doc(OWNER)
             .collection("notifications")
@@ -1235,6 +1247,33 @@ describe("the hourly sweep", () => {
         assert.equal(stored.status, "expired");
         assert.equal(stored.history.at(-1).action, "expired");
       });
+
+  it("the 10-minute alert job reminds a waiting request once, " +
+      "and not again", async () => {
+    // A zone where it is daytime now, so the night rule does not apply.
+    const hourIn = (zone) => Number(new Intl.DateTimeFormat("en-US",
+        {hour: "numeric", hourCycle: "h23", timeZone: zone})
+        .format(new Date()));
+    const zone = ["America/New_York", "Europe/London", "Asia/Kolkata",
+      "Asia/Tokyo", "Pacific/Kiritimati", "Pacific/Honolulu",
+      "America/Los_Angeles", "Asia/Dubai"]
+        .find((z) => hourIn(z) >= 10 && hourIn(z) < 18);
+    assert.ok(zone, "some zone is in daytime");
+    const {requestId} = await submit();
+    await db.collection("packageRequests").doc(requestId)
+        .update({createdAtMs: Date.now() - 2 * 60 * 60 * 1000,
+          timeZone: zone});
+    await functions.flushStaffActivityAlerts.run({});
+    await functions.flushStaffActivityAlerts.run({});
+    const stored = await requestDoc(requestId);
+    assert.ok(stored.reminders.staff1hAt);
+    assert.equal(stored.reminders.staff4hAt, undefined);
+    const bell = await db.collection("users").doc(OWNER)
+        .collection("notifications")
+        .where("data.requestId", "==", requestId)
+        .where("data.event", "==", "waiting_1h").get();
+    assert.equal(bell.size, 1, "one push, never two");
+  });
 
   it("reminds once about an unconfirmed estimate, then expires it",
       async () => {

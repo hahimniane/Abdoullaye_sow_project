@@ -88,6 +88,14 @@ const TIMER = Object.freeze({
   DROPOFF_MORNING_HOUR: 8,
   DROPOFF_EVENING_BEFORE_HOUR: 18,
   CONFIRMED_EXPIRY_DAYS: 30,
+  // Waiting requests (docs/WAITING_REQUESTS.md, owner 2026-12-06): the
+  // business is reminded 1 h and 4 h after a request arrives with no price,
+  // and 2 h before a price comparison ends; never 9 PM-8 AM in its zone.
+  STAFF_REMIND_1H_MS: 60 * 60 * 1000,
+  STAFF_REMIND_4H_MS: 4 * 60 * 60 * 1000,
+  STAFF_ASK_ENDING_MS: 2 * 60 * 60 * 1000,
+  QUIET_FROM_HOUR: 21,
+  QUIET_TO_HOUR: 8,
   PHOTO_RETENTION_MS: 90 * DAY_MS,
   // A received request whose line is not ready for pickup yet is looked at
   // again this often, to start the 90 days once it is.
@@ -97,6 +105,8 @@ const TIMER = Object.freeze({
 const ACTION = Object.freeze({
   ESTIMATE_REMINDER: "estimate_reminder",
   STAFF_ALERT: "staff_alert",
+  // A reminder to the business that a request still waits for its price.
+  STAFF_REMIND: "staff_remind",
   DROPOFF_REMINDER: "dropoff_reminder",
   // A drop-off with a time window (docs/PACKAGE_PRICE_LIST.md decision 6):
   // a reminder that morning, and one "Still coming?" the day after.
@@ -1489,6 +1499,95 @@ function askIsOpen(request) {
 }
 
 /**
+ * @param {number} ms An instant.
+ * @param {string} zone The business's zone.
+ * @return {number} The local hour there, 0-23.
+ */
+function localHourIn(ms, zone) {
+  const local = new Date(ms + zoneOffsetMs(ms, businessTimeZone(zone)));
+  return local.getUTCHours();
+}
+
+/**
+ * Moves a reminder out of the night (TIMER.QUIET_FROM_HOUR to
+ * QUIET_TO_HOUR in the business's zone) to the next morning. With a
+ * deadline the morning may come too late: then the evening before quiet
+ * time, or null when that is already past too.
+ *
+ * @param {number} atMs When the reminder would go.
+ * @param {string} zone The business's zone.
+ * @param {number} [deadlineMs] It must go before this (0 = none).
+ * @param {number} [notBeforeMs] Nor before this (the request's arrival).
+ * @return {?number} When it goes.
+ */
+function quietAdjustedMs(atMs, zone, deadlineMs = 0, notBeforeMs = 0) {
+  const hour = localHourIn(atMs, zone);
+  if (hour >= TIMER.QUIET_TO_HOUR && hour < TIMER.QUIET_FROM_HOUR) {
+    return atMs;
+  }
+  const today = dateKeyIn(atMs, zone);
+  const morningDay = hour >= TIMER.QUIET_FROM_HOUR ? addDays(today, 1) : today;
+  const morning = startOfDayMs(morningDay, zone) +
+    TIMER.QUIET_TO_HOUR * 60 * 60 * 1000;
+  if (!deadlineMs || morning < deadlineMs) return morning;
+  const eveningDay = hour >= TIMER.QUIET_FROM_HOUR ? today : addDays(today, -1);
+  const evening = startOfDayMs(eveningDay, zone) +
+    TIMER.QUIET_FROM_HOUR * 60 * 60 * 1000 - 15 * 60 * 1000;
+  return evening > notBeforeMs && evening < deadlineMs ? evening : null;
+}
+
+/**
+ * The waiting-request reminders still to send to the business, earliest
+ * first (docs/WAITING_REQUESTS.md). Only a request with no price yet.
+ *
+ * @param {object} request A stored request.
+ * @return {{key: string, atMs: number}[]} key is the `reminders` field that
+ *   records it: staff1hAt, staff4hAt, staffAskEndingAt.
+ */
+function staffReminderPlan(request) {
+  if (text(request?.status, 40) !== STATUS.NEW) return [];
+  const created = msOf(request, "createdAt");
+  if (!created) return [];
+  const zone = request.timeZone;
+  const sent = request.reminders || {};
+  const answerBy = askIsOpen(request) ?
+    Number(request.ask?.answerByMs) || 0 : 0;
+  const plan = [];
+  const add = (key, atMs) => {
+    if (sent[key] || atMs === null) return;
+    if (answerBy && atMs >= answerBy) return;
+    plan.push({key, atMs});
+  };
+  // 1 h and 4 h wait for the morning; past the comparison's end they drop.
+  add("staff1hAt", quietAdjustedMs(created + TIMER.STAFF_REMIND_1H_MS, zone));
+  add("staff4hAt", quietAdjustedMs(created + TIMER.STAFF_REMIND_4H_MS, zone));
+  if (answerBy && answerBy - TIMER.STAFF_ASK_ENDING_MS > created) {
+    add("staffAskEndingAt", quietAdjustedMs(
+        answerBy - TIMER.STAFF_ASK_ENDING_MS, zone, answerBy, created));
+  }
+  return plan.sort((a, b) => a.atMs - b.atMs);
+}
+
+/**
+ * The reminders due now, and the one push they make: the ask ending wins,
+ * then 4 hours, then 1 hour (several due at once after the night go as
+ * one).
+ *
+ * @param {object} request A stored request.
+ * @param {number} nowMs Now.
+ * @return {?{keys: string[], event: string}} event: ask_ending |
+ *   waiting_4h | waiting_1h; null when none is due.
+ */
+function dueStaffReminders(request, nowMs) {
+  const due = staffReminderPlan(request).filter((r) => r.atMs <= nowMs);
+  if (due.length === 0) return null;
+  const keys = due.map((r) => r.key);
+  const event = keys.includes("staffAskEndingAt") ? "ask_ending" :
+    keys.includes("staff4hAt") ? "waiting_4h" : "waiting_1h";
+  return {keys, event};
+}
+
+/**
  * When an open request expires.
  *
  * @param {object} request A stored request (createdAtMs, estimate.sentAtMs,
@@ -1561,6 +1660,8 @@ function nextTimer(request, extra = {}) {
     candidates.push({action: ACTION.STAFF_ALERT,
       atMs: msOf(request, "createdAt") + TIMER.NEW_ALERT_MS});
   }
+  const remind = staffReminderPlan(request)[0];
+  if (remind) candidates.push({action: ACTION.STAFF_REMIND, atMs: remind.atMs});
   if (status === STATUS.ESTIMATE_SENT && !reminders.estimate24hAt &&
       !driven) {
     const sent = toMillis(request.estimate?.sentAtMs ||
@@ -2041,6 +2142,17 @@ function requestNotificationText(event, request, language) {
     case "stale_new":
       return {title: fr ? "Demande sans estimation depuis 3 jours" :
         "Request waiting 3 days for an estimate", body: `${who} · ${tail}`};
+    case "waiting_1h":
+      return {title: fr ? "Un client attend votre prix" :
+        "A customer is waiting for your price", body: `${who} · ${tail}`};
+    case "waiting_4h":
+      return {title: fr ? "Toujours sans prix depuis 4 heures" :
+        "Still no price after 4 hours", body: `${who} · ${tail}`};
+    case "ask_ending":
+      return {title: fr ? "Plus que 2 heures pour envoyer votre prix" :
+        "2 hours left to send your price", body: fr ?
+        `${who} compare les prix · ${tail}` :
+        `${who} is comparing prices · ${tail}`};
     case "card_paid":
       return {title: fr ? "Barils payés en ligne" : "Barrels paid online",
         body: `${who} · ${tail}`};
@@ -2052,6 +2164,9 @@ function requestNotificationText(event, request, language) {
 
 module.exports = {
   normalizeRequestCode,
+  staffReminderPlan,
+  dueStaffReminders,
+  quietAdjustedMs,
   STATUS,
   STATUSES,
   OPEN_STATUSES,

@@ -523,11 +523,12 @@ describe("confirming and declining (§4)", () => {
 describe("timers (§7 Timers, §8.9)", () => {
   it("alerts staff at 3 days and expires a never-estimated request at 30",
       () => {
-        const request = {status: "new", createdAtMs: NOW, pieces: []};
+        const request = {status: "new", createdAtMs: NOW, pieces: [],
+          reminders: {staff1hAt: NOW, staff4hAt: NOW}};
         assert.deepEqual(pr.nextTimer(request),
             {action: "staff_alert", atMs: NOW + 3 * DAY});
         assert.deepEqual(pr.nextTimer({...request,
-          reminders: {staffAlert3dAt: NOW + 3 * DAY}}),
+          reminders: {...request.reminders, staffAlert3dAt: NOW + 3 * DAY}}),
         {action: "expire", atMs: NOW + 30 * DAY});
       });
 

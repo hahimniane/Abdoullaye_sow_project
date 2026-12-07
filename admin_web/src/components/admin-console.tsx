@@ -75,6 +75,7 @@ import {
 
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { NotificationBell } from "@/components/notification-bell";
+import { WaitingTooLong } from "@/components/business/waiting-requests";
 import {
   InviteLinkShare,
   InviteMethodSwitch,
@@ -2000,6 +2001,14 @@ export function AdminConsole() {
     "getAdminOverview",
     onToday ? {} : null,
   );
+  // Requests waiting for a business's price, for "Waiting too long"
+  // (docs/WAITING_REQUESTS.md). Oldest first: the late ones come first.
+  const waitingRequests = useAdminCollection("packageRequests", onToday, {
+    pageSize: 100,
+    orderBy: "createdAt",
+    direction: "asc",
+    where: [["status", "==", "new"]],
+  });
   const recentPending = (
     field = "status",
     orderBy = "createdAt",
@@ -2667,6 +2676,9 @@ export function AdminConsole() {
                 .join(" ")}
               navigate={setActiveTab}
             />
+          )}
+          {activeTab === "today" && !previewMode && (
+            <WaitingTooLong rows={waitingRequests.rows} error={waitingRequests.error} />
           )}
           {activeTab === "people" && (
             <UsersView

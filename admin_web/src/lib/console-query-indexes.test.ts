@@ -199,6 +199,7 @@ const SITES: Site[] = [
   { file: L("business-data.ts"), kind: "query", what: "useBusinessHasSeaContainer: air containers (count)", shapes: [raw("containers", [eq("businessId"), eq("shipMode")])] },
   { file: L("business-data.ts"), kind: "useBusinessCollection", what: "useWaitingPackages", shapes: [bc("containerLines", { pageSize: null, where: [["containerStatus", "==", "waiting"]] })] },
   { file: L("business-data.ts"), kind: "useBusinessCollection", what: "usePackageRequests", shapes: [bc("packageRequests", { pageSize: null, orderBy: "createdAt", direction: "desc", where: [["status", "in", ["new", "estimate_sent", "confirmed"]]] })] },
+  { file: L("business-data.ts"), kind: "useBusinessCollection", what: "usePackageRequestsWaiting", shapes: [bc("packageRequests", { pageSize: null, orderBy: "createdAt", direction: "desc", where: [["status", "==", "new"]] })] },
   { file: L("business-data.ts"), kind: "useBusinessCollection", what: "usePackageAskClosed", shapes: [bc("packageRequests", { pageSize: 20, orderBy: "closedAtMs", direction: "desc", where: [["ask.state", "in", ["lost", "no_choice", "no_answer"]]] })] },
   { file: L("business-data.ts"), kind: "useBusinessCollection", what: "useInventoryItems on sale and archived", shapes: [true, false].map((archived) => bc("inventoryItems", { pageSize: null, where: [["archived", "==", archived]] })) },
   // Sales: every store at once (owner, all-stores staff), or one store only (staff who work in one store: the rules' shape).
@@ -371,6 +372,8 @@ const SITES: Site[] = [
   ] as const).map(([name, options]): Site => ({
     file: C("admin-console.tsx"), kind: "useAdminCollection", what: name, shapes: [ac(name, options)],
   })),
+  // "Waiting too long" (docs/WAITING_REQUESTS.md).
+  { file: C("admin-console.tsx"), kind: "useAdminCollection", what: "waiting packageRequests", shapes: [ac("packageRequests", { pageSize: 100, orderBy: "createdAt", direction: "asc", where: [["status", "==", "new"]] })] },
   { file: C("admin-console.tsx"), kind: "usePagedQuery", what: "useAdminCollection itself", shapes: [] },
   { file: C("admin-console.tsx"), kind: "usePagedQuery", what: "flagged reviews (group)", shapes: [raw("reviews", [["moderationStatus", "==", "flagged"]], { field: "createdAt", direction: "desc" }, true)] },
   { file: C("admin-console.tsx"), kind: "usePagedQuery", what: "destination coverage (group, whole)", shapes: [raw("destinationCountries", [], null, true)] },

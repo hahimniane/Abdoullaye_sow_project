@@ -1196,7 +1196,12 @@ describe("what package_requests.js now does for an ask", () => {
   it("a request of an open ask has no expiry or alert of its own", () => {
     const open = {state: "open"};
     assert.equal(pr.expiryMs(stored("new", {ask: open})), 0);
-    assert.equal(pr.nextTimer(stored("new", {ask: open})), null);
+    // Only the business's waiting reminders (docs/WAITING_REQUESTS.md).
+    assert.equal(pr.nextTimer(stored("new", {ask: open})).action,
+        "staff_remind");
+    const reminded = {staff1hAt: 1, staff4hAt: 1};
+    assert.equal(pr.nextTimer(stored("new", {ask: open,
+      reminders: reminded})), null);
     const sent = stored("estimate_sent", {ask: open,
       estimate: {sentAtMs: T0, totalCents: 5000}});
     assert.equal(pr.expiryMs(sent), 0);
@@ -1204,7 +1209,9 @@ describe("what package_requests.js now does for an ask", () => {
   });
   it("an ordinary request keeps its timers", () => {
     assert.equal(pr.expiryMs(stored("new")), T0 + pr.TIMER.NEW_EXPIRY_MS);
-    assert.equal(pr.nextTimer(stored("new")).action, "staff_alert");
+    assert.equal(pr.nextTimer(stored("new")).action, "staff_remind");
+    assert.equal(pr.nextTimer(stored("new", {reminders: {staff1hAt: 1,
+      staff4hAt: 1}})).action, "staff_alert");
     const sent = stored("estimate_sent", {estimate: {sentAtMs: T0,
       totalCents: 5000}});
     assert.equal(pr.nextTimer(sent).action, "estimate_reminder");
@@ -1215,6 +1222,7 @@ describe("what package_requests.js now does for an ask", () => {
   });
   it("photo timers of an open ask's request are unchanged", () => {
     const withPhotos = stored("new", {ask: {state: "open"},
+      reminders: {staff1hAt: 1, staff4hAt: 1},
       pieces: [{photoPaths: ["x"]}]});
     assert.equal(pr.nextTimer(withPhotos), null);
     const closed = stored("expired", {ask: {state: "no_choice"},
