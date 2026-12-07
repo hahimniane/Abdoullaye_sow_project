@@ -1216,11 +1216,21 @@ describe("the hourly sweep", () => {
   const backdate = (id, fields) => db.collection("packageRequests").doc(id)
       .update({...fields, nextActionAt: admin.firestore.Timestamp
           .fromMillis(Date.now() - 1000)});
+  // A zone where it is daytime now, so the waiting reminders' night rule
+  // (9 PM-8 AM) does not hold them, whenever the suite runs.
+  const hourIn = (zone) => Number(new Intl.DateTimeFormat("en-US",
+      {hour: "numeric", hourCycle: "h23", timeZone: zone})
+      .format(new Date()));
+  const daytimeZone = () => ["America/New_York", "Europe/London",
+    "Asia/Kolkata", "Asia/Tokyo", "Pacific/Kiritimati", "Pacific/Honolulu",
+    "America/Los_Angeles", "Asia/Dubai"]
+      .find((z) => hourIn(z) >= 10 && hourIn(z) < 18);
 
   it("alerts staff at 3 days and expires a never-estimated request at 30",
       async () => {
         const {requestId} = await submit();
-        await backdate(requestId, {createdAtMs: Date.now() - 3 * DAY - 1000});
+        await backdate(requestId, {createdAtMs: Date.now() - 3 * DAY - 1000,
+          timeZone: daytimeZone()});
         // The waiting reminders come first (docs/WAITING_REQUESTS.md): the
         // 1 h and 4 h ones, overdue together, go as one push.
         await sweep();
@@ -1250,14 +1260,7 @@ describe("the hourly sweep", () => {
 
   it("the 10-minute alert job reminds a waiting request once, " +
       "and not again", async () => {
-    // A zone where it is daytime now, so the night rule does not apply.
-    const hourIn = (zone) => Number(new Intl.DateTimeFormat("en-US",
-        {hour: "numeric", hourCycle: "h23", timeZone: zone})
-        .format(new Date()));
-    const zone = ["America/New_York", "Europe/London", "Asia/Kolkata",
-      "Asia/Tokyo", "Pacific/Kiritimati", "Pacific/Honolulu",
-      "America/Los_Angeles", "Asia/Dubai"]
-        .find((z) => hourIn(z) >= 10 && hourIn(z) < 18);
+    const zone = daytimeZone();
     assert.ok(zone, "some zone is in daytime");
     const {requestId} = await submit();
     await db.collection("packageRequests").doc(requestId)

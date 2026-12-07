@@ -54631,6 +54631,8 @@ async function runPackageRequestTimer(db, ref, nowMs) {
     extra = arrivedAtMs ? {lineArrivedAtMs: arrivedAtMs} :
       {checkedAtMs: nowMs};
   }
+  // A waiting-request reminder due at night waits for the morning.
+  extra = {...extra, nowMs};
   const after = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return {action: ""};

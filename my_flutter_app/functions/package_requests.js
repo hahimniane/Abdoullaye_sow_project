@@ -1541,10 +1541,14 @@ function quietAdjustedMs(atMs, zone, deadlineMs = 0, notBeforeMs = 0) {
  * first (docs/WAITING_REQUESTS.md). Only a request with no price yet.
  *
  * @param {object} request A stored request.
+ * @param {number} [nowMs] Now, when known: a reminder already due while it
+ *   is night there waits for the morning too (one overdue since the
+ *   afternoon went at 11:45 PM on 2026-12-06), or drops when the morning is
+ *   past the comparison's end.
  * @return {{key: string, atMs: number}[]} key is the `reminders` field that
  *   records it: staff1hAt, staff4hAt, staffAskEndingAt.
  */
-function staffReminderPlan(request) {
+function staffReminderPlan(request, nowMs = 0) {
   if (text(request?.status, 40) !== STATUS.NEW) return [];
   const created = msOf(request, "createdAt");
   if (!created) return [];
@@ -1553,8 +1557,14 @@ function staffReminderPlan(request) {
   const answerBy = askIsOpen(request) ?
     Number(request.ask?.answerByMs) || 0 : 0;
   const plan = [];
-  const add = (key, atMs) => {
+  const nightNow = nowMs > 0 && quietAdjustedMs(nowMs, zone) !== nowMs;
+  const add = (key, at) => {
+    let atMs = at;
     if (sent[key] || atMs === null) return;
+    if (nightNow && atMs <= nowMs) {
+      atMs = quietAdjustedMs(nowMs, zone, answerBy, created);
+      if (atMs === null || atMs <= nowMs) return;
+    }
     if (answerBy && atMs >= answerBy) return;
     plan.push({key, atMs});
   };
@@ -1579,7 +1589,8 @@ function staffReminderPlan(request) {
  *   waiting_4h | waiting_1h; null when none is due.
  */
 function dueStaffReminders(request, nowMs) {
-  const due = staffReminderPlan(request).filter((r) => r.atMs <= nowMs);
+  const due = staffReminderPlan(request, nowMs)
+      .filter((r) => r.atMs <= nowMs);
   if (due.length === 0) return null;
   const keys = due.map((r) => r.key);
   const event = keys.includes("staffAskEndingAt") ? "ask_ending" :
@@ -1646,7 +1657,8 @@ function dropoffReminderMs(request) {
  *
  * @param {object} request A stored request (as it will be written).
  * @param {object} [extra] {lineArrivedAtMs} for a received request whose
- *   line is ready for pickup.
+ *   line is ready for pickup; {nowMs} from the sweep, so a reminder due at
+ *   night moves to the morning instead of holding up the other timers.
  * @return {{action: string, atMs: number}|null} null: nothing, ever.
  */
 function nextTimer(request, extra = {}) {
@@ -1660,7 +1672,7 @@ function nextTimer(request, extra = {}) {
     candidates.push({action: ACTION.STAFF_ALERT,
       atMs: msOf(request, "createdAt") + TIMER.NEW_ALERT_MS});
   }
-  const remind = staffReminderPlan(request)[0];
+  const remind = staffReminderPlan(request, Number(extra.nowMs) || 0)[0];
   if (remind) candidates.push({action: ACTION.STAFF_REMIND, atMs: remind.atMs});
   if (status === STATUS.ESTIMATE_SENT && !reminders.estimate24hAt &&
       !driven) {

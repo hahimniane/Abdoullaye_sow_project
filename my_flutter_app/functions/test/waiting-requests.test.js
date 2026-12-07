@@ -85,3 +85,28 @@ test("push words in both languages", () => {
   assert.match(pr.requestNotificationText("ask_ending", row, "en").body,
       /^Awa is comparing prices/);
 });
+
+// Regression (2026-12-06 11:45 PM): a request waiting since the afternoon was
+// overdue at deploy time and its reminder went out at night.
+test("an overdue reminder found at night waits for 8 AM", () => {
+  const afternoon = request({createdAtMs: local(7, 14)});
+  const night = local(7, 23, 45);
+  assert.equal(pr.dueStaffReminders(afternoon, night), null);
+  assert.equal(pr.dueStaffReminders(afternoon, local(8, 3)), null);
+  assert.deepEqual(pr.dueStaffReminders(afternoon, local(8, 8)),
+      {keys: ["staff1hAt", "staff4hAt"], event: "waiting_4h"});
+  const timer = pr.nextTimer(afternoon, {nowMs: night});
+  assert.deepEqual(timer, {action: "staff_remind", atMs: local(8, 8)});
+  // Daytime: due at once, as before.
+  assert.deepEqual(pr.dueStaffReminders(afternoon, local(7, 19)),
+      {keys: ["staff1hAt", "staff4hAt"], event: "waiting_4h"});
+});
+
+test("at night, a comparison that ends before 8 AM gets no reminder", () => {
+  const ask = request({createdAtMs: local(7, 14),
+    ask: {state: "open", answerByMs: local(8, 7)},
+    reminders: {staff1hAt: 1, staff4hAt: 1}});
+  // Its 8:45 PM evening reminder was missed (the deploy came later).
+  assert.equal(pr.dueStaffReminders(ask, local(7, 23, 45)), null);
+  assert.deepEqual(pr.staffReminderPlan(ask, local(7, 23, 45)), []);
+});
