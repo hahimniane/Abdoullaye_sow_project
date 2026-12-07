@@ -2,12 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { getDownloadURL, ref } from "firebase/storage";
-import { RefreshCw } from "lucide-react";
+import { ImageOff, RefreshCw } from "lucide-react";
 
 import { storage } from "@/lib/firebase";
 
-/** The customer's photos of a piece, as thumbnails that open full size. */
-export function RequestPhotos({ paths }: { paths: string[] }) {
+/** A photo whose link could not be fetched (no access, or the file is gone). */
+const FAILED = "failed";
+
+/**
+ * The customer's photos of a piece, as thumbnails that open full size.
+ * `linked={false}` draws plain thumbnails, for use inside a clickable card
+ * (a link may not sit inside a button). A photo that cannot be opened says
+ * so instead of spinning forever.
+ */
+export function RequestPhotos({ paths, linked = true }: { paths: string[]; linked?: boolean }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const key = paths.join("|");
   useEffect(() => {
@@ -17,7 +25,9 @@ export function RequestPhotos({ paths }: { paths: string[] }) {
         .then((url) => {
           if (active) setUrls((current) => ({ ...current, [path]: url }));
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (active) setUrls((current) => ({ ...current, [path]: FAILED }));
+        });
     }
     return () => {
       active = false;
@@ -26,16 +36,31 @@ export function RequestPhotos({ paths }: { paths: string[] }) {
   if (paths.length === 0) return null;
   return (
     <span className="pkq-photos">
-      {paths.map((path) =>
-        urls[path] ? (
-          <a href={urls[path]} key={path} rel="noopener noreferrer" target="_blank">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img alt="Photo from the customer" src={urls[path]} />
-          </a>
+      {paths.map((path) => {
+        const url = urls[path];
+        if (!url) {
+          return <span className="pkq-photo-wait" key={path}><RefreshCw className="spin" size={12} aria-hidden="true" /></span>;
+        }
+        if (url === FAILED) {
+          return (
+            <span className="pkq-photo-wait pkq-photo-failed" key={path} title="This photo could not be opened">
+              <ImageOff size={14} aria-hidden="true" />
+            </span>
+          );
+        }
+        // eslint-disable-next-line @next/next/no-img-element
+        const image = <img alt="Photo from the customer" src={url} />;
+        return linked ? (
+          <a href={url} key={path} rel="noopener noreferrer" target="_blank">{image}</a>
         ) : (
-          <span className="pkq-photo-wait" key={path}><RefreshCw className="spin" size={12} aria-hidden="true" /></span>
-        ),
-      )}
+          <span key={path}>{image}</span>
+        );
+      })}
     </span>
   );
+}
+
+/** Every photo of a request, in piece order, each once. */
+export function requestPhotoPaths(pieces: { photoPaths: string[] }[]): string[] {
+  return [...new Set(pieces.flatMap((piece) => piece.photoPaths))];
 }

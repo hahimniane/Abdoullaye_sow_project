@@ -21,7 +21,7 @@ import {
   XCircle,
 } from "lucide-react";
 
-import { RequestPhotos } from "@/components/business/request-photos";
+import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
@@ -366,6 +366,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                 <RequestTitle row={row} />
                 <PersonLines row={row} />
                 <WhenLine row={row} />
+                <RequestPhotos linked={false} paths={requestPhotoPaths(requestPieces(row))} />
                 {estimate && (
                   <small><span>Estimate</span> <span data-no-translate>{`v${estimate.version} · ${moneyText(estimate.totalCents, lang())}`}</span></small>
                 )}
@@ -477,6 +478,7 @@ function AskRequestCard({ row, timeZone, enabled, focus, onPrice, onDecline, onA
         <span className="status-pill muted" data-no-translate>{openToText(row, l)}</span>
       </span>
       <WhenLine row={row} />
+      <RequestPhotos paths={requestPhotoPaths(requestPieces(row))} />
       {auto ? (
         <>
           <small className="pkq-note"><span>Your list price was sent for you</span></small>

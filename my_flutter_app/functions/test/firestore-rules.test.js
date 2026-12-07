@@ -4541,6 +4541,26 @@ describe("package request rules", () => {
       role: "staff", businessId: "biz_a",
       businessPermissions: ["deliveries"]}).ref(path).getMetadata());
   });
+
+  // Regression 2026-12-06: a WhatsApp customer's photos showed in Keren's
+  // console only as spinners for a full-access staff member with no
+  // containers/deliveries section ticked.
+  it("lets a full-access staff member of the business read them", async () => {
+    await assertSucceeds(anonymous("anon-1").ref(
+        "packageRequestPhotos/biz_a/anon-1/photo-0201.jpg").put(imageBytes(),
+        {contentType: "image/jpeg"}));
+    const path = "packageRequestPhotos/biz_a/anon-1/photo-0201.jpg";
+    const fullAccess = (businessId) => storageForToken("full-access-a", {
+      role: "staff", businessId, businessPermissions: []});
+    await assertSucceeds(fullAccess("biz_a").ref(path).getMetadata());
+    // Another business's photos stay closed to them.
+    await assertFails(fullAccess("biz_b").ref(
+        "packageRequestPhotos/biz_a/anon-1/photo-0201.jpg").getMetadata());
+    // Staff without full access and without the sections stay out.
+    await assertFails(storageForToken("staff-barrels-a", {
+      role: "staff", businessId: "biz_a",
+      businessPermissions: ["barrels"]}).ref(path).getMetadata());
+  });
 });
 
 // Package photos (docs/AIR_PACKAGES.md §2 "Storage"): staff upload into

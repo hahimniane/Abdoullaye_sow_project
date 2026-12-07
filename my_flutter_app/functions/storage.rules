@@ -365,6 +365,10 @@ service firebase.storage {
 
     // The owner, container staff, and - since docs/AIR_PACKAGES.md - the
     // deliveries-only agent, who must see the drop-off photos at handover.
+    // A full-access staff member (docs/STAFF_FULL_ACCESS.md) counts as the
+    // owner: the console shows them the owner's screens, so the photos on
+    // those screens must open too, whatever sections are ticked. The flag
+    // lives only on the Firestore profile (no token claim), read last.
     function canReadBusinessContainers(businessId) {
       return isLinkedToBusiness(businessId) &&
         (
@@ -373,10 +377,16 @@ service firebase.storage {
             userRole() == 'staff' &&
             (
               hasBusinessSection('containers') ||
-              hasBusinessSection('deliveries')
+              hasBusinessSection('deliveries') ||
+              isFullAccessStaff()
             )
           )
         );
+    }
+
+    function isFullAccessStaff() {
+      return firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('fullAccess', false) == true;
     }
 
     match /packageRequestPhotos/{businessId}/{uploaderUid}/{fileName} {

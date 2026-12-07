@@ -6452,6 +6452,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Pay at drop-off or pickup": "Payer au dépôt ou à la collecte",
   "Pay barrels now by card": "Payer les barils maintenant par carte",
   "Photo from the customer": "Photo du client",
+  "This photo could not be opened": "Impossible d’ouvrir cette photo",
   "Photo of the piece": "Photo du colis",
   "Photos are still uploading...": "Les photos sont encore en cours d’envoi...",
   "Picked up · Received": "Collecté · Reçu",
