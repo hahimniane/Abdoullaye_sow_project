@@ -511,9 +511,11 @@ describe("the business side", () => {
         assert.equal(view1.pricedCount, 3);
         assert.equal(view1.lowestCents, 6500);
         // Other businesses' prices never show to a business: the child holds
-        // only its own.
-        assert.equal(JSON.stringify(await db.collection("packageRequests")
-            .doc(c.id).get().then((d) => d.data())).includes("7500"), false);
+        // only its own. A whole number only: timestamps like 1796617500123
+        // hold "7500" too (failed CI on 2026-12-07).
+        assert.doesNotMatch(JSON.stringify(await db
+            .collection("packageRequests").doc(c.id).get()
+            .then((d) => d.data())), /(^|[^0-9])7500([^0-9]|$)/);
       });
 
   it("refuses a price after the ask closed", async () => {
