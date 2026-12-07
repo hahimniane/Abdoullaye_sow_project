@@ -60,6 +60,7 @@ import 'lot_ledger_screen.dart';
 import 'shipping_home_section.dart';
 import 'shop_home_section.dart';
 import '../widgets/business_home_column.dart';
+import '../widgets/waiting_requests_reminder.dart';
 import '../services/business_home.dart';
 import 'staff_car_management_screen.dart';
 
@@ -1088,6 +1089,17 @@ class _HomeMenuState extends State<HomeMenu> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Requests waiting for the business's price: a red bar,
+                      // and a pop-up when the app opens or comes back
+                      // (docs/WAITING_REQUESTS.md). Outside the home's
+                      // blocks, so it never changes their order or folding.
+                      if (auth.hasBusinessDashboardAccess &&
+                          auth.hasContainersAccess &&
+                          _businessId.isNotEmpty)
+                        WaitingRequestsReminder(
+                          key: ValueKey('waiting-$_businessId'),
+                          businessId: _businessId,
+                        ),
                       BusinessHomeColumn(
                         parts: parts,
                         header: Row(

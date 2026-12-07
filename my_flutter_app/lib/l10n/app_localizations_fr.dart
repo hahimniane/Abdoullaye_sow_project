@@ -25543,4 +25543,72 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get parkedVinNoCode => 'sans code';
+
+  @override
+  String wrqTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count clients attendent votre prix',
+      one: '1 client attend votre prix',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wrqOldest(String span) {
+    return 'Le plus ancien : il y a $span';
+  }
+
+  @override
+  String wrqWaiting(String span) {
+    return 'En attente depuis $span';
+  }
+
+  @override
+  String wrqLeft(String span) {
+    return 'Plus que $span';
+  }
+
+  @override
+  String wrqMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String wrqHours(int n) {
+    return '$n h';
+  }
+
+  @override
+  String wrqDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n jours',
+      one: '1 jour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get wrqComparing => 'Compare les prix';
+
+  @override
+  String get wrqWhy =>
+      'Les clients voient « Souvent lent à répondre » quand les demandes restent sans réponse.';
+
+  @override
+  String get wrqAnswerNow => 'Répondre maintenant';
+
+  @override
+  String get wrqLater => 'Plus tard';
+
+  @override
+  String wrqMore(int count) {
+    return 'et $count autres';
+  }
+
+  @override
+  String get wrqCustomer => 'Un client';
 }

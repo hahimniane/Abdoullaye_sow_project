@@ -42305,6 +42305,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'no code'**
   String get parkedVinNoCode;
+
+  /// Waiting requests pop-up and red bar heading (docs/WAITING_REQUESTS.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 customer is waiting for your price} other{{count} customers are waiting for your price}}'**
+  String wrqTitle(int count);
+
+  /// No description provided for @wrqOldest.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest: {span} ago'**
+  String wrqOldest(String span);
+
+  /// No description provided for @wrqWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting {span}'**
+  String wrqWaiting(String span);
+
+  /// No description provided for @wrqLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{span} left'**
+  String wrqLeft(String span);
+
+  /// No description provided for @wrqMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} min'**
+  String wrqMinutes(int n);
+
+  /// No description provided for @wrqHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} h'**
+  String wrqHours(int n);
+
+  /// No description provided for @wrqDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 day} other{{n} days}}'**
+  String wrqDays(int n);
+
+  /// No description provided for @wrqComparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Comparing prices'**
+  String get wrqComparing;
+
+  /// No description provided for @wrqWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Customers see “Often slow to answer” when requests go unanswered.'**
+  String get wrqWhy;
+
+  /// No description provided for @wrqAnswerNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer now'**
+  String get wrqAnswerNow;
+
+  /// No description provided for @wrqLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get wrqLater;
+
+  /// No description provided for @wrqMore.
+  ///
+  /// In en, this message translates to:
+  /// **'and {count} more'**
+  String wrqMore(int count);
+
+  /// No description provided for @wrqCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'A customer'**
+  String get wrqCustomer;
 }
 
 class _AppLocalizationsDelegate
