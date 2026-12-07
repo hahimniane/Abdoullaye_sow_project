@@ -599,12 +599,14 @@ function openRequest(folded) {
 /**
  * The interactive message that opens the Flow.
  *
- * @param {object} args {phone, flowId, flowToken, lang, businessName}.
+ * @param {object} args {phone, flowId, flowToken, lang, businessName,
+ *   bodyText}. bodyText replaces the default body (the welcome uses it).
  * @return {object} A /messages body.
  */
-function flowMessageBody({phone, flowId, flowToken, lang, businessName}) {
+function flowMessageBody({phone, flowId, flowToken, lang, businessName,
+  bodyText}) {
   const fr = lang === "fr";
-  const body = businessName ?
+  const body = bodyText ? String(bodyText).slice(0, 1024) : businessName ?
     (fr ? `Envoyez un colis avec ${businessName} : choisissez vos ` +
       "articles, voyez le prix et dites quand vous l'apportez." :
       `Send a package with ${businessName}: pick your items, see the ` +

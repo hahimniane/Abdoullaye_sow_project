@@ -145,7 +145,8 @@ async function setMode(mode) {
 
 async function clearCollections() {
   for (const name of ["whatsappContacts", "whatsappStops", "whatsappInbound", "whatsappMessages",
-    "whatsappMedia", "whatsappTemplateCounts", "containerLines", "containerUpdates"]) {
+    "whatsappMedia", "whatsappTemplateCounts", "containerLines", "containerUpdates",
+    "whatsappWelcomeSent", "whatsappFlowSessions", "packageRequests"]) {
     const snap = await db.collection(name).get();
     await Promise.all(snap.docs.map((d) => d.ref.delete()));
   }
@@ -159,6 +160,7 @@ async function clearCollections() {
     const notes = await db.collection("users").doc(uid).collection("notifications").get();
     await Promise.all(notes.docs.map((d) => d.ref.delete()));
   }
+  await db.collection("appConfig").doc("whatsappPackageFlow").delete();
   sent.length = 0;
 }
 
@@ -288,6 +290,62 @@ describe("a customer writes", () => {
     assert.equal(conv.suggestedBusinessId, BIZ);
     assert.equal((await caseRef(BIZ, P1).get()).exists, false);
     assert.equal(await notificationCount(OWNER), 0);
+  });
+});
+
+describe("the welcome with the Send a package button", () => {
+  const flowSent = () => sent.filter((m) => m.type === "interactive" && m.interactive?.type === "flow");
+  const textsSent = () => sent.filter((m) => m.type === "text").map((m) => m.text.body);
+  beforeEach(async () => {
+    await db.collection("appConfig").doc("whatsappPackageFlow").set({flowId: "flow-1", enabled: true});
+  });
+
+  it("welcomes a first message with the form button and no second auto-reply, and still files it with Laawol", async () => {
+    await inbound(P3, "hi who is this");
+    assert.equal(flowSent().length, 1);
+    assert.equal(textsSent().filter((t) => /message was received/.test(t)).length, 0);
+    assert.equal((await caseRef("laawol", P3).get()).exists, true);
+    const record = (await db.collection("whatsappWelcomeSent").doc(P3.replace(/\D/g, "")).get()).data();
+    assert.ok(record.lastWelcomeMs > 0);
+    assert.ok(record.expiresAt);
+  });
+
+  it("a second message the same day gets the old auto-reply, not another welcome", async () => {
+    await inbound(P3, "hi who is this");
+    await caseRef("laawol", P3).delete();
+    sent.length = 0;
+    await inbound(P3, "anyone there?");
+    assert.equal(flowSent().length, 0);
+    assert.match(lastSentText(), /Laawol team/);
+  });
+
+  it("a phone with a business conversation in the last 7 days gets no welcome", async () => {
+    await caseRef(BIZ, P2).set({whatsappPhone: P2, caseType: "whatsapp", inbox: BIZ,
+      whatsappState: "needs_reply", lastStaffMessageAtMs: Date.now() - 2 * 24 * 60 * 60 * 1000,
+      lastActivityAtMs: Date.now() - 2 * 24 * 60 * 60 * 1000});
+    await setMode("laawol_only");
+    await inbound(P2, "hello");
+    assert.equal(flowSent().length, 0);
+  });
+
+  it("a recent package request from that phone means no welcome; an old one does not", async () => {
+    await setMode("laawol_only");
+    await db.collection("packageRequests").doc("req-1").set({sender: {phoneE164: P1},
+      createdAt: admin.firestore.Timestamp.fromMillis(Date.now() - 3 * 24 * 60 * 60 * 1000)});
+    await inbound(P1, "hello");
+    assert.equal(flowSent().length, 0);
+    await db.collection("packageRequests").doc("req-1").set({sender: {phoneE164: P1},
+      createdAt: admin.firestore.Timestamp.fromMillis(Date.now() - 9 * 24 * 60 * 60 * 1000)});
+    await caseRef("laawol", P1).delete();
+    await inbound(P1, "hello again");
+    assert.equal(flowSent().length, 1);
+  });
+
+  it("falls back to the old auto-reply when the form is not published", async () => {
+    await db.collection("appConfig").doc("whatsappPackageFlow").delete();
+    await inbound(P3, "hi who is this");
+    assert.equal(flowSent().length, 0);
+    assert.match(lastSentText(), /Laawol team/);
   });
 });
 

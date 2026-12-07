@@ -25696,10 +25696,10 @@ const PACKAGE_FLOW_SESSIONS = "whatsappFlowSessions";
  * an ordinary one) until the Flow is published and its id stored in
  * appConfig/whatsappPackageFlow, or when a named business is unknown.
  *
- * @param {object} args {phone, lang, slug, profileName}.
+ * @param {object} args {phone, lang, slug, profileName, bodyText}.
  * @return {Promise<boolean>} Whether the form was sent.
  */
-async function openPackageFlow({phone, lang, slug, profileName}) {
+async function openPackageFlow({phone, lang, slug, profileName, bodyText}) {
   const db = admin.firestore();
   const config = (await db.collection("appConfig")
       .doc("whatsappPackageFlow").get()).data() || {};
@@ -25726,7 +25726,7 @@ async function openPackageFlow({phone, lang, slug, profileName}) {
     createdAt: FirestoreFieldValue.serverTimestamp(),
   });
   const sent = await sendWhatsAppMessage(packageFlow.flowMessageBody({
-    phone, flowId, flowToken, lang, businessName}));
+    phone, flowId, flowToken, lang, businessName, bodyText}));
   if (!sent.ok) {
     logger.warn("Send a package form not sent", {error: sent.error,
       errorCode: sent.errorCode});
@@ -54048,14 +54048,20 @@ exports.sendPackageEstimate = onCall(
           auto: false,
         };
         const cents = new Map(body.pieces.map((p) => [p.id, p.cents]));
+        const lists = new Map(body.pieces.filter((p) =>
+          Number.isInteger(p.listCents)).map((p) => [p.id, p.listCents]));
         tx.update(ref, requestPatch(row, {
           status: after.status,
           estimate,
           estimateHistory: [...(Array.isArray(row.estimateHistory) ?
             row.estimateHistory : []), estimate].slice(-50),
+          // The list price is kept on the piece the first time it is
+          // known (docs/PRICE_CLARITY.md): estimateCents is overwritten.
           pieces: (row.pieces || []).map((p) => ({...p,
             estimateCents: cents.has(p.id) ? cents.get(p.id) :
-              p.estimateCents})),
+              p.estimateCents,
+            ...(lists.has(p.id) && !Number.isInteger(p.listCents) ?
+              {listCents: lists.get(p.id)} : {})})),
           priceDropped: after.priceDropped,
           lock: null,
           ...(asked ? {ask: {...row.ask, listPriceAuto: false}} : {}),

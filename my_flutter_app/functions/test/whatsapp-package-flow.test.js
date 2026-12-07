@@ -113,6 +113,10 @@ describe("whatsapp package flow", () => {
   it("opens on the send words, and on SEND <business>", () => {
     assert.deepEqual(flow.openRequest("send a package"), {slug: ""});
     assert.deepEqual(flow.openRequest("envoyer un colis"), {slug: ""});
+    // The ice breakers (ops/whatsapp/ice_breakers.py) arrive with their emoji.
+    const inbox = require("../whatsapp_inbox");
+    assert.deepEqual(flow.openRequest(inbox.fold("📦 Send a package")), {slug: ""});
+    assert.deepEqual(flow.openRequest(inbox.fold("📦 Envoyer un colis")), {slug: ""});
     assert.deepEqual(flow.openRequest("send nensona auto"),
         {slug: "nensona-auto"});
     assert.equal(flow.openRequest("where is my package"), null);

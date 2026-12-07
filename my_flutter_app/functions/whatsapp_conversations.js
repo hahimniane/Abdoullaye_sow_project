@@ -25,6 +25,7 @@
 
 const crypto = require("crypto");
 const wa = require("./whatsapp_inbox");
+const welcome = require("./whatsapp_welcome");
 const {
   CONFIRMATION,
   MAX_CUSTOMER_PHOTOS,
@@ -728,6 +729,10 @@ function createWhatsAppConversations(deps) {
       await sendAuto(added.caseRef, added.conv, wa.autoReplyText({
         kind: "confirm_problem", lang,
         businessName: problem.businessName || inboxName}));
+    } else if (outcome === "laawol" && inboxId === wa.LAAWOL_INBOX &&
+        await welcomeStep({event, phone, lang, contact, threads,
+          opensForm: Boolean(opening)})) {
+      // The welcome carries "we got your message": no second auto-reply.
     } else {
       await deliverAutos(added.caseRef, inboxId, phone, lang, {
         isNew: added.isNew, previous: added.previous});
@@ -742,6 +747,83 @@ function createWhatsAppConversations(deps) {
     }
     await notifyNew(added.caseRef, added.preview);
     return outcome;
+  }
+
+  /**
+   * The welcome with the Send a package button, for a message that landed
+   * in Laawol's inbox from someone who deals with no business right now.
+   * Reads are cheap (limit 1 to 5, in parallel) and only happen when the
+   * welcome would otherwise go out.
+   *
+   * @param {object} args {event, phone, lang, contact, threads, opensForm}.
+   * @return {Promise<boolean>} Whether the welcome was sent.
+   */
+  async function welcomeStep({event, phone, lang, contact, threads,
+    opensForm}) {
+    if (!deps.packageFlow?.open) return false;
+    const t = now();
+    const digits = String(phone).replace(/\D/g, "");
+    const sentRef = db.collection(welcome.SENT_COLLECTION).doc(digits);
+    const lastWelcomeMs = Number((await sentRef.get()).data()?.lastWelcomeMs) ||
+      0;
+    let lastBusinessContactMs = 0;
+    for (const doc of threads) {
+      const data = doc.data() || {};
+      if (!data.inbox || data.inbox === wa.LAAWOL_INBOX) continue;
+      lastBusinessContactMs = Math.max(lastBusinessContactMs,
+          Number(data.lastStaffMessageAtMs) || 0,
+          Number(data.lastActivityAtMs) || 0);
+    }
+    // Cheapest answers first: only look further when this one is open.
+    const early = welcome.welcomeDecision({nowMs: t, lastWelcomeMs,
+      lastBusinessContactMs, opensForm});
+    if (!early.send) return false;
+    lastBusinessContactMs = Math.max(lastBusinessContactMs,
+        await recentBusinessActivityMs(phone, digits));
+    const decision = welcome.welcomeDecision({nowMs: t, lastWelcomeMs,
+      lastBusinessContactMs, opensForm});
+    if (!decision.send) return false;
+    const opened = await deps.packageFlow.open({phone, lang, slug: "",
+      bodyText: welcome.welcomeText(lang),
+      profileName: event.profileName || contact.profileName || ""});
+    if (!opened) return false;
+    await sentRef.set({phone, lastWelcomeMs: t,
+      expiresAt: Timestamp.fromMillis(t + welcome.SENT_TTL_MS),
+      updatedAt: FieldValue.serverTimestamp()});
+    return true;
+  }
+
+  /**
+   * The newest time a business's request, price ask or shipment touched
+   * this phone (as sender or receiver) within the welcome's 7 days.
+   *
+   * @param {string} phone The number (E.164).
+   * @param {string} digits The same, digits only.
+   * @return {Promise<number>} Epoch ms, 0 when none.
+   */
+  async function recentBusinessActivityMs(phone, digits) {
+    const since = now() - welcome.BUSINESS_CONTACT_MS;
+    const [requests, asks, asSender, asReceiver] = await Promise.all([
+      db.collection("packageRequests").where("sender.phoneE164", "==", phone)
+          .orderBy("createdAt", "desc").limit(1).get(),
+      db.collection("packageAsks").where("phoneKey", ">=", `${digits}|`)
+          .where("phoneKey", "<", `${digits}|\uf8ff`).limit(10).get(),
+      db.collection("containerLines").where("customerPhoneE164", "==", phone)
+          .orderBy("createdAt", "desc").limit(1).get(),
+      db.collection("containerLines").where("receiverPhoneE164", "==", phone)
+          .orderBy("createdAt", "desc").limit(1).get(),
+    ]);
+    const stamp = (value) => typeof value?.toMillis === "function" ?
+      value.toMillis() : Number(value) || 0;
+    let newest = 0;
+    for (const doc of [...requests.docs, ...asks.docs, ...asSender.docs,
+      ...asReceiver.docs]) {
+      const data = doc.data() || {};
+      newest = Math.max(newest, stamp(data.createdAtMs),
+          stamp(data.updatedAtMs), stamp(data.createdAt),
+          stamp(data.updatedAt));
+    }
+    return newest >= since ? newest : 0;
   }
 
   /**

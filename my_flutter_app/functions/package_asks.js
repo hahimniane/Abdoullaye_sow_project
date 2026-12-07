@@ -14,6 +14,7 @@
  */
 
 const requests = () => require("./package_requests");
+const {estimateClarityView} = require("./estimate_display");
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -612,6 +613,9 @@ function askView(ask, children, extras, nowMs) {
         pieces: estimate ? (estimate.pieces || []).map((row) => ({
           id: plain(row.id).slice(0, 10), cents: Number(row.cents) || 0})) :
           [],
+        // docs/PRICE_CLARITY.md: Free / quoted lines, normal price, saving.
+        clarity: estimate ?
+          estimateClarityView(estimate) : null,
         note: estimate ? plain(estimate.note).slice(0, 300) : "",
         sentAt: estimate ? iso(estimate.sentAtMs ||
           requests().toMillis(estimate.sentAt)) : "",

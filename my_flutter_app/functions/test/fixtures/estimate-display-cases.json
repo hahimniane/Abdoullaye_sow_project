@@ -1,0 +1,56 @@
+{
+  "savings": [
+    {
+      "name": "list prices sent as they are: no saving",
+      "estimate": {"pieces": [{"id": "p1", "cents": 10000, "listCents": 10000}, {"id": "p2", "cents": 10000, "listCents": 10000}]},
+      "expect": {"oneTotal": false, "itemsCents": 20000, "normalItemsCents": null, "savedCents": 0,
+        "lines": [{"id": "p1", "cents": 10000, "free": false, "quoted": false, "normalCents": null, "savedCents": 0},
+                  {"id": "p2", "cents": 10000, "free": false, "quoted": false, "normalCents": null, "savedCents": 0}]}
+    },
+    {
+      "name": "a list price lowered shows as a discount; a quoted line with no normal price shows plain",
+      "estimate": {"pieces": [{"id": "p1", "cents": 9000, "listCents": 10000}, {"id": "p2", "cents": 5000}]},
+      "expect": {"oneTotal": false, "itemsCents": 14000, "normalItemsCents": 15000, "savedCents": 1000,
+        "lines": [{"id": "p1", "cents": 9000, "free": false, "quoted": false, "normalCents": 10000, "savedCents": 1000},
+                  {"id": "p2", "cents": 5000, "free": false, "quoted": true, "normalCents": null, "savedCents": 0}]}
+    },
+    {
+      "name": "a quoted line with a normal price above it is a discount",
+      "estimate": {"pieces": [{"id": "p1", "cents": 4000, "normalCents": 6000}]},
+      "expect": {"oneTotal": false, "itemsCents": 4000, "normalItemsCents": 6000, "savedCents": 2000,
+        "lines": [{"id": "p1", "cents": 4000, "free": false, "quoted": true, "normalCents": 6000, "savedCents": 2000}]}
+    },
+    {
+      "name": "a free list line saves its whole list price",
+      "estimate": {"pieces": [{"id": "p1", "cents": 0, "free": true, "listCents": 10000}]},
+      "expect": {"oneTotal": false, "itemsCents": 0, "normalItemsCents": 10000, "savedCents": 10000,
+        "lines": [{"id": "p1", "cents": 0, "free": true, "quoted": false, "normalCents": 10000, "savedCents": 10000}]}
+    },
+    {
+      "name": "one total: discount only when every line has a normal price",
+      "estimate": {"oneTotal": true, "pieces": [{"id": "p1", "cents": 13334, "listCents": 10000}, {"id": "p2", "cents": 13333, "listCents": 10000}, {"id": "p3", "cents": 13333, "normalCents": 26000}]},
+      "expect": {"oneTotal": true, "itemsCents": 40000, "normalItemsCents": 46000, "savedCents": 6000,
+        "lines": [{"id": "p1", "cents": 13334, "free": false, "quoted": false, "normalCents": null, "savedCents": 0},
+                  {"id": "p2", "cents": 13333, "free": false, "quoted": false, "normalCents": null, "savedCents": 0},
+                  {"id": "p3", "cents": 13333, "free": false, "quoted": true, "normalCents": null, "savedCents": 0}]}
+    },
+    {
+      "name": "one total with a line nobody priced normally: plain total",
+      "estimate": {"oneTotal": true, "pieces": [{"id": "p1", "cents": 20000, "listCents": 30000}, {"id": "p2", "cents": 20000}]},
+      "expect": {"oneTotal": true, "itemsCents": 40000, "normalItemsCents": null, "savedCents": 0,
+        "lines": [{"id": "p1", "cents": 20000, "free": false, "quoted": false, "normalCents": null, "savedCents": 0},
+                  {"id": "p2", "cents": 20000, "free": false, "quoted": true, "normalCents": null, "savedCents": 0}]}
+    },
+    {
+      "name": "one total above the normal prices: no saving shown",
+      "estimate": {"oneTotal": true, "pieces": [{"id": "p1", "cents": 30000, "listCents": 20000}]},
+      "expect": {"oneTotal": true, "itemsCents": 30000, "normalItemsCents": null, "savedCents": 0,
+        "lines": [{"id": "p1", "cents": 30000, "free": false, "quoted": false, "normalCents": null, "savedCents": 0}]}
+    },
+    {
+      "name": "no estimate",
+      "estimate": null,
+      "expect": {"oneTotal": false, "itemsCents": 0, "normalItemsCents": null, "savedCents": 0, "lines": []}
+    }
+  ]
+}

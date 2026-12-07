@@ -16,6 +16,8 @@
 
 const {isInternationalPhone} = require("./container_manifest");
 const priceList = require("./package_price_list");
+const priceMode = require("./package_price_mode");
+const estimateDisplay = require("./estimate_display");
 // package_asks.js loads package_requests.js only inside its functions, so
 // this top-level require never meets a half-built module.
 const {ASK_MESSAGES} = require("./package_asks");
@@ -778,6 +780,10 @@ function cleanPieces(raw, ctx = {}) {
       photoPaths: cleanPaths,
       estimateCents: Number.isInteger(priced.estimateCents) ?
         priced.estimateCents : null,
+      // The list price, kept: a sent estimate overwrites estimateCents
+      // (docs/PRICE_CLARITY.md).
+      ...(Number.isInteger(priced.estimateCents) ?
+        {listCents: priced.estimateCents} : {}),
       ...(box.boxSize ? {boxSize: box.boxSize, dimsIn: box.dimsIn} : {}),
       ...(fromList || priced.price ? {
         price: priced.price,
@@ -1101,7 +1107,8 @@ function automaticEstimate(pieces, nowMs) {
       list.some((p) => !Number.isInteger(p.estimateCents))) {
     return null;
   }
-  const rows = list.map((p) => ({id: p.id, cents: p.estimateCents}));
+  const rows = list.map((p) => ({id: p.id, cents: p.estimateCents,
+    listCents: p.estimateCents}));
   return {
     version: 1,
     totalCents: rows.reduce((sum, row) => sum + row.cents, 0),
@@ -1142,6 +1149,11 @@ function cleanEstimateInput(input, request, nowMs) {
   };
   const data = input && typeof input === "object" ? input : {};
   const ids = new Set((request.pieces || []).map((p) => p.id));
+  // docs/PRICE_CLARITY.md: one total for everything (shared equally behind
+  // the scenes), a line is never $0 unless marked Free, and a quoted line
+  // may carry the business's normal price (a list line's normal price is
+  // its list price).
+  const oneTotal = data.oneTotal === true;
   const given = new Map();
   for (const row of Array.isArray(data.pieces) ? data.pieces : []) {
     const id = text(row?.id, 10);
@@ -1149,17 +1161,63 @@ function cleanEstimateInput(input, request, nowMs) {
       add("estimate_piece_unknown");
       continue;
     }
+    const free = !oneTotal && row?.free === true;
+    let normalCents = null;
+    if (row?.normalCents !== undefined && row?.normalCents !== null) {
+      if (!intIn(row.normalCents, 1, LIMIT.PIECE_CENTS)) {
+        add("amount_invalid");
+        continue;
+      }
+      normalCents = row.normalCents;
+    }
+    if (oneTotal) {
+      given.set(id, {cents: 0, free: false, normalCents});
+      continue;
+    }
     if (!intIn(row?.cents, 0, LIMIT.PIECE_CENTS)) {
       add("amount_invalid");
       continue;
     }
-    given.set(id, row.cents);
+    if (row.cents === 0 && !free) {
+      add("piece_price_required");
+      continue;
+    }
+    given.set(id, {cents: free ? 0 : row.cents, free, normalCents});
+  }
+  let shares = [];
+  if (oneTotal) {
+    if (!intIn(data.itemsCents, 1, LIMIT.PIECE_CENTS)) {
+      add("total_required");
+    } else {
+      // The same pieces and the same total as the last estimate keep its
+      // shares (packagePiecePrices' edit rule).
+      const before = Array.isArray(request.estimate?.pieces) ?
+        request.estimate.pieces.map((r) => ({id: r.id, priceCents: r.cents})) :
+        null;
+      shares = priceMode.packagePiecePrices(data.itemsCents,
+          (request.pieces || []).map((p) => p.id), before);
+    }
   }
   const rows = [];
-  for (const piece of request.pieces || []) {
-    if (!given.has(piece.id)) add("estimate_piece_missing");
-    else rows.push({id: piece.id, cents: given.get(piece.id)});
-  }
+  (request.pieces || []).forEach((piece, index) => {
+    if (!given.has(piece.id)) {
+      add("estimate_piece_missing");
+      return;
+    }
+    const line = given.get(piece.id);
+    const listCents = estimateDisplay.listCentsOf(request, piece);
+    if (line.normalCents !== null && listCents === null &&
+        !oneTotal && line.normalCents < line.cents) {
+      add("normal_price_below");
+    }
+    rows.push({
+      id: piece.id,
+      cents: oneTotal ? (shares[index] ?? 0) : line.cents,
+      ...(line.free ? {free: true} : {}),
+      ...(listCents !== null ? {listCents} :
+        (line.normalCents !== null ? {normalCents: line.normalCents} : {})),
+    });
+  });
   const collect = request.handoff === HANDOFF.COLLECT;
   let pickupFeeCents = 0;
   if (data.pickupFeeCents !== undefined && data.pickupFeeCents !== null) {
@@ -1189,6 +1247,7 @@ function cleanEstimateInput(input, request, nowMs) {
       totalCents: rows.reduce((sum, row) => sum + row.cents, 0) +
         pickupFeeCents,
       pieces: rows,
+      ...(oneTotal ? {oneTotal: true} : {}),
       pickupFeeCents,
       pickupSchedule,
       note,
@@ -1664,6 +1723,24 @@ function hoursText(week, language) {
 }
 
 /**
+ * The estimate's total for a message, with the saving when there is a real
+ * one (docs/PRICE_CLARITY.md): "$270.00 (you save $30.00)". Fits the 40
+ * characters of the TOTAL variables.
+ *
+ * @param {object} request The stored request.
+ * @param {number} total Cents.
+ * @param {string} lang "en" | "fr".
+ * @return {string} The text.
+ */
+function totalWithSaving(request, total, lang) {
+  const saved = estimateDisplay.estimateSavings(request.estimate).savedCents;
+  if (!(saved > 0)) return moneyText(total, lang);
+  return lang === "fr" ?
+    `${moneyText(total, "fr")} (économie ${moneyText(saved, "fr")})` :
+    `${moneyText(total, "en")} (you save ${moneyText(saved, "en")})`;
+}
+
+/**
  * The values a request message fills (whatsapp_templates.js REQUEST_*).
  *
  * @param {object} request The stored request.
@@ -1698,8 +1775,10 @@ function requestMessageValues(request, args = {}) {
   return {
     name: text(request.sender?.name, 60),
     business: text(request.businessName, 80),
-    totalEn: Number.isFinite(total) ? moneyText(total, "en") : "",
-    totalFr: Number.isFinite(total) ? moneyText(total, "fr") : "",
+    totalEn: Number.isFinite(total) ? totalWithSaving(request, total, "en") :
+      "",
+    totalFr: Number.isFinite(total) ? totalWithSaving(request, total, "fr") :
+      "",
     piecesEn: describePieces(request.pieces, "en"),
     piecesFr: describePieces(request.pieces, "fr"),
     destinationEn: text(request.destinationCountryName, 80),
@@ -1798,6 +1877,9 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       totalCents: Number(estimate.totalCents) || 0,
       pieces: (estimate.pieces || []).map((row) => ({id: text(row.id, 10),
         cents: Number(row.cents) || 0})),
+      // docs/PRICE_CLARITY.md: Free lines, quoted lines, the normal price
+      // and what the customer saves; one total hides the line prices.
+      clarity: estimateDisplay.estimateClarityView(estimate),
       pickupFeeCents: Number(estimate.pickupFeeCents) || 0,
       pickupSchedule: estimate.pickupSchedule || null,
       note: text(estimate.note, LIMIT.NOTE),

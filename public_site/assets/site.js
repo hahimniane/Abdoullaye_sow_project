@@ -134,3 +134,29 @@
     if (!played) messages.forEach(function (m) { m.classList.add("is-in"); });
   }, 15000);
 })();
+
+/* ---- "Send a package on WhatsApp": a button on every page, above the
+   assistant button. The words follow the visitor's chosen language, the same
+   key i18n.js uses; the chat opens with the words that open the form. ---- */
+(function () {
+  "use strict";
+  if (document.querySelector(".wa-send")) return;
+  var lang = "fr";
+  try { lang = localStorage.getItem("laawol:lang") === "en" ? "en" : "fr"; } catch (_) {}
+  var words = lang === "en"
+    ? { label: "Send a package on WhatsApp", short: "Send a package", text: "Send a package" }
+    : { label: "Envoyer un colis sur WhatsApp", short: "Envoyer un colis", text: "Envoyer un colis" };
+  var link = document.createElement("a");
+  link.className = "wa-send";
+  link.href = "https://wa.me/13475596214?text=" + encodeURIComponent(words.text);
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.setAttribute("aria-label", words.label);
+  link.setAttribute("translate", "no");
+  link.innerHTML =
+    '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true" focusable="false">' +
+    '<path fill="currentColor" d="M16.04 3C9.4 3 4 8.4 4 15.03c0 2.12.55 4.19 1.6 6L4 28l7.17-1.57a12.03 12.03 0 0 0 4.87 1.02h.01C22.68 27.45 28 22.05 28 15.4 28 8.4 22.7 3 16.04 3Zm0 21.95h-.01a10 10 0 0 1-5.1-1.4l-.37-.22-3.78.83.85-3.68-.24-.38a9.95 9.95 0 0 1-1.53-5.3C5.86 9.36 10.4 5 16.05 5c2.67 0 5.18 1.04 7.06 2.93a9.92 9.92 0 0 1 2.93 7.05c0 5.5-4.5 9.97-10 9.97Zm5.48-7.47c-.3-.15-1.78-.88-2.05-.98-.28-.1-.48-.15-.68.15-.2.3-.78.98-.95 1.18-.18.2-.35.22-.65.08-.3-.15-1.27-.47-2.42-1.5a9.1 9.1 0 0 1-1.68-2.1c-.18-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.38-.03-.53-.07-.15-.68-1.64-.93-2.25-.25-.58-.5-.5-.68-.51h-.58c-.2 0-.53.08-.8.38-.28.3-1.05 1.03-1.05 2.5s1.08 2.9 1.23 3.1c.15.2 2.1 3.2 5.08 4.5.7.3 1.26.48 1.7.62.72.23 1.37.2 1.88.12.57-.08 1.78-.73 2.03-1.43.25-.7.25-1.3.18-1.43-.08-.13-.28-.2-.58-.35Z"/></svg>' +
+    '<span class="wa-send-text"></span>';
+  link.querySelector(".wa-send-text").textContent = words.short;
+  document.body.appendChild(link);
+})();
