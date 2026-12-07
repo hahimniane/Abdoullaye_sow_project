@@ -245,6 +245,7 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
             requestId: id,
             initial: request,
             service: _service,
+            priceModes: const FirebasePackagePriceModeSource(),
             myUid: widget.myUid,
           ),
         ),

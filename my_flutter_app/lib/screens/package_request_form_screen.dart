@@ -1056,9 +1056,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       picked = AskPicks.pickedRows(AskPicks.ticked(_askTicks, shown), shown);
       // One ticked business is today's single request; two or more are an
       // ask and choose none yet. Idempotent: a repeat build changes nothing.
-      _setBusiness(
-        picked.length == 1 ? picked.single.option.businessId : '',
-      );
+      _setBusiness(picked.length == 1 ? picked.single.option.businessId : '');
     }
     final chosen = _chosenRow(rows);
     return [
@@ -1905,7 +1903,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       Text(
         text,
         key: const Key('ask-helper'),
-        style: const TextStyle(fontSize: 12.5, height: 1.35, color: AppColors.muted),
+        style: const TextStyle(
+          fontSize: 12.5,
+          height: 1.35,
+          color: AppColors.muted,
+        ),
       ),
       if (button.kind == AskButtonKind.none) ...[
         const SizedBox(height: AppSpacing.md),
@@ -2233,6 +2235,48 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             color: AppColors.muted,
           ),
         ),
+      if (!asking && !ready && basket.pricedCents > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.pclKnownSoFar,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    formatRequestCents(basket.pricedCents),
+                    key: const Key('request-known-so-far'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                l10n.pclNotFullPrice,
+                key: const Key('request-not-full-price'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1.3,
+                  color: AppColors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
       if (!asking && basket.weighsAtCounter)
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -2257,7 +2301,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       if (asking)
         RequestPrimaryButton(
           key: const Key('ask-send'),
-          label: askRows.length >= AskPicks.availableIds(_shownRows(_rows)).length
+          label:
+              askRows.length >= AskPicks.availableIds(_shownRows(_rows)).length
               ? l10n.askButtonAll(askRows.length)
               : l10n.askButtonSome(askRows.length),
           busyLabel: l10n.prqSending,
@@ -2297,7 +2342,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           barrels: basket.barrels,
           boxes: basket.boxes.fold(0, (sum, b) => sum + b.quantity),
           others:
-              basket.items.length + basket.weights.length + basket.others.length,
+              basket.items.length +
+              basket.weights.length +
+              basket.others.length,
         ),
       ),
       l10n.askSeeRoute(
@@ -2337,10 +2384,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
 
   /// "Bronx, NY 10456": the area of a pickup address, never the street.
   String _pickupArea(StructuredAddress address) {
-    final stateZip = [address.state, address.postalCode]
-        .where((p) => p.trim().isNotEmpty)
-        .join(' ');
-    return [address.city, stateZip].where((p) => p.trim().isNotEmpty).join(', ');
+    final stateZip = [
+      address.state,
+      address.postalCode,
+    ].where((p) => p.trim().isNotEmpty).join(' ');
+    return [
+      address.city,
+      stateZip,
+    ].where((p) => p.trim().isNotEmpty).join(', ');
   }
 
   Future<void> _sendAsk() async {

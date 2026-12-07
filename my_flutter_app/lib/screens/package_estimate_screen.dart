@@ -8,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../services/package_asks.dart';
+import '../services/package_price_mode.dart';
+import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
@@ -45,6 +47,7 @@ class PackageEstimateScreen extends StatefulWidget {
     this.heartbeat = requestLockHeartbeat,
     this.onCall,
     this.canRefund,
+    this.priceModes,
   });
 
   final String businessId;
@@ -63,6 +66,10 @@ class PackageEstimateScreen extends StatefulWidget {
   /// Whether this person may refund a Pay now charge (the owner, an admin or
   /// staff who may void); read from the profile when null.
   final bool? canRefund;
+
+  /// The business's Package price setting, which "One price for everything"
+  /// starts from (docs/PRICE_CLARITY.md); off when null (tests).
+  final PackagePriceModeSource? priceModes;
 
   @override
   State<PackageEstimateScreen> createState() => _PackageEstimateScreenState();
@@ -93,12 +100,23 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   AskUsualRange? _usual;
 
   final Map<String, TextEditingController> _prices = {};
+
+  /// docs/PRICE_CLARITY.md: lines given away, a quoted line's normal price,
+  /// and one price for everything.
+  Set<String> _free = {};
+  final Map<String, TextEditingController> _normals = {};
+  bool _oneTotal = false;
+  bool _oneTotalTouched = false;
+  final _total = TextEditingController();
+  StreamSubscription<String>? _modeSub;
   final _pickupFee = TextEditingController();
   final _note = TextEditingController();
   String _scheduleDate = '';
   String _scheduleWindow = '';
   Set<String> _missing = {};
   Set<String> _invalid = {};
+  Set<String> _zero = {};
+  Set<String> _normalBelow = {};
   Set<String> _errors = {};
   String _busy = '';
 
@@ -151,11 +169,18 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _lock == _LockState.other) setState(() {});
     });
+    // "One price for everything" starts from the business's setting until a
+    // person sent a price or flipped it.
+    _modeSub = widget.priceModes?.watch(widget.businessId).listen((mode) {
+      if (!mounted || _oneTotalTouched) return;
+      setState(() => _oneTotal = mode == packagePriceModePackage);
+    }, onError: (Object _) {});
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    _modeSub?.cancel();
     _heartbeat?.cancel();
     _ticker?.cancel();
     if (_lock == _LockState.mine && !_sent) {
@@ -172,6 +197,10 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     for (final c in _prices.values) {
       c.dispose();
     }
+    for (final c in _normals.values) {
+      c.dispose();
+    }
+    _total.dispose();
     _pickupFee.dispose();
     _note.dispose();
     super.dispose();
@@ -214,6 +243,23 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           prefill[piece.id] ?? '';
     }
     final estimate = request.estimate;
+    final sentByPerson = estimate != null && !estimate.auto;
+    _free = sentByPerson ? {...estimate.freeIds} : {};
+    for (final piece in request.pieces) {
+      final normal = sentByPerson ? estimate.normalCentsById[piece.id] : null;
+      (_normals[piece.id] ??= TextEditingController()).text = normal == null
+          ? ''
+          : requestCentsToInput(normal);
+    }
+    if (sentByPerson) {
+      _oneTotal = estimate.oneTotal && request.pieces.length > 1;
+      _oneTotalTouched = true;
+    }
+    _total.text = sentByPerson && estimate.oneTotal
+        ? requestCentsToInput(
+            estimate.totalCents - (estimate.pickupFeeCents ?? 0),
+          )
+        : '';
     _pickupFee.text = estimate?.pickupFeeCents == null
         ? ''
         : requestCentsToInput(estimate!.pickupFeeCents!);
@@ -224,6 +270,8 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         estimate?.pickupSchedule?.window ?? request.pickup?.window ?? '';
     _missing = {};
     _invalid = {};
+    _zero = {};
+    _normalBelow = {};
     _errors = {};
     if (_isClosed(request)) _lock = _LockState.closed;
   }
@@ -341,27 +389,38 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     setState(() => _scheduleDate = requestDayKey(picked));
   }
 
+  /// What is typed, checked as the server will (docs/PRICE_CLARITY.md).
+  EstimateCheck _check(PackageRequest request) => checkEstimate(
+    request: request,
+    inputs: {for (final e in _prices.entries) e.key: e.value.text},
+    pickupFee: _pickupFee.text,
+    note: _note.text,
+    scheduleDate: _scheduleDate,
+    scheduleWindow: _scheduleWindow,
+    now: DateTime.fromMillisecondsSinceEpoch(_now),
+    freeIds: _free,
+    normalInputs: {for (final e in _normals.entries) e.key: e.value.text},
+    oneTotal: _oneTotal && request.pieces.length > 1,
+    totalInput: _total.text,
+  );
+
   Future<void> _send() async {
     final l10n = AppLocalizations.of(context)!;
     final request = _request;
     if (request == null || _busy.isNotEmpty || _lock != _LockState.mine) return;
     if (_stale) return;
-    final check = checkEstimate(
-      request: request,
-      inputs: {for (final e in _prices.entries) e.key: e.value.text},
-      pickupFee: _pickupFee.text,
-      note: _note.text,
-      scheduleDate: _scheduleDate,
-      scheduleWindow: _scheduleWindow,
-      now: DateTime.fromMillisecondsSinceEpoch(_now),
-    );
+    final check = _check(request);
     if (!check.ok) {
       AppHaptics.refuse();
       setState(() {
         _missing = check.missing;
         _invalid = check.invalid;
+        _zero = check.zero;
+        _normalBelow = check.normalBelow;
         _errors = check.reasons.toSet();
       });
+      final words = _clarityRefusalText(l10n, check.reasons);
+      if (words != null) showErrorSnackBar(context, words);
       return;
     }
     if (isOpenAskChild(request) &&
@@ -385,6 +444,8 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       _errors = {};
       _missing = {};
       _invalid = {};
+      _zero = {};
+      _normalBelow = {};
     });
     try {
       final sent = await _service.sendEstimate(
@@ -441,7 +502,19 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       }
       _errors = {...refusal.reasons};
     });
-    showErrorSnackBar(context, requestRefusalText(l10n, refusal));
+    showErrorSnackBar(
+      context,
+      _clarityRefusalText(l10n, refusal.reasons) ??
+          requestRefusalText(l10n, refusal),
+    );
+  }
+
+  /// The price-clarity refusals (docs/PRICE_CLARITY.md), in words.
+  String? _clarityRefusalText(AppLocalizations l10n, Iterable<String> codes) {
+    if (codes.contains('piece_price_required')) return l10n.pclErrPieceRequired;
+    if (codes.contains('total_required')) return l10n.pclErrTotalRequired;
+    if (codes.contains('normal_price_below')) return l10n.pclErrNormalBelow;
+    return null;
   }
 
   Future<void> _agreedByPhone() async {
@@ -732,18 +805,83 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           onRefund: _refund,
         ),
         RequestSectionTitle(l10n.prqPieces),
+        if (request.pieces.length > 1)
+          _OneTotalSwitch(
+            value: _oneTotal,
+            enabled: editing && _busy.isEmpty,
+            onChanged: (on) => setState(() {
+              _oneTotal = on;
+              _oneTotalTouched = true;
+              _errors = {..._errors}..remove('total_required');
+            }),
+          ),
         for (final piece in request.pieces)
           _PiecePriceRow(
             piece: piece,
             controller: _prices[piece.id] ??= TextEditingController(),
             enabled: editing && _busy.isEmpty,
             service: _service,
-            error: _missing.contains(piece.id)
-                ? l10n.prqPriceRequired
+            listCents: requestListCents(request, piece),
+            oneTotal: _oneTotal && request.pieces.length > 1,
+            free: _free.contains(piece.id),
+            onFree: (on) => setState(() {
+              _free = {..._free};
+              on ? _free.add(piece.id) : _free.remove(piece.id);
+              _zero = {..._zero}..remove(piece.id);
+              _missing = {..._missing}..remove(piece.id);
+            }),
+            normalController: _normals[piece.id] ??= TextEditingController(),
+            normalError: _normalBelow.contains(piece.id)
+                ? l10n.pclErrNormalBelow
+                : _invalid.contains('normal:${piece.id}')
+                ? l10n.prqPriceInvalid
+                : null,
+            error: _missing.contains(piece.id) || _zero.contains(piece.id)
+                ? (_zero.contains(piece.id)
+                      ? l10n.pclErrPieceRequired
+                      : l10n.prqPriceRequired)
                 : _invalid.contains(piece.id)
                 ? l10n.prqPriceInvalid
                 : null,
           ),
+        if (_oneTotal && request.pieces.length > 1)
+          _TotalRow(
+            controller: _total,
+            enabled: editing && _busy.isEmpty,
+            error: _errors.contains('total_required') ||
+                    _missing.contains('total')
+                ? l10n.pclErrTotalRequired
+                : _invalid.contains('total')
+                ? l10n.prqPriceInvalid
+                : null,
+          ),
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            _total,
+            ..._prices.values,
+            ..._normals.values,
+          ]),
+          builder: (context, _) {
+            final preview = estimateDiscountPreview(request, _check(request));
+            if (preview == null) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Text(
+                l10n.pclPreviewDiscount(
+                  formatRequestCents(preview.normalCents),
+                  formatRequestCents(preview.itemsCents),
+                  formatRequestCents(preview.savedCents),
+                ),
+                key: const Key('estimate-discount-preview'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.sage,
+                ),
+              ),
+            );
+          },
+        ),
         if (request.isCollect) ...[
           const SizedBox(height: AppSpacing.sm),
           TextField(
@@ -1135,13 +1273,136 @@ class _CustomerFacts extends StatelessWidget {
   }
 }
 
+/// docs/PRICE_CLARITY.md: "One price for everything" (more than one line).
+class _OneTotalSwitch extends StatelessWidget {
+  const _OneTotalSwitch({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return RequestCard(
+      child: SwitchListTile.adaptive(
+        key: const Key('estimate-one-total'),
+        contentPadding: EdgeInsets.zero,
+        value: value,
+        onChanged: enabled ? onChanged : null,
+        title: Text(
+          l10n.pclOneTotal,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(l10n.pclOneTotalHelp),
+      ),
+    );
+  }
+}
+
+/// The one price, shared equally between the lines on the receipt.
+class _TotalRow extends StatelessWidget {
+  const _TotalRow({
+    required this.controller,
+    required this.enabled,
+    this.error,
+  });
+
+  final TextEditingController controller;
+  final bool enabled;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return RequestCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.pclPriceForEverything,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                Text(
+                  l10n.pclSharedEqually,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          SizedBox(
+            width: 112,
+            child: _MoneyField(
+              fieldKey: const Key('estimate-total'),
+              controller: controller,
+              enabled: enabled,
+              label: l10n.prqPriceField,
+              error: error,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoneyField extends StatelessWidget {
+  const _MoneyField({
+    required this.fieldKey,
+    required this.controller,
+    required this.enabled,
+    required this.label,
+    this.error,
+  });
+
+  final Key fieldKey;
+  final TextEditingController controller;
+  final bool enabled;
+  final String label;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    key: fieldKey,
+    controller: controller,
+    enabled: enabled,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+    decoration: InputDecoration(
+      labelText: label,
+      isDense: true,
+      errorText: error,
+      errorMaxLines: 4,
+    ),
+  );
+}
+
 class _PiecePriceRow extends StatelessWidget {
   const _PiecePriceRow({
     required this.piece,
     required this.controller,
     required this.enabled,
     required this.service,
+    required this.normalController,
+    required this.onFree,
+    this.listCents,
+    this.oneTotal = false,
+    this.free = false,
     this.error,
+    this.normalError,
   });
 
   final RequestPiece piece;
@@ -1149,6 +1410,14 @@ class _PiecePriceRow extends StatelessWidget {
   final bool enabled;
   final PackageRequestService service;
   final String? error;
+
+  /// The business's own price-list price for this line; null = quoted.
+  final int? listCents;
+  final bool oneTotal;
+  final bool free;
+  final ValueChanged<bool> onFree;
+  final TextEditingController normalController;
+  final String? normalError;
 
   @override
   Widget build(BuildContext context) {
@@ -1195,32 +1464,90 @@ class _PiecePriceRow extends StatelessWidget {
                           color: AppColors.muted,
                         ),
                       ),
+                    const SizedBox(height: 4),
+                    _PriceTag(listCents: listCents, pieceId: piece.id),
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              SizedBox(
-                width: 112,
-                child: TextField(
-                  key: Key('estimate-price:${piece.id}'),
-                  controller: controller,
-                  enabled: enabled,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                  ],
-                  decoration: InputDecoration(
-                    labelText: l10n.prqPriceField,
-                    isDense: true,
-                    errorText: error,
-                    errorMaxLines: 3,
-                  ),
+              if (!oneTotal) ...[
+                const SizedBox(width: AppSpacing.sm),
+                SizedBox(
+                  width: 112,
+                  child: free
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                            l10n.pclFree,
+                            key: Key('estimate-free-label:${piece.id}'),
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.sage,
+                            ),
+                          ),
+                        )
+                      : _MoneyField(
+                          fieldKey: Key('estimate-price:${piece.id}'),
+                          controller: controller,
+                          enabled: enabled,
+                          label: l10n.prqPriceField,
+                          error: error,
+                        ),
                 ),
-              ),
+              ],
             ],
           ),
+          if (!oneTotal || listCents == null)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  if (!oneTotal)
+                    InkWell(
+                      key: Key('estimate-free:${piece.id}'),
+                      onTap: enabled ? () => onFree(!free) : null,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Checkbox(
+                            value: free,
+                            onChanged: enabled
+                                ? (on) => onFree(on ?? false)
+                                : null,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          Text(l10n.pclFree),
+                          const SizedBox(width: 6),
+                        ],
+                      ),
+                    ),
+                  if (listCents == null)
+                    SizedBox(
+                      width: 190,
+                      child: _MoneyField(
+                        fieldKey: Key('estimate-normal:${piece.id}'),
+                        controller: normalController,
+                        enabled: enabled,
+                        label: l10n.pclNormalPrice,
+                        error: normalError,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (free && error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                error!,
+                style: const TextStyle(color: AppColors.errorRed, fontSize: 12),
+              ),
+            ),
           if (piece.isSizedBox) ...[
             const SizedBox(height: AppSpacing.sm),
             BoxPieceDetail(piece: piece),
@@ -1247,6 +1574,41 @@ class _PiecePriceRow extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// "From your price list · $50" or the highlighted "Needs your price".
+class _PriceTag extends StatelessWidget {
+  const _PriceTag({required this.listCents, required this.pieceId});
+
+  final int? listCents;
+  final String pieceId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final cents = listCents;
+    final quoted = cents == null;
+    return Container(
+      key: Key(
+        quoted ? 'estimate-needs-price:$pieceId' : 'estimate-list:$pieceId',
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: quoted ? const Color(0xFFFFF4E0) : AppColors.mist,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        quoted
+            ? l10n.pclNeedsPrice
+            : l10n.pclFromList(formatRequestCents(cents)),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: quoted ? AppColors.warn : AppColors.cobalt,
+        ),
       ),
     );
   }

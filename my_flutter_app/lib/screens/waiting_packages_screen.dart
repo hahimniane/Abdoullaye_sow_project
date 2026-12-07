@@ -13,6 +13,7 @@ import '../services/lot_ledger.dart' show LotKnownCar, LotStaff;
 import '../services/package_coming_today.dart';
 import '../services/package_asks.dart' show isChosenAskChild;
 import '../services/package_request_feed.dart';
+import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../services/phone_accounts.dart' show RecordPhoneField;
@@ -349,6 +350,7 @@ class _WaitingPackagesScreenState extends State<WaitingPackagesScreen> {
           requestId: request.id,
           initial: request,
           service: service,
+          priceModes: const FirebasePackagePriceModeSource(),
         ),
       ),
     );

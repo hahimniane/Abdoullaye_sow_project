@@ -423,15 +423,33 @@ class RequestComparisonCard extends StatelessWidget {
                   if (enabled) ...[
                     const SizedBox(width: AppSpacing.sm),
                     Flexible(
-                      child: Text(
-                        comparisonTotalText(l10n, row),
-                        key: Key('request-row-total:${option.businessId}'),
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.cobaltDeep,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          // Some items still unpriced: what is shown is not
+                          // the full price (docs/PRICE_CLARITY.md section 4).
+                          if (row.priceKind == RowPriceKind.partial)
+                            Text(
+                              l10n.pclKnownSoFar,
+                              key: Key(
+                                'request-row-known:${option.businessId}',
+                              ),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          Text(
+                            comparisonTotalText(l10n, row),
+                            key: Key('request-row-total:${option.businessId}'),
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.cobaltDeep,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

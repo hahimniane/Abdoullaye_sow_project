@@ -2107,6 +2107,60 @@ Map<String, String> estimatePrefill(PackageRequest request) => {
     },
 };
 
+/// A piece's list price (the server's `listCentsOf`,
+/// functions/estimate_display.js): the kept `listCents`, else the first
+/// automatic estimate's, else the prefilled price while no person priced it.
+int? requestListCents(PackageRequest request, RequestPiece piece) {
+  final kept = piece.listCents;
+  if (kept != null && kept >= 0) return kept;
+  final versions = [...request.estimateHistory, ?request.estimate];
+  for (final e in versions) {
+    if (!e.auto) continue;
+    final cents = e.pieceCents[piece.id];
+    if (cents != null && cents >= 0) return cents;
+  }
+  final priced = versions.any((e) => !e.auto);
+  final prefilled = piece.estimateCents;
+  if (!priced && prefilled != null && prefilled >= 0) return prefilled;
+  return null;
+}
+
+/// The discount the customer will see for what is typed (the server's
+/// estimateSavings): the normal items total and the saving, or null when
+/// there is none.
+({int normalCents, int itemsCents, int savedCents})? estimateDiscountPreview(
+  PackageRequest request,
+  EstimateCheck check,
+) {
+  int? normalOf(RequestPiece piece) =>
+      requestListCents(request, piece) ?? check.normalCents[piece.id];
+  if (check.oneTotal) {
+    final items = check.itemsCents;
+    if (items == null || request.pieces.isEmpty) return null;
+    var normal = 0;
+    for (final piece in request.pieces) {
+      final n = normalOf(piece);
+      if (n == null) return null;
+      normal += n;
+    }
+    return normal > items
+        ? (normalCents: normal, itemsCents: items, savedCents: normal - items)
+        : null;
+  }
+  var items = 0;
+  var saved = 0;
+  for (final piece in request.pieces) {
+    final cents = check.pieceCents[piece.id];
+    if (cents == null) return null;
+    items += cents;
+    final n = normalOf(piece);
+    if (n != null && n > cents) saved += n - cents;
+  }
+  return saved > 0
+      ? (normalCents: items + saved, itemsCents: items, savedCents: saved)
+      : null;
+}
+
 /// Typed dollars to cents through the app's one money reader.
 int? _readCents(String text) => parseMoneyCents(text);
 
@@ -2120,11 +2174,38 @@ class EstimateCheck {
     required this.pickupFeeInvalid,
     required this.noteTooLong,
     this.scheduleInvalid = false,
+    this.freeIds = const {},
+    this.zero = const {},
+    this.normalCents = const {},
+    this.normalBelow = const {},
+    this.oneTotal = false,
+    this.itemsCents,
+    this.totalMissing = false,
   });
 
   final Map<String, int> pieceCents;
   final Set<String> missing;
   final Set<String> invalid;
+
+  /// docs/PRICE_CLARITY.md: lines given away ("Free", sent as $0).
+  final Set<String> freeIds;
+
+  /// Lines typed as $0 without Free: the server's `piece_price_required`.
+  final Set<String> zero;
+
+  /// A quoted line's "Normal price", by piece id.
+  final Map<String, int> normalCents;
+
+  /// Lines whose normal price is below the price: `normal_price_below`.
+  final Set<String> normalBelow;
+
+  /// One price for everything: [itemsCents] is that price, shared equally
+  /// by the server; the line prices are not sent.
+  final bool oneTotal;
+  final int? itemsCents;
+
+  /// One price for everything with no price: `total_required`.
+  final bool totalMissing;
   final int? pickupFeeCents;
   final bool pickupFeeInvalid;
   final bool noteTooLong;
@@ -2134,12 +2215,18 @@ class EstimateCheck {
   final bool scheduleInvalid;
 
   int get totalCents =>
-      pieceCents.values.fold(0, (a, b) => a + b) + (pickupFeeCents ?? 0);
+      (oneTotal
+          ? (itemsCents ?? 0)
+          : pieceCents.values.fold(0, (a, b) => a + b)) +
+      (pickupFeeCents ?? 0);
 
   /// The server's codes for what is wrong, in its order.
   List<String> get reasons => [
     if (missing.isNotEmpty) 'estimate_piece_missing',
     if (invalid.isNotEmpty) 'amount_invalid',
+    if (zero.isNotEmpty) 'piece_price_required',
+    if (totalMissing) 'total_required',
+    if (normalBelow.isNotEmpty) 'normal_price_below',
     if (pickupFeeInvalid) 'pickup_fee_invalid',
     if (scheduleInvalid) 'pickup_schedule_invalid',
     if (noteTooLong) 'text_too_long',
@@ -2176,11 +2263,37 @@ EstimateCheck checkEstimate({
   String scheduleDate = '',
   String scheduleWindow = '',
   DateTime? now,
+  Set<String> freeIds = const {},
+  Map<String, String> normalInputs = const {},
+  bool oneTotal = false,
+  String totalInput = '',
 }) {
+  // The server's cleanEstimateInput rules (docs/PRICE_CLARITY.md), checked
+  // before sending.
   final cents = <String, int>{};
   final missing = <String>{};
   final invalid = <String>{};
+  final zero = <String>{};
+  final free = <String>{};
+  final normals = <String, int>{};
+  final normalBelow = <String>{};
   for (final piece in request.pieces) {
+    final normalText = (normalInputs[piece.id] ?? '').trim();
+    if (normalText.isNotEmpty) {
+      final normal = _readCents(normalText);
+      if (normal == null || normal < 1 || normal > requestMaxCents) {
+        // Its own key: the error shows under the normal price field.
+        invalid.add('normal:${piece.id}');
+        continue;
+      }
+      normals[piece.id] = normal;
+    }
+    if (oneTotal) continue;
+    if (freeIds.contains(piece.id)) {
+      free.add(piece.id);
+      cents[piece.id] = 0;
+      continue;
+    }
     final text = (inputs[piece.id] ?? '').trim();
     if (text.isEmpty) {
       missing.add(piece.id);
@@ -2191,7 +2304,30 @@ EstimateCheck checkEstimate({
       invalid.add(piece.id);
       continue;
     }
+    if (value == 0) {
+      zero.add(piece.id);
+      continue;
+    }
     cents[piece.id] = value;
+    final normal = normals[piece.id];
+    if (normal != null &&
+        requestListCents(request, piece) == null &&
+        normal < value) {
+      normalBelow.add(piece.id);
+    }
+  }
+  int? items;
+  var totalMissing = false;
+  if (oneTotal) {
+    final text = totalInput.trim();
+    final value = text.isEmpty ? null : _readCents(text);
+    if (text.isNotEmpty && value == null) {
+      invalid.add('total');
+    } else if (value == null || value < 1 || value > requestMaxCents) {
+      totalMissing = true;
+    } else {
+      items = value;
+    }
   }
   int? fee;
   var feeInvalid = false;
@@ -2206,6 +2342,13 @@ EstimateCheck checkEstimate({
     pieceCents: cents,
     missing: missing,
     invalid: invalid,
+    freeIds: free,
+    zero: zero,
+    normalCents: normals,
+    normalBelow: normalBelow,
+    oneTotal: oneTotal,
+    itemsCents: items,
+    totalMissing: totalMissing,
     pickupFeeCents: fee,
     pickupFeeInvalid: feeInvalid,
     noteTooLong: note.trim().length > requestMaxNote,
@@ -2234,8 +2377,16 @@ Map<String, Object?> sendEstimatePayload({
   'baseVersion': baseVersion,
   'pieces': [
     for (final piece in request.pieces)
-      {'id': piece.id, 'cents': check.pieceCents[piece.id] ?? 0},
+      {
+        'id': piece.id,
+        'cents': check.oneTotal ? 0 : (check.pieceCents[piece.id] ?? 0),
+        if (!check.oneTotal && check.freeIds.contains(piece.id)) 'free': true,
+        if (check.normalCents[piece.id] case final int normal)
+          'normalCents': normal,
+      },
   ],
+  if (check.oneTotal) 'oneTotal': true,
+  if (check.oneTotal) 'itemsCents': check.itemsCents,
   if (request.isCollect && check.pickupFeeCents != null)
     'pickupFeeCents': check.pickupFeeCents,
   if (request.isCollect && pickupSchedule != null)

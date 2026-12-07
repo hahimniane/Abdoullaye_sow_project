@@ -34,7 +34,7 @@ PackageRequest _req(
   'pieces': pieces,
   'status': status,
   'createdAt': _now.subtract(ago),
-  if (ask != null) 'ask': ask,
+  'ask': ?ask,
 });
 
 final _old = _req(

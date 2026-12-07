@@ -18,6 +18,7 @@ import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/price_clarity.dart';
 import 'package_request_detail_screen.dart';
 import 'package_request_form_screen.dart';
 
@@ -1032,14 +1033,23 @@ class _PackageAskScreenState extends State<PackageAskScreen>
                         ),
                       ),
                     ),
-                    Text(
-                      formatRequestCents(offer.totalCents ?? 0),
-                      key: Key('ask-ended-price:${offer.requestId}'),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.cobaltDeep,
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          formatRequestCents(offer.totalCents ?? 0),
+                          key: Key('ask-ended-price:${offer.requestId}'),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.cobaltDeep,
+                          ),
+                        ),
+                        SavingNote(
+                          clarity: offer.clarity,
+                          totalCents: offer.totalCents,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1198,19 +1208,31 @@ class AskOfferCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
               Flexible(
-                child: Text(
-                  hasPrice
-                      ? formatRequestCents(offer.totalCents ?? 0)
-                      : offer.state == AskOfferState.waiting
-                      ? l10n.askSentWaiting
-                      : '',
-                  key: Key('ask-offer-total:${offer.requestId}'),
-                  textAlign: TextAlign.end,
-                  style: TextStyle(
-                    fontSize: hasPrice ? 17 : 13,
-                    fontWeight: FontWeight.w700,
-                    color: hasPrice ? AppColors.cobaltDeep : AppColors.muted,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      hasPrice
+                          ? formatRequestCents(offer.totalCents ?? 0)
+                          : offer.state == AskOfferState.waiting
+                          ? l10n.askSentWaiting
+                          : '',
+                      key: Key('ask-offer-total:${offer.requestId}'),
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontSize: hasPrice ? 17 : 13,
+                        fontWeight: FontWeight.w700,
+                        color: hasPrice
+                            ? AppColors.cobaltDeep
+                            : AppColors.muted,
+                      ),
+                    ),
+                    if (hasPrice)
+                      SavingNote(
+                        clarity: offer.clarity,
+                        totalCents: offer.totalCents,
+                      ),
+                  ],
                 ),
               ),
             ],
