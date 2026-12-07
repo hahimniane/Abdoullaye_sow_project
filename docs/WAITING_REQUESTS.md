@@ -50,7 +50,11 @@ WhatsApp. They use the business-activity preference.
 - Each one is sent once: stamped in `reminders.staff1hAt`,
   `reminders.staff4hAt` and `reminders.staffAskEndingAt`.
 - **Quiet hours** 9 PM–8 AM in the business's time zone. A reminder due at
-  night moves to 8 AM.
+  night moves to 8 AM. The rule is checked again at send time: a reminder
+  found overdue at night (say 11:45 PM) also waits for 8 AM, and a comparison
+  reminder is dropped when 8 AM would already be past the comparison's end.
+- **Live:** server 12:36 AM and website 12:41 AM on 12/07/2026 (d312e715).
+  The app's red bar and pop-up ship in the next store build.
   - The comparison reminder moves to 8:45 PM the evening before when 8 AM
     would be after the comparison ends.
   - A 1 h or 4 h reminder that would land after a comparison ends is dropped.
