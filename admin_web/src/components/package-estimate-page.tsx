@@ -32,6 +32,8 @@ import {
   type Lang,
   type PublicRequest,
 } from "@/lib/package-requests";
+import { LinePrice, SavingLines } from "@/components/price-clarity";
+import { clarityOf } from "@/lib/estimate-display";
 import { customerPayView, paidOnlineText, payNowButtonText, publicPayNowOf, money } from "@/lib/pay-now";
 
 const CALL_TIMEOUT_MS = 20_000;
@@ -208,6 +210,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const state = estimatePageState(request);
   const rows = estimateRows(request);
   const estimate = request.estimate;
+  const clarity = clarityOf(estimate?.clarity);
   const location = request.location;
   const open = state === "confirm" || state === "confirmed" || state === "price_dropped" || state === "waiting_estimate";
   const plan = requestPlanText(request, lang);
@@ -271,10 +274,11 @@ export function PackageEstimatePage({ token }: { token: string }) {
                 {explanation && <small data-no-translate>{explanation}</small>}
                 <RequestBox lang={lang} piece={piecesById.get(row.id)} />
               </span>
-              <span data-no-translate>{cents === null ? "—" : moneyText(cents, lang)}</span>
+              <LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} />
             </div>
           );
         })}
+        <SavingLines clarity={clarity} lang={lang} part="items" />
         {pickupFeeCents > 0 && (
           <div className="pkr-estimate-line">
             <span><strong>Pickup fee</strong></span>
@@ -287,6 +291,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
             <strong data-no-translate>{moneyText(estimate.totalCents, lang)}</strong>
           </div>
         )}
+        <SavingLines clarity={clarity} lang={lang} part="saving" />
       </div>
       {estimate?.note && <p className="pkr-note" data-no-translate>{estimate.note}</p>}
       {pay.kind === "pay" && (

@@ -15861,6 +15861,32 @@ button.pkq-card:hover { border-color: var(--brand); }
 .pkq-photos { display: flex; flex-wrap: wrap; gap: 6px; }
 .pkq-photos img { border-radius: 6px; height: 56px; object-fit: cover; width: 56px; }
 
+/* Price clarity (docs/PRICE_CLARITY.md): list vs quoted lines, Free,
+   normal price, one price for everything, the discount preview. */
+.pkq-one-total {
+  align-items: flex-start;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+}
+.pkq-one-total input { margin-top: 3px; }
+.pkq-one-total > span { display: grid; gap: 2px; }
+.pkq-one-total small { color: var(--muted); }
+.pkq-tag { font-size: 12px; font-weight: 600; }
+.pkq-tag.list { color: var(--muted); }
+.pkq-tag.quote { color: var(--warning); }
+.pkq-piece.needs { border-color: var(--warning); background: #fffbeb; }
+.pkq-price-col { display: grid; gap: 6px; justify-items: stretch; min-width: 140px; }
+.pkq-free { align-items: center; cursor: pointer; display: inline-flex; font-size: 13px; gap: 6px; }
+.pkq-saving { color: var(--muted); margin: -6px 0 12px; text-align: right; }
+.pkq-saving s { color: var(--muted); }
+.pkq-saving strong { color: var(--ink); }
+.pkq-photo-failed { color: var(--muted); }
+
 .pkq-photo-wait {
   align-items: center;
   background: var(--paper-soft);
@@ -15890,6 +15916,8 @@ button.pkq-card:hover { border-color: var(--brand); }
   .pkr-card { padding: 16px; }
   .pkq-piece { flex-direction: column; }
   .pkq-price { max-width: none; width: 100%; }
+  .pkq-price-col { min-width: 0; width: 100%; }
+  .pkq-saving { text-align: left; }
 }
 
 /* Phone accounts (docs/PHONE_ACCOUNTS.md). Sign in with your phone: the
@@ -18903,3 +18931,12 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .pkq-counters p { display: grid; gap: 2px; margin: 0; }
 .pkq-counters span { color: var(--muted); font-size: 13px; }
 .pkq-counters strong { font-size: 22px; letter-spacing: -0.02em; }
+
+/* Price clarity (docs/PRICE_CLARITY.md): crossed-out normal price, Free,
+   one total, the saving. */
+.pc-price { align-items: baseline; display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.pc-price s, .pc-saving-note s { color: var(--muted); font-weight: 400; }
+.pc-price strong { color: var(--money); }
+.pc-in-total { color: var(--muted); font-size: 0.875rem; }
+.pkr-estimate-line.pc-saving { color: var(--money); font-weight: 600; }
+.pc-saving-note { color: var(--money) !important; display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }

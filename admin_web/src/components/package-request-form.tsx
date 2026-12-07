@@ -1046,6 +1046,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               <small>Doesn&apos;t pick up there</small>
             ) : (
               <>
+                {!row.allPriced && row.pricedCents > 0 && <small>Known so far</small>}
                 <strong data-no-translate>{totalText(row, lang)}</strong>
                 {draft.handoff === "collect" && (
                   <small><span>Pickup fee</span> <span data-no-translate>{pickupFeeText(row, lang)}</span></small>
@@ -1218,11 +1219,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const summary = (
     <div className="pkr-summary">
-      <p><span>Total</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>
+      <p><span>{!chosen.allPriced && chosen.pricedCents > 0 ? "Known so far" : "Total"}</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>
       {handoff === "collect" && chosen.pickupFeeCents !== null && (
         <p className="pkr-hint"><span>Includes a pickup fee of</span> <span data-no-translate>{pickupFeeText(chosen, lang)}</span></p>
       )}
-      {chosen.piecesToQuote > 0 && <p className="pkr-hint">The business will send you the price for the items to quote on WhatsApp.</p>}
+      {chosen.piecesToQuote > 0 && <p className="pkr-hint">This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.</p>}
     </div>
   );
 

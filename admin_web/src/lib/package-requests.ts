@@ -16,6 +16,7 @@ import { destinationCountryOptionForRow } from "./destination-countries.ts";
 import { centsToInput as ledgerCentsToInput, moneyText as ledgerMoneyText } from "./invoice-ledger.ts";
 import { pickupFeeOf, pieceSizeOf, piecesLineFields } from "./line-pieces.ts";
 import { payNowOn } from "./pay-now.ts";
+import { estimateSavings, listCentsOf, type Clarity } from "./estimate-display.ts";
 import type { BoxSizeId, NextDepartureResult, PriceItem } from "./package-price-list.ts";
 import {
   newPieceDraft as newPieceDraftOf,
@@ -159,6 +160,8 @@ export type PublicRequest = {
     version: number;
     totalCents: number;
     pieces: { id: string; cents: number }[];
+    /** docs/PRICE_CLARITY.md: Free / quoted lines, normal price, saving (older servers: absent). */
+    clarity?: unknown;
     pickupFeeCents: number;
     pickupSchedule: { date: string; window: string } | null;
     note: string;
@@ -608,6 +611,9 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   estimate_locked: "Someone else is writing the estimate.",
   estimate_stale: "Someone sent a newer estimate. Reload it first.",
   estimate_piece_missing: "Every piece needs a price.",
+  piece_price_required: "Every line needs a price. Tick Free for a line you give for free.",
+  normal_price_below: "The normal price cannot be lower than your price.",
+  total_required: "Enter the price for everything.",
   estimate_piece_unknown: "That piece is not on the request.",
   amount_invalid: "Enter a valid amount.",
   pickup_fee_invalid: "Enter a valid pickup fee.",
@@ -868,18 +874,75 @@ export function estimateDraftPrices(row: unknown, lang: Lang): Record<string, st
   return out;
 }
 
+/**
+ * How the price editor is filled in beyond the per-line prices
+ * (docs/PRICE_CLARITY.md): one price for everything, lines given for free,
+ * and the normal price of quoted lines.
+ */
+export type EstimateDraftExtras = { oneTotal: boolean; totalText: string; free: Record<string, boolean>; normals: Record<string, string> };
+
+/** Each piece's list price (null for a line the business quotes). */
+export function requestListPrices(row: unknown): Map<string, number | null> {
+  const r = asRow(row);
+  const raw = Array.isArray(r.pieces) ? (r.pieces as unknown[]) : [];
+  return new Map(raw.map((piece) => [text(asRow(piece).id, 10), listCentsOf(r, asRow(piece))]));
+}
+
+/** What the editor opens with: the last estimate's choices, else the business's Package price setting. */
+export function estimateDraftExtras(row: unknown, oneTotalByDefault: boolean, lang: Lang): EstimateDraftExtras {
+  const estimate = asRow(asRow(row).estimate);
+  const sent = Number(estimate.version || 0) > 0 && estimate.auto !== true;
+  const rows = (Array.isArray(estimate.pieces) ? estimate.pieces : []) as unknown[];
+  const free: Record<string, boolean> = {};
+  const normals: Record<string, string> = {};
+  for (const raw of sent ? rows : []) {
+    const line = asRow(raw);
+    const id = text(line.id, 10);
+    if (line.free === true) free[id] = true;
+    if (Number.isInteger(line.normalCents)) normals[id] = centsToInput(Number(line.normalCents), lang);
+  }
+  const oneTotal = sent ? estimate.oneTotal === true : oneTotalByDefault;
+  const items = rows.reduce<number>((sum, raw) => sum + (Number.isInteger(asRow(raw).cents) ? Number(asRow(raw).cents) : 0), 0);
+  return { oneTotal, totalText: sent && estimate.oneTotal === true ? centsToInput(items, lang) : "", free, normals };
+}
+
 /** The sendPackageEstimate payload, or the first problem. */
 export function sendEstimatePayload(
   businessId: string,
   row: Row,
   prices: Record<string, string>,
-  extra: { pickupFee: string; note: string; schedule?: { date: string; window: string }; nowMs?: number },
+  extra: { pickupFee: string; note: string; schedule?: { date: string; window: string }; nowMs?: number; draft?: EstimateDraftExtras },
 ): { payload: Record<string, unknown> | null; error: string } {
-  const pieces: { id: string; cents: number }[] = [];
+  const draft = extra.draft;
+  const lists = requestListPrices(row);
+  const pieces: { id: string; cents?: number; free?: true; normalCents?: number }[] = [];
+  let itemsCents: number | undefined;
+  if (draft?.oneTotal) {
+    const total = readDollars(draft.totalText);
+    if (total === null || total <= 0) return { payload: null, error: draft.totalText.trim() && total === null ? "amount_invalid" : "total_required" };
+    itemsCents = total;
+  }
   for (const piece of requestPieces(row)) {
-    const cents = readDollars(prices[piece.id] ?? "");
-    if (cents === null) return { payload: null, error: prices[piece.id]?.trim() ? "amount_invalid" : "estimate_piece_missing" };
-    pieces.push({ id: piece.id, cents });
+    const line: { id: string; cents?: number; free?: true; normalCents?: number } = { id: piece.id };
+    const normalText = lists.get(piece.id) == null ? (draft?.normals[piece.id] ?? "").trim() : "";
+    if (normalText) {
+      const normal = readDollars(normalText);
+      if (normal === null || normal <= 0) return { payload: null, error: "amount_invalid" };
+      line.normalCents = normal;
+    }
+    if (!draft?.oneTotal) {
+      if (draft?.free[piece.id]) {
+        line.cents = 0;
+        line.free = true;
+      } else {
+        const cents = readDollars(prices[piece.id] ?? "");
+        if (cents === null) return { payload: null, error: prices[piece.id]?.trim() ? "amount_invalid" : draft ? "piece_price_required" : "estimate_piece_missing" };
+        if (cents === 0 && draft) return { payload: null, error: "piece_price_required" };
+        if (line.normalCents !== undefined && line.normalCents < cents) return { payload: null, error: "normal_price_below" };
+        line.cents = cents;
+      }
+    }
+    pieces.push(line);
   }
   let pickupFeeCents: number | undefined;
   if (text(row.handoff, 20) === "collect" && extra.pickupFee.trim()) {
@@ -903,6 +966,7 @@ export function sendEstimatePayload(
       requestId: text(row.id, 128),
       baseVersion: requestEstimate(row)?.version ?? 0,
       pieces,
+      ...(itemsCents !== undefined ? { oneTotal: true, itemsCents } : {}),
       ...(pickupFeeCents !== undefined ? { pickupFeeCents } : {}),
       ...(pickupSchedule ? { pickupSchedule } : {}),
       note: extra.note.trim(),
@@ -910,13 +974,41 @@ export function sendEstimatePayload(
   };
 }
 
-/** The total an editor shows as prices are typed (null while a price is missing). */
-export function draftTotalCents(row: Row, prices: Record<string, string>, pickupFee: string): number | null {
-  let total = 0;
-  for (const piece of requestPieces(row)) {
-    const cents = readDollars(prices[piece.id] ?? "");
+/**
+ * The saving the customer will see for what is typed now (the same rule the
+ * server applies): null while a price is missing.
+ */
+export function draftSavings(row: Row, prices: Record<string, string>, draft: EstimateDraftExtras): Clarity | null {
+  const lists = requestListPrices(row);
+  const ids = requestPieces(row).map((p) => p.id);
+  const items = draft.oneTotal ? readDollars(draft.totalText) : null;
+  if (draft.oneTotal && items === null) return null;
+  const rows: Row[] = [];
+  for (const [index, id] of ids.entries()) {
+    const free = !draft.oneTotal && draft.free[id] === true;
+    const cents = draft.oneTotal ? (index === 0 ? (items as number) : 0) : free ? 0 : readDollars(prices[id] ?? "");
     if (cents === null) return null;
-    total += cents;
+    const list = lists.get(id) ?? null;
+    const normal = list === null ? readDollars(draft.normals[id] ?? "") : null;
+    rows.push({ id, cents, ...(free ? { free: true } : {}), ...(list !== null ? { listCents: list } : normal !== null && normal > 0 ? { normalCents: normal } : {}) });
+  }
+  return estimateSavings({ pieces: rows, ...(draft.oneTotal ? { oneTotal: true } : {}) });
+}
+
+/** The total an editor shows as prices are typed (null while a price is missing). */
+export function draftTotalCents(row: Row, prices: Record<string, string>, pickupFee: string, draft?: EstimateDraftExtras): number | null {
+  let total = 0;
+  if (draft?.oneTotal) {
+    const items = readDollars(draft.totalText);
+    if (items === null) return null;
+    total = items;
+  } else {
+    for (const piece of requestPieces(row)) {
+      if (draft?.free[piece.id]) continue;
+      const cents = readDollars(prices[piece.id] ?? "");
+      if (cents === null) return null;
+      total += cents;
+    }
   }
   if (text(row.handoff, 20) === "collect" && pickupFee.trim()) {
     const fee = readDollars(pickupFee);

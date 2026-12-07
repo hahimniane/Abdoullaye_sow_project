@@ -73,8 +73,12 @@ import {
   WEEK_DAYS,
   centsToInput,
   countryName,
+  draftSavings,
   draftTotalCents,
+  estimateDraftExtras,
   estimateDraftPrices,
+  requestListPrices,
+  type EstimateDraftExtras,
   expectedRequests,
   filterRequests,
   lockView,
@@ -388,7 +392,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
         </div>
       )}
       {open && (
-        <EstimateDialog businessId={businessId} canRefund={canRefund} onClose={() => setOpenId("")} onFlash={onFlash} row={open} />
+        <EstimateDialog businessId={businessId} canRefund={canRefund} oneTotalByDefault={packagePriceModeOf(business) === PRICE_MODE.PACKAGE} onClose={() => setOpenId("")} onFlash={onFlash} row={open} />
       )}
       {declining && (
         <CloseRequestDialog businessId={businessId} kind="decline" onClose={() => setDeclining("")} onDone={(message) => { onFlash(message); setDeclining(""); }} optionalReason requestId={declining} />
@@ -613,10 +617,18 @@ function HistoryList({ row }: { row: Row }) {
   );
 }
 
-function EstimateDialog({ businessId, row, canRefund, onClose, onFlash }: { businessId: string; row: Row; canRefund: boolean; onClose: () => void; onFlash: (m: string) => void }) {
+function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose, onFlash }: { businessId: string; row: Row; canRefund: boolean; oneTotalByDefault: boolean; onClose: () => void; onFlash: (m: string) => void }) {
   const l = lang();
   const requestId = str(row.id);
   const [prices, setPrices] = useState<Record<string, string>>(() => estimateDraftPrices(row, l));
+  // docs/PRICE_CLARITY.md: one price for everything, Free lines, the normal
+  // price of quoted lines.
+  const [draft, setDraft] = useState<EstimateDraftExtras>(() => {
+    const start = estimateDraftExtras(row, oneTotalByDefault, l);
+    // One item: "one price for everything" is just its price.
+    return requestPieces(row).length > 1 ? start : { ...start, oneTotal: false };
+  });
+  const listPrices = useMemo(() => requestListPrices(row), [row]);
   const [pickupFee, setPickupFee] = useState(() => centsToInput(requestEstimate(row)?.pickupFeeCents || null, l));
   const [note, setNote] = useState(() => requestEstimate(row)?.note ?? "");
   // The real pickup day and time (spec §2, §8.6 sendPackageEstimate
@@ -640,7 +652,8 @@ function EstimateDialog({ businessId, row, canRefund, onClose, onFlash }: { busi
   const pieces = requestPieces(row);
   const rawPieces: unknown[] = Array.isArray(row.pieces) ? row.pieces : [];
   const estimate = requestEstimate(row);
-  const total = draftTotalCents(row, prices, pickupFee);
+  const total = draftTotalCents(row, prices, pickupFee, draft);
+  const savings = draftSavings(row, prices, draft);
   const collect = str(row.handoff) === "collect";
   const status = requestStatus(row);
 
@@ -683,7 +696,7 @@ function EstimateDialog({ businessId, row, canRefund, onClose, onFlash }: { busi
   }, [businessId, requestId]);
 
   async function send() {
-    const { payload, error: problem } = sendEstimatePayload(businessId, row, prices, { pickupFee, note, schedule });
+    const { payload, error: problem } = sendEstimatePayload(businessId, row, prices, { pickupFee, note, schedule, draft });
     if (!payload) {
       setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.amount_invalid);
       return;
@@ -760,21 +773,66 @@ function EstimateDialog({ businessId, row, canRefund, onClose, onFlash }: { busi
             <WhenLine row={row} />
             {!isAsk && <WhatsAppLine row={row} />}
           </div>
+          {pieces.length > 1 && (
+            <label className="pkq-one-total">
+              <input checked={draft.oneTotal} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, oneTotal: event.target.checked }))} type="checkbox" />
+              <span>
+                <strong>One price for everything</strong>
+                <small>The customer sees one total instead of a price per item.</small>
+              </span>
+            </label>
+          )}
           <div className="pkq-pieces">
-            {pieces.map((piece, index) => (
-              <div className="pkq-piece" key={piece.id}>
-                <span>
-                  <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, lang())}</span></strong>
-                  {piece.description && <small data-no-translate>{piece.description}</small>}
-                  <RequestBoxDetail lang={l} piece={rawPieces[index]} />
-                  <RequestPhotos paths={piece.photoPaths} />
-                </span>
+            {pieces.map((piece, index) => {
+              const listCents = listPrices.get(piece.id) ?? null;
+              const free = !draft.oneTotal && draft.free[piece.id] === true;
+              const typed = readDollars(prices[piece.id] ?? "");
+              const needs = listCents === null && !draft.oneTotal && !free && !(typed !== null && typed > 0);
+              return (
+                <div className={`pkq-piece${needs ? " needs" : ""}`} key={piece.id}>
+                  <span>
+                    <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, lang())}</span></strong>
+                    {listCents !== null ? (
+                      <small className="pkq-tag list"><span>From your price list</span><span data-no-translate>{` · ${moneyText(listCents, l)}`}</span></small>
+                    ) : (
+                      <small className="pkq-tag quote">Needs your price</small>
+                    )}
+                    {piece.description && <small data-no-translate>{piece.description}</small>}
+                    <RequestBoxDetail lang={l} piece={rawPieces[index]} />
+                    <RequestPhotos paths={piece.photoPaths} />
+                  </span>
+                  <span className="pkq-price-col">
+                    {!draft.oneTotal && (
+                      <label className="lst-field pkq-price">
+                        <span>Price ($)</span>
+                        <input disabled={!editable || free} inputMode="decimal" onChange={(event) => setPrices((p) => ({ ...p, [piece.id]: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={free ? "" : (prices[piece.id] ?? "")} />
+                      </label>
+                    )}
+                    {!draft.oneTotal && (
+                      <label className="pkq-free">
+                        <input checked={free} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, free: { ...d.free, [piece.id]: event.target.checked } }))} type="checkbox" />
+                        <span>Free</span>
+                      </label>
+                    )}
+                    {listCents === null && (
+                      <label className="lst-field pkq-price">
+                        <span>Normal price ($, optional)</span>
+                        <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, normals: { ...d.normals, [piece.id]: event.target.value } }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.normals[piece.id] ?? ""} />
+                      </label>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+            {draft.oneTotal && (
+              <div className="pkq-piece">
+                <span><strong>Price for everything</strong><small>Shared equally between the items on the receipt.</small></span>
                 <label className="lst-field pkq-price">
                   <span>Price ($)</span>
-                  <input disabled={!editable} inputMode="decimal" onChange={(event) => setPrices((p) => ({ ...p, [piece.id]: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={prices[piece.id] ?? ""} />
+                  <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, totalText: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.totalText} />
                 </label>
               </div>
-            ))}
+            )}
             {collect && (
               <div className="pkq-piece">
                 <span><strong>Pickup fee</strong></span>
@@ -817,6 +875,14 @@ function EstimateDialog({ businessId, row, canRefund, onClose, onFlash }: { busi
             </div>
           )}
           <p className="pkq-total"><span>{isAsk ? "Total the customer sees" : "Estimated total"}</span> <strong data-no-translate>{total === null ? "—" : moneyText(total, l)}</strong></p>
+          {savings && savings.savedCents > 0 && savings.normalItemsCents !== null && (
+            <p className="pkq-saving">
+              <span>The customer sees a discount:</span>{" "}
+              <s data-no-translate>{moneyText(savings.normalItemsCents, l)}</s>{" "}
+              <strong data-no-translate>{moneyText(savings.itemsCents, l)}</strong>{" "}
+              <span data-no-translate>{l === "fr" ? `(économie ${moneyText(savings.savedCents, l)})` : `(saves ${moneyText(savings.savedCents, l)})`}</span>
+            </p>
+          )}
           {isAsk && usualRange && (
             <div className="pkq-usual">
               <strong>Usual price on Laawol</strong>

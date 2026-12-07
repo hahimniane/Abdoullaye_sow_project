@@ -10,6 +10,7 @@
  * the components and french-dom.ts.
  */
 
+import { clarityOf, type Clarity } from "./estimate-display.ts";
 import {
   PICKUP_HOURS,
   parseWindow,
@@ -57,6 +58,8 @@ export type AskOffer = {
   itemsCents: number | null;
   pickupFeeCents: number | null;
   pieces: { id: string; cents: number }[];
+  /** Free lines, normal prices and the saving (docs/PRICE_CLARITY.md). */
+  clarity: Clarity | null;
   note: string;
   sentAt: string;
   choosable: boolean;
@@ -145,6 +148,7 @@ function readOffer(value: unknown): AskOffer {
     itemsCents: int(v.itemsCents),
     pickupFeeCents: int(v.pickupFeeCents),
     pieces: list(v.pieces).map((p) => ({ id: str(row(p).id, 80), cents: int(row(p).cents) ?? 0 })),
+    clarity: clarityOf(v.clarity),
     note: str(v.note, 600),
     sentAt: str(v.sentAt, 40),
     choosable: v.choosable === true,

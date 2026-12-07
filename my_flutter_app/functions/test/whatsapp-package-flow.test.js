@@ -115,8 +115,10 @@ describe("whatsapp package flow", () => {
     assert.deepEqual(flow.openRequest("envoyer un colis"), {slug: ""});
     // The ice breakers (ops/whatsapp/ice_breakers.py) arrive with their emoji.
     const inbox = require("../whatsapp_inbox");
-    assert.deepEqual(flow.openRequest(inbox.fold("📦 Send a package")), {slug: ""});
-    assert.deepEqual(flow.openRequest(inbox.fold("📦 Envoyer un colis")), {slug: ""});
+    assert.deepEqual(flow.openRequest(inbox.fold("📦 Send a package")),
+        {slug: ""});
+    assert.deepEqual(flow.openRequest(inbox.fold("📦 Envoyer un colis")),
+        {slug: ""});
     assert.deepEqual(flow.openRequest("send nensona auto"),
         {slug: "nensona-auto"});
     assert.equal(flow.openRequest("where is my package"), null);
@@ -1294,5 +1296,31 @@ describe("whatsapp package flow, kilos", () => {
       assert.equal(pick.data.single.type, "boolean");
       assert.equal(pick.data.multi.type, "boolean");
     });
+  });
+});
+
+// docs/PRICE_CLARITY.md (owner 2026-12-06): a partial total is never read
+// as the price.
+describe("review price line", () => {
+  const {reviewTotalText} = require("../whatsapp_package_flow");
+  it("says Known so far and that the rest comes before drop-off", () => {
+    const text = reviewTotalText({allPriced: false, pricedCents: 45000,
+      unpricedCount: 1, weighsAtCounter: false}, "en");
+    assert.match(text, /^Known so far: \$450 \+ 1 to quote\n/);
+    assert.match(text, /full price on WhatsApp before you bring anything/);
+    const fr = reviewTotalText({allPriced: false, pricedCents: 45000,
+      unpricedCount: 1, weighsAtCounter: false}, "fr");
+    assert.match(fr, /^Connu pour l'instant : |^Connu pour l'instant: /);
+    assert.match(fr, /prix complet sur WhatsApp/);
+  });
+  it("keeps Total for a fully priced load", () => {
+    assert.equal(reviewTotalText({allPriced: true, totalCents: 13500,
+      weighsAtCounter: false}, "en"), "Total: $135");
+  });
+  it("nothing priced: Total plus the promise, no $0", () => {
+    const text = reviewTotalText({allPriced: false, pricedCents: 0,
+      unpricedCount: 2}, "en");
+    assert.doesNotMatch(text, /\$0/);
+    assert.match(text, /^Total: The business prices the rest/);
   });
 });

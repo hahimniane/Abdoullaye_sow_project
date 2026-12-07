@@ -103,6 +103,8 @@ const T = Object.freeze({
     pay: "You pay at drop-off or pickup. Weighed items are priced on the " +
       "scale.",
     total: "Total", items: "Items", from: "From", to: "To", at: "At",
+    knownSoFar: "Known so far", notFull: "The business prices the rest " +
+      "and sends you the full price on WhatsApp before you bring anything.",
     noBusinesses: "No business ships there by this way yet.",
     errItems: "Add at least one item.",
     errQty: "Check the amounts: 1 to 50 items, or pounds.",
@@ -182,6 +184,9 @@ const T = Object.freeze({
     pay: "Vous payez au dépôt ou au ramassage. Les articles pesés sont " +
       "facturés à la balance.",
     total: "Total", items: "Articles", from: "De", to: "Pour", at: "À",
+    knownSoFar: "Connu pour l'instant", notFull: "L'entreprise chiffre le " +
+      "reste et vous envoie le prix complet sur WhatsApp avant que vous " +
+      "apportiez quoi que ce soit.",
     noBusinesses: "Aucune entreprise n'envoie encore là-bas de cette façon.",
     errItems: "Ajoutez au moins un article.",
     errQty: "Vérifiez les quantités : 1 à 50 articles, ou des livres.",
@@ -1514,10 +1519,7 @@ function createPackageFlow(deps) {
           `${session.mode === "air" ? w.air : w.sea}`,
         `${w.items}: ${lineTexts.join(", ")}`,
         ...(photoCount ? [`${w.photos}: ${photoCount}`] : []),
-        `${w.total}: ${basket.allPriced ? `${basket.weighsAtCounter ?
-          `${w.about} ` : ""}${money(basket.totalCents, lang)}` :
-          `${money(basket.pricedCents, lang)} + ${basket.unpricedCount} ` +
-          w.toQuote}`,
+        reviewTotalText(basket, lang),
         `${session.handoff === "collect" ? w.pickup : w.bring}: ` +
           `${priceList.dateKeyValid(when.date) ? dayText(when.date, lang) :
             ""}, ${clock(when.from, lang)}–${clock(when.to, lang)}` +
@@ -1647,7 +1649,30 @@ function createPackageFlow(deps) {
   return {handle};
 }
 
+/**
+ * The REVIEW screen's price line (docs/PRICE_CLARITY.md): a partial total
+ * is never shown as the price; the business prices the rest before
+ * anything is due.
+ *
+ * @param {object} basket priceList.priceBasket() result.
+ * @param {string} lang "en" | "fr".
+ * @return {string} One or two lines.
+ */
+function reviewTotalText(basket, lang) {
+  const w = words(lang);
+  if (basket.allPriced) {
+    return `${w.total}: ${basket.weighsAtCounter ? `${w.about} ` : ""}` +
+      money(basket.totalCents, lang);
+  }
+  if (basket.pricedCents > 0) {
+    return `${w.knownSoFar}: ${money(basket.pricedCents, lang)} + ` +
+      `${basket.unpricedCount} ${w.toQuote}\n${w.notFull}`;
+  }
+  return `${w.total}: ${w.notFull}`;
+}
+
 module.exports = {
+  reviewTotalText,
   FLOW_VERSION,
   FLOW_REVISION,
   SCREENS,

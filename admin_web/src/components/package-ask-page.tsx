@@ -1,5 +1,6 @@
 "use client";
 
+import { SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, MapPin, Phone, RefreshCw, Star, Store } from "lucide-react";
@@ -308,6 +309,7 @@ export function PackageAskPage({ token }: { token: string }) {
         <button className="text-button pkr-back" disabled={busy !== ""} onClick={() => { setChoosingId(""); setError(""); }} type="button">Back to prices</button>
         <h1 className="pkr-ask-title" data-no-translate ref={headingRef} tabIndex={-1}>{whenHeadingText(view.handoff, choosing.businessName, lang)}</h1>
         <p className="pkr-sent-total" data-no-translate>{offerPriceText(choosing, lang)}</p>
+        <SavingNote clarity={choosing.clarity} lang={lang} totalCents={choosing.totalCents} />
         {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
         {!collect && choosing.when.locations.length > 1 && (
           <label className="pkr-field">
@@ -529,6 +531,7 @@ export function PackageAskPage({ token }: { token: string }) {
                 {offer.totalCents !== null && offer.state !== "declined" ? (
                   <span className="pkr-compare-total">
                     <strong data-no-translate>{offerPriceText(offer, lang)}</strong>
+                    <SavingNote clarity={offer.clarity} lang={lang} totalCents={offer.totalCents} />
                     {pickup && <small data-no-translate>{pickup}</small>}
                   </span>
                 ) : (
