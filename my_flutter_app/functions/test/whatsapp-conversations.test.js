@@ -25,6 +25,7 @@ process.env.ANTHROPIC_API_KEY = "sk-ant-test-key";
 
 // --- Fake Meta -------------------------------------------------------------
 const sent = [];
+let throwOnFlowSend = false;
 let failNextSendCode = 0;
 const realFetch = globalThis.fetch;
 // Fake Twilio (the text sent when WhatsApp fails: docs/WHATSAPP_SMS_FALLBACK.md).
@@ -46,6 +47,9 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (href.includes("graph.facebook.com") && href.endsWith("/messages")) {
     const body = JSON.parse(init.body);
+    if (throwOnFlowSend && body.type === "interactive" && body.interactive?.type === "flow") {
+      throw new Error("network down");
+    }
     if (failNextSendCode) {
       const code = failNextSendCode;
       failNextSendCode = 0;
@@ -339,6 +343,18 @@ describe("the welcome with the Send a package button", () => {
     await caseRef("laawol", P1).delete();
     await inbound(P1, "hello again");
     assert.equal(flowSent().length, 1);
+  });
+
+  it("a welcome that blows up still leaves the old auto-reply (never a silent message)", async () => {
+    throwOnFlowSend = true;
+    try {
+      await inbound(P3, "hello there");
+    } finally {
+      throwOnFlowSend = false;
+    }
+    assert.equal(flowSent().length, 0);
+    assert.match(lastSentText(), /Laawol team/);
+    assert.equal((await caseRef("laawol", P3).get()).exists, true);
   });
 
   it("falls back to the old auto-reply when the form is not published", async () => {

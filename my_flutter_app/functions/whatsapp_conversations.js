@@ -731,7 +731,12 @@ function createWhatsAppConversations(deps) {
         businessName: problem.businessName || inboxName}));
     } else if (outcome === "laawol" && inboxId === wa.LAAWOL_INBOX &&
         await welcomeStep({event, phone, lang, contact, threads,
-          opensForm: Boolean(opening)})) {
+          opensForm: Boolean(opening)}).catch((error) => {
+          // Never let the welcome stop the message's normal handling: the
+          // usual auto-reply goes out instead.
+          logger?.warn?.("WhatsApp welcome skipped", {error: error?.message});
+          return false;
+        })) {
       // The welcome carries "we got your message": no second auto-reply.
     } else {
       await deliverAutos(added.caseRef, inboxId, phone, lang, {
