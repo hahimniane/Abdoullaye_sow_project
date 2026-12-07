@@ -470,6 +470,7 @@ class RequestPiece {
     this.photoPaths = const [],
     this.photoCount = 0,
     this.estimateCents,
+    this.listCents,
     this.price,
     this.quantity,
     this.weightLb,
@@ -494,6 +495,7 @@ class RequestPiece {
           ? paths.length
           : _int(m['photoCount']),
       estimateCents: _intOrNull(m['estimateCents']),
+      listCents: _intOrNull(m['listCents']),
       price: m['price'] is Map ? _map(m['price']) : null,
       quantity: _intOrNull(m['quantity']),
       weightLb: m['weightLb'] is num && (m['weightLb'] as num).isFinite
@@ -516,6 +518,10 @@ class RequestPiece {
 
   /// The price the server prefilled (a barrel's per-barrel price), or null.
   final int? estimateCents;
+
+  /// The business's list price for this piece, kept by the server because
+  /// sending a price overwrites [estimateCents] (docs/PRICE_CLARITY.md).
+  final int? listCents;
 
   /// The price snapshot from the business's list at submit (docs/
   /// PACKAGE_PRICE_LIST.md §3): `{source: item | per_lb | barrel, itemId,
@@ -683,6 +689,11 @@ class RequestEstimate {
     this.sentByName = '',
     this.sentAt,
     this.auto = false,
+    this.oneTotal = false,
+    this.freeIds = const {},
+    this.normalCentsById = const {},
+    this.listCentsById = const {},
+    this.raw = const {},
   });
 
   static RequestEstimate? fromMap(Object? value) {
@@ -703,6 +714,22 @@ class RequestEstimate {
       sentByName: _text(m['sentByName']),
       sentAt: _timeOf(m, 'sentAt'),
       auto: _bool(m['auto']),
+      oneTotal: _bool(m['oneTotal']),
+      freeIds: {
+        for (final p in _list(m['pieces']))
+          if (_bool(_map(p)['free'])) _text(_map(p)['id']),
+      },
+      normalCentsById: {
+        for (final p in _list(m['pieces']))
+          if (_intOrNull(_map(p)['normalCents']) case final int c)
+            _text(_map(p)['id']): c,
+      },
+      listCentsById: {
+        for (final p in _list(m['pieces']))
+          if (_intOrNull(_map(p)['listCents']) case final int c)
+            _text(_map(p)['id']): c,
+      },
+      raw: m,
     );
   }
 
@@ -720,6 +747,22 @@ class RequestEstimate {
 
   /// Version 1 written by the server for an all-barrel request.
   final bool auto;
+
+  /// docs/PRICE_CLARITY.md: one price for everything (the line prices are
+  /// equal shares the customer never sees).
+  final bool oneTotal;
+
+  /// Lines given away ("Free").
+  final Set<String> freeIds;
+
+  /// A quoted line's "Normal price", by piece id.
+  final Map<String, int> normalCentsById;
+
+  /// A line's list price, by piece id.
+  final Map<String, int> listCentsById;
+
+  /// The stored map, for estimateSavings (lib/services/estimate_display.dart).
+  final Map<String, dynamic> raw;
 }
 
 /// Who holds the estimate lock, and until when.

@@ -25611,4 +25611,64 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get wrqCustomer => 'Un client';
+
+  @override
+  String pclFromList(String price) {
+    return 'De votre liste de prix · $price';
+  }
+
+  @override
+  String get pclNeedsPrice => 'À vous de fixer le prix';
+
+  @override
+  String get pclFree => 'Offert';
+
+  @override
+  String get pclNormalPrice => 'Prix normal (\$, facultatif)';
+
+  @override
+  String get pclOneTotal => 'Un seul prix pour le tout';
+
+  @override
+  String get pclOneTotalHelp =>
+      'Le client voit un seul total au lieu d’un prix par article.';
+
+  @override
+  String get pclPriceForEverything => 'Prix pour le tout';
+
+  @override
+  String get pclSharedEqually =>
+      'Réparti à parts égales entre les articles sur le reçu.';
+
+  @override
+  String pclPreviewDiscount(String was, String now, String saved) {
+    return 'Le client voit une remise : $was → $now (économie $saved)';
+  }
+
+  @override
+  String get pclErrPieceRequired =>
+      'Chaque ligne doit avoir un prix. Cochez Offert pour une ligne gratuite.';
+
+  @override
+  String get pclErrNormalBelow =>
+      'Le prix normal ne peut pas être plus bas que votre prix.';
+
+  @override
+  String get pclErrTotalRequired => 'Saisissez le prix pour le tout.';
+
+  @override
+  String get pclInTheTotal => 'Inclus dans le total';
+
+  @override
+  String get pclYouSave => 'Vous économisez';
+
+  @override
+  String get pclKnownSoFar => 'Connu pour l’instant';
+
+  @override
+  String get pclBusinessWillPrice => 'L’entreprise fixera ce prix';
+
+  @override
+  String get pclNotFullPrice =>
+      'Ce n’est pas encore le prix complet. L’entreprise chiffre le reste et vous envoie le prix complet sur WhatsApp avant que vous apportiez quoi que ce soit.';
 }

@@ -42383,6 +42383,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A customer'**
   String get wrqCustomer;
+
+  /// No description provided for @pclFromList.
+  ///
+  /// In en, this message translates to:
+  /// **'From your price list · {price}'**
+  String pclFromList(String price);
+
+  /// No description provided for @pclNeedsPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs your price'**
+  String get pclNeedsPrice;
+
+  /// No description provided for @pclFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get pclFree;
+
+  /// No description provided for @pclNormalPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal price (\$, optional)'**
+  String get pclNormalPrice;
+
+  /// No description provided for @pclOneTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'One price for everything'**
+  String get pclOneTotal;
+
+  /// No description provided for @pclOneTotalHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer sees one total instead of a price per item.'**
+  String get pclOneTotalHelp;
+
+  /// No description provided for @pclPriceForEverything.
+  ///
+  /// In en, this message translates to:
+  /// **'Price for everything'**
+  String get pclPriceForEverything;
+
+  /// No description provided for @pclSharedEqually.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared equally between the items on the receipt.'**
+  String get pclSharedEqually;
+
+  /// No description provided for @pclPreviewDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer sees a discount: {was} → {now} (saves {saved})'**
+  String pclPreviewDiscount(String was, String now, String saved);
+
+  /// No description provided for @pclErrPieceRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Every line needs a price. Tick Free for a line you give for free.'**
+  String get pclErrPieceRequired;
+
+  /// No description provided for @pclErrNormalBelow.
+  ///
+  /// In en, this message translates to:
+  /// **'The normal price cannot be lower than your price.'**
+  String get pclErrNormalBelow;
+
+  /// No description provided for @pclErrTotalRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the price for everything.'**
+  String get pclErrTotalRequired;
+
+  /// No description provided for @pclInTheTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'In the total'**
+  String get pclInTheTotal;
+
+  /// No description provided for @pclYouSave.
+  ///
+  /// In en, this message translates to:
+  /// **'You save'**
+  String get pclYouSave;
+
+  /// No description provided for @pclKnownSoFar.
+  ///
+  /// In en, this message translates to:
+  /// **'Known so far'**
+  String get pclKnownSoFar;
+
+  /// No description provided for @pclBusinessWillPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'The business will price this'**
+  String get pclBusinessWillPrice;
+
+  /// No description provided for @pclNotFullPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.'**
+  String get pclNotFullPrice;
 }
 
 class _AppLocalizationsDelegate
