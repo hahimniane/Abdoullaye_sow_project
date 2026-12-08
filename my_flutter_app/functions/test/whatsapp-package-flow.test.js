@@ -123,6 +123,12 @@ describe("whatsapp package flow", () => {
         {slug: "nensona-auto"});
     assert.equal(flow.openRequest("where is my package"), null);
     assert.equal(flow.openRequest("colis"), null);
+    assert.equal(flow.openRequest("package"), null);
+    // The "/" commands (docs/WHATSAPP_START.md) fold to the send words.
+    assert.deepEqual(flow.openRequest(inbox.fold("/send")), {slug: ""});
+    assert.deepEqual(flow.openRequest(inbox.fold("/envoyer")), {slug: ""});
+    assert.deepEqual(flow.openRequest(inbox.fold("Envoyer un paquet")),
+        {slug: ""});
     assert.equal(flow.openRequest(""), null);
   });
 

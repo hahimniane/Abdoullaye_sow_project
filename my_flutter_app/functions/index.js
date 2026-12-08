@@ -25683,6 +25683,7 @@ function whatsappConversations() {
       openRequest: packageFlow.openRequest,
       open: openPackageFlow,
       completed: packageFlowCompleted,
+      slugFor: packageFlowSlugFor,
     },
   });
   return whatsappConversationsService;
@@ -25732,6 +25733,23 @@ async function openPackageFlow({phone, lang, slug, profileName, bodyText}) {
       errorCode: sent.errorCode});
   }
   return sent.ok;
+}
+
+/**
+ * A business's own form link name, for the Send a package button on a
+ * message that went to it (docs/WHATSAPP_START.md); "" when it takes no
+ * requests.
+ *
+ * @param {string} businessId The business.
+ * @return {Promise<string>} The slug, or "".
+ */
+async function packageFlowSlugFor(businessId) {
+  if (!businessId) return "";
+  const business = (await admin.firestore().collection("businesses")
+      .doc(String(businessId)).get()).data() || {};
+  if (String(business.status || "") !== "approved") return "";
+  if (!packageRequests.requestSettingsOf(business).acceptRequests) return "";
+  return String(business.requestSlug || "").trim().toLowerCase();
 }
 
 /**

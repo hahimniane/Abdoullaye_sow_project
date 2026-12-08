@@ -56,9 +56,16 @@ const MAX_OPTIONS = 200;
 const MAX_BUSINESSES = 20;
 
 /** Messages that open the form (whole message, accents and case ignored). */
+// After fold(): accents, case and "/" are gone, so the "/send" and
+// "/envoyer" commands land here too (docs/WHATSAPP_START.md). Never a bare
+// "colis" or "package": that is often "where is my package", and a message
+// that opens the form never reaches the business. Those get the button
+// reply instead (whatsapp_welcome.js).
 const OPEN_WORDS = Object.freeze(["send a package", "send package",
-  "send a parcel", "envoyer un colis", "envoyer colis", "send", "envoyer",
-  "ship", "expedier un colis", "expedier"]);
+  "send a parcel", "send parcel", "send a box", "ship a package",
+  "envoyer un colis", "envoyer colis", "envoyer un paquet", "envoi colis",
+  "envoi de colis", "send", "envoyer", "ship", "expedier un colis",
+  "expedier"]);
 
 // ---------------------------------------------------------------------------
 // Words. Labels have Meta's limits (labels 20, titles 30, Footer 35).

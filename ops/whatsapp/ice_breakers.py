@@ -6,6 +6,10 @@
 Tapping a prompt sends its text as the customer's message, and
 openRequest() in whatsapp_package_flow.js opens the Send a package form for
 both ("send a package", "envoyer un colis": emoji and case are ignored).
+The "/" commands do the same ("/send" folds to "send"). The welcome
+(request_welcome, docs/WHATSAPP_START.md) answers someone opening the chat
+for the first time with the form button. Only deploy the server first:
+an old server ignores request_welcome.
 Tokens come from Secret Manager (as in package_flow.py) and are never
 printed.
 """
@@ -21,6 +25,10 @@ GCLOUD = "/opt/homebrew/bin/gcloud"
 # No emoji: Meta stores a 4-byte emoji in a prompt as U+FFFD ("�"), seen
 # 2026-12-06.
 PROMPTS = ["Send a package", "Envoyer un colis"]
+COMMANDS = [
+    {"command_name": "send", "command_description": "Send a package"},
+    {"command_name": "envoyer", "command_description": "Envoyer un colis"},
+]
 
 
 def secret(name):
@@ -53,9 +61,8 @@ def cmd_show():
 
 
 def cmd_set(no_welcome):
-    data = {"prompts": PROMPTS}
-    if no_welcome:
-        data["enable_welcome_message"] = False
+    data = {"prompts": PROMPTS, "commands": COMMANDS,
+            "enable_welcome_message": not no_welcome}
     print(json.dumps(call("POST", f"{phone_id()}/conversational_automation",
                           data), indent=2, ensure_ascii=False))
     print("now:")

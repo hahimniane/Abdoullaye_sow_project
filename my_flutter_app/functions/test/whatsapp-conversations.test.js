@@ -323,26 +323,74 @@ describe("the welcome with the Send a package button", () => {
     assert.match(lastSentText(), /Laawol team/);
   });
 
-  it("a phone with a business conversation in the last 7 days gets no welcome", async () => {
-    await caseRef(BIZ, P2).set({whatsappPhone: P2, caseType: "whatsapp", inbox: BIZ,
-      whatsappState: "needs_reply", lastStaffMessageAtMs: Date.now() - 2 * 24 * 60 * 60 * 1000,
-      lastActivityAtMs: Date.now() - 2 * 24 * 60 * 60 * 1000});
+  it("someone chatting with them in the last 24 h means no button; an older chat does not (owner 2026-12-07)", async () => {
     await setMode("laawol_only");
+    await caseRef(BIZ, P2).set({whatsappPhone: P2, caseType: "whatsapp", inbox: BIZ,
+      whatsappState: "needs_reply", lastStaffMessageAtMs: Date.now() - 2 * 60 * 60 * 1000,
+      lastActivityAtMs: Date.now() - 2 * 60 * 60 * 1000});
     await inbound(P2, "hello");
     assert.equal(flowSent().length, 0);
+    await caseRef(BIZ, P2).set({lastStaffMessageAtMs: Date.now() - 2 * DAY,
+      lastActivityAtMs: Date.now() - 2 * DAY}, {merge: true});
+    await inbound(P2, "hello again");
+    assert.equal(flowSent().length, 1);
   });
 
-  it("a recent package request from that phone means no welcome; an old one does not", async () => {
+  it("a customer with a recent package request still gets the button", async () => {
     await setMode("laawol_only");
     await db.collection("packageRequests").doc("req-1").set({sender: {phoneE164: P1},
       createdAt: admin.firestore.Timestamp.fromMillis(Date.now() - 3 * 24 * 60 * 60 * 1000)});
     await inbound(P1, "hello");
-    assert.equal(flowSent().length, 0);
-    await db.collection("packageRequests").doc("req-1").set({sender: {phoneE164: P1},
-      createdAt: admin.firestore.Timestamp.fromMillis(Date.now() - 9 * 24 * 60 * 60 * 1000)});
-    await caseRef("laawol", P1).delete();
-    await inbound(P1, "hello again");
     assert.equal(flowSent().length, 1);
+  });
+
+  it("the button comes back after an hour", async () => {
+    await inbound(P3, "hi");
+    const ref = db.collection("whatsappWelcomeSent").doc(P3.replace(/\D/g, ""));
+    await ref.set({lastWelcomeMs: Date.now() - 61 * 60 * 1000}, {merge: true});
+    await inbound(P3, "hi again");
+    assert.equal(flowSent().length, 2);
+  });
+
+  it("opening the chat for the first time gets the button before typing, in both languages, and no conversation", async () => {
+    await inbound(P3, "", {message: {type: "request_welcome", text: undefined}});
+    assert.equal(flowSent().length, 1);
+    const body = flowSent()[0].interactive.body.text;
+    assert.match(body, /welcome to Laawol/);
+    assert.match(body, /bienvenue chez Laawol/);
+    assert.equal((await caseRef("laawol", P3).get()).exists, false);
+    // Their first words a minute later get no second button.
+    await inbound(P3, "hello");
+    assert.equal(flowSent().length, 1);
+  });
+
+  it("a message that went to a business opens that business's form", async () => {
+    await db.collection("businesses").doc(BIZ).set({status: "approved", requestSlug: "wa-nensona",
+      packageRequestSettings: {timeZone: "America/New_York", openingHours: {}, acceptRequests: true}},
+    {merge: true});
+    await db.collection("packageRequestSlugs").doc("wa-nensona").set({businessId: BIZ});
+    try {
+      await db.collection("whatsappContacts").doc(P1).set({phone: P1, businesses: {
+        [BIZ]: {businessName: "Nensona", lastSentAtMs: Date.now()}}});
+      await inbound(P1, "hello");
+      assert.equal((await caseRef(BIZ, P1).get()).exists, true);
+      assert.equal(flowSent().length, 1);
+      assert.match(flowSent()[0].interactive.body.text, /Nensona/);
+      const sessions = (await db.collection("whatsappFlowSessions").get()).docs.map((d) => d.data());
+      assert.equal(sessions[0].slug, "wa-nensona");
+    } finally {
+      await db.collection("businesses").doc(BIZ).set({name: "Nensona", ownerUid: OWNER, country: "US",
+        packageRequestSettings: {timeZone: "America/New_York", openingHours: {}}});
+      await db.collection("packageRequestSlugs").doc("wa-nensona").delete();
+    }
+  });
+
+  it("a business that takes no requests gets its usual reply, no button", async () => {
+    await db.collection("whatsappContacts").doc(P1).set({phone: P1, businesses: {
+      [BIZ]: {businessName: "Nensona", lastSentAtMs: Date.now()}}});
+    await inbound(P1, "hello");
+    assert.equal((await caseRef(BIZ, P1).get()).exists, true);
+    assert.equal(flowSent().length, 0);
   });
 
   it("a welcome that blows up still leaves the old auto-reply (never a silent message)", async () => {

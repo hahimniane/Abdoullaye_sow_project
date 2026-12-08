@@ -591,6 +591,16 @@ function createWhatsAppConversations(deps) {
         wamid: event.wamid});
       return "package_flow_done";
     }
+    // Opening the chat for the first time, before typing anything
+    // (docs/WHATSAPP_START.md): the button at once. Not a conversation.
+    if (event.type === "request_welcome") {
+      if (!deps.packageFlow?.open) return "first_open_skipped";
+      const opened = await deps.packageFlow.open({phone, lang, slug: "",
+        bodyText: welcome.firstOpenText(),
+        profileName: event.profileName || contact.profileName || ""});
+      if (opened) await markWelcomed(phone);
+      return opened ? "first_open_welcomed" : "first_open_skipped";
+    }
     const opening = !event.media && deps.packageFlow ?
       deps.packageFlow.openRequest(wa.fold(event.text)) : null;
     if (opening) {
@@ -729,8 +739,10 @@ function createWhatsAppConversations(deps) {
       await sendAuto(added.caseRef, added.conv, wa.autoReplyText({
         kind: "confirm_problem", lang,
         businessName: problem.businessName || inboxName}));
-    } else if (outcome === "laawol" && inboxId === wa.LAAWOL_INBOX &&
+    } else if (((outcome === "laawol" && inboxId === wa.LAAWOL_INBOX) ||
+        outcome === "business") &&
         await welcomeStep({event, phone, lang, contact, threads,
+          inboxId, inboxName,
           opensForm: Boolean(opening)}).catch((error) => {
           // Never let the welcome stop the message's normal handling: the
           // usual auto-reply goes out instead.
@@ -755,80 +767,55 @@ function createWhatsAppConversations(deps) {
   }
 
   /**
-   * The welcome with the Send a package button, for a message that landed
-   * in Laawol's inbox from someone who deals with no business right now.
-   * Reads are cheap (limit 1 to 5, in parallel) and only happen when the
-   * welcome would otherwise go out.
+   * The Send a package button as the answer to a message
+   * (docs/WHATSAPP_START.md): unless someone (Laawol or a business) wrote
+   * to this person in the last 24 hours, at most once an hour. A message
+   * that went to a business opens that business's form, so the customer
+   * stays theirs; a business that takes no requests gets no button.
    *
-   * @param {object} args {event, phone, lang, contact, threads, opensForm}.
-   * @return {Promise<boolean>} Whether the welcome was sent.
+   * @param {object} args {event, phone, lang, contact, threads, inboxId,
+   *   inboxName, opensForm}.
+   * @return {Promise<boolean>} Whether the button was sent.
    */
-  async function welcomeStep({event, phone, lang, contact, threads,
-    opensForm}) {
+  async function welcomeStep({event, phone, lang, contact, threads, inboxId,
+    inboxName, opensForm}) {
     if (!deps.packageFlow?.open) return false;
     const t = now();
-    const digits = String(phone).replace(/\D/g, "");
-    const sentRef = db.collection(welcome.SENT_COLLECTION).doc(digits);
-    const lastWelcomeMs = Number((await sentRef.get()).data()?.lastWelcomeMs) ||
-      0;
-    let lastBusinessContactMs = 0;
+    let lastStaffReplyMs = 0;
     for (const doc of threads) {
-      const data = doc.data() || {};
-      if (!data.inbox || data.inbox === wa.LAAWOL_INBOX) continue;
-      lastBusinessContactMs = Math.max(lastBusinessContactMs,
-          Number(data.lastStaffMessageAtMs) || 0,
-          Number(data.lastActivityAtMs) || 0);
+      lastStaffReplyMs = Math.max(lastStaffReplyMs,
+          Number((doc.data() || {}).lastStaffMessageAtMs) || 0);
     }
-    // Cheapest answers first: only look further when this one is open.
-    const early = welcome.welcomeDecision({nowMs: t, lastWelcomeMs,
-      lastBusinessContactMs, opensForm});
-    if (!early.send) return false;
-    lastBusinessContactMs = Math.max(lastBusinessContactMs,
-        await recentBusinessActivityMs(phone, digits));
+    const lastWelcomeMs = Number((await welcomeRef(phone).get()).data()
+        ?.lastWelcomeMs) || 0;
     const decision = welcome.welcomeDecision({nowMs: t, lastWelcomeMs,
-      lastBusinessContactMs, opensForm});
+      lastStaffReplyMs, opensForm});
     if (!decision.send) return false;
-    const opened = await deps.packageFlow.open({phone, lang, slug: "",
-      bodyText: welcome.welcomeText(lang),
+    const forBusiness = inboxId && inboxId !== wa.LAAWOL_INBOX;
+    let slug = "";
+    if (forBusiness) {
+      slug = deps.packageFlow.slugFor ?
+        await deps.packageFlow.slugFor(inboxId) : "";
+      if (!slug) return false;
+    }
+    const opened = await deps.packageFlow.open({phone, lang, slug,
+      bodyText: welcome.welcomeText(lang, forBusiness ? inboxName : ""),
       profileName: event.profileName || contact.profileName || ""});
     if (!opened) return false;
-    await sentRef.set({phone, lastWelcomeMs: t,
-      expiresAt: Timestamp.fromMillis(t + welcome.SENT_TTL_MS),
-      updatedAt: FieldValue.serverTimestamp()});
+    await markWelcomed(phone);
     return true;
   }
 
-  /**
-   * The newest time a business's request, price ask or shipment touched
-   * this phone (as sender or receiver) within the welcome's 7 days.
-   *
-   * @param {string} phone The number (E.164).
-   * @param {string} digits The same, digits only.
-   * @return {Promise<number>} Epoch ms, 0 when none.
-   */
-  async function recentBusinessActivityMs(phone, digits) {
-    const since = now() - welcome.BUSINESS_CONTACT_MS;
-    const [requests, asks, asSender, asReceiver] = await Promise.all([
-      db.collection("packageRequests").where("sender.phoneE164", "==", phone)
-          .orderBy("createdAt", "desc").limit(1).get(),
-      db.collection("packageAsks").where("phoneKey", ">=", `${digits}|`)
-          .where("phoneKey", "<", `${digits}|\uf8ff`).limit(10).get(),
-      db.collection("containerLines").where("customerPhoneE164", "==", phone)
-          .orderBy("createdAt", "desc").limit(1).get(),
-      db.collection("containerLines").where("receiverPhoneE164", "==", phone)
-          .orderBy("createdAt", "desc").limit(1).get(),
-    ]);
-    const stamp = (value) => typeof value?.toMillis === "function" ?
-      value.toMillis() : Number(value) || 0;
-    let newest = 0;
-    for (const doc of [...requests.docs, ...asks.docs, ...asSender.docs,
-      ...asReceiver.docs]) {
-      const data = doc.data() || {};
-      newest = Math.max(newest, stamp(data.createdAtMs),
-          stamp(data.updatedAtMs), stamp(data.createdAt),
-          stamp(data.updatedAt));
-    }
-    return newest >= since ? newest : 0;
+  function welcomeRef(phone) {
+    return db.collection(welcome.SENT_COLLECTION)
+        .doc(String(phone).replace(/\D/g, ""));
+  }
+
+  async function markWelcomed(phone) {
+    const t = now();
+    await welcomeRef(phone).set({phone, lastWelcomeMs: t,
+      expiresAt: Timestamp.fromMillis(t + welcome.SENT_TTL_MS),
+      updatedAt: FieldValue.serverTimestamp()});
   }
 
   /**

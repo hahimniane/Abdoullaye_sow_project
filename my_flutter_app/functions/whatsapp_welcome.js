@@ -1,64 +1,85 @@
 "use strict";
 
 /**
- * The welcome a person gets the first time in a day they write to the
- * Laawol WhatsApp number about nothing in particular. Pure:
- * whatsapp_conversations.js reads the facts and sends the message.
+ * The "Send a package" button that answers a message about nothing in
+ * particular (docs/WHATSAPP_START.md, owner 2026-12-07: "people have no
+ * idea they have to type that"). Pure: whatsapp_conversations.js reads the
+ * facts and sends the message.
  *
- * Never when the person already deals with a business (a conversation,
- * request, price ask or shipment touched in the last 7 days), and at most
- * once a day.
+ * Any message gets the button, unless someone (Laawol or a business) is
+ * chatting with that person right now, and at most once an hour. A person
+ * opening the chat for the first time gets it before typing anything.
  */
 
-const BUSINESS_CONTACT_MS = 7 * 24 * 60 * 60 * 1000;
-const WELCOME_GAP_MS = 24 * 60 * 60 * 1000;
+// Someone wrote to the person this recently: a live chat, no button.
+const LIVE_CHAT_MS = 24 * 60 * 60 * 1000;
+const WELCOME_GAP_MS = 60 * 60 * 1000;
 const SENT_COLLECTION = "whatsappWelcomeSent";
-// A whatsappWelcomeSent doc is only needed for a day; Firestore's TTL
+// A whatsappWelcomeSent doc is only needed for an hour; Firestore's TTL
 // removes it a week later.
 const SENT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Whether to welcome this message.
+ * Whether to answer this message with the button.
  *
- * @param {object} args {lastBusinessContactMs, lastWelcomeMs, nowMs,
- *   opensForm}. Times are epoch ms, 0 when never. opensForm is true when
- *   the message already opened the form.
+ * @param {object} args {lastStaffReplyMs, lastWelcomeMs, nowMs, opensForm}.
+ *   Times are epoch ms, 0 when never. lastStaffReplyMs is the newest
+ *   message Laawol or any business wrote to this person. opensForm is true
+ *   when the message already opened the form.
  * @return {{send: boolean, reason: string}} The decision and why.
  */
-function welcomeDecision({lastBusinessContactMs, lastWelcomeMs, nowMs,
+function welcomeDecision({lastStaffReplyMs, lastWelcomeMs, nowMs,
   opensForm} = {}) {
   const now = Number(nowMs) || Date.now();
   if (opensForm) return {send: false, reason: "opens_form"};
-  if (now - (Number(lastBusinessContactMs) || 0) < BUSINESS_CONTACT_MS &&
-      Number(lastBusinessContactMs) > 0) {
-    return {send: false, reason: "business_contact"};
+  const staff = Number(lastStaffReplyMs) || 0;
+  if (staff > 0 && now - staff < LIVE_CHAT_MS) {
+    return {send: false, reason: "live_chat"};
   }
-  if (Number(lastWelcomeMs) > 0 &&
-      now - Number(lastWelcomeMs) < WELCOME_GAP_MS) {
-    return {send: false, reason: "welcomed_today"};
+  const last = Number(lastWelcomeMs) || 0;
+  if (last > 0 && now - last < WELCOME_GAP_MS) {
+    return {send: false, reason: "welcomed_recently"};
   }
   return {send: true, reason: "welcome"};
 }
 
 /**
- * The welcome, which doubles as the Flow message's body.
+ * The answer, which doubles as the form message's body.
  *
  * @param {string} lang "fr" or anything else for English.
+ * @param {string} businessName The business the message went to; empty for
+ *   Laawol.
  * @return {string} The text.
  */
-function welcomeText(lang) {
+function welcomeText(lang, businessName = "") {
+  const name = String(businessName || "").trim().slice(0, 80) || "Laawol";
   return lang === "fr" ?
-    "Bonjour, merci d'écrire à Laawol. Nous avons bien reçu votre " +
+    `Bonjour, merci d'écrire à ${name}. Nous avons bien reçu votre ` +
       "message : l'équipe vous répond ici. Pour envoyer un colis, " +
       "touchez le bouton ci-dessous." :
-    "Hi, thanks for writing to Laawol. We got your message and the team " +
+    `Hi, thanks for writing to ${name}. We got your message and the team ` +
       "will reply here. To send a package, tap the button below.";
+}
+
+/**
+ * The first time someone opens the chat, before they type anything
+ * (WhatsApp's request_welcome). Both languages: nothing tells us theirs
+ * yet.
+ *
+ * @return {string} The text.
+ */
+function firstOpenText() {
+  return "Hi, welcome to Laawol. To send a package, tap the button below. " +
+    "You can also write to us here.\n\n" +
+    "Bonjour, bienvenue chez Laawol. Pour envoyer un colis, touchez le " +
+    "bouton ci-dessous. Vous pouvez aussi nous écrire ici.";
 }
 
 module.exports = {
   welcomeDecision,
   welcomeText,
-  BUSINESS_CONTACT_MS,
+  firstOpenText,
+  LIVE_CHAT_MS,
   WELCOME_GAP_MS,
   SENT_COLLECTION,
   SENT_TTL_MS,
