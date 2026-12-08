@@ -294,10 +294,17 @@ describe("whatsapp package flow", () => {
         assert.equal(amounts.data.show_2, true);
         assert.equal(amounts.data.show_3, false);
         assert.match(amounts.data.l_intro, /by the pound/);
-        const how = await step(f, "AMOUNTS", {qty_1: "2", qty_2: "50"});
-        assert.equal(how.screen, "HOW");
-        assert.deepEqual(how.data.hows.map((h) => h.id),
-            ["bring_in", "collect"]);
+        // Air always asks for photos, at least one (owner 2026-12-08).
+        const photos = await step(f, "AMOUNTS", {qty_1: "2", qty_2: "50"});
+        assert.equal(photos.screen, "BOXES");
+        assert.equal(photos.data.l_photos, "Photos (required)");
+        assert.equal(photos.data.show_dims_1, false, "no box size, no inches");
+        const refused = await step(f, "BOXES", {photos: []});
+        assert.equal(refused.screen, "BOXES");
+        assert.equal(refused.data.error_message,
+            "Add at least one photo of what you're sending.");
+        assert.equal(refused.data.l_photos, "Photos (required)");
+        // (Photos themselves: the "boxes: inches and photos" tests.)
         const pick = await step(f, "HOW", {how: "bring_in"});
         assert.equal(pick.screen, "PICK");
         // Atlantic: 2 × 40 + 50 × 8 = 480; Baobab: 2 × 35 + 50 × 9 = 520.
@@ -353,6 +360,17 @@ describe("whatsapp package flow", () => {
         assert.equal(out.screen, "WHEN");
         assert.equal(out.data.whens[0].id, "2026-11-03|11:00|13:00|");
       });
+
+  it("item 1 is optional: typed text alone is enough", () => {
+    const items = flow.flowJson().screens.find((x) => x.id === "ITEMS");
+    const drops = items.layout.children.filter((c) => c.type === "Dropdown");
+    assert.equal(drops.length, 4);
+    assert.ok(drops.every((d) => d.required === false));
+    assert.deepEqual(flow.flowJson().routing_model.ITEMS,
+        ["AMOUNTS", "BOXES", "HOW"]);
+    assert.equal(flow.labels("ITEMS", "en").l_other, "Write what you send");
+    assert.equal(flow.labels("ITEMS", "fr").l_other, "Écrivez votre envoi");
+  });
 
   it("only something else skips the amounts screen", async () => {
     const {f} = harness();
@@ -427,8 +445,10 @@ describe("whatsapp package flow", () => {
     const amounts = await step(air.f, "ITEMS", {item_1: "ask:box"});
     assert.equal(amounts.screen, "AMOUNTS");
     assert.equal(amounts.data.h_qty_1, "Box");
-    const how = await step(air.f, "AMOUNTS", {qty_1: "3"});
-    assert.equal(how.screen, "HOW", "no boxes screen for the Air box");
+    const photos = await step(air.f, "AMOUNTS", {qty_1: "3"});
+    assert.equal(photos.screen, "BOXES", "Air asks for photos");
+    assert.deepEqual([1, 2, 3, 4].map((n) => photos.data[`show_dims_${n}`]),
+        [false, false, false, false], "no inches for the Air box");
     assert.deepEqual(flow.piecesFor([{kind: "ask", label: "Box",
       amount: 2}], null, ""), [{kind: "box", description: "Box"},
       {kind: "box", description: "Box"}]);
@@ -501,11 +521,11 @@ describe("whatsapp package flow", () => {
       0xff, 0xe0]), crypto.randomBytes(n)]);
 
     // A harness with fake Storage and a fake CDN.
-    const boxHarness = () => {
+    const boxHarness = (opts = [priced()]) => {
       const files = new Map();
       const storage = new Map();
       const calls = {deleted: [], copied: []};
-      const h = harness({options: [priced()], deps: {
+      const h = harness({options: opts, deps: {
         downloadMedia: async (url) => {
           if (!files.has(url)) throw new media.FlowMediaError("media_url");
           return files.get(url);
@@ -532,6 +552,52 @@ describe("whatsapp package flow", () => {
       await step(h.f, "ITEMS", {item_1: "box:small", item_2: "box:large"});
       return step(h.f, "AMOUNTS", {qty_1: "1", qty_2: "2"});
     };
+
+    it("Air: photos are required and reach the business on the first " +
+        "piece, whatever was picked", async () => {
+      const flier = option("a", "Atlantic", {routes: {sea: null,
+        air: null}, shipsByAir: true, barrelPriceCents: null});
+      const h = boxHarness([flier]);
+      await h.f.handle({action: "INIT", flow_token: "tok"});
+      await step(h.f, "WHERE", {country: "gn", mode: "air"});
+      await step(h.f, "ITEMS", {item_1: "ask:suitcase",
+        other: "Clothes and shoes"});
+      const photos = await step(h.f, "AMOUNTS", {qty_1: "1"});
+      assert.equal(photos.screen, "BOXES");
+      assert.equal(photos.data.l_title, "Photos");
+      assert.match(photos.data.l_intro, /plane/);
+      const none = await step(h.f, "BOXES", {});
+      assert.equal(none.data.error_message,
+          "Add at least one photo of what you're sending.");
+      const how = await step(h.f, "BOXES", {photos: [pickedPhoto(h.files,
+          "suitcase", jpeg())]});
+      assert.equal(how.screen, "HOW");
+      await step(h.f, "HOW", {how: "bring_in"});
+      await step(h.f, "WHEN", {when: "2026-11-04|09:00|11:00|hq"});
+      await step(h.f, "PEOPLE", {sender_name: "Fatou",
+        receiver_name: "Mariama", receiver_phone: "224 620 00 00 00"});
+      const done = await step(h.f, "REVIEW", {});
+      assert.equal(done.screen, "SUCCESS");
+      const pieces = h.created[0].pieces;
+      assert.equal(pieces.length, 2);
+      assert.equal(pieces[0].description, "Suitcase");
+      assert.equal(pieces[0].photoPaths.length, 1);
+      assert.match(pieces[0].photoPaths[0], /^packageRequestPhotos\/a\//);
+      assert.deepEqual(pieces[1], {kind: "box",
+        description: "Clothes and shoes"});
+
+      // Typed text alone goes straight to the photos on Air (French).
+      const fr = boxHarness([flier]);
+      fr.sessions.set("tok", {...fr.sessions.get("tok"), lang: "fr"});
+      await fr.f.handle({action: "INIT", flow_token: "tok"});
+      await step(fr.f, "WHERE", {country: "gn", mode: "air"});
+      const only = await step(fr.f, "ITEMS", {other: "Deux téléphones"});
+      assert.equal(only.screen, "BOXES");
+      assert.equal(only.data.l_photos, "Photos (obligatoire)");
+      const frNone = await step(fr.f, "BOXES", {});
+      assert.equal(frNone.data.error_message,
+          "Ajoutez au moins une photo de ce que vous envoyez.");
+    });
 
     it("a box choice leads to the boxes screen, one inches field per size",
         async () => {

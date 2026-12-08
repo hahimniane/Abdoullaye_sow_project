@@ -36,7 +36,7 @@ const {BOX_SIZE_IMAGES} = require("./box_size_images");
 // version in Meta (ops/whatsapp/package_flow.py new-version); FLOW_REVISION
 // counts this file's layout so a deploy can tell which one it serves.
 const FLOW_VERSION = "6.0";
-const FLOW_REVISION = 3;
+const FLOW_REVISION = 4;
 const DATA_API_VERSION = "3.0";
 const SCREENS = Object.freeze(["WHERE", "ITEMS", "AMOUNTS", "BOXES", "HOW",
   "PICK", "WHEN", "PEOPLE", "REVIEW"]);
@@ -76,8 +76,9 @@ const T = Object.freeze({
     whereTitle: "Send a package", country: "Country", mode: "Ships by",
     sea: "Sea", air: "Air", next: "Next",
     itemsTitle: "What are you sending", itemsIntro:
-      "Pick up to 4 kinds of items. You say how many on the next screen.",
-    item: "Item", other: "Something else",
+      "Pick from the list, or write what you're sending below. Both are " +
+      "fine.",
+    item: "Item", other: "Write what you send",
     amountsTitle: "How many", amountsIntro: "How many of each?",
     amountsPounds:
       "For things sold by the pound, give the pounds (a suitcase is " +
@@ -90,7 +91,7 @@ const T = Object.freeze({
       "23 kg).",
     kilos: "Weight (kg)", perKg: "/kg",
     errQtyKg: "Check the amounts: 1 to 50 items, or kilos.",
-    otherHelp: "Anything not in the list: the business sends its price.",
+    otherHelp: "Optional. E.g. clothes, shoes, a phone.",
     askHelp: "The business sends its price",
     howTitle: "Drop-off or pickup", how: "How", bring: "I'll bring it",
     pickup: "Pick it up from me", address: "Pickup address",
@@ -131,6 +132,14 @@ const T = Object.freeze({
     dimsHelp: "Optional. Inches, like 20 x 16 x 14",
     photosLabel: "Photos (optional)",
     photosHelp: "Up to 3 photos of your boxes.",
+    // Air always asks for photos, at least one (owner 2026-12-08: "for air
+    // shipping it doesn't ask for photos which is very important").
+    airPhotosTitle: "Photos",
+    airPhotosIntro: "For air, add photos of what you're sending: the " +
+      "business checks what goes on the plane before it gives a price.",
+    airPhotosLabel: "Photos (required)",
+    airPhotosHelp: "1 to 3 photos of what you're sending.",
+    errPhotoAir: "Add at least one photo of what you're sending.",
     errDims: "Use 3 numbers: 20 x 16 x 14",
     errDimsTop: "Check the inches: 3 numbers like 20 x 16 x 14, each from " +
       "1 to 120.",
@@ -157,9 +166,9 @@ const T = Object.freeze({
     whereTitle: "Envoyer un colis", country: "Pays", mode: "Par",
     sea: "Bateau", air: "Avion", next: "Suivant",
     itemsTitle: "Que voulez-vous envoyer", itemsIntro:
-      "Choisissez jusqu'à 4 sortes d'articles. Vous donnez les quantités " +
-      "à l'écran suivant.",
-    item: "Article", other: "Autre chose",
+      "Choisissez dans la liste, ou écrivez ce que vous envoyez plus bas. " +
+      "Les deux, c'est bien aussi.",
+    item: "Article", other: "Écrivez votre envoi",
     amountsTitle: "Combien", amountsIntro: "Combien de chaque ?",
     amountsPounds:
       "Pour ce qui se paie à la livre, donnez les livres (une valise fait " +
@@ -170,7 +179,7 @@ const T = Object.freeze({
       "environ 23 kg).",
     kilos: "Poids (kg)", perKg: "/kg",
     errQtyKg: "Vérifiez les quantités : 1 à 50 articles, ou des kilos.",
-    otherHelp: "Ce qui n'est pas dans la liste : l'entreprise donne son prix.",
+    otherHelp: "Facultatif. Ex. : vêtements, chaussures, un téléphone.",
     askHelp: "L'entreprise donne son prix",
     howTitle: "Dépôt ou ramassage", how: "Comment", bring: "Je l'apporte",
     pickup: "Venez le chercher", address: "Adresse",
@@ -214,6 +223,13 @@ const T = Object.freeze({
     dimsHelp: "Facultatif. Pouces, ex. 20 x 16 x 14",
     photosLabel: "Photos (facultatif)",
     photosHelp: "Jusqu'à 3 photos de vos cartons.",
+    airPhotosTitle: "Photos",
+    airPhotosIntro: "Pour l'avion, ajoutez des photos de ce que vous " +
+      "envoyez : l'entreprise vérifie ce qui monte dans l'avion avant de " +
+      "donner son prix.",
+    airPhotosLabel: "Photos (obligatoire)",
+    airPhotosHelp: "1 à 3 photos de ce que vous envoyez.",
+    errPhotoAir: "Ajoutez au moins une photo de ce que vous envoyez.",
     errDims: "3 nombres : 20 x 16 x 14",
     errDimsTop: "Vérifiez les pouces : 3 nombres comme 20 x 16 x 14, " +
       "chacun de 1 à 120.",
@@ -367,7 +383,7 @@ function flowJson() {
       ...payload}}});
   const slot = (n) => [
     {type: "Dropdown", name: `item_${n}`, label: `\${data.l_item_${n}}`,
-      "data-source": "${data.items}", required: n === 1},
+      "data-source": "${data.items}", required: false},
   ];
   // One box per chosen item, labelled for it: "How many" for things
   // counted, "Weight (lb)" for things sold by the pound.
@@ -404,7 +420,7 @@ function flowJson() {
     version: FLOW_VERSION,
     data_api_version: DATA_API_VERSION,
     routing_model: {
-      WHERE: ["ITEMS"], ITEMS: ["AMOUNTS", "HOW"],
+      WHERE: ["ITEMS"], ITEMS: ["AMOUNTS", "BOXES", "HOW"],
       AMOUNTS: ["BOXES", "HOW"], BOXES: ["HOW"],
       HOW: ["PICK", "WHEN"],
       PICK: ["WHEN", "PEOPLE"], WHEN: ["PEOPLE"], PEOPLE: ["REVIEW"],
@@ -882,7 +898,8 @@ function requestUid(phone) {
  * @param {?object} route The business's route.
  * @param {string} other "Something else" text.
  * @param {string[]} [photoPaths] The request photo paths (all go on the
- *   first box: a path may appear once in a request).
+ *   first box size, else the first piece: a path may appear once in a
+ *   request).
  * @return {object[]} Pieces for priceBasket / submitPackageRequest.
  */
 function piecesFor(lines, route, other, photoPaths = []) {
@@ -918,6 +935,11 @@ function piecesFor(lines, route, other, photoPaths = []) {
   }
   const text = String(other || "").trim();
   if (text) pieces.push({kind: "box", description: text.slice(0, 120)});
+  // No box size (Air: Box, Suitcase, typed text): the photos go on the
+  // first piece, so the business always sees them.
+  if (photosLeft && pieces.length) {
+    pieces[0] = {...pieces[0], photoPaths: [...photoPaths]};
+  }
   return pieces;
 }
 
@@ -1194,6 +1216,23 @@ function createPackageFlow(deps) {
     const data = payload.data || {};
     const screen = String(data.screen || payload.screen || "");
 
+    // Inches per chosen box size (optional) and photos: optional by Sea,
+    // required by Air (docs/WHATSAPP_AIR_PHOTOS.md).
+    const boxesScreen = (current, boxes) => {
+      const air = current.mode === "air";
+      const boxData = air ? {l_title: w.airPhotosTitle,
+        l_intro: w.airPhotosIntro, l_photos: w.airPhotosLabel,
+        d_photos: w.airPhotosHelp} : {};
+      for (let n = 1; n <= SLOTS; n++) {
+        const line = boxes[n - 1];
+        boxData[`show_dims_${n}`] = Boolean(line);
+        boxData[`l_dims_${n}`] = line ? clip(line.label, 20) : w.item;
+        boxData[`h_dims_${n}`] = w.dimsHelp;
+        boxData[`e_dims_${n}`] = "";
+      }
+      return screenOut(token, current, "BOXES", boxData);
+    };
+
     // Bring it in / pick it up: only the ways a business there offers.
     const howScreen = (current, from = "ITEMS") => {
       const here = countryOptions(current, options);
@@ -1242,7 +1281,11 @@ function createPackageFlow(deps) {
       await dropPhotos(session.boxPhotos);
       await deps.saveSession(token, {picked, other, lines: [], boxSlots: [],
         boxPhotos: []});
-      if (!picked.length) return howScreen({...session, other});
+      if (!picked.length) {
+        return session.mode === "air" ?
+          boxesScreen({...session, other}, []) :
+          howScreen({...session, other});
+      }
       const rows = picked.map((id) => catalog.find((c) => c.id === id));
       // The pounds hint only when something is sold by the pound.
       // A session from before kilos has no unit: pounds.
@@ -1292,17 +1335,10 @@ function createPackageFlow(deps) {
       await dropPhotos(session.boxPhotos);
       await deps.saveSession(token, {lines, boxPhotos: [],
         boxSlots: boxes.map((line) => line.chosenSize)});
-      if (!boxes.length) return howScreen(session, "AMOUNTS");
-      // Optional inches per chosen size, and optional photos.
-      const boxData = {};
-      for (let n = 1; n <= SLOTS; n++) {
-        const line = boxes[n - 1];
-        boxData[`show_dims_${n}`] = Boolean(line);
-        boxData[`l_dims_${n}`] = line ? clip(line.label, 20) : w.item;
-        boxData[`h_dims_${n}`] = w.dimsHelp;
-        boxData[`e_dims_${n}`] = "";
+      if (!boxes.length && session.mode !== "air") {
+        return howScreen(session, "AMOUNTS");
       }
-      return screenOut(token, session, "BOXES", boxData);
+      return boxesScreen(session, boxes);
     }
 
     if (screen === "BOXES") {
@@ -1323,6 +1359,9 @@ function createPackageFlow(deps) {
       const picked = Array.isArray(data.photos) ? data.photos : [];
       if (picked.length > PHOTOS_MAX) {
         return fail(session, "BOXES", w.errPhotoMany);
+      }
+      if (session.mode === "air" && picked.length === 0) {
+        return fail(session, "BOXES", w.errPhotoAir);
       }
       let staged = [];
       if (picked.length) {
