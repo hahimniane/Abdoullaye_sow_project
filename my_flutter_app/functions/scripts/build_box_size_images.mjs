@@ -4,7 +4,7 @@
  *
  *   node my_flutter_app/functions/scripts/build_box_size_images.mjs
  *
- * Source of truth: admin_web/public/box-sizes/{small,medium,large,xl}.svg
+ * Source of truth: admin_web/public/box-sizes/{small,medium,large,xl,barrel}.svg
  * Writes:
  *   - 512x512 PNGs  -> admin_web/public/box-sizes/*.png
  *                      my_flutter_app/assets/box_sizes/*.png
@@ -23,7 +23,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..', '..');
 const sharp = createRequire(path.join(repo, 'admin_web', 'package.json'))('sharp');
 
-const IDS = ['small', 'medium', 'large', 'xl'];
+// The barrel shares the boxes' scale and sneaker (owner 2026-12-07).
+const IDS = ['small', 'medium', 'large', 'xl', 'barrel'];
 const MAX_FLOW_BYTES = 60 * 1024;
 const svgDir = path.join(repo, 'admin_web', 'public', 'box-sizes');
 const appDir = path.join(repo, 'my_flutter_app', 'assets', 'box_sizes');
@@ -49,7 +50,7 @@ for (const id of IDS) {
 const lines = IDS.map((id) => `    ${id}: "${images[id]}",`).join('\n');
 fs.writeFileSync(outJs, `/* eslint-disable max-len */
 /**
- * Box-size pictures (small, medium, large, xl) as base64 PNGs, 200x200, for the
+ * Box-size pictures (small, medium, large, xl) and the barrel as base64 PNGs, 200x200, for the
  * WhatsApp "Send a package" Flow, which takes images as base64 strings.
  * Every picture uses one scale (pixels per inch) with the same 12 in sneaker
  * beside the box, so the sizes read relative to it.

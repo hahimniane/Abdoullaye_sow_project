@@ -752,16 +752,31 @@ function catalogFor(options, mode, lang, unit = "lb") {
 }
 
 /**
- * The ITEMS dropdown's rows: each box size carries its picture.
+ * The picture of an ITEMS row: each box size and the barrel (owner
+ * 2026-12-07: "the barrel photo is not showing").
+ *
+ * @param {string} id A row id ("box:small", "barrel", ...).
+ * @return {string} The base64 picture, or "".
+ */
+function rowPicture(id) {
+  const value = String(id || "");
+  if (value === "barrel") return BOX_SIZE_IMAGES.barrel || "";
+  return value.startsWith("box:") ?
+    BOX_SIZE_IMAGES[value.slice(4)] || "" : "";
+}
+
+/**
+ * The ITEMS dropdown's rows: each box size and the barrel carry a picture.
  *
  * @param {object[]} catalog catalogFor's rows.
  * @return {object[]} [{id, title, description, image?, "alt-text"?}].
  */
 function itemRows(catalog) {
-  return catalog.map((row) => ({id: row.id, title: row.title,
-    description: row.description,
-    ...(row.kind === "box_size" && BOX_SIZE_IMAGES[row.boxSize] ? {
-      image: BOX_SIZE_IMAGES[row.boxSize], "alt-text": row.title} : {})}));
+  return catalog.map((row) => {
+    const image = rowPicture(row.id);
+    return {id: row.id, title: row.title, description: row.description,
+      ...(image ? {image, "alt-text": row.title} : {})};
+  });
 }
 
 /**
@@ -779,15 +794,13 @@ function withoutPictures(data) {
 
 /**
  * @param {object} data A stored screen's data.
- * @return {object} Same, box rows with their pictures again.
+ * @return {object} Same, box and barrel rows with their pictures again.
  */
 function withPictures(data) {
   if (!Array.isArray(data?.items)) return data;
   return {...data, items: data.items.map((row) => {
-    const size = String(row.id).startsWith("box:") ?
-      String(row.id).slice(4) : "";
-    return BOX_SIZE_IMAGES[size] ? {...row, image: BOX_SIZE_IMAGES[size],
-      "alt-text": row.title} : row;
+    const image = rowPicture(row.id);
+    return image ? {...row, image, "alt-text": row.title} : row;
   })};
 }
 
@@ -1696,6 +1709,7 @@ module.exports = {
   catalogFor,
   flowWeightUnit,
   itemRows,
+  withPictures,
   parseDims,
   dimsText,
   requestUid,

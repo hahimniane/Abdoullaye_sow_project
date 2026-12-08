@@ -799,8 +799,20 @@ describe("whatsapp package flow", () => {
         });
   });
 
+  it("the barrel row carries its picture too (owner 2026-12-07)", () => {
+    const rows = flow.itemRows([{id: "barrel", kind: "barrel",
+      title: "Barrel", description: ""}, {id: "lb:food", kind: "per_lb",
+      title: "Food (lb)", description: ""}]);
+    assert.equal(rows[0].image, BOX_SIZE_IMAGES.barrel);
+    assert.equal(rows[0]["alt-text"], "Barrel");
+    assert.equal(rows[1].image, undefined);
+    const back = flow.withPictures({items: [{id: "barrel", title: "Baril",
+      description: ""}]});
+    assert.equal(back.items[0].image, BOX_SIZE_IMAGES.barrel);
+  });
+
   it("the box pictures fit what a Flow row may carry", () => {
-    for (const size of priceList.BOX_SIZE_IDS) {
+    for (const size of [...priceList.BOX_SIZE_IDS, "barrel"]) {
       const image = BOX_SIZE_IMAGES[size];
       assert.equal(typeof image, "string", size);
       assert.ok(image.length < 100 * 1024, `${size} under 100 KB`);

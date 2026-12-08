@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <!-- A shipping barrel (about 22 in wide, 34 in tall) on the box pictures'
+       scale: 3 px per inch, the same 12 in sneaker beside it. -->
+  <defs>
+    <filter id="b" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="b2" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="1.4"/></filter>
+    <linearGradient id="body" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#174E8C"/>
+      <stop offset=".32" stop-color="#2F7BC8"/>
+      <stop offset=".55" stop-color="#2468B0"/>
+      <stop offset="1" stop-color="#123F73"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="146" cy="186" rx="44" ry="9" fill="#1f2a37" fill-opacity=".22" filter="url(#b)"/>
+  <ellipse cx="91.4" cy="181.8" rx="22.2" ry="3" fill="#1f2a37" fill-opacity=".28" filter="url(#b2)"/>
+  <!-- body -->
+  <path fill="url(#body)" stroke="#0E3560" stroke-opacity=".45" stroke-width=".8"
+        d="M112 84 L112 176 A34 9.5 0 0 0 180 176 L180 84 Z"/>
+  <!-- ribs -->
+  <g fill="none" stroke="#0E3560" stroke-opacity=".55" stroke-width="2.4">
+    <path d="M112 113 A34 9.5 0 0 0 180 113"/>
+    <path d="M112 147 A34 9.5 0 0 0 180 147"/>
+  </g>
+  <g fill="none" stroke="#5FA0E0" stroke-opacity=".5" stroke-width="1">
+    <path d="M112 110.8 A34 9.5 0 0 0 180 110.8"/>
+    <path d="M112 144.8 A34 9.5 0 0 0 180 144.8"/>
+  </g>
+  <!-- top -->
+  <ellipse cx="146" cy="84" rx="34" ry="9.5" fill="#3A86D2" stroke="#0E3560" stroke-opacity=".45" stroke-width=".8"/>
+  <ellipse cx="146" cy="84.6" rx="29.5" ry="7.6" fill="#2468B0"/>
+  <ellipse cx="146" cy="85.2" rx="27" ry="6.6" fill="#2E76C2"/>
+  <!-- bungs -->
+  <ellipse cx="131" cy="84.4" rx="4.2" ry="1.7" fill="#153F6E"/>
+  <ellipse cx="131" cy="83.6" rx="3.2" ry="1.2" fill="#4F95DA"/>
+  <ellipse cx="161" cy="86" rx="2.8" ry="1.2" fill="#153F6E"/>
+  <!-- highlight -->
+  <path fill="#ffffff" fill-opacity=".14" d="M121 90 L121 172 Q124 174 127 175 L127 92 Q124 91 121 90 Z"/>
+  <g transform="translate(73.4 181.5) scale(3)">
+    <path fill="#F4F1EA" d="M.7 0H11q1 0 1-1V-1.7H0V-.7Q0 0 .7 0z"/>
+    <path fill="#D6D0C2" d="M0 -.55H12V-.2Q12 0 11 0H.7Q0 0 0 -.7z"/>
+    <path fill="#0F766E" d="M.15 -1.7Q-.1 -3 .1 -4.1Q.3 -4.8 1.1 -4.75L2.8 -4.05Q3.4 -3.95 3.7 -4.5L4.1 -5Q4.7 -5.2 5 -4.7L7 -3.2Q9.6 -3.1 11.2 -2.6Q12 -2.3 12 -1.7z"/>
+    <path fill="#0A5A54" d="M.45 -4.8Q.8 -4.95 1.2 -4.8L2.8 -4.05L3 -3.7Q1.6 -4 .4 -3.9z"/>
+    <path fill="#0A5A54" d="M9 -3.1Q11.6 -2.9 12 -1.7H8.6Q9.2 -2.3 9 -3.1z"/>
+    <path fill="#F5A524" d="M.1 -4.1Q.05 -5 .7 -5.05L1.2 -4.9L1 -3.7L.1 -3.7z"/>
+    <path fill="none" stroke="#F5A524" stroke-width=".5" stroke-linecap="round" d="M2.2 -2.4Q5.5 -2.9 8.4 -2.5"/>
+    <path fill="none" stroke="#F4F1EA" stroke-width=".38" stroke-linecap="round" d="M4.7 -4.4l-0.5 0.95M5.3 -4.1l-0.5 0.95M5.9 -3.7l-0.5 0.95M6.5 -3.3l-0.5 0.95"/>
+  </g>
+</svg>
