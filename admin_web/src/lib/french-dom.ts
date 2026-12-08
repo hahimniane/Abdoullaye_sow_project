@@ -2500,6 +2500,8 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   Ended: "Terminé",
   "Enter a barrel shipping price greater than zero.":
     "Saisissez un prix d’expédition de baril supérieur à zéro.",
+  "Enter a barrel shipping price of zero or more.":
+    "Saisissez un prix d’expédition de baril de zéro ou plus.",
   "Enter a phone number first.": "Saisissez d’abord un numéro de téléphone.",
   "Enter a request message.": "Saisissez un message de demande.",
   "Enter a request subject.": "Saisissez un sujet de demande.",

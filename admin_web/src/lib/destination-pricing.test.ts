@@ -17,15 +17,26 @@ const noRates = {
 };
 
 describe("destination pricing gates", () => {
-  it("requires a rate only for a selected paid service", () => {
-    assert.match(
+  it("lets a barrel country be on at $0 (price on request)", () => {
+    assert.equal(
       destinationRateError(
         ["barrelShipping"],
         { ...EMPTY_DESTINATION_SERVICE_AVAILABILITY, barrelShipping: true },
         noRates,
       ),
+      "",
+    );
+    assert.match(
+      destinationRateError(
+        ["barrelShipping"],
+        { ...EMPTY_DESTINATION_SERVICE_AVAILABILITY, barrelShipping: true },
+        { ...noRates, barrelShippingPrice: Number.NaN },
+      ),
       /barrel shipping price/,
     );
+  });
+
+  it("requires a rate only for a selected paid service", () => {
     assert.equal(
       destinationCanActivate(
         ["barrelShipping"],

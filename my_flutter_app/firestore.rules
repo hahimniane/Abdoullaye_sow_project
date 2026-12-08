@@ -335,10 +335,7 @@ service cloud.firestore {
         data.get('freightAirPricePerKg', 0) >= 0 &&
         data.get('freightSeaPricePerKg', 0) is number &&
         data.get('freightSeaPricePerKg', 0) >= 0 &&
-        (
-          !destinationServiceEnabled(data, 'barrelShipping') ||
-          data.get('barrelShippingPrice', 0) > 0
-        ) &&
+        // Barrel/package at $0 = price on request (docs/PRICE_ON_REQUEST.md).
         (
           !destinationServiceEnabled(data, 'freightAir') ||
           data.get('freightAirPricePerKg', 0) > 0

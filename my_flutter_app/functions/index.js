@@ -35974,12 +35974,9 @@ exports.updateDestinationCoverage = onCall(
             "Choose at least one destination service before activating",
         );
       }
-      if (availability.barrelShipping && price <= 0) {
-        throw new HttpsError(
-            "invalid-argument",
-            "Barrel shipping destinations need a fee greater than 0",
-        );
-      }
+      // A barrel/package country may be on at $0: the business quotes each
+      // request (docs/PRICE_ON_REQUEST.md). Card barrel booking still
+      // refuses it (barrelDestinationAvailable needs a fee above 0).
       if (availability.freightAir && freightAirPricePerKg <= 0) {
         throw new HttpsError(
             "invalid-argument",

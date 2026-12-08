@@ -123,11 +123,14 @@ export function destinationRateError(
   if (!Object.values(canonical).some(Boolean)) {
     return "Choose at least one service for this country.";
   }
+  // A barrel/package country may be on with no fixed fee: $0 means the
+  // business quotes each request (docs/PRICE_ON_REQUEST.md). Card barrel
+  // booking still needs a real fee, so nothing is ever charged at $0.
   if (
     canonical.barrelShipping &&
-    !(rates.barrelShippingPrice > 0)
+    !(rates.barrelShippingPrice >= 0)
   ) {
-    return "Enter a barrel shipping price greater than zero.";
+    return "Enter a barrel shipping price of zero or more.";
   }
   if (
     canonical.freightAir &&

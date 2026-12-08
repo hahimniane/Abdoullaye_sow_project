@@ -2017,7 +2017,8 @@ describe("business dashboard Firestore rules", () => {
                   freightAirPricePerKg: 0,
                 })),
         );
-        await assertFails(
+        // $0 barrel = price on request (docs/PRICE_ON_REQUEST.md).
+        await assertSucceeds(
             ownerDb.doc("businesses/biz_a/destinationCountries/barrel_zero")
                 .set(destinationCoverage({
                   countryId: "barrel_zero",
