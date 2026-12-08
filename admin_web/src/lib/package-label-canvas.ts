@@ -19,6 +19,7 @@ import qrcode from "qrcode-generator";
 import { packBitmap, PM241_DOTS_PER_MM, type LabelBitmap } from "./pm241.ts";
 import {
   layoutPackageLabel,
+  PACKAGE_LABEL_HEAD_RULE_MM,
   PACKAGE_LABEL_QUIET_MODULES,
   PACKAGE_LABEL_RULE_MM,
   type PackageLabel,
@@ -36,6 +37,29 @@ export interface LabelContext {
   fillRect(x: number, y: number, w: number, h: number): void;
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { width: number };
+  /** Only used for a business's label logo (`LabelLogoImage`). */
+  drawImage?(image: CanvasImageSource, x: number, y: number, w: number, h: number): void;
+  imageSmoothingEnabled?: boolean;
+  imageSmoothingQuality?: ImageSmoothingQuality;
+}
+
+/** A business's label logo, decoded and ready to draw (`loadLabelLogo`). */
+export type LabelLogoImage = { image: CanvasImageSource; width: number; height: number };
+
+/**
+ * Decodes the label logo the callable sent (a PNG data URI). Null when there
+ * is none or it does not decode: a logo never stops a label from printing.
+ */
+export async function loadLabelLogo(dataUri: string): Promise<LabelLogoImage | null> {
+  if (!dataUri || typeof Image === "undefined") return null;
+  try {
+    const img = new Image();
+    img.src = dataUri;
+    await img.decode();
+    return img.naturalWidth > 0 && img.naturalHeight > 0 ? { image: img, width: img.naturalWidth, height: img.naturalHeight } : null;
+  } catch {
+    return null;
+  }
 }
 
 export type QrMatrix = { size: number; dark: (row: number, col: number) => boolean };
@@ -126,10 +150,34 @@ function drawText(ctx: LabelContext, t: PackageLabelText): void {
  * the footer, then every line of text. `width` x `height` are the canvas in
  * dots.
  */
-export function drawPackageLabel(ctx: LabelContext, layout: PackageLabelLayout, qr: QrMatrix | null, width: number, height: number): void {
+export function drawPackageLabel(
+  ctx: LabelContext,
+  layout: PackageLabelLayout,
+  qr: QrMatrix | null,
+  width: number,
+  height: number,
+  logo: LabelLogoImage | null = null,
+): void {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = "#000";
+
+  if (logo && layout.logo && ctx.drawImage) {
+    // Smoothed down to the box, then the printer's threshold makes it black
+    // and white again (it already is: the console stored it 1-bit).
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(logo.image, Math.round(dots(layout.logo.left)), Math.round(dots(layout.logo.top)), Math.round(dots(layout.logo.width)), Math.round(dots(layout.logo.height)));
+    ctx.fillStyle = "#000";
+  }
+  if (layout.headRuleTop !== null) {
+    ctx.fillRect(
+      Math.round(dots(layout.margin)),
+      Math.round(dots(layout.headRuleTop)),
+      Math.round(dots(layout.size.widthMm - 2 * layout.margin)),
+      Math.max(3, Math.round(dots(PACKAGE_LABEL_HEAD_RULE_MM))),
+    );
+  }
 
   if (qr && layout.qrSide > 0) {
     const at = packageQrPlacement(layout, qr.size);
@@ -180,11 +228,17 @@ export function renderPackageLabelBitmap(
   label: PackageLabel,
   set: Pick<PackageLabelSet, "businessName" | "businessPhone" | "reference">,
   createCanvas: CanvasFactory = browserCanvas,
+  logo: LabelLogoImage | null = null,
 ): LabelBitmap {
-  const layout = layoutPackageLabel(label, { businessName: set.businessName, businessPhone: set.businessPhone, reference: set.reference });
+  const layout = layoutPackageLabel(label, {
+    businessName: set.businessName,
+    businessPhone: set.businessPhone,
+    reference: set.reference,
+    logoAspect: logo ? logo.width / logo.height : 0,
+  });
   const width = Math.round(dots(layout.size.widthMm));
   const height = Math.round(dots(layout.size.heightMm));
   const canvas = createCanvas(width, height);
-  drawPackageLabel(canvas.ctx, layout, packageQrMatrix(layout.link), width, height);
+  drawPackageLabel(canvas.ctx, layout, packageQrMatrix(layout.link), width, height, logo);
   return packBitmap(canvas.readPixels(), width, height);
 }

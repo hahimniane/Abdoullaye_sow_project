@@ -185,6 +185,10 @@ describe("reprinting one package", () => {
   });
 });
 
+// A real 1 x 1 black PNG.
+const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4" +
+  "nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
+
 describe("labels the phone prints itself", () => {
   const {labelLineRows, packageLabelsResponse} =
     require("../container_labels");
@@ -193,7 +197,7 @@ describe("labels the phone prints itself", () => {
     const m = model();
     const out = packageLabelsResponse(m);
     assert.deepEqual(Object.keys(out).sort(), ["businessName",
-      "businessPhone", "hasContainer", "labels", "reference"]);
+      "businessPhone", "hasContainer", "labelLogo", "labels", "reference"]);
     assert.equal(out.labels, m.labels);
     assert.deepEqual(Object.keys(out.labels[0]).sort(), ["code",
       "destination", "link", "packageCount", "packageNumber", "place",
@@ -203,8 +207,23 @@ describe("labels the phone prints itself", () => {
     assert.equal(out.hasContainer, true);
     assert.equal(out.businessName, "Dala Shipping");
     assert.equal(out.businessPhone, "+16465550100");
-    // Never a logo, never a price.
-    assert.doesNotMatch(JSON.stringify(out), /logo|price/i);
+    // No label logo on file: none sent. Never a price.
+    assert.equal(out.labelLogo, "");
+    assert.doesNotMatch(JSON.stringify(out), /price/i);
+  });
+
+  it("sends the business's label logo, never its colour logo", () => {
+    const png = "data:image/png;base64," + PNG_1X1;
+    const out = packageLabelsResponse(containerLabelsModel({container,
+      lines, consoleUrl: "https://customer.laawoldigital.com",
+      business: {...business, labelLogo: png,
+        logoUrl: "https://example.com/colour.png"}}));
+    assert.equal(out.labelLogo, png);
+    assert.doesNotMatch(JSON.stringify(out), /colour\.png/);
+    // A broken saved value never reaches a label.
+    const bad = packageLabelsResponse(containerLabelsModel({container,
+      lines, business: {...business, labelLogo: "data:image/png;base64,xx"}}));
+    assert.equal(bad.labelLogo, "");
   });
 
   it("works for waiting packages with no container", () => {
@@ -217,7 +236,7 @@ describe("labels the phone prints itself", () => {
     assert.equal(out.labels[0].destination, "Senegal");
     assert.deepEqual(packageLabelsResponse(null), {labels: [],
       reference: "", hasContainer: false, businessName: "",
-      businessPhone: ""});
+      businessPhone: "", labelLogo: ""});
   });
 
   it("prints the stored codes, oldest drop-off first, skipping the gone",

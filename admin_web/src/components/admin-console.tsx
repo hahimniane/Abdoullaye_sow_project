@@ -224,6 +224,7 @@ import {
   type ActionRunner,
 } from "@/lib/action-confirmation";
 import { adminTargetForNotification } from "@/lib/notification-routing";
+import { LabelLogoCard } from "@/components/business/label-logo-card";
 
 const tabs = adminAreaIds;
 
@@ -10549,6 +10550,12 @@ function BusinessWorkspace({
                     )}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {section === "overview" && (
+              <div className="workspace-section">
+                <LabelLogoCard businessId={business.id} saved={business.labelLogo} canEdit={isSuperAdmin} />
               </div>
             )}
 

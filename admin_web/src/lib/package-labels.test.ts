@@ -217,3 +217,71 @@ test("a label with only a code still lays out: QR, code and footer", () => {
   assert.deepEqual(layout.texts.map((t) => t.part).sort(), ["code", "footer"]);
   assert.ok(layout.qrSide > 0);
 });
+
+// --- a business with a label logo (docs/LABEL_LOGO.md) -----------------------
+
+test("the callable's label logo is kept only when it is a PNG data URI", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  assert.equal(packageLabelSetFromResponse({ labels: [], labelLogo: png }).labelLogo, png);
+  assert.equal(packageLabelSetFromResponse({ labels: [], labelLogo: "https://x/logo.png" }).labelLogo, "");
+  assert.equal(packageLabelSetFromResponse({ labels: [] }).labelLogo, "");
+});
+
+test("no logo: the plain label, with no logo box", () => {
+  const layout = layoutPackageLabel(label());
+  assert.equal(layout.logo, null);
+  assert.equal(layout.headRuleTop, null);
+  assert.equal(layoutPackageLabel(label(), { logoAspect: 0 }).logo, null);
+  // A small label has no room for one.
+  assert.equal(layoutPackageLabel(label(), { logoAspect: 2.4, size: { widthMm: 50, heightMm: 30 } }).logo, null);
+});
+
+test("with a wide logo: logo on top, QR beside the code, the people under, nothing overlaps", () => {
+  const layout = layoutPackageLabel(label({ vin: "1HGCM82633A004352", packageNumber: 2, packageCount: 3 }), {
+    businessName: "Keetah Wayz",
+    businessPhone: "+1 332 283 8612",
+    reference: "Flight Dec 12",
+    logoAspect: 1214 / 510,
+  });
+  const { widthMm, heightMm } = layout.size;
+  const logo = layout.logo!;
+  assert.ok(logo.height <= 24 + 1e-9 && logo.width <= (widthMm - 2 * layout.margin) * 0.8 + 1e-9);
+  assert.ok(Math.abs(logo.left + logo.width / 2 - widthMm / 2) < 1e-9, "logo centred");
+  assert.ok(layout.headRuleTop! > logo.top + logo.height);
+  assert.ok(layout.qrTop > layout.headRuleTop!, "QR under the line");
+  assert.ok(layout.qrSide >= 40, `QR ${layout.qrSide} mm stays large`);
+  // The code, what and place sit to the right of the QR, inside its height.
+  for (const part of ["code", "what", "vin", "place"] as const) {
+    const t = layoutPart(layout, part)!;
+    assert.ok(t.left >= layout.qrLeft + layout.qrSide, `${part} right of the QR`);
+    assert.ok(t.left + t.width <= widthMm - layout.margin + 1e-9, `${part} within the width`);
+    assert.ok(t.top >= layout.qrTop - 1e-9 && t.top + t.height <= layout.qrTop + layout.qrSide + 1e-9, `${part} beside the QR`);
+    assert.equal(t.align, "left");
+  }
+  // The code alone (printed big); which piece rides with what it is.
+  assert.equal(layoutPart(layout, "code")!.text, "CL-K7M4P2");
+  assert.equal(layoutPart(layout, "what")!.text, "Medium box · 2 of 3");
+  assert.ok(layoutPart(layout, "code")!.fontMm >= 5.5, "the code prints big");
+  // A long name is shortened, the piece count never.
+  const long = layoutPackageLabel(label({ what: "Large suitcase with kitchen things", packageNumber: 12, packageCount: 14 }), { logoAspect: 2.4 });
+  assert.match(layoutPart(long, "what")!.text, /…\s·\s12 of 14$/);
+  // The people under the QR, in order, and the footer last, all on the label.
+  const people = ["toCaption", "receiver", "receiverPhone", "fromCaption", "sender", "senderPhone"] as const;
+  const tops = people.map((p) => layoutPart(layout, p)!.top);
+  assert.deepEqual([...tops].sort((a, b) => a - b), tops);
+  assert.ok(tops[0] >= layout.qrTop + layout.qrSide);
+  const footer = layoutPart(layout, "footer")!;
+  for (const t of layout.texts) {
+    assert.ok(t.top + t.height <= heightMm - layout.margin + 1e-9, `${t.part} within the height`);
+    assert.ok(t.fontMm > 0, `${t.part} is readable`);
+    if (t.part !== "footer" && t.part !== "reference") assert.ok(t.top + t.height <= footer.top + 1e-9, `${t.part} above the footer`);
+  }
+  assert.ok(layoutPart(layout, "receiver")!.fontMm >= 4, "the receiver's name stays big");
+  assert.equal(footer.text, "Keetah Wayz · +1 332 283 8612", "the business's phone is never cut");
+});
+
+test("with a square logo, it is as tall as allowed and no wider than it is tall", () => {
+  const layout = layoutPackageLabel(label(), { logoAspect: 1 });
+  assert.ok(Math.abs(layout.logo!.height - 24) < 1e-9);
+  assert.ok(Math.abs(layout.logo!.width - 24) < 1e-9);
+});

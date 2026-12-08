@@ -2130,7 +2130,10 @@ describe("waiting packages", () => {
             const out = await call("getPackageLabels",
                 {containerId: "", lineIds: [a.lineId, b.lineId]});
             assert.deepEqual(Object.keys(out).sort(), ["businessName",
-              "businessPhone", "hasContainer", "labels", "reference"]);
+              "businessPhone", "hasContainer", "labelLogo", "labels",
+              "reference"]);
+            // No label logo on file (docs/LABEL_LOGO.md).
+            assert.equal(out.labelLogo, "");
             assert.equal(out.hasContainer, false);
             assert.equal(out.reference, "");
             assert.equal(out.businessName, "Dala Shipping");
@@ -2150,7 +2153,10 @@ describe("waiting packages", () => {
             assert.equal(first.place, "Guinea · 30 × 20 × 12.5 in");
             assert.equal(out.labels[5].what, "Generator");
             assert.equal(out.labels[5].receiver, "Awa Ba");
-            assert.doesNotMatch(JSON.stringify(out), /15000|150\.00|logo/i);
+            assert.doesNotMatch(JSON.stringify(out), /15000|150\.00/i);
+            // Never the colour logo; only the label logo, empty here.
+            assert.doesNotMatch(JSON.stringify(out),
+                /logoUrl|https?:[^"]*logo/i);
             // One package, one copy each: a reprint.
             const one = await call("getPackageLabels",
                 {lineId: b.lineId, copies: 1});

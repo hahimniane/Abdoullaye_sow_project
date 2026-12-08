@@ -139,7 +139,18 @@ export type PackageLabelSet = {
   hasContainer: boolean;
   businessName: string;
   businessPhone: string;
+  /**
+   * The business's black-and-white logo for labels, a PNG data URI; "" when
+   * it has none (docs/LABEL_LOGO.md). With one, the label is laid out with
+   * the logo across the top (`layoutPackageLabel` `logoAspect`).
+   */
+  labelLogo: string;
 };
+
+/** A label logo the drawers accept: a PNG data URI, else "". */
+export function cleanLabelLogo(value: unknown): string {
+  return typeof value === "string" && value.startsWith("data:image/png;base64,") && value.length < 400_000 ? value : "";
+}
 
 /** Reads the callable's answer. A label without a code is left out. */
 export function packageLabelSetFromResponse(data: unknown): PackageLabelSet {
@@ -157,6 +168,7 @@ export function packageLabelSetFromResponse(data: unknown): PackageLabelSet {
     hasContainer: map.hasContainer === true,
     businessName: clean(map.businessName, 160),
     businessPhone: clean(map.businessPhone, 40),
+    labelLogo: cleanLabelLogo(map.labelLogo),
   };
 }
 
@@ -225,10 +237,17 @@ export type PackageLabelLayout = {
   texts: PackageLabelText[];
   /** The thin line above the footer; null when there is none. */
   ruleTop: number | null;
+  /** The business's logo box across the top (mm); null on a label without one. */
+  logo: { left: number; top: number; width: number; height: number } | null;
+  /** The thick line under the logo; null when there is no logo. */
+  headRuleTop: number | null;
 };
 
 /** The footer rule's thickness and the white modules kept around the QR. */
 export const PACKAGE_LABEL_RULE_MM = 0.25;
+/** The line under a logo, and the logo's largest height (mm). */
+export const PACKAGE_LABEL_HEAD_RULE_MM = 0.75;
+export const PACKAGE_LABEL_LOGO_MAX_MM = 24;
 export const PACKAGE_LABEL_QUIET_MODULES = 2;
 
 // Glyph advance as a share of the font size: a fixed-width face is about 0.6;
@@ -275,14 +294,25 @@ function line(part: PackageLabelPart, text: string, scale: number, extra: Partia
  * line sized from one unit so the parts keep their proportions; the footer
  * sits on the bottom edge.
  */
-export function layoutPackageLabel(
-  label: PackageLabel,
-  options: { size?: LabelSize; businessName?: string; businessPhone?: string; reference?: string } = {},
-): PackageLabelLayout {
+export type PackageLabelOptions = {
+  size?: LabelSize;
+  businessName?: string;
+  businessPhone?: string;
+  reference?: string;
+  /**
+   * The label logo's width / height. Given (and on a 4 x 6), the label is
+   * laid out with the logo: `layoutPackageLabelWithLogo`.
+   */
+  logoAspect?: number;
+};
+
+export function layoutPackageLabel(label: PackageLabel, options: PackageLabelOptions = {}): PackageLabelLayout {
   const size = options.size ?? PM241_LABEL_SIZE;
   const w = size.widthMm;
   const h = size.heightMm;
   const big = w >= 90;
+  const aspect = options.logoAspect ?? 0;
+  if (big && Number.isFinite(aspect) && aspect > 0) return layoutPackageLabelWithLogo(label, { ...options, size, logoAspect: aspect });
   const margin = big ? 6.35 : Math.min(3, Math.max(1.2, Math.min(w, h) * 0.04));
   const innerW = w - 2 * margin;
   const innerH = h - 2 * margin;
@@ -342,9 +372,139 @@ export function layoutPackageLabel(
     y += height;
   }
 
-  // The footer on the bottom edge: the business on the left, the container
-  // on the right, whole.
-  const footFont = footerScale * u;
+  const footTop = placeFooter(texts, { margin, innerW, innerH, font: footerScale * u }, options);
+
+  return {
+    size,
+    margin,
+    qrLeft: (w - qr) / 2,
+    qrTop: margin,
+    qrSide: qr,
+    link: label.link,
+    texts,
+    ruleTop: footTop - gap / 2 - PACKAGE_LABEL_RULE_MM,
+    logo: null,
+    headRuleTop: null,
+  };
+}
+
+/**
+ * The label of a business with a logo (owner's pick B, 12/08/2026): the logo
+ * centred across the top, a thick line, then the QR on the left with the code,
+ * what it is and where it goes beside it, then TO / POUR and FROM / DE
+ * centred, and the usual footer. The QR is smaller than on a plain label
+ * (46 mm against 66 mm) but stays far above what a phone needs at error
+ * correction H. 4 x 6 only.
+ */
+export function layoutPackageLabelWithLogo(label: PackageLabel, options: PackageLabelOptions & { size: LabelSize; logoAspect: number }): PackageLabelLayout {
+  const size = options.size;
+  const w = size.widthMm;
+  const h = size.heightMm;
+  const margin = 6.35;
+  const innerW = w - 2 * margin;
+  const innerH = h - 2 * margin;
+  const gap = Math.max(0.5, innerH * 0.012);
+  const texts: PackageLabelText[] = [];
+
+  // The logo: as tall as it may be, never wider than 80 % of the label.
+  const logoH = Math.min(PACKAGE_LABEL_LOGO_MAX_MM, (innerW * 0.8) / options.logoAspect);
+  const logoW = logoH * options.logoAspect;
+  const headRuleTop = margin + logoH + gap;
+
+  // The QR on the left, the code and its words in a column beside it.
+  const rowTop = headRuleTop + PACKAGE_LABEL_HEAD_RULE_MM + gap * 1.5;
+  const qr = Math.min(46, innerW * 0.53);
+  const colLeft = margin + qr + 2.5;
+  const colW = innerW - qr - 2.5;
+  // The code alone, so it prints big; which piece goes with what it is
+  // ("Suitcase · 1 of 2").
+  const piece = label.packageCount > 1 ? `${label.packageNumber} of ${label.packageCount}` : "";
+  const what = [label.what, piece].filter(Boolean).join(" · ");
+  const column: { part: PackageLabelPart; text: string; font: number; mono: boolean; bold: boolean }[] = [
+    { part: "code", text: label.code, font: 6.2, mono: true, bold: true },
+  ];
+  if (what) column.push({ part: "what", text: what, font: 4.4, mono: false, bold: true });
+  if (label.vin) column.push({ part: "vin", text: `VIN ${label.vin}`, font: 3.0, mono: true, bold: false });
+  if (label.place) column.push({ part: "place", text: label.place, font: 3.4, mono: false, bold: false });
+  const colH = column.reduce((sum, l) => sum + l.font * LINE_HEIGHT, 0) + gap * (column.length - 1);
+  let y = rowTop + Math.max(0, (qr - colH) / 2);
+  for (const l of column) {
+    const whole = PACKAGE_LABEL_WHOLE_PARTS.has(l.part);
+    const advance = l.mono ? MONO_ADVANCE : SANS_ADVANCE;
+    let font = l.font;
+    let text = l.text;
+    if (whole) font = Math.min(font, colW / (Math.max(1, Array.from(text).length) * advance));
+    else if (l.part === "what" && piece) {
+      // Shrink first (not below 3 mm); then shorten the name, never "2 of 3".
+      font = Math.max(3.0, Math.min(font, colW / (Math.max(1, Array.from(text).length) * advance)));
+      const room = Math.floor(colW / (font * advance));
+      if (Array.from(text).length > room) {
+        text = label.what ? `${ellipsizePackageText(label.what, Math.max(1, room - piece.length - 3))} · ${piece}` : piece;
+      }
+    } else text = ellipsizePackageText(text, Math.floor(colW / (font * advance)));
+    const height = l.font * LINE_HEIGHT;
+    texts.push({ part: l.part, text, left: colLeft, top: y, width: colW, height, fontMm: font, bold: l.bold, mono: l.mono, align: "left", whole });
+    y += height + gap;
+  }
+
+  // The people, centred under the row, sized from what is left.
+  const hasTo = label.receiver !== "" || label.receiverPhone !== "";
+  const hasFrom = label.sender !== "" || label.senderPhone !== "";
+  const lines: Line[] = [];
+  if (hasTo) lines.push(line("toCaption", PACKAGE_LABEL_TO_CAPTION, 0.55));
+  if (label.receiver) lines.push(line("receiver", label.receiver, 1.3));
+  if (label.receiverPhone) lines.push(line("receiverPhone", label.receiverPhone, 1.0));
+  if (hasFrom) lines.push(line("fromCaption", PACKAGE_LABEL_FROM_CAPTION, 0.55, { gapBefore: hasTo }));
+  if (label.sender) lines.push(line("sender", label.sender, 1.0));
+  if (label.senderPhone) lines.push(line("senderPhone", label.senderPhone, 0.95));
+  const footerScale = 0.6;
+  const top = rowTop + qr + gap * 2;
+  const units = lines.reduce((sum, l) => sum + l.scale * LINE_HEIGHT, 0) + footerScale * LINE_HEIGHT;
+  const gaps = gap * (lines.filter((l) => l.gapBefore).length + 2) + PACKAGE_LABEL_RULE_MM;
+  // A little larger than a plain label allows: the QR row leaves more room.
+  const u = Math.max(0, Math.min(5.4, (margin + innerH - top - gaps) / units));
+  y = top;
+  for (const l of lines) {
+    if (l.gapBefore) y += gap;
+    const nominal = l.scale * u;
+    const whole = PACKAGE_LABEL_WHOLE_PARTS.has(l.part);
+    let font = nominal;
+    let text = l.text;
+    if (whole) font = Math.min(font, innerW / (Math.max(1, Array.from(text).length) * SANS_ADVANCE));
+    else if (font > 0) text = ellipsizePackageText(text, Math.floor(innerW / (font * SANS_ADVANCE)));
+    const height = nominal * LINE_HEIGHT;
+    texts.push({ part: l.part, text, left: margin, top: y, width: innerW, height, fontMm: font, bold: l.bold, mono: false, align: "center", whole });
+    y += height;
+  }
+
+  // The footer keeps a plain label's size, so the business's phone fits whole.
+  const footTop = placeFooter(texts, { margin, innerW, innerH, font: footerScale * Math.min(u, 4.6) }, options);
+  return {
+    size,
+    margin,
+    qrLeft: margin,
+    qrTop: rowTop,
+    qrSide: qr,
+    link: label.link,
+    texts,
+    ruleTop: footTop - gap / 2 - PACKAGE_LABEL_RULE_MM,
+    logo: { left: (w - logoW) / 2, top: margin, width: logoW, height: logoH },
+    headRuleTop,
+  };
+}
+
+/**
+ * The footer on the bottom edge: the business on the left, the container on
+ * the right, whole. Adds both to `texts`; returns the footer's top (mm).
+ */
+function placeFooter(
+  texts: PackageLabelText[],
+  box: { margin: number; innerW: number; innerH: number; font: number },
+  options: Pick<PackageLabelOptions, "businessName" | "businessPhone" | "reference">,
+): number {
+  const { margin, innerW, innerH } = box;
+  const footFont = box.font;
+
   const footH = footFont * LINE_HEIGHT;
   const footTop = margin + innerH - footH;
   const ref = (options.reference ?? "").trim();
@@ -384,16 +544,7 @@ export function layoutPackageLabel(
     whole: false,
   });
 
-  return {
-    size,
-    margin,
-    qrLeft: (w - qr) / 2,
-    qrTop: margin,
-    qrSide: qr,
-    link: label.link,
-    texts,
-    ruleTop: footTop - gap / 2 - PACKAGE_LABEL_RULE_MM,
-  };
+  return footTop;
 }
 
 /** The layout's text for one part, if the label has it. */

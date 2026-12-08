@@ -220,3 +220,39 @@ test("renderPackageLabelBitmap: an 800 x 1180 1-bit bitmap the printer takes as 
   const job = buildLabelJob(bitmap);
   assert.ok(job.length > 118000);
 });
+
+// --- a business with a label logo (docs/LABEL_LOGO.md) -----------------------
+
+test("with a logo: drawn into its box, the thick line under it, the QR still crisp", () => {
+  const drawn: { x: number; y: number; w: number; h: number }[] = [];
+  const factory: CanvasFactory = (w, h) => {
+    const canvas = fakeCanvas(w, h);
+    canvas.ctx.drawImage = (_image, x, y, dw, dh) => drawn.push({ x, y, w: dw, h: dh });
+    return { ctx: canvas.ctx, readPixels: () => canvas.pixels };
+  };
+  const logo = { image: {} as CanvasImageSource, width: 640, height: 269 };
+  const set = { businessName: "Keetah Wayz", businessPhone: "+1 332 283 8612", reference: "" };
+  const bitmap = renderPackageLabelBitmap(label(), set, factory, logo);
+  const layout = layoutPackageLabel(label(), { ...set, logoAspect: 640 / 269 });
+  assert.equal(drawn.length, 1);
+  const box = layout.logo!;
+  assert.deepEqual(drawn[0], { x: Math.round(box.left * 8), y: Math.round(box.top * 8), w: Math.round(box.width * 8), h: Math.round(box.height * 8) });
+  // The line under the logo is black across the label.
+  const ruleY = Math.round(layout.headRuleTop! * 8) + 1;
+  assert.equal(bitmapDotIsBlack(bitmap, 400, ruleY), true);
+  assert.equal(bitmapDotIsBlack(bitmap, 0, ruleY), false, "margins stay white");
+  // The QR's top-left finder sits where the layout put it.
+  const at = packageQrPlacement(layout, packageQrMatrix(layout.link).size);
+  assert.equal(bitmapDotIsBlack(bitmap, at.x0, at.y0), true);
+});
+
+test("no logo image: no drawImage call and no line, even if the canvas could draw one", () => {
+  let calls = 0;
+  const factory: CanvasFactory = (w, h) => {
+    const canvas = fakeCanvas(w, h);
+    canvas.ctx.drawImage = () => calls++;
+    return { ctx: canvas.ctx, readPixels: () => canvas.pixels };
+  };
+  renderPackageLabelBitmap(label(), { businessName: "Nensona", businessPhone: "", reference: "" }, factory);
+  assert.equal(calls, 0);
+});

@@ -185,6 +185,43 @@ describe("business cards", () => {
     assert.equal(stored.name, "Sahel Auto Sales");
     assert.equal(stored.card.updatedBy, OWNER);
   });
+
+  // docs/LABEL_LOGO.md: the black-and-white logo package labels print.
+  it("saves and removes the label logo, for the business profile only",
+      async () => {
+        const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB" +
+          "CAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
+        // Staff without the Business section may not.
+        await assert.rejects(call({action: "saveLabelLogo", businessId: BIZ,
+          labelLogo: png}, STAFF), refused("permission-denied"));
+        await assert.rejects(call({action: "saveLabelLogo", businessId: BIZ,
+          labelLogo: png}, OUTSIDER), refused("permission-denied"));
+        // Not a PNG: refused with the reason.
+        await assert.rejects(call({action: "saveLabelLogo", businessId: BIZ,
+          labelLogo: "https://example.com/logo.png"}, OWNER), (error) => {
+          assert.equal(error.code, "invalid-argument");
+          assert.equal(error.details.reason, "not_png");
+          return true;
+        });
+        const saved = await call({action: "saveLabelLogo", businessId: BIZ,
+          labelLogo: png}, OWNER);
+        assert.deepEqual(saved, {version: 1, hasLogo: true, width: 1,
+          height: 1});
+        let stored = (await db.collection("businesses").doc(BIZ).get())
+            .data();
+        assert.equal(stored.labelLogo, png);
+        assert.equal(stored.labelLogoUpdatedBy, OWNER);
+        assert.equal(stored.name, "Sahel Auto Sales");
+        // A public scan of a card never carries it.
+        const scanned = await scan(ownerCards[1].code);
+        assert.doesNotMatch(JSON.stringify(scanned), /labelLogo|base64/);
+        // "" removes it.
+        const removed = await call({action: "saveLabelLogo",
+          businessId: BIZ, labelLogo: ""}, OWNER);
+        assert.equal(removed.hasLogo, false);
+        stored = (await db.collection("businesses").doc(BIZ).get()).data();
+        assert.equal(stored.labelLogo, undefined);
+      });
 });
 
 // ---------------------------------------------------------------------------

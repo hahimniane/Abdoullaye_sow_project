@@ -45,6 +45,7 @@ const {
   pieceSizeText,
 } = require("./line_pieces");
 const {documentLogo} = require("./parking_document");
+const {labelLogoOf} = require("./label_logo");
 
 const LABELS_PER_PACKAGE = 2;
 // One container can hold a lot of barrels; a sheet beyond this is a typo in
@@ -179,6 +180,8 @@ function containerLabelsModel({container, lines, business, consoleUrl,
     businessName: text(org.name, 160),
     businessPhone: text(org.phone, 40),
     logo: documentLogo(org),
+    // The black-and-white logo for printer labels (label_logo.js); "" = none.
+    labelLogo: labelLogoOf(org),
     codes: [...new Set(codes)],
     labels,
     onlyCode: only,
@@ -361,12 +364,12 @@ function labelLineRows(entries, codes) {
 /**
  * What the phone needs to print labels itself (a Bluetooth label printer, or
  * its own print dialog): the labels exactly as the page prints them, and the
- * words of the footer. No logo and no price - the phone draws its own, and
- * the paper never carries a price.
+ * words of the footer, and the business's black-and-white label logo when it
+ * has one (docs/LABEL_LOGO.md). Never a price: the paper never carries one.
  *
  * @param {object} model From containerLabelsModel.
  * @return {object} {labels, reference, hasContainer, businessName,
- *   businessPhone}.
+ *   businessPhone, labelLogo}.
  */
 function packageLabelsResponse(model) {
   const m = model && typeof model === "object" ? model : {};
@@ -376,6 +379,7 @@ function packageLabelsResponse(model) {
     hasContainer: m.hasContainer === true,
     businessName: text(m.businessName, 160),
     businessPhone: text(m.businessPhone, 40),
+    labelLogo: typeof m.labelLogo === "string" ? m.labelLogo : "",
   };
 }
 

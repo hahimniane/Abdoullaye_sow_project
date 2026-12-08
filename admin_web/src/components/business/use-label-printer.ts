@@ -12,7 +12,7 @@ import {
   stateFromProgress,
   type LabelPrinterState,
 } from "@/lib/label-printer-status";
-import { renderPackageLabelBitmap } from "@/lib/package-label-canvas";
+import { loadLabelLogo, renderPackageLabelBitmap } from "@/lib/package-label-canvas";
 import {
   PACKAGE_LABEL_COPIES_PRINTER,
   packageLabelSetFromResponse,
@@ -106,10 +106,12 @@ export function useLabelPrinter(target: LabelTarget) {
         setState({ phase: "empty" });
         return;
       }
+      // The business's label logo, when it has one (docs/LABEL_LOGO.md).
+      const logo = await loadLabelLogo(set.labelLogo);
       const printed = await printLabels(
         link,
         total,
-        (index) => renderPackageLabelBitmap(set.labels[index], set),
+        (index) => renderPackageLabelBitmap(set.labels[index], set, undefined, logo),
         (progress) => setState(stateFromProgress(progress)),
       );
       setState({ phase: "done", count: printed, unconfirmed: link.confirmsLabels === false });

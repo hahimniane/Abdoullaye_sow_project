@@ -32,6 +32,7 @@
 const crypto = require("node:crypto");
 const cards = require("./business_cards");
 const wallet = require("./business_card_wallet");
+const labelLogo = require("./label_logo");
 
 const CARDS = "businessCards";
 const OWNERS = "businessCardOwners";
@@ -464,8 +465,45 @@ function createBusinessCardsHandlers(deps) {
     return {version: 1, uid: target, phones};
   }
 
+  /**
+   * Saves (or, with "", removes) the business's black-and-white logo for its
+   * package labels (docs/LABEL_LOGO.md): an action here, not a function of
+   * its own, so it costs no CPU budget. The console turns the uploaded logo
+   * into the small PNG; this only checks it. Owners, staff with the Business
+   * section, Laawol admins.
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<object>} Whether a logo is on file now, and its size.
+   */
+  async function saveLabelLogo(request) {
+    const uid = requireAuth(request);
+    const businessId = requireBusinessId(request.data);
+    const caller = await requireBusinessManager(uid, businessId);
+    if (!hasBusinessPermission(caller, "profile")) {
+      throw refuse("permission-denied",
+          "Only someone who manages the business profile can change the " +
+          "label logo.", "profile_only");
+    }
+    const checked = labelLogo.checkLabelLogo(request.data?.labelLogo);
+    if (!checked.ok) {
+      throw refuse("invalid-argument",
+          labelLogo.LABEL_LOGO_MESSAGES[checked.reason], checked.reason);
+    }
+    await loadBusiness(businessId);
+    await db().collection("businesses").doc(businessId).set({
+      labelLogo: checked.logo ? checked.logo : fieldValue().delete(),
+      labelLogoUpdatedAt: now(),
+      labelLogoUpdatedBy: uid,
+    }, {merge: true});
+    logger.info("label logo saved", {businessId, uid,
+      hasLogo: Boolean(checked.logo), width: checked.width,
+      height: checked.height});
+    return {version: 1, hasLogo: Boolean(checked.logo),
+      width: checked.width, height: checked.height};
+  }
+
   const ACTIONS = {get, list, saveSettings, mine, wallet: walletLink,
-    savePhones};
+    savePhones, saveLabelLogo};
 
   /**
    * @param {object} request The callable request.
