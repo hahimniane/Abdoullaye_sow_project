@@ -1,40 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
-  <!-- A shipping barrel (about 22 in wide, 34 in tall) on the box pictures'
-       scale: 3 px per inch, the same 12 in sneaker beside it. -->
+  <!-- The blue open-top plastic shipping barrel with a silver locking ring
+       (owner's photo 2026-12-07), about 23 in wide and 38 in tall, on the
+       box pictures' scale: 3 px per inch, the same 12 in sneaker beside it. -->
   <defs>
     <filter id="b" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
     <filter id="b2" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="1.4"/></filter>
     <linearGradient id="body" x1="0" x2="1" y1="0" y2="0">
-      <stop offset="0" stop-color="#174E8C"/>
-      <stop offset=".32" stop-color="#2F7BC8"/>
-      <stop offset=".55" stop-color="#2468B0"/>
-      <stop offset="1" stop-color="#123F73"/>
+      <stop offset="0" stop-color="#1530A8"/>
+      <stop offset=".28" stop-color="#2A4FE0"/>
+      <stop offset=".5" stop-color="#2346D2"/>
+      <stop offset="1" stop-color="#132A90"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#8E959E"/>
+      <stop offset=".3" stop-color="#E9ECEF"/>
+      <stop offset=".6" stop-color="#B9BFC6"/>
+      <stop offset="1" stop-color="#7C838C"/>
     </linearGradient>
   </defs>
-  <ellipse cx="146" cy="186" rx="44" ry="9" fill="#1f2a37" fill-opacity=".22" filter="url(#b)"/>
+  <ellipse cx="146" cy="188" rx="44" ry="9" fill="#1f2a37" fill-opacity=".22" filter="url(#b)"/>
   <ellipse cx="91.4" cy="181.8" rx="22.2" ry="3" fill="#1f2a37" fill-opacity=".28" filter="url(#b2)"/>
-  <!-- body -->
-  <path fill="url(#body)" stroke="#0E3560" stroke-opacity=".45" stroke-width=".8"
-        d="M112 84 L112 176 A34 9.5 0 0 0 180 176 L180 84 Z"/>
-  <!-- ribs -->
-  <g fill="none" stroke="#0E3560" stroke-opacity=".55" stroke-width="2.4">
-    <path d="M112 113 A34 9.5 0 0 0 180 113"/>
-    <path d="M112 147 A34 9.5 0 0 0 180 147"/>
+  <!-- body: straight sides, softly rounded at the bottom -->
+  <path fill="url(#body)" stroke="#0E1F70" stroke-opacity=".4" stroke-width=".8"
+        d="M112 70 L112 170 Q112 178 116 180 A34 8.5 0 0 0 176 180 Q180 178 180 170 L180 70 Z"/>
+  <!-- faint moulded bands -->
+  <g fill="none" stroke="#0E1F70" stroke-opacity=".28" stroke-width="1.6">
+    <path d="M112 104 A34 9 0 0 0 180 104"/>
+    <path d="M112 138 A34 9 0 0 0 180 138"/>
   </g>
-  <g fill="none" stroke="#5FA0E0" stroke-opacity=".5" stroke-width="1">
-    <path d="M112 110.8 A34 9.5 0 0 0 180 110.8"/>
-    <path d="M112 144.8 A34 9.5 0 0 0 180 144.8"/>
+  <g fill="none" stroke="#5C7CF0" stroke-opacity=".35" stroke-width=".9">
+    <path d="M112 102.4 A34 9 0 0 0 180 102.4"/>
+    <path d="M112 136.4 A34 9 0 0 0 180 136.4"/>
   </g>
-  <!-- top -->
-  <ellipse cx="146" cy="84" rx="34" ry="9.5" fill="#3A86D2" stroke="#0E3560" stroke-opacity=".45" stroke-width=".8"/>
-  <ellipse cx="146" cy="84.6" rx="29.5" ry="7.6" fill="#2468B0"/>
-  <ellipse cx="146" cy="85.2" rx="27" ry="6.6" fill="#2E76C2"/>
-  <!-- bungs -->
-  <ellipse cx="131" cy="84.4" rx="4.2" ry="1.7" fill="#153F6E"/>
-  <ellipse cx="131" cy="83.6" rx="3.2" ry="1.2" fill="#4F95DA"/>
-  <ellipse cx="161" cy="86" rx="2.8" ry="1.2" fill="#153F6E"/>
+  <!-- silver locking ring -->
+  <path fill="url(#ring)" stroke="#5E656D" stroke-opacity=".6" stroke-width=".6"
+        d="M110.5 64 L110.5 72 A35.5 9.5 0 0 0 181.5 72 L181.5 64 Z"/>
+  <path fill="none" stroke="#5E656D" stroke-opacity=".5" stroke-width=".8" d="M110.5 68 A35.5 9.5 0 0 0 181.5 68"/>
+  <!-- lid -->
+  <ellipse cx="146" cy="64" rx="35.5" ry="9.5" fill="#C9CED4" stroke="#5E656D" stroke-opacity=".6" stroke-width=".6"/>
+  <ellipse cx="146" cy="64.4" rx="32" ry="8" fill="#2346D2"/>
+  <ellipse cx="146" cy="64.9" rx="28" ry="6.6" fill="#2A4FE0"/>
+  <!-- ring clamp -->
+  <rect x="166" y="67" width="7" height="7" rx="1.2" fill="#9AA1A9" stroke="#5E656D" stroke-opacity=".6" stroke-width=".5"/>
   <!-- highlight -->
-  <path fill="#ffffff" fill-opacity=".14" d="M121 90 L121 172 Q124 174 127 175 L127 92 Q124 91 121 90 Z"/>
+  <path fill="#ffffff" fill-opacity=".16" d="M121 76 L121 172 Q124 176 128 177 L128 78 Q124 77.5 121 76 Z"/>
   <g transform="translate(73.4 181.5) scale(3)">
     <path fill="#F4F1EA" d="M.7 0H11q1 0 1-1V-1.7H0V-.7Q0 0 .7 0z"/>
     <path fill="#D6D0C2" d="M0 -.55H12V-.2Q12 0 11 0H.7Q0 0 0 -.7z"/>
