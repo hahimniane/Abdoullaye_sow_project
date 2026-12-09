@@ -58,9 +58,7 @@ class _BusinessReviewsSheet extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               Text(
-                businessName.isEmpty
-                    ? l10n.reviewsSectionTitle
-                    : businessName,
+                businessName.isEmpty ? l10n.reviewsSectionTitle : businessName,
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -83,9 +81,7 @@ class _BusinessReviewsSheet extends StatelessWidget {
                   builder: (context, snapshot) {
                     final reviews = snapshot.data ?? const <BusinessReview>[];
                     if (!snapshot.hasData) {
-                      return const Center(
-                        child: CircularProgressIndicator(),
-                      );
+                      return const Center(child: CircularProgressIndicator());
                     }
                     if (reviews.isEmpty) {
                       return Center(
@@ -145,7 +141,9 @@ class _ReviewRow extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(MaterialLocalizations.of(dialogContext).cancelButtonLabel),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           FilledButton(
             onPressed: () =>

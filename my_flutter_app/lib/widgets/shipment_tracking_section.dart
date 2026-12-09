@@ -219,8 +219,7 @@ class _MilestoneFormSheet extends StatefulWidget {
 
 class _MilestoneFormSheetState extends State<_MilestoneFormSheet> {
   final TextEditingController _labelController = TextEditingController();
-  final TextEditingController _descriptionController =
-      TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _locationController = TextEditingController();
   String? _labelError;
 
@@ -291,9 +290,7 @@ class _MilestoneFormSheetState extends State<_MilestoneFormSheet> {
           TextField(
             controller: _locationController,
             textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: l10n.trackingUpdateLocation,
-            ),
+            decoration: InputDecoration(labelText: l10n.trackingUpdateLocation),
           ),
           const SizedBox(height: 12),
           TextField(

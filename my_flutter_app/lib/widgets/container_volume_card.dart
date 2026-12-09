@@ -119,7 +119,11 @@ class _ContainerVolumeCardState extends State<ContainerVolumeCard> {
     final locale = dateLocaleOf(context);
     final volume = _volume;
     final start = volume?.monthStart;
-    const muted = TextStyle(fontSize: 12.5, height: 1.3, color: AppColors.muted);
+    const muted = TextStyle(
+      fontSize: 12.5,
+      height: 1.3,
+      color: AppColors.muted,
+    );
 
     Widget body;
     if (_loading && volume == null) {
@@ -132,8 +136,11 @@ class _ContainerVolumeCardState extends State<ContainerVolumeCard> {
         ),
       );
     } else if (_failed && volume == null) {
-      body = Text(l10n.volumeLoadFailed,
-          key: const Key('volume-card-failed'), style: muted);
+      body = Text(
+        l10n.volumeLoadFailed,
+        key: const Key('volume-card-failed'),
+        style: muted,
+      );
     } else {
       body = Wrap(
         spacing: AppSpacing.md,
@@ -164,7 +171,9 @@ class _ContainerVolumeCardState extends State<ContainerVolumeCard> {
     return Container(
       key: const Key('container-volume-card'),
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md, vertical: AppSpacing.sm + 2),
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
       decoration: BoxDecoration(
         color: AppColors.paper,
         borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
@@ -172,8 +181,11 @@ class _ContainerVolumeCardState extends State<ContainerVolumeCard> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.bar_chart_rounded,
-              size: 20, color: AppColors.cobaltDeep),
+          const Icon(
+            Icons.bar_chart_rounded,
+            size: 20,
+            color: AppColors.cobaltDeep,
+          ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
@@ -184,7 +196,8 @@ class _ContainerVolumeCardState extends State<ContainerVolumeCard> {
                   start == null
                       ? l10n.volumeThisMonth
                       : l10n.volumeThisMonthNamed(
-                          displayMonthYear(start, locale)),
+                          displayMonthYear(start, locale),
+                        ),
                   style: muted,
                 ),
                 const SizedBox(height: 2),

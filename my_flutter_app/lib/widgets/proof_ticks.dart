@@ -69,7 +69,9 @@ class PackageProofTicks extends StatelessWidget {
                 : Icons.how_to_reg_outlined,
             color: !ticks.delivered
                 ? AppColors.muted
-                : (ticks.deliveredWithoutCode ? AppColors.warn : AppColors.sage),
+                : (ticks.deliveredWithoutCode
+                      ? AppColors.warn
+                      : AppColors.sage),
             label: labels.delivered,
             size: size,
           ),
@@ -81,31 +83,30 @@ class PackageProofTicks extends StatelessWidget {
 
 /// The colour of the sender tick for a confirmation status.
 Color proofSenderTickColor(String status) => switch (status) {
-      senderConfirmationConfirmed => AppColors.sage,
-      senderConfirmationProblem => AppColors.errorRed,
-      senderConfirmationAsked => AppColors.warn,
-      _ => AppColors.muted,
-    };
+  senderConfirmationConfirmed => AppColors.sage,
+  senderConfirmationProblem => AppColors.errorRed,
+  senderConfirmationAsked => AppColors.warn,
+  _ => AppColors.muted,
+};
 
 /// The words behind each tick (tooltips and semantics).
 ({String photo, String sender, String delivered}) proofTickLabels(
   AppLocalizations l10n,
   ProofTicks ticks,
-) =>
-    (
-      photo: ticks.photo ? l10n.proofTickPhoto : l10n.proofTickPhotoNone,
-      sender: switch (ticks.senderOk) {
-        senderConfirmationConfirmed => l10n.proofTickSenderConfirmed,
-        senderConfirmationProblem => l10n.proofTickSenderProblem,
-        senderConfirmationAsked => l10n.proofTickSenderAsked,
-        _ => l10n.proofTickSenderNone,
-      },
-      delivered: !ticks.delivered
-          ? l10n.proofTickNotDelivered
-          : (ticks.deliveredWithoutCode
-              ? l10n.proofTickDeliveredWithoutCode
-              : l10n.proofTickDelivered),
-    );
+) => (
+  photo: ticks.photo ? l10n.proofTickPhoto : l10n.proofTickPhotoNone,
+  sender: switch (ticks.senderOk) {
+    senderConfirmationConfirmed => l10n.proofTickSenderConfirmed,
+    senderConfirmationProblem => l10n.proofTickSenderProblem,
+    senderConfirmationAsked => l10n.proofTickSenderAsked,
+    _ => l10n.proofTickSenderNone,
+  },
+  delivered: !ticks.delivered
+      ? l10n.proofTickNotDelivered
+      : (ticks.deliveredWithoutCode
+            ? l10n.proofTickDeliveredWithoutCode
+            : l10n.proofTickDelivered),
+);
 
 class _Tick extends StatelessWidget {
   const _Tick({

@@ -1441,24 +1441,24 @@ class PackageUpdateTicks extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
-        spacing: 12,
-        runSpacing: 2,
-        children: [
-          for (final entry in ticks)
-            Text(
-              packageUpdateTickLabel(l10n, entry),
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.3,
-                fontWeight: FontWeight.w600,
-                color: switch (entry.tick) {
-                  PackageUpdateTick.failed => AppColors.errorRed,
-                  PackageUpdateTick.read => AppColors.cobalt,
-                  _ => AppColors.sage,
-                },
-              ),
-            ),
-        ],
+            spacing: 12,
+            runSpacing: 2,
+            children: [
+              for (final entry in ticks)
+                Text(
+                  packageUpdateTickLabel(l10n, entry),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: switch (entry.tick) {
+                      PackageUpdateTick.failed => AppColors.errorRed,
+                      PackageUpdateTick.read => AppColors.cobalt,
+                      _ => AppColors.sage,
+                    },
+                  ),
+                ),
+            ],
           ),
           if (lineUpdateFailed(line))
             SendAgainButton(

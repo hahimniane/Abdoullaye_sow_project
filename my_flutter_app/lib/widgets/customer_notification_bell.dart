@@ -110,13 +110,17 @@ class _SignedInBellState extends State<_SignedInBell> {
         .orderBy('createdAt', descending: true)
         .limit(30)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map(CustomerNotification.fromDoc).toList());
+        .map(
+          (snapshot) =>
+              snapshot.docs.map(CustomerNotification.fromDoc).toList(),
+        );
   }
 
   @override
   void didUpdateWidget(covariant _SignedInBell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.uid != widget.uid || oldWidget.firestore != widget.firestore) {
+    if (oldWidget.uid != widget.uid ||
+        oldWidget.firestore != widget.firestore) {
       _stream = _streamFor(widget);
     }
   }

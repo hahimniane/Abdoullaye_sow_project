@@ -10,22 +10,21 @@ import '../theme/app_spacing.dart';
 String packagePaymentStatusLabel(
   AppLocalizations l10n,
   PackagePaymentStatus status,
-) =>
-    switch (status) {
-      PackagePaymentStatus.noPrice => l10n.wpkPayNoPrice,
-      PackagePaymentStatus.unpaid => l10n.wpkPayUnpaid,
-      PackagePaymentStatus.partial => l10n.wpkPayPartial,
-      PackagePaymentStatus.paid => l10n.wpkPayPaid,
-      PackagePaymentStatus.payOnArrival => l10n.wpkPayOnArrival,
-    };
+) => switch (status) {
+  PackagePaymentStatus.noPrice => l10n.wpkPayNoPrice,
+  PackagePaymentStatus.unpaid => l10n.wpkPayUnpaid,
+  PackagePaymentStatus.partial => l10n.wpkPayPartial,
+  PackagePaymentStatus.paid => l10n.wpkPayPaid,
+  PackagePaymentStatus.payOnArrival => l10n.wpkPayOnArrival,
+};
 
 Color _tone(PackagePaymentStatus status) => switch (status) {
-      PackagePaymentStatus.noPrice => AppColors.muted,
-      PackagePaymentStatus.unpaid => AppColors.warn,
-      PackagePaymentStatus.partial => AppColors.cobalt,
-      PackagePaymentStatus.paid => AppColors.sage,
-      PackagePaymentStatus.payOnArrival => AppColors.cobaltDeep,
-    };
+  PackagePaymentStatus.noPrice => AppColors.muted,
+  PackagePaymentStatus.unpaid => AppColors.warn,
+  PackagePaymentStatus.partial => AppColors.cobalt,
+  PackagePaymentStatus.paid => AppColors.sage,
+  PackagePaymentStatus.payOnArrival => AppColors.cobaltDeep,
+};
 
 /// Unpaid / Partial / Paid / Pay on arrival as a small coloured chip - the
 /// same four words the console shows, in the same order of colours.

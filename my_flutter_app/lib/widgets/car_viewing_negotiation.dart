@@ -205,9 +205,8 @@ class _CarViewingNegotiationPanelState
     final l10n = AppLocalizations.of(context)!;
     await _run(
       () => _service.accept(purchaseId: widget.purchase.id, slot: slot),
-      (_) => l10n.viewingConfirmedMessage(
-        viewingSlotLabel(slot, l10n.localeName),
-      ),
+      (_) =>
+          l10n.viewingConfirmedMessage(viewingSlotLabel(slot, l10n.localeName)),
     );
   }
 
@@ -316,7 +315,10 @@ class _CarViewingNegotiationPanelState
               l10n.viewingConfirmedFor(
                 state.appointmentLabel.isNotEmpty
                     ? state.appointmentLabel
-                    : displayWeekdayDateTime(appointment, dateLocaleOf(context)),
+                    : displayWeekdayDateTime(
+                        appointment,
+                        dateLocaleOf(context),
+                      ),
               ),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
@@ -590,7 +592,9 @@ Future<List<ViewingSlot>?> showViewingProposalSheet(
                           size: 18,
                           color: isSelected ? Colors.white : AppColors.brandRed,
                         ),
-                        label: Text(viewingSlotLabel(slot, dateLocaleOf(context))),
+                        label: Text(
+                          viewingSlotLabel(slot, dateLocaleOf(context)),
+                        ),
                         selectedColor: AppColors.brandRed,
                         labelStyle: TextStyle(
                           color: isSelected

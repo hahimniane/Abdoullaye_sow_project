@@ -10,8 +10,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../services/eastern_clock.dart' show easternWallAsLocal;
 import '../services/package_asks.dart';
-import '../services/package_request_compare.dart'
-    show requestWindowShortText;
+import '../services/package_request_compare.dart' show requestWindowShortText;
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
@@ -290,7 +289,9 @@ class AskQuestionsBlock extends StatelessWidget {
                     key: Key('ask-question-state:${q.id}'),
                     style: TextStyle(
                       fontSize: 13,
-                      color: q.answered ? AppColors.cobaltDeep : AppColors.muted,
+                      color: q.answered
+                          ? AppColors.cobaltDeep
+                          : AppColors.muted,
                     ),
                   ),
                 ],
@@ -305,11 +306,10 @@ class AskQuestionsBlock extends StatelessWidget {
 /// Asks for the text of a question to the customer. Answers the text, or
 /// null when dismissed. Checks the length and that it carries no contact
 /// detail before it closes.
-Future<String?> askCustomerQuestion(BuildContext context) =>
-    showDialog<String>(
-      context: context,
-      builder: (_) => const _QuestionDialog(),
-    );
+Future<String?> askCustomerQuestion(BuildContext context) => showDialog<String>(
+  context: context,
+  builder: (_) => const _QuestionDialog(),
+);
 
 class _QuestionDialog extends StatefulWidget {
   const _QuestionDialog();
@@ -513,15 +513,21 @@ class AskStatsStrip extends StatelessWidget {
       children: [
         Row(
           children: [
-            tile('ask-stat-sent', '${stats.pricedIn(monthKey)}', l10n.askStatSent),
+            tile(
+              'ask-stat-sent',
+              '${stats.pricedIn(monthKey)}',
+              l10n.askStatSent,
+            ),
             const SizedBox(width: AppSpacing.sm),
-            tile('ask-stat-chosen', '${stats.wonIn(monthKey)}', l10n.askStatChosen),
+            tile(
+              'ask-stat-chosen',
+              '${stats.wonIn(monthKey)}',
+              l10n.askStatChosen,
+            ),
             const SizedBox(width: AppSpacing.sm),
             tile(
               'ask-stat-rate',
-              rate == null
-                  ? '—'
-                  : l10n.askStatRateValue((rate * 100).round()),
+              rate == null ? '—' : l10n.askStatRateValue((rate * 100).round()),
               l10n.askStatRate,
             ),
           ],

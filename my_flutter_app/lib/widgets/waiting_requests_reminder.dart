@@ -306,9 +306,11 @@ class _WaitingRow extends StatelessWidget {
         ? l10n.wrqCustomer
         : request.senderName.trim();
     final what = containerPiecesSummary(l10n, requestLinePieces(request));
-    final label = [who, what, request.code]
-        .where((part) => part.trim().isNotEmpty)
-        .join(' · ');
+    final label = [
+      who,
+      what,
+      request.code,
+    ].where((part) => part.trim().isNotEmpty).join(' · ');
     final waited = waitedFor(request, now);
     final left = comparisonTimeLeft(request, now);
     return Padding(

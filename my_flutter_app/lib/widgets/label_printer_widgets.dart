@@ -114,9 +114,7 @@ class _LabelSizePickerState extends State<LabelSizePicker> {
   late String _sizeId = _savedId(widget.settings);
   late final _width = TextEditingController(
     text: _num(
-      _package
-          ? widget.settings.packageWidthMm
-          : widget.settings.customWidthMm,
+      _package ? widget.settings.packageWidthMm : widget.settings.customWidthMm,
     ),
   );
   late final _height = TextEditingController(

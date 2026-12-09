@@ -24,20 +24,19 @@ const proofRefusalCodes = <String>[
 ];
 
 /// The sentence for [code], or null when it is not one of ours.
-String? proofRefusalText(AppLocalizations l10n, String code) =>
-    switch (code) {
-      'air_waybill_invalid' => l10n.deliverRefusalAirWaybillInvalid,
-      'photo_invalid' => l10n.deliverRefusalPhotoInvalid,
-      'photo_required' => l10n.deliverRefusalPhotoRequired,
-      'contents_invalid' => l10n.deliverRefusalContentsInvalid,
-      'weight_invalid' => l10n.deliverRefusalWeightInvalid,
-      'weight_kg_invalid' => l10n.deliverRefusalWeightKgInvalid,
-      'declared_value_invalid' => l10n.deliverRefusalDeclaredValueInvalid,
-      'pickup_code_invalid' => l10n.deliverRefusalPickupCodeInvalid,
-      'override_incomplete' => l10n.deliverRefusalOverrideIncomplete,
-      'collected_cents_invalid' => l10n.deliverRefusalCollectedCentsInvalid,
-      'proof_settings_invalid' => l10n.deliverRefusalProofSettingsInvalid,
-      'sender_problem' => l10n.deliverRefusalSenderProblem,
-      'not_found' => l10n.lookupNotFound,
-      _ => null,
-    };
+String? proofRefusalText(AppLocalizations l10n, String code) => switch (code) {
+  'air_waybill_invalid' => l10n.deliverRefusalAirWaybillInvalid,
+  'photo_invalid' => l10n.deliverRefusalPhotoInvalid,
+  'photo_required' => l10n.deliverRefusalPhotoRequired,
+  'contents_invalid' => l10n.deliverRefusalContentsInvalid,
+  'weight_invalid' => l10n.deliverRefusalWeightInvalid,
+  'weight_kg_invalid' => l10n.deliverRefusalWeightKgInvalid,
+  'declared_value_invalid' => l10n.deliverRefusalDeclaredValueInvalid,
+  'pickup_code_invalid' => l10n.deliverRefusalPickupCodeInvalid,
+  'override_incomplete' => l10n.deliverRefusalOverrideIncomplete,
+  'collected_cents_invalid' => l10n.deliverRefusalCollectedCentsInvalid,
+  'proof_settings_invalid' => l10n.deliverRefusalProofSettingsInvalid,
+  'sender_problem' => l10n.deliverRefusalSenderProblem,
+  'not_found' => l10n.lookupNotFound,
+  _ => null,
+};

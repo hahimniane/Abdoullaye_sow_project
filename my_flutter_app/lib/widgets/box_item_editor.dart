@@ -122,9 +122,7 @@ class _QuantityPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _PillButton(
-            icon: quantity <= 1
-                ? Icons.delete_outline
-                : Icons.remove,
+            icon: quantity <= 1 ? Icons.delete_outline : Icons.remove,
             enabled: enabled,
             onTap: () => onQuantity(quantity - 1),
           ),
@@ -171,9 +169,7 @@ class _PillButton extends StatelessWidget {
         child: Icon(
           icon,
           size: 19,
-          color: enabled
-              ? theme.colorScheme.onSurface
-              : theme.disabledColor,
+          color: enabled ? theme.colorScheme.onSurface : theme.disabledColor,
         ),
       ),
     );
@@ -182,7 +178,11 @@ class _PillButton extends StatelessWidget {
 
 /// Full-width entry to the picker, styled like the tiles it adds to.
 class AddBoxItemButton extends StatelessWidget {
-  const AddBoxItemButton({super.key, required this.enabled, required this.onTap});
+  const AddBoxItemButton({
+    super.key,
+    required this.enabled,
+    required this.onTap,
+  });
 
   final bool enabled;
   final VoidCallback onTap;
@@ -195,9 +195,7 @@ class AddBoxItemButton extends StatelessWidget {
       onPressed: enabled ? onTap : null,
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(46),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         side: BorderSide(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.9),
         ),
@@ -431,8 +429,8 @@ class _BoxItemPickerSheetState extends State<_BoxItemPickerSheet> {
   void _submitName(BoxPickerSection naming) {
     final label = _nameController.text.trim();
     if (label.isEmpty) return;
-    Navigator.of(context).pop(
-      ContentsItem(categoryId: naming.categoryId, label: label),
-    );
+    Navigator.of(
+      context,
+    ).pop(ContentsItem(categoryId: naming.categoryId, label: label));
   }
 }

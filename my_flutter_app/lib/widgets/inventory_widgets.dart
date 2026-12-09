@@ -18,70 +18,70 @@ String inventoryPaymentLabel(AppLocalizations l10n, String method) =>
     containerPaymentMethodLabel(l10n, method);
 
 /// What a failed call says, in the reader's language.
-String inventoryFailureText(AppLocalizations l10n, InventoryFailure failure) =>
-    switch (failure) {
-      InventoryFailure.network => l10n.inventoryNetworkError,
-      InventoryFailure.itemArchived => l10n.inventoryFailArchived,
-      InventoryFailure.itemNotFound => l10n.inventoryFailNotFound,
-      InventoryFailure.saleVoided => l10n.inventoryFailVoided,
-      InventoryFailure.noPermission => l10n.inventoryFailNoPermission,
-      InventoryFailure.deviceNotVerified => l10n.inventoryFailDeviceNotVerified,
-      InventoryFailure.invalid => l10n.inventoryFailInvalid,
-      InventoryFailure.unknown => l10n.inventoryFailUnknown,
-      InventoryFailure.categoryNameRequired => l10n.inventoryErrCategoryName,
-      InventoryFailure.categoryNameTaken => l10n.inventoryFailCategoryNameTaken,
-      InventoryFailure.categoryNotFound => l10n.inventoryFailCategoryNotFound,
-      InventoryFailure.storeNameRequired => l10n.inventoryErrStoreName,
-      InventoryFailure.storeNotFound => l10n.inventoryFailStoreNotFound,
-      InventoryFailure.storeArchived => l10n.inventoryFailStoreArchived,
-      InventoryFailure.storeHasStock => l10n.inventoryFailStoreHasStock,
-      InventoryFailure.storeNotAllowed => l10n.inventoryFailStoreNotAllowed,
-      InventoryFailure.homeStoreRequired => l10n.inventoryStoreHomeRequired,
-      InventoryFailure.sameStore => l10n.inventoryFailSameStore,
-      InventoryFailure.insufficientStock => l10n.inventoryFailInsufficientStock,
-      InventoryFailure.ownerOnly => l10n.inventoryFailOwnerOnly,
-      InventoryFailure.brandNameRequired => l10n.inventoryErrBrandName,
-      InventoryFailure.brandNameTaken => l10n.inventoryFailBrandNameTaken,
-      InventoryFailure.brandNotFound => l10n.inventoryFailBrandNotFound,
-      InventoryFailure.brandTooLong => l10n.inventoryFailBrandTooLong,
-      InventoryFailure.receivedByInvalid => l10n.wpkErrReceivedByInvalid,
-      InventoryFailure.creditCustomerRequired => l10n.invCreditFailCustomer,
-      InventoryFailure.collectorInvalid => l10n.invCreditErrCollectorInvalid,
-      InventoryFailure.dueDateInvalid => l10n.invCreditErrDueDate,
-      InventoryFailure.paymentExceedsBalance => l10n.wpkErrExceedsBalance,
-      InventoryFailure.noCredit => l10n.invCreditFailNoCredit,
-      InventoryFailure.creditHasPayments => l10n.invCreditFailHasPayments,
-      InventoryFailure.paymentNotFound => l10n.wpkErrPaymentNotFound,
-      InventoryFailure.paymentReverted => l10n.wpkErrPaymentReverted,
-      InventoryFailure.creditInvalid => l10n.invCreditFailInvalid,
-      InventoryFailure.paidNowInvalid => l10n.invCreditErrPaidNowInvalid,
-      InventoryFailure.customerPhoneInvalid => l10n.invCreditFailPhoneInvalid,
-      InventoryFailure.amountInvalid => l10n.invCreditFailAmountInvalid,
-      InventoryFailure.saleAlreadyCredit => l10n.invSwitchFailAlreadyCredit,
-      InventoryFailure.saleAlreadyPaid => l10n.invSwitchFailAlreadyPaid,
-      InventoryFailure.creditPaymentsRecorded =>
-        l10n.invSwitchFailPaymentsRecorded,
-      InventoryFailure.tooManySwitches => l10n.invSwitchFailTooMany,
-      InventoryFailure.transferNotFound => l10n.inventoryFailTransferNotFound,
-      InventoryFailure.transferNotDraft => l10n.inventoryFailTransferNotDraft,
-      InventoryFailure.transferNotInTransit =>
-        l10n.inventoryFailTransferNotInTransit,
-      InventoryFailure.lineNotDisputed => l10n.inventoryFailLineNotDisputed,
-      InventoryFailure.lineAlreadyResolved =>
-        l10n.inventoryFailLineAlreadyResolved,
-      InventoryFailure.storeHasTransfers => l10n.inventoryFailStoreHasTransfers,
-      InventoryFailure.itemInTransfer => l10n.inventoryFailItemInTransfer,
-      InventoryFailure.itemNotInTransfer => l10n.inventoryFailItemNotInTransfer,
-      InventoryFailure.receivedTooMany => l10n.inventoryFailReceivedTooMany,
-      InventoryFailure.writeOffReasonInvalid =>
-        l10n.inventoryFailWriteOffReasonInvalid,
-      InventoryFailure.resolutionInvalid => l10n.inventoryFailResolutionInvalid,
-      InventoryFailure.noteTooLong => l10n.inventoryFailNoteTooLong,
-      InventoryFailure.transferLinesRequired =>
-        l10n.inventoryFailTransferLinesRequired,
-      InventoryFailure.transferLinesTooMany =>
-        l10n.inventoryFailTransferLinesTooMany,
-    };
+String inventoryFailureText(
+  AppLocalizations l10n,
+  InventoryFailure failure,
+) => switch (failure) {
+  InventoryFailure.network => l10n.inventoryNetworkError,
+  InventoryFailure.itemArchived => l10n.inventoryFailArchived,
+  InventoryFailure.itemNotFound => l10n.inventoryFailNotFound,
+  InventoryFailure.saleVoided => l10n.inventoryFailVoided,
+  InventoryFailure.noPermission => l10n.inventoryFailNoPermission,
+  InventoryFailure.deviceNotVerified => l10n.inventoryFailDeviceNotVerified,
+  InventoryFailure.invalid => l10n.inventoryFailInvalid,
+  InventoryFailure.unknown => l10n.inventoryFailUnknown,
+  InventoryFailure.categoryNameRequired => l10n.inventoryErrCategoryName,
+  InventoryFailure.categoryNameTaken => l10n.inventoryFailCategoryNameTaken,
+  InventoryFailure.categoryNotFound => l10n.inventoryFailCategoryNotFound,
+  InventoryFailure.storeNameRequired => l10n.inventoryErrStoreName,
+  InventoryFailure.storeNotFound => l10n.inventoryFailStoreNotFound,
+  InventoryFailure.storeArchived => l10n.inventoryFailStoreArchived,
+  InventoryFailure.storeHasStock => l10n.inventoryFailStoreHasStock,
+  InventoryFailure.storeNotAllowed => l10n.inventoryFailStoreNotAllowed,
+  InventoryFailure.homeStoreRequired => l10n.inventoryStoreHomeRequired,
+  InventoryFailure.sameStore => l10n.inventoryFailSameStore,
+  InventoryFailure.insufficientStock => l10n.inventoryFailInsufficientStock,
+  InventoryFailure.ownerOnly => l10n.inventoryFailOwnerOnly,
+  InventoryFailure.brandNameRequired => l10n.inventoryErrBrandName,
+  InventoryFailure.brandNameTaken => l10n.inventoryFailBrandNameTaken,
+  InventoryFailure.brandNotFound => l10n.inventoryFailBrandNotFound,
+  InventoryFailure.brandTooLong => l10n.inventoryFailBrandTooLong,
+  InventoryFailure.receivedByInvalid => l10n.wpkErrReceivedByInvalid,
+  InventoryFailure.creditCustomerRequired => l10n.invCreditFailCustomer,
+  InventoryFailure.collectorInvalid => l10n.invCreditErrCollectorInvalid,
+  InventoryFailure.dueDateInvalid => l10n.invCreditErrDueDate,
+  InventoryFailure.paymentExceedsBalance => l10n.wpkErrExceedsBalance,
+  InventoryFailure.noCredit => l10n.invCreditFailNoCredit,
+  InventoryFailure.creditHasPayments => l10n.invCreditFailHasPayments,
+  InventoryFailure.paymentNotFound => l10n.wpkErrPaymentNotFound,
+  InventoryFailure.paymentReverted => l10n.wpkErrPaymentReverted,
+  InventoryFailure.creditInvalid => l10n.invCreditFailInvalid,
+  InventoryFailure.paidNowInvalid => l10n.invCreditErrPaidNowInvalid,
+  InventoryFailure.customerPhoneInvalid => l10n.invCreditFailPhoneInvalid,
+  InventoryFailure.amountInvalid => l10n.invCreditFailAmountInvalid,
+  InventoryFailure.saleAlreadyCredit => l10n.invSwitchFailAlreadyCredit,
+  InventoryFailure.saleAlreadyPaid => l10n.invSwitchFailAlreadyPaid,
+  InventoryFailure.creditPaymentsRecorded => l10n.invSwitchFailPaymentsRecorded,
+  InventoryFailure.tooManySwitches => l10n.invSwitchFailTooMany,
+  InventoryFailure.transferNotFound => l10n.inventoryFailTransferNotFound,
+  InventoryFailure.transferNotDraft => l10n.inventoryFailTransferNotDraft,
+  InventoryFailure.transferNotInTransit =>
+    l10n.inventoryFailTransferNotInTransit,
+  InventoryFailure.lineNotDisputed => l10n.inventoryFailLineNotDisputed,
+  InventoryFailure.lineAlreadyResolved => l10n.inventoryFailLineAlreadyResolved,
+  InventoryFailure.storeHasTransfers => l10n.inventoryFailStoreHasTransfers,
+  InventoryFailure.itemInTransfer => l10n.inventoryFailItemInTransfer,
+  InventoryFailure.itemNotInTransfer => l10n.inventoryFailItemNotInTransfer,
+  InventoryFailure.receivedTooMany => l10n.inventoryFailReceivedTooMany,
+  InventoryFailure.writeOffReasonInvalid =>
+    l10n.inventoryFailWriteOffReasonInvalid,
+  InventoryFailure.resolutionInvalid => l10n.inventoryFailResolutionInvalid,
+  InventoryFailure.noteTooLong => l10n.inventoryFailNoteTooLong,
+  InventoryFailure.transferLinesRequired =>
+    l10n.inventoryFailTransferLinesRequired,
+  InventoryFailure.transferLinesTooMany =>
+    l10n.inventoryFailTransferLinesTooMany,
+};
 
 /// The checkout's and a credit payment's refusal codes
 /// (`validateInventoryCheckout`, `validateInventoryCreditPayment`), in words.
@@ -107,7 +107,11 @@ String inventoryCreditErrorText(AppLocalizations l10n, String code) =>
 /// A credit sale's chip: what is still owed (red once overdue), or paid.
 /// Nothing for a sale paid in full at the counter.
 class InventoryCreditChip extends StatelessWidget {
-  const InventoryCreditChip({super.key, required this.sale, required this.today});
+  const InventoryCreditChip({
+    super.key,
+    required this.sale,
+    required this.today,
+  });
 
   final InventorySale sale;
   final DateTime today;

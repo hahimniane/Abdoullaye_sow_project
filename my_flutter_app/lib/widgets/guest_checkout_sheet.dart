@@ -121,10 +121,7 @@ class _GuestCheckoutSheetState extends State<_GuestCheckoutSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                l10n.guestCheckoutTitle,
-                style: theme.textTheme.titleLarge,
-              ),
+              Text(l10n.guestCheckoutTitle, style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),
               Text(
                 l10n.guestCheckoutIntro,
@@ -155,9 +152,7 @@ class _GuestCheckoutSheetState extends State<_GuestCheckoutSheet> {
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 autofillHints: const [AutofillHints.email],
                 controller: _emailController,
-                decoration: InputDecoration(
-                  labelText: l10n.guestCheckoutEmail,
-                ),
+                decoration: InputDecoration(labelText: l10n.guestCheckoutEmail),
                 enabled: !_submitting,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
@@ -172,9 +167,7 @@ class _GuestCheckoutSheetState extends State<_GuestCheckoutSheet> {
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 autofillHints: const [AutofillHints.telephoneNumber],
                 controller: _phoneController,
-                decoration: InputDecoration(
-                  labelText: l10n.guestCheckoutPhone,
-                ),
+                decoration: InputDecoration(labelText: l10n.guestCheckoutPhone),
                 enabled: !_submitting,
                 keyboardType: TextInputType.phone,
                 validator: (_) => _problems.contains(GuestContactField.phone)
