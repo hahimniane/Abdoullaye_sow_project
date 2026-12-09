@@ -17,6 +17,7 @@ import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../services/phone_accounts.dart' show RecordPhoneField;
+import '../services/pieces_stayed.dart' show stayedNoteOf;
 import '../services/waiting_package_service.dart';
 import '../services/line_resend.dart';
 import '../services/waiting_filters.dart';
@@ -1390,6 +1391,19 @@ class WaitingPackageCard extends StatelessWidget {
                           letterSpacing: 0.2,
                           color: AppColors.cobaltDeep,
                         ),
+                      ),
+                    ),
+                  // Boxes that stayed (docs/PIECES_STAYED.md): which label
+                  // numbers this part holds.
+                  if (stayedNoteOf(line) case final note?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        note.stayed.isNotEmpty
+                            ? l10n.stayNoteLeft(note.boxes, note.of, note.stayed)
+                            : l10n.stayNotePart(note.boxes, note.of),
+                        key: const Key('waiting-stayed-note'),
+                        style: muted(12),
                       ),
                     ),
                   if (partOf.isNotEmpty)

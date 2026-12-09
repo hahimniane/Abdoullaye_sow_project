@@ -42485,6 +42485,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.'**
   String get pclNotFullPrice;
+
+  /// No description provided for @stayBoxesStayed.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes stayed'**
+  String get stayBoxesStayed;
+
+  /// No description provided for @stayIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the boxes that are still at the shop, by the number on their label.'**
+  String get stayIntro;
+
+  /// No description provided for @stayBoxOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{number} of {of}'**
+  String stayBoxOf(int number, int of);
+
+  /// No description provided for @stayExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'They go back to Waiting under the same customer, and the payments stay on this package. The labels already on them still work: scan them on the next container.'**
+  String get stayExplain;
+
+  /// No description provided for @stayShippedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This container has shipped: the sender and receiver get a WhatsApp naming the boxes that left and the ones that follow.'**
+  String get stayShippedNote;
+
+  /// No description provided for @staySave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get staySave;
+
+  /// No description provided for @stayPickSome.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the box numbers that stayed at the shop.'**
+  String get stayPickSome;
+
+  /// No description provided for @stayPickAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Every box stayed. Take the whole package off the container instead.'**
+  String get stayPickAll;
+
+  /// No description provided for @stayDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes {boxes} are back in Waiting as {code}.'**
+  String stayDone(String boxes, String code);
+
+  /// No description provided for @stayDoneMessaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes {boxes} are back in Waiting as {code}. The sender and receiver were told on WhatsApp.'**
+  String stayDoneMessaged(String boxes, String code);
+
+  /// No description provided for @stayNoteLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes {boxes} of {of} · {stayed} stayed'**
+  String stayNoteLeft(String boxes, int of, String stayed);
+
+  /// No description provided for @stayNotePart.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes {boxes} of {of} · stayed behind'**
+  String stayNotePart(String boxes, int of);
+
+  /// No description provided for @stayShipWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Not every box of these packages was scanned. Did some stay at the shop?'**
+  String get stayShipWarning;
+
+  /// No description provided for @stayScannedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{scanned} of {total} scanned'**
+  String stayScannedOf(int scanned, int total);
+
+  /// No description provided for @stayContainerArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'This container has arrived. Boxes can only be marked as stayed while it is loading or shipped.'**
+  String get stayContainerArrived;
+
+  /// No description provided for @stayCarRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'A car cannot be split.'**
+  String get stayCarRefused;
 }
 
 class _AppLocalizationsDelegate

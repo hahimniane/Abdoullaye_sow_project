@@ -25671,4 +25671,70 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get pclNotFullPrice =>
       'Ce n’est pas encore le prix complet. L’entreprise chiffre le reste et vous envoie le prix complet sur WhatsApp avant que vous apportiez quoi que ce soit.';
+
+  @override
+  String get stayBoxesStayed => 'Colis restés';
+
+  @override
+  String get stayIntro =>
+      'Cochez les colis encore au magasin, selon le numéro sur leur étiquette.';
+
+  @override
+  String stayBoxOf(int number, int of) {
+    return '$number sur $of';
+  }
+
+  @override
+  String get stayExplain =>
+      'Ils reviennent en attente au nom du même client, et les paiements restent sur ce colis. Les étiquettes déjà collées restent valables : scannez-les dans le prochain conteneur.';
+
+  @override
+  String get stayShippedNote =>
+      'Ce conteneur est parti : l’expéditeur et le destinataire reçoivent un WhatsApp indiquant les colis partis et ceux qui suivent.';
+
+  @override
+  String get staySave => 'Enregistrer';
+
+  @override
+  String get stayPickSome => 'Cochez les numéros des colis restés au magasin.';
+
+  @override
+  String get stayPickAll =>
+      'Tous les colis sont restés. Retirez plutôt le colis entier du conteneur.';
+
+  @override
+  String stayDone(String boxes, String code) {
+    return 'Colis n° $boxes remis en attente sous $code.';
+  }
+
+  @override
+  String stayDoneMessaged(String boxes, String code) {
+    return 'Colis n° $boxes remis en attente sous $code. L’expéditeur et le destinataire ont été prévenus sur WhatsApp.';
+  }
+
+  @override
+  String stayNoteLeft(String boxes, int of, String stayed) {
+    return 'Colis n° $boxes sur $of · n° $stayed restés';
+  }
+
+  @override
+  String stayNotePart(String boxes, int of) {
+    return 'Colis n° $boxes sur $of · restés au magasin';
+  }
+
+  @override
+  String get stayShipWarning =>
+      'Tous les colis de ces envois n’ont pas été scannés. Certains sont-ils restés au magasin ?';
+
+  @override
+  String stayScannedOf(int scanned, int total) {
+    return '$scanned sur $total scannés';
+  }
+
+  @override
+  String get stayContainerArrived =>
+      'Ce conteneur est arrivé. On ne peut marquer des colis restés que pendant le chargement ou après le départ.';
+
+  @override
+  String get stayCarRefused => 'Une voiture ne peut pas être divisée.';
 }

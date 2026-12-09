@@ -25292,4 +25292,70 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pclNotFullPrice =>
       'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.';
+
+  @override
+  String get stayBoxesStayed => 'Boxes stayed';
+
+  @override
+  String get stayIntro =>
+      'Tick the boxes that are still at the shop, by the number on their label.';
+
+  @override
+  String stayBoxOf(int number, int of) {
+    return '$number of $of';
+  }
+
+  @override
+  String get stayExplain =>
+      'They go back to Waiting under the same customer, and the payments stay on this package. The labels already on them still work: scan them on the next container.';
+
+  @override
+  String get stayShippedNote =>
+      'This container has shipped: the sender and receiver get a WhatsApp naming the boxes that left and the ones that follow.';
+
+  @override
+  String get staySave => 'Save';
+
+  @override
+  String get stayPickSome => 'Tick the box numbers that stayed at the shop.';
+
+  @override
+  String get stayPickAll =>
+      'Every box stayed. Take the whole package off the container instead.';
+
+  @override
+  String stayDone(String boxes, String code) {
+    return 'Boxes $boxes are back in Waiting as $code.';
+  }
+
+  @override
+  String stayDoneMessaged(String boxes, String code) {
+    return 'Boxes $boxes are back in Waiting as $code. The sender and receiver were told on WhatsApp.';
+  }
+
+  @override
+  String stayNoteLeft(String boxes, int of, String stayed) {
+    return 'Boxes $boxes of $of · $stayed stayed';
+  }
+
+  @override
+  String stayNotePart(String boxes, int of) {
+    return 'Boxes $boxes of $of · stayed behind';
+  }
+
+  @override
+  String get stayShipWarning =>
+      'Not every box of these packages was scanned. Did some stay at the shop?';
+
+  @override
+  String stayScannedOf(int scanned, int total) {
+    return '$scanned of $total scanned';
+  }
+
+  @override
+  String get stayContainerArrived =>
+      'This container has arrived. Boxes can only be marked as stayed while it is loading or shipped.';
+
+  @override
+  String get stayCarRefused => 'A car cannot be split.';
 }

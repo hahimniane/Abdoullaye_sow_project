@@ -287,6 +287,13 @@ int _paidCents(Object? value) {
   return cents > 0 ? (cents > containerMaxCents ? containerMaxCents : cents) : 0;
 }
 
+/// Whole numbers above 0 from a stored list; anything else is dropped.
+List<int> _intList(Object? raw) => [
+      if (raw is Iterable)
+        for (final v in raw)
+          if (_positiveInt(v) > 0) _positiveInt(v),
+    ];
+
 int _positiveInt(Object? value) {
   final n = value is num
       ? value.toDouble()
@@ -1288,6 +1295,9 @@ class ContainerLine implements PackageWeight {
     this.deliveryUndoneAt,
     this.deliveryUndoneByStaffId = '',
     this.loadScannedPieces = 0,
+    this.pieceNumbers = const [],
+    this.pieceNumbersOf = 0,
+    this.piecesStayedNumbers = const [],
     this.containerAssignedAt,
     this.containerAssignedByStaffId = '',
     this.containerAssignedVia = '',
@@ -1387,6 +1397,15 @@ class ContainerLine implements PackageWeight {
   /// its pieces were scanned onto its current container. Server-written,
   /// cleared when it leaves the container; absent reads as 0.
   final int loadScannedPieces;
+
+  /// Boxes that stayed (docs/PIECES_STAYED.md): the label box number of
+  /// each piece once the line was split by box ("1, 2, 4, 6, 7" of 7), and
+  /// every box number that stayed at the shop. Empty / 0 on a line never
+  /// split that way (its boxes are 1..n of n). Read through
+  /// `services/pieces_stayed.dart`.
+  final List<int> pieceNumbers;
+  final int pieceNumbersOf;
+  final List<int> piecesStayedNumbers;
 
   /// Handed over at the destination (functions `container_delivery.js`
   /// DELIVERY_FIELDS): when, by whom (uid and name), who collected it (the
@@ -1593,6 +1612,9 @@ class ContainerLine implements PackageWeight {
       deliveryUndoneAt: lotDateOf(d['deliveryUndoneAt']),
       deliveryUndoneByStaffId: _text(d['deliveryUndoneByStaffId'], 128),
       loadScannedPieces: _positiveInt(d['loadScannedPieces']),
+      pieceNumbers: _intList(d['pieceNumbers']),
+      pieceNumbersOf: _positiveInt(d['pieceNumbersOf']),
+      piecesStayedNumbers: _intList(d['piecesStayedNumbers']),
       containerAssignedAt: lotDateOf(d['containerAssignedAt']),
       containerAssignedByStaffId: _text(d['containerAssignedByStaffId'], 128),
       containerAssignedVia: _text(d['containerAssignedVia'], 20),
