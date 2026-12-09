@@ -3667,7 +3667,7 @@ describe("scan to load", () => {
     const containerId = await box();
     const {trackingCode} = await drop();
     for (const action of ["scan", "undo_scan", "load_summary",
-      "leave_unscanned"]) {
+      "leave_unscanned", "pieces_stayed"]) {
       await assert.rejects(run("assignContainerLines", {containerId, action,
         code: trackingCode, scanId: nextScanId(), lineId: "x"}, S_PORTER),
       (error) => error.code === "permission-denied", action);
@@ -3887,6 +3887,125 @@ describe("scan to load", () => {
     const queued = await db.collection("containerUpdates")
         .doc(`${result.part.lineId}_sender_received`).get();
     assert.equal(queued.exists, false);
+  });
+
+  describe("boxes that stayed (docs/PIECES_STAYED.md)", () => {
+    // The owner's case, 12/09/2026: 7 boxes, boxes 3 and 5 stayed.
+    const boxes = (n) => ({...people, ...GUINEA, pieces: Array.from(
+        {length: n}, (_, i) => ({kind: "box", description: "Clothes",
+          priceCents: 1000 + i}))});
+    let stayedSerial = 0;
+    const stayed = (containerId, lineId, pieceNumbers, extra = {},
+        uid = S_OWNER) => run("assignContainerLines", {containerId,
+      action: "pieces_stayed", lineId, pieceNumbers,
+      requestId: `stayed-test-${String(++stayedSerial).padStart(4, "0")}`,
+      ...extra}, uid);
+    const onBox = async (n = 7) => {
+      const containerId = await box();
+      const package_ = await drop(boxes(n));
+      await run("assignContainerLines", {containerId,
+        lineIds: [package_.lineId]});
+      return {containerId, ...package_};
+    };
+    const updatesOf = async (lineId) => (await db.collection(
+        "containerUpdates").where("lineId", "==", lineId).get())
+        .docs.map((d) => d.id).sort();
+
+    it("splits the ticked boxes off a loading container", async () => {
+      const {containerId, lineId, trackingCode} = await onBox();
+      const result = await stayed(containerId, lineId, [5, 3], {},
+          S_LOADER);
+      assert.equal(result.success, true);
+      assert.equal(result.alreadyDone, false);
+      assert.equal(result.messaged, false);
+      assert.equal(result.line.pieceCount, 5);
+      assert.equal(result.part.trackingCode, `${trackingCode}-2`);
+      assert.equal(result.part.pieceCount, 2);
+      const going = await lineOf(lineId);
+      assert.equal(going.containerId, containerId);
+      assert.deepEqual(going.pieceNumbers, [1, 2, 4, 6, 7]);
+      assert.equal(going.pieceNumbersOf, 7);
+      assert.deepEqual(going.piecesStayedNumbers, [3, 5]);
+      assert.equal(going.stayedPartLineId, result.part.lineId);
+      assert.equal(going.piecesStayedByStaffId, S_LOADER);
+      assert.deepEqual(going.pieces.map((p) => p.priceCents),
+          [1000, 1001, 1003, 1005, 1006]);
+      const part = await lineOf(result.part.lineId);
+      assert.equal(part.containerId, "");
+      assert.equal(part.containerStatus, "waiting");
+      assert.equal(part.rootLineId, lineId);
+      assert.deepEqual(part.pieceNumbers, [3, 5]);
+      assert.equal(part.pieceNumbersOf, 7);
+      assert.equal(part.stayedFromContainerId, containerId);
+      assert.deepEqual(part.pieces.map((p) => p.priceCents), [1002, 1004]);
+      assert.equal(part.paidCents, 0);
+      assert.deepEqual(await tallies(containerId),
+          {lineCount: 1, carCount: 0, barrelCount: 0, otherCount: 5});
+      assert.equal((await audits(containerId, "pieces_stayed")).length, 1);
+      // Asked again (the answer lost): the same part, nothing new.
+      const again = await run("assignContainerLines", {containerId,
+        action: "pieces_stayed", lineId, pieceNumbers: [3, 5],
+        requestId: `stayed-test-${String(stayedSerial).padStart(4, "0")}`});
+      assert.equal(again.alreadyDone, true);
+      assert.deepEqual(again.part, result.part);
+      assert.equal((await lineOf(lineId)).pieceCount, 5);
+    });
+
+    it("works once shipped and sends the corrected departed message",
+        async () => {
+          const {containerId, lineId} = await onBox();
+          await run("setContainerStatus", {containerId, status: "shipped"});
+          // (The first departed message is queued by the status trigger,
+          // which this suite does not run; the correction has its own rows.)
+          const result = await stayed(containerId, lineId, [3, 5]);
+          assert.equal(result.messaged, true);
+          const after = await updatesOf(lineId);
+          assert.ok(after.includes(`${lineId}_sender_shipped_stayed_2`),
+              after);
+          assert.ok(after.includes(`${lineId}_receiver_shipped_stayed_2`),
+              after);
+          const row = (await db.collection("containerUpdates")
+              .doc(`${lineId}_sender_shipped_stayed_2`).get()).data();
+          assert.equal(row.update, "shipped");
+          const part = await lineOf(result.part.lineId);
+          assert.equal(part.containerStatus, "waiting");
+          assert.deepEqual(await tallies(containerId),
+              {lineCount: 1, carCount: 0, barrelCount: 0, otherCount: 5});
+        });
+
+    it("loads the part when an old label is scanned on the next container",
+        async () => {
+          const {containerId, lineId, trackingCode} = await onBox();
+          await run("setContainerStatus", {containerId, status: "shipped"});
+          const {part} = await stayed(containerId, lineId, [3, 5]);
+          const next = await box();
+          const first = await scan(next, link(trackingCode));
+          assert.equal(first.result, "loaded");
+          assert.equal(first.line.lineId, part.lineId);
+          assert.equal(first.line.pieceCount, 2);
+          const second = await scan(next, link(trackingCode));
+          assert.equal(second.line.lineId, part.lineId);
+          assert.equal(second.line.scannedPieces, 2);
+          assert.equal((await lineOf(part.lineId)).containerId, next);
+          // The package itself never moved.
+          assert.equal((await lineOf(lineId)).containerId, containerId);
+        });
+
+    it("refuses what cannot stay", async () => {
+      const {containerId, lineId} = await onBox(3);
+      await assert.rejects(stayed(containerId, lineId, [1, 2, 3]),
+          refused("stayed_all"));
+      await assert.rejects(stayed(containerId, lineId, [4]),
+          refused("stayed_numbers_invalid"));
+      await assert.rejects(stayed(containerId, lineId, [1], {requestId: ""}),
+          refused("stayed_request_invalid"));
+      await assert.rejects(stayed(containerId, lineId, [1], {}, S_PORTER),
+          (error) => error.code === "permission-denied");
+      await run("setContainerStatus", {containerId, status: "shipped"});
+      await run("setContainerStatus", {containerId, status: "arrived"});
+      await assert.rejects(stayed(containerId, lineId, [1]),
+          refused("stayed_container_arrived"));
+    });
   });
 
   describe("when, by whom and how a package went on", () => {

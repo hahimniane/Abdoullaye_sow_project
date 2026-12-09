@@ -1,5 +1,6 @@
 "use client";
 
+import { stayedNoteText } from "@/lib/pieces-stayed";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import { Banknote, Pencil, Plus, Printer, RefreshCw, Tag, X } from "lucide-react";
@@ -611,6 +612,8 @@ export function WaitingPackagesPanel({
                         <CopyValue value={line.trackingCode} label="Copy tracking code" />
                       </small>
                     )}
+                    {/* Boxes that stayed behind: which boxes, by their label numbers (docs/PIECES_STAYED.md). */}
+                    {stayedNoteText(row, lang) && <small data-no-translate>{stayedNoteText(row, lang)}</small>}
                   </span>
                   <span>
                     {/* No sender of its own: the receiver is the customer. */}

@@ -39,6 +39,7 @@ const {
 } = require("./whatsapp_templates");
 const {pickupDetails, pickupPlace} = require("./destination_pickup");
 const {lineHasPieces, linePiecesWhat} = require("./line_pieces");
+const {stayedWhatSuffix} = require("./pieces_stayed");
 const {
   PHOTO_LINK_MS,
   contentsText,
@@ -198,7 +199,9 @@ function describeLine(line, language, group = null) {
   const fr = language === "fr";
   const kind = text(row.kind, 20);
   if (kind !== "car" && lineHasPieces(row)) {
-    return linePiecesWhat(row, fr ? "fr" : "en", group);
+    // Boxes that stayed (pieces_stayed.js): which boxes these are.
+    return linePiecesWhat(row, fr ? "fr" : "en", group) +
+      stayedWhatSuffix(row, fr ? "fr" : "en");
   }
   if (kind === "car") {
     const car = [row.carYear, row.carMake, row.carModel]

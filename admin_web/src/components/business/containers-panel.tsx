@@ -192,6 +192,8 @@ import { overlayDismiss } from "@/lib/overlay-dismiss";
 import { closePendingTab, openPendingTab, sendPendingTab } from "@/lib/pending-tab";
 import { CopyValue } from "@/components/copy-value";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
+import { PiecesStayedDialog } from "@/components/business/pieces-stayed-dialog";
+import { canMarkStayed, partlyScannedLines, stayedNoteText } from "@/lib/pieces-stayed";
 import { AddWaitingPackagesDialog } from "@/components/business/add-waiting-packages-dialog";
 import { ContactPhone, SenderIsReceiverBox } from "@/components/business/contact-phone";
 import { LineDeliveredChip, MarkDeliveredDialog, UndoDeliveryButton } from "@/components/business/package-delivery";
@@ -494,6 +496,8 @@ export function ContainersPanel({
   const [shipContainerId, setShipContainerId] = useState("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState("");
+  // "Boxes stayed" (docs/PIECES_STAYED.md): the package and its container.
+  const [stayedAsk, setStayedAsk] = useState<{ lineId: string; containerId: string } | null>(null);
   // Senders of packages just added who have not said yes or no to texts yet.
   const [textAsks, setTextAsks] = useState<readonly TextAsk[]>([]);
   const [draftError, setDraftError] = useState("");
@@ -1434,6 +1438,9 @@ export function ContainersPanel({
   const labelsContainer = labelsContainerId ? containerById.get(labelsContainerId) : undefined;
   const pickupContainer = pickupContainerId ? containerById.get(pickupContainerId) : undefined;
   const shipContainer = shipContainerId ? containerById.get(shipContainerId) : undefined;
+  const shipPartlyScanned = shipContainerId ? partlyScannedLines(linesByContainer.get(shipContainerId) ?? NO_ROWS) : NO_ROWS;
+  const stayedLine = stayedAsk ? lines.rows.find((row) => String(row.id) === stayedAsk.lineId) : undefined;
+  const stayedContainer = stayedAsk ? containerById.get(stayedAsk.containerId) : undefined;
   const shipTodayValue = shipTodayKey();
   const shipEarliestValue = shipEarliestKey(shipTodayValue);
   const selectedMattresses = selected && !selectedAir ? mattressSummaryText(selected.mattresses) : "";
@@ -1642,9 +1649,14 @@ export function ContainersPanel({
                       key={String(row.id)}
                     >
                       <span><strong data-no-translate={containerLineTitleIsCopy(row) ? undefined : true}>{title}</strong>{vin && vin !== title && <small data-no-translate>{vin}</small>}{vin && <CopyValue value={vin} label="Copy VIN" />}<LineTrackingCode code={text(row.trackingCode, "")} /><PackageSize line={row} /><PackageMoney line={row} group={groupForLine(lineGroups, row)} lang={lang} />
+                        {stayedNoteText(row, lang) && <small data-no-translate>{stayedNoteText(row, lang)}</small>}
                         {/* A loading container: every package can come off again, however it got on. Never on a shipped or arrived one. */}
                         {selectedOpen && (
                           <button className="lst-btn ghost ctn-takeoff" type="button" disabled={busy} onClick={() => void sendBackToWaiting(row)}>Take off</button>
+                        )}
+                        {/* Some boxes did not fit: loading or already shipped. */}
+                        {canMarkStayed(row, selectedStatus) && (
+                          <button className="lst-btn ghost ctn-takeoff" type="button" disabled={busy} onClick={() => setStayedAsk({ lineId: String(row.id), containerId: selectedId })}>Boxes stayed</button>
                         )}
                       </span>
                       <span>
@@ -2298,6 +2310,17 @@ export function ContainersPanel({
                 <ShipFields draft={shipDraft} setDraft={setShipDraft} air={isAirContainer(shipContainer)} max={shipTodayValue} min={shipEarliestValue} idPrefix="ctn-ship" autoFocus />
               </div>
               <p className="lst-hint">The shipped date and the mattresses can be corrected later with Edit.</p>
+              {shipPartlyScanned.length > 0 && (
+                <div className="ctn-ship-unscanned" role="status" style={{ display: "grid", gap: 8, marginTop: 12 }}>
+                  <strong>Not every box of these packages was scanned. Did some stay at the shop?</strong>
+                  {shipPartlyScanned.map((row) => (
+                    <div key={String(row.id)} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+                      <span data-no-translate>{`${lineCustomerName(row)} · ${containerLineTitle(row, lang)} · ${scanProgressText(lineScannedPieces(row), linePieceTotal(row), lang)}`}</span>
+                      <button className="lst-btn ghost" type="button" disabled={busy} onClick={() => setStayedAsk({ lineId: String(row.id), containerId: shipContainerId })}>Boxes stayed</button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <footer className="lst-modal-foot">
               <button className="lst-btn ghost" type="button" disabled={busy} onClick={closeModal}>Cancel</button>
@@ -2455,6 +2478,20 @@ export function ContainersPanel({
           line={deliverLine}
           onClose={() => setDeliverLineId("")}
           onDone={setFlash}
+        />
+      )}
+
+      {stayedAsk && stayedLine && stayedContainer && (
+        <PiecesStayedDialog
+          businessId={businessId}
+          containerId={stayedAsk.containerId}
+          containerStatus={containerStatus(stayedContainer)}
+          line={stayedLine}
+          onClose={() => setStayedAsk(null)}
+          onDone={(message) => {
+            setStayedAsk(null);
+            setFlash(message);
+          }}
         />
       )}
 

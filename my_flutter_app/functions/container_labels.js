@@ -46,6 +46,7 @@ const {
 } = require("./line_pieces");
 const {documentLogo} = require("./parking_document");
 const {labelLogoOf} = require("./label_logo");
+const {pieceNumbersOf} = require("./pieces_stayed");
 
 const LABELS_PER_PACKAGE = 2;
 // One container can hold a lot of barrels; a sheet beyond this is a typo in
@@ -139,6 +140,9 @@ function containerLabelsModel({container, lines, business, consoleUrl,
     const packages = pieces.length;
     const stock = text(line.ownerKind, 20) === "stock";
     const sameAsReceiver = line.senderIsReceiver === true;
+    // The box numbers already on the boxes: after boxes stayed behind
+    // (pieces_stayed.js) box 4 of 7 is still "4 of 7", not "3 of 5".
+    const numbering = pieceNumbersOf(line);
     for (let n = 1; n <= packages; n++) {
       const piece = pieces[n - 1];
       for (let copy = 1; copy <= perPackage; copy++) {
@@ -148,8 +152,8 @@ function containerLabelsModel({container, lines, business, consoleUrl,
           link: trackingLink(consoleUrl, code),
           what: ownPieces ? pieceLabelName(piece) : packageName(line),
           vin: text(line.kind, 20) === "car" ? text(line.vinNumber, 17) : "",
-          packageNumber: n,
-          packageCount: packages,
+          packageNumber: numbering.numbers[n - 1] || n,
+          packageCount: numbering.kept ? numbering.of : packages,
           // The name painted on the barrel is the receiver's; the sender is
           // printed beside it with the numbers of both, so whoever holds the
           // package can call.

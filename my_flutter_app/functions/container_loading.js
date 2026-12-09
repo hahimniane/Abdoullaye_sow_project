@@ -39,6 +39,8 @@ const LOAD_ACTION = Object.freeze({
   UNDO_SCAN: "undo_scan",
   LOAD_SUMMARY: "load_summary",
   LEAVE_UNSCANNED: "leave_unscanned",
+  // Boxes that stayed at the shop (pieces_stayed.js), also once shipped.
+  PIECES_STAYED: "pieces_stayed",
 });
 const LOAD_ACTIONS = Object.freeze(Object.values(LOAD_ACTION));
 

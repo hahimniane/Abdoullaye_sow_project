@@ -9409,6 +9409,25 @@ Object.assign(TEXT_TRANSLATIONS, {
   "This driver still has a plate. Get it back first, or ask a Fleet admin to use Driver has left.": "Ce chauffeur a encore une plaque. Récupérez-la d’abord, ou demandez à un administrateur de la flotte d’utiliser « Le chauffeur est parti ».",
   "This plate was with another driver until that day. Pick a later start day.": "Cette plaque était chez un autre chauffeur jusqu’à ce jour. Choisissez un jour de début plus tardif.",
 });
+// Boxes that stayed (docs/PIECES_STAYED.md).
+Object.assign(TEXT_TRANSLATIONS, {
+  "Boxes stayed": "Colis restés",
+  "Tick the boxes that are still at the shop, by the number on their label.": "Cochez les colis encore au magasin, selon le numéro sur leur étiquette.",
+  "They go back to Waiting under the same customer, and the payments stay on this package. The labels already on them still work: scan them on the next container.": "Ils reviennent en attente au nom du même client, et les paiements restent sur ce colis. Les étiquettes déjà collées restent valables : scannez-les dans le prochain conteneur.",
+  "This container has shipped: the sender and receiver get a WhatsApp naming the boxes that left and the ones that follow.": "Ce conteneur est parti : l’expéditeur et le destinataire reçoivent un WhatsApp indiquant les colis partis et ceux qui suivent.",
+  "Every box stayed. Take the whole package off the container instead.": "Tous les colis sont restés. Retirez plutôt le colis entier du conteneur.",
+  "Tick the box numbers that stayed at the shop.": "Cochez les numéros des colis restés au magasin.",
+  "Could not save. Try again.": "Enregistrement impossible. Réessayez.",
+  "Not every box of these packages was scanned. Did some stay at the shop?": "Tous les colis de ces envois n’ont pas été scannés. Certains sont-ils restés au magasin ?",
+  "This container has arrived. Boxes can only be marked as stayed while it is loading or shipped.": "Ce conteneur est arrivé. Des colis ne peuvent être marqués restés que pendant le chargement ou après le départ.",
+  "A car cannot be split.": "Un véhicule ne peut pas être divisé.",
+  "Every box stayed. While the container is loading, take the package off instead; once it has shipped, the owner can put the container back to loading first.": "Tous les colis sont restés. Pendant le chargement, retirez plutôt le colis ; une fois parti, le propriétaire peut d’abord remettre le conteneur en chargement.",
+  "Something went wrong. Refresh the page and try again.": "Un problème est survenu. Actualisez la page et réessayez.",
+  // The History line (pieces_stayed.js stayedAuditSummary), phrase by phrase.
+  "Stayed at the shop: boxes": "Restés au magasin : colis n°",
+  "Now waiting as": "Maintenant en attente sous",
+  "stay on": "restent dans",
+});
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };
 const frenchDictionary = buildReverseDictionary([
   TEXT_TRANSLATIONS,

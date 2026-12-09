@@ -563,6 +563,14 @@ const {
   splitPieces,
 } = require("./line_pieces");
 const {
+  STAYED_MESSAGES,
+  piecesStayedDecision,
+  splitNumbersInOrder,
+  stayedAlertCopy,
+  stayedAuditSummary,
+  stayedRequestIdOf,
+} = require("./pieces_stayed");
+const {
   priceErrors: containerPriceErrors,
   linePriceRecord: containerLinePriceRecord,
   validateLinePayment: validateContainerLinePayment,
@@ -24197,9 +24205,19 @@ function txSplitLine(tx, db, args) {
         null);
   const staying = piecesLineFields(plan.staying);
   const isRoot = rootId === plan.id;
+  // The box numbers on the labels follow the pieces (pieces_stayed.js):
+  // ticked boxes when boxes stayed, else the line's own in order (none for
+  // a line that never had any).
+  const numbers = plan.goingNumbers ?
+    {going: plan.goingNumbers, staying: plan.stayingNumbers,
+      of: plan.numbersOf} :
+    splitNumbersInOrder(plan.line, plan.going.length);
+  const numberFields = (list) => numbers ?
+    {pieceNumbers: list, pieceNumbersOf: numbers.of} : {};
   tx.update(lineRef, {
     ...(args.lineFields || {}),
     ...going,
+    ...numberFields(numbers?.going),
     rootLineId: rootId,
     partIndex: partIndexOf(plan.line),
     ...(isRoot ? {lastPartIndex: index} : {}),
@@ -24233,6 +24251,8 @@ function txSplitLine(tx, db, args) {
     shipMode: lineShipModeOf(line),
     payOnArrival: line.payOnArrival === true,
     ...staying,
+    ...numberFields(numbers?.staying),
+    ...(args.partFields || {}),
     // The drop-off photos show the whole drop-off: the part keeps them.
     // A pickup code of its own, when the business asks for one.
     photoPaths: Array.isArray(line.photoPaths) ? line.photoPaths : [],
@@ -24464,8 +24484,13 @@ function loadingRefusal(code, lineId = "", details = {}) {
   if (code === "ship_mode_mismatch") {
     return containerRefusal(code, lineIds, details?.shipMode);
   }
+  if (code === "stayed_numbers_invalid" || code === "stayed_request_invalid") {
+    return new HttpsError("invalid-argument", STAYED_MESSAGES[code],
+        {reason: code, reasons: [code], lineIds});
+  }
   return new HttpsError("failed-precondition",
-      CONTAINER_MESSAGES[code] || code, {reason: code, lineIds, ...details});
+      CONTAINER_MESSAGES[code] || STAYED_MESSAGES[code] || code,
+      {reason: code, lineIds, ...details});
 }
 
 /**
@@ -24502,6 +24527,33 @@ async function businessLineByCode(db, businessId, code) {
 }
 
 /**
+ * Where a scan of a package's code goes when boxes of it stayed behind:
+ * the waiting part they became (or the part, already on this container),
+ * when the package itself is on another container. Null otherwise, and the
+ * scan goes to the package as always.
+ *
+ * @param {object} db Firestore.
+ * @param {string} businessId The business.
+ * @param {object} found The package's document (businessLineByCode).
+ * @param {string} containerId The container being loaded.
+ * @return {Promise<object|null>} The part's reference, or null.
+ */
+async function stayedPartFor(db, businessId, found, containerId) {
+  const line = found.data() || {};
+  const partId = String(line.stayedPartLineId || "");
+  const on = String(line.containerId || "");
+  if (!partId || partId.includes("/") || !on || on === containerId) {
+    return null;
+  }
+  const partRef = db.collection("containerLines").doc(partId);
+  const part = await partRef.get();
+  const row = part.exists ? part.data() || {} : null;
+  if (!row || String(row.businessId) !== businessId) return null;
+  const partOn = String(row.containerId || "");
+  return !partOn || partOn === containerId ? partRef : null;
+}
+
+/**
  * One scan of a package label while loading a container. One transaction
  * re-reads the container and the line (and the container the line is on,
  * when that is another): a retried scan id answers the same and changes
@@ -24520,7 +24572,11 @@ async function scanToLoad(db, {uid, businessId, ref, data}) {
   if (!scanId) throw loadingRefusal("scan_id_invalid");
   const found = await businessLineByCode(db, businessId, code);
   if (!found) throw loadingRefusal("line_not_found");
-  const lineRef = found.ref;
+  // A label of a box that stayed behind (docs/PIECES_STAYED.md) still
+  // carries its package's code: scanned on another container, it loads the
+  // part those boxes became.
+  const lineRef = await stayedPartFor(db, businessId, found, ref.id) ||
+    found.ref;
   const lineId = lineRef.id;
   const done = await db.runTransaction(async (tx) => {
     const [box, lineDoc] = await tx.getAll(ref, lineRef);
@@ -24844,6 +24900,177 @@ async function leaveUnscannedWaiting(db, {uid, businessId, ref, data}) {
 }
 
 /**
+ * Boxes that stayed (docs/PIECES_STAYED.md): on a container still loading
+ * or already shipped, the boxes ticked (by the numbers on their labels)
+ * leave it as a waiting part of the same package; the rest stay on. The
+ * container's tallies drop by the boxes that left; the line remembers its
+ * box numbers and which stayed, so its labels and messages name them. A
+ * retried request (same `requestId`) answers with the part it made.
+ *
+ * After the transaction: the History of both lines and of the container,
+ * the owner's and the platform admins' alert, and - when the container has
+ * already shipped, so the sender and receiver were told every box left -
+ * a corrected "departed" message naming the boxes that went and those that
+ * follow.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {uid, businessId, ref (the container), data:
+ *   {lineId, pieceNumbers, requestId}}.
+ * @return {Promise<object>} {success, alreadyDone, line, part, container,
+ *   messaged}.
+ */
+async function piecesStayed(db, {uid, businessId, ref, data}) {
+  const lineId = String(data.lineId || "").trim();
+  if (!lineId || lineId.includes("/")) {
+    throw containerRefusal("line_not_found", []);
+  }
+  const requestId = stayedRequestIdOf(data.requestId);
+  if (!requestId) throw loadingRefusal("stayed_request_invalid", lineId);
+  const lineRef = db.collection("containerLines").doc(lineId);
+  const partRef = db.collection("containerLines").doc();
+  const done = await db.runTransaction(async (tx) => {
+    const [box, lineDoc] = await tx.getAll(ref, lineRef);
+    if (!box.exists || String(box.data()?.businessId) !== businessId) {
+      throw new HttpsError(
+          "not-found", CONTAINER_MESSAGES.container_not_found);
+    }
+    const boxData = box.data() || {};
+    const row = lineDoc.exists ? lineDoc.data() || {} : null;
+    const decision = piecesStayedDecision({line: row, lineId, businessId,
+      container: boxData, containerId: ref.id, numbers: data.pieceNumbers,
+      requestId});
+    if (decision.refusal) throw loadingRefusal(decision.refusal, lineId);
+    if (decision.change === "none") {
+      const partDoc = await tx.get(
+          db.collection("containerLines").doc(decision.partId));
+      const partLine = partDoc.exists ? partDoc.data() || {} : {};
+      return {row, boxData, alreadyDone: true, part: {
+        partLineId: decision.partId,
+        trackingCode: String(partLine.trackingCode || ""),
+        pieceCount: partDoc.exists ? linePieceCount(partLine) : 0,
+      }};
+    }
+    const group = await txLineGroup(tx, db, businessId, lineId, row);
+    const business = await tx.get(
+        db.collection("businesses").doc(businessId));
+    const now = FirestoreFieldValue.serverTimestamp();
+    const stayedBefore = Array.isArray(row.piecesStayedNumbers) ?
+      row.piecesStayedNumbers : [];
+    const stayedNumbers = [...new Set([...stayedBefore,
+      ...decision.stayingNumbers])].sort((a, b) => a - b);
+    const plan = {id: lineId, line: row, split: true,
+      going: decision.going, staying: decision.staying,
+      goingNumbers: decision.goingNumbers,
+      stayingNumbers: decision.stayingNumbers, numbersOf: decision.of};
+    const {going, part} = txSplitLine(tx, db, {plan, group,
+      lastIndex: new Map(), partRef, businessId, uid, now,
+      lineFields: {
+        piecesStayedNumbers: stayedNumbers,
+        piecesStayedAt: now,
+        piecesStayedByStaffId: uid,
+        stayedPartLineId: partRef.id,
+        lastStayedRequestId: requestId,
+        lastStayedPartId: partRef.id,
+        // Scanned pieces past what is left on the line no longer count.
+        ...(Number(row.loadScannedPieces) > decision.going.length ?
+          {loadScannedPieces: decision.going.length} : {}),
+      },
+      partFields: {
+        stayedFromContainerId: ref.id,
+        stayedFromLineId: lineId,
+      },
+      proofSettings: packageProof.proofSettingsOf(business.data() || {})});
+    const after = {...row, ...going, pieceNumbers: decision.goingNumbers,
+      pieceNumbersOf: decision.of, piecesStayedNumbers: stayedNumbers,
+      stayedPartLineId: partRef.id};
+    const delta = addCountDeltas(containerLinesCountsDelta([after], 1),
+        containerLinesCountsDelta([row], -1));
+    const increments = {};
+    for (const [key, value] of Object.entries(delta)) {
+      increments[key] = FirestoreFieldValue.increment(value);
+    }
+    tx.set(ref, {...increments, updatedAt: now}, {merge: true});
+    return {row: after, part, boxData, delta, alreadyDone: false,
+      numbers: decision.stayingNumbers, of: decision.of,
+      businessName: String(business.data()?.name || "")};
+  });
+  let messaged = false;
+  if (!done.alreadyDone) {
+    const label = String(done.boxData.label ||
+      done.boxData.containerNumber || ref.id);
+    await splitAudits(businessId, uid, label, done.part);
+    await containerAudit(businessId, ref.id, "pieces_stayed", uid,
+        stayedAuditSummary({numbers: done.numbers, of: done.of,
+          customer: lineCustomerName(done.row),
+          partCode: done.part.trackingCode, going: done.part.going, label}));
+    messaged = await afterPiecesStayed(db, {uid, businessId, ref, done,
+      label});
+  }
+  return {
+    success: true,
+    alreadyDone: done.alreadyDone,
+    messaged,
+    line: loadLineView(lineId, done.row),
+    part: {lineId: done.part.partLineId,
+      trackingCode: done.part.trackingCode,
+      pieceCount: done.part.pieceCount},
+    container: loadContainerView(ref.id, done.boxData, done.delta),
+  };
+}
+
+/**
+ * What follows boxes that stayed, none of it able to undo the split: the
+ * owner's and the platform admins' alert, and on a shipped container the
+ * corrected departed message (its own rows, `shipped_stayed_<n>`, so the
+ * first departed message is never sent twice).
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {uid, businessId, ref, done, label}.
+ * @return {Promise<boolean>} Whether a corrected message was queued.
+ */
+async function afterPiecesStayed(db, {uid, businessId, ref, done, label}) {
+  let messaged = false;
+  try {
+    const actor = (await db.collection("users").doc(uid).get()).data();
+    const copy = stayedAlertCopy({business: done.businessName,
+      customer: lineCustomerName(done.row), numbers: done.numbers,
+      of: done.of, label, actor: staffDisplayName(actor)});
+    const alertData = {type: "container_line", businessId,
+      containerId: ref.id, lineId: done.part.partLineId};
+    await notifyBusinessOwnerInLanguage({businessId, ...copy,
+      data: alertData});
+    await safeNotifyAdminsForPlatformEvent({capability: "businesses",
+      settingKey: "businessActivity", title: copy.title, body: copy.body,
+      data: alertData});
+  } catch (error) {
+    logger.warn("Boxes stayed: alert failed", {businessId,
+      error: error?.message || String(error)});
+  }
+  if (String(done.boxData.status || "") !== CONTAINER_STATUS.SHIPPED) {
+    return messaged;
+  }
+  try {
+    const stayedCount = Array.isArray(done.row.piecesStayedNumbers) ?
+      done.row.piecesStayedNumbers.length : 0;
+    const tally = await queueContainerLineUpdate(db, {
+      lineRef: db.collection("containerLines").doc(done.part.lineId),
+      businessId, containerId: ref.id, businessName: done.businessName,
+      update: CONTAINER_UPDATE.SHIPPED,
+      messageKey: `shipped_stayed_${stayedCount}`,
+      status: containerWhatsAppConfigured() ?
+        CONTAINER_UPDATE_STATUS.QUEUED : CONTAINER_UPDATE_STATUS.WAITING,
+      requeue: false,
+      staffId: uid,
+    });
+    messaged = tally.queued + tally.waiting > 0;
+  } catch (error) {
+    logger.warn("Boxes stayed: corrected message failed", {businessId,
+      error: error?.message || String(error)});
+  }
+  return messaged;
+}
+
+/**
  * The scan to load actions on assignContainerLines. Same gate as adding by
  * hand: the containers permission (owners and admins hold it).
  *
@@ -24867,6 +25094,8 @@ async function containerLoadingAction(db, {uid, businessId, data}) {
       return undoLoadScan(db, args);
     case LOAD_ACTION.LOAD_SUMMARY:
       return loadSummary(db, args);
+    case LOAD_ACTION.PIECES_STAYED:
+      return piecesStayed(db, args);
     default:
       return leaveUnscannedWaiting(db, args);
   }
@@ -26617,9 +26846,11 @@ async function queueContainerLineUpdate(db, args) {
                   containerUpdateMessageId(lineRef.id, "receiver", kind))));
       if (keepsPlainReceived(plain.exists, asked.exists)) ask = "";
     }
+    // `messageKey`: a message of its own beside the one already sent for
+    // this update (a corrected departed message after boxes stayed).
     const rowRefs = send.map((who) => db.collection("containerUpdates")
         .doc(containerUpdateMessageId(lineRef.id, who.role,
-            rowUpdateFor(update, who.role, ask))));
+            args.messageKey || rowUpdateFor(update, who.role, ask))));
     const rows = rowRefs.length > 0 ? await tx.getAll(...rowRefs) : [];
     const entries = skipped.map((who) =>
       ({role: who.role, status: "skipped", reason: who.reason}));
