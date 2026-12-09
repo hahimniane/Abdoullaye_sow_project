@@ -22,6 +22,7 @@
 /// for the M221. Pure Dart, unit-tested without Firebase or a printer.
 library;
 
+import 'dart:convert' show base64Decode;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -242,9 +243,18 @@ class PackageLabelSet {
     this.hasContainer = false,
     this.businessName = '',
     this.businessPhone = '',
+    this.labelLogo = '',
   });
 
   final List<PackageLabel> labels;
+
+  /// The business's black-and-white label logo (docs/LABEL_LOGO.md), a PNG
+  /// data URI; '' = a plain label.
+  final String labelLogo;
+
+  /// [labelLogo]'s PNG bytes, or null when there is none or it is unusable
+  /// (an odd value never breaks a label: it prints plain).
+  Uint8List? get logoBytes => packageLabelLogoBytes(labelLogo);
 
   /// The container's number (or name); empty for waiting packages.
   final String reference;
@@ -270,7 +280,26 @@ class PackageLabelSet {
       hasContainer: map['hasContainer'] == true,
       businessName: _text(map['businessName'], 160),
       businessPhone: _text(map['businessPhone'], 40),
+      labelLogo: map['labelLogo'] is String ? map['labelLogo'] as String : '',
     );
+  }
+}
+
+/// The PNG bytes of a label logo data URI, or null.
+Uint8List? packageLabelLogoBytes(String dataUri) {
+  const prefix = 'data:image/png;base64,';
+  if (!dataUri.startsWith(prefix)) return null;
+  try {
+    final bytes = base64Decode(dataUri.substring(prefix.length));
+    // A PNG starts with its 8-byte signature.
+    const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    if (bytes.length < 24) return null;
+    for (var i = 0; i < sig.length; i++) {
+      if (bytes[i] != sig[i]) return null;
+    }
+    return bytes;
+  } on FormatException {
+    return null;
   }
 }
 
@@ -383,6 +412,9 @@ class PackageLabelLayout {
     required this.link,
     required this.texts,
     this.ruleTop,
+    this.logo,
+    this.logoTop = 0,
+    this.logoHeight = 0,
   });
 
   final TagLabelSize size;
@@ -397,6 +429,12 @@ class PackageLabelLayout {
 
   /// The thin line above the footer; null when there is no footer.
   final double? ruleTop;
+
+  /// The business's label logo (PNG bytes) and its band across the top,
+  /// margin to margin (millimetres); null / 0 = no logo.
+  final Uint8List? logo;
+  final double logoTop;
+  final double logoHeight;
 
   PackageLabelText? part(PackageLabelPart part) {
     for (final t in texts) {
@@ -462,6 +500,7 @@ PackageLabelLayout layoutPackageLabel(
   String businessName = '',
   String businessPhone = '',
   String reference = '',
+  Uint8List? logo,
 }) {
   final w = size.widthMm;
   final h = size.heightMm;
@@ -469,8 +508,15 @@ PackageLabelLayout layoutPackageLabel(
   final margin =
       big ? 6.35 : (math.min(w, h) * 0.04).clamp(1.2, 3.0).toDouble();
   final innerW = w - 2 * margin;
-  final innerH = h - 2 * margin;
-  final gap = math.max(0.5, innerH * 0.012);
+  final gap = math.max(0.5, (h - 2 * margin) * 0.012);
+  // The label logo (docs/LABEL_LOGO.md): a band across the top; the QR and
+  // the text take what is left below it.
+  final hasLogo = logo != null && logo.isNotEmpty;
+  final logoH = hasLogo
+      ? ((h - 2 * margin) * 0.14).clamp(6.0, 20.0).toDouble()
+      : 0.0;
+  final top = margin + (hasLogo ? logoH + 2 * gap : 0);
+  final innerH = h - margin - top;
 
   // One label per piece: "CL-K7M4P2 · 1 of 3", the server's words
   // (container_labels.js), printed whole with the code.
@@ -526,7 +572,7 @@ PackageLabelLayout layoutPackageLabel(
   if (u < 0) u = 0;
 
   final texts = <PackageLabelText>[];
-  var y = margin + qr + gap;
+  var y = top + qr + gap;
   for (final line in lines) {
     if (line.gapBefore) y += gap;
     final nominal = line.scale * u;
@@ -559,7 +605,7 @@ PackageLabelLayout layoutPackageLabel(
   // on the right, whole.
   final footFont = footerScale * u;
   final footH = footFont * _lineHeight;
-  final footTop = margin + innerH - footH;
+  final footTop = top + innerH - footH;
   final ref = reference.trim();
   var refW = 0.0;
   var refFont = footFont;
@@ -598,11 +644,14 @@ PackageLabelLayout layoutPackageLabel(
     size: size,
     margin: margin,
     qrLeft: (w - qr) / 2,
-    qrTop: margin,
+    qrTop: top,
     qrSide: qr,
     link: label.link,
     texts: texts,
     ruleTop: footTop - gap / 2 - rule,
+    logo: hasLogo ? logo : null,
+    logoTop: hasLogo ? margin : 0,
+    logoHeight: logoH,
   );
 }
 
@@ -663,6 +712,8 @@ Future<Uint8List> buildPackageLabelsPdf(
   final mono = pw.Font.courier();
   final monoBold = pw.Font.courierBold();
   const mmToPt = 72 / 25.4;
+  final logo = set.logoBytes;
+  final logoImage = logo == null ? null : pw.MemoryImage(logo);
   for (final label in set.labels) {
     final layout = layoutPackageLabel(
       label,
@@ -670,6 +721,7 @@ Future<Uint8List> buildPackageLabelsPdf(
       businessName: set.businessName,
       businessPhone: set.businessPhone,
       reference: set.reference,
+      logo: logo,
     );
     final qr = qrs.putIfAbsent(layout.link, () => tagQrMatrix(layout.link));
     final runs = qrRuns(qr);
@@ -714,6 +766,16 @@ Future<Uint8List> buildPackageLabelsPdf(
                 },
               ),
             ),
+            if (logoImage != null && layout.logoHeight > 0)
+              pw.Positioned(
+                left: layout.margin * mmToPt,
+                top: layout.logoTop * mmToPt,
+                child: pw.SizedBox(
+                  width: (size.widthMm - 2 * layout.margin) * mmToPt,
+                  height: layout.logoHeight * mmToPt,
+                  child: pw.Image(logoImage, fit: pw.BoxFit.contain),
+                ),
+              ),
             for (final t in layout.texts)
               if (t.fontMm > 0)
                 pw.Positioned(

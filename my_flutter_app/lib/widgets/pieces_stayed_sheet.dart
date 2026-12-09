@@ -22,17 +22,16 @@ Future<String?> showPiecesStayedSheet(
   required String containerStatus,
   required ContainerLine line,
   required String title,
-}) =>
-    showLotSheet<String>(
-      context,
-      PiecesStayedSheet(
-        businessId: businessId,
-        containerId: containerId,
-        containerStatus: containerStatus,
-        line: line,
-        title: title,
-      ),
-    );
+}) => showLotSheet<String>(
+  context,
+  PiecesStayedSheet(
+    businessId: businessId,
+    containerId: containerId,
+    containerStatus: containerStatus,
+    line: line,
+    title: title,
+  ),
+);
 
 /// A refused save in plain words, by `details.reason`.
 String piecesStayedErrorText(AppLocalizations l10n, Object error) {
@@ -94,7 +93,9 @@ class _PiecesStayedSheetState extends State<PiecesStayedSheet> {
     final l10n = AppLocalizations.of(context)!;
     final problem = stayedSelectionProblem(_ticked, _choices.length);
     if (problem != null) {
-      setState(() => _error = problem == 'all' ? l10n.stayPickAll : l10n.stayPickSome);
+      setState(
+        () => _error = problem == 'all' ? l10n.stayPickAll : l10n.stayPickSome,
+      );
       return;
     }
     setState(() {
@@ -104,19 +105,23 @@ class _PiecesStayedSheetState extends State<PiecesStayedSheet> {
     try {
       final result = await FirebaseFunctions.instance
           .httpsCallable(piecesStayedCallable)
-          .call<Object?>(piecesStayedRequest(
-            businessId: widget.businessId,
-            containerId: widget.containerId,
-            lineId: widget.line.id,
-            pieceNumbers: _ticked,
-            requestId: _requestId,
-          ));
+          .call<Object?>(
+            piecesStayedRequest(
+              businessId: widget.businessId,
+              containerId: widget.containerId,
+              lineId: widget.line.id,
+              pieceNumbers: _ticked,
+              requestId: _requestId,
+            ),
+          );
       if (!mounted) return;
       final answer = PiecesStayedAnswer.fromCallable(result.data);
       final boxes = numbersText(_ticked);
-      Navigator.of(context).pop(answer.messaged
-          ? l10n.stayDoneMessaged(boxes, answer.partCode)
-          : l10n.stayDone(boxes, answer.partCode));
+      Navigator.of(context).pop(
+        answer.messaged
+            ? l10n.stayDoneMessaged(boxes, answer.partCode)
+            : l10n.stayDone(boxes, answer.partCode),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -166,25 +171,37 @@ class _PiecesStayedSheetState extends State<PiecesStayedSheet> {
               controlAffinity: ListTileControlAffinity.leading,
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: Text.rich(TextSpan(children: [
+              title: Text.rich(
                 TextSpan(
-                  text: l10n.stayBoxOf(choice.number, _of),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  children: [
+                    TextSpan(
+                      text: l10n.stayBoxOf(choice.number, _of),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    TextSpan(text: '   ${choice.name}'),
+                  ],
                 ),
-                TextSpan(text: '   ${choice.name}'),
-              ])),
+              ),
             ),
           const SizedBox(height: AppSpacing.sm),
           Text(
             l10n.stayExplain,
-            style: const TextStyle(fontSize: 13, height: 1.4, color: AppColors.muted),
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: AppColors.muted,
+            ),
           ),
           if (shipped) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
               l10n.stayShippedNote,
               key: const Key('stayed-shipped-note'),
-              style: const TextStyle(fontSize: 13, height: 1.4, color: AppColors.muted),
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: AppColors.muted,
+              ),
             ),
           ],
         ],

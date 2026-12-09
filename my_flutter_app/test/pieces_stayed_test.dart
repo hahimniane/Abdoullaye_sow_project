@@ -11,24 +11,23 @@ ContainerLine _line({
   int? of,
   List<int>? stayed,
   int scanned = 0,
-}) =>
-    ContainerLine.fromMap('l1', {
-      'businessId': 'b1',
-      'containerId': 'c1',
-      'containerStatus': 'shipped',
-      'kind': kind,
-      'ownerKind': 'customer',
-      if (kind != 'car')
-        'pieces': [
-          for (var i = 0; i < boxes; i++)
-            {'id': 'p$i', 'kind': 'box', 'description': 'Clothes'},
-        ],
-      if (kind == 'car') 'vinNumber': '1HGCM82633A004352',
-      'pieceNumbers': ?numbers,
-      'pieceNumbersOf': ?of,
-      'piecesStayedNumbers': ?stayed,
-      'loadScannedPieces': scanned,
-    });
+}) => ContainerLine.fromMap('l1', {
+  'businessId': 'b1',
+  'containerId': 'c1',
+  'containerStatus': 'shipped',
+  'kind': kind,
+  'ownerKind': 'customer',
+  if (kind != 'car')
+    'pieces': [
+      for (var i = 0; i < boxes; i++)
+        {'id': 'p$i', 'kind': 'box', 'description': 'Clothes'},
+    ],
+  if (kind == 'car') 'vinNumber': '1HGCM82633A004352',
+  'pieceNumbers': ?numbers,
+  'pieceNumbersOf': ?of,
+  'piecesStayedNumbers': ?stayed,
+  'loadScannedPieces': scanned,
+});
 
 void main() {
   test('a line never split by box is numbered 1..n of n', () {
@@ -40,7 +39,12 @@ void main() {
   });
 
   test('kept numbers are read back, and the note names what stayed', () {
-    final left = _line(boxes: 5, numbers: [1, 2, 4, 6, 7], of: 7, stayed: [3, 5]);
+    final left = _line(
+      boxes: 5,
+      numbers: [1, 2, 4, 6, 7],
+      of: 7,
+      stayed: [3, 5],
+    );
     final n = pieceNumberingOf(left);
     expect(n.numbers, [1, 2, 4, 6, 7]);
     expect(n.of, 7);
@@ -55,9 +59,18 @@ void main() {
   });
 
   test('broken stored numbers fall back to 1..n', () {
-    expect(pieceNumberingOf(_line(boxes: 3, numbers: [1, 2], of: 7)).kept, isFalse);
-    expect(pieceNumberingOf(_line(boxes: 2, numbers: [3, 9], of: 7)).kept, isFalse);
-    expect(pieceNumberingOf(_line(boxes: 2, numbers: [3, 3], of: 7)).kept, isFalse);
+    expect(
+      pieceNumberingOf(_line(boxes: 3, numbers: [1, 2], of: 7)).kept,
+      isFalse,
+    );
+    expect(
+      pieceNumberingOf(_line(boxes: 2, numbers: [3, 9], of: 7)).kept,
+      isFalse,
+    );
+    expect(
+      pieceNumberingOf(_line(boxes: 2, numbers: [3, 3], of: 7)).kept,
+      isFalse,
+    );
   });
 
   test('who gets the button', () {

@@ -39,7 +39,8 @@ PieceNumbering pieceNumberingOf(ContainerLine line) {
   final count = line.allPieces.length;
   final raw = line.pieceNumbers;
   final of = line.pieceNumbersOf;
-  final usable = count > 0 &&
+  final usable =
+      count > 0 &&
       of > 0 &&
       raw.length == count &&
       raw.every((n) => n > 0 && n <= of) &&
@@ -119,8 +120,9 @@ class StayedNote {
 StayedNote? stayedNoteOf(ContainerLine line) {
   final numbering = pieceNumberingOf(line);
   if (!numbering.kept) return null;
-  final stayed = line.piecesStayedNumbers
-      .where((n) => !numbering.numbers.contains(n));
+  final stayed = line.piecesStayedNumbers.where(
+    (n) => !numbering.numbers.contains(n),
+  );
   return StayedNote(
     boxes: numbersText(numbering.numbers),
     of: numbering.of,

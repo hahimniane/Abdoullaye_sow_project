@@ -102,6 +102,37 @@ Future<LabelBitmap> renderPackageLabelBitmap(PackageLabelLayout layout) async {
     canvas.restore();
   }
 
+  // The business's label logo (docs/LABEL_LOGO.md), fitted into its band
+  // and centred; a picture that will not decode leaves the band blank.
+  final logo = layout.logo;
+  if (logo != null && layout.logoHeight > 0) {
+    try {
+      final codec = await ui.instantiateImageCodec(logo);
+      final frame = await codec.getNextFrame();
+      final img = frame.image;
+      final boxW = (size.widthMm - 2 * layout.margin) * _dotsPerMm;
+      final boxH = layout.logoHeight * _dotsPerMm;
+      final fit = math.min(boxW / img.width, boxH / img.height);
+      final dw = img.width * fit;
+      final dh = img.height * fit;
+      canvas.drawImageRect(
+        img,
+        ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        ui.Rect.fromLTWH(
+          layout.margin * _dotsPerMm + (boxW - dw) / 2,
+          layout.logoTop * _dotsPerMm + (boxH - dh) / 2,
+          dw,
+          dh,
+        ),
+        ui.Paint()..filterQuality = ui.FilterQuality.medium,
+      );
+      img.dispose();
+      codec.dispose();
+    } catch (_) {
+      // Plain label.
+    }
+  }
+
   final ruleTop = layout.ruleTop;
   if (ruleTop != null) {
     canvas.drawRect(
