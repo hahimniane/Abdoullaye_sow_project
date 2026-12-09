@@ -326,6 +326,10 @@ const rules: Rule[] = [
   [/^Split (\S+): (\d+) of (\d+) pieces to (.+), (\d+) stay waiting as (\S+)$/, (m) =>
     `Partage de ${m[1]} : ${m[2]} colis sur ${m[3]} vers ${m[4]}, ${m[5]} ` +
       `${Number(m[5]) === 1 ? "reste" : "restent"} en attente sous ${m[6]}`],
+  // Boxes that stayed (docs/PIECES_STAYED.md, pieces_stayed.js).
+  [/^Stayed at the shop: boxes (.+?) \/ (\d+)(?: \((.+)\))?\. Now waiting as (\S+)\. (\d+) stay on (.+)\.$/, (m) =>
+    `Restés au magasin : colis n° ${m[1]} sur ${m[2]}${m[3] !== undefined ? ` (${m[3]})` : ""}. ` +
+    `Maintenant en attente sous ${m[4]}. ${m[5]} ${m[5] === "1" ? "reste" : "restent"} dans ${m[6]}.`],
   [/^Split from (\S+): (\d+) pieces? waiting for a container$/, (m) =>
     `Partagé depuis ${m[1]} : ${m[2]} colis en attente d’un conteneur`],
   [new RegExp(`^Removed (.+) \\((${MONEY})\\) from (.+)$`), (m) =>

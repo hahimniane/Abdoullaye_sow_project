@@ -385,6 +385,15 @@ final List<_Rule> _rules = [
           'Partage de ${m[1]} : ${m[2]} colis sur ${m[3]} vers ${m[4]}, '
           '${m[5]} ${int.tryParse(m[5]!) == 1 ? 'reste' : 'restent'} '
           'en attente sous ${m[6]}'),
+  // Boxes that stayed (docs/PIECES_STAYED.md, pieces_stayed.js).
+  _Rule(
+      r'^Stayed at the shop: boxes (.+?) / (\d+)(?: \((.+)\))?\. '
+      r'Now waiting as (\S+)\. (\d+) stay on (.+)\.$',
+      (m, _) =>
+          'Restés au magasin : colis n° ${m[1]} sur ${m[2]}'
+          '${m[3] != null ? ' (${m[3]})' : ''}. '
+          'Maintenant en attente sous ${m[4]}. ${m[5]} '
+          '${int.tryParse(m[5]!) == 1 ? 'reste' : 'restent'} dans ${m[6]}.'),
   _Rule(r'^Split from (\S+): (\d+) pieces? waiting for a container$',
       (m, _) =>
           'Partagé depuis ${m[1]} : ${m[2]} colis en attente d’un conteneur'),
