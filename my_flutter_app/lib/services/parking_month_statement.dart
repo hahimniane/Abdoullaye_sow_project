@@ -7,6 +7,7 @@ library;
 import 'package:intl/intl.dart';
 
 import 'lot_ledger.dart' show LotActivity, lotDateOf;
+import 'parking_discount.dart' show parkingDiscountsOf;
 import 'staff_expense_credit.dart';
 import 'staff_expense_credit.dart' as credit show earlierExpenseCents;
 
@@ -129,6 +130,149 @@ int _centsOf(Map<String, dynamic> row, List<String> centsKeys,
   return 0;
 }
 
+// ---- Rate changes (docs/PARKING_RATE_CHANGE.md) ---------------------------
+// One rule, three copies (functions JS, console TS, this file), pinned by
+// functions/test/fixtures/parking-rate-change-cases.json.
+
+/// A car's `rateChanges` as (day number, cents), sorted, bad entries dropped.
+List<({int day, int cents})> _rateChangeList(Map<String, dynamic> row) {
+  final raw = row['rateChanges'];
+  if (raw is! List) return const [];
+  final out = <({int day, int cents})>[];
+  for (final c in raw) {
+    if (c is! Map) continue;
+    final key = _text(c['fromDayKey'], 10);
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(key);
+    final cents = num.tryParse('${c['dailyRateCents'] ?? ''}');
+    if (m == null || cents == null || !cents.isFinite || cents <= 0) continue;
+    final day = DateTime.utc(
+                int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!))
+            .millisecondsSinceEpoch ~/
+        _dayMs;
+    out.add((day: day, cents: cents.round()));
+  }
+  out.sort((a, b) => a.day.compareTo(b.day));
+  return out;
+}
+
+/// Whether the car has a live rate change.
+bool parkingHasRateChanges(Map<String, dynamic> row) =>
+    _rateChangeList(row).isNotEmpty;
+
+/// The base daily rate in cents: the rate before the first change.
+int parkingBaseRateCents(Map<String, dynamic> row) {
+  final dollars = num.tryParse('${row['dailyRate'] ?? ''}');
+  if (dollars != null && dollars.isFinite && dollars > 0) {
+    return (dollars * 100).round();
+  }
+  final cents = num.tryParse('${row['dailyRateCents'] ?? ''}');
+  return cents != null && cents.isFinite && cents > 0 ? cents.round() : 0;
+}
+
+/// The daily rate on day number [day]: the last change on or before it, else
+/// the base rate.
+int rateOnDayCents(Map<String, dynamic> row, int day) {
+  var rate = parkingBaseRateCents(row);
+  for (final c in _rateChangeList(row)) {
+    if (c.day <= day) rate = c.cents;
+  }
+  return rate;
+}
+
+/// Consecutive days at one rate.
+class ParkingRateSegment {
+  const ParkingRateSegment({
+    required this.fromDayKey,
+    required this.toDayKey,
+    required this.days,
+    required this.rateCents,
+    required this.cents,
+  });
+
+  final String fromDayKey;
+  final String toDayKey;
+  final int days;
+  final int rateCents;
+  final int cents;
+
+  ParkingRateSegment withCents(int value) => ParkingRateSegment(
+      fromDayKey: fromDayKey,
+      toDayKey: toDayKey,
+      days: days,
+      rateCents: rateCents,
+      cents: value);
+
+  Map<String, Object> toJson() => {
+        'fromDayKey': fromDayKey,
+        'toDayKey': toDayKey,
+        'days': days,
+        'rateCents': rateCents,
+        'cents': cents,
+      };
+}
+
+/// The days [fromDay]..[toDay] split into runs at the same rate, in order.
+List<ParkingRateSegment> rateSegments(
+    Map<String, dynamic> row, int fromDay, int toDay) {
+  if (toDay < fromDay) return const [];
+  final out = <ParkingRateSegment>[];
+  var segStart = fromDay;
+  var segRate = rateOnDayCents(row, fromDay);
+  void close(int lastDay) {
+    final days = lastDay - segStart + 1;
+    out.add(ParkingRateSegment(
+      fromDayKey: _dayKey(segStart),
+      toDayKey: _dayKey(lastDay),
+      days: days,
+      rateCents: segRate,
+      cents: days * segRate,
+    ));
+  }
+
+  for (final c in _rateChangeList(row)) {
+    if (c.day <= fromDay || c.day > toDay) continue;
+    final rate = rateOnDayCents(row, c.day);
+    if (rate == segRate) continue;
+    close(c.day - 1);
+    segStart = c.day;
+    segRate = rate;
+  }
+  close(toDay);
+  return out;
+}
+
+int _segmentSum(List<ParkingRateSegment> list) =>
+    list.fold(0, (s, g) => s + g.cents);
+
+/// What a whole stay costs by the rate rule; a stay shorter than its minimum
+/// charges the missing days at the last day's rate.
+int stayTotalCents(Map<String, dynamic> row, int startDay, int endDay) {
+  if (endDay < startDay) return 0;
+  var total = _segmentSum(rateSegments(row, startDay, endDay));
+  final minimum = (num.tryParse('${row['minimumDays'] ?? ''}') ?? 1).floor();
+  final days = endDay - startDay + 1;
+  if (minimum > days) total += (minimum - days) * rateOnDayCents(row, endDay);
+  return total;
+}
+
+/// [list] scaled so it adds up to [total] (the last line takes the
+/// remainder); unchanged when it already does or has nothing to scale.
+List<ParkingRateSegment> _scaleSegments(
+    List<ParkingRateSegment> list, int total) {
+  final raw = _segmentSum(list);
+  if (raw == total || raw <= 0 || list.isEmpty) return list;
+  var left = total;
+  final out = <ParkingRateSegment>[];
+  for (var i = 0; i < list.length; i++) {
+    final cents = i == list.length - 1
+        ? left
+        : (list[i].cents * total / raw).round();
+    left -= cents;
+    out.add(list[i].withCents(cents));
+  }
+  return out;
+}
+
 /// What the stay has run up by the end of a given day, in cents.
 int parkingAccruedThroughCents(
     Map<String, dynamic> row, int day, int today) {
@@ -139,7 +283,9 @@ int parkingAccruedThroughCents(
   if (end < start) return 0;
   final through = day < end ? day : end;
   final days = through - start + 1;
+  final changed = parkingHasRateChanges(row);
   if (leave == null) {
+    if (changed) return _segmentSum(rateSegments(row, start, through));
     final daily = ((num.tryParse('${row['dailyRate'] ?? ''}') ?? 0) * 100).round();
     return daily > 0 ? days * daily : 0;
   }
@@ -161,6 +307,12 @@ int parkingAccruedThroughCents(
     if (daily > 0) {
       total = (stayDays > minimumDays ? stayDays : minimumDays) * daily;
     }
+  }
+  if (changed) {
+    final whole = _segmentSum(rateSegments(row, start, end));
+    if (whole <= 0) return 0;
+    return (total * _segmentSum(rateSegments(row, start, through)) / whole)
+        .round();
   }
   return stayDays > 0 ? (total * days / stayDays).round() : 0;
 }
@@ -233,6 +385,15 @@ List<String> activityPaidVia(Map<String, dynamic> row) {
 bool parkingMonthCustomerPaid({required int monthCents, required int dueCents}) =>
     monthCents > 0 && dueCents <= 0;
 
+/// One live discount of a car, for its own line on a bill:
+/// "Discount - Agreed with owner -$18.00".
+class ParkingMonthDiscount {
+  const ParkingMonthDiscount({required this.amountCents, required this.reason});
+
+  final int amountCents;
+  final String reason;
+}
+
 class ParkingMonthBill {
   const ParkingMonthBill({
     required this.id,
@@ -260,6 +421,9 @@ class ParkingMonthBill {
     this.paymentMethod = '',
     this.paidVia = const [],
     this.recordable = false,
+    this.rateLines = const [],
+    this.priorDiscountCents = 0,
+    this.discounts = const [],
   });
 
   final String id;
@@ -278,6 +442,18 @@ class ParkingMonthBill {
   final int dueCents;
   final bool owes;
   final bool stillParked;
+
+  /// One line per run of days at one rate in this month
+  /// (docs/PARKING_RATE_CHANGE.md); a car never re-priced has one line.
+  final List<ParkingRateSegment> rateLines;
+
+  /// The part of the live discount that covered days before this month: the
+  /// bill shows "Unpaid from before" as [priorUnpaidCents] + this.
+  final int priorDiscountCents;
+
+  /// The car's live discounts, oldest first; [billDiscountLines] cuts them
+  /// to what this bill used.
+  final List<ParkingMonthDiscount> discounts;
   final bool partialMonth;
   final String customerName;
   final String customerPhone;
@@ -328,8 +504,12 @@ ParkingMonthBill? parkingMonthStatement(
   final coveredMonth = covered - prior > 0 ? covered - prior : 0;
   final monthCovered = coveredMonth < monthCents ? coveredMonth : monthCents;
   final monthDiscount = monthCovered - monthPaid;
+  final priorCovered = covered < prior ? covered : prior;
+  final priorPaid = paid < prior ? paid : prior;
+  final priorDiscount = priorCovered - priorPaid;
   final monthUnpaid = monthCents - monthCovered;
   final days = to - from + 1;
+  final rateLines = _monthRateLines(row, from, to, days, monthCents);
   final customer = _text(row['customerName']).isNotEmpty
       ? _text(row['customerName'])
       : _text(row['ownerName']);
@@ -364,7 +544,58 @@ ParkingMonthBill? parkingMonthStatement(
     paidVia: monthPaid > 0 ? parkingPaidVia(row) : const [],
     recordable: _text(row['paymentMethod'], 40) == 'direct' &&
         (_text(row['source'], 40) == 'business' || row['enteredByBusiness'] == true),
+    rateLines: rateLines,
+    priorDiscountCents: priorDiscount,
+    discounts: _liveDiscounts(row),
   );
+}
+
+/// The month's rate lines: one per run at one rate. A car never re-priced
+/// keeps today's single line (days x the average day rate).
+List<ParkingRateSegment> _monthRateLines(Map<String, dynamic> row, int from,
+    int to, int days, int monthCents) {
+  if (!parkingHasRateChanges(row)) {
+    return [
+      ParkingRateSegment(
+        fromDayKey: _dayKey(from),
+        toDayKey: _dayKey(to),
+        days: days,
+        rateCents: (monthCents / days).round(),
+        cents: monthCents,
+      ),
+    ];
+  }
+  return _scaleSegments(rateSegments(row, from, to), monthCents);
+}
+
+/// The car's live discounts, oldest first (mirrors the server's
+/// `liveDiscountLines`); [billDiscountLines] cuts them to what a bill used.
+List<ParkingMonthDiscount> _liveDiscounts(Map<String, dynamic> row) {
+  final live = [...parkingDiscountsOf(row)]
+    ..sort((a, b) => a.atMs.compareTo(b.atMs));
+  return [
+    for (final d in live)
+      if (!d.undone && d.amountCents > 0)
+        ParkingMonthDiscount(amountCents: d.amountCents, reason: d.reason),
+  ];
+}
+
+/// The discount lines one bill shows: the live discounts oldest first, cut to
+/// what the bill's days used of them; any rest has no reason. Mirrors the
+/// server's `billDiscountLines`.
+List<ParkingMonthDiscount> billDiscountLines(ParkingMonthBill b) {
+  var reached = b.monthDiscountCents + b.priorDiscountCents;
+  final out = <ParkingMonthDiscount>[];
+  for (final d in b.discounts) {
+    if (reached <= 0) break;
+    final cents = reached < d.amountCents ? reached : d.amountCents;
+    reached -= cents;
+    out.add(ParkingMonthDiscount(amountCents: cents, reason: d.reason));
+  }
+  if (reached > 0) {
+    out.add(ParkingMonthDiscount(amountCents: reached, reason: ''));
+  }
+  return out;
 }
 
 /// One customer for the month: every car on their phone, with its dates.
@@ -663,6 +894,15 @@ class ParkingMonthCustomer {
 
   /// Set on a member's OTHER bills: the name of the statement they are in.
   final String includedInStatementOf;
+
+  /// The part of the discounts that covered days before the month (cars'
+  /// sum); the bill shows it with "Unpaid from before".
+  int get priorDiscountCents =>
+      cars.fold(0, (s, b) => s + b.priorDiscountCents);
+
+  /// Every discount line that reached this bill, car by car.
+  List<ParkingMonthDiscount> get discounts =>
+      [for (final b in cars) ...billDiscountLines(b)];
 
   /// The same customer carrying (or included in) a team member's statement.
   ParkingMonthCustomer withStatement({
@@ -979,6 +1219,38 @@ List<ParkingMonthCustomer> parkingMonthCustomers(
   return customers;
 }
 
+/// One line of a bill: "Sep 22, 2026 to Oct 31, 2026: 40 days × $12.00 — $480.00".
+String _rateLineText(ParkingRateSegment g, {String indent = ''}) =>
+    '$indent${dayLabel(g.fromDayKey)} to ${dayLabel(g.toDayKey)}: ${g.days} day'
+    '${g.days == 1 ? '' : 's'} × ${parkingMoney(g.rateCents)} — '
+    '${parkingMoney(g.cents)}';
+
+/// The bill's rate lines: one per run at one rate. A bill without them keeps
+/// the single "days × rate" line.
+List<String> _billRateLines(ParkingMonthBill b, {String indent = ''}) {
+  if (b.rateLines.isNotEmpty) {
+    return [for (final g in b.rateLines) _rateLineText(g, indent: indent)];
+  }
+  return [
+    _rateLineText(
+        ParkingRateSegment(
+          fromDayKey: b.periodFrom,
+          toDayKey: b.periodTo,
+          days: b.days,
+          rateCents: b.dayRateCents,
+          cents: b.monthCents,
+        ),
+        indent: indent),
+  ];
+}
+
+/// The discount lines of a car's bill: one per discount that reached it.
+List<String> _discountTextLines(ParkingMonthBill b, {String indent = ''}) => [
+      for (final d in billDiscountLines(b))
+        '${indent}Discount${d.reason.isEmpty ? '' : ' — ${d.reason}'} — '
+            '-${parkingMoney(d.amountCents)}',
+    ];
+
 /// One customer's bill as WhatsApp text. Mirrors the server's byte for byte.
 String parkingMonthCustomerText(ParkingMonthCustomer c, String businessName) {
   final m = int.tryParse(c.monthKey.length >= 7 ? c.monthKey.substring(5, 7) : '') ?? 0;
@@ -995,16 +1267,13 @@ String parkingMonthCustomerText(ParkingMonthCustomer c, String businessName) {
     lines
       ..add([b.vehicle.isEmpty ? 'Car' : b.vehicle, if (b.vinNumber.isNotEmpty) 'VIN ${b.vinNumber}'].join(' · ') +
           named(c.registeredTo[i]))
-      ..add('  ${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)}: ${b.days} day'
-          '${b.days == 1 ? '' : 's'} × ${parkingMoney(b.dayRateCents)} — '
-          '${parkingMoney(b.monthCents)}');
-    if (b.priorUnpaidCents > 0) {
-      lines.add('  Unpaid from before — ${parkingMoney(b.priorUnpaidCents)}');
+      ..addAll(_billRateLines(b, indent: '  '));
+    final before = b.priorUnpaidCents + b.priorDiscountCents;
+    if (before > 0) {
+      lines.add('  Unpaid from before — ${parkingMoney(before)}');
     }
     if (b.monthPaidCents > 0) lines.add('  Paid — -${parkingMoney(b.monthPaidCents)}');
-    if (b.monthDiscountCents > 0) {
-      lines.add('  Discount — -${parkingMoney(b.monthDiscountCents)}');
-    }
+    lines.addAll(_discountTextLines(b, indent: '  '));
   }
   if (c.activities.isNotEmpty) lines..add('')..add('Activities');
   for (var i = 0; i < c.activities.length; i++) {
@@ -1030,12 +1299,14 @@ String parkingMonthCustomerText(ParkingMonthCustomer c, String businessName) {
   lines
     ..add('')
     ..add('Total for $month — ${parkingMoney(c.monthCents)}');
-  if (c.priorUnpaidCents > 0) {
-    lines.add('Unpaid from before — ${parkingMoney(c.priorUnpaidCents)}');
+  final cBefore = c.priorUnpaidCents + c.priorDiscountCents;
+  if (cBefore > 0) {
+    lines.add('Unpaid from before — ${parkingMoney(cBefore)}');
   }
   if (c.monthPaidCents > 0) lines.add('Paid — -${parkingMoney(c.monthPaidCents)}');
-  if (c.monthDiscountCents > 0) {
-    lines.add('Discount — -${parkingMoney(c.monthDiscountCents)}');
+  final discountAll = c.monthDiscountCents + c.priorDiscountCents;
+  if (discountAll > 0) {
+    lines.add('Discount — -${parkingMoney(discountAll)}');
   }
   lines.add(c.dueCents > 0 ? 'BALANCE DUE: ${parkingMoney(c.dueCents)}' : 'PAID IN FULL');
   return lines.join('\n');
@@ -1276,18 +1547,15 @@ String parkingMonthBillText(ParkingMonthBill b, String businessName) {
   if (car.isNotEmpty) lines.add(car);
   lines
     ..add('')
-    ..add('${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)}: ${b.days} day'
-        '${b.days == 1 ? '' : 's'} × ${parkingMoney(b.dayRateCents)} — '
-        '${parkingMoney(b.monthCents)}');
-  if (b.priorUnpaidCents > 0) {
-    lines.add('Unpaid from before — ${parkingMoney(b.priorUnpaidCents)}');
+    ..addAll(_billRateLines(b));
+  final before = b.priorUnpaidCents + b.priorDiscountCents;
+  if (before > 0) {
+    lines.add('Unpaid from before — ${parkingMoney(before)}');
   }
   if (b.monthPaidCents > 0) {
     lines.add('Paid — -${parkingMoney(b.monthPaidCents)}');
   }
-  if (b.monthDiscountCents > 0) {
-    lines.add('Discount — -${parkingMoney(b.monthDiscountCents)}');
-  }
+  lines.addAll(_discountTextLines(b));
   lines.add(b.dueCents > 0
       ? 'BALANCE DUE: ${parkingMoney(b.dueCents)}'
       : 'PAID IN FULL');

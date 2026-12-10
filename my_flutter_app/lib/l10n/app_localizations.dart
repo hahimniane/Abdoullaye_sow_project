@@ -42305,6 +42305,240 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'no code'**
   String get parkedVinNoCode;
+
+  /// No description provided for @rcrChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change rate'**
+  String get rcrChange;
+
+  /// No description provided for @rcrTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily rate'**
+  String get rcrTitle;
+
+  /// No description provided for @rcrNewRate.
+  ///
+  /// In en, this message translates to:
+  /// **'New daily rate'**
+  String get rcrNewRate;
+
+  /// No description provided for @rcrOtherPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Other price'**
+  String get rcrOtherPrice;
+
+  /// No description provided for @rcrPricePerDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Price per day'**
+  String get rcrPricePerDay;
+
+  /// No description provided for @rcrStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting'**
+  String get rcrStarting;
+
+  /// No description provided for @rcrWholeStayNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting on the parking day changes the rate for the whole stay.'**
+  String get rcrWholeStayNote;
+
+  /// No description provided for @rcrPreviewClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'{lines}. New total {total} (was {was}).'**
+  String rcrPreviewClosed(String lines, String total, String was);
+
+  /// No description provided for @rcrPreviewOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'From {date}: {rate} a day'**
+  String rcrPreviewOpen(String date, String rate);
+
+  /// No description provided for @rcrPreviewWhole.
+  ///
+  /// In en, this message translates to:
+  /// **'The whole stay: {rate} a day'**
+  String rcrPreviewWhole(String rate);
+
+  /// No description provided for @rcrSegment.
+  ///
+  /// In en, this message translates to:
+  /// **'{from} – {to}: {line}'**
+  String rcrSegment(String from, String to, String line);
+
+  /// No description provided for @rcrConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the daily rate?'**
+  String get rcrConfirmTitle;
+
+  /// No description provided for @rcrConfirmFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Charge {rate} a day from {date}.'**
+  String rcrConfirmFrom(String rate, String date);
+
+  /// No description provided for @rcrConfirmWhole.
+  ///
+  /// In en, this message translates to:
+  /// **'Charge {rate} a day for the whole stay.'**
+  String rcrConfirmWhole(String rate);
+
+  /// No description provided for @rcrConfirmTotal.
+  ///
+  /// In en, this message translates to:
+  /// **' The total goes from {was} to {total}.'**
+  String rcrConfirmTotal(String was, String total);
+
+  /// No description provided for @rcrDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate changed.'**
+  String get rcrDone;
+
+  /// No description provided for @rcrHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate history'**
+  String get rcrHistory;
+
+  /// No description provided for @rcrStartedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Started at {rate} a day'**
+  String rcrStartedAt(String rate);
+
+  /// No description provided for @rcrChangeLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{rate} a day from {date}'**
+  String rcrChangeLine(String rate, String date);
+
+  /// No description provided for @rcrUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo rate change'**
+  String get rcrUndo;
+
+  /// No description provided for @rcrUndoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this rate change?'**
+  String get rcrUndoTitle;
+
+  /// No description provided for @rcrUndoBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The car goes back to the earlier rate from {date}. It stays in the history as undone.'**
+  String rcrUndoBody(String date);
+
+  /// No description provided for @rcrUndoneDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate change undone.'**
+  String get rcrUndoneDone;
+
+  /// No description provided for @rcrReplacedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced · {date}'**
+  String rcrReplacedOn(String date);
+
+  /// No description provided for @rcrPricedByWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This car is priced by the week or month, so its daily rate cannot be changed here.'**
+  String get rcrPricedByWeek;
+
+  /// No description provided for @rcrEnterRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the new daily rate.'**
+  String get rcrEnterRate;
+
+  /// No description provided for @rcrSame.
+  ///
+  /// In en, this message translates to:
+  /// **'That rate already applies from this date.'**
+  String get rcrSame;
+
+  /// No description provided for @rcrBelowPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'The new total would be less than what was already paid and discounted on this car.'**
+  String get rcrBelowPaid;
+
+  /// No description provided for @rcrNotDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'A rate can only be changed on a car the business entered and collects itself.'**
+  String get rcrNotDirect;
+
+  /// No description provided for @rcrVoided.
+  ///
+  /// In en, this message translates to:
+  /// **'This car record was voided.'**
+  String get rcrVoided;
+
+  /// No description provided for @rcrInvalidAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a daily rate between \$0.01 and \$1,000.00.'**
+  String get rcrInvalidAmount;
+
+  /// No description provided for @rcrInvalidDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a date between the parking day and the last allowed day.'**
+  String get rcrInvalidDate;
+
+  /// No description provided for @rcrCardMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'That rate card no longer matches the price. Pick it again.'**
+  String get rcrCardMismatch;
+
+  /// No description provided for @rcrNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'That rate change was not found.'**
+  String get rcrNotFound;
+
+  /// No description provided for @rcrAlreadyUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'That rate change was already undone.'**
+  String get rcrAlreadyUndone;
+
+  /// No description provided for @rcrDiscountWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Discount'**
+  String get rcrDiscountWord;
+
+  /// No description provided for @rcrDiscountLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Discount — {reason}'**
+  String rcrDiscountLine(String reason);
+
+  /// No description provided for @rcrCarNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'That car record was not found.'**
+  String get rcrCarNotFound;
+
+  /// No description provided for @rcrDateTooFar.
+  ///
+  /// In en, this message translates to:
+  /// **'That date is too far ahead. Pick a date within the next 31 days.'**
+  String get rcrDateTooFar;
 }
 
 class _AppLocalizationsDelegate

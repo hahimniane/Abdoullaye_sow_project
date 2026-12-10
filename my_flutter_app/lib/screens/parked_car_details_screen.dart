@@ -47,6 +47,8 @@ import '../widgets/app_snackbars.dart';
 import '../widgets/async_action_button.dart';
 import '../widgets/business_parking_payment_badge.dart';
 import '../widgets/parking_discount_actions.dart';
+import '../widgets/parking_rate_change_actions.dart';
+import '../services/parking_rates.dart' show ParkingRateChoice, parkingRateChoices;
 import '../widgets/container_link_chip.dart';
 import '../widgets/phone_account_widgets.dart' show RecordPhoneFlagNotes;
 import '../widgets/lot_sheets.dart' show showLotSheet;
@@ -152,6 +154,10 @@ class _ParkedCarDetailsScreenState extends State<ParkedCarDetailsScreen> {
   // parking-only staff member simply gets no names and can still mark paid.
   Map<String, String> _staffNames = const {};
 
+  /// The lot's rate cards, for "Change rate". Empty until loaded (or when
+  /// the read is not allowed): the price can still be typed.
+  List<ParkingRateChoice> _rateChoices = const [];
+
   // "Whose car?" (docs/PARKING_TEAM_CARS.md): the car's team member while one
   // is picked. The picker lists the owner and every staff member, read once
   // when the screen opens; empty when the team cannot be read.
@@ -193,6 +199,7 @@ class _ParkedCarDetailsScreenState extends State<ParkedCarDetailsScreen> {
     _teamStaffId = widget.parkedCar.forStaffId;
     _teamCar = _teamStaffId.isNotEmpty;
     _loadStaffNames();
+    _loadRateChoices();
     _loadOwner();
     _loadContainerLink();
     _watchWhatsAppSwitch();
@@ -1884,6 +1891,21 @@ class _ParkedCarDetailsScreenState extends State<ParkedCarDetailsScreen> {
     );
   }
 
+  Future<void> _loadRateChoices() async {
+    final businessId = (_paymentFields['businessId'] ?? '').toString().trim();
+    if (businessId.isEmpty) return;
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('businesses')
+          .doc(businessId)
+          .get();
+      if (!mounted) return;
+      setState(() => _rateChoices = parkingRateChoices(snap.data()));
+    } catch (_) {
+      // Silent: "Other price" still works.
+    }
+  }
+
   Future<void> _loadStaffNames() async {
     final businessId = (_paymentFields['businessId'] ?? '').toString().trim();
     if (businessId.isEmpty) return;
@@ -2803,6 +2825,19 @@ class _ParkedCarDetailsScreenState extends State<ParkedCarDetailsScreen> {
               child: ParkingDiscountActions(
                 car: _paymentFields,
                 entryId: widget.parkedCar.id,
+                staffNames: _staffNames,
+                onChanged: _refreshFromRecord,
+              ),
+            ),
+          // Change the daily rate from a date, with its history and Undo
+          // (docs/PARKING_RATE_CHANGE.md); same permission as the discounts.
+          if (canRecordPayment)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: ParkingRateChangeActions(
+                car: _paymentFields,
+                entryId: widget.parkedCar.id,
+                rateChoices: _rateChoices,
                 staffNames: _staffNames,
                 onChanged: _refreshFromRecord,
               ),

@@ -34,9 +34,16 @@ class ParkingBalance {
     required this.balanceCents,
     required this.paidInFull,
     required this.stillParked,
+    this.rateLines = const [],
   });
 
+  /// The rate on the last counted day (today, or the leave day).
   final int dailyRateCents;
+
+  /// One line per run of days at one rate over the whole stay so far
+  /// (docs/PARKING_RATE_CHANGE.md); only when the car has rate changes. Not
+  /// part of [toJson]: the shared balance fixture predates it.
+  final List<ParkingRateSegment> rateLines;
 
   /// "YYYY-MM-DD" (UTC calendar day), '' when the car has no start day.
   final String sinceDayKey;
@@ -78,11 +85,6 @@ String _dayKey(int day) => DateTime.fromMillisecondsSinceEpoch(
   isUtc: true,
 ).toIso8601String().substring(0, 10);
 
-int _wholeCents(Object? value) {
-  final n = num.tryParse('${value ?? ''}');
-  return n != null && n.isFinite && n > 0 ? n.round() : 0;
-}
-
 int _paymentCents(Map<dynamic, dynamic> payment) {
   final cents = num.tryParse('${payment['amountCents'] ?? ''}');
   if (cents != null && cents.isFinite && cents.round() > 0) {
@@ -123,10 +125,9 @@ ParkingBalance? parkingBalanceNow(Map<String, dynamic> car, DateTime now) {
   final accrued = parkingAccruedThroughCents(car, today, today);
   final paid = _paidNowCents(car, today);
   final discount = parkingDiscountCentsOf(car);
-  final dollars = num.tryParse('${car['dailyRate'] ?? ''}');
-  final dailyRateCents = dollars != null && dollars.isFinite && dollars > 0
-      ? (dollars * 100).round()
-      : _wholeCents(car['dailyRateCents']);
+  final dailyRateCents = through >= start
+      ? rateOnDayCents(car, through)
+      : parkingBaseRateCents(car);
   final days = through - start + 1;
   return ParkingBalance(
     dailyRateCents: dailyRateCents,
@@ -139,5 +140,8 @@ ParkingBalance? parkingBalanceNow(Map<String, dynamic> car, DateTime now) {
     balanceCents: accrued - paid - discount > 0 ? accrued - paid - discount : 0,
     paidInFull: accrued > 0 && paid + discount >= accrued,
     stillParked: leave == null || leave >= today,
+    rateLines: through >= start && parkingHasRateChanges(car)
+        ? rateSegments(car, start, through)
+        : const [],
   );
 }

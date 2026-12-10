@@ -312,6 +312,9 @@ ParkingMonthCustomer coverOlderItems(
           paymentMethod: bill.cars[i].paymentMethod,
           paidVia: bill.cars[i].paidVia,
           recordable: bill.cars[i].recordable,
+          rateLines: bill.cars[i].rateLines,
+          priorDiscountCents: bill.cars[i].priorDiscountCents,
+          discounts: bill.cars[i].discounts,
         )
       else
         bill.cars[i],

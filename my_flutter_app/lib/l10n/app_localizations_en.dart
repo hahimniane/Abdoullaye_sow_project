@@ -25164,4 +25164,153 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get parkedVinNoCode => 'no code';
+
+  @override
+  String get rcrChange => 'Change rate';
+
+  @override
+  String get rcrTitle => 'Daily rate';
+
+  @override
+  String get rcrNewRate => 'New daily rate';
+
+  @override
+  String get rcrOtherPrice => 'Other price';
+
+  @override
+  String get rcrPricePerDay => 'Price per day';
+
+  @override
+  String get rcrStarting => 'Starting';
+
+  @override
+  String get rcrWholeStayNote =>
+      'Starting on the parking day changes the rate for the whole stay.';
+
+  @override
+  String rcrPreviewClosed(String lines, String total, String was) {
+    return '$lines. New total $total (was $was).';
+  }
+
+  @override
+  String rcrPreviewOpen(String date, String rate) {
+    return 'From $date: $rate a day';
+  }
+
+  @override
+  String rcrPreviewWhole(String rate) {
+    return 'The whole stay: $rate a day';
+  }
+
+  @override
+  String rcrSegment(String from, String to, String line) {
+    return '$from – $to: $line';
+  }
+
+  @override
+  String get rcrConfirmTitle => 'Change the daily rate?';
+
+  @override
+  String rcrConfirmFrom(String rate, String date) {
+    return 'Charge $rate a day from $date.';
+  }
+
+  @override
+  String rcrConfirmWhole(String rate) {
+    return 'Charge $rate a day for the whole stay.';
+  }
+
+  @override
+  String rcrConfirmTotal(String was, String total) {
+    return ' The total goes from $was to $total.';
+  }
+
+  @override
+  String get rcrDone => 'Rate changed.';
+
+  @override
+  String get rcrHistory => 'Rate history';
+
+  @override
+  String rcrStartedAt(String rate) {
+    return 'Started at $rate a day';
+  }
+
+  @override
+  String rcrChangeLine(String rate, String date) {
+    return '$rate a day from $date';
+  }
+
+  @override
+  String get rcrUndo => 'Undo rate change';
+
+  @override
+  String get rcrUndoTitle => 'Undo this rate change?';
+
+  @override
+  String rcrUndoBody(String date) {
+    return 'The car goes back to the earlier rate from $date. It stays in the history as undone.';
+  }
+
+  @override
+  String get rcrUndoneDone => 'Rate change undone.';
+
+  @override
+  String rcrReplacedOn(String date) {
+    return 'Replaced · $date';
+  }
+
+  @override
+  String get rcrPricedByWeek =>
+      'This car is priced by the week or month, so its daily rate cannot be changed here.';
+
+  @override
+  String get rcrEnterRate => 'Enter the new daily rate.';
+
+  @override
+  String get rcrSame => 'That rate already applies from this date.';
+
+  @override
+  String get rcrBelowPaid =>
+      'The new total would be less than what was already paid and discounted on this car.';
+
+  @override
+  String get rcrNotDirect =>
+      'A rate can only be changed on a car the business entered and collects itself.';
+
+  @override
+  String get rcrVoided => 'This car record was voided.';
+
+  @override
+  String get rcrInvalidAmount =>
+      'Enter a daily rate between \$0.01 and \$1,000.00.';
+
+  @override
+  String get rcrInvalidDate =>
+      'Pick a date between the parking day and the last allowed day.';
+
+  @override
+  String get rcrCardMismatch =>
+      'That rate card no longer matches the price. Pick it again.';
+
+  @override
+  String get rcrNotFound => 'That rate change was not found.';
+
+  @override
+  String get rcrAlreadyUndone => 'That rate change was already undone.';
+
+  @override
+  String get rcrDiscountWord => 'Discount';
+
+  @override
+  String rcrDiscountLine(String reason) {
+    return 'Discount — $reason';
+  }
+
+  @override
+  String get rcrCarNotFound => 'That car record was not found.';
+
+  @override
+  String get rcrDateTooFar =>
+      'That date is too far ahead. Pick a date within the next 31 days.';
 }
