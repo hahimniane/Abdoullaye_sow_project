@@ -27,6 +27,13 @@
  * path computes it, and arrives here as `totalCents`.
  */
 
+const {
+  dayKeyOf: monthDayKeyOf,
+  dayNumber: monthDayNumber,
+  rateOnDayCents,
+  stayTotalCents,
+} = require("./parking_month_statement");
+
 const BUSINESS_PARKING_PAYMENT_METHODS = Object.freeze([
   "direct",
   "payment_link",
@@ -639,7 +646,12 @@ function businessParkingClosePlan({entry, endDate}) {
       Number(data.dailyRateCents) || Number(data.dailyRate) * 100 || 0));
   if (dailyRateCents <= 0) return closeRefusal("daily_rate_missing");
 
-  const amountDueCents = days * dailyRateCents;
+  // A car whose rate changed prices each day at its day's rate.
+  const hasRateChanges = Array.isArray(data.rateChanges) &&
+    data.rateChanges.length > 0;
+  const amountDueCents = hasRateChanges ?
+    stayTotalCents(data, dayNumber(start), dayNumber(end)) :
+    days * dailyRateCents;
   const amountPaidCents = Math.max(
       0, Math.round(Number(data.amountPaidCents) || 0));
   const remainingCents =
@@ -831,6 +843,11 @@ function businessParkingOwnRateCents({record, start, end}) {
   const from = toDay(start);
   const to = toDay(end);
   if (from === null || to === null || to < from) return null;
+  if (daily > 0 && weekly <= 0 && monthly <= 0 &&
+    Array.isArray(r.rateChanges) && r.rateChanges.length > 0) {
+    return stayTotalCents(r, Math.round(from / 86400000),
+        Math.round(to / 86400000));
+  }
   let days = Math.round((to - from) / 86400000) + 1;
   let total = 0;
   if (monthly > 0) {
@@ -1217,6 +1234,296 @@ function parkingLinkCancelledFields(uid, at) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Changing a car's daily rate from a date (docs/PARKING_RATE_CHANGE.md).
+// ---------------------------------------------------------------------------
+
+/** What each rate-change refusal says (the reason code is the key). */
+const BUSINESS_PARKING_RATE_CHANGE_REFUSALS = Object.freeze({
+  car_voided: BUSINESS_PARKING_VOIDED_MESSAGE,
+  not_a_business_entry:
+    "Only a car this lot entered can have its rate changed.",
+  payment_method_not_direct:
+    "A car paid by payment link keeps its rate.",
+  priced_by_week_or_month:
+    "A car priced by the week or month cannot have its daily rate changed.",
+  rate_bad_amount: "Enter a daily rate between $0.01 and $1,000.00.",
+  rate_card_unknown: "That rate card is not on this lot.",
+  rate_card_mismatch: "That rate card does not have this daily rate.",
+  rate_bad_date: "Pick a valid starting date.",
+  rate_date_before_start: "The rate cannot start before the car was parked.",
+  rate_date_after_end: "The rate cannot start after the car left.",
+  rate_date_too_far: "The rate cannot start more than 31 days from today.",
+  rate_same: "The car already has that rate from that day.",
+  rate_below_paid:
+    "That rate would cost less than what was already paid and discounted.",
+  rate_change_not_found: "That rate change was not found.",
+  car_not_found: "Parking entry not found",
+});
+
+const RATE_CHANGE_MAX_CENTS = 100000;
+const RATE_CHANGE_OPEN_DAYS_AHEAD = 31;
+
+function rateChangeRefusal(reason) {
+  return {ok: false, reason, update: null, oldTotalCents: 0,
+    newTotalCents: 0, summary: ""};
+}
+
+function rateDollarsText(cents) {
+  return "$" + (Math.round(Number(cents) || 0) / 100).toFixed(2);
+}
+
+/**
+ * @param {string} key "2026-11-01".
+ * @return {string} "11/01/2026", as a History line prints it.
+ */
+function rateDayText(key) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ""));
+  return m ? `${m[2]}/${m[3]}/${m[1]}` : String(key || "");
+}
+
+function rateChangeDayOf(value, today) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return monthDayNumber(value.trim());
+  }
+  return monthDayNumber(value ?? today);
+}
+
+function rateChangeEligible(data) {
+  if (businessParkingVoided(data)) return "car_voided";
+  if (text(data.source, 40) !== BUSINESS_PARKING_SOURCE &&
+      data.enteredByBusiness !== true) return "not_a_business_entry";
+  if (text(data.paymentMethod, 40) !== "direct") {
+    return "payment_method_not_direct";
+  }
+  if ((Number(data.weeklyRate) || 0) > 0 ||
+      (Number(data.monthlyRate) || 0) > 0) return "priced_by_week_or_month";
+  return "";
+}
+
+function liveRateChanges(data) {
+  return (Array.isArray(data.rateChanges) ? data.rateChanges : [])
+      .filter((c) => c && typeof c === "object" && c.fromDayKey)
+      .sort((a, b) => String(a.fromDayKey).localeCompare(
+          String(b.fromDayKey)));
+}
+
+/**
+ * What a new total does to the payment status of a stay with a leave date:
+ * the money and the live discount against the new total.
+ *
+ * @param {object} data The car.
+ * @param {number} newTotalCents The recomputed total.
+ * @return {{ok: boolean, update: object}} ok false when the total would be
+ *   below what was paid plus discounted (no credits).
+ */
+function rateChangeClosedUpdate(data, newTotalCents) {
+  const paid = Math.max(0, Math.round(Number(data.amountPaidCents) || 0));
+  const discount = discountCents(data);
+  if (paid + discount > newTotalCents) return {ok: false, update: {}};
+  const update = {
+    amountDueCents: newTotalCents,
+    amountDue: dollars(newTotalCents),
+    totalCostCents: newTotalCents,
+    totalCost: dollars(newTotalCents),
+    ...directPaymentPayoutFields(Math.max(0, newTotalCents - discount)),
+  };
+  const status = text(data.paymentStatus, 40);
+  const wasPaid = status === BUSINESS_PARKING_PAYMENT_STATUS.PAID ||
+    status === BUSINESS_PARKING_PAYMENT_STATUS.SUCCEEDED;
+  if (newTotalCents > 0 && paid + discount >= newTotalCents) {
+    // Covered: the same settled shape a full payment leaves.
+    Object.assign(update, {
+      paymentStatus: BUSINESS_PARKING_PAYMENT_STATUS.PAID,
+      status: "reserved",
+      directPaymentReceived: true,
+    });
+  } else if (wasPaid) {
+    Object.assign(update, {
+      paymentStatus: BUSINESS_PARKING_PAYMENT_STATUS.AWAITING_DIRECT,
+      directPaymentReceived: false,
+    });
+  }
+  return {ok: true, update};
+}
+
+/**
+ * Change a car's daily rate from a day.
+ *
+ * @param {{entry: object, fromDayKey: string, dailyRateCents: number,
+ *   card: ?object, parkingRateId: ?string, today: (string|Date),
+ *   uid: ?string, nowMs: ?number, changeId: ?string}} input `card` is the
+ *   business's normalized rate card for `parkingRateId` (null when the id
+ *   is not one of its cards); `today` a day key or a Date.
+ * @return {{ok: boolean, reason: string, update: ?object,
+ *   oldTotalCents: number, newTotalCents: number, summary: string,
+ *   change: ?object}} The plan. Totals are 0 for an open stay.
+ */
+function businessParkingRateChangePlan({entry, fromDayKey, dailyRateCents,
+  card, parkingRateId, today, uid, nowMs, changeId}) {
+  const data = entry && typeof entry === "object" ? entry : null;
+  if (!data) return rateChangeRefusal("car_not_found");
+  const ineligible = rateChangeEligible(data);
+  if (ineligible) return rateChangeRefusal(ineligible);
+
+  const cents = Number(dailyRateCents);
+  if (!Number.isInteger(cents) || cents < 1 || cents > RATE_CHANGE_MAX_CENTS) {
+    return rateChangeRefusal("rate_bad_amount");
+  }
+  const cardId = text(parkingRateId, 60) || text(card?.id, 60);
+  if (cardId && !card) return rateChangeRefusal("rate_card_unknown");
+  if (card) {
+    const cardCents = card.dailyRateCents !== undefined ?
+      Math.round(Number(card.dailyRateCents)) :
+      Math.round((Number(card.dailyRate) || 0) * 100);
+    if (cardCents !== cents) return rateChangeRefusal("rate_card_mismatch");
+  }
+
+  const keyText = text(fromDayKey, 10);
+  const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(keyText) ?
+    monthDayNumber(keyText) : null;
+  const start = monthDayNumber(data.parkingDate);
+  const leave = data.parkingEndDate ? monthDayNumber(data.parkingEndDate) :
+    null;
+  const todayDay = rateChangeDayOf(today);
+  if (fromDay === null || monthDayKeyOf(fromDay) !== keyText ||
+      start === null || todayDay === null) {
+    return rateChangeRefusal("rate_bad_date");
+  }
+  if (fromDay < start) return rateChangeRefusal("rate_date_before_start");
+  if (leave !== null) {
+    if (fromDay > leave) return rateChangeRefusal("rate_date_after_end");
+  } else if (fromDay > todayDay + RATE_CHANGE_OPEN_DAYS_AHEAD) {
+    return rateChangeRefusal("rate_date_too_far");
+  }
+
+  const whole = fromDay === start;
+  const live = liveRateChanges(data);
+  const currentCents = rateOnDayCents(data, fromDay);
+  const baseCents = rateOnDayCents({...data, rateChanges: []}, fromDay);
+  const later = live.filter((c) => String(c.fromDayKey) > keyText);
+  if (whole ? (live.length === 0 && baseCents === cents) :
+    (currentCents === cents && later.length === 0)) {
+    return rateChangeRefusal("rate_same");
+  }
+
+  const nowStamp = Number.isFinite(Number(nowMs)) ? Number(nowMs) : 0;
+  const history = Array.isArray(data.revertedRateChanges) ?
+    data.revertedRateChanges : [];
+  const replaced = (whole ? live : live.filter(
+      (c) => String(c.fromDayKey) >= keyText))
+      .map((c) => ({...c, revertedByUid: text(uid, 180),
+        revertedAtMs: nowStamp, why: "replaced"}));
+  const kept = whole ? [] : live.filter(
+      (c) => String(c.fromDayKey) < keyText);
+  const cardLabel = card ? text(card.label, 80) : "";
+  const change = {
+    id: text(changeId, 80),
+    fromDayKey: keyText,
+    dailyRateCents: cents,
+    parkingRateId: card ? text(card.id, 60) : "",
+    parkingRateLabel: cardLabel,
+    previousDailyRateCents: whole ? baseCents :
+      rateOnDayCents({...data, rateChanges: kept}, fromDay),
+    byUid: text(uid, 180),
+    atMs: nowStamp,
+  };
+  const nextChanges = whole ? [] : [...kept, change];
+  const next = {...data, rateChanges: nextChanges};
+  if (whole) next.dailyRate = cents / 100;
+
+  const update = {
+    rateChanges: nextChanges,
+    revertedRateChanges: [...history, ...replaced],
+  };
+  if (whole) {
+    update.dailyRate = cents / 100;
+    update.dailyRateCents = cents;
+    update.parkingRateId = card ? text(card.id, 60) : "";
+    update.parkingRateLabel = cardLabel;
+  }
+
+  const old = rateChangeTotals(data, data, start, leave);
+  const total = rateChangeTotals(data, next, start, leave);
+  if (total.closed) {
+    const closed = rateChangeClosedUpdate(data, total.newTotalCents);
+    if (!closed.ok) return rateChangeRefusal("rate_below_paid");
+    Object.assign(update, closed.update);
+  }
+  const wasCents = whole ? baseCents : currentCents;
+  const summary = `Daily rate ${rateDollarsText(wasCents)} → ` +
+    `${rateDollarsText(cents)} ` +
+    (whole ? "for the whole stay" : `from ${rateDayText(keyText)}`) +
+    (total.closed ? ` — total ${rateDollarsText(old.newTotalCents)} → ` +
+      `${rateDollarsText(total.newTotalCents)}` : "");
+  return {ok: true, reason: "", update, change,
+    oldTotalCents: old.newTotalCents, newTotalCents: total.newTotalCents,
+    summary};
+}
+
+/**
+ * The stay's total by the rule; closed stays only (open ones are 0).
+ *
+ * @param {object} original The car as stored.
+ * @param {object} row The car as it would be (or the same object).
+ * @param {number} start First day number.
+ * @param {?number} leave Last day number, null for an open stay.
+ * @return {{closed: boolean, newTotalCents: number}} The total.
+ */
+function rateChangeTotals(original, row, start, leave) {
+  if (leave === null) return {closed: false, newTotalCents: 0};
+  const stored = Math.max(0, Math.round(Number(
+      original.amountDueCents ?? original.totalCostCents) || 0));
+  // The "was" figure is what the car is billed today.
+  if (row === original) return {closed: true, newTotalCents: stored};
+  return {closed: true, newTotalCents: stayTotalCents(row, start, leave)};
+}
+
+/**
+ * Undo one rate change. The change moves to history; the days it covered
+ * fall back to the rate before it (or to the next earlier change).
+ *
+ * @param {{entry: object, changeId: string, today: (string|Date),
+ *   uid: ?string, nowMs: ?number}} input The car and the change.
+ * @return {{ok: boolean, reason: string, update: ?object,
+ *   oldTotalCents: number, newTotalCents: number, summary: string}} The plan.
+ */
+function businessParkingRateChangeUndoPlan({entry, changeId, uid, nowMs}) {
+  const data = entry && typeof entry === "object" ? entry : null;
+  if (!data) return rateChangeRefusal("car_not_found");
+  const ineligible = rateChangeEligible(data);
+  if (ineligible) return rateChangeRefusal(ineligible);
+  const id = text(changeId, 80);
+  const live = liveRateChanges(data);
+  const target = id ? live.find((c) => c.id === id) : null;
+  if (!target) return rateChangeRefusal("rate_change_not_found");
+  const nowStamp = Number.isFinite(Number(nowMs)) ? Number(nowMs) : 0;
+  const remaining = live.filter((c) => c !== target);
+  const history = Array.isArray(data.revertedRateChanges) ?
+    data.revertedRateChanges : [];
+  const update = {
+    rateChanges: remaining,
+    revertedRateChanges: [...history, {...target,
+      revertedByUid: text(uid, 180), revertedAtMs: nowStamp, why: "undone"}],
+  };
+  const start = monthDayNumber(data.parkingDate);
+  const leave = data.parkingEndDate ? monthDayNumber(data.parkingEndDate) :
+    null;
+  const next = {...data, rateChanges: remaining};
+  const old = rateChangeTotals(data, data, start, leave);
+  const total = rateChangeTotals(data, next, start, leave);
+  if (total.closed) {
+    const closed = rateChangeClosedUpdate(data, total.newTotalCents);
+    if (!closed.ok) return rateChangeRefusal("rate_below_paid");
+    Object.assign(update, closed.update);
+  }
+  const summary = `Rate change undone (${rateDollarsText(
+      target.dailyRateCents)} from ${rateDayText(target.fromDayKey)})`;
+  return {ok: true, reason: "", update,
+    oldTotalCents: old.newTotalCents, newTotalCents: total.newTotalCents,
+    summary};
+}
+
 module.exports = {
   BUSINESS_PARKING_VOID_REASON_MAX,
   BUSINESS_PARKING_VOID_REFUSALS,
@@ -1252,4 +1559,7 @@ module.exports = {
   parkingRateSelection,
   businessParkingPartialPaymentPlan,
   businessParkingClosePlan,
+  businessParkingRateChangePlan,
+  businessParkingRateChangeUndoPlan,
+  BUSINESS_PARKING_RATE_CHANGE_REFUSALS,
 };

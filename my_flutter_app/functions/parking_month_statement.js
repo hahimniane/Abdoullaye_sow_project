@@ -122,6 +122,136 @@ function centsOf(row, centsKeys, dollarKeys) {
 }
 
 /**
+ * The car's rate changes (docs/PARKING_RATE_CHANGE.md): valid entries only,
+ * oldest first, each with its day number.
+ *
+ * @param {object} row A parkedCars document.
+ * @return {Array<{day: number, cents: number}>} The live changes.
+ */
+function rateChangeList(row) {
+  const list = Array.isArray(row?.rateChanges) ? row.rateChanges : [];
+  const out = [];
+  for (const c of list) {
+    if (!c || typeof c !== "object") continue;
+    const day = dayNumber(c.fromDayKey);
+    const cents = Math.round(Number(c.dailyRateCents));
+    if (day === null || !Number.isFinite(cents) || cents <= 0) continue;
+    out.push({day, cents});
+  }
+  return out.sort((a, b) => a.day - b.day);
+}
+
+function baseRateCents(row) {
+  const dollars = Number(row?.dailyRate);
+  return Number.isFinite(dollars) && dollars > 0 ?
+    Math.round(dollars * 100) :
+    Math.max(0, Math.round(Number(row?.dailyRateCents) || 0));
+}
+
+/**
+ * The daily rate on one day, in cents: the last rate change dated on or
+ * before it, else the car's base rate.
+ *
+ * @param {object} row A parkedCars document.
+ * @param {number} day The day number.
+ * @return {number} Cents.
+ */
+function rateOnDayCents(row, day) {
+  let cents = baseRateCents(row);
+  for (const c of rateChangeList(row)) {
+    if (c.day <= day) cents = c.cents;
+  }
+  return cents;
+}
+
+/**
+ * Consecutive days at the same rate, merged, in order.
+ *
+ * @param {object} row A parkedCars document.
+ * @param {number} fromDay First day number.
+ * @param {number} toDay Last day number.
+ * @return {Array<{fromDayKey: string, toDayKey: string, days: number,
+ *   rateCents: number, cents: number}>} The segments.
+ */
+function rateSegments(row, fromDay, toDay) {
+  if (!Number.isFinite(fromDay) || !Number.isFinite(toDay) ||
+    toDay < fromDay) return [];
+  const starts = [fromDay];
+  for (const c of rateChangeList(row)) {
+    if (c.day > fromDay && c.day <= toDay && !starts.includes(c.day)) {
+      starts.push(c.day);
+    }
+  }
+  const out = [];
+  starts.forEach((first, i) => {
+    const last = i + 1 < starts.length ? starts[i + 1] - 1 : toDay;
+    const rateCents = rateOnDayCents(row, first);
+    const prev = out[out.length - 1];
+    if (prev && prev.rateCents === rateCents) {
+      prev.toDayKey = dayKeyOf(last);
+      prev.days += last - first + 1;
+      prev.cents = prev.days * rateCents;
+      return;
+    }
+    const days = last - first + 1;
+    out.push({fromDayKey: dayKeyOf(first), toDayKey: dayKeyOf(last), days,
+      rateCents, cents: days * rateCents});
+  });
+  return out;
+}
+
+/**
+ * What a stay costs by the rule: every day at its day's rate; a stay
+ * shorter than its minimum is charged the missing days at the rate of the
+ * last day.
+ *
+ * @param {object} row A parkedCars document.
+ * @param {number} startDay First day number.
+ * @param {number} endDay Last day number.
+ * @return {number} Cents.
+ */
+function stayTotalCents(row, startDay, endDay) {
+  if (!Number.isFinite(startDay) || !Number.isFinite(endDay) ||
+    endDay < startDay) return 0;
+  const sum = rateSegments(row, startDay, endDay)
+      .reduce((s, seg) => s + seg.cents, 0);
+  const minimumDays = Math.max(1, Math.floor(Number(row?.minimumDays) || 1));
+  const days = endDay - startDay + 1;
+  return days >= minimumDays ? sum :
+    sum + (minimumDays - days) * rateOnDayCents(row, endDay);
+}
+
+/**
+ * The segments of a stretch, scaled so they add up to what was really
+ * charged for it (a closed stay priced as a whole). Exact segments come
+ * back untouched.
+ *
+ * @param {object} row A parkedCars document.
+ * @param {number} fromDay First day number.
+ * @param {number} toDay Last day number.
+ * @param {number} targetCents What the stretch cost.
+ * @return {object[]} Segments.
+ */
+function rateLinesFor(row, fromDay, toDay, targetCents) {
+  const days = toDay - fromDay + 1;
+  if (days <= 0) return [];
+  if (rateChangeList(row).length === 0) {
+    return [{fromDayKey: dayKeyOf(fromDay), toDayKey: dayKeyOf(toDay), days,
+      rateCents: Math.round(targetCents / days), cents: targetCents}];
+  }
+  const segs = rateSegments(row, fromDay, toDay);
+  const raw = segs.reduce((s, x) => s + x.cents, 0);
+  if (raw === targetCents || raw <= 0) return segs;
+  let left = targetCents;
+  return segs.map((seg, i) => {
+    const cents = i === segs.length - 1 ? left :
+      Math.round(seg.cents * targetCents / raw);
+    left -= cents;
+    return {...seg, cents};
+  });
+}
+
+/**
  * What the stay has run up by the end of a given day, in cents. An
  * open-ended stay runs at its daily rate; a stay with a leave date was
  * priced as a whole and is spread evenly over its days.
@@ -139,7 +269,12 @@ function accruedThroughCents(row, day, today) {
   if (end < start) return 0;
   const through = Math.min(day, end);
   const days = through - start + 1;
+  const changed = rateChangeList(row).length > 0;
   if (leave === null) {
+    if (changed) {
+      return rateSegments(row, start, through)
+          .reduce((s, seg) => s + seg.cents, 0);
+    }
     const daily = Math.round((Number(row?.dailyRate) || 0) * 100);
     return daily > 0 ? days * daily : 0;
   }
@@ -157,7 +292,17 @@ function accruedThroughCents(row, day, today) {
     const daily = Math.round((Number(row?.dailyRate) || 0) * 100);
     const minimumDays = Math.max(1,
         Math.floor(Number(row?.minimumDays) || 1));
-    if (daily > 0) total = Math.max(stayDays, minimumDays) * daily;
+    if (changed) total = stayTotalCents(row, start, end);
+    else if (daily > 0) total = Math.max(stayDays, minimumDays) * daily;
+  }
+  if (changed) {
+    // Spread by what each day costs, so the days before a rate change
+    // keep their own rate.
+    const rawAll = rateSegments(row, start, end)
+        .reduce((s, seg) => s + seg.cents, 0);
+    const rawThrough = rateSegments(row, start, through)
+        .reduce((s, seg) => s + seg.cents, 0);
+    return rawAll > 0 ? Math.round(total * rawThrough / rawAll) : 0;
   }
   return stayDays > 0 ? Math.round(total * days / stayDays) : 0;
 }
@@ -173,6 +318,25 @@ function accruedThroughCents(row, day, today) {
 function discountCentsOf(row) {
   const cents = Math.round(Number(row?.parkingDiscountCents));
   return Number.isFinite(cents) && cents > 0 ? cents : 0;
+}
+
+/**
+ * The live discounts on a car as bill lines: amount and the reason given.
+ *
+ * @param {object} row A parkedCars document.
+ * @return {Array<{amountCents: number, reason: string}>} Oldest first.
+ */
+function liveDiscountLines(row) {
+  const list = Array.isArray(row?.parkingDiscounts) ?
+    row.parkingDiscounts : [];
+  const out = [];
+  for (const d of list) {
+    if (!d || typeof d !== "object" || d.undone === true) continue;
+    const amountCents = Math.round(Number(d.amountCents));
+    if (!Number.isFinite(amountCents) || amountCents <= 0) continue;
+    out.push({amountCents, reason: text(d.reason, 200)});
+  }
+  return out;
 }
 
 /**
@@ -318,10 +482,9 @@ function parkingBalanceNow(car, now = new Date()) {
   const accruedCents = accruedThroughCents(r, today, today);
   const paid = paidNowCents(r, today);
   const discountCents = discountCentsOf(r);
-  const dailyDollars = Number(r.dailyRate);
-  const dailyRateCents = Number.isFinite(dailyDollars) && dailyDollars > 0 ?
-    Math.round(dailyDollars * 100) :
-    Math.max(0, Math.round(Number(r.dailyRateCents) || 0));
+  const changed = rateChangeList(r).length > 0;
+  const dailyRateCents = changed ? rateOnDayCents(r, through) :
+    baseRateCents(r);
   return {
     dailyRateCents,
     sinceDayKey: dayKeyOf(start),
@@ -333,6 +496,10 @@ function parkingBalanceNow(car, now = new Date()) {
     balanceCents: Math.max(0, accruedCents - paid - discountCents),
     paidInFull: accruedCents > 0 && paid + discountCents >= accruedCents,
     stillParked: leave === null || leave >= today,
+    // Only a car with rate changes carries lines (one per rate), so a car
+    // without them reads exactly as before.
+    ...(changed && through >= start ?
+      {rateLines: rateLinesFor(r, start, through, accruedCents)} : {}),
   };
 }
 
@@ -429,6 +596,10 @@ function parkingMonthStatement(row, monthKey, now = new Date()) {
   const monthDiscountCents = monthCoveredCents - monthPaidCents;
   const monthUnpaidCents = monthCents - monthCoveredCents;
   const days = to - from + 1;
+  // The part of the discount that covered days before this month, so the
+  // bill can show "unpaid from before" as it was, then the discount.
+  const priorDiscountCents = Math.min(priorCents, covered) -
+    Math.min(priorCents, paid);
 
   return {
     id: text(r.id),
@@ -438,11 +609,15 @@ function parkingMonthStatement(row, monthKey, now = new Date()) {
     days,
     // What one day cost this month - for the "30 x $15" line.
     dayRateCents: Math.round(monthCents / days),
+    // One line per rate the month ran at (docs/PARKING_RATE_CHANGE.md).
+    rateLines: rateLinesFor(r, from, to, monthCents),
     monthCents,
     monthPaidCents,
     monthDiscountCents,
     monthUnpaidCents,
     priorUnpaidCents,
+    priorDiscountCents,
+    discounts: liveDiscountLines(r),
     dueCents: priorUnpaidCents + monthUnpaidCents,
     owes: monthUnpaidCents > 0,
     stillParked: leave === null || lastDay > month.last,
@@ -713,6 +888,7 @@ function parkingMonthCustomers(bills, activities = [], carried = []) {
     const monthPaidCents = sum(cars, "monthPaidCents") +
       sum(inMonth, "paidCents");
     const monthDiscountCents = sum(cars, "monthDiscountCents");
+    const priorDiscountCents = sum(cars, "priorDiscountCents");
     const monthUnpaidCents = sum(cars, "monthUnpaidCents") +
       sum(inMonth, "dueCents");
     const priorUnpaidCents = sum(cars, "priorUnpaidCents") +
@@ -740,6 +916,7 @@ function parkingMonthCustomers(bills, activities = [], carried = []) {
       monthCents,
       monthPaidCents,
       monthDiscountCents,
+      priorDiscountCents,
       monthUnpaidCents,
       priorUnpaidCents,
       dueCents,
@@ -761,6 +938,64 @@ function moneyText(cents) {
 }
 
 /**
+ * The discount lines that reached one car's bill: each live discount with
+ * its reason, oldest first, as much of it as this bill carries.
+ *
+ * @param {object} b A statement (parkingMonthStatement).
+ * @return {Array<{amountCents: number, reason: string}>} Lines.
+ */
+function billDiscountLines(b) {
+  let reached = (Number(b?.monthDiscountCents) || 0) +
+    (Number(b?.priorDiscountCents) || 0);
+  const out = [];
+  for (const d of Array.isArray(b?.discounts) ? b.discounts : []) {
+    if (reached <= 0) break;
+    const cents = Math.min(reached, d.amountCents);
+    reached -= cents;
+    out.push({amountCents: cents, reason: text(d.reason, 200)});
+  }
+  if (reached > 0) out.push({amountCents: reached, reason: ""});
+  return out;
+}
+
+function rateLineText(l) {
+  return `${dayLabel(l.fromDayKey)} to ${dayLabel(l.toDayKey)}: ${l.days} ` +
+    `day${l.days === 1 ? "" : "s"} × ${moneyText(l.rateCents)} — ` +
+    `${moneyText(l.cents)}`;
+}
+
+/**
+ * The lines of a bill for one car after the rates: unpaid from before (as
+ * it was, before the discount), paid, then one discount line per discount
+ * that reached this bill.
+ *
+ * @param {object} b A statement.
+ * @param {string} indent Line prefix.
+ * @return {string[]} Lines.
+ */
+function carMoneyLines(b, indent) {
+  const lines = [];
+  const before = (b.priorUnpaidCents || 0) + (b.priorDiscountCents || 0);
+  if (before > 0) {
+    lines.push(`${indent}Unpaid from before — ${moneyText(before)}`);
+  }
+  if (b.monthPaidCents > 0) {
+    lines.push(`${indent}Paid — -${moneyText(b.monthPaidCents)}`);
+  }
+  for (const d of billDiscountLines(b)) {
+    lines.push(`${indent}Discount${d.reason ? ` — ${d.reason}` : ""} — ` +
+      `-${moneyText(d.amountCents)}`);
+  }
+  return lines;
+}
+
+function rateLinesOf(b) {
+  if (Array.isArray(b.rateLines) && b.rateLines.length) return b.rateLines;
+  return [{fromDayKey: b.periodFrom, toDayKey: b.periodTo, days: b.days,
+    rateCents: b.dayRateCents, cents: b.monthCents}];
+}
+
+/**
  * The message pasted into WhatsApp beside the PDF.
  *
  * @param {object} bill From parkingMonthStatement.
@@ -777,19 +1012,11 @@ function parkingMonthBillText(bill, businessName) {
   const car = [b.vehicle, b.vinNumber ? `VIN ${b.vinNumber}` : ""]
       .filter(Boolean).join(" · ");
   if (car) lines.push(car);
-  lines.push("",
-      `${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)}: ${b.days} day` +
-      `${b.days === 1 ? "" : "s"} × ${moneyText(b.dayRateCents)} — ` +
-      `${moneyText(b.monthCents)}`);
-  if (b.priorUnpaidCents > 0) {
-    lines.push(`Unpaid from before — ${moneyText(b.priorUnpaidCents)}`);
+  lines.push("");
+  for (const l of rateLinesOf(b)) {
+    lines.push(rateLineText(l));
   }
-  if (b.monthPaidCents > 0) {
-    lines.push(`Paid — -${moneyText(b.monthPaidCents)}`);
-  }
-  if (b.monthDiscountCents > 0) {
-    lines.push(`Discount — -${moneyText(b.monthDiscountCents)}`);
-  }
+  lines.push(...carMoneyLines(b, ""));
   lines.push(b.dueCents > 0 ?
     `BALANCE DUE: ${moneyText(b.dueCents)}` : "PAID IN FULL");
   return lines.join("\n");
@@ -820,19 +1047,8 @@ function parkingMonthCustomerText(customer, businessName) {
   for (const b of c.cars || []) {
     lines.push([b.vehicle || "Car", b.vinNumber ? `VIN ${b.vinNumber}` : ""]
         .filter(Boolean).join(" · ") + named(b));
-    lines.push(`  ${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)}: ` +
-      `${b.days} day` +
-      `${b.days === 1 ? "" : "s"} × ${moneyText(b.dayRateCents)} — ` +
-      `${moneyText(b.monthCents)}`);
-    if (b.priorUnpaidCents > 0) {
-      lines.push(`  Unpaid from before — ${moneyText(b.priorUnpaidCents)}`);
-    }
-    if (b.monthPaidCents > 0) {
-      lines.push(`  Paid — -${moneyText(b.monthPaidCents)}`);
-    }
-    if (b.monthDiscountCents > 0) {
-      lines.push(`  Discount — -${moneyText(b.monthDiscountCents)}`);
-    }
+    for (const l of rateLinesOf(b)) lines.push(`  ${rateLineText(l)}`);
+    lines.push(...carMoneyLines(b, "  "));
   }
   if ((c.activities || []).length) lines.push("", "Activities");
   for (const a of c.activities || []) {
@@ -871,14 +1087,17 @@ function parkingMonthCustomerText(customer, businessName) {
     }
   }
   lines.push("", `Total for ${month} — ${moneyText(c.monthCents)}`);
-  if (c.priorUnpaidCents > 0) {
-    lines.push(`Unpaid from before — ${moneyText(c.priorUnpaidCents)}`);
+  const beforeAll = (c.priorUnpaidCents || 0) + (c.priorDiscountCents || 0);
+  if (beforeAll > 0) {
+    lines.push(`Unpaid from before — ${moneyText(beforeAll)}`);
   }
   if (c.monthPaidCents > 0) {
     lines.push(`Paid — -${moneyText(c.monthPaidCents)}`);
   }
-  if (c.monthDiscountCents > 0) {
-    lines.push(`Discount — -${moneyText(c.monthDiscountCents)}`);
+  const discountAll = (c.monthDiscountCents || 0) +
+    (c.priorDiscountCents || 0);
+  if (discountAll > 0) {
+    lines.push(`Discount — -${moneyText(discountAll)}`);
   }
   if (credited) {
     lines.push(`Less expenses — -${moneyText(c.expenseCreditCents)}`);
@@ -982,6 +1201,10 @@ module.exports = {
   previousMonthKey,
   monthLabel,
   accruedThroughCents,
+  billDiscountLines,
+  rateOnDayCents,
+  rateSegments,
+  stayTotalCents,
   discountCentsOf,
   paidCents,
   paidNowCents,

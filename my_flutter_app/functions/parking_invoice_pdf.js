@@ -29,7 +29,11 @@ const {
   usDayKey,
 } = require("./parking_receipt_pdf");
 const {monthTextEn, monthTextFr} = require("./parking_invoices");
-const {dayKeyOf, monthDays} = require("./parking_month_statement");
+const {
+  billDiscountLines,
+  dayKeyOf,
+  monthDays,
+} = require("./parking_month_statement");
 
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
 const cents = (value) => {
@@ -57,7 +61,7 @@ function daysText(n) {
 function billSections(c, customerName) {
   const displayedName = norm(customerName);
   const sections = [];
-  const carLines = (c.cars || []).map((b) => {
+  const carLines = (c.cars || []).flatMap((b) => {
     const registered = text(b.registeredTo, 120);
     const detail = [
       b.vinNumber ? `VIN / NIV ${text(b.vinNumber, 17).toUpperCase()}` : "",
@@ -65,14 +69,28 @@ function billSections(c, customerName) {
         `Registered to / Au nom de ${registered}` : "",
     ].filter(Boolean).join("  ·  ");
     const days = Math.max(1, Math.round(Number(b.days) || 1));
-    return {
-      title: text(b.vehicle, 120) || "Car / Voiture",
+    const title = text(b.vehicle, 120) || "Car / Voiture";
+    // A month that ran at two rates prints one line per rate
+    // (docs/PARKING_RATE_CHANGE.md).
+    if (Array.isArray(b.rateLines) && b.rateLines.length > 1) {
+      return b.rateLines.map((l, i) => ({
+        title: i === 0 ? title : "",
+        detail: i === 0 ? detail : "",
+        period: [usDayKey(l.fromDayKey), usDayKey(l.toDayKey)]
+            .filter(Boolean).join(" – "),
+        calc: `${daysText(Math.max(1, Math.round(Number(l.days) || 1)))} × ` +
+          money(l.rateCents),
+        amount: money(l.cents),
+      }));
+    }
+    return [{
+      title,
       detail,
       period: [usDayKey(b.periodFrom), usDayKey(b.periodTo)]
           .filter(Boolean).join(" – "),
       calc: `${daysText(days)} × ${money(b.dayRateCents)}`,
       amount: money(b.monthCents),
-    };
+    }];
   });
   if (carLines.length) {
     sections.push({
@@ -117,21 +135,25 @@ function billSummary(c, monthEn, monthFr) {
     tone: "",
     sub: [],
   }];
-  if (cents(c.priorUnpaidCents) > 0) {
+  // What was unpaid from before is shown as it was, before the discount.
+  const beforeCents = cents(c.priorUnpaidCents) + cents(c.priorDiscountCents);
+  if (beforeCents > 0) {
     summary.push({
       label: "Unpaid from before / Impayé des mois précédents",
-      value: money(c.priorUnpaidCents),
+      value: money(beforeCents),
       tone: "due",
       sub: [
         // Cars still here this month whose earlier months are unpaid: that
         // money is in the total, so it is listed too (else a customer saw
         // $2,278 "from before" with only $586 explained).
-        ...(c.cars || []).filter((b) => cents(b.priorUnpaidCents) > 0)
+        ...(c.cars || []).filter((b) =>
+          cents(b.priorUnpaidCents) + cents(b.priorDiscountCents) > 0)
             .map((b) => ({
               label: ["Earlier months / Mois précédents",
                 "Parking / Stationnement", text(b.vehicle, 80)]
                   .filter(Boolean).join(" · "),
-              value: money(b.priorUnpaidCents),
+              value: money(cents(b.priorUnpaidCents) +
+                cents(b.priorDiscountCents)),
             })),
         // Cars that left before the month still owing (PARKING_CARRYOVER.md).
         ...(c.olderCars || []).map((b) => ({
@@ -157,10 +179,24 @@ function billSummary(c, monthEn, monthFr) {
     });
   }
   // An agreed discount is its own line (docs/PARKING_DISCOUNT.md).
-  if (cents(c.monthDiscountCents) > 0) {
+  const discountLines = (c.cars || []).flatMap((b) => billDiscountLines(b))
+      .filter((d) => d.reason);
+  const discountTotal = cents(c.monthDiscountCents) +
+    cents(c.priorDiscountCents);
+  if (discountLines.length > 0 && discountTotal > 0) {
+    // One line per discount, with the reason the lot gave.
+    for (const d of discountLines) {
+      summary.push({
+        label: `Discount / Remise — ${text(d.reason, 120)}`,
+        value: `-${money(d.amountCents)}`,
+        tone: "paid",
+        sub: [],
+      });
+    }
+  } else if (discountTotal > 0) {
     summary.push({
       label: "Discount / Remise",
-      value: `-${money(c.monthDiscountCents)}`,
+      value: `-${money(discountTotal)}`,
       tone: "paid",
       sub: [],
     });

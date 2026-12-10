@@ -573,6 +573,30 @@ const rateEn = (cents) => `${moneyEn(cents)} a day`;
 const rateFr = (cents) => `${moneyFr(cents)} par jour`;
 
 /**
+ * The daily rate for a template: "$12.00 a day", or when the rate changed
+ * "$12.00 → $10.00 a day from 11/01/2026" (US month-first).
+ *
+ * @param {object} balance parkingBalanceNow's answer.
+ * @param {"en"|"fr"} language The words.
+ * @return {string} The text.
+ */
+function rateChangeText(balance, language) {
+  const lines = Array.isArray(balance?.rateLines) ? balance.rateLines : [];
+  const money = language === "fr" ? moneyFr : moneyEn;
+  if (lines.length < 2) {
+    return (language === "fr" ? rateFr : rateEn)(balance?.dailyRateCents || 0);
+  }
+  const last = lines[lines.length - 1];
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(last.fromDayKey, 10));
+  const rates = lines.map((l) => money(l.rateCents)).join(" → ");
+  if (language === "fr") {
+    const from = m ? ` à partir du ${m[3]}/${m[2]}/${m[1]}` : "";
+    return `${rates} par jour${from}`;
+  }
+  return `${rates} a day${m ? ` from ${m[2]}/${m[3]}/${m[1]}` : ""}`;
+}
+
+/**
  * @param {string} key "YYYY-MM-DD".
  * @param {"en"|"fr"} language The words.
  * @return {string} "October 29, 2026" / "29 octobre 2026"; "" for no day.
@@ -693,8 +717,8 @@ function parkedValues(car, business, now) {
     ...commonValues(car, business),
     carEn: carLabel(car), carFr: carLabel(car),
     parkedOnEn: dayText(since, "en"), parkedOnFr: dayText(since, "fr"),
-    rateEn: rateEn(balance.dailyRateCents || 0),
-    rateFr: rateFr(balance.dailyRateCents || 0),
+    rateEn: rateChangeText(balance, "en"),
+    rateFr: rateChangeText(balance, "fr"),
   };
 }
 
@@ -957,6 +981,7 @@ module.exports = {
   plannedMessages,
   rateEn,
   rateFr,
+  rateChangeText,
   reachablePhone,
   receiptValues,
   settledCents,

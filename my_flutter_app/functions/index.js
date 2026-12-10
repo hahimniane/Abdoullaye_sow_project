@@ -367,6 +367,9 @@ const {
   normalizeBusinessParkingEntry,
   businessParkingPartialPaymentPlan,
   businessParkingClosePlan,
+  businessParkingRateChangePlan,
+  businessParkingRateChangeUndoPlan,
+  BUSINESS_PARKING_RATE_CHANGE_REFUSALS,
   normalizeParkingRates,
 } = require("./business_parking_entry");
 const {
@@ -598,6 +601,8 @@ const {
   parkingMonthSummary,
   previousMonthKey: previousParkingMonthKey,
   moneyText: parkingMoneyText,
+  rateOnDayCents: parkingRateOnDayCents,
+  dayNumber: parkingDayNumber,
 } = require("./parking_month_statement");
 const {
   containerDocumentModel,
@@ -15793,6 +15798,108 @@ async function parkingDiscountAction(request, uid, action) {
   return {success: true, entryId, ...outcome};
 }
 
+/**
+ * The daily rate a car is charged NOW: the rate on the last day of the stay
+ * so far (today, or the leave day), so "pay N days" and bill part payments
+ * price days at the current rate (docs/PARKING_RATE_CHANGE.md).
+ *
+ * @param {object} row A parkedCars document.
+ * @param {Date} [now] The moment.
+ * @return {number} Cents (0 when the car has no rate).
+ */
+function parkingCurrentDailyRateCents(row, now = new Date()) {
+  const today = parkingDayNumber(now);
+  const leave = row?.parkingEndDate ? parkingDayNumber(row.parkingEndDate) :
+    null;
+  const day = leave !== null && today !== null ? Math.min(today, leave) :
+    (today ?? leave);
+  return Math.max(0, parkingRateOnDayCents(row, day ?? 0));
+}
+
+// ---------------------------------------------------------------------------
+// Change a car's daily rate from a date (docs/PARKING_RATE_CHANGE.md). Rides
+// on updateBusinessParkingEntry (no new export: the CPU budget).
+// ---------------------------------------------------------------------------
+const PARKING_RATE_CHANGE_ACTIONS = Object.freeze(
+    ["rate_change", "rate_change_undo"]);
+
+/**
+ * @param {string} reason A BUSINESS_PARKING_RATE_CHANGE_REFUSALS code.
+ * @return {HttpsError} The refusal, with its `reason` for the clients.
+ */
+function parkingRateChangeError(reason) {
+  const invalid = ["rate_bad_amount", "rate_bad_date"].includes(reason);
+  return new HttpsError(
+      reason === "car_not_found" || reason === "rate_change_not_found" ?
+        "not-found" : (invalid ? "invalid-argument" : "failed-precondition"),
+      BUSINESS_PARKING_RATE_CHANGE_REFUSALS[reason] ||
+        "The rate cannot be changed.",
+      {reason});
+}
+
+/**
+ * `rate_change` {entryId, fromDayKey, dailyRateCents, parkingRateId?} and
+ * `rate_change_undo` {entryId, changeId}.
+ *
+ * @param {object} request The callable request.
+ * @param {string} uid The caller.
+ * @param {string} action One of PARKING_RATE_CHANGE_ACTIONS.
+ * @return {Promise<object>} The callable's answer.
+ */
+async function parkingRateChangeAction(request, uid, action) {
+  const data = request.data || {};
+  const entryId = cleanText(data.entryId || data.carId, 180);
+  if (!entryId) {
+    throw new HttpsError("invalid-argument", "Parking entry is required");
+  }
+  const db = admin.firestore();
+  const entryRef = db.collection("parkedCars").doc(entryId);
+  const existing = await entryRef.get();
+  if (!existing.exists) throw parkingRateChangeError("car_not_found");
+  const businessId = String(existing.get("businessId") || "");
+  await requireBusinessPermission(uid, businessId, "parking");
+  refuseVoidedParking(existing.data() || {});
+  const outcome = await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(entryRef);
+    const car = snap.data() || {};
+    refuseVoidedParking(car);
+    const now = new Date();
+    let plan;
+    if (action === "rate_change_undo") {
+      plan = businessParkingRateChangeUndoPlan({entry: car,
+        changeId: data.changeId, uid, nowMs: now.getTime()});
+    } else {
+      const cardId = cleanText(data.parkingRateId, 60);
+      let card = null;
+      if (cardId) {
+        const businessDoc = await transaction.get(
+            db.collection("businesses").doc(businessId));
+        card = normalizeParkingRates(businessDoc.data()?.parkingRates)
+            .find((c) => c.id === cardId) || null;
+      }
+      plan = businessParkingRateChangePlan({entry: car,
+        fromDayKey: data.fromDayKey,
+        dailyRateCents: data.dailyRateCents,
+        card, parkingRateId: cardId, today: now, uid,
+        nowMs: now.getTime(), changeId: db.collection("parkedCars").doc().id});
+    }
+    if (!plan.ok) throw parkingRateChangeError(plan.reason);
+    transaction.update(entryRef, {...plan.update,
+      updatedAt: FirestoreFieldValue.serverTimestamp()});
+    return plan;
+  });
+  await writeLotLedgerAudit({
+    businessId, entityType: "parking", entityId: entryId,
+    action: action === "rate_change_undo" ? "rate_change_undone" :
+      "rate_changed",
+    byStaffId: uid, changes: [], summary: outcome.summary,
+  });
+  return {success: true, entryId, summary: outcome.summary,
+    changeId: outcome.change?.id || "",
+    oldTotalCents: outcome.oldTotalCents,
+    newTotalCents: outcome.newTotalCents};
+}
+
 const PARKING_WHATSAPP_ACTIONS = Object.freeze(
     ["set_parking_whatsapp", "welcome_preview", "welcome_send"]);
 
@@ -16616,8 +16723,8 @@ async function recordParkingBillPayment(db, args) {
         throw parkingBillPaymentRefusal(R.BILL_CHANGED);
       }
       if (part.kind === "car") {
-        const dailyRateCents = Math.max(0, Math.round(
-            centsFromDollars(row.dailyRate) ||
+        const dailyRateCents = parkingCurrentDailyRateCents(row) ||
+          Math.max(0, Math.round(centsFromDollars(row.dailyRate) ||
             Number(row.dailyRateCents) || 0));
         const extraDiscount = discountOf.get(part.id) || 0;
         const discountNow =
@@ -17750,6 +17857,9 @@ exports.updateBusinessParkingEntry = onCall(
       if (PARKING_DISCOUNT_ACTIONS.includes(businessAction)) {
         return parkingDiscountAction(request, uid, businessAction);
       }
+      if (PARKING_RATE_CHANGE_ACTIONS.includes(businessAction)) {
+        return parkingRateChangeAction(request, uid, businessAction);
+      }
       const entryId = cleanText(
           request.data?.entryId || request.data?.reservationId, 180,
       );
@@ -18660,10 +18770,11 @@ exports.recordBusinessParkingPartialPayment = onCall(
           throw new HttpsError("not-found", "Parking entry not found");
         }
         const entry = snap.data() || {};
-        const dailyRateCents = Math.max(0, Math.round(
-            centsFromDollars(entry.dailyRate) ||
-            Number(entry.dailyRateCents) || 0,
-        ));
+        const dailyRateCents = parkingCurrentDailyRateCents(entry) ||
+          Math.max(0, Math.round(
+              centsFromDollars(entry.dailyRate) ||
+              Number(entry.dailyRateCents) || 0,
+          ));
         const plan = businessParkingPartialPaymentPlan({
           entry,
           days: Number.isFinite(daysRaw) ? daysRaw : undefined,

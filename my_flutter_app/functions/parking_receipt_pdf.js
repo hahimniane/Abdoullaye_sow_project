@@ -225,6 +225,38 @@ function receiptModel(args) {
 }
 
 /**
+ * "$12.00" or, when the rate changed, "$12.00 → $10.00 from 11/01/2026"
+ * (US month-first, docs/PARKING_RATE_CHANGE.md).
+ *
+ * @param {object} balance parkingBalanceNow's answer.
+ * @return {string} The text.
+ */
+function dailyRateText(balance) {
+  const lines = Array.isArray(balance?.rateLines) ? balance.rateLines : [];
+  if (lines.length < 2) return money(balance?.dailyRateCents);
+  const last = lines[lines.length - 1];
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(last.fromDayKey, 10));
+  return `${lines.map((l) => money(l.rateCents)).join(" → ")}` +
+    `${m ? ` from ${m[2]}/${m[3]}/${m[1]}` : ""}`;
+}
+
+/**
+ * One row per rate the stay ran at, only when the rate changed.
+ *
+ * @param {object} balance parkingBalanceNow's answer.
+ * @return {Array<string[]>} Rows `[label, value]`.
+ */
+function rateLineRows(balance) {
+  const lines = Array.isArray(balance?.rateLines) ? balance.rateLines : [];
+  if (lines.length < 2) return [];
+  return lines.map((l) => [
+    `${usDayKey(l.fromDayKey)} – ${usDayKey(l.toDayKey)}`,
+    `${l.days} day${l.days === 1 ? "" : "s"} × ${money(l.rateCents)} — ` +
+      `${money(l.cents)}`,
+  ]);
+}
+
+/**
  * The lines of the statement a customer gets when their car leaves
  * (docs/PARKING_LEFT_WHATSAPP.md §1): the same page as the receipt, an
  * INVOICE while a balance is owed and a RECEIPT once it is paid.
@@ -251,7 +283,8 @@ function stayStatementModel(args) {
     ["Parked on / Stationné le", usDayKey(balance.sinceDayKey)],
     ["Left on / Sorti le", usDayKey(balance.leftDayKey)],
     ["Days / Jours", String(days)],
-    ["Daily rate / Tarif journalier", money(balance.dailyRateCents)],
+    ["Daily rate / Tarif journalier", dailyRateText(balance)],
+    ...rateLineRows(balance),
     ["Total / Total", money(balance.accruedCents)],
     ["Paid / Payé", money(balance.paidCents)],
     ["Discount / Remise", Number(balance.discountCents) > 0 ?
