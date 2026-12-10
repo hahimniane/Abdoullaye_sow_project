@@ -111,6 +111,16 @@ const PAYMENT_METHODS: Record<string, string> = {
   other: "autre",
 };
 
+// "$588.00" -> "588,00 $" and "11/01/2026" -> "01/11/2026" (docs/PARKING_RATE_CHANGE.md).
+function moneyFr(value: string) {
+  const [whole, cents = "00"] = value.replace("$", "").split(".");
+  return `${whole.replace(/,/g, " ")},${cents.padEnd(2, "0")} $`;
+}
+function usDateFr(value: string) {
+  const [month, day, year] = value.split("/");
+  return `${day}/${month}/${year}`;
+}
+
 function plural(count: string, one: string, many: string) {
   return Number(count) === 1 ? one : many;
 }
@@ -256,6 +266,14 @@ const rules: Rule[] = [
   [new RegExp(`^Settled for (${MONEY}): discount of (${MONEY}) \\((.*)\\)$`), (m) =>
     `Réglé pour ${m[1]} : remise de ${m[2]} (${m[3]})`],
   [new RegExp(`^Discount of (${MONEY}) undone$`), (m) => `Remise de ${m[1]} annulée`],
+
+  // --- Parking rate changes (docs/PARKING_RATE_CHANGE.md) ---
+  [new RegExp(`^Daily rate (${MONEY}) → (${MONEY}) (from (\\d{2}/\\d{2}/\\d{4})|for the whole stay)(?: — total (${MONEY}) → (${MONEY}))?$`), (m) =>
+    `Tarif journalier ${moneyFr(m[1])} → ${moneyFr(m[2])} ` +
+    (m[4] ? `à partir du ${usDateFr(m[4])}` : "pour tout le séjour") +
+    (m[5] ? ` — total ${moneyFr(m[5])} → ${moneyFr(m[6])}` : "")],
+  [new RegExp(`^Rate change undone \\((${MONEY}) from (\\d{2}/\\d{2}/\\d{4})\\)$`), (m) =>
+    `Changement de tarif annulé (${moneyFr(m[1])} à partir du ${usDateFr(m[2])})`],
 
   // --- Store transfers (entityType inventory_transfer) ---
   [new RegExp(`^Sent (\\d+) items? from (.+?) to (.+) \\((${TRANSFER_CODE})\\)$`), (m) =>

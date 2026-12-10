@@ -48,3 +48,15 @@ test("the server writes the shapes the shared cases name", () => {
     assert.ok(server.includes(fragment), fragment);
   }
 });
+
+// docs/PARKING_RATE_CHANGE.md: the same cases are in the shared fixture on the server branch.
+test("parking rate-change sentences read in French", () => {
+  const rows: Array<[string, string]> = [
+    ["Daily rate $12.00 → $10.00 from 11/01/2026", "Tarif journalier 12,00 $ → 10,00 $ à partir du 01/11/2026"],
+    ["Daily rate $12.00 → $10.00 for the whole stay", "Tarif journalier 12,00 $ → 10,00 $ pour tout le séjour"],
+    ["Daily rate $12.00 → $10.00 from 11/01/2026 — total $588.00 → $570.00", "Tarif journalier 12,00 $ → 10,00 $ à partir du 01/11/2026 — total 588,00 $ → 570,00 $"],
+    ["Daily rate $12.00 → $10.00 for the whole stay — total $588.00 → $490.00", "Tarif journalier 12,00 $ → 10,00 $ pour tout le séjour — total 588,00 $ → 490,00 $"],
+    ["Rate change undone ($10.00 from 11/01/2026)", "Changement de tarif annulé (10,00 $ à partir du 01/11/2026)"],
+  ];
+  for (const [english, french] of rows) assert.equal(translateAuditSummary(english, lookup), french, english);
+});

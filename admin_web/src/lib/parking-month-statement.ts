@@ -131,6 +131,103 @@ function centsOf(row: Row, centsKeys: string[], dollarKeys: string[]) {
   return 0;
 }
 
+/** A rate change on a car (docs/PARKING_RATE_CHANGE.md): from this day on, this daily rate. */
+export type RateChange = {
+  id: string;
+  fromDayKey: string;
+  dailyRateCents: number;
+  parkingRateId?: string;
+  parkingRateLabel?: string;
+  previousDailyRateCents?: number;
+  byUid?: string;
+  atMs?: number;
+};
+
+export type RateSegment = { fromDayKey: string; toDayKey: string; days: number; rateCents: number; cents: number };
+
+/** A "YYYY-MM-DD" day key as a day number (the same UTC days as dayNumber). */
+export function dayNumberOfKey(key: unknown): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(key, 10));
+  if (!match) return null;
+  const ms = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(ms) ? null : Math.floor(ms / DAY_MS);
+}
+
+/** The car's live rate changes, sorted by day (a later one of the same day wins). */
+export function rateChangesOf(row: Row): (RateChange & { day: number })[] {
+  const list = Array.isArray(row?.rateChanges) ? (row.rateChanges as unknown[]) : [];
+  const out: (RateChange & { day: number })[] = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as Row;
+    const day = dayNumberOfKey(e.fromDayKey);
+    const cents = Math.round(Number(e.dailyRateCents));
+    if (day === null || !Number.isFinite(cents) || cents <= 0) continue;
+    out.push({
+      id: text(e.id, 80),
+      fromDayKey: text(e.fromDayKey, 10),
+      dailyRateCents: cents,
+      parkingRateId: text(e.parkingRateId, 80),
+      parkingRateLabel: text(e.parkingRateLabel, 120),
+      previousDailyRateCents: Math.max(0, Math.round(Number(e.previousDailyRateCents) || 0)),
+      byUid: text(e.byUid, 128),
+      atMs: Math.max(0, Number(e.atMs) || 0),
+      day,
+    });
+  }
+  return out.sort((a, b) => a.day - b.day);
+}
+
+/** The car's base daily rate in cents (the rate before its first change). */
+export function baseRateCents(row: Row): number {
+  const dollars = Number(row?.dailyRate);
+  return Number.isFinite(dollars) && dollars > 0
+    ? Math.round(dollars * 100)
+    : Math.max(0, Math.round(Number(row?.dailyRateCents) || 0));
+}
+
+/** The rate on day `day`: the last change that started on or before it, else the base. */
+export function rateOnDayCents(row: Row, day: number): number {
+  let rate = baseRateCents(row);
+  for (const change of rateChangesOf(row)) {
+    if (change.day <= day) rate = change.dailyRateCents;
+  }
+  return rate;
+}
+
+/** Consecutive days at the same rate merged: [{fromDayKey, toDayKey, days, rateCents, cents}]. */
+export function rateSegments(row: Row, fromDay: number, toDay: number): RateSegment[] {
+  const out: RateSegment[] = [];
+  if (!(toDay >= fromDay)) return out;
+  const changes = rateChangesOf(row);
+  let rate = baseRateCents(row);
+  let i = 0;
+  while (i < changes.length && changes[i].day <= fromDay) rate = changes[i++].dailyRateCents;
+  let segFrom = fromDay;
+  for (; i < changes.length && changes[i].day <= toDay; i++) {
+    const c = changes[i];
+    if (c.dailyRateCents === rate) continue;
+    if (c.day > segFrom) {
+      out.push({ fromDayKey: dayKeyOf(segFrom), toDayKey: dayKeyOf(c.day - 1), days: c.day - segFrom, rateCents: rate, cents: (c.day - segFrom) * rate });
+      segFrom = c.day;
+    }
+    rate = c.dailyRateCents;
+  }
+  out.push({ fromDayKey: dayKeyOf(segFrom), toDayKey: dayKeyOf(toDay), days: toDay - segFrom + 1, rateCents: rate, cents: (toDay - segFrom + 1) * rate });
+  return out;
+}
+
+const segmentsCents = (segments: RateSegment[]) => segments.reduce((sum, s) => sum + s.cents, 0);
+
+/** What a whole stay costs by the rule; a stay under `minimumDays` charges the missing days at the last day's rate. */
+export function stayTotalCents(row: Row, startDay: number, endDay: number): number {
+  if (endDay < startDay) return 0;
+  const total = segmentsCents(rateSegments(row, startDay, endDay));
+  const minimumDays = Math.max(1, Math.floor(Number(row?.minimumDays) || 1));
+  const stayDays = endDay - startDay + 1;
+  return stayDays < minimumDays ? total + (minimumDays - stayDays) * rateOnDayCents(row, endDay) : total;
+}
+
 /** What the stay has run up by the end of a given day, in cents. */
 export function accruedThroughCents(row: Row, day: number, today: number): number {
   const start = dayNumber(row.parkingDate);
@@ -140,7 +237,9 @@ export function accruedThroughCents(row: Row, day: number, today: number): numbe
   if (end < start) return 0;
   const through = Math.min(day, end);
   const days = through - start + 1;
+  const changed = rateChangesOf(row).length > 0;
   if (leave === null) {
+    if (changed) return segmentsCents(rateSegments(row, start, through));
     const daily = Math.round((Number(row.dailyRate) || 0) * 100);
     return daily > 0 ? days * daily : 0;
   }
@@ -154,7 +253,12 @@ export function accruedThroughCents(row: Row, day: number, today: number): numbe
   if (legacyDirectStay) {
     const daily = Math.round((Number(row.dailyRate) || 0) * 100);
     const minimumDays = Math.max(1, Math.floor(Number(row.minimumDays) || 1));
-    if (daily > 0) total = Math.max(stayDays, minimumDays) * daily;
+    if (daily > 0) total = changed ? stayTotalCents(row, start, end) : Math.max(stayDays, minimumDays) * daily;
+  }
+  if (changed) {
+    // The stored total spread by what each day costs under the rule.
+    const rawAll = segmentsCents(rateSegments(row, start, end));
+    if (rawAll > 0) return Math.round(total * segmentsCents(rateSegments(row, start, through)) / rawAll);
   }
   return stayDays > 0 ? Math.round(total * days / stayDays) : 0;
 }
@@ -253,6 +357,9 @@ export function parkingMonthCustomerPaid(c: { monthCents: number; dueCents: numb
   return c.monthCents > 0 && c.dueCents <= 0;
 }
 
+/** A live discount shown on a bill, with the part that reached it. */
+export type BillDiscount = { amountCents: number; reason: string };
+
 export type ParkingMonthBill = {
   id: string;
   monthKey: string;
@@ -260,12 +367,19 @@ export type ParkingMonthBill = {
   periodTo: string;
   days: number;
   dayRateCents: number;
+  /** One line per rate the month ran at (docs/PARKING_RATE_CHANGE.md); a car
+   * that never changed rate has one line. */
+  rateLines: RateSegment[];
   monthCents: number;
   monthPaidCents: number;
   /** Taken off this month by an agreed discount (docs/PARKING_DISCOUNT.md). */
   monthDiscountCents: number;
   monthUnpaidCents: number;
   priorUnpaidCents: number;
+  /** The part of the live discount that covered days before the month. */
+  priorDiscountCents: number;
+  /** The live discounts that reached this bill: [{amountCents, reason}]. */
+  discounts: BillDiscount[];
   dueCents: number;
   owes: boolean;
   stillParked: boolean;
@@ -287,6 +401,57 @@ export type ParkingMonthBill = {
   /** A payment can be recorded by hand: a direct car the business entered. */
   recordable: boolean;
 };
+
+/**
+ * The month's price lines: one per rate segment, scaled to what the month
+ * really cost when the stored total of a closed stay differs (the last line
+ * takes the rounding). A car that never changed rate has one line.
+ */
+function monthRateLines(row: Row, from: number, to: number, days: number, dayRateCents: number, monthCents: number): RateSegment[] {
+  if (rateChangesOf(row).length === 0) {
+    return [{ fromDayKey: dayKeyOf(from), toDayKey: dayKeyOf(to), days, rateCents: dayRateCents, cents: monthCents }];
+  }
+  const lines = rateSegments(row, from, to);
+  const raw = segmentsCents(lines);
+  if (raw === monthCents || raw <= 0) return lines;
+  let left = monthCents;
+  return lines.map((l, i) => {
+    const cents = i === lines.length - 1 ? left : Math.round(l.cents * monthCents / raw);
+    left -= cents;
+    return { ...l, cents };
+  });
+}
+
+/** The live discounts on a car as bill lines, oldest first. */
+function liveDiscountLines(row: Row): BillDiscount[] {
+  const list = Array.isArray(row?.parkingDiscounts) ? (row.parkingDiscounts as unknown[]) : [];
+  const out: BillDiscount[] = [];
+  for (const d of list) {
+    if (!d || typeof d !== "object" || (d as Row).undone === true) continue;
+    const amountCents = Math.round(Number((d as Row).amountCents));
+    if (!Number.isFinite(amountCents) || amountCents <= 0) continue;
+    out.push({ amountCents, reason: text((d as Row).reason, 200) });
+  }
+  return out;
+}
+
+/**
+ * The discount lines a bill shows: what reached it (this month's and earlier
+ * months') spread over the live discounts in order; whatever no entry
+ * explains is a line with no reason. Mirrors the server's billDiscountLines.
+ */
+export function billDiscountLines(b: { monthDiscountCents: number; priorDiscountCents: number; discounts: BillDiscount[] }): BillDiscount[] {
+  let reached = (Number(b.monthDiscountCents) || 0) + (Number(b.priorDiscountCents) || 0);
+  const out: BillDiscount[] = [];
+  for (const d of b.discounts ?? []) {
+    if (reached <= 0) break;
+    const cents = Math.min(reached, d.amountCents);
+    reached -= cents;
+    out.push({ amountCents: cents, reason: d.reason });
+  }
+  if (reached > 0) out.push({ amountCents: reached, reason: "" });
+  return out;
+}
 
 export function parkingMonthStatement(row: Row, monthKey: string, now: Date = new Date()): ParkingMonthBill | null {
   if (text(row.status, 40) === "cancelled" || row.voided === true) return null;
@@ -316,6 +481,8 @@ export function parkingMonthStatement(row: Row, monthKey: string, now: Date = ne
   const monthDiscountCents = monthCoveredCents - monthPaidCents;
   const monthUnpaidCents = monthCents - monthCoveredCents;
   const days = to - from + 1;
+  const priorDiscountCents = Math.min(priorCents, covered) - Math.min(priorCents, paid);
+  const dayRateCents = Math.round(monthCents / days);
 
   return {
     id: text(row.id),
@@ -323,12 +490,15 @@ export function parkingMonthStatement(row: Row, monthKey: string, now: Date = ne
     periodFrom: dayKeyOf(from),
     periodTo: dayKeyOf(to),
     days,
-    dayRateCents: Math.round(monthCents / days),
+    dayRateCents,
+    rateLines: monthRateLines(row, from, to, days, dayRateCents, monthCents),
     monthCents,
     monthPaidCents,
     monthDiscountCents,
     monthUnpaidCents,
     priorUnpaidCents,
+    priorDiscountCents,
+    discounts: liveDiscountLines(row),
     dueCents: priorUnpaidCents + monthUnpaidCents,
     owes: monthUnpaidCents > 0,
     stillParked: leave === null || lastDay > month.last,
@@ -440,6 +610,8 @@ export type ParkingMonthCustomer = {
   monthDiscountCents: number;
   monthUnpaidCents: number;
   priorUnpaidCents: number;
+  /** The earlier-month part of the live discounts (see customerDiscountView). */
+  priorDiscountCents?: number;
   dueCents: number;
   owes: boolean;
   /** Billed for the month and nothing left owing (parkingMonthCustomerPaid). */
@@ -600,6 +772,7 @@ export function parkingMonthCustomers(
       monthDiscountCents,
       monthUnpaidCents,
       priorUnpaidCents,
+      priorDiscountCents: cars.reduce((sum, b) => sum + b.priorDiscountCents, 0),
       dueCents,
       owes: dueCents > 0,
       paid: parkingMonthCustomerPaid({ monthCents, dueCents }),
@@ -871,6 +1044,30 @@ export function parkingMonthQueryPlan(monthKey: string): {
   };
 }
 
+/**
+ * How a bill shows discounts (docs/PARKING_RATE_CHANGE.md): "Unpaid from
+ * before" counts what a discount covered of earlier months, then each live
+ * discount is its own line with its reason; the due never changes. A car
+ * with no discount list (old data) keeps the single "Discount" amount.
+ */
+export function customerDiscountView(c: Pick<ParkingMonthCustomer, "cars" | "priorUnpaidCents">): {
+  priorShownCents: number;
+  lines: BillDiscount[];
+  totalCents: number;
+} {
+  const lines = c.cars.flatMap((b) => billDiscountLines(b));
+  return {
+    priorShownCents: c.priorUnpaidCents + c.cars.reduce((sum, b) => sum + b.priorDiscountCents, 0),
+    lines,
+    totalCents: lines.reduce((sum, d) => sum + d.amountCents, 0),
+  };
+}
+
+/** "Sep 22 to Oct 31: 40 days × $12.00 — $480.00" - one per rate the month ran at. */
+export function rateLineText(l: RateSegment): string {
+  return `${dayLabel(l.fromDayKey)} to ${dayLabel(l.toDayKey)}: ${l.days} day${l.days === 1 ? "" : "s"} × ${moneyText(l.rateCents)} — ${moneyText(l.cents)}`;
+}
+
 export function moneyText(cents: number): string {
   const n = Math.round(Number(cents) || 0);
   const whole = Math.trunc(Math.abs(n) / 100);
@@ -889,10 +1086,11 @@ export function parkingMonthCustomerText(c: ParkingMonthCustomer, businessName: 
   if (c.cars.length) lines.push("", "Parking");
   for (const b of c.cars) {
     lines.push([b.vehicle || "Car", b.vinNumber ? `VIN ${b.vinNumber}` : ""].filter(Boolean).join(" · ") + named(b));
-    lines.push(`  ${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)}: ${b.days} day${b.days === 1 ? "" : "s"} × ${moneyText(b.dayRateCents)} — ${moneyText(b.monthCents)}`);
-    if (b.priorUnpaidCents > 0) lines.push(`  Unpaid from before — ${moneyText(b.priorUnpaidCents)}`);
+    for (const l of b.rateLines) lines.push(`  ${rateLineText(l)}`);
+    const before = b.priorUnpaidCents + b.priorDiscountCents;
+    if (before > 0) lines.push(`  Unpaid from before — ${moneyText(before)}`);
     if (b.monthPaidCents > 0) lines.push(`  Paid — -${moneyText(b.monthPaidCents)}`);
-    if (b.monthDiscountCents > 0) lines.push(`  Discount — -${moneyText(b.monthDiscountCents)}`);
+    for (const d of billDiscountLines(b)) lines.push(`  Discount${d.reason ? ` — ${d.reason}` : ""} — -${moneyText(d.amountCents)}`);
   }
   if (c.activities.length) lines.push("", "Activities");
   for (const a of c.activities) {
@@ -921,9 +1119,10 @@ export function parkingMonthCustomerText(c: ParkingMonthCustomer, businessName: 
     if (earlier > 0) lines.push(`Expenses from earlier months — -${moneyText(earlier)}`);
   }
   lines.push("", `Total for ${month} — ${moneyText(c.monthCents)}`);
-  if (c.priorUnpaidCents > 0) lines.push(`Unpaid from before — ${moneyText(c.priorUnpaidCents)}`);
+  const view = customerDiscountView(c);
+  if (view.priorShownCents > 0) lines.push(`Unpaid from before — ${moneyText(view.priorShownCents)}`);
   if (c.monthPaidCents > 0) lines.push(`Paid — -${moneyText(c.monthPaidCents)}`);
-  if (c.monthDiscountCents > 0) lines.push(`Discount — -${moneyText(c.monthDiscountCents)}`);
+  if (view.totalCents > 0) lines.push(`Discount — -${moneyText(view.totalCents)}`);
   if (credited) lines.push(`Less expenses — -${moneyText(c.expenseCreditCents)}`);
   // A team member's statement (staff-statement.ts): the cash they hold for
   // the business, then what they owe it - or what it owes them.
@@ -946,10 +1145,12 @@ export function parkingMonthBillText(bill: ParkingMonthBill, businessName: strin
   ];
   const car = [bill.vehicle, bill.vinNumber ? `VIN ${bill.vinNumber}` : ""].filter(Boolean).join(" · ");
   if (car) lines.push(car);
-  lines.push("", `${dayLabel(bill.periodFrom)} to ${dayLabel(bill.periodTo)}: ${bill.days} day${bill.days === 1 ? "" : "s"} × ${moneyText(bill.dayRateCents)} — ${moneyText(bill.monthCents)}`);
-  if (bill.priorUnpaidCents > 0) lines.push(`Unpaid from before — ${moneyText(bill.priorUnpaidCents)}`);
+  lines.push("");
+  for (const l of bill.rateLines) lines.push(rateLineText(l));
+  const before = bill.priorUnpaidCents + bill.priorDiscountCents;
+  if (before > 0) lines.push(`Unpaid from before — ${moneyText(before)}`);
   if (bill.monthPaidCents > 0) lines.push(`Paid — -${moneyText(bill.monthPaidCents)}`);
-  if (bill.monthDiscountCents > 0) lines.push(`Discount — -${moneyText(bill.monthDiscountCents)}`);
+  for (const d of billDiscountLines(bill)) lines.push(`Discount${d.reason ? ` — ${d.reason}` : ""} — -${moneyText(d.amountCents)}`);
   lines.push(bill.dueCents > 0 ? `BALANCE DUE: ${moneyText(bill.dueCents)}` : "PAID IN FULL");
   return lines.join("\n");
 }

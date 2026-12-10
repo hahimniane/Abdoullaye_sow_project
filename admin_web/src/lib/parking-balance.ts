@@ -13,10 +13,13 @@
  * Pure: no React, no clock of its own (the caller passes `now`).
  */
 
-import { accruedThroughCents, dayNumber, discountCentsOf } from "./parking-month-statement.ts";
+import { accruedThroughCents, dayNumber, discountCentsOf, rateChangesOf, rateOnDayCents, rateSegments, type RateSegment } from "./parking-month-statement.ts";
 
 export type ParkingBalance = {
+  /** The rate on the last counted day (today, or the leave day). */
   dailyRateCents: number;
+  /** One line per rate the whole stay ran at (docs/PARKING_RATE_CHANGE.md). */
+  rateLines?: RateSegment[];
   /** The day the car was parked, "YYYY-MM-DD". */
   sinceDayKey: string;
   /** The day it leaves or left, "YYYY-MM-DD"; null while open-ended. */
@@ -91,11 +94,17 @@ export function parkingBalanceNow(car: Row, now: Date = new Date()): ParkingBala
   const paid = paidNowCents(r, today);
   const discountCents = discountCentsOf(r);
   const dailyDollars = Number(r.dailyRate);
-  const dailyRateCents = Number.isFinite(dailyDollars) && dailyDollars > 0
-    ? Math.round(dailyDollars * 100)
-    : Math.max(0, Math.round(Number(r.dailyRateCents) || 0));
+  const changed = rateChangesOf(r).length > 0 && dailyDollars > 0;
+  const lastDay = Math.max(start, through);
+  const dailyRateCents = changed
+    ? rateOnDayCents(r, lastDay)
+    : Number.isFinite(dailyDollars) && dailyDollars > 0
+      ? Math.round(dailyDollars * 100)
+      : Math.max(0, Math.round(Number(r.dailyRateCents) || 0));
+  const lastStayDay = leave === null ? lastDay : Math.max(start, leave);
   return {
     dailyRateCents,
+    ...(changed ? { rateLines: rateSegments(r, start, lastStayDay) } : {}),
     sinceDayKey: dayKeyOf(start),
     leftDayKey: leave === null ? null : dayKeyOf(leave),
     days: Math.max(0, through - start + 1),

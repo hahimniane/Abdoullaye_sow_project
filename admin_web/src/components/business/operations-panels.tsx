@@ -82,7 +82,7 @@ import {
 import { ParkingCarMessages, ParkingCarSendWhatsApp, ParkingWelcomeDialog } from "@/components/business/parking-whatsapp";
 import { VoidRecordModal, VoidedNote } from "@/components/business/void-record";
 import { isVoidedRecord, voidedLast } from "@/lib/voided-record";
-import { previousMonthKey } from "@/lib/parking-month-statement";
+import { previousMonthKey, rateChangesOf } from "@/lib/parking-month-statement";
 import { TrackingUpdatesSection } from "@/components/business/tracking-updates-section";
 import { SearchableSelect } from "@/components/searchable-select";
 import { CopyValue } from "@/components/copy-value";
@@ -181,6 +181,8 @@ import {
 } from "@/lib/lot-ledger";
 import { WhoseCarField, TeamTag, type WhoseCar } from "@/components/business/whose-car-field";
 import { ParkingDiscountActions } from "@/components/business/parking-discount";
+import { ParkingRateActions } from "@/components/business/parking-rate-change";
+import { rateHistoryText } from "@/lib/parking-rate-change";
 import { MoveCarLot, ParkingLotBadge, ParkingLotSelect, ParkingLotStrip, useParkingLots } from "@/components/business/parking-lots";
 import { defaultParkingLotId, parkingLotIdOf, parkingLotNameOf, rememberParkingLot, rememberedParkingLot } from "@/lib/parking-lots";
 import { teamMemberOptions, parkingTeamLabel } from "@/lib/parking-team";
@@ -6203,6 +6205,7 @@ export function ParkingPanel({
                 <div><span>{businessEntered ? "Amount recorded" : "Total cost"}</span><b>{formatMoney(businessEntered ? businessParkingAmountDue(row) : row.totalCost)}</b></div>
                 {/* An agreed discount, beside the price it comes off
                     (docs/PARKING_DISCOUNT.md); the price itself stays. */}
+                {rateChangesOf(row).length > 0 && <div><span>Daily rate</span><b data-no-translate>{rateHistoryText(row, currentLanguage() === "fr" ? "fr" : "en")}</b></div>}
                 {businessParkingDiscount(row) > 0 && <div><span>Discount</span><b>-{formatMoney(businessParkingDiscount(row))}</b></div>}
                 {businessEntered && <div><span>Payment status</span><b>{businessParkingPaymentLabel(row)}</b></div>}
                 {Boolean(row.parkingEndDate) && <div><span>{businessParkingEndLabel(row)}</span><b>{formatDate(row.parkingEndDate)}</b></div>}
@@ -6277,7 +6280,7 @@ export function ParkingPanel({
                   </div>
                 </div>
               )}
-              {!voided && <ParkingBillingActions row={row} staff={parkingStaff.rows} />}
+              {!voided && <ParkingBillingActions row={row} staff={parkingStaff.rows} rateChoices={rateChoices} />}
               <div className="pur-actions">
                 {!voided && (
                   <label className="bar-field"><span>Update status</span>
@@ -6521,7 +6524,7 @@ export function ParkingPanel({
                 return (
                   <div className="lst-edit-payments">
                     <h4>Payments</h4>
-                    <ParkingBillingActions row={editingParkingRow} staff={parkingStaff.rows} />
+                    <ParkingBillingActions row={editingParkingRow} staff={parkingStaff.rows} rateChoices={rateChoices} />
                   </div>
                 );
               })()}
@@ -9875,7 +9878,7 @@ function LotYearSummary({ revenue, parking, expense, net }: { revenue: number; p
 // The open-ended parking actions: bill through today, record an off-platform
 // payment, and close the stay. Rendered per parked car; the accrual is
 // computed from billedThroughDate ?? parkingDate to today at the daily rate.
-function ParkingBillingActions({ row, staff }: { row: FirestoreRow; staff: FirestoreRow[] }) {
+function ParkingBillingActions({ row, staff, rateChoices }: { row: FirestoreRow; staff: FirestoreRow[]; rateChoices: { id: string; label: string; dailyRate: number }[] }) {
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState("");
   const [receivedBy, setReceivedBy] = useState("");
@@ -10028,6 +10031,11 @@ function ParkingBillingActions({ row, staff }: { row: FirestoreRow; staff: Fires
       <ParkingDiscountActions
         row={r}
         staffOptions={staffOptions}
+        nameOf={(uid) => staffOptions.find((s) => s.id === uid)?.name ?? ""}
+      />
+      <ParkingRateActions
+        row={r}
+        rateChoices={rateChoices}
         nameOf={(uid) => staffOptions.find((s) => s.id === uid)?.name ?? ""}
       />
       {flash && <div className="lst-hint" role="status">{flash}</div>}

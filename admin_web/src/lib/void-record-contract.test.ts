@@ -123,7 +123,7 @@ test("the parked car Void action calls updateBusinessParkingEntry with action vo
   assert.match(panels, /\{canVoidBusinessParking\(row\) && \(\s*<button type="button" className="pk-act" title="Void this car"/);
   assert.match(panels, /\{!voided && \(\s*<button type="button" className="pk-act" title="Edit this record"/);
   assert.match(panels, /\{!voided && linkUrl && tone !== "paid" && \(/);
-  assert.match(panels, /\{!voided && <ParkingBillingActions row=\{row\} staff=\{parkingStaff\.rows\} \/>\}/);
+  assert.match(panels, /\{!voided && <ParkingBillingActions row=\{row\} staff=\{parkingStaff\.rows\} rateChoices=\{rateChoices\} \/>\}/);
   assert.match(panels, /\{voided \? null : businessParkingPaymentTone\(row\) === "paid" \? \(/);
   // Struck through with the note, and at the end of the list.
   assert.match(panels, /<b>\{voided \? <s>\{vehicle\}<\/s> : vehicle\}/);

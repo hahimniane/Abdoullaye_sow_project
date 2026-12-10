@@ -10,6 +10,8 @@ import { businessAddressText, fetchLogo } from "./invoice-pdf.ts";
 import {
   monthLabel,
   moneyText,
+  billDiscountLines,
+  customerDiscountView,
   type ParkingMonthCustomer,
   type ParkingMonthSummary,
 } from "./parking-month-statement.ts";
@@ -22,7 +24,7 @@ const COPY = {
   en: {
     bill: "MONTHLY BILL", summary: "MONTH END", billedTo: "Billed to", vehicle: "Vehicle",
     period: "Period", days: "days", day: "day", parking: "Parking", priorUnpaid: "Unpaid from before",
-    paid: "Paid", balanceDue: "Balance due", paidInFull: "Paid in full", stillParked: "Still parked",
+    paid: "Paid", discount: "Discount", balanceDue: "Balance due", paidInFull: "Paid in full", stillParked: "Still parked",
     left: "Left", carsOnLot: "Cars on the lot", carsOwing: "Still owing", billed: "Billed",
     collected: "Collected", owed: "Still owed", whoOwes: "Who still owes", customer: "Customer",
     due: "Due", none: "Nobody owes anything for this month.", soFar: "so far",
@@ -39,7 +41,7 @@ const COPY = {
   fr: {
     bill: "FACTURE MENSUELLE", summary: "FIN DE MOIS", billedTo: "Facturé à", vehicle: "Véhicule",
     period: "Période", days: "jours", day: "jour", parking: "Parking", priorUnpaid: "Impayé des mois précédents",
-    paid: "Payé", balanceDue: "Solde dû", paidInFull: "Payé en totalité", stillParked: "Toujours garée",
+    paid: "Payé", discount: "Remise", balanceDue: "Solde dû", paidInFull: "Payé en totalité", stillParked: "Toujours garée",
     left: "Partie", carsOnLot: "Voitures au parking", carsOwing: "Doivent encore", billed: "Facturé",
     collected: "Encaissé", owed: "Encore dû", whoOwes: "Qui doit encore", customer: "Client",
     due: "Dû", none: "Personne ne doit rien pour ce mois.", soFar: "à ce jour",
@@ -125,12 +127,16 @@ export function billTotalsLayout(c: ParkingMonthCustomer, language: Lang, top: n
     y += step;
   };
   add(t.monthTotal, moneyText(c.monthCents), INK, 18);
-  if (c.priorUnpaidCents > 0) add(t.priorUnpaid, moneyText(c.priorUnpaidCents), DUE, 18);
+  // A discount's part of earlier months is still "unpaid from before": the
+  // line shows it before the discount, then each discount is its own line
+  // (docs/PARKING_RATE_CHANGE.md). The balance due never changes.
+  const view = customerDiscountView(c);
+  if (view.priorShownCents > 0) add(t.priorUnpaid, moneyText(view.priorShownCents), DUE, 18);
   // Which item each payment went toward, not just a lump sum.
   for (const b of c.cars) {
     if (b.monthPaidCents > 0) add(`${t.paidToward} ${b.vehicle || t.car}`, `-${moneyText(b.monthPaidCents)}`, OK, 16);
     // An agreed discount is its own line (docs/PARKING_DISCOUNT.md).
-    if (b.monthDiscountCents > 0) add(`${t.discountOn} ${b.vehicle || t.car}`, `-${moneyText(b.monthDiscountCents)}`, OK, 16);
+    for (const d of billDiscountLines(b)) add(d.reason ? `${t.discount} — ${d.reason}` : `${t.discountOn} ${b.vehicle || t.car}`, `-${moneyText(d.amountCents)}`, OK, 16);
   }
   for (const a of c.activities) {
     if (a.paidCents > 0) add(`${t.paidToward} ${a.label}${a.vehicle ? ` · ${a.vehicle}` : ""} (${day(a.date)})`, `-${moneyText(a.paidCents)}`, OK, 16);
@@ -241,10 +247,19 @@ export async function buildParkingMonthBillPdf(input: { business: Row; customer:
   if (c.cars.length) {
     section(t.parking, t.car, t.period, `${t.days} ×`);
     for (const b of c.cars) {
-      line(b.vehicle || t.car, `${day(b.periodFrom)} ${t.to} ${day(b.periodTo)}`, `${b.days} × ${moneyText(b.dayRateCents)}`, moneyText(b.monthCents),
-        [b.vinNumber ? `VIN ${b.vinNumber}` : "", b.registeredTo ? `${t.registeredTo} ${b.registeredTo}` : "", b.stillParked ? t.stillParked : t.left,
-          b.priorUnpaidCents > 0 ? `+ ${moneyText(b.priorUnpaidCents)} ${t.priorUnpaid.toLowerCase()}` : "",
-          standing(b.monthPaidCents, b.monthUnpaidCents + b.priorUnpaidCents)].filter(Boolean).join("  ·  "));
+      // One line per rate the month ran at (docs/PARKING_RATE_CHANGE.md).
+      const before = b.priorUnpaidCents + b.priorDiscountCents;
+      b.rateLines.forEach((l, index) => {
+        const last = index === b.rateLines.length - 1;
+        const sub = [
+          index === 0 && b.vinNumber ? `VIN ${b.vinNumber}` : "",
+          index === 0 && b.registeredTo ? `${t.registeredTo} ${b.registeredTo}` : "",
+          index === 0 ? (b.stillParked ? t.stillParked : t.left) : "",
+          index === 0 && before > 0 ? `+ ${moneyText(before)} ${t.priorUnpaid.toLowerCase()}` : "",
+          last ? standing(b.monthPaidCents, b.monthUnpaidCents + b.priorUnpaidCents) : "",
+        ].filter(Boolean).join("  ·  ");
+        line(index === 0 ? b.vehicle || t.car : "", `${day(l.fromDayKey)} ${t.to} ${day(l.toDayKey)}`, `${l.days} × ${moneyText(l.rateCents)}`, moneyText(l.cents), sub);
+      });
     }
   }
   if (c.activities.length) {
