@@ -694,6 +694,8 @@ class ParkingCarriedCar {
     required this.days,
     required this.accruedCents,
     required this.dueCents,
+    this.discountCents = 0,
+    this.discounts = const [],
     required this.customerName,
     required this.customerPhone,
     required this.customerEmail,
@@ -718,6 +720,11 @@ class ParkingCarriedCar {
 
   /// What the whole stay ran up minus what was paid: always above 0.
   final int dueCents;
+
+  /// The live discount already taken off [dueCents]; bills show the amount
+  /// before it ([dueCents] + [discountCents]) and then [discounts].
+  final int discountCents;
+  final List<ParkingMonthDiscount> discounts;
   final String customerName;
   final String customerPhone;
   final String customerEmail;
@@ -765,6 +772,8 @@ ParkingCarriedCar? carriedCarItem(Map<String, dynamic> row, String monthKey,
     days: leave - start + 1,
     accruedCents: accrued,
     dueCents: due,
+    discountCents: discount,
+    discounts: _liveDiscounts(row),
     customerName: customer,
     customerPhone: _text(row['customerPhone'], 40),
     customerEmail: _text(row['customerEmail'], 180),
@@ -780,6 +789,24 @@ ParkingCarriedCar? carriedCarItem(Map<String, dynamic> row, String monthKey,
         (_text(row['source'], 40) == 'business' ||
             row['enteredByBusiness'] == true),
   );
+}
+
+/// The discount lines of a car that left before the month: each live discount
+/// cut to what came off what it owes. Mirrors the server's
+/// `carriedDiscountLines`.
+List<ParkingMonthDiscount> carriedDiscountLines(ParkingCarriedCar b) {
+  var reached = b.discountCents;
+  final out = <ParkingMonthDiscount>[];
+  for (final d in b.discounts) {
+    if (reached <= 0) break;
+    final cents = reached < d.amountCents ? reached : d.amountCents;
+    reached -= cents;
+    out.add(ParkingMonthDiscount(amountCents: cents, reason: d.reason));
+  }
+  if (reached > 0) {
+    out.add(ParkingMonthDiscount(amountCents: reached, reason: ''));
+  }
+  return out;
 }
 
 /// One customer for the month: every car on their phone with its dates,
@@ -898,11 +925,15 @@ class ParkingMonthCustomer {
   /// The part of the discounts that covered days before the month (cars'
   /// sum); the bill shows it with "Unpaid from before".
   int get priorDiscountCents =>
-      cars.fold(0, (s, b) => s + b.priorDiscountCents);
+      cars.fold(0, (s, b) => s + b.priorDiscountCents) +
+      olderCars.fold(0, (s, c) => s + c.discountCents);
 
   /// Every discount line that reached this bill, car by car.
   List<ParkingMonthDiscount> get discounts =>
-      [for (final b in cars) ...billDiscountLines(b)];
+      [
+        for (final b in cars) ...billDiscountLines(b),
+        for (final c in olderCars) ...carriedDiscountLines(c),
+      ];
 
   /// The same customer carrying (or included in) a team member's statement.
   ParkingMonthCustomer withStatement({
@@ -1288,7 +1319,12 @@ String parkingMonthCustomerText(ParkingMonthCustomer c, String businessName) {
       final b = c.olderCars[i];
       lines.add('${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)} · '
           'Parking · ${b.vehicle.isEmpty ? 'Car' : b.vehicle}'
-          '${named(c.olderCarsRegisteredTo[i])} — ${parkingMoney(b.dueCents)}');
+          '${named(c.olderCarsRegisteredTo[i])} — '
+          '${parkingMoney(b.dueCents + b.discountCents)}');
+      for (final d in carriedDiscountLines(b)) {
+        lines.add('  Discount${d.reason.isEmpty ? '' : ' — ${d.reason}'} — '
+            '-${parkingMoney(d.amountCents)}');
+      }
     }
     for (var i = 0; i < c.olderActivities.length; i++) {
       final a = c.olderActivities[i];

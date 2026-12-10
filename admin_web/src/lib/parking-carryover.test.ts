@@ -147,5 +147,5 @@ test("Month end shows each carried car under Unpaid from before, with its dates"
 test("the printable bill lists carried cars under Unpaid from before", () => {
   const pdf = read("./parking-month-pdf.ts");
   assert.match(pdf, /if \(c\.olderCars\.length \|\| c\.olderActivities\.length\) \{\s*section\(t\.olderItems/);
-  assert.match(pdf, /for \(const b of c\.olderCars\) \{\s*line\(`\$\{t\.parking\} · \$\{b\.vehicle \|\| t\.car\}`/);
+  assert.match(pdf, /for \(const b of c\.olderCars\) \{[\s\S]*?line\(`\$\{t\.parking\} · \$\{b\.vehicle \|\| t\.car\}`/);
 });

@@ -15,7 +15,7 @@ import {
   drawBillTotals,
   type TotalsDoc,
 } from "./parking-month-pdf.ts";
-import { parkingMonthSummary, type ParkingMonthStaffCredit } from "./parking-month-statement.ts";
+import { carriedCarItem, parkingMonthCustomerText, parkingMonthCustomers, parkingMonthSummary, type ParkingMonthStaffCredit } from "./parking-month-statement.ts";
 
 const at = (iso: string) => ({ toDate: () => new Date(`${iso}T12:00:00Z`) });
 const NOV1 = new Date("2026-11-01T13:00:00Z");
@@ -168,4 +168,41 @@ test("the real PDF lists a carried car in French too", async () => {
   const drawn = drawnText(await pdfText(await buildParkingMonthBillPdf({ business: { name: "Dala Parking" }, customer: carriedCustomer(), language: "fr" }))).map((d) => d.text);
   assert.ok(drawn.includes("Impayé des mois précédents"), JSON.stringify(drawn));
   assert.ok(drawn.includes("Parking · 2021 Toyota Highlander"), JSON.stringify(drawn));
+});
+
+// A car that left before the month with a discount: the carried line shows the
+// amount before the discount, then the discount line; the due is unchanged
+// (docs/PARKING_RATE_CHANGE.md, "Discounts shown on bills").
+const carriedDiscountCar = {
+  id: "camry-old", ...direct, customerName: "Mariam", customerPhone: "+12015550101",
+  parkingDate: at("2026-09-22"), parkingEndDate: at("2026-10-27"), dailyRate: 12, amountPaidCents: 40000,
+  parkingDiscountCents: 1200, parkingDiscounts: [{ id: "d1", amountCents: 1200, reason: "Goodwill for a late pickup", atMs: 1 }],
+  carYear: "2011", carMake: "Toyota", carModel: "Camry",
+};
+
+test("a carried car with a discount: due unchanged, discount fields present, text shows before-discount amount", () => {
+  const car = carriedCarItem(carriedDiscountCar, "2026-11", new Date("2026-12-10T12:00:00Z"))!;
+  assert.equal(car.accruedCents, 43200);
+  assert.equal(car.dueCents, 2000);
+  assert.equal(car.discountCents, 1200);
+  assert.deepEqual(car.discounts, [{ amountCents: 1200, reason: "Goodwill for a late pickup" }]);
+  const [customer] = parkingMonthCustomers([], [], [car]);
+  assert.equal(customer.dueCents, 2000);
+  assert.equal(customer.priorUnpaidCents + (customer.priorDiscountCents ?? 0), 3200);
+  const text = parkingMonthCustomerText(customer, "Keren");
+  assert.match(text, /Parking · 2011 Toyota Camry[^\n]* — \$32\.00\n {2}Discount — Goodwill for a late pickup — -\$12\.00/);
+  assert.match(text, /Unpaid from before — \$32\.00/);
+  assert.match(text, /BALANCE DUE: \$20\.00/);
+});
+
+test("the real PDF shows a carried car's amount before its discount, then the discount line", async () => {
+  const customer = parkingMonthSummary([carriedDiscountCar], "2026-11", new Date("2026-12-10T12:00:00Z"), []).customers[0];
+  assert.equal(customer.dueCents, 2000);
+  const drawn = drawnText(await pdfText(await buildParkingMonthBillPdf({ business: { name: "Keren" }, customer, language: "en" }))).map((d) => d.text);
+  assert.ok(drawn.includes("$32.00"), JSON.stringify(drawn));
+  // The PDF font draws the em dash as \x97.
+  assert.ok(drawn.some((t) => /^Discount [—\x97] Goodwill for a late pickup$/.test(t)), JSON.stringify(drawn));
+  assert.ok(drawn.includes("-$12.00"), JSON.stringify(drawn));
+  assert.ok(drawn.includes("$20.00"), JSON.stringify(drawn));
+  assert.ok(drawn.some((t) => /Discount [—\x97] Goodwill for a late pickup -\$12\.00/.test(t)), JSON.stringify(drawn));
 });

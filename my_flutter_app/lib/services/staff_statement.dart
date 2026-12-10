@@ -234,6 +234,8 @@ ParkingMonthCustomer coverOlderItems(
               days: c.days,
               accruedCents: c.accruedCents,
               dueCents: due,
+              discountCents: c.discountCents,
+              discounts: c.discounts,
               customerName: c.customerName,
               customerPhone: c.customerPhone,
               customerEmail: c.customerEmail,

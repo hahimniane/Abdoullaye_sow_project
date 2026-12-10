@@ -236,6 +236,7 @@ import {
   businessParkingAmountPaid,
   businessParkingIsPartlyPaid,
   businessParkingBalance,
+  businessParkingRateOnCents,
   businessParkingDiscount,
   businessParkingWithinRange,
   businessParkingPaymentBadge,
@@ -6078,7 +6079,7 @@ export function ParkingPanel({
               const openEnded = !row.parkingEndDate;
               const badge = isBusinessEnteredParking(row) ? businessParkingPaymentBadge(row) : "";
               const tone = businessParkingPaymentTone(row);
-              const rate = Number(row.dailyRate) || 0;
+              const rate = businessParkingRateOnCents(row, asDate(row.parkingEndDate) ?? new Date()) / 100;
               // `??` only falls through on null/undefined, and totalCost is
               // written as the string "0" on a record whose price was settled
               // later - so a car with amountDue 108 rendered "—" in the one
@@ -9895,7 +9896,8 @@ function ParkingBillingActions({ row, staff, rateChoices }: { row: FirestoreRow;
     const d = asDate(v);
     return d ? d.getTime() : null;
   };
-  const dailyCents = Math.round((Number(r.dailyRate) || 0) * 100);
+  // The rate today: a car whose rate changed from a date bills new days at it.
+  const dailyCents = businessParkingRateOnCents(row);
   const openEnded = !r.parkingEndDate;
   const fromMs = asMs(r.billedThroughDate) ?? asMs(r.parkingDate ?? r.createdAt);
   // Only an open-ended stay accrues: a stay with a leave date was priced for

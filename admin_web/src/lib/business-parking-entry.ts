@@ -736,8 +736,55 @@ export function businessParkingAccrued(
 ): number {
   const openEnded = !(row as { parkingEndDate?: unknown })?.parkingEndDate;
   if (!openEnded) return businessParkingAmountDue(row);
+  const changed = openStayCentsWithRateChanges(row, now);
+  if (changed !== null) return changed / 100;
   const daily = Number((row as { dailyRate?: unknown })?.dailyRate) || 0;
   return daily > 0 ? businessParkingStayDays(row, now) * daily : 0;
+}
+
+type RateChangeLike = { fromDayKey?: unknown; dailyRateCents?: unknown };
+const utcDay = (d: Date) => Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 86_400_000);
+const keyDay = (key: unknown) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key ?? ""));
+  return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86_400_000) : null;
+};
+
+/**
+ * The daily rate on a given moment, in cents, for a car whose rate changed
+ * from a date (docs/PARKING_RATE_CHANGE.md): the last change on or before that
+ * day, else the car's base rate. Same rule as parking-month-statement.ts
+ * (kept here to avoid an import cycle).
+ */
+export function businessParkingRateOnCents(row: ParkingRowLike, at: Date = new Date()): number {
+  const r = row as { dailyRate?: unknown; rateChanges?: unknown };
+  const base = Math.round((Number(r.dailyRate) || 0) * 100);
+  const day = utcDay(at);
+  let cents = base;
+  let best = -Infinity;
+  for (const c of Array.isArray(r.rateChanges) ? (r.rateChanges as RateChangeLike[]) : []) {
+    const from = keyDay(c?.fromDayKey);
+    const rate = Math.round(Number(c?.dailyRateCents) || 0);
+    if (from === null || rate <= 0 || from > day || from < best) continue;
+    best = from; cents = rate;
+  }
+  return cents;
+}
+
+/** An open stay with rate changes, priced day by day through `now`; null otherwise. */
+function openStayCentsWithRateChanges(row: ParkingRowLike, now: Date): number | null {
+  const r = row as { parkingDate?: unknown; rateChanges?: unknown; minimumDays?: unknown };
+  if (!Array.isArray(r.rateChanges) || r.rateChanges.length === 0) return null;
+  const start = toDateOrNull(r.parkingDate);
+  if (!start) return 0;
+  const first = utcDay(start);
+  const last = utcDay(now);
+  if (last < first) return 0;
+  let total = 0;
+  for (let d = first; d <= last; d += 1) total += businessParkingRateOnCents(row, new Date(d * 86_400_000));
+  const minimum = Number(r.minimumDays) > 0 ? Math.floor(Number(r.minimumDays)) : 1;
+  const missing = minimum - (last - first + 1);
+  if (missing > 0) total += missing * businessParkingRateOnCents(row, new Date(last * 86_400_000));
+  return total;
 }
 
 /**

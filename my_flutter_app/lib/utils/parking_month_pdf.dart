@@ -429,12 +429,15 @@ Future<Uint8List> buildParkingMonthBillPdf({
                   copy.parkingTitle,
                   if (c.olderCars[i].vinNumber.isNotEmpty) 'VIN ${c.olderCars[i].vinNumber}',
                   if (c.olderCarsRegisteredTo[i].isNotEmpty) '${copy.registeredTo} ${c.olderCarsRegisteredTo[i]}',
+                  // The amount is before the discount; the discount is under it.
+                  for (final d in carriedDiscountLines(c.olderCars[i]))
+                    '${copy.discount}${d.reason.isEmpty ? '' : ' — ${d.reason}'} -${parkingMoney(d.amountCents)}',
                 ]),
               ),
               text('${displayDay(c.olderCars[i].periodFrom, copy.locale)} ${copy.to} '
                   '${displayDay(c.olderCars[i].periodTo, copy.locale)}'),
               text(''),
-              text(parkingMoney(c.olderCars[i].dueCents), bold: true, align: pw.TextAlign.right),
+              text(parkingMoney(c.olderCars[i].dueCents + c.olderCars[i].discountCents), bold: true, align: pw.TextAlign.right),
             ]),
           for (var i = 0; i < c.olderActivities.length; i++)
             pw.TableRow(children: [

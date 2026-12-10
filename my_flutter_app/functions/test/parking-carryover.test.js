@@ -81,3 +81,53 @@ describe("unpaid parking carried from earlier months", () => {
     assert.equal(book.recipients[0].stillParked, false);
   });
 });
+
+describe("a carried car with a discount (PARKING_RATE_CHANGE.md)", () => {
+  const camry = {
+    id: "camry-old", paymentMethod: "direct", source: "business",
+    customerName: "Mariam", customerPhone: "+12015550101",
+    parkingDate: "2026-09-22", parkingEndDate: "2026-10-27", dailyRate: 12,
+    amountPaidCents: 40000, parkingDiscountCents: 1200,
+    parkingDiscounts: [{id: "d1", amountCents: 1200,
+      reason: "Goodwill for a late pickup", atMs: 1}],
+    carYear: "2011", carMake: "Toyota", carModel: "Camry",
+  };
+  const now = new Date("2026-12-10T12:00:00Z");
+
+  it("keeps the due and adds the discount fields", () => {
+    const car = require("../parking_month_statement")
+        .carriedCarItem(camry, "2026-11", now);
+    assert.equal(car.accruedCents, 43200);
+    assert.equal(car.dueCents, 2000);
+    assert.equal(car.discountCents, 1200);
+    assert.deepEqual(car.discounts,
+        [{amountCents: 1200, reason: "Goodwill for a late pickup"}]);
+  });
+
+  it("the WhatsApp text shows the amount before the discount, then the line", () => {
+    const m = require("../parking_month_statement");
+    const car = m.carriedCarItem(camry, "2026-11", now);
+    const [customer] = m.parkingMonthCustomers([], [], [car]);
+    assert.equal(customer.dueCents, 2000);
+    assert.equal(customer.priorUnpaidCents + customer.priorDiscountCents,
+        3200);
+    const text = m.parkingMonthCustomerText(customer, "Keren");
+    assert.match(text, /Parking · 2011 Toyota Camry[^\n]* — \$32\.00\n {2}Discount — Goodwill for a late pickup — -\$12\.00/);
+    assert.match(text, /Unpaid from before — \$32\.00/);
+    assert.match(text, /BALANCE DUE: \$20\.00/);
+  });
+
+  it("the invoice summary lists $32.00 from before and the discount line", () => {
+    const m = require("../parking_month_statement");
+    const car = m.carriedCarItem(camry, "2026-11", now);
+    const [customer] = m.parkingMonthCustomers([], [], [car]);
+    const rows = require("../parking_invoice_pdf")
+        .billSummary(customer, "November 2026", "novembre 2026");
+    const before = rows.find((r) => r.label.startsWith("Unpaid from before"));
+    assert.equal(before.value, "$32.00");
+    assert.equal(before.sub[0].value, "$32.00");
+    const discount = rows.find((r) => r.label.startsWith("Discount"));
+    assert.match(discount.label, /Goodwill for a late pickup/);
+    assert.equal(discount.value, "-$12.00");
+  });
+});

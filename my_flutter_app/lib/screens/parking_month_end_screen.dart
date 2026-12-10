@@ -2127,7 +2127,10 @@ class _CustomerTileState extends State<_CustomerTile> {
                       ),
                     ),
                     _Amount(
-                      amount: customer.olderCars[i].dueCents,
+                      // Before the discount; the discount lines are listed
+                      // with the bill's others below.
+                      amount: customer.olderCars[i].dueCents +
+                          customer.olderCars[i].discountCents,
                       paid: 0,
                       due: customer.olderCars[i].dueCents,
                     ),

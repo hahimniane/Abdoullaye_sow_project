@@ -453,6 +453,11 @@ export function billDiscountLines(b: { monthDiscountCents: number; priorDiscount
   return out;
 }
 
+/** The discount lines of a car that left before the month (what came off what it owes). */
+export function carriedDiscountLines(b: { discountCents: number; discounts: BillDiscount[] }): BillDiscount[] {
+  return billDiscountLines({ monthDiscountCents: b.discountCents, priorDiscountCents: 0, discounts: b.discounts });
+}
+
 export function parkingMonthStatement(row: Row, monthKey: string, now: Date = new Date()): ParkingMonthBill | null {
   if (text(row.status, 40) === "cancelled" || row.voided === true) return null;
   // "not_required" is not skipped: open stays were saved that way by mistake
@@ -544,6 +549,11 @@ export function carriedCarItem(row: Row, monthKey: string, now: Date = new Date(
     days: leave - start + 1,
     accruedCents: accrued,
     dueCents,
+    // The live discount already taken off dueCents (always fully applied
+    // here, since something is still owed); bills show the amount before it
+    // and then one line per discount (docs/PARKING_RATE_CHANGE.md).
+    discountCents: discountCentsOf(row),
+    discounts: liveDiscountLines(row),
     prior: true,
     customerName: text(row.customerName) || text(row.ownerName),
     customerPhone: text(row.customerPhone, 40),
@@ -571,6 +581,10 @@ export type ParkingMonthCarriedCar = {
   days: number;
   accruedCents: number;
   dueCents: number;
+  /** The live discount already taken off dueCents. */
+  discountCents: number;
+  /** The live discount entries behind discountCents, oldest first. */
+  discounts: BillDiscount[];
   prior: true;
   customerName: string;
   customerPhone: string;
@@ -772,7 +786,7 @@ export function parkingMonthCustomers(
       monthDiscountCents,
       monthUnpaidCents,
       priorUnpaidCents,
-      priorDiscountCents: cars.reduce((sum, b) => sum + b.priorDiscountCents, 0),
+      priorDiscountCents: cars.reduce((sum, b) => sum + b.priorDiscountCents, 0) + olderCars.reduce((sum, b) => sum + b.discountCents, 0),
       dueCents,
       owes: dueCents > 0,
       paid: parkingMonthCustomerPaid({ monthCents, dueCents }),
@@ -1050,14 +1064,15 @@ export function parkingMonthQueryPlan(monthKey: string): {
  * discount is its own line with its reason; the due never changes. A car
  * with no discount list (old data) keeps the single "Discount" amount.
  */
-export function customerDiscountView(c: Pick<ParkingMonthCustomer, "cars" | "priorUnpaidCents">): {
+export function customerDiscountView(c: Pick<ParkingMonthCustomer, "cars" | "priorUnpaidCents"> & { olderCars?: readonly { discountCents: number; discounts: BillDiscount[] }[] }): {
   priorShownCents: number;
   lines: BillDiscount[];
   totalCents: number;
 } {
-  const lines = c.cars.flatMap((b) => billDiscountLines(b));
+  const older = c.olderCars ?? [];
+  const lines = [...c.cars.flatMap((b) => billDiscountLines(b)), ...older.flatMap((b) => carriedDiscountLines(b))];
   return {
-    priorShownCents: c.priorUnpaidCents + c.cars.reduce((sum, b) => sum + b.priorDiscountCents, 0),
+    priorShownCents: c.priorUnpaidCents + c.cars.reduce((sum, b) => sum + b.priorDiscountCents, 0) + older.reduce((sum, b) => sum + (b.discountCents || 0), 0),
     lines,
     totalCents: lines.reduce((sum, d) => sum + d.amountCents, 0),
   };
@@ -1100,7 +1115,8 @@ export function parkingMonthCustomerText(c: ParkingMonthCustomer, businessName: 
   if (c.olderCars.length || c.olderActivities.length) {
     lines.push("", "Unpaid from before");
     for (const b of c.olderCars) {
-      lines.push(`${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)} · Parking · ${b.vehicle || "Car"}${named(b)} — ${moneyText(b.dueCents)}`);
+      lines.push(`${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)} · Parking · ${b.vehicle || "Car"}${named(b)} — ${moneyText(b.dueCents + (b.discountCents || 0))}`);
+      for (const d of carriedDiscountLines(b)) lines.push(`  Discount${d.reason ? ` — ${d.reason}` : ""} — -${moneyText(d.amountCents)}`);
     }
     for (const a of c.olderActivities) {
       lines.push(`${dayLabel(a.date)} · ${a.label}${a.vehicle ? ` · ${a.vehicle}` : ""}${named(a)} — ${moneyText(a.dueCents)}`);

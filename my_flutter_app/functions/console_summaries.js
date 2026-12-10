@@ -28,6 +28,7 @@
  */
 
 const {invoiceIsOverdue} = require("./invoice_ledger");
+const parkingPrices = require("./parking_month_statement");
 
 // ---------------------------------------------------------------------------
 // Shared readers.
@@ -732,6 +733,14 @@ function businessParkingStayDays(row, now = new Date()) {
 function businessParkingAccrued(row, now = new Date()) {
   const openEnded = !row?.parkingEndDate;
   if (!openEnded) return businessParkingAmountDue(row);
+  // A car whose rate changed from a date prices each day at its own rate
+  // (docs/PARKING_RATE_CHANGE.md); the same rule as the month bills.
+  if (Array.isArray(row?.rateChanges) && row.rateChanges.length > 0) {
+    const start = parkingPrices.dayNumber(row.parkingDate);
+    const today = parkingPrices.dayNumber(now);
+    if (start === null || today === null || today < start) return 0;
+    return parkingPrices.stayTotalCents(row, start, today) / 100;
+  }
   const daily = Number(row?.dailyRate) || 0;
   return daily > 0 ? businessParkingStayDays(row, now) * daily : 0;
 }

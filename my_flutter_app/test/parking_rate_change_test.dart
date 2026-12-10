@@ -157,6 +157,52 @@ void main() {
     );
   });
 
+  test('a carried car with a discount: due unchanged, shown before the discount', () {
+    final row = {
+      'id': 'camry-old',
+      'paymentMethod': 'direct',
+      'source': 'business',
+      'customerName': 'Mariam',
+      'customerPhone': '+12015550101',
+      'parkingDate': '2026-09-22T12:00:00Z',
+      'parkingEndDate': '2026-10-27T12:00:00Z',
+      'dailyRate': 12,
+      'amountPaidCents': 40000,
+      'parkingDiscountCents': 1200,
+      'parkingDiscounts': [
+        {
+          'id': 'd1',
+          'amountCents': 1200,
+          'reason': 'Goodwill for a late pickup',
+          'atMs': 1,
+        },
+      ],
+      'carYear': '2011',
+      'carMake': 'Toyota',
+      'carModel': 'Camry',
+    };
+    final car = carriedCarItem(row, '2026-11', DateTime.utc(2026, 12, 10, 12))!;
+    expect(car.accruedCents, 43200);
+    expect(car.dueCents, 2000);
+    expect(car.discountCents, 1200);
+    expect(car.discounts.single.reason, 'Goodwill for a late pickup');
+    expect(car.discounts.single.amountCents, 1200);
+    final c = parkingMonthCustomers(const [], const [], [car]).single;
+    expect(c.dueCents, 2000);
+    expect(c.priorUnpaidCents + c.priorDiscountCents, 3200);
+    final text = parkingMonthCustomerText(c, 'Keren');
+    expect(
+      text.contains(
+        '2011 Toyota Camry (registered to Mariam) — \$32.00\n'
+        '  Discount — Goodwill for a late pickup — -\$12.00',
+      ),
+      isTrue,
+      reason: text,
+    );
+    expect(text, contains('Unpaid from before — \$32.00'));
+    expect(text, contains('BALANCE DUE: \$20.00'));
+  });
+
   test('a balance has rate lines only when the car has changes', () {
     final plain = parkingBalanceNow({
       'parkingDate': '2026-11-01T12:00:00Z',

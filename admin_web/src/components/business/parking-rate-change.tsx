@@ -14,7 +14,7 @@ import { currentWebLanguage } from "@/lib/language";
 import { localDateKey } from "@/lib/local-date";
 import { formatDateTime } from "@/lib/format";
 import { parkingRateOptionLabel } from "@/lib/parking-rates";
-import { rateChangesOf } from "@/lib/parking-month-statement";
+import { discountCentsOf, rateChangesOf } from "@/lib/parking-month-statement";
 import {
   dollars,
   rateChangeDayRange,
@@ -44,7 +44,9 @@ export function ParkingRateActions({
   const todayKey = localDateKey();
   const range = useMemo(() => rateChangeDayRange(row, todayKey), [row, todayKey]);
   const [open, setOpen] = useState(false);
-  const [pick, setPick] = useState(rateChoices[0] ? `card:${rateChoices[0].id}` : OTHER);
+  // No rate is picked for staff: a hurried Save must never reprice a car.
+  const firstPick = rateChoices.length > 0 ? "" : OTHER;
+  const [pick, setPick] = useState(firstPick);
   const [typed, setTyped] = useState("");
   const [fromDay, setFromDay] = useState("");
   const [busy, setBusy] = useState(false);
@@ -54,10 +56,10 @@ export function ParkingRateActions({
   const history = rateHistoryText(row, lang);
   if (!canChange && changes.length === 0) return null;
 
-  const card = pick === OTHER ? null : rateChoices.find((c) => `card:${c.id}` === pick) ?? null;
+  const card = pick === OTHER || pick === "" ? null : rateChoices.find((c) => `card:${c.id}` === pick) ?? null;
   const rateCents = card
     ? Math.round(card.dailyRate * 100)
-    : typed.trim() === "" ? NaN : Math.round(Number(typed) * 100);
+    : pick === "" || typed.trim() === "" ? NaN : Math.round(Number(typed) * 100);
   const day = fromDay || range?.defaultKey || "";
   const preview = open && range ? rateChangePreview(row, day, rateCents, todayKey) : null;
 
@@ -67,7 +69,7 @@ export function ParkingRateActions({
     setFlash("");
   }
   function close() {
-    setOpen(false); setTyped(""); setFromDay("");
+    setOpen(false); setTyped(""); setFromDay(""); setPick(firstPick);
   }
 
   async function save() {
@@ -153,6 +155,7 @@ export function ParkingRateActions({
             {rateChoices.length > 0 && (
               <label className="bar-field"><span>New daily rate</span>
                 <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="New daily rate">
+                  <option value="" disabled>Pick a rate…</option>
                   {rateChoices.map((c) => (
                     <option key={c.id || "standard"} value={`card:${c.id}`}>{parkingRateOptionLabel(c)}</option>
                   ))}
@@ -177,6 +180,13 @@ export function ParkingRateActions({
               : "From the day the car was parked up to 31 days from today."}
             {" "}The day the car was parked changes the rate for the whole stay.
           </p>
+          {discountCentsOf(row) > 0 && (
+            <p className="lst-hint pk-ratechange-warn" data-no-translate>
+              {lang === "fr"
+                ? `Cette voiture a déjà une remise de ${dollars(discountCentsOf(row))}. Si elle était pour ce même prix, annulez d’abord la remise, sinon le client a le prix réduit deux fois.`
+                : `This car already has a discount of ${dollars(discountCentsOf(row))}. If it was given for this same price, undo the discount first, or the customer gets the lower price twice.`}
+            </p>
+          )}
           {preview && preview.ok && (
             <p className="lst-hint" role="status" data-no-translate>{rateChangePreviewText(preview, lang, todayKey)}</p>
           )}

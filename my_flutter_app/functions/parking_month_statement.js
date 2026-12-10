@@ -677,6 +677,11 @@ function carriedCarItem(row, monthKey, now = new Date()) {
     days: leave - start + 1,
     accruedCents: accrued,
     dueCents,
+    // The live discount already taken off dueCents (always fully applied
+    // here, since something is still owed): bills show the amount before it
+    // and then one line per discount (docs/PARKING_RATE_CHANGE.md).
+    discountCents: discountCentsOf(r),
+    discounts: liveDiscountLines(r),
     prior: true,
     customerName: text(r.customerName) || text(r.ownerName),
     customerPhone: text(r.customerPhone, 40),
@@ -888,7 +893,10 @@ function parkingMonthCustomers(bills, activities = [], carried = []) {
     const monthPaidCents = sum(cars, "monthPaidCents") +
       sum(inMonth, "paidCents");
     const monthDiscountCents = sum(cars, "monthDiscountCents");
-    const priorDiscountCents = sum(cars, "priorDiscountCents");
+    // A carried car's discount was part of what it owed before, so it sits
+    // with the cars' (display only: the totals below do not change).
+    const priorDiscountCents = sum(cars, "priorDiscountCents") +
+      sum(olderCars, "discountCents");
     const monthUnpaidCents = sum(cars, "monthUnpaidCents") +
       sum(inMonth, "dueCents");
     const priorUnpaidCents = sum(cars, "priorUnpaidCents") +
@@ -956,6 +964,21 @@ function billDiscountLines(b) {
   }
   if (reached > 0) out.push({amountCents: reached, reason: ""});
   return out;
+}
+
+/**
+ * The discount lines of a car that left before the month: each live
+ * discount with its reason, as much of it as came off what is owed.
+ *
+ * @param {object} b A carried car (carriedCarItem).
+ * @return {Array<{amountCents: number, reason: string}>} Lines.
+ */
+function carriedDiscountLines(b) {
+  return billDiscountLines({
+    monthDiscountCents: Number(b?.discountCents) || 0,
+    priorDiscountCents: 0,
+    discounts: b?.discounts,
+  });
 }
 
 function rateLineText(l) {
@@ -1062,7 +1085,11 @@ function parkingMonthCustomerText(customer, businessName) {
     for (const b of c.olderCars || []) {
       lines.push(`${dayLabel(b.periodFrom)} to ${dayLabel(b.periodTo)} · ` +
         `Parking · ${b.vehicle || "Car"}${named(b)} — ` +
-        `${moneyText(b.dueCents)}`);
+        `${moneyText(b.dueCents + (b.discountCents || 0))}`);
+      for (const d of carriedDiscountLines(b)) {
+        lines.push(`  Discount${d.reason ? ` — ${d.reason}` : ""} — ` +
+          `-${moneyText(d.amountCents)}`);
+      }
     }
     for (const a of c.olderActivities || []) {
       lines.push(`${dayLabel(a.date)} · ${a.label}` +
@@ -1202,6 +1229,7 @@ module.exports = {
   monthLabel,
   accruedThroughCents,
   billDiscountLines,
+  carriedDiscountLines,
   rateOnDayCents,
   rateSegments,
   stayTotalCents,

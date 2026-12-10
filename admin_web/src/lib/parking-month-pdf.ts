@@ -11,6 +11,7 @@ import {
   monthLabel,
   moneyText,
   billDiscountLines,
+  carriedDiscountLines,
   customerDiscountView,
   type ParkingMonthCustomer,
   type ParkingMonthSummary,
@@ -137,6 +138,11 @@ export function billTotalsLayout(c: ParkingMonthCustomer, language: Lang, top: n
     if (b.monthPaidCents > 0) add(`${t.paidToward} ${b.vehicle || t.car}`, `-${moneyText(b.monthPaidCents)}`, OK, 16);
     // An agreed discount is its own line (docs/PARKING_DISCOUNT.md).
     for (const d of billDiscountLines(b)) add(d.reason ? `${t.discount} — ${d.reason}` : `${t.discountOn} ${b.vehicle || t.car}`, `-${moneyText(d.amountCents)}`, OK, 16);
+  }
+  // A car that left before the month keeps its discount lines too: its
+  // amount above is shown before the discount.
+  for (const b of c.olderCars) {
+    for (const d of carriedDiscountLines(b)) add(d.reason ? `${t.discount} — ${d.reason}` : `${t.discountOn} ${b.vehicle || t.car}`, `-${moneyText(d.amountCents)}`, OK, 16);
   }
   for (const a of c.activities) {
     if (a.paidCents > 0) add(`${t.paidToward} ${a.label}${a.vehicle ? ` · ${a.vehicle}` : ""} (${day(a.date)})`, `-${moneyText(a.paidCents)}`, OK, 16);
@@ -274,8 +280,11 @@ export async function buildParkingMonthBillPdf(input: { business: Row; customer:
     // Cars that left before the month and still owe come first
     // (docs/PARKING_CARRYOVER.md), then the older activities.
     for (const b of c.olderCars) {
-      line(`${t.parking} · ${b.vehicle || t.car}`, `${day(b.periodFrom)} ${t.to} ${day(b.periodTo)}`, "", moneyText(b.dueCents),
-        [b.vinNumber ? `VIN ${b.vinNumber}` : "", b.registeredTo ? `${t.registeredTo} ${b.registeredTo}` : "", t.left].filter(Boolean).join("  ·  "));
+      // The amount before the discount, then the discount under it; the
+      // balance due is the same (docs/PARKING_RATE_CHANGE.md).
+      const discounts = carriedDiscountLines(b).map((d) => `${d.reason ? `${t.discount} — ${d.reason}` : t.discount} -${moneyText(d.amountCents)}`);
+      line(`${t.parking} · ${b.vehicle || t.car}`, `${day(b.periodFrom)} ${t.to} ${day(b.periodTo)}`, "", moneyText(b.dueCents + (b.discountCents || 0)),
+        [b.vinNumber ? `VIN ${b.vinNumber}` : "", b.registeredTo ? `${t.registeredTo} ${b.registeredTo}` : "", t.left, ...discounts].filter(Boolean).join("  ·  "));
     }
     for (const a of c.olderActivities) {
       line(`${a.label}${a.vehicle ? ` · ${a.vehicle}` : ""}`, day(a.date), "", moneyText(a.dueCents),

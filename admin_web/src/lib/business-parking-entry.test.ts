@@ -1332,3 +1332,21 @@ test("a row never puts more on the chart than it says was collected", () => {
   // Oldest first: the ceiling is spent on August, nothing reaches September.
   assert.deepEqual(byMonth, [0, 3000, 0, 0]);
 });
+
+test("an open stay whose rate changed from a date is owed day by day (docs/PARKING_RATE_CHANGE.md)", async () => {
+  const { businessParkingAccrued, businessParkingBalance, businessParkingRateOnCents } = await import("./business-parking-entry.ts");
+  const row = {
+    parkingDate: new Date("2026-10-31T12:00:00Z"), parkingEndDate: null, dailyRate: 12,
+    rateChanges: [
+      { id: "c1", fromDayKey: "2026-11-01", dailyRateCents: 1000 },
+      { id: "c2", fromDayKey: "2026-11-20", dailyRateCents: 800 },
+    ],
+  };
+  const now = new Date("2026-11-22T15:00:00Z");
+  assert.equal(businessParkingAccrued(row, now), 226);
+  assert.equal(businessParkingBalance(row, now), 226);
+  assert.equal(businessParkingRateOnCents(row, now), 800);
+  assert.equal(businessParkingRateOnCents(row, new Date("2026-10-31T23:00:00Z")), 1200);
+  // No changes: unchanged rule.
+  assert.equal(businessParkingAccrued({ parkingDate: new Date("2026-12-01T12:00:00Z"), dailyRate: 10 }, new Date("2026-12-10T15:00:00Z")), 100);
+});

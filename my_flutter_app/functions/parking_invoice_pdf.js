@@ -31,6 +31,7 @@ const {
 const {monthTextEn, monthTextFr} = require("./parking_invoices");
 const {
   billDiscountLines,
+  carriedDiscountLines,
   dayKeyOf,
   monthDays,
 } = require("./parking_month_statement");
@@ -160,7 +161,7 @@ function billSummary(c, monthEn, monthFr) {
           label: [`${usDayKey(b.periodFrom)} – ${usDayKey(b.periodTo)}`,
             "Parking / Stationnement", text(b.vehicle, 80)]
               .filter(Boolean).join(" · "),
-          value: money(b.dueCents),
+          value: money(cents(b.dueCents) + cents(b.discountCents)),
         })),
         ...(c.olderActivities || []).map((a) => ({
           label: [usDayKey(a.date), text(a.label, 80), text(a.vehicle, 80)]
@@ -179,8 +180,10 @@ function billSummary(c, monthEn, monthFr) {
     });
   }
   // An agreed discount is its own line (docs/PARKING_DISCOUNT.md).
-  const discountLines = (c.cars || []).flatMap((b) => billDiscountLines(b))
-      .filter((d) => d.reason);
+  const discountLines = [
+    ...(c.cars || []).flatMap((b) => billDiscountLines(b)),
+    ...(c.olderCars || []).flatMap((b) => carriedDiscountLines(b)),
+  ].filter((d) => d.reason);
   const discountTotal = cents(c.monthDiscountCents) +
     cents(c.priorDiscountCents);
   if (discountLines.length > 0 && discountTotal > 0) {
@@ -694,6 +697,7 @@ function draw(doc, model, logo) {
 }
 
 module.exports = {
+  billSummary,
   invoiceModel,
   renderInvoicePdf,
   staffStatementModel,

@@ -252,3 +252,20 @@ describe("invoice board totals have their indexes", () => {
     }
   });
 });
+
+describe("rate changes from a date", () => {
+  it("prices an open stay day by day", () => {
+    const {businessParkingAccrued} = require("../console_summaries");
+    const row = {
+      parkingDate: new Date("2026-10-31T12:00:00Z"),
+      parkingEndDate: null,
+      dailyRate: 12,
+      rateChanges: [
+        {id: "c1", fromDayKey: "2026-11-01", dailyRateCents: 1000},
+        {id: "c2", fromDayKey: "2026-11-20", dailyRateCents: 800},
+      ],
+    };
+    const now = new Date("2026-11-22T15:00:00Z");
+    assert.equal(businessParkingAccrued(row, now), 226);
+  });
+});

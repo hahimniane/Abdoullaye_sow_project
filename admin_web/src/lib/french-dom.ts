@@ -7214,6 +7214,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Change rate": "Changer le tarif",
   "New daily rate": "Nouveau tarif journalier",
   "Other price": "Autre prix",
+  "Pick a rate…": "Choisissez un tarif…",
   "Daily rate ($)": "Tarif journalier ($)",
   "Starting date": "Date d’effet",
   "e.g. 10.00": "ex. 10,00",

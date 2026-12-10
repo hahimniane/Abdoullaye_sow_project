@@ -69,6 +69,7 @@ import {
 import {
   monthBillPaymentPlan,
   monthLabel,
+  carriedDiscountLines,
   moneyText,
   parkingMonthAsOf,
   parkingMonthCanEstimate,
@@ -886,7 +887,7 @@ export function ParkingMonthEnd({ businessId, staff = [], business, businessName
                       </span>
                       <span className="pk-month-period">{formatDayKey(b.periodFrom)} → {formatDayKey(b.periodTo)}</span>
                       <span className="pk-month-calc">{b.days} day{b.days === 1 ? "" : "s"}</span>
-                      <span className="pk-month-amount"><strong>{moneyText(b.dueCents)}</strong><small>{moneyText(b.dueCents)} due</small></span>
+                      <span className="pk-month-amount"><strong>{moneyText(b.dueCents + (b.discountCents || 0))}</strong>{carriedDiscountLines(b).map((d, i) => <small key={`disc-${i}`} className="pk-paid">-{moneyText(d.amountCents)} discount{d.reason ? <> · <span data-no-translate>{d.reason}</span></> : null}</small>)}<small>{moneyText(b.dueCents)} due</small></span>
                       {car ? <button className="ghost-button" type="button" title="Open the car to record a payment" onClick={() => onOpenCar(car)}><SquarePen size={14} /></button> : <span aria-hidden="true"></span>}
                     </li>
                   );
