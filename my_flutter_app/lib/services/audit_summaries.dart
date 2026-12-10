@@ -230,6 +230,22 @@ class _Rule {
   final _Render render;
 }
 
+/// "$1,200.50" -> "1 200,50 $": French money, for the rate-change sentences
+/// (docs/PARKING_RATE_CHANGE.md spells these out).
+String _moneyFr(String usd) {
+  final parts = usd.substring(1).split('.');
+  final whole = parts[0].replaceAll(',', ' ');
+  return '$whole,${parts.length > 1 ? parts[1].padRight(2, '0') : '00'} \$';
+}
+
+/// "11/01/2026" (month first) -> "01/11/2026" (day first).
+String _dateFr(String us) {
+  final p = us.split('/');
+  return p.length == 3 ? '${p[1]}/${p[0]}/${p[2]}' : us;
+}
+
+const String _usDate = r'\d{2}/\d{2}/\d{4}';
+
 final List<_Rule> _rules = [
   // --- Staff expenses off their parking bill ---
   _Rule(r"^(.+)'s expenses come off (.+)'s parking bill$", (m, _) =>
@@ -266,6 +282,19 @@ final List<_Rule> _rules = [
       (m, _) => 'Réglé pour ${m[1]} : remise de ${m[2]} (${m[3]})'),
   _Rule('^Discount of ($_money) undone\$',
       (m, _) => 'Remise de ${m[1]} annulée'),
+
+  // --- Parking rate changes (docs/PARKING_RATE_CHANGE.md) ---
+  _Rule(
+      '^Daily rate ($_money) → ($_money) (?:from ($_usDate)|for the whole stay)'
+      '(?: — total ($_money) → ($_money))?\$',
+      (m, _) =>
+          'Tarif journalier ${_moneyFr(m[1]!)} → ${_moneyFr(m[2]!)} '
+          '${m[3] != null ? 'à partir du ${_dateFr(m[3]!)}' : 'pour tout le séjour'}'
+          '${m[4] != null ? ' — total ${_moneyFr(m[4]!)} → ${_moneyFr(m[5]!)}' : ''}'),
+  _Rule('^Rate change undone \\(($_money) from ($_usDate)\\)\$',
+      (m, _) =>
+          'Changement de tarif annulé (${_moneyFr(m[1]!)} à partir du '
+          '${_dateFr(m[2]!)})'),
 
   // --- Store transfers ---
   _Rule('^Sent (\\d+) items? from (.+?) to (.+) \\(($_transferCode)\\)\$',

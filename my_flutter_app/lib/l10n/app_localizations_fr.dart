@@ -25543,4 +25543,153 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get parkedVinNoCode => 'sans code';
+
+  @override
+  String get rcrChange => 'Changer le tarif';
+
+  @override
+  String get rcrTitle => 'Tarif journalier';
+
+  @override
+  String get rcrNewRate => 'Nouveau tarif journalier';
+
+  @override
+  String get rcrOtherPrice => 'Autre prix';
+
+  @override
+  String get rcrPricePerDay => 'Prix par jour';
+
+  @override
+  String get rcrStarting => 'À partir du';
+
+  @override
+  String get rcrWholeStayNote =>
+      'Si la date est le jour du stationnement, le tarif change pour tout le séjour.';
+
+  @override
+  String rcrPreviewClosed(String lines, String total, String was) {
+    return '$lines. Nouveau total $total (avant $was).';
+  }
+
+  @override
+  String rcrPreviewOpen(String date, String rate) {
+    return 'À partir du $date : $rate par jour';
+  }
+
+  @override
+  String rcrPreviewWhole(String rate) {
+    return 'Tout le séjour : $rate par jour';
+  }
+
+  @override
+  String rcrSegment(String from, String to, String line) {
+    return '$from – $to : $line';
+  }
+
+  @override
+  String get rcrConfirmTitle => 'Changer le tarif journalier ?';
+
+  @override
+  String rcrConfirmFrom(String rate, String date) {
+    return 'Facturer $rate par jour à partir du $date.';
+  }
+
+  @override
+  String rcrConfirmWhole(String rate) {
+    return 'Facturer $rate par jour pour tout le séjour.';
+  }
+
+  @override
+  String rcrConfirmTotal(String was, String total) {
+    return ' Le total passe de $was à $total.';
+  }
+
+  @override
+  String get rcrDone => 'Tarif modifié.';
+
+  @override
+  String get rcrHistory => 'Historique du tarif';
+
+  @override
+  String rcrStartedAt(String rate) {
+    return 'Au départ : $rate par jour';
+  }
+
+  @override
+  String rcrChangeLine(String rate, String date) {
+    return '$rate par jour à partir du $date';
+  }
+
+  @override
+  String get rcrUndo => 'Annuler le changement de tarif';
+
+  @override
+  String get rcrUndoTitle => 'Annuler ce changement de tarif ?';
+
+  @override
+  String rcrUndoBody(String date) {
+    return 'Le véhicule reprend le tarif précédent à partir du $date. Il reste dans l’historique comme annulé.';
+  }
+
+  @override
+  String get rcrUndoneDone => 'Changement de tarif annulé.';
+
+  @override
+  String rcrReplacedOn(String date) {
+    return 'Remplacé · $date';
+  }
+
+  @override
+  String get rcrPricedByWeek =>
+      'Ce véhicule est facturé à la semaine ou au mois : son tarif journalier ne peut pas être changé ici.';
+
+  @override
+  String get rcrEnterRate => 'Entrez le nouveau tarif journalier.';
+
+  @override
+  String get rcrSame => 'Ce tarif s’applique déjà à partir de cette date.';
+
+  @override
+  String get rcrBelowPaid =>
+      'Le nouveau total serait inférieur à ce qui a déjà été payé et remisé sur ce véhicule.';
+
+  @override
+  String get rcrNotDirect =>
+      'Le tarif ne peut être changé que sur un véhicule saisi et encaissé par l’entreprise.';
+
+  @override
+  String get rcrVoided => 'Ce véhicule a été annulé.';
+
+  @override
+  String get rcrInvalidAmount =>
+      'Entrez un tarif journalier entre 0,01 \$ et 1 000,00 \$.';
+
+  @override
+  String get rcrInvalidDate =>
+      'Choisissez une date entre le jour du stationnement et le dernier jour permis.';
+
+  @override
+  String get rcrCardMismatch =>
+      'Cette grille de tarifs ne correspond plus au prix. Choisissez-la à nouveau.';
+
+  @override
+  String get rcrNotFound => 'Ce changement de tarif est introuvable.';
+
+  @override
+  String get rcrAlreadyUndone => 'Ce changement de tarif a déjà été annulé.';
+
+  @override
+  String get rcrDiscountWord => 'Remise';
+
+  @override
+  String rcrDiscountLine(String reason) {
+    return 'Remise — $reason';
+  }
+
+  @override
+  String get rcrCarNotFound => 'Ce véhicule est introuvable.';
+
+  @override
+  String get rcrDateTooFar =>
+      'Cette date est trop éloignée. Choisissez une date dans les 31 prochains jours.';
 }

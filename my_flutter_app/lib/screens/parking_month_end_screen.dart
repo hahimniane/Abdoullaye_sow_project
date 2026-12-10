@@ -770,6 +770,7 @@ class _ParkingMonthEndScreenState extends State<ParkingMonthEndScreen> {
         period: l10n.pmePdfPeriod,
         parkingLine: (days, rate) => l10n.pmeParkingLine(days, rate),
         priorUnpaid: l10n.pmeFromBefore,
+        discount: l10n.rcrDiscountWord,
         paid: l10n.invPdfPaid,
         balanceDue: l10n.invPdfBalanceDue,
         paidInFull: l10n.invPdfPaidInFull,
@@ -2028,23 +2029,51 @@ class _CustomerTileState extends State<_CustomerTile> {
                                 color: AppColors.ink,
                               ),
                             ),
-                            Text(
-                              [
-                                '${displayDay(customer.cars[i].periodFrom, dateLocaleOf(context))} '
-                                    '${l10n.pmeTo} '
-                                    '${displayDay(customer.cars[i].periodTo, dateLocaleOf(context))}',
-                                l10n.pmeParkingLine(
-                                  customer.cars[i].days,
-                                  parkingMoney(customer.cars[i].dayRateCents),
+                            // One line per run of days at one rate
+                            // (docs/PARKING_RATE_CHANGE.md); a car never
+                            // re-priced has the one line it always had.
+                            for (var g = 0;
+                                g <
+                                    (customer.cars[i].rateLines.isEmpty
+                                        ? 1
+                                        : customer.cars[i].rateLines.length);
+                                g++)
+                              Text(
+                                [
+                                  if (customer.cars[i].rateLines.isEmpty) ...[
+                                    '${displayDay(customer.cars[i].periodFrom, dateLocaleOf(context))} '
+                                        '${l10n.pmeTo} '
+                                        '${displayDay(customer.cars[i].periodTo, dateLocaleOf(context))}',
+                                    l10n.pmeParkingLine(
+                                      customer.cars[i].days,
+                                      parkingMoney(
+                                        customer.cars[i].dayRateCents,
+                                      ),
+                                    ),
+                                  ] else ...[
+                                    '${displayDay(customer.cars[i].rateLines[g].fromDayKey, dateLocaleOf(context))} '
+                                        '${l10n.pmeTo} '
+                                        '${displayDay(customer.cars[i].rateLines[g].toDayKey, dateLocaleOf(context))}',
+                                    l10n.pmeParkingLine(
+                                      customer.cars[i].rateLines[g].days,
+                                      parkingMoney(
+                                        customer.cars[i].rateLines[g].rateCents,
+                                      ),
+                                    ),
+                                    if (customer.cars[i].rateLines.length > 1)
+                                      parkingMoney(
+                                        customer.cars[i].rateLines[g].cents,
+                                      ),
+                                  ],
+                                  if (g == 0 &&
+                                      customer.registeredTo[i].isNotEmpty)
+                                    '${l10n.pmeRegisteredTo} ${customer.registeredTo[i]}',
+                                ].join(' · '),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.muted,
                                 ),
-                                if (customer.registeredTo[i].isNotEmpty)
-                                  '${l10n.pmeRegisteredTo} ${customer.registeredTo[i]}',
-                              ].join(' · '),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.muted,
                               ),
-                            ),
                           ],
                         ),
                       ),
@@ -2166,11 +2195,15 @@ class _CustomerTileState extends State<_CustomerTile> {
                   label: Text(l10n.pmeAlreadyPaid(paidLines)),
                 ),
               ),
-            if (customer.priorUnpaidCents > 0 || customer.monthPaidCents > 0)
+            if (customer.priorUnpaidCents + customer.priorDiscountCents > 0 ||
+                customer.monthPaidCents > 0)
               Text(
                 [
-                  if (customer.priorUnpaidCents > 0)
-                    '+ ${parkingMoney(customer.priorUnpaidCents)} ${l10n.pmeFromBefore.toLowerCase()}',
+                  // The discount shows after "from before", so what was owed
+                  // from before is its full amount (the due never changes).
+                  if (customer.priorUnpaidCents + customer.priorDiscountCents >
+                      0)
+                    '+ ${parkingMoney(customer.priorUnpaidCents + customer.priorDiscountCents)} ${l10n.pmeFromBefore.toLowerCase()}',
                   if (customer.monthPaidCents > 0)
                     '${l10n.invPdfPaid} ${parkingMoney(customer.monthPaidCents)}',
                   if (customer.monthPaidCents > 0 &&
@@ -2179,6 +2212,13 @@ class _CustomerTileState extends State<_CustomerTile> {
                         .map((m) => parkingMethodLabel(l10n, m))
                         .join(', '),
                 ].join(' · '),
+                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            for (final d in customer.discounts)
+              Text(
+                '${d.reason.isEmpty ? l10n.rcrDiscountWord : l10n.rcrDiscountLine(d.reason)} '
+                '−${parkingMoney(d.amountCents)}',
+                key: const Key('month-end-discount-line'),
                 style: const TextStyle(fontSize: 12, color: AppColors.muted),
               ),
             if (customer.expenseCreditCents > 0)

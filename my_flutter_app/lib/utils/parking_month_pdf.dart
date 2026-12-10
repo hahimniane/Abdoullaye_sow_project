@@ -31,6 +31,7 @@ class ParkingMonthPdfCopy {
     required this.period,
     required this.parkingLine,
     required this.priorUnpaid,
+    this.discount = 'Discount',
     required this.paid,
     required this.balanceDue,
     required this.paidInFull,
@@ -86,6 +87,9 @@ class ParkingMonthPdfCopy {
   /// "Parking: 30 days × $15.00".
   final String Function(int days, String rate) parkingLine;
   final String priorUnpaid;
+
+  /// "Discount": one line per discount that reached the bill.
+  final String discount;
   final String paid;
   final String balanceDue;
   final String paidInFull;
@@ -312,9 +316,50 @@ Future<Uint8List> buildParkingMonthBillPdf({
         padding: const pw.EdgeInsets.only(top: 12, bottom: 4),
         child: pw.Text(t, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: _brand)),
       );
+  String sub(List<String> parts) => parts.where((p) => p.isNotEmpty).join('  ·  ');
+  // One row per run of days at one rate (docs/PARKING_RATE_CHANGE.md): the
+  // car's details sit on the first row, the later rows carry only the dates,
+  // the days x rate and the amount. A car never re-priced is one row.
+  List<pw.TableRow> carRows(int i) {
+    final b = c.cars[i];
+    final lines = b.rateLines.isEmpty
+        ? [
+            ParkingRateSegment(
+              fromDayKey: b.periodFrom,
+              toDayKey: b.periodTo,
+              days: b.days,
+              rateCents: b.dayRateCents,
+              cents: b.monthCents,
+            ),
+          ]
+        : b.rateLines;
+    final before = b.priorUnpaidCents + b.priorDiscountCents;
+    return [
+      for (var g = 0; g < lines.length; g++)
+        pw.TableRow(children: [
+          g == 0
+              ? itemCell(
+                  b.vehicle.isEmpty ? copy.car : b.vehicle,
+                  sub([
+                    if (b.vinNumber.isNotEmpty) 'VIN ${b.vinNumber}',
+                    if (c.registeredTo[i].isNotEmpty) '${copy.registeredTo} ${c.registeredTo[i]}',
+                    b.stillParked ? copy.stillParked : copy.left,
+                    if (before > 0)
+                      '+ ${parkingMoney(before)} ${copy.priorUnpaid.toLowerCase()}',
+                    standing(b.monthPaidCents,
+                        b.monthUnpaidCents + b.priorUnpaidCents),
+                  ]),
+                )
+              : text(''),
+          text('${displayDay(lines[g].fromDayKey, copy.locale)} ${copy.to} '
+              '${displayDay(lines[g].toDayKey, copy.locale)}'),
+          text('${lines[g].days} × ${parkingMoney(lines[g].rateCents)}', align: pw.TextAlign.right),
+          text(parkingMoney(lines[g].cents), bold: true, align: pw.TextAlign.right),
+        ]),
+    ];
+  }
   String actTitle(ParkingMonthActivity a) =>
       '${a.label}${a.vehicle.isNotEmpty ? ' · ${a.vehicle}' : ''}';
-  String sub(List<String> parts) => parts.where((p) => p.isNotEmpty).join('  ·  ');
 
   final doc = pw.Document(title: '${copy.bill} ${copy.monthLabel}');
   doc.addPage(pw.MultiPage(
@@ -340,24 +385,7 @@ Future<Uint8List> buildParkingMonthBillPdf({
             headCell(copy.amount, right: true),
           ]),
           for (var i = 0; i < c.cars.length; i++)
-            pw.TableRow(children: [
-              itemCell(
-                c.cars[i].vehicle.isEmpty ? copy.car : c.cars[i].vehicle,
-                sub([
-                  if (c.cars[i].vinNumber.isNotEmpty) 'VIN ${c.cars[i].vinNumber}',
-                  if (c.registeredTo[i].isNotEmpty) '${copy.registeredTo} ${c.registeredTo[i]}',
-                  c.cars[i].stillParked ? copy.stillParked : copy.left,
-                  if (c.cars[i].priorUnpaidCents > 0)
-                    '+ ${parkingMoney(c.cars[i].priorUnpaidCents)} ${copy.priorUnpaid.toLowerCase()}',
-                  standing(c.cars[i].monthPaidCents,
-                      c.cars[i].monthUnpaidCents + c.cars[i].priorUnpaidCents),
-                ]),
-              ),
-              text('${displayDay(c.cars[i].periodFrom, copy.locale)} ${copy.to} '
-                  '${displayDay(c.cars[i].periodTo, copy.locale)}'),
-              text('${c.cars[i].days} × ${parkingMoney(c.cars[i].dayRateCents)}', align: pw.TextAlign.right),
-              text(parkingMoney(c.cars[i].monthCents), bold: true, align: pw.TextAlign.right),
-            ]),
+            ...carRows(i),
         ]),
       ],
       if (c.activities.isNotEmpty) ...[
@@ -451,8 +479,8 @@ Future<Uint8List> buildParkingMonthBillPdf({
       ],
       pw.SizedBox(height: 10),
       _row(copy.monthTotal, parkingMoney(c.monthCents), color: _ink),
-      if (c.priorUnpaidCents > 0)
-        _row(copy.priorUnpaid, parkingMoney(c.priorUnpaidCents), color: _due),
+      if (c.priorUnpaidCents + c.priorDiscountCents > 0)
+        _row(copy.priorUnpaid, parkingMoney(c.priorUnpaidCents + c.priorDiscountCents), color: _due),
       // Which item each payment went toward, not just a lump sum.
       for (final b in c.cars)
         if (b.monthPaidCents > 0)
@@ -461,6 +489,11 @@ Future<Uint8List> buildParkingMonthBillPdf({
       for (final a in c.activities)
         if (a.paidCents > 0)
           _row('${copy.paidToward} ${actTitle(a)} (${displayDay(a.date, copy.locale)})', '-${parkingMoney(a.paidCents)}', color: _ok),
+      // Each discount that reached the bill, with its reason, after
+      // "Unpaid from before" (the due is unchanged).
+      for (final d in c.discounts)
+        _row('${copy.discount}${d.reason.isEmpty ? '' : ' — ${d.reason}'}',
+            '-${parkingMoney(d.amountCents)}', color: _ok),
       if (c.expenseCreditCents > 0)
         _row(copy.lessExpenses, '-${parkingMoney(c.expenseCreditCents)}', color: _ok),
       if (isStatement && (c.cashHeldCents ?? 0) != 0)
