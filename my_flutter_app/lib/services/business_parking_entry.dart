@@ -1,6 +1,13 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
 import 'business_assistant_service.dart' show deepCastCallableValue;
+import 'parking_month_statement.dart'
+    as prices
+    show
+        parkingDayNumber,
+        parkingHasRateChanges,
+        rateOnDayCents,
+        stayTotalCents;
 
 /// Business-entered parking, app side (docs/PLAN-2026-08-backlog.md item 5).
 ///
@@ -567,9 +574,7 @@ double businessParkingAmountPaid(Map<String, dynamic> row, {DateTime? now}) {
 /// `businessParkingDiscount`.
 double businessParkingDiscount(Map<String, dynamic> row) {
   final cents = num.tryParse('${row['parkingDiscountCents'] ?? ''}');
-  return cents != null && cents.isFinite && cents > 0
-      ? cents.round() / 100
-      : 0;
+  return cents != null && cents.isFinite && cents > 0 ? cents.round() / 100 : 0;
 }
 
 /// Money is in but the record is not settled - a part payment against a
@@ -1239,6 +1244,14 @@ int businessParkingStayDays(Map<String, dynamic> row, {DateTime? now}) {
 double businessParkingAccrued(Map<String, dynamic> row, {DateTime? now}) {
   final openEnded = _toDateOrNull(row['parkingEndDate']) == null;
   if (!openEnded) return businessParkingAmountDue(row);
+  // A rate changed from a date prices each day at its own rate
+  // (docs/PARKING_RATE_CHANGE.md), like the month bills.
+  if (prices.parkingHasRateChanges(row)) {
+    final start = prices.parkingDayNumber(row['parkingDate']);
+    final today = prices.parkingDayNumber(now ?? DateTime.now());
+    if (start == null || today == null || today < start) return 0;
+    return prices.stayTotalCents(row, start, today) / 100;
+  }
   final daily = num.tryParse(_trimmed(row['dailyRate'], 20)) ?? 0;
   if (daily <= 0) return 0;
   return businessParkingStayDays(row, now: now) * daily.toDouble();
@@ -1316,7 +1329,11 @@ BusinessParkingUnbilled businessParkingUnbilled(
   }
   final elapsed = (now ?? DateTime.now()).difference(from).inDays;
   final days = elapsed > 0 ? elapsed : 0;
-  final daily = num.tryParse(_trimmed(row['dailyRate'], 20)) ?? 0;
+  // New days bill at today's rate (a rate changed from a date included).
+  final today = prices.parkingDayNumber(now ?? DateTime.now());
+  final daily = prices.parkingHasRateChanges(row) && today != null
+      ? prices.rateOnDayCents(row, today) / 100
+      : num.tryParse(_trimmed(row['dailyRate'], 20)) ?? 0;
   final amount = daily > 0 ? days * daily.toDouble() : 0.0;
   return BusinessParkingUnbilled(
     openEnded: true,
