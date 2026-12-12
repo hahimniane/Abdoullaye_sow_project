@@ -27,7 +27,8 @@ String compareDayText(String dayKey, String locale) {
 }
 
 /// What a row says about its total: "$212.00", "about $212.00",
-/// "$120.00 + 2 to quote", or that the business sends a price.
+/// the pieces priced and the pieces waiting for the business's price (two
+/// lines), or that the business sends a price.
 String comparisonTotalText(AppLocalizations l10n, ComparisonRow row) {
   final basket = row.basket;
   return switch (row.priceKind) {
@@ -35,12 +36,19 @@ String comparisonTotalText(AppLocalizations l10n, ComparisonRow row) {
     RowPriceKind.about => l10n.spkRowAbout(
       formatRequestCents(basket.totalCents ?? 0),
     ),
-    RowPriceKind.partial => l10n.spkRowPartial(
-      formatRequestCents(basket.pricedCents),
-      '${basket.unpricedCount}',
-    ),
+    RowPriceKind.partial => _partialText(l10n, row),
     RowPriceKind.toQuote => l10n.spkRowToQuote,
   };
+}
+
+String _partialText(AppLocalizations l10n, ComparisonRow row) {
+  final b = row.breakdown;
+  return [
+    if (b.priced.isNotEmpty)
+      l10n.spkRowPriced(b.priced.map((e) => e.text).join(', ')),
+    if (b.waiting.isNotEmpty)
+      l10n.spkRowWaiting(b.waiting.map((e) => e.text).join(', ')),
+  ].join('\n');
 }
 
 /// "Next flight: Fri, Nov 7" / "Next container: around Nov 22" / "Departure
@@ -420,7 +428,7 @@ class RequestComparisonCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (enabled) ...[
+                  if (enabled && row.priceKind != RowPriceKind.partial) ...[
                     const SizedBox(width: AppSpacing.sm),
                     Flexible(
                       child: Text(
@@ -437,6 +445,22 @@ class RequestComparisonCard extends StatelessWidget {
                   ],
                 ],
               ),
+              if (enabled && row.priceKind == RowPriceKind.partial)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      comparisonTotalText(l10n, row),
+                      key: Key('request-row-total:${option.businessId}'),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.cobaltDeep,
+                      ),
+                    ),
+                  ),
+                ),
               if (enabled && (fee != null || row.feePending))
                 Padding(
                   padding: const EdgeInsets.only(top: 2),

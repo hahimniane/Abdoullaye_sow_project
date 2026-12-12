@@ -38616,11 +38616,23 @@ abstract class AppLocalizations {
   /// **'about {total}'**
   String spkRowAbout(String total);
 
-  /// A total with items the business still has to price.
+  /// A row's pieces that have a price, with their prices.
   ///
   /// In en, this message translates to:
-  /// **'{total} + {count} to quote'**
-  String spkRowPartial(String total, String count);
+  /// **'Priced: {items}'**
+  String spkRowPriced(String items);
+
+  /// A row's pieces the business still has to price.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a price: {items}'**
+  String spkRowWaiting(String items);
+
+  /// The pickup fee the business sets itself, named among the pieces waiting for a price.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup'**
+  String get spkRowPickupName;
 
   /// A business that prices nothing of the basket yet.
   ///

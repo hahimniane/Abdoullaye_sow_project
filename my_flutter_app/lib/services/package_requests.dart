@@ -24,8 +24,7 @@ import 'eastern_clock.dart';
 import 'line_pieces.dart' as lp;
 import 'lot_ledger.dart' show formatLotCents;
 import 'package_codes.dart' show packageLinkHost;
-import 'package_price_mode.dart'
-    show packagePriceModeOf, packagePriceModePiece;
+import 'package_price_mode.dart' show packagePriceModeOf, packagePriceModePiece;
 import 'package_price_list.dart'
     show DepartureResult, boxSizeIds, priceCategoryOf, priceModes;
 
@@ -1216,6 +1215,7 @@ class RequestOption {
     this.reviewCount = 0,
     this.coversLoss = false,
     this.shipsByAir = false,
+    this.shipsBySea = true,
     this.askAnswerRate,
     this.askSlow = false,
   });
@@ -1260,6 +1260,8 @@ class RequestOption {
       reviewCount: _int(m['reviewCount']),
       coversLoss: _bool(m['coversLoss']),
       shipsByAir: _bool(m['shipsByAir']),
+      // An older server sends nothing: it ships by sea.
+      shipsBySea: m['shipsBySea'] != false,
       askAnswerRate: _map(m['ask'])['answerRate'] is num
           ? (_map(m['ask'])['answerRate'] as num).toDouble()
           : null,
@@ -1301,6 +1303,9 @@ class RequestOption {
 
   /// Offered for Air: it has an air route or says it ships by air.
   final bool shipsByAir;
+
+  /// False only for an air-only business (an older server sends none: true).
+  final bool shipsBySea;
 
   /// Share of asks this business answered (0..1), null with too few.
   final double? askAnswerRate;
@@ -2697,9 +2702,7 @@ class PackageProofSettings {
 
   /// From the `businesses/{id}` document.
   factory PackageProofSettings.fromBusiness(Map<String, dynamic> business) =>
-      PackageProofSettings.fromMap(
-        business['packageProofSettings'],
-      ).copyWith(
+      PackageProofSettings.fromMap(business['packageProofSettings']).copyWith(
         shipsByAir: business['shipsByAir'] == true,
         packagePriceMode: packagePriceModeOf(business),
       );

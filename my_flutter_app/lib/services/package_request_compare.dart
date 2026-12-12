@@ -73,20 +73,23 @@ class RequestCatalog {
   }
 }
 
-/// The businesses offered for [mode]: all of them by Sea, those that ship by
-/// air for Air.
+/// Whether [o] ships by [mode]: Air needs `shipsByAir`, Sea needs
+/// `shipsBySea` (false only for an air-only business).
+bool shipsByMode(RequestOption o, String mode) =>
+    mode == 'air' ? o.shipsByAir : o.shipsBySea;
+
+/// The businesses offered for [mode]: those that ship by it.
 List<RequestOption> offeredForMode(
   Iterable<RequestOption> options,
   String mode,
 ) => [
   for (final o in options)
-    if (mode != 'air' || o.shipsByAir) o,
+    if (shipsByMode(o, mode)) o,
 ];
 
-/// Whether [mode] is on offer for any of [options] (Air needs a business that
-/// ships by air).
+/// Whether [mode] is on offer for any of [options].
 bool anyOfferedForMode(Iterable<RequestOption> options, String mode) =>
-    options.any((o) => mode != 'air' || o.shipsByAir);
+    options.any((o) => shipsByMode(o, mode));
 
 /// The unit the weight questions are asked in (docs/SHIPPING_SIMPLE_HOME.md
 /// K2): the business's own on its own link ([onlyBusinessId]), pounds when
@@ -354,6 +357,124 @@ List<Map<String, Object?>> basketPricingPieces(
   return out;
 }
 
+/// The words a piece goes by when a row names what is priced and what waits:
+/// the same words the form shows ("Barrel", "Box", the category's name).
+class PieceNames {
+  const PieceNames({
+    this.barrel = 'Barrel',
+    this.box = 'Box',
+    this.other = 'Other',
+    this.pickup = 'Pickup',
+    this.language = 'en',
+  });
+
+  final String barrel;
+  final String box;
+  final String other;
+  final String pickup;
+  final String language;
+}
+
+/// One piece of the basket by name, with how many it stands for.
+class PieceTag {
+  const PieceTag(this.name, [this.count = 1]);
+
+  final String name;
+  final int count;
+}
+
+/// The names of the pieces [basketPricingPieces] makes, in the same order.
+List<PieceTag> basketPieceTags(
+  RequestBasket basket,
+  RequestCatalog catalog,
+  PieceNames names,
+) {
+  final out = <PieceTag>[];
+  for (final entry in basket.items.entries) {
+    final item = catalog.item(entry.key);
+    if (item == null || entry.value < 1) continue;
+    out.add(PieceTag(item.label, entry.value));
+  }
+  for (final w in basket.weights) {
+    if (!w.valid) continue;
+    out.add(
+      PieceTag(
+        priceCategoryOf(w.categoryId)?.label(names.language) ?? w.categoryId,
+      ),
+    );
+  }
+  for (var i = 0; i < basket.barrels; i++) {
+    out.add(PieceTag(names.barrel));
+  }
+  for (final b in basket.boxes) {
+    if (b.valid) out.add(PieceTag(names.box, b.quantity));
+  }
+  for (final o in basket.others) {
+    if (o.valid) {
+      final text = o.description.trim();
+      out.add(PieceTag(text.isEmpty ? names.other : text));
+    }
+  }
+  return out;
+}
+
+/// One line of a breakdown: a piece name, how many, and its price when priced.
+class BreakdownEntry {
+  const BreakdownEntry(this.name, this.count, [this.cents]);
+
+  final String name;
+  final int count;
+  final int? cents;
+
+  /// "Suitcase ×2" / "Barrel $100.00".
+  String get text {
+    final times = count > 1 ? ' ×$count' : '';
+    final price = cents == null ? '' : ' ${formatRequestCents(cents!)}';
+    return '$name$times$price';
+  }
+}
+
+/// Which pieces a row prices and which wait for the business's price.
+class PriceBreakdown {
+  const PriceBreakdown({this.priced = const [], this.waiting = const []});
+
+  final List<BreakdownEntry> priced;
+  final List<BreakdownEntry> waiting;
+}
+
+/// Splits the pieces of [basket] (named by [tags], in order) into priced and
+/// waiting; the same name is counted once with its repeats summed. A pickup
+/// fee the business sets itself ([pickupWaiting]) is a waiting "Pickup".
+PriceBreakdown priceBreakdown(
+  List<PieceTag> tags,
+  BasketResult basket,
+  PieceNames names, {
+  bool pickupWaiting = false,
+}) {
+  final priced = <String, (int, int)>{};
+  final waiting = <String, int>{};
+  for (var i = 0; i < basket.pieces.length; i++) {
+    final tag = i < tags.length ? tags[i] : PieceTag(names.other);
+    final cents = basket.pieces[i].estimateCents;
+    if (cents == null) {
+      waiting[tag.name] = (waiting[tag.name] ?? 0) + tag.count;
+    } else {
+      final was = priced[tag.name] ?? (0, 0);
+      priced[tag.name] = (was.$1 + tag.count, was.$2 + cents);
+    }
+  }
+  if (pickupWaiting) {
+    waiting[names.pickup] = (waiting[names.pickup] ?? 0) + 1;
+  }
+  return PriceBreakdown(
+    priced: [
+      for (final e in priced.entries)
+        BreakdownEntry(e.key, e.value.$1, e.value.$2),
+    ],
+    waiting: [for (final e in waiting.entries) BreakdownEntry(e.key, e.value)],
+  );
+}
+
 /// The pieces [basket] sends to [option]: items it lists by their id, items it
 /// does not list as described pieces to quote, weights, barrels and the free
 /// text ones with their photos. Incomplete ones are kept (empty weight,
@@ -455,7 +576,6 @@ String weightFieldInUnit(
   return read == null ? typed : priceLbText(convertWeight(read, from, to));
 }
 
-
 // ---------------------------------------------------------------------------
 // The comparison.
 // ---------------------------------------------------------------------------
@@ -468,7 +588,7 @@ enum RowPriceKind {
   /// Every piece priced but some are weighed at the counter: "about $212.00".
   about,
 
-  /// Some pieces priced, others to quote: "$120.00 + 2 to quote".
+  /// Some pieces priced, others to quote: the row names which.
   partial,
 
   /// Nothing priced yet: the business sends a price.
@@ -510,7 +630,17 @@ class ComparisonRow {
     required this.mode,
     this.quote,
     this.unavailableReason = '',
+    this.tags = const [],
+    this.names = const PieceNames(),
   });
+
+  /// The names of [basket]'s pieces, in order.
+  final List<PieceTag> tags;
+  final PieceNames names;
+
+  /// What is priced and what waits (for a partial row).
+  PriceBreakdown get breakdown =>
+      priceBreakdown(tags, basket, names, pickupWaiting: feePending);
 
   final RequestOption option;
   final BasketResult basket;
@@ -565,7 +695,9 @@ List<ComparisonRow> comparisonRows({
   required RequestCatalog catalog,
   required String handoff,
   Map<String, PickupQuote> quotes = const {},
+  PieceNames names = const PieceNames(),
 }) {
+  final tags = basketPieceTags(basket, catalog, names);
   final collect = handoff == requestHandoffCollect;
   final rows = <ComparisonRow>[];
   for (final option in options) {
@@ -587,6 +719,8 @@ List<ComparisonRow> comparisonRows({
         mode: mode,
         quote: quote,
         unavailableReason: reason,
+        tags: tags,
+        names: names,
         basket: priceBasket(
           option.routeFor(mode),
           basketPricingPieces(basket, catalog, option, mode),

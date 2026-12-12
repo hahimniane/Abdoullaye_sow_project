@@ -381,7 +381,10 @@ void main() {
       expect(_totalOf(tester, _atlanticId), 'Sends you a price');
       // A phone Conakry Express can price: part of the total, one piece left.
       await _addPhones(tester, 1);
-      expect(_totalOf(tester, _atlanticId), r'$40.00 + 1 to quote');
+      expect(
+        _totalOf(tester, _atlanticId),
+        'Priced: Phone \$40.00\nWaiting for a price: TV',
+      );
       expect(_totalOf(tester, _baobabId), r'$155.00');
       // Every piece priced comes before one left to quote.
       expect(_top(tester, _baobabId), lessThan(_top(tester, _atlanticId)));

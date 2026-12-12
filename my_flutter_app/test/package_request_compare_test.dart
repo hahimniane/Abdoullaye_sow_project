@@ -1,4 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_flutter_app/l10n/app_localizations.dart';
+import 'package:my_flutter_app/theme/app_theme.dart';
+import 'package:my_flutter_app/widgets/package_request_compare_widgets.dart';
 import 'package:my_flutter_app/services/package_price_list.dart';
 import 'package:my_flutter_app/services/package_request_compare.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
@@ -30,6 +34,7 @@ RequestOption _option(
   bool bring = true,
   bool collect = true,
   bool shipsByAir = false,
+  bool? shipsBySea,
   double? rating,
   int reviews = 0,
   bool covers = false,
@@ -57,6 +62,7 @@ RequestOption _option(
     'air': {'dateKey': '', 'source': 'none'},
   },
   'shipsByAir': shipsByAir || air != null,
+  'shipsBySea': ?shipsBySea,
   'rating': rating,
   'reviewCount': reviews,
   'coversLoss': covers,
@@ -1090,5 +1096,147 @@ void main() {
       expect(reasons('lb', 901), isNot(contains('weight_invalid')));
       expect(reasons('lb', 2001), contains('weight_invalid'));
     });
+  });
+
+  group('Sea hides an air-only business', () {
+    final airOnly = _option(
+      'x',
+      'Wings',
+      air: {
+        'items': [_item('Phone', 'electronics', 6000)],
+      },
+      shipsBySea: false,
+    );
+
+    test('shipsBySea missing from an older server means it ships by sea', () {
+      expect(_atlantic.shipsBySea, isTrue);
+      expect(_baobab.shipsBySea, isTrue);
+      expect(airOnly.shipsBySea, isFalse);
+    });
+
+    test('Sea keeps only those that ship by sea; Air keeps shipsByAir', () {
+      final all = [_atlantic, _baobab, airOnly];
+      expect(offeredForMode(all, 'sea').map((o) => o.businessId), ['a', 'b']);
+      expect(offeredForMode(all, 'air').map((o) => o.businessId), ['a', 'x']);
+      expect(anyOfferedForMode([airOnly], 'sea'), isFalse);
+      expect(anyOfferedForMode([airOnly], 'air'), isTrue);
+      expect(anyOfferedForMode([_baobab], 'sea'), isTrue);
+    });
+  });
+
+  group('a partial row names its pieces', () {
+    final catalog = buildRequestCatalog([_atlantic, _baobab, _cisse], 'sea');
+    final phone = catalogItemKey('Phone', 'electronics');
+    final tv = catalogItemKey('TV', 'fragile');
+    const fr = PieceNames(
+      barrel: 'Baril',
+      box: 'Carton',
+      other: 'Autre',
+      pickup: 'Ramassage',
+      language: 'fr',
+    );
+
+    ComparisonRow rowFor(
+      RequestOption option,
+      RequestBasket basket, {
+      PieceNames names = const PieceNames(),
+      String handoff = requestHandoffBringIn,
+      Map<String, PickupQuote> quotes = const {},
+    }) => comparisonRows(
+      options: [option],
+      mode: 'sea',
+      catalog: catalog,
+      handoff: handoff,
+      basket: basket,
+      names: names,
+      quotes: quotes,
+    ).single;
+
+    test('lists what is priced and what waits, repeats counted', () {
+      final r = rowFor(
+        _atlantic,
+        RequestBasket(
+          items: {phone: 1, tv: 2},
+          barrels: 0,
+          others: const [BasketOther(description: 'Car parts')],
+        ),
+      );
+      final b = r.breakdown;
+      expect([for (final e in b.priced) e.text], ['Phone \$40.00']);
+      expect([for (final e in b.waiting) e.text], ['TV ×2', 'Car parts']);
+    });
+
+    test('nothing priced: no priced entries', () {
+      final r = rowFor(_cisse, RequestBasket(items: {phone: 1}));
+      expect(r.breakdown.priced, isEmpty);
+      expect([for (final e in r.breakdown.waiting) e.text], ['Phone']);
+    });
+
+    test('a barrel is named and priced; weights use the category name', () {
+      final r = rowFor(
+        _atlantic,
+        RequestBasket(
+          barrels: 2,
+          weights: const [BasketWeight(categoryId: 'clothing', weightLb: 10)],
+          others: const [BasketOther(description: 'Sofa')],
+        ),
+        names: fr,
+      );
+      expect(
+        r.breakdown.priced.map((e) => e.text),
+        contains('Baril ×2 \$240.00'),
+      );
+      expect(r.breakdown.waiting.map((e) => e.text), ['Sofa']);
+      expect(r.breakdown.priced.map((e) => e.name), contains('Baril'));
+    });
+
+    test('a pickup fee the business sets is a waiting "Pickup"', () {
+      final r = rowFor(
+        _atlantic,
+        RequestBasket(items: {phone: 1}),
+        handoff: requestHandoffCollect,
+        names: fr,
+        quotes: {'a': const PickupQuote(businessId: 'a', available: true)},
+      );
+      expect(r.feePending, isTrue);
+      expect([for (final e in r.breakdown.waiting) e.text], ['Ramassage']);
+    });
+
+    for (final lang in ['en', 'fr']) {
+      testWidgets('renders the named pieces ($lang)', (tester) async {
+        final r = rowFor(
+          _atlantic,
+          RequestBasket(items: {phone: 1, tv: 2}),
+          names: lang == 'fr' ? fr : const PieceNames(),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            locale: Locale(lang),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(
+              body: RequestComparisonCard(
+                row: r,
+                selected: false,
+                onTap: () {},
+                locale: lang,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final text = tester
+            .widget<Text>(find.byKey(const Key('request-row-total:a')))
+            .data!;
+        expect(
+          text,
+          lang == 'fr'
+              ? 'Prix connu : Phone \$40.00\nEn attente de prix : TV ×2'
+              : 'Priced: Phone \$40.00\nWaiting for a price: TV ×2',
+        );
+        expect(text.contains('to quote'), isFalse);
+      });
+    }
   });
 }

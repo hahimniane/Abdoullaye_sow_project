@@ -12699,17 +12699,27 @@
       }
     }
   },
-  "spkRowPartial": "{total} + {count} à chiffrer",
-  "@spkRowPartial": {
-    "description": "A total with items the business still has to price.",
+  "spkRowPriced": "Prix connu : {items}",
+  "@spkRowPriced": {
+    "description": "A row's pieces that have a price, with their prices.",
     "placeholders": {
-      "total": {
-        "type": "String"
-      },
-      "count": {
+      "items": {
         "type": "String"
       }
     }
+  },
+  "spkRowWaiting": "En attente de prix : {items}",
+  "@spkRowWaiting": {
+    "description": "A row's pieces the business still has to price.",
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "spkRowPickupName": "Ramassage",
+  "@spkRowPickupName": {
+    "description": "The pickup fee the business sets itself, named among the pieces waiting for a price."
   },
   "spkRowToQuote": "Vous envoie un prix",
   "@spkRowToQuote": {

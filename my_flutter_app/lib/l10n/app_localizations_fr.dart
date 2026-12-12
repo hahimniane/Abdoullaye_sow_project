@@ -23221,9 +23221,17 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String spkRowPartial(String total, String count) {
-    return '$total + $count à chiffrer';
+  String spkRowPriced(String items) {
+    return 'Prix connu : $items';
   }
+
+  @override
+  String spkRowWaiting(String items) {
+    return 'En attente de prix : $items';
+  }
+
+  @override
+  String get spkRowPickupName => 'Ramassage';
 
   @override
   String get spkRowToQuote => 'Vous envoie un prix';
