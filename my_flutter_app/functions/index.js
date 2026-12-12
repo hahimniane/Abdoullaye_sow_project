@@ -1163,6 +1163,31 @@ async function enforceRateLimitForIdentity(identity, {
   });
 }
 
+/**
+ * @param {object} request The callable request.
+ * @return {string} Who the caller is for rate limits: the signed-in uid,
+ *   or the address for a guest session.
+ */
+function submitterRateIdentity(request) {
+  return rateLimitIdentity(request.auth, isAnonymousCaller(request.auth),
+      callableClientAddress(request));
+}
+
+/**
+ * Counts a package request against the submitter's buckets (request_limits).
+ *
+ * @param {string} identity The submitter.
+ * @param {string} phoneE164 The typed sender phone.
+ * @return {Promise<void>} Rejects with resource-exhausted over a limit.
+ */
+async function enforcePackageRequestLimits(identity, phoneE164) {
+  for (const limit of packageRequestLimits.packageRequestLimits(
+      {identity, phoneE164})) {
+    await enforceRateLimitForIdentity(limit.identity, {name: limit.name,
+      limit: limit.limit, windowSeconds: limit.windowSeconds});
+  }
+}
+
 async function enforceCallableRateLimit(request, options) {
   if (process.env.FUNCTIONS_EMULATOR === "true") return;
   // Anonymous sessions are keyed on the caller's address: a fresh anonymous
@@ -2558,11 +2583,24 @@ exports.submitBusinessReview = onCall(
 
       let committedAggregate = null;
       let reviewedBusinessName = "";
+      let pointsAwarded = 0;
+      // The +25 is written in the review's own transaction: a failed award
+      // rolls the review back, so the customer retries and gets both, and a
+      // retry after success is refused as "already reviewed" (no double).
+      const awardOn = relatedCollection === "containerLines" &&
+        pointsOnFor(await loadPointsConfig(db), uid);
+      const pointsRef = db.collection(points.POINTS).doc(uid);
+      const awardEntryRef = pointsRef.collection(points.ENTRIES)
+          .doc(`review_${relatedId}`);
       await db.runTransaction(async (tx) => {
-        const [orderSnap, businessSnap, reviewSnap] = await Promise.all([
+        pointsAwarded = 0;
+        const [orderSnap, businessSnap, reviewSnap, accountSnap,
+          awardEntrySnap] = await Promise.all([
           tx.get(orderRef),
           tx.get(businessRef),
           tx.get(reviewRef),
+          awardOn ? tx.get(pointsRef) : Promise.resolve(null),
+          awardOn ? tx.get(awardEntryRef) : Promise.resolve(null),
         ]);
         if (!orderSnap.exists) {
           throw new HttpsError("not-found", "Order not found.");
@@ -2633,6 +2671,13 @@ exports.submitBusinessReview = onCall(
           ...nextAggregate,
           reviewUpdatedAt: FirestoreFieldValue.serverTimestamp(),
         }, {merge: true});
+        if (awardOn) {
+          pointsAwarded = points.awardReviewInTx(tx, db,
+              FirestoreFieldValue, {uid, lineId: relatedId,
+                businessName: reviewedBusinessName,
+                account: accountSnap.exists ? accountSnap.data() : null,
+                entryExists: awardEntrySnap.exists});
+        }
       });
 
       if (committedAggregate) {
@@ -2642,15 +2687,6 @@ exports.submitBusinessReview = onCall(
         );
       }
 
-      let pointsAwarded = 0;
-      if (relatedCollection === "containerLines") {
-        try {
-          pointsAwarded = await awardReviewPoints(db, uid, relatedId,
-              reviewedBusinessName);
-        } catch (error) {
-          console.error("review points failed", relatedId, error);
-        }
-      }
       return {success: true, pointsAwarded};
     },
 );
@@ -51784,6 +51820,37 @@ async function deliverPackageRequestMessage(db, rowRef, row, claim) {
 }
 
 /**
+ * Who may answer package requests at a business right now: the owner and
+ * the staff with the containers section, not blocked.
+ *
+ * @param {object} db Firestore.
+ * @param {string} businessId The business.
+ * @return {Promise<Map<string, object>>} uid => user.
+ */
+async function packageRequestStaffOf(db, businessId) {
+  const [businessDoc, staffSnap] = await Promise.all([
+    db.collection("businesses").doc(businessId).get(),
+    db.collection("users").where("businessId", "==", businessId)
+        .where("role", "in", ["staff", "businessOwner"]).limit(300).get(),
+  ]);
+  const people = new Map();
+  for (const doc of staffSnap.docs) {
+    const user = {id: doc.id, ...doc.data()};
+    if (accountAccessBlocked(user)) continue;
+    if (!hasBusinessPermission(user, CONTAINER_SECTION)) continue;
+    people.set(doc.id, user);
+  }
+  const ownerUid = String(businessDoc.data()?.ownerUid || "").trim();
+  if (ownerUid && !people.has(ownerUid)) {
+    const owner = await db.collection("users").doc(ownerUid).get();
+    if (owner.exists && !accountAccessBlocked(owner.data())) {
+      people.set(ownerUid, {id: ownerUid, ...owner.data()});
+    }
+  }
+  return people;
+}
+
+/**
  * Tells the business's owner and its staff with the containers section
  * (push + bell, §8.7). Best-effort.
  *
@@ -51795,25 +51862,7 @@ async function deliverPackageRequestMessage(db, rowRef, row, claim) {
 async function notifyPackageRequestStaff(db, {businessId, requestId, request,
   event, words: customWords}) {
   try {
-    const [businessDoc, staffSnap] = await Promise.all([
-      db.collection("businesses").doc(businessId).get(),
-      db.collection("users").where("businessId", "==", businessId)
-          .where("role", "in", ["staff", "businessOwner"]).limit(300).get(),
-    ]);
-    const people = new Map();
-    for (const doc of staffSnap.docs) {
-      const user = {id: doc.id, ...doc.data()};
-      if (accountAccessBlocked(user)) continue;
-      if (!hasBusinessPermission(user, CONTAINER_SECTION)) continue;
-      people.set(doc.id, user);
-    }
-    const ownerUid = String(businessDoc.data()?.ownerUid || "").trim();
-    if (ownerUid && !people.has(ownerUid)) {
-      const owner = await db.collection("users").doc(ownerUid).get();
-      if (owner.exists && !accountAccessBlocked(owner.data())) {
-        people.set(ownerUid, {id: ownerUid, ...owner.data()});
-      }
-    }
+    const people = await packageRequestStaffOf(db, businessId);
     const rings = requestRing.eventRings(event);
     await Promise.all([...people.values()].map((user) => {
       const words = typeof customWords === "function" ?
@@ -51845,6 +51894,7 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
       await ringRef.create({
         requestId, businessId, event,
         uids: [...people.keys()],
+        rungUids: [...people.keys()],
         rings: 1,
         statusAtRing: String(request.status || ""),
         createdAt: FirestoreFieldValue.serverTimestamp(),
@@ -51858,8 +51908,12 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
           const snap = await tx.get(ringRef);
           const ring = snap.data() || {};
           if (String(ring.event || "") === event) return;
+          // The people who may answer are recomputed from the staff list
+          // read above (someone removed or without the permission is no
+          // longer rung, someone newly allowed is); `rungUids` keeps
+          // everyone ever rung so a stop still reaches their phone.
           tx.update(ringRef, {event,
-            uids: [...new Set([...(ring.uids || []), ...people.keys()])],
+            ...requestRing.rearmUids(ring, people.keys()),
             statusAtRing: String(request.status || ""),
             stoppedAt: FirestoreFieldValue.delete(),
             stoppedBy: FirestoreFieldValue.delete(),
@@ -51970,7 +52024,7 @@ async function stopPackageRequestRing(db, requestId, byUid) {
     return snap.data();
   });
   if (!stopped) return false;
-  await sendRingStop(db, stopped.uids, requestId);
+  await sendRingStop(db, requestRing.stopTargets(stopped), requestId);
   return true;
 }
 
@@ -52010,7 +52064,14 @@ exports.ringPackageRequestAgain = onDocumentCreated(
         return {ring, row};
       });
       if (!claimed) return;
-      await ringPackageRequestAgain(db, {uids: claimed.ring.uids, requestId,
+      // Re-check who may answer now: the first ring may be 30 s old and
+      // somebody may have been removed since.
+      const eligible = await packageRequestStaffOf(db,
+          claimed.ring.businessId).then((m) => [...m.keys()])
+          .catch(() => claimed.ring.uids);
+      await ringPackageRequestAgain(db, {
+        uids: requestRing.stillEligible(claimed.ring.uids, eligible),
+        requestId,
         request: claimed.row, event: claimed.ring.event,
         businessId: claimed.ring.businessId});
     },
@@ -52723,12 +52784,13 @@ function packageAskAnswer(ask, children, replayed) {
  *
  * @param {object} db Firestore.
  * @param {object} args {uid (the session), anonymous, data (the
- *   submission), mapsKey, previousAskId (an "Ask again")}.
+ *   submission), mapsKey, previousAskId (an "Ask again"), rateIdentity
+ *   (who the hourly limits count; defaults to uid)}.
  * @return {Promise<object>} {success, ask, askId, token, count,
  *   pricedCount, lowestCents, answerByMs, endsAtMs, skipped, replayed}.
  */
 async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
-  previousAskId = ""}) {
+  previousAskId = "", rateIdentity}) {
   if (!(await packageAsksEnabled(db))) {
     throw requestError("failed-precondition", "ask_unavailable");
   }
@@ -52862,9 +52924,8 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     }
   }
   try {
-    await enforceRateLimitForIdentity(
-        `phone:${sender.phoneE164.replace(/\D/g, "")}`,
-        {name: "packageRequestPhone", limit: 5, windowSeconds: 60 * 60});
+    await enforcePackageRequestLimits(rateIdentity || uid,
+        sender.phoneE164);
   } catch (error) {
     if (error?.code === "resource-exhausted") {
       throw requestError("resource-exhausted", "rate_limited");
@@ -53402,6 +53463,9 @@ async function askPackageAskAgain(db, askDoc, mapsKey, nowMs) {
     anonymous: !ask.sender?.uid,
     mapsKey,
     previousAskId: ask.id,
+    // An older ask has no submitter saved: count it on its own, never in
+    // one bucket shared by every such ask.
+    rateIdentity: String(ask.submittedByUid || `ask:${ask.id}`),
     data: {
       ask: true,
       businessIds: input.businessIds || ask.businessIds || [],
@@ -53736,10 +53800,12 @@ exports.submitPackageRequest = onCall(
       if (data.ask === true) {
         return createPackageAsk(admin.firestore(), {uid,
           anonymous: isAnonymousCaller(request.auth), data,
+          rateIdentity: submitterRateIdentity(request),
           mapsKey: googleMapsApiKey.value()});
       }
       return createPackageRequest(admin.firestore(), {uid,
         anonymous: isAnonymousCaller(request.auth), data,
+        rateIdentity: submitterRateIdentity(request),
         mapsKey: googleMapsApiKey.value()});
     },
 );
@@ -53751,12 +53817,15 @@ exports.submitPackageRequest = onCall(
  *
  * @param {object} db Firestore.
  * @param {object} args {uid (the session; "whatsapp:+1..." for WhatsApp),
- *   anonymous (no account to tie the sender to), data (the submission),
+ *   rateIdentity (who the hourly limits count: signed-in uid or the
+ *   caller's address; defaults to uid), anonymous (no account to tie
+ *   the sender to), data (the submission),
  *   mapsKey (Google Maps, for the pickup fee)}.
  * @return {Promise<object>} {success, requestId, code, token, status,
  *   totalCents, replayed}.
  */
-async function createPackageRequest(db, {uid, anonymous, data, mapsKey}) {
+async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
+  rateIdentity}) {
   const businessId = String(data.businessId || "").trim();
   const nowMs = Date.now();
   // The same key from the same session within 10 minutes is the same
@@ -53811,12 +53880,12 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey}) {
       throw requestInvalid(["photo_invalid"]);
     }
   }
-  // 5 an hour per sender phone, emulator included: an anonymous session
-  // costs nothing, a phone number does.
+  // Limits per SUBMITTER (never per typed phone alone: typing a stranger's
+  // number must not use up that stranger's hourly requests), emulator
+  // included. See request_limits.js.
   try {
-    await enforceRateLimitForIdentity(
-        `phone:${checked.record.sender.phoneE164.replace(/\D/g, "")}`,
-        {name: "packageRequestPhone", limit: 5, windowSeconds: 60 * 60});
+    await enforcePackageRequestLimits(rateIdentity || uid,
+        checked.record.sender.phoneE164);
   } catch (error) {
     if (error?.code === "resource-exhausted") {
       throw requestError("resource-exhausted", "rate_limited");
@@ -56156,6 +56225,7 @@ exports.flushStaffActivityAlerts = onSchedule(
 // ---------------------------------------------------------------------------
 
 const points = require("./points");
+const packageRequestLimits = require("./request_limits");
 
 /**
  * @param {object} db Firestore.
@@ -56217,17 +56287,7 @@ async function pointsOwnerOf(db, requestId) {
  * @return {object} The account as it will be after this transaction.
  */
 function pointsStartAccount(tx, db, uid, account, user) {
-  if (account) return {...account};
-  const ref = db.collection(points.POINTS).doc(uid);
-  const next = {uid, lifetime: points.BONUS.WELCOME,
-    available: points.BONUS.WELCOME, badges: {}, facts: {packages: 0},
-    profileBonus: false,
-    createdAt: FirestoreFieldValue.serverTimestamp()};
-  tx.set(ref, next);
-  tx.set(ref.collection(points.ENTRIES).doc("welcome"), {
-    kind: points.ENTRY.WELCOME, points: points.BONUS.WELCOME,
-    createdAt: FirestoreFieldValue.serverTimestamp()});
-  return next;
+  return points.startAccountInTx(tx, db, FirestoreFieldValue, uid, account);
 }
 
 /**
@@ -56274,9 +56334,14 @@ async function settlePackagePoints(db, {businessId, rootId, lineId,
   const groupRef = db.collection(points.GROUPS).doc(`${businessId}_${rootId}`);
   const rootRef = db.collection("containerLines").doc(rootId);
   const firstRoot = await rootRef.get();
-  if (!firstRoot.exists || !points.isLaawolBooked(firstRoot.data())) {
-    return null;
+  if (!firstRoot.exists) {
+    // The root line was hard-deleted: what the package earned is taken
+    // back like a refund (idempotent; nothing held means nothing moves).
+    return points.reverseDeletedPackage(db, FirestoreFieldValue, {
+      businessId, rootId, code: String(lineBefore?.trackingCode ||
+        lineBefore?.labelCode || "")});
   }
+  if (!points.isLaawolBooked(firstRoot.data())) return null;
   const requestId = String(firstRoot.data()?.requestId || "");
   const cfg = await loadPointsConfig(db);
   const {uid, request} = await pointsOwnerOf(db, requestId);
@@ -56478,38 +56543,6 @@ async function settleProfilePoints(db, uid) {
     tx.set(ref.collection(points.ENTRIES).doc("profile"), {
       kind: points.ENTRY.PROFILE, points: points.BONUS.PROFILE,
       createdAt: now});
-  });
-}
-
-/**
- * +25 once per package for rating the company after delivery.
- *
- * @param {object} db Firestore.
- * @param {string} uid The customer.
- * @param {string} lineId The package (its root line).
- * @param {string} businessName Who was rated.
- * @return {Promise<number>} Points given (0 when off or already given).
- */
-async function awardReviewPoints(db, uid, lineId, businessName) {
-  const cfg = await loadPointsConfig(db);
-  if (!pointsOnFor(cfg, uid)) return 0;
-  return db.runTransaction(async (tx) => {
-    const ref = db.collection(points.POINTS).doc(uid);
-    const entryRef = ref.collection(points.ENTRIES).doc(`review_${lineId}`);
-    const [snap, entrySnap, userSnap] = await Promise.all([tx.get(ref),
-      tx.get(entryRef), tx.get(db.collection("users").doc(uid))]);
-    if (entrySnap.exists) return 0;
-    const account = pointsStartAccount(tx, db, uid,
-        snap.exists ? snap.data() : null,
-        userSnap.exists ? userSnap.data() || {} : {});
-    const now = FirestoreFieldValue.serverTimestamp();
-    tx.set(ref, {
-      lifetime: (Number(account.lifetime) || 0) + points.BONUS.REVIEW,
-      available: (Number(account.available) || 0) + points.BONUS.REVIEW,
-      updatedAt: now}, {merge: true});
-    tx.set(entryRef, {kind: points.ENTRY.REVIEW, points: points.BONUS.REVIEW,
-      businessName, createdAt: now});
-    return points.BONUS.REVIEW;
   });
 }
 

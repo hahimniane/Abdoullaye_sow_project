@@ -405,8 +405,107 @@ function pointsPushText({points, code, reason, level, kind, lang}) {
   return {title, body};
 }
 
+/**
+ * Starts an account inside a transaction when there is none: joining +100
+ * and nothing else. The caller reads `account` in the same transaction.
+ *
+ * @param {object} tx Transaction.
+ * @param {object} db Firestore.
+ * @param {object} FieldValue Firestore FieldValue (serverTimestamp).
+ * @param {string} uid The person.
+ * @param {object|null} account The account read in this transaction.
+ * @return {object} The account as it will be after this transaction.
+ */
+function startAccountInTx(tx, db, FieldValue, uid, account) {
+  if (account) return {...account};
+  const ref = db.collection(POINTS).doc(uid);
+  const next = {uid, lifetime: BONUS.WELCOME, available: BONUS.WELCOME,
+    badges: {}, facts: {packages: 0}, profileBonus: false,
+    createdAt: FieldValue.serverTimestamp()};
+  tx.set(ref, next);
+  tx.set(ref.collection(ENTRIES).doc("welcome"), {
+    kind: ENTRY.WELCOME, points: BONUS.WELCOME,
+    createdAt: FieldValue.serverTimestamp()});
+  return next;
+}
+
+/**
+ * The +25 for rating a delivered package, written inside the same
+ * transaction as the review itself, so a review is never saved without its
+ * award (a failed award rolls the review back and the customer retries) and
+ * a retried call never pays twice (the history line `review_<lineId>` is
+ * the once-only marker).
+ *
+ * All reads must already be done: `account`, `entryExists` and the user
+ * come from tx.get() calls made before the first write.
+ *
+ * @param {object} tx Transaction.
+ * @param {object} db Firestore.
+ * @param {object} FieldValue Firestore FieldValue.
+ * @param {object} args {uid, lineId, businessName, account (data or null),
+ *   entryExists}.
+ * @return {number} Points given (0 when already given).
+ */
+function awardReviewInTx(tx, db, FieldValue, {uid, lineId, businessName,
+  account, entryExists}) {
+  if (entryExists) return 0;
+  const ref = db.collection(POINTS).doc(uid);
+  const current = startAccountInTx(tx, db, FieldValue, uid, account || null);
+  const now = FieldValue.serverTimestamp();
+  tx.set(ref, {
+    lifetime: (Number(current.lifetime) || 0) + BONUS.REVIEW,
+    available: (Number(current.available) || 0) + BONUS.REVIEW,
+    updatedAt: now}, {merge: true});
+  tx.set(ref.collection(ENTRIES).doc(`review_${lineId}`), {
+    kind: ENTRY.REVIEW, points: BONUS.REVIEW, businessName, createdAt: now});
+  return BONUS.REVIEW;
+}
+
+/**
+ * A package whose root line was hard-deleted: take back what it earned,
+ * the way a refund or an undone delivery does. Idempotent: the group
+ * remembers it holds 0 afterwards, so a rerun moves nothing.
+ *
+ * @param {object} db Firestore.
+ * @param {object} FieldValue Firestore FieldValue.
+ * @param {object} args {businessId, rootId, code (tracking code of the
+ *   deleted line, for the history line)}.
+ * @return {Promise<object|null>} {uid, add (negative), code, reason,
+ *   level: "", lang} for the push, or null when nothing was held.
+ */
+async function reverseDeletedPackage(db, FieldValue, {businessId, rootId,
+  code}) {
+  const groupRef = db.collection(GROUPS).doc(`${businessId}_${rootId}`);
+  return db.runTransaction(async (tx) => {
+    const groupSnap = await tx.get(groupRef);
+    const group = groupSnap.exists ? asRow(groupSnap.data()) : null;
+    const prev = Math.max(0, Number(group?.points) || 0);
+    const uid = text(group?.uid, 200);
+    if (!group || group.preLaunch || prev === 0 || !uid) return null;
+    const accountRef = db.collection(POINTS).doc(uid);
+    const [accountSnap, userSnap] = await Promise.all([tx.get(accountRef),
+      tx.get(db.collection("users").doc(uid))]);
+    const now = FieldValue.serverTimestamp();
+    const account = accountSnap.exists ? asRow(accountSnap.data()) : {};
+    tx.set(accountRef, {
+      lifetime: Math.max(0, (Number(account.lifetime) || 0) - prev),
+      available: Math.max(0, (Number(account.available) || 0) - prev),
+      updatedAt: now}, {merge: true});
+    tx.set(accountRef.collection(ENTRIES).doc(), {
+      kind: ENTRY.PACKAGE, reason: REASON.DELIVERY_UNDONE, points: -prev,
+      code: text(code, 40), createdAt: now, order: 0});
+    tx.set(groupRef, {points: 0, updatedAt: now, deletedRoot: true},
+        {merge: true});
+    const user = userSnap.exists ? asRow(userSnap.data()) : {};
+    return {uid, add: -prev, code: text(code, 40),
+      reason: REASON.DELIVERY_UNDONE, inviter: "", level: "",
+      lang: text(user.preferredLanguage || "en", 2)};
+  });
+}
+
 module.exports = {
   INVITE_MIN_POINTS,
+  startAccountInTx, awardReviewInTx, reverseDeletedPackage,
   POINTS, ENTRIES, GROUPS, INVITES, CONFIG_DOC,
   BONUS, LEVELS, BADGES, ENTRY, REASON, LAAWOL_SOURCES,
   millis, pointsConfig, levelOf, isLaawolBooked, rootOf, groupTarget,

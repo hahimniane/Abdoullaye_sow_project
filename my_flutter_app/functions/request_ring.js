@@ -140,7 +140,54 @@ function secondRingDue(ring, request) {
   return String(request.status || "") === String(ring.statusAtRing || "");
 }
 
+/**
+ * The people a ring state may ring and stop. `uids` is who may ring NOW
+ * (recomputed from the business's current staff and permissions each time a
+ * ringing event arrives); `rungUids` is everyone a phone has ever rung for
+ * this request, so a stop still reaches the phone of someone who was
+ * removed after the first ring.
+ *
+ * @param {object|null} ring The ring state.
+ * @param {Iterable<string>} currentUids Who may answer right now.
+ * @return {{uids: string[], rungUids: string[]}} Fields for the re-armed
+ *   state.
+ */
+function rearmUids(ring, currentUids) {
+  const current = [...new Set([...(currentUids || [])]
+      .map((u) => String(u || "")).filter(Boolean))];
+  const rung = new Set([...(ring?.rungUids || ring?.uids || []), ...current]
+      .map((u) => String(u || "")).filter(Boolean));
+  return {uids: current, rungUids: [...rung]};
+}
+
+/**
+ * @param {object|null} ring The ring state.
+ * @return {string[]} Everyone whose phone must get the stop signal.
+ */
+function stopTargets(ring) {
+  return [...new Set([...(ring?.uids || []), ...(ring?.rungUids || [])]
+      .map((u) => String(u || "")).filter(Boolean))];
+}
+
+/**
+ * The second ring goes only to people who may still answer: someone
+ * removed from the business, blocked, or without the permission since the
+ * first ring is dropped.
+ *
+ * @param {Iterable<string>} stored The ring state's uids.
+ * @param {Iterable<string>} eligible Who may answer right now.
+ * @return {string[]} Who to ring again.
+ */
+function stillEligible(stored, eligible) {
+  const ok = new Set([...(eligible || [])].map(String));
+  return [...new Set([...(stored || [])].map(String))].filter((u) =>
+    ok.has(u));
+}
+
 module.exports = {
+  rearmUids,
+  stopTargets,
+  stillEligible,
   RING_EVENTS,
   ANDROID_CHANNEL,
   ANDROID_SOUND,
