@@ -16944,15 +16944,6 @@ button.pkq-card:hover { border-color: var(--brand); }
   .shipping-steps .shipping-step-arrow { display: none; }
 }
 
-/* "The menu has a new layout" (menu-moved-dialog.tsx). */
-.menu-moved-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding-left: 20px;
-}
-.menu-moved-list li { color: var(--ink); font-size: 14px; line-height: 1.45; }
-.menu-moved-tip { color: var(--muted); font-size: 13px; margin: 16px 0 0; }
 
 /* ===== Two-way WhatsApp in Support (docs/WHATSAPP_CONVERSATIONS.md) ===== */
 .wa-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: #166534; background: #dcfce7; border-radius: 999px; padding: 1px 7px; vertical-align: middle; white-space: nowrap; }
