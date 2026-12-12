@@ -25692,4 +25692,362 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get rcrDateTooFar =>
       'Cette date est trop éloignée. Choisissez une date dans les 31 prochains jours.';
+
+  @override
+  String get requestRingTitle => 'Nouvelle demande d\'envoi';
+
+  @override
+  String get requestRingOpen => 'Ouvrir la demande';
+
+  @override
+  String get requestRingSilence => 'Silence';
+
+  @override
+  String get requestRingSetting => 'Sonner pour les nouvelles demandes';
+
+  @override
+  String get requestRingSettingHelp =>
+      'Une nouvelle demande de client sonne sur ce téléphone pendant environ une minute.';
+
+  @override
+  String requestRingTitleMany(int count) {
+    return '$count nouvelles demandes d\'envoi';
+  }
+
+  @override
+  String get pointsTitle => 'points Laawol';
+
+  @override
+  String get pointsLevelBronze => 'Bronze';
+
+  @override
+  String get pointsLevelSilver => 'Argent';
+
+  @override
+  String get pointsLevelGold => 'Or';
+
+  @override
+  String get pointsLevelDiamond => 'Diamant';
+
+  @override
+  String pointsCardTitle(String level) {
+    return 'points Laawol · $level';
+  }
+
+  @override
+  String pointsCount(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString points';
+  }
+
+  @override
+  String pointsToNext(int count, String level) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString points avant $level';
+  }
+
+  @override
+  String pointsNextAt(int count, String level) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$level à $countString';
+  }
+
+  @override
+  String get pointsTopLevel => 'Vous avez atteint le niveau le plus haut.';
+
+  @override
+  String get pointsLoadError => 'Impossible de charger vos points.';
+
+  @override
+  String get pointsTryAgain => 'Réessayer';
+
+  @override
+  String get pointsComingSoon =>
+      'Bientôt : utilisez vos points Laawol pour des réductions et la livraison gratuite.';
+
+  @override
+  String get pointsDisclaimer =>
+      'Les points n\'ont aucune valeur en argent et ne peuvent pas être échangés contre de l\'argent. Laawol peut modifier ce programme.';
+
+  @override
+  String get pointsBadgesTitle => 'Badges';
+
+  @override
+  String pointsBadgesCount(int unlocked, int total) {
+    final intl.NumberFormat unlockedNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String unlockedString = unlockedNumberFormat.format(unlocked);
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return '$unlockedString sur $totalString';
+  }
+
+  @override
+  String get pointsBadgeFirstPackage => 'Premier colis';
+
+  @override
+  String get pointsBadgeFirstBarrel => 'Premier baril';
+
+  @override
+  String get pointsBadgeFirstCar => 'Première voiture';
+
+  @override
+  String get pointsBadgeFirstAir => 'Premier envoi par avion';
+
+  @override
+  String get pointsBadgeBothWays => 'Dans les deux sens';
+
+  @override
+  String get pointsBadgePackages5 => '5 colis';
+
+  @override
+  String get pointsBadgePackages25 => '25 colis';
+
+  @override
+  String get pointsBadgeInvitedFriend => 'Ami invité';
+
+  @override
+  String get pointsBadgeNotYet => 'Pas encore';
+
+  @override
+  String pointsBadgeProgress(int have, int total) {
+    final intl.NumberFormat haveNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String haveString = haveNumberFormat.format(have);
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return '$haveString sur $totalString';
+  }
+
+  @override
+  String get pointsBadgeUnlocked => 'Débloqué';
+
+  @override
+  String get pointsWaysTitle => 'Façons de gagner';
+
+  @override
+  String get pointsWaySend => 'Envoyer avec Laawol';
+
+  @override
+  String get pointsWaySendSub => 'Application, site web ou WhatsApp Laawol';
+
+  @override
+  String get pointsWaySendPts => '1 par 1 \$';
+
+  @override
+  String get pointsWayJoin => 'Rejoindre Laawol';
+
+  @override
+  String get pointsWayFirst => 'Premier colis';
+
+  @override
+  String get pointsWayProfile => 'Compléter votre profil';
+
+  @override
+  String get pointsWayProfileSub => 'Nom, e-mail et pays d\'origine';
+
+  @override
+  String get pointsWayInvite => 'Inviter un ami';
+
+  @override
+  String get pointsWayInviteSub => 'Quand son premier colis arrive';
+
+  @override
+  String get pointsWayDone => 'Fait';
+
+  @override
+  String get pointsInviteTitle => 'Inviter un ami';
+
+  @override
+  String pointsInviteBody(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Vous recevez $countString points quand son premier colis est livré et payé.';
+  }
+
+  @override
+  String get pointsInviteYourLink => 'Votre lien';
+
+  @override
+  String get pointsInviteOrCode => 'Ou il saisit votre code :';
+
+  @override
+  String get pointsInviteShare => 'Partager sur WhatsApp';
+
+  @override
+  String get pointsInviteCopyCode => 'Copier le code';
+
+  @override
+  String get pointsInviteCopied => 'Copié';
+
+  @override
+  String pointsInviteShareText(String url) {
+    return 'J\'utilise Laawol pour comparer les compagnies d\'expédition, essayez : $url';
+  }
+
+  @override
+  String get pointsInviteShareFailed => 'Impossible d\'ouvrir WhatsApp.';
+
+  @override
+  String get pointsWhoInvitedTitle => 'Qui vous a invité ?';
+
+  @override
+  String get pointsWhoInvitedHelp =>
+      'Si un ami vous a donné son code d\'invitation, saisissez-le ici.';
+
+  @override
+  String get pointsWhoInvitedField => 'Code d\'invitation';
+
+  @override
+  String get pointsWhoInvitedApply => 'Appliquer le code';
+
+  @override
+  String pointsWhoInvitedDone(String name) {
+    return '$name vous a invité. Merci !';
+  }
+
+  @override
+  String get pointsWhoInvitedDoneNoName =>
+      'Code d\'invitation appliqué. Merci !';
+
+  @override
+  String get pointsInviteErrInvalid =>
+      'Ce code est introuvable. Vérifiez-le et réessayez.';
+
+  @override
+  String get pointsInviteErrOwn => 'C\'est votre propre code.';
+
+  @override
+  String get pointsInviteErrAlready =>
+      'Vous avez déjà utilisé un code d\'invitation.';
+
+  @override
+  String get pointsInviteErrNotNew =>
+      'Les codes d\'invitation sont réservés aux nouveaux membres de Laawol.';
+
+  @override
+  String get pointsInviteErrOther =>
+      'Impossible d\'appliquer le code. Réessayez.';
+
+  @override
+  String get pointsHistoryTitle => 'Historique';
+
+  @override
+  String get pointsHistoryEmpty =>
+      'Rien pour le moment. Vos points apparaîtront ici.';
+
+  @override
+  String get pointsLineWelcome => 'Bienvenue sur Laawol';
+
+  @override
+  String get pointsLineProfile => 'Profil complété';
+
+  @override
+  String get pointsLineFirstPackage => 'Premier colis';
+
+  @override
+  String pointsLinePackageDelivered(String code) {
+    return 'Colis $code livré';
+  }
+
+  @override
+  String pointsLinePriceUp(String code) {
+    return 'Prix augmenté sur le colis $code';
+  }
+
+  @override
+  String pointsLinePriceDown(String code) {
+    return 'Prix baissé sur le colis $code';
+  }
+
+  @override
+  String pointsLinePaymentCancelled(String code) {
+    return 'Paiement annulé sur le colis $code';
+  }
+
+  @override
+  String pointsLineDeliveryUndone(String code) {
+    return 'Livraison annulée pour le colis $code';
+  }
+
+  @override
+  String pointsLinePackage(String code) {
+    return 'Colis $code';
+  }
+
+  @override
+  String pointsLineInvite(String name) {
+    return '$name a reçu son premier colis';
+  }
+
+  @override
+  String get pointsLineInviteNoName =>
+      'Un ami que vous avez invité a reçu son premier colis';
+
+  @override
+  String get pointsLineOther => 'Mise à jour des points';
+
+  @override
+  String get pointsHowTitle => 'Comment fonctionnent les points Laawol';
+
+  @override
+  String get pointsHowEarnTitle => 'Gagnez 1 point pour chaque 1 \$';
+
+  @override
+  String get pointsHowEarnBody =>
+      'Envoyez un colis avec Laawol : l\'application, le site web ou le WhatsApp de Laawol. Une fois livré et payé, vous recevez 1 point pour chaque dollar payé.';
+
+  @override
+  String get pointsHowChangeBody =>
+      'Si un paiement est annulé ou si le prix change, vos points changent aussi. Vous voyez toujours pourquoi dans votre historique.';
+
+  @override
+  String get pointsHowLevelsTitle => 'Niveaux';
+
+  @override
+  String pointsLevelFrom(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'À partir de $countString points';
+  }
+
+  @override
+  String get pointsHowLevelsNote =>
+      'Votre niveau compte tous les points que vous avez gagnés. Utiliser des points plus tard ne le fera jamais baisser.';
+
+  @override
+  String get pointsHowBonusTitle => 'Points bonus';
+
+  @override
+  String get pointsHowBonusFriendNote =>
+      'Votre ami doit être nouveau sur Laawol.';
+
+  @override
+  String get pointsHowBadgesTitle => 'Badges';
+
+  @override
+  String get pointsHowBadgesBody =>
+      'Débloquez 8 badges au fil du temps : premier colis, premier baril, première voiture, premier envoi par avion, dans les deux sens, 5 colis, 25 colis et l\'invitation d\'un ami.';
+
+  @override
+  String get pointsHowNoCredit =>
+      'Les colis déposés chez une entreprise sans passer par Laawol ne rapportent pas de points.';
 }

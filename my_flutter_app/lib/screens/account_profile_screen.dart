@@ -55,6 +55,24 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
   void initState() {
     super.initState();
     _loadBiometricState();
+    _loadRingRequests();
+  }
+
+  /// This phone rings for new package requests (request_ringer.dart).
+  bool _ringRequests = true;
+
+  Future<void> _loadRingRequests() async {
+    final on = await PushNotificationService.instance.ringRequestsEnabled();
+    if (mounted) setState(() => _ringRequests = on);
+  }
+
+  Future<void> _setRingRequests(bool on) async {
+    setState(() => _ringRequests = on);
+    try {
+      await PushNotificationService.instance.setRingRequests(on);
+    } catch (_) {
+      if (mounted) setState(() => _ringRequests = !on);
+    }
   }
 
   @override
@@ -504,6 +522,16 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                       _preferences.copyWith(businessActivity: value),
                     ),
                   ),
+                  // People who answer package requests: a new one rings on
+                  // this phone for about a minute, unless turned off here.
+                  if (auth.hasContainersAccess)
+                    _PreferenceSwitch(
+                      key: const Key('ring-new-requests'),
+                      title: l10n.requestRingSetting,
+                      subtitle: l10n.requestRingSettingHelp,
+                      value: _ringRequests,
+                      onChanged: _setRingRequests,
+                    ),
                   _PreferenceSwitch(
                     title: l10n.reviewActivityNotifications,
                     value: _preferences.reviewActivity,

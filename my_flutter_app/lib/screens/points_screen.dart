@@ -1,0 +1,1203 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../l10n/app_localizations.dart';
+import '../services/points_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../utils/date_display.dart';
+
+/// How long a load may take before the screen gives up and offers a retry.
+const _loadTimeout = Duration(seconds: 25);
+
+// --- Pure text helpers (unit-tested) ---------------------------------------
+
+String pointsNumber(int n, String locale) =>
+    NumberFormat.decimalPattern(locale).format(n);
+
+/// "+240" / "−240" (a real minus sign).
+String pointsSigned(int n, String locale) {
+  final body = pointsNumber(n.abs(), locale);
+  return n < 0 ? '−$body' : '+$body';
+}
+
+String pointsLevelName(AppLocalizations l10n, PointsLevel level) {
+  switch (level) {
+    case PointsLevel.bronze:
+      return l10n.pointsLevelBronze;
+    case PointsLevel.silver:
+      return l10n.pointsLevelSilver;
+    case PointsLevel.gold:
+      return l10n.pointsLevelGold;
+    case PointsLevel.diamond:
+      return l10n.pointsLevelDiamond;
+  }
+}
+
+/// The level thresholds the program is defined with (docs: owner rules).
+const pointsLevelMins = <PointsLevel, int>{
+  PointsLevel.bronze: 0,
+  PointsLevel.silver: 1000,
+  PointsLevel.gold: 5000,
+  PointsLevel.diamond: 15000,
+};
+
+/// One history row's headline, from its kind and reason.
+String pointsEntryTitle(AppLocalizations l10n, PointsEntry e) {
+  String code(String Function(String) f) =>
+      f(e.code).replaceAll(RegExp(r'\s+'), ' ').trim();
+  switch (e.kind) {
+    case 'welcome':
+      return l10n.pointsLineWelcome;
+    case 'profile':
+      return l10n.pointsLineProfile;
+    case 'first_package':
+      return l10n.pointsLineFirstPackage;
+    case 'invite':
+      return e.friendName.isEmpty
+          ? l10n.pointsLineInviteNoName
+          : l10n.pointsLineInvite(e.friendName);
+    case 'package':
+      switch (e.reason) {
+        case 'delivered':
+          return code(l10n.pointsLinePackageDelivered);
+        case 'price_up':
+          return code(l10n.pointsLinePriceUp);
+        case 'price_down':
+          return code(l10n.pointsLinePriceDown);
+        case 'payment_cancelled':
+          return code(l10n.pointsLinePaymentCancelled);
+        case 'delivery_undone':
+          return code(l10n.pointsLineDeliveryUndone);
+      }
+      return code(l10n.pointsLinePackage);
+  }
+  return l10n.pointsLineOther;
+}
+
+String pointsBadgeName(AppLocalizations l10n, String id) {
+  switch (id) {
+    case 'first_package':
+      return l10n.pointsBadgeFirstPackage;
+    case 'first_barrel':
+      return l10n.pointsBadgeFirstBarrel;
+    case 'first_car':
+      return l10n.pointsBadgeFirstCar;
+    case 'first_air':
+      return l10n.pointsBadgeFirstAir;
+    case 'both_ways':
+      return l10n.pointsBadgeBothWays;
+    case 'packages_5':
+      return l10n.pointsBadgePackages5;
+    case 'packages_25':
+      return l10n.pointsBadgePackages25;
+    case 'invited_friend':
+      return l10n.pointsBadgeInvitedFriend;
+  }
+  return id;
+}
+
+IconData pointsBadgeIcon(String id) {
+  switch (id) {
+    case 'first_package':
+      return Icons.inventory_2_outlined;
+    case 'first_barrel':
+      return Icons.oil_barrel_outlined;
+    case 'first_car':
+      return Icons.directions_car_outlined;
+    case 'first_air':
+      return Icons.flight_outlined;
+    case 'both_ways':
+      return Icons.swap_horiz_rounded;
+    case 'packages_5':
+      return Icons.star_outline_rounded;
+    case 'packages_25':
+      return Icons.workspace_premium_outlined;
+    case 'invited_friend':
+      return Icons.person_add_alt_1_outlined;
+  }
+  return Icons.emoji_events_outlined;
+}
+
+String pointsInviteErrorText(
+  AppLocalizations l10n,
+  PointsInviteFailureReason reason,
+) {
+  switch (reason) {
+    case PointsInviteFailureReason.invalid:
+      return l10n.pointsInviteErrInvalid;
+    case PointsInviteFailureReason.ownCode:
+      return l10n.pointsInviteErrOwn;
+    case PointsInviteFailureReason.alreadySet:
+      return l10n.pointsInviteErrAlready;
+    case PointsInviteFailureReason.notNew:
+      return l10n.pointsInviteErrNotNew;
+    case PointsInviteFailureReason.other:
+      return l10n.pointsInviteErrOther;
+  }
+}
+
+Color _levelColor(PointsLevel level) {
+  switch (level) {
+    case PointsLevel.bronze:
+      return const Color(0xFFB7794A);
+    case PointsLevel.silver:
+      return const Color(0xFF8E99A6);
+    case PointsLevel.gold:
+      return const Color(0xFFD9A400);
+    case PointsLevel.diamond:
+      return const Color(0xFF4FA3D9);
+  }
+}
+
+// --- Home card -------------------------------------------------------------
+
+/// The points card on the customer home. Nothing at all (not even a gap)
+/// while loading, when points are off for this person, or on any error.
+class PointsHomeCard extends StatefulWidget {
+  const PointsHomeCard({
+    super.key,
+    this.service = const CallablePointsService(),
+    this.padding = const EdgeInsets.fromLTRB(20, 14, 20, 0),
+  });
+
+  final PointsService service;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<PointsHomeCard> createState() => _PointsHomeCardState();
+}
+
+class _PointsHomeCardState extends State<PointsHomeCard> {
+  PointsSummary? _summary;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    PointsSummary? summary;
+    try {
+      summary = await widget.service.fetch().timeout(_loadTimeout);
+    } catch (_) {
+      summary = null;
+    }
+    if (!mounted) return;
+    setState(() => _summary = summary);
+  }
+
+  Future<void> _open() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/points'),
+        builder: (_) => PointsScreen(service: widget.service),
+      ),
+    );
+    if (mounted) unawaited(_load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _summary;
+    if (s == null) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context)!;
+    final next = s.next;
+    final toNext = next == null
+        ? l10n.pointsTopLevel
+        : l10n.pointsToNext(s.toNext, pointsLevelName(l10n, next));
+    return Padding(
+      padding: widget.padding,
+      child: Semantics(
+        button: true,
+        label:
+            '${l10n.pointsCardTitle(pointsLevelName(l10n, s.level))}. '
+            '${l10n.pointsCount(s.lifetime)}. $toNext',
+        child: InkWell(
+          key: const Key('points-home-card'),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          onTap: _open,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: AppColors.cobalt,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            ),
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: ExcludeSemantics(
+              child: Row(
+                children: [
+                  _LevelBadge(level: s.level, size: 44),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.pointsCardTitle(pointsLevelName(l10n, s.level)),
+                          style: const TextStyle(
+                            color: Color(0xFFC9D3E0),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          l10n.pointsCount(s.lifetime),
+                          key: const Key('points-home-count'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _ProgressBar(value: s.progress, height: 8),
+                        const SizedBox(height: 6),
+                        Text(
+                          toNext,
+                          style: const TextStyle(
+                            color: Color(0xFFE8EDF4),
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.chevron_right, color: Colors.white),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LevelBadge extends StatelessWidget {
+  const _LevelBadge({required this.level, required this.size});
+  final PointsLevel level;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+        border: Border.all(color: _levelColor(level), width: 3),
+      ),
+      child: Icon(
+        level == PointsLevel.diamond
+            ? Icons.diamond_outlined
+            : Icons.star_rounded,
+        color: _levelColor(level),
+        size: size * 0.52,
+      ),
+    );
+  }
+}
+
+class _ProgressBar extends StatelessWidget {
+  const _ProgressBar({required this.value, required this.height});
+  final double value;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(height),
+      child: LinearProgressIndicator(
+        key: const Key('points-progress'),
+        value: value.clamp(0.0, 1.0),
+        minHeight: height,
+        backgroundColor: Colors.white.withValues(alpha: 0.18),
+        valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+      ),
+    );
+  }
+}
+
+// --- The page --------------------------------------------------------------
+
+class PointsScreen extends StatefulWidget {
+  const PointsScreen({
+    super.key,
+    this.service = const CallablePointsService(),
+    this.launcher,
+  });
+
+  final PointsService service;
+
+  /// Opens a link; tests hand in their own. Defaults to url_launcher.
+  final Future<bool> Function(Uri uri)? launcher;
+
+  @override
+  State<PointsScreen> createState() => _PointsScreenState();
+}
+
+class _PointsScreenState extends State<PointsScreen> {
+  PointsSummary? _summary;
+  bool _loading = true;
+  bool _failed = false;
+
+  final _codeController = TextEditingController();
+  bool _applying = false;
+  String? _codeError;
+  String? _codeDone;
+  bool _copied = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    PointsSummary? summary;
+    var failed = false;
+    try {
+      summary = await widget.service.fetch().timeout(_loadTimeout);
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _summary = summary;
+      _failed = failed;
+      _loading = false;
+    });
+  }
+
+  Future<void> _applyCode() async {
+    final code = _codeController.text.trim();
+    if (code.isEmpty || _applying) return;
+    final l10n = AppLocalizations.of(context)!;
+    setState(() {
+      _applying = true;
+      _codeError = null;
+    });
+    try {
+      final name = await widget.service.useInviteCode(code);
+      if (!mounted) return;
+      setState(() {
+        _codeDone = name.isEmpty
+            ? l10n.pointsWhoInvitedDoneNoName
+            : l10n.pointsWhoInvitedDone(name);
+      });
+      unawaited(_refreshQuietly());
+    } on PointsInviteFailure catch (e) {
+      if (!mounted) return;
+      setState(() => _codeError = pointsInviteErrorText(l10n, e.reason));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _codeError = l10n.pointsInviteErrOther);
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
+  Future<void> _refreshQuietly() async {
+    try {
+      final s = await widget.service.fetch().timeout(_loadTimeout);
+      if (mounted && s != null) setState(() => _summary = s);
+    } catch (_) {}
+  }
+
+  Future<void> _share(PointsSummary s) async {
+    final l10n = AppLocalizations.of(context)!;
+    final text = l10n.pointsInviteShareText(s.inviteUrl);
+    final uri = Uri.https('wa.me', '/', {'text': text});
+    var ok = false;
+    try {
+      ok =
+          await (widget.launcher ??
+              (u) => launchUrl(u, mode: LaunchMode.externalApplication))(uri);
+    } catch (_) {}
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.pointsInviteShareFailed)));
+    }
+  }
+
+  Future<void> _copy(PointsSummary s) async {
+    await Clipboard.setData(ClipboardData(text: s.inviteCode));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    Future<void>.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final s = _summary;
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      appBar: AppBar(title: Text(l10n.pointsTitle)),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _failed
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.pointsLoadError, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        key: const Key('points-retry'),
+                        onPressed: _load,
+                        child: Text(l10n.pointsTryAgain),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            // Points off for this person: nothing about points.
+            : s == null
+            ? const SizedBox.shrink()
+            : _body(context, l10n, s),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, AppLocalizations l10n, PointsSummary s) {
+    final locale = dateLocaleOf(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      children: [
+        _levelCard(l10n, s, locale),
+        const SizedBox(height: 18),
+        _note(l10n.pointsComingSoon),
+        const SizedBox(height: 18),
+        _badges(l10n, s, locale),
+        const SizedBox(height: 18),
+        _ways(l10n, s),
+        if (s.hasInviteCode) ...[const SizedBox(height: 18), _invite(l10n, s)],
+        if (s.canUseInviteCode) ...[
+          const SizedBox(height: 18),
+          _whoInvited(l10n),
+        ],
+        const SizedBox(height: 18),
+        _history(l10n, s, locale),
+        const SizedBox(height: 18),
+        _howItWorks(l10n, locale),
+      ],
+    );
+  }
+
+  Widget _levelCard(AppLocalizations l10n, PointsSummary s, String locale) {
+    final next = s.next;
+    return Container(
+      key: const Key('points-level-card'),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.cobalt,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _LevelBadge(level: s.level, size: 56),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pointsLevelName(l10n, s.level),
+                      key: const Key('points-level-name'),
+                      style: const TextStyle(
+                        color: Color(0xFFC9D3E0),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      l10n.pointsCount(s.lifetime),
+                      key: const Key('points-count'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _ProgressBar(value: s.progress, height: 10),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  next == null
+                      ? l10n.pointsTopLevel
+                      : l10n.pointsToNext(
+                          s.toNext,
+                          pointsLevelName(l10n, next),
+                        ),
+                  key: const Key('points-to-next'),
+                  style: const TextStyle(
+                    color: Color(0xFFE8EDF4),
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              if (next != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  l10n.pointsNextAt(s.nextMin, pointsLevelName(l10n, next)),
+                  style: const TextStyle(
+                    color: Color(0xFFE8EDF4),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              for (final level in PointsLevel.values) ...[
+                if (level != PointsLevel.bronze) const SizedBox(width: 6),
+                Expanded(child: _levelChip(l10n, level, s.level, locale)),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _levelChip(
+    AppLocalizations l10n,
+    PointsLevel level,
+    PointsLevel current,
+    String locale,
+  ) {
+    final on = level == current;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+      decoration: BoxDecoration(
+        color: on ? Colors.white : Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        children: [
+          Text(
+            pointsLevelName(l10n, level),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: on ? AppColors.cobalt : const Color(0xFFC9D3E0),
+            ),
+          ),
+          Text(
+            pointsNumber(pointsLevelMins[level]!, locale),
+            style: TextStyle(
+              fontSize: 12,
+              color: on ? AppColors.cobalt : const Color(0xFFC9D3E0),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _note(String text) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration: BoxDecoration(
+      color: AppColors.paper,
+      border: Border.all(color: AppColors.hairline),
+      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+    ),
+    child: Text(text, key: const Key('points-coming-soon')),
+  );
+
+  Widget _sectionTitle(String text, {String? trailing}) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Flexible(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (trailing != null)
+          Text(
+            trailing,
+            style: const TextStyle(fontSize: 13, color: AppColors.muted),
+          ),
+      ],
+    ),
+  );
+
+  BoxDecoration get _cardDecoration => BoxDecoration(
+    color: AppColors.paper,
+    border: Border.all(color: AppColors.hairline),
+    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+  );
+
+  Widget _badges(AppLocalizations l10n, PointsSummary s, String locale) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(
+          l10n.pointsBadgesTitle,
+          trailing: l10n.pointsBadgesCount(s.unlockedBadges, s.badges.length),
+        ),
+        GridView.count(
+          crossAxisCount: 4,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          childAspectRatio: 0.72,
+          children: [for (final b in s.badges) _badgeTile(l10n, s, b, locale)],
+        ),
+      ],
+    );
+  }
+
+  String _badgeSub(
+    AppLocalizations l10n,
+    PointsSummary s,
+    PointsBadge b,
+    String locale,
+  ) {
+    final at = b.unlockedAt;
+    if (at != null) return displayMonthDay(at, locale);
+    if (b.id == 'packages_5') {
+      return l10n.pointsBadgeProgress(s.packages.clamp(0, 5), 5);
+    }
+    if (b.id == 'packages_25') {
+      return l10n.pointsBadgeProgress(s.packages.clamp(0, 25), 25);
+    }
+    return l10n.pointsBadgeNotYet;
+  }
+
+  Widget _badgeTile(
+    AppLocalizations l10n,
+    PointsSummary s,
+    PointsBadge b,
+    String locale,
+  ) {
+    final on = b.unlocked;
+    final name = pointsBadgeName(l10n, b.id);
+    final sub = _badgeSub(l10n, s, b, locale);
+    return Semantics(
+      label: '$name. ${on ? l10n.pointsBadgeUnlocked : sub}',
+      child: ExcludeSemantics(
+        child: Container(
+          key: ValueKey('points-badge-${b.id}-${on ? 'unlocked' : 'locked'}'),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          decoration: _cardDecoration,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: on ? AppColors.cobalt : AppColors.parchment,
+                ),
+                child: Icon(
+                  on ? pointsBadgeIcon(b.id) : Icons.lock_outline,
+                  size: 20,
+                  color: on ? Colors.white : AppColors.muted,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                name,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: on ? AppColors.ink : AppColors.muted,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                sub,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _ways(AppLocalizations l10n, PointsSummary s) {
+    bool has(String kind) => s.entries.any((e) => e.kind == kind);
+    final rows = <_Way>[
+      _Way(
+        l10n.pointsWaySend,
+        l10n.pointsWaySendSub,
+        l10n.pointsWaySendPts,
+        false,
+      ),
+      _Way(
+        l10n.pointsWayJoin,
+        has('welcome') ? l10n.pointsWayDone : '',
+        '+100',
+        has('welcome'),
+      ),
+      _Way(
+        l10n.pointsWayFirst,
+        has('first_package') ? l10n.pointsWayDone : '',
+        '+100',
+        has('first_package'),
+      ),
+      _Way(
+        l10n.pointsWayProfile,
+        has('profile') ? l10n.pointsWayDone : l10n.pointsWayProfileSub,
+        '+50',
+        has('profile'),
+      ),
+      _Way(l10n.pointsWayInvite, l10n.pointsWayInviteSub, '+200', false),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(l10n.pointsWaysTitle),
+        Container(
+          decoration: _cardDecoration,
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length; i++)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    border: i == 0
+                        ? null
+                        : const Border(
+                            top: BorderSide(color: AppColors.hairline),
+                          ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              rows[i].name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (rows[i].sub.isNotEmpty)
+                              Text(
+                                rows[i].sub,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        rows[i].pts,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: rows[i].done
+                              ? AppColors.muted
+                              : AppColors.cobalt,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _invite(AppLocalizations l10n, PointsSummary s) {
+    return Container(
+      key: const Key('points-invite-card'),
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.pointsInviteTitle,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.pointsInviteBody(200),
+            style: const TextStyle(color: AppColors.muted),
+          ),
+          if (s.inviteUrl.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.pointsInviteYourLink,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+            ),
+            SelectableText(
+              s.inviteUrl.replaceFirst(RegExp(r'^https?://'), ''),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            l10n.pointsInviteOrCode,
+            style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.cream,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                  ),
+                  child: Text(
+                    s.inviteCode,
+                    key: const Key('points-invite-code'),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                key: const Key('points-copy-code'),
+                onPressed: () => _copy(s),
+                child: Text(
+                  _copied ? l10n.pointsInviteCopied : l10n.pointsInviteCopyCode,
+                ),
+              ),
+            ],
+          ),
+          if (s.inviteUrl.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: FilledButton.icon(
+                key: const Key('points-share-whatsapp'),
+                onPressed: () => _share(s),
+                icon: const Icon(Icons.share_outlined),
+                label: Text(l10n.pointsInviteShare),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _whoInvited(AppLocalizations l10n) {
+    final done = _codeDone;
+    return Container(
+      key: const Key('points-who-invited'),
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.pointsWhoInvitedTitle,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.pointsWhoInvitedHelp,
+            style: const TextStyle(color: AppColors.muted),
+          ),
+          const SizedBox(height: 12),
+          if (done != null)
+            Text(
+              done,
+              key: const Key('points-code-done'),
+              style: const TextStyle(
+                color: AppColors.sage,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          else ...[
+            TextField(
+              key: const Key('points-code-field'),
+              controller: _codeController,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              enabled: !_applying,
+              decoration: InputDecoration(
+                labelText: l10n.pointsWhoInvitedField,
+              ),
+              onSubmitted: (_) => _applyCode(),
+            ),
+            if (_codeError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _codeError!,
+                key: const Key('points-code-error'),
+                style: const TextStyle(color: AppColors.errorRed),
+              ),
+            ],
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: FilledButton(
+                key: const Key('points-code-apply'),
+                onPressed: _applying ? null : _applyCode,
+                child: _applying
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(l10n.pointsWhoInvitedApply),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _history(AppLocalizations l10n, PointsSummary s, String locale) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(l10n.pointsHistoryTitle),
+        Container(
+          decoration: _cardDecoration,
+          child: s.entries.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    l10n.pointsHistoryEmpty,
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < s.entries.length; i++)
+                      _historyRow(l10n, s.entries[i], i, locale),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _historyRow(
+    AppLocalizations l10n,
+    PointsEntry e,
+    int index,
+    String locale,
+  ) {
+    final at = e.createdAt;
+    final when = [
+      if (at != null) displayDate(at, locale),
+      if (e.businessName.isNotEmpty) e.businessName,
+    ].join(' · ');
+    final negative = e.points < 0;
+    return Container(
+      key: ValueKey('points-entry-$index'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        border: index == 0
+            ? null
+            : const Border(top: BorderSide(color: AppColors.hairline)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pointsEntryTitle(l10n, e),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (when.isNotEmpty)
+                  Text(
+                    when,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.muted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            pointsSigned(e.points, locale),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: negative ? AppColors.errorRed : AppColors.sage,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _howItWorks(AppLocalizations l10n, String locale) {
+    Widget block(String title, String body) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(body, style: const TextStyle(color: AppColors.muted)),
+        ],
+      ),
+    );
+    Widget line(String left, String right) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(child: Text(left)),
+          Text(right, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+    return Container(
+      key: const Key('points-how-it-works'),
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.pointsHowTitle,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          block(l10n.pointsHowEarnTitle, l10n.pointsHowEarnBody),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              l10n.pointsHowChangeBody,
+              style: const TextStyle(color: AppColors.muted),
+            ),
+          ),
+          Text(
+            l10n.pointsHowLevelsTitle,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          for (final level in PointsLevel.values)
+            line(
+              pointsLevelName(l10n, level),
+              l10n.pointsLevelFrom(pointsLevelMins[level]!),
+            ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              l10n.pointsHowLevelsNote,
+              style: const TextStyle(color: AppColors.muted),
+            ),
+          ),
+          Text(
+            l10n.pointsHowBonusTitle,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          line(l10n.pointsWayJoin, '+100'),
+          line(l10n.pointsWayFirst, '+100'),
+          line(l10n.pointsWayProfile, '+50'),
+          line(l10n.pointsWayInvite, '+200'),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              l10n.pointsHowBonusFriendNote,
+              style: const TextStyle(color: AppColors.muted),
+            ),
+          ),
+          block(l10n.pointsHowBadgesTitle, l10n.pointsHowBadgesBody),
+          Text(l10n.pointsComingSoon),
+          const SizedBox(height: 12),
+          Text(
+            l10n.pointsDisclaimer,
+            key: const Key('points-disclaimer'),
+            style: const TextStyle(color: AppColors.muted),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            l10n.pointsHowNoCredit,
+            style: const TextStyle(color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Way {
+  const _Way(this.name, this.sub, this.pts, this.done);
+  final String name;
+  final String sub;
+  final String pts;
+  final bool done;
+}

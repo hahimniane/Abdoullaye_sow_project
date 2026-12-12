@@ -324,6 +324,8 @@ NotificationRoute? routeForNotificationData(
       );
     case 'business_application_status':
       return const NotificationRoute('/business-register');
+    case 'points':
+      return const NotificationRoute('/points');
     case 'support_message':
     case 'support_escalated':
     // A customer wrote on WhatsApp (docs/WHATSAPP_CONVERSATIONS.md): the

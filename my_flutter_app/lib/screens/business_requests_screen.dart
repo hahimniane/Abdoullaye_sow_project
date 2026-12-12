@@ -13,6 +13,7 @@ import '../services/package_receipt.dart';
 import '../services/package_request_feed.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
+import '../services/request_ringer.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
@@ -237,8 +238,15 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
     }
   }
 
-  Future<void> _open(String id, PackageRequest? request) =>
-      Navigator.of(context).push(
+  Future<void> _open(String id, PackageRequest? request) {
+    // Opening a ringing request stops it on every phone.
+    unawaited(
+      RequestRinger.instance.opened(
+        businessId: widget.businessId,
+        requestId: id,
+      ),
+    );
+    return Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => PackageEstimateScreen(
             businessId: widget.businessId,
@@ -249,6 +257,7 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
           ),
         ),
       );
+  }
 
   Future<void> _agreedByPhone(PackageRequest request) async {
     final l10n = AppLocalizations.of(context)!;

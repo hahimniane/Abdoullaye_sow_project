@@ -103,6 +103,7 @@ import {
   usePackageRequestsWaiting,
 } from "@/lib/business-data";
 import { WaitingRequestsReminder } from "@/components/business/waiting-requests";
+import { RequestRingWeb } from "@/components/business/request-ring-web";
 import { airOnlyBusiness, shippingCopy, shippingStepsFor } from "@/lib/air-only";
 import { PICKUP_ATTENTION_LABEL, destinationsMissingPickup } from "@/lib/destination-pickup";
 import { shipsByAirOf } from "@/lib/package-proof";
@@ -933,7 +934,10 @@ export function BusinessConsole({
             </div>
           )}
           {businessId && canOpenContainerLists && !previewMode && (
-            <WaitingRequestsReminder rows={waitingRequests.rows} onOpen={openWaitingRequest} />
+            <>
+              <RequestRingWeb loading={waitingRequests.loading} rows={waitingRequests.rows} onOpen={openWaitingRequest} />
+              <WaitingRequestsReminder rows={waitingRequests.rows} onOpen={openWaitingRequest} />
+            </>
           )}
           {businessId && payoutStatus.state !== "ready" && (
             <StripeSetupBanner

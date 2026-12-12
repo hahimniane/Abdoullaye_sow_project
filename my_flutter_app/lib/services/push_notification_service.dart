@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -8,16 +10,23 @@ import '../navigation/app_launch_gate.dart';
 import '../navigation/app_navigator.dart';
 import 'fleet_driver_service.dart' show noteFleetDriverPush;
 import 'notification_routing.dart';
+import 'request_ringer.dart';
 
 /// Must be a top-level (or static) function annotated like this - the FCM
 /// plugin runs it in a separate background isolate when a message arrives
 /// while the app isn't running in the foreground.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Nothing to do today: the OS already shows the notification.data payload's
-  // notification block for background/terminated messages on its own. This
-  // handler only needs to exist so FCM has somewhere to dispatch background
-  // messages instead of dropping them with a plugin warning.
+  // The OS already shows the notification block of background/terminated
+  // messages on its own. The one data-only message is `ring_stop`: somebody
+  // opened a ringing request, so remove its notification here (on Android
+  // that stops the ringtone).
+  if (isRingStopPush(message.data)) {
+    final requestId = message.data['requestId']?.toString() ?? '';
+    if (requestId.isNotEmpty) {
+      await cancelRingNotification(FlutterLocalNotificationsPlugin(), requestId);
+    }
+  }
 }
 
 const _androidChannel = AndroidNotificationChannel(
@@ -93,6 +102,8 @@ class PushNotificationService {
           AndroidFlutterLocalNotificationsPlugin
         >();
     await androidPlugin?.createNotificationChannel(_androidChannel);
+    // New package requests ring with their own sound (request_ringer.dart).
+    await androidPlugin?.createNotificationChannel(requestRingChannel);
 
     // iOS shows nothing for a remote notification that arrives while the app
     // is on screen unless we opt in here - it is not a delivery failure, it is
@@ -110,6 +121,26 @@ class PushNotificationService {
     FirebaseMessaging.onMessage.listen((message) {
       // A Fleet driver's account changed: its screens read it again.
       noteFleetDriverPush(message.data);
+      if (isRingStopPush(message.data)) {
+        unawaited(RequestRinger.instance.onStopPush(message.data));
+        return;
+      }
+      if (isRingPush(message.data)) {
+        unawaited(
+          RequestRinger.instance.start(
+            RingingRequest(
+              requestId: message.data['requestId']?.toString() ?? '',
+              businessId: message.data['businessId']?.toString() ?? '',
+              title: message.notification?.title ?? '',
+              body: message.notification?.body ?? '',
+              data: message.data,
+            ),
+          ),
+        );
+        // The in-app ring and its banner stand in for the system banner on
+        // Android; iPhone shows its own (presentation options above).
+        return;
+      }
       // On Apple platforms the option above already put a banner on screen;
       // showing a local copy as well would deliver the notification twice.
       if (defaultTargetPlatform == TargetPlatform.iOS ||
@@ -179,9 +210,21 @@ class PushNotificationService {
   /// splash had looked for a parked tap but before it navigated - the page
   /// was pushed on top of the splash and then replaced by home.
   void _route(Map<String, dynamic> data) {
+    // Opening a ringing request stops it on every phone.
+    if (data['type']?.toString() == 'package_request') {
+      unawaited(
+        RequestRinger.instance.opened(
+          businessId: data['businessId']?.toString() ?? '',
+          requestId: data['requestId']?.toString() ?? '',
+        ),
+      );
+    }
     _pendingRouteData = data;
     _openPendingTap();
   }
+
+  /// Opens what a push points at, as a tap on it would (the ring banner).
+  void openFromData(Map<String, dynamic> data) => _route(data);
 
   Map<String, dynamic>? _pendingRouteData;
 
@@ -346,6 +389,44 @@ class PushNotificationService {
         .doc(_tokenDocId(token))
         .set({
           'enabled': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+  }
+
+  /// Whether this phone rings for new requests (on unless turned off).
+  Future<bool> ringRequestsEnabled() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return true;
+    try {
+      final token = await _messaging.getToken();
+      if (token == null || token.isEmpty) return true;
+      final snap = await _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('fcmTokens')
+          .doc(_tokenDocId(token))
+          .get();
+      return snap.data()?['ringRequests'] != false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Turns ringing for new requests on or off on this phone only (the
+  /// server reads `ringRequests` on the token: functions/request_ring.js).
+  Future<void> setRingRequests(bool enabled) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return;
+    final token = await _messaging.getToken();
+    if (token == null || token.isEmpty) return;
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('fcmTokens')
+        .doc(_tokenDocId(token))
+        .set({
+          'token': token,
+          'ringRequests': enabled,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
   }

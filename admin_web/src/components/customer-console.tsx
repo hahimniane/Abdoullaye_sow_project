@@ -3,7 +3,7 @@
 import { PendingInvitationsPrompt } from "@/components/pending-invitations-prompt";
 import { useConsoleDocumentTitle } from "@/lib/document-title";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   EmailAuthProvider,
   PhoneAuthProvider,
@@ -33,7 +33,10 @@ import {
 } from "@/lib/car-catalog";
 import { useCarCatalog } from "@/lib/use-car-catalog";
 import { DESTINATION_COUNTRIES } from "@/lib/destination-countries";
-import { CalendarClock, Car, CircleAlert, CircleDollarSign, ClipboardList, Headphones, Home, LogOut, Menu, MessageCircle, Package, PackageSearch, Pencil, ReceiptText, Settings, ShieldCheck, Ship, Star, Truck, UserRound } from "lucide-react";
+import { CalendarClock, Car, CircleAlert, CircleDollarSign, ClipboardList, Headphones, Home, LogOut, Menu, MessageCircle, Package, PackageSearch, Pencil, ReceiptText, Settings, ShieldCheck, Ship, Sparkles, Star, Truck, UserRound } from "lucide-react";
+import { PointsCard, PointsPanel } from "@/components/customer/points-panel";
+import { INVITE_CODE_STORAGE_KEY, normalizeInviteCode, type PointsAccount } from "@/lib/points";
+import { loadMyPoints, redeemInviteCode } from "@/lib/points-client";
 
 import { auth, db, functions } from "@/lib/firebase";
 import { formatDate, formatMoney, text } from "@/lib/format";
@@ -117,6 +120,7 @@ type CustomerTab =
   | "viewings"
   | "orders"
   | "support"
+  | "points"
   | "profile";
 
 type CustomerConsoleProps = {
@@ -151,6 +155,7 @@ const tabs: Array<{
   { id: "orders", label: "Orders & tracking", description: "Shipping and vehicle services", icon: ClipboardList },
   { id: "packages", label: "My packages", description: "Packages sent with your number", icon: Package },
   { id: "support", label: "Support", description: "Messages about your orders", icon: Headphones },
+  { id: "points", label: "Points", description: "Laawol points and rewards", icon: Sparkles },
   { id: "profile", label: "Profile", description: "Account and security", icon: UserRound },
 ];
 
@@ -168,6 +173,44 @@ export function CustomerConsole({
   // not a reason to withhold the rest of the console.
   // ...except a phone sign-in from a tracking link, which lands on My
   // packages (`/?open=packages`): read once, an arrival.
+  // Laawol points: null while loading, when the program is off or when the
+  // call fails - in every one of those cases nothing about points shows.
+  const [points, setPoints] = useState<PointsAccount | null>(null);
+  const reloadPoints = useCallback(() => {
+    void loadMyPoints().then(setPoints);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      let account = await loadMyPoints();
+      // A friend's link left a code in this browser: use it once, quietly.
+      let stored = "";
+      try {
+        stored = normalizeInviteCode(window.localStorage.getItem(INVITE_CODE_STORAGE_KEY));
+      } catch {
+        stored = "";
+      }
+      if (stored && account?.canUseInviteCode) {
+        try {
+          await redeemInviteCode(stored);
+          account = await loadMyPoints();
+        } catch {
+          // Refused codes are ignored here; the Points tab can still be used by hand.
+        }
+      }
+      if (stored) {
+        try {
+          window.localStorage.removeItem(INVITE_CODE_STORAGE_KEY);
+        } catch {
+          // Nothing to clear.
+        }
+      }
+      if (active) setPoints(account);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser.uid]);
   const [activeTab, setActiveTab] = useState<CustomerTab>(() =>
     (typeof window !== "undefined" &&
       customerTabFromSearch(window.location.search)) || "home",
@@ -330,7 +373,7 @@ export function CustomerConsole({
 
       <main className={`workspace customer-workspace ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <nav className="sidebar customer-sidebar" aria-label="Customer sections">
-          {tabs.map((tab) => {
+          {tabs.filter((tab) => tab.id !== "points" || points).map((tab) => {
             const Icon = tab.icon;
             const label =
               tab.id === "parkingPools" && !sharedBarrelsEnabled
@@ -389,6 +432,7 @@ export function CustomerConsole({
               onOpenOrders={() => setActiveTab("orders")}
               onOpenProfile={() => setActiveTab("profile")}
               uid={firebaseUser.uid}
+              pointsCard={points ? <PointsCard account={points} onOpen={() => setActiveTab("points")} /> : null}
             />
           )}
           {activeTab === "cars" && (
@@ -467,6 +511,9 @@ export function CustomerConsole({
           {activeTab === "packages" && (
             <MyPackages onOpenProfile={() => setActiveTab("profile")} />
           )}
+          {activeTab === "points" && points && (
+            <PointsPanel account={points} onInviteUsed={reloadPoints} />
+          )}
           {activeTab === "profile" && (
             <ProfileView firebaseUser={firebaseUser} profile={profile} />
           )}
@@ -485,7 +532,9 @@ function CustomerHome({
   onOpenOrders,
   onOpenProfile,
   uid,
+  pointsCard,
 }: {
+  pointsCard?: ReactNode;
   customerName: string;
   loading: boolean;
   /** Phone not yet verified, so shared barrels would refuse this account. */
@@ -528,6 +577,7 @@ function CustomerHome({
           </button>
         </section>
       )}
+      {pointsCard}
       <div className="metric-grid">
         <Metric label="Open orders" value={loading ? "…" : String(openOrders)} />
         <Metric label="All activity" value={loading ? "…" : String(orders.length)} />

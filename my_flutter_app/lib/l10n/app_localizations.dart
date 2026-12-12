@@ -42539,6 +42539,546 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That date is too far ahead. Pick a date within the next 31 days.'**
   String get rcrDateTooFar;
+
+  /// No description provided for @requestRingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New package request'**
+  String get requestRingTitle;
+
+  /// No description provided for @requestRingOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open request'**
+  String get requestRingOpen;
+
+  /// No description provided for @requestRingSilence.
+  ///
+  /// In en, this message translates to:
+  /// **'Silence'**
+  String get requestRingSilence;
+
+  /// No description provided for @requestRingSetting.
+  ///
+  /// In en, this message translates to:
+  /// **'Ring for new requests'**
+  String get requestRingSetting;
+
+  /// No description provided for @requestRingSettingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A new customer request rings on this phone for about a minute.'**
+  String get requestRingSettingHelp;
+
+  /// No description provided for @requestRingTitleMany.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} new package requests'**
+  String requestRingTitleMany(int count);
+
+  /// No description provided for @pointsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol points'**
+  String get pointsTitle;
+
+  /// No description provided for @pointsLevelBronze.
+  ///
+  /// In en, this message translates to:
+  /// **'Bronze'**
+  String get pointsLevelBronze;
+
+  /// No description provided for @pointsLevelSilver.
+  ///
+  /// In en, this message translates to:
+  /// **'Silver'**
+  String get pointsLevelSilver;
+
+  /// No description provided for @pointsLevelGold.
+  ///
+  /// In en, this message translates to:
+  /// **'Gold'**
+  String get pointsLevelGold;
+
+  /// No description provided for @pointsLevelDiamond.
+  ///
+  /// In en, this message translates to:
+  /// **'Diamond'**
+  String get pointsLevelDiamond;
+
+  /// No description provided for @pointsCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol points · {level}'**
+  String pointsCardTitle(String level);
+
+  /// No description provided for @pointsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} points'**
+  String pointsCount(int count);
+
+  /// No description provided for @pointsToNext.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} points to {level}'**
+  String pointsToNext(int count, String level);
+
+  /// No description provided for @pointsNextAt.
+  ///
+  /// In en, this message translates to:
+  /// **'{level} at {count}'**
+  String pointsNextAt(int count, String level);
+
+  /// No description provided for @pointsTopLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'You reached the top level.'**
+  String get pointsTopLevel;
+
+  /// No description provided for @pointsLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load your points.'**
+  String get pointsLoadError;
+
+  /// No description provided for @pointsTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get pointsTryAgain;
+
+  /// No description provided for @pointsComingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming soon: use your Laawol points for discounts and free shipping.'**
+  String get pointsComingSoon;
+
+  /// No description provided for @pointsDisclaimer.
+  ///
+  /// In en, this message translates to:
+  /// **'Points have no cash value and can\'t be exchanged for money. Laawol may update this program.'**
+  String get pointsDisclaimer;
+
+  /// No description provided for @pointsBadgesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Badges'**
+  String get pointsBadgesTitle;
+
+  /// No description provided for @pointsBadgesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{unlocked} of {total}'**
+  String pointsBadgesCount(int unlocked, int total);
+
+  /// No description provided for @pointsBadgeFirstPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'First package'**
+  String get pointsBadgeFirstPackage;
+
+  /// No description provided for @pointsBadgeFirstBarrel.
+  ///
+  /// In en, this message translates to:
+  /// **'First barrel'**
+  String get pointsBadgeFirstBarrel;
+
+  /// No description provided for @pointsBadgeFirstCar.
+  ///
+  /// In en, this message translates to:
+  /// **'First car'**
+  String get pointsBadgeFirstCar;
+
+  /// No description provided for @pointsBadgeFirstAir.
+  ///
+  /// In en, this message translates to:
+  /// **'First air shipment'**
+  String get pointsBadgeFirstAir;
+
+  /// No description provided for @pointsBadgeBothWays.
+  ///
+  /// In en, this message translates to:
+  /// **'Both ways'**
+  String get pointsBadgeBothWays;
+
+  /// No description provided for @pointsBadgePackages5.
+  ///
+  /// In en, this message translates to:
+  /// **'5 packages'**
+  String get pointsBadgePackages5;
+
+  /// No description provided for @pointsBadgePackages25.
+  ///
+  /// In en, this message translates to:
+  /// **'25 packages'**
+  String get pointsBadgePackages25;
+
+  /// No description provided for @pointsBadgeInvitedFriend.
+  ///
+  /// In en, this message translates to:
+  /// **'Invited a friend'**
+  String get pointsBadgeInvitedFriend;
+
+  /// No description provided for @pointsBadgeNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get pointsBadgeNotYet;
+
+  /// No description provided for @pointsBadgeProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{have} of {total}'**
+  String pointsBadgeProgress(int have, int total);
+
+  /// No description provided for @pointsBadgeUnlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked'**
+  String get pointsBadgeUnlocked;
+
+  /// No description provided for @pointsWaysTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ways to earn'**
+  String get pointsWaysTitle;
+
+  /// No description provided for @pointsWaySend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send through Laawol'**
+  String get pointsWaySend;
+
+  /// No description provided for @pointsWaySendSub.
+  ///
+  /// In en, this message translates to:
+  /// **'App, website or Laawol WhatsApp'**
+  String get pointsWaySendSub;
+
+  /// No description provided for @pointsWaySendPts.
+  ///
+  /// In en, this message translates to:
+  /// **'1 per \$1'**
+  String get pointsWaySendPts;
+
+  /// No description provided for @pointsWayJoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Join Laawol'**
+  String get pointsWayJoin;
+
+  /// No description provided for @pointsWayFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'First package'**
+  String get pointsWayFirst;
+
+  /// No description provided for @pointsWayProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete your profile'**
+  String get pointsWayProfile;
+
+  /// No description provided for @pointsWayProfileSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Name, email and home country'**
+  String get pointsWayProfileSub;
+
+  /// No description provided for @pointsWayInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite a friend'**
+  String get pointsWayInvite;
+
+  /// No description provided for @pointsWayInviteSub.
+  ///
+  /// In en, this message translates to:
+  /// **'When their first package arrives'**
+  String get pointsWayInviteSub;
+
+  /// No description provided for @pointsWayDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get pointsWayDone;
+
+  /// No description provided for @pointsInviteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite a friend'**
+  String get pointsInviteTitle;
+
+  /// No description provided for @pointsInviteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You get {count} points when their first package is delivered and paid.'**
+  String pointsInviteBody(int count);
+
+  /// No description provided for @pointsInviteYourLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Your link'**
+  String get pointsInviteYourLink;
+
+  /// No description provided for @pointsInviteOrCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Or they type your code:'**
+  String get pointsInviteOrCode;
+
+  /// No description provided for @pointsInviteShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share on WhatsApp'**
+  String get pointsInviteShare;
+
+  /// No description provided for @pointsInviteCopyCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get pointsInviteCopyCode;
+
+  /// No description provided for @pointsInviteCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get pointsInviteCopied;
+
+  /// No description provided for @pointsInviteShareText.
+  ///
+  /// In en, this message translates to:
+  /// **'I use Laawol to compare shipping companies, try it: {url}'**
+  String pointsInviteShareText(String url);
+
+  /// No description provided for @pointsInviteShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open WhatsApp.'**
+  String get pointsInviteShareFailed;
+
+  /// No description provided for @pointsWhoInvitedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Who invited you?'**
+  String get pointsWhoInvitedTitle;
+
+  /// No description provided for @pointsWhoInvitedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'If a friend gave you their invite code, enter it here.'**
+  String get pointsWhoInvitedHelp;
+
+  /// No description provided for @pointsWhoInvitedField.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite code'**
+  String get pointsWhoInvitedField;
+
+  /// No description provided for @pointsWhoInvitedApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply code'**
+  String get pointsWhoInvitedApply;
+
+  /// No description provided for @pointsWhoInvitedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} invited you. Thank you!'**
+  String pointsWhoInvitedDone(String name);
+
+  /// No description provided for @pointsWhoInvitedDoneNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite code applied. Thank you!'**
+  String get pointsWhoInvitedDoneNoName;
+
+  /// No description provided for @pointsInviteErrInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That code wasn\'t found. Check it and try again.'**
+  String get pointsInviteErrInvalid;
+
+  /// No description provided for @pointsInviteErrOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s your own code.'**
+  String get pointsInviteErrOwn;
+
+  /// No description provided for @pointsInviteErrAlready.
+  ///
+  /// In en, this message translates to:
+  /// **'You already used an invite code.'**
+  String get pointsInviteErrAlready;
+
+  /// No description provided for @pointsInviteErrNotNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite codes are only for people new to Laawol.'**
+  String get pointsInviteErrNotNew;
+
+  /// No description provided for @pointsInviteErrOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t apply the code. Try again.'**
+  String get pointsInviteErrOther;
+
+  /// No description provided for @pointsHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get pointsHistoryTitle;
+
+  /// No description provided for @pointsHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet. Your points will show up here.'**
+  String get pointsHistoryEmpty;
+
+  /// No description provided for @pointsLineWelcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to Laawol'**
+  String get pointsLineWelcome;
+
+  /// No description provided for @pointsLineProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile complete'**
+  String get pointsLineProfile;
+
+  /// No description provided for @pointsLineFirstPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'First package'**
+  String get pointsLineFirstPackage;
+
+  /// No description provided for @pointsLinePackageDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Package {code} delivered'**
+  String pointsLinePackageDelivered(String code);
+
+  /// No description provided for @pointsLinePriceUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Price raised on package {code}'**
+  String pointsLinePriceUp(String code);
+
+  /// No description provided for @pointsLinePriceDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Price lowered on package {code}'**
+  String pointsLinePriceDown(String code);
+
+  /// No description provided for @pointsLinePaymentCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment cancelled on package {code}'**
+  String pointsLinePaymentCancelled(String code);
+
+  /// No description provided for @pointsLineDeliveryUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery undone on package {code}'**
+  String pointsLineDeliveryUndone(String code);
+
+  /// No description provided for @pointsLinePackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Package {code}'**
+  String pointsLinePackage(String code);
+
+  /// No description provided for @pointsLineInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} received their first package'**
+  String pointsLineInvite(String name);
+
+  /// No description provided for @pointsLineInviteNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A friend you invited received their first package'**
+  String get pointsLineInviteNoName;
+
+  /// No description provided for @pointsLineOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Points update'**
+  String get pointsLineOther;
+
+  /// No description provided for @pointsHowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How Laawol points work'**
+  String get pointsHowTitle;
+
+  /// No description provided for @pointsHowEarnTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Earn 1 point for every \$1'**
+  String get pointsHowEarnTitle;
+
+  /// No description provided for @pointsHowEarnBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a package through Laawol: the app, the website or Laawol\'s WhatsApp. Once it is delivered and paid, you get 1 point for every dollar you paid.'**
+  String get pointsHowEarnBody;
+
+  /// No description provided for @pointsHowChangeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If a payment is cancelled or the price changes, your points change with it. You always see why in your history.'**
+  String get pointsHowChangeBody;
+
+  /// No description provided for @pointsHowLevelsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Levels'**
+  String get pointsHowLevelsTitle;
+
+  /// No description provided for @pointsLevelFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From {count} points'**
+  String pointsLevelFrom(int count);
+
+  /// No description provided for @pointsHowLevelsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your level counts every point you have ever earned. Using points later will never lower it.'**
+  String get pointsHowLevelsNote;
+
+  /// No description provided for @pointsHowBonusTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bonus points'**
+  String get pointsHowBonusTitle;
+
+  /// No description provided for @pointsHowBonusFriendNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your friend must be new to Laawol.'**
+  String get pointsHowBonusFriendNote;
+
+  /// No description provided for @pointsHowBadgesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Badges'**
+  String get pointsHowBadgesTitle;
+
+  /// No description provided for @pointsHowBadgesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock 8 badges as you go: first package, first barrel, first car, first air shipment, both ways, 5 packages, 25 packages, and inviting a friend.'**
+  String get pointsHowBadgesBody;
+
+  /// No description provided for @pointsHowNoCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'Packages left at a business without going through Laawol don\'t earn points.'**
+  String get pointsHowNoCredit;
 }
 
 class _AppLocalizationsDelegate

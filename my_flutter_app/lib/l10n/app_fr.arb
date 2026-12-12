@@ -14744,5 +14744,242 @@
   "rcrDiscountLine": "Remise — {reason}",
   "@rcrDiscountLine": {"placeholders": {"reason": {"type": "String"}}},
   "rcrCarNotFound": "Ce véhicule est introuvable.",
-  "rcrDateTooFar": "Cette date est trop éloignée. Choisissez une date dans les 31 prochains jours."
+  "rcrDateTooFar": "Cette date est trop éloignée. Choisissez une date dans les 31 prochains jours.",
+  "requestRingTitle": "Nouvelle demande d'envoi",
+  "requestRingOpen": "Ouvrir la demande",
+  "requestRingSilence": "Silence",
+  "requestRingSetting": "Sonner pour les nouvelles demandes",
+  "requestRingSettingHelp": "Une nouvelle demande de client sonne sur ce téléphone pendant environ une minute.",
+  "requestRingTitleMany": "{count} nouvelles demandes d'envoi",
+  "@requestRingTitleMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pointsTitle": "points Laawol",
+  "pointsLevelBronze": "Bronze",
+  "pointsLevelSilver": "Argent",
+  "pointsLevelGold": "Or",
+  "pointsLevelDiamond": "Diamant",
+  "pointsCardTitle": "points Laawol · {level}",
+  "@pointsCardTitle": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsCount": "{count} points",
+  "@pointsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsToNext": "{count} points avant {level}",
+  "@pointsToNext": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsNextAt": "{level} à {count}",
+  "@pointsNextAt": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsTopLevel": "Vous avez atteint le niveau le plus haut.",
+  "pointsLoadError": "Impossible de charger vos points.",
+  "pointsTryAgain": "Réessayer",
+  "pointsComingSoon": "Bientôt : utilisez vos points Laawol pour des réductions et la livraison gratuite.",
+  "pointsDisclaimer": "Les points n'ont aucune valeur en argent et ne peuvent pas être échangés contre de l'argent. Laawol peut modifier ce programme.",
+  "pointsBadgesTitle": "Badges",
+  "pointsBadgesCount": "{unlocked} sur {total}",
+  "@pointsBadgesCount": {
+    "placeholders": {
+      "unlocked": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsBadgeFirstPackage": "Premier colis",
+  "pointsBadgeFirstBarrel": "Premier baril",
+  "pointsBadgeFirstCar": "Première voiture",
+  "pointsBadgeFirstAir": "Premier envoi par avion",
+  "pointsBadgeBothWays": "Dans les deux sens",
+  "pointsBadgePackages5": "5 colis",
+  "pointsBadgePackages25": "25 colis",
+  "pointsBadgeInvitedFriend": "Ami invité",
+  "pointsBadgeNotYet": "Pas encore",
+  "pointsBadgeProgress": "{have} sur {total}",
+  "@pointsBadgeProgress": {
+    "placeholders": {
+      "have": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsBadgeUnlocked": "Débloqué",
+  "pointsWaysTitle": "Façons de gagner",
+  "pointsWaySend": "Envoyer avec Laawol",
+  "pointsWaySendSub": "Application, site web ou WhatsApp Laawol",
+  "pointsWaySendPts": "1 par 1 $",
+  "pointsWayJoin": "Rejoindre Laawol",
+  "pointsWayFirst": "Premier colis",
+  "pointsWayProfile": "Compléter votre profil",
+  "pointsWayProfileSub": "Nom, e-mail et pays d'origine",
+  "pointsWayInvite": "Inviter un ami",
+  "pointsWayInviteSub": "Quand son premier colis arrive",
+  "pointsWayDone": "Fait",
+  "pointsInviteTitle": "Inviter un ami",
+  "pointsInviteBody": "Vous recevez {count} points quand son premier colis est livré et payé.",
+  "@pointsInviteBody": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsInviteYourLink": "Votre lien",
+  "pointsInviteOrCode": "Ou il saisit votre code :",
+  "pointsInviteShare": "Partager sur WhatsApp",
+  "pointsInviteCopyCode": "Copier le code",
+  "pointsInviteCopied": "Copié",
+  "pointsInviteShareText": "J'utilise Laawol pour comparer les compagnies d'expédition, essayez : {url}",
+  "@pointsInviteShareText": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsInviteShareFailed": "Impossible d'ouvrir WhatsApp.",
+  "pointsWhoInvitedTitle": "Qui vous a invité ?",
+  "pointsWhoInvitedHelp": "Si un ami vous a donné son code d'invitation, saisissez-le ici.",
+  "pointsWhoInvitedField": "Code d'invitation",
+  "pointsWhoInvitedApply": "Appliquer le code",
+  "pointsWhoInvitedDone": "{name} vous a invité. Merci !",
+  "@pointsWhoInvitedDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsWhoInvitedDoneNoName": "Code d'invitation appliqué. Merci !",
+  "pointsInviteErrInvalid": "Ce code est introuvable. Vérifiez-le et réessayez.",
+  "pointsInviteErrOwn": "C'est votre propre code.",
+  "pointsInviteErrAlready": "Vous avez déjà utilisé un code d'invitation.",
+  "pointsInviteErrNotNew": "Les codes d'invitation sont réservés aux nouveaux membres de Laawol.",
+  "pointsInviteErrOther": "Impossible d'appliquer le code. Réessayez.",
+  "pointsHistoryTitle": "Historique",
+  "pointsHistoryEmpty": "Rien pour le moment. Vos points apparaîtront ici.",
+  "pointsLineWelcome": "Bienvenue sur Laawol",
+  "pointsLineProfile": "Profil complété",
+  "pointsLineFirstPackage": "Premier colis",
+  "pointsLinePackageDelivered": "Colis {code} livré",
+  "@pointsLinePackageDelivered": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLinePriceUp": "Prix augmenté sur le colis {code}",
+  "@pointsLinePriceUp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLinePriceDown": "Prix baissé sur le colis {code}",
+  "@pointsLinePriceDown": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLinePaymentCancelled": "Paiement annulé sur le colis {code}",
+  "@pointsLinePaymentCancelled": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLineDeliveryUndone": "Livraison annulée pour le colis {code}",
+  "@pointsLineDeliveryUndone": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLinePackage": "Colis {code}",
+  "@pointsLinePackage": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLineInvite": "{name} a reçu son premier colis",
+  "@pointsLineInvite": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLineInviteNoName": "Un ami que vous avez invité a reçu son premier colis",
+  "pointsLineOther": "Mise à jour des points",
+  "pointsHowTitle": "Comment fonctionnent les points Laawol",
+  "pointsHowEarnTitle": "Gagnez 1 point pour chaque 1 $",
+  "pointsHowEarnBody": "Envoyez un colis avec Laawol : l'application, le site web ou le WhatsApp de Laawol. Une fois livré et payé, vous recevez 1 point pour chaque dollar payé.",
+  "pointsHowChangeBody": "Si un paiement est annulé ou si le prix change, vos points changent aussi. Vous voyez toujours pourquoi dans votre historique.",
+  "pointsHowLevelsTitle": "Niveaux",
+  "pointsLevelFrom": "À partir de {count} points",
+  "@pointsLevelFrom": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsHowLevelsNote": "Votre niveau compte tous les points que vous avez gagnés. Utiliser des points plus tard ne le fera jamais baisser.",
+  "pointsHowBonusTitle": "Points bonus",
+  "pointsHowBonusFriendNote": "Votre ami doit être nouveau sur Laawol.",
+  "pointsHowBadgesTitle": "Badges",
+  "pointsHowBadgesBody": "Débloquez 8 badges au fil du temps : premier colis, premier baril, première voiture, premier envoi par avion, dans les deux sens, 5 colis, 25 colis et l'invitation d'un ami.",
+  "pointsHowNoCredit": "Les colis déposés chez une entreprise sans passer par Laawol ne rapportent pas de points."
 }

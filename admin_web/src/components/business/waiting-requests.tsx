@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BellRing, Clock3, X } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { RING_SILENCE_EVENT } from "@/lib/request-ring";
 import { currentLanguage } from "@/lib/format";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
 import {
@@ -51,11 +52,18 @@ export function WaitingRequestsReminder({ rows, onOpen }: Props) {
   const now = useMinuteClock(items.length > 0);
   if (items.length === 0) return null;
   const showPopup = popupShouldShow(ids, dismissed);
+  // Either button also quiets a request ringing in this console
+  // (request-ring-web.tsx listens).
+  const quiet = () => window.dispatchEvent(new Event(RING_SILENCE_EVENT));
   const open = (id: string) => {
     setDismissed(new Set(ids));
+    quiet();
     onOpen(id);
   };
-  const later = () => setDismissed(new Set(ids));
+  const later = () => {
+    setDismissed(new Set(ids));
+    quiet();
+  };
   const oldest = items[0];
   return (
     <>

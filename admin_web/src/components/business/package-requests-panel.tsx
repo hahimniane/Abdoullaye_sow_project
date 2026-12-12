@@ -290,6 +290,12 @@ type PanelProps = {
 export function PackageRequestsPanel({ businessId, business, rows, loading, error, tabs, officeLocations, onFlash, enabled, focusId = "", canRefund = false, closedRows = [], stats = null, timeZone = DEFAULT_TIME_ZONE }: PanelProps) {
   const [filter, setFilter] = useState<RequestFilter>("needs_estimate");
   const [openId, setOpenId] = useState("");
+  // Opening a request stops its ringing on every phone (functions/request_ring.js).
+  // Best-effort: a request that never rang has nothing to stop.
+  useEffect(() => {
+    if (!openId || !businessId) return;
+    callRequest("stopPackageRequestRing", { businessId, requestId: openId }).catch(() => undefined);
+  }, [openId, businessId]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // An ask's "Not for us" and "Ask the customer a question" (docs/ASK_BUSINESSES.md §8).
   const [declining, setDeclining] = useState("");

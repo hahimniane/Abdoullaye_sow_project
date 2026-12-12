@@ -14754,5 +14754,242 @@
   "rcrDiscountLine": "Discount — {reason}",
   "@rcrDiscountLine": {"placeholders": {"reason": {"type": "String"}}},
   "rcrCarNotFound": "That car record was not found.",
-  "rcrDateTooFar": "That date is too far ahead. Pick a date within the next 31 days."
+  "rcrDateTooFar": "That date is too far ahead. Pick a date within the next 31 days.",
+  "requestRingTitle": "New package request",
+  "requestRingOpen": "Open request",
+  "requestRingSilence": "Silence",
+  "requestRingSetting": "Ring for new requests",
+  "requestRingSettingHelp": "A new customer request rings on this phone for about a minute.",
+  "requestRingTitleMany": "{count} new package requests",
+  "@requestRingTitleMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pointsTitle": "Laawol points",
+  "pointsLevelBronze": "Bronze",
+  "pointsLevelSilver": "Silver",
+  "pointsLevelGold": "Gold",
+  "pointsLevelDiamond": "Diamond",
+  "pointsCardTitle": "Laawol points · {level}",
+  "@pointsCardTitle": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsCount": "{count} points",
+  "@pointsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsToNext": "{count} points to {level}",
+  "@pointsToNext": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsNextAt": "{level} at {count}",
+  "@pointsNextAt": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsTopLevel": "You reached the top level.",
+  "pointsLoadError": "We couldn't load your points.",
+  "pointsTryAgain": "Try again",
+  "pointsComingSoon": "Coming soon: use your Laawol points for discounts and free shipping.",
+  "pointsDisclaimer": "Points have no cash value and can't be exchanged for money. Laawol may update this program.",
+  "pointsBadgesTitle": "Badges",
+  "pointsBadgesCount": "{unlocked} of {total}",
+  "@pointsBadgesCount": {
+    "placeholders": {
+      "unlocked": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsBadgeFirstPackage": "First package",
+  "pointsBadgeFirstBarrel": "First barrel",
+  "pointsBadgeFirstCar": "First car",
+  "pointsBadgeFirstAir": "First air shipment",
+  "pointsBadgeBothWays": "Both ways",
+  "pointsBadgePackages5": "5 packages",
+  "pointsBadgePackages25": "25 packages",
+  "pointsBadgeInvitedFriend": "Invited a friend",
+  "pointsBadgeNotYet": "Not yet",
+  "pointsBadgeProgress": "{have} of {total}",
+  "@pointsBadgeProgress": {
+    "placeholders": {
+      "have": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsBadgeUnlocked": "Unlocked",
+  "pointsWaysTitle": "Ways to earn",
+  "pointsWaySend": "Send through Laawol",
+  "pointsWaySendSub": "App, website or Laawol WhatsApp",
+  "pointsWaySendPts": "1 per $1",
+  "pointsWayJoin": "Join Laawol",
+  "pointsWayFirst": "First package",
+  "pointsWayProfile": "Complete your profile",
+  "pointsWayProfileSub": "Name, email and home country",
+  "pointsWayInvite": "Invite a friend",
+  "pointsWayInviteSub": "When their first package arrives",
+  "pointsWayDone": "Done",
+  "pointsInviteTitle": "Invite a friend",
+  "pointsInviteBody": "You get {count} points when their first package is delivered and paid.",
+  "@pointsInviteBody": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsInviteYourLink": "Your link",
+  "pointsInviteOrCode": "Or they type your code:",
+  "pointsInviteShare": "Share on WhatsApp",
+  "pointsInviteCopyCode": "Copy code",
+  "pointsInviteCopied": "Copied",
+  "pointsInviteShareText": "I use Laawol to compare shipping companies, try it: {url}",
+  "@pointsInviteShareText": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsInviteShareFailed": "Couldn't open WhatsApp.",
+  "pointsWhoInvitedTitle": "Who invited you?",
+  "pointsWhoInvitedHelp": "If a friend gave you their invite code, enter it here.",
+  "pointsWhoInvitedField": "Invite code",
+  "pointsWhoInvitedApply": "Apply code",
+  "pointsWhoInvitedDone": "{name} invited you. Thank you!",
+  "@pointsWhoInvitedDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsWhoInvitedDoneNoName": "Invite code applied. Thank you!",
+  "pointsInviteErrInvalid": "That code wasn't found. Check it and try again.",
+  "pointsInviteErrOwn": "That's your own code.",
+  "pointsInviteErrAlready": "You already used an invite code.",
+  "pointsInviteErrNotNew": "Invite codes are only for people new to Laawol.",
+  "pointsInviteErrOther": "Couldn't apply the code. Try again.",
+  "pointsHistoryTitle": "History",
+  "pointsHistoryEmpty": "Nothing yet. Your points will show up here.",
+  "pointsLineWelcome": "Welcome to Laawol",
+  "pointsLineProfile": "Profile complete",
+  "pointsLineFirstPackage": "First package",
+  "pointsLinePackageDelivered": "Package {code} delivered",
+  "@pointsLinePackageDelivered": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLinePriceUp": "Price raised on package {code}",
+  "@pointsLinePriceUp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLinePriceDown": "Price lowered on package {code}",
+  "@pointsLinePriceDown": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLinePaymentCancelled": "Payment cancelled on package {code}",
+  "@pointsLinePaymentCancelled": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLineDeliveryUndone": "Delivery undone on package {code}",
+  "@pointsLineDeliveryUndone": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLinePackage": "Package {code}",
+  "@pointsLinePackage": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLineInvite": "{name} received their first package",
+  "@pointsLineInvite": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLineInviteNoName": "A friend you invited received their first package",
+  "pointsLineOther": "Points update",
+  "pointsHowTitle": "How Laawol points work",
+  "pointsHowEarnTitle": "Earn 1 point for every $1",
+  "pointsHowEarnBody": "Send a package through Laawol: the app, the website or Laawol's WhatsApp. Once it is delivered and paid, you get 1 point for every dollar you paid.",
+  "pointsHowChangeBody": "If a payment is cancelled or the price changes, your points change with it. You always see why in your history.",
+  "pointsHowLevelsTitle": "Levels",
+  "pointsLevelFrom": "From {count} points",
+  "@pointsLevelFrom": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsHowLevelsNote": "Your level counts every point you have ever earned. Using points later will never lower it.",
+  "pointsHowBonusTitle": "Bonus points",
+  "pointsHowBonusFriendNote": "Your friend must be new to Laawol.",
+  "pointsHowBadgesTitle": "Badges",
+  "pointsHowBadgesBody": "Unlock 8 badges as you go: first package, first barrel, first car, first air shipment, both ways, 5 packages, 25 packages, and inviting a friend.",
+  "pointsHowNoCredit": "Packages left at a business without going through Laawol don't earn points."
 }

@@ -18951,6 +18951,15 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .wr-bar-btn:hover { filter: brightness(.96); }
 .wr-bar-btn:active { transform: scale(.97); }
 .wr-modal { max-width: 560px; }
+/* A new request ringing in the console (request-ring-web.tsx). */
+.rr-bar { align-items: center; background: var(--navy, #032346); border-radius: 14px; box-shadow: 0 8px 24px rgba(3, 35, 70, .25); color: #fff; display: flex; flex-wrap: wrap; gap: 10px 12px; margin: 0 0 16px; padding: 12px 16px; position: sticky; top: 8px; z-index: 40; }
+.rr-bell { animation: rr-shake 1s ease-in-out infinite; flex: 0 0 auto; transform-origin: 50% 0; }
+@keyframes rr-shake { 0%, 50%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(14deg); } 20%, 40% { transform: rotate(-14deg); } }
+@media (prefers-reduced-motion: reduce) { .rr-bell { animation: none; } }
+.rr-btn { background: #fff; border: 0; border-radius: 999px; color: #032346; cursor: pointer; font: inherit; font-weight: 700; min-height: 40px; padding: 8px 16px; white-space: nowrap; }
+.rr-btn-ghost { background: transparent; border: 1px solid rgba(255, 255, 255, .5); border-radius: 999px; color: #fff; cursor: pointer; font: inherit; font-weight: 600; min-height: 40px; padding: 8px 14px; white-space: nowrap; }
+.rr-btn:hover, .rr-btn-ghost:hover { filter: brightness(.96); }
+.rr-more { background: rgba(255, 255, 255, .18); border-radius: 999px; font-size: 13px; margin-left: 6px; padding: 2px 8px; white-space: nowrap; }
 .wr-modal .lst-modal-head h3 { margin: 0; }
 .wr-modal .lst-modal-head p { color: var(--danger); font-weight: 600; margin: 4px 0 0; }
 .wr-list { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
@@ -18969,3 +18978,122 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .wr-admin-business { align-items: baseline; display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .wr-admin-phone { color: var(--muted); font-variant-numeric: tabular-nums; user-select: all; }
 .wr-late { color: var(--danger); font-weight: 600; }
+
+/* Laawol points (customer console). Panels keep 16px+ inner padding. */
+.points-card-body,
+.points-hero-body,
+.points-invite,
+.points-how {
+  padding: 16px 20px;
+}
+.points-card-body {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+}
+.points-card-body > div { flex: 1 1 240px; min-width: 0; }
+.points-card h3,
+.points-hero h2 { font-size: 30px; letter-spacing: -0.02em; margin: 8px 0 2px; }
+.points-card p,
+.points-hero p { color: var(--muted); margin: 0 0 10px; }
+.points-level-chip {
+  align-items: center;
+  background: rgba(3, 35, 70, 0.08);
+  border-radius: 999px;
+  color: var(--brand-strong);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 6px;
+  padding: 4px 12px;
+}
+.points-bar {
+  background: #ebebeb;
+  border-radius: 999px;
+  height: 8px;
+  overflow: hidden;
+}
+.points-bar span {
+  background: var(--brand);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+.points-levels {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+.points-levels li {
+  border: 1px solid #ebebeb;
+  border-radius: 12px;
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+}
+.points-levels li.current { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+.points-levels li span { color: var(--muted); font-size: 12px; }
+.points-badges {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 16px 20px;
+}
+.points-badges li {
+  align-items: flex-start;
+  border: 1px solid #ebebeb;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+}
+.points-badges li.unlocked { color: var(--brand-strong); }
+.points-badges li.locked { color: var(--muted); opacity: 0.6; }
+.points-badges small { font-size: 12px; }
+.points-history { list-style: none; margin: 0; padding: 0 20px; }
+.points-history li {
+  align-items: center;
+  border-bottom: 1px solid #f0f0f0;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+.points-history li:last-child { border-bottom: 0; }
+.points-history small { color: var(--muted); display: block; font-size: 12px; margin-top: 2px; }
+.points-history b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.points-history b.negative { color: #b42318; }
+.points-history b.positive { color: #067647; }
+.points-empty { color: var(--muted); margin: 0; padding: 16px 20px; }
+.points-invite { display: grid; gap: 12px; }
+.points-invite p { margin: 0; }
+.points-invite-code {
+  background: #f7f7f7;
+  border-radius: 12px;
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+}
+.points-invite-code strong { font-size: 20px; letter-spacing: 0.04em; }
+.points-invite-code strong > span { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.points-invite-form { display: grid; gap: 8px; }
+.points-invite-form input { flex: 1 1 180px; text-transform: uppercase; }
+.points-error { color: #b42318; }
+.points-note { color: var(--muted); }
+.points-how h3 { font-size: 15px; margin: 14px 0 6px; }
+.points-how h3:first-child { margin-top: 0; }
+.points-how p, .points-how ul { margin: 0 0 8px; }
+.points-how ul { padding-left: 20px; }
+.points-soon { background: rgba(3, 35, 70, 0.06); border-radius: 12px; font-weight: 600; padding: 10px 14px; }
+.points-how small { color: var(--muted); display: block; }
+@media (max-width: 640px) {
+  .points-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -18,6 +18,7 @@ import 'services/package_link_service.dart';
 import 'services/push_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'l10n/app_localizations.dart';
+import 'widgets/request_ring_banner.dart';
 import 'widgets/app_gate_boundary.dart';
 import 'widgets/app_snackbars.dart';
 import 'widgets/biometric_lock_gate.dart';
@@ -72,6 +73,7 @@ import 'services/fleet_requests.dart' show fleetAccess;
 import 'services/fleet_tabs.dart' show FleetTab;
 import 'screens/my_package_requests_screen.dart';
 import 'screens/my_packages_screen.dart';
+import 'screens/points_screen.dart';
 import 'screens/package_result_screen.dart';
 import 'screens/package_ask_screen.dart';
 import 'screens/package_request_detail_screen.dart';
@@ -257,7 +259,10 @@ class MyApp extends StatelessWidget {
             builder: (context, child) {
               return SystemNavBarSafeArea(
                 child: AppGateBoundary(
-                  child: BiometricLockGate(child: child ?? const SizedBox()),
+                  child: BiometricLockGate(
+                    // A new request rings: its bar sits above every screen.
+                    child: RequestRingHost(child: child ?? const SizedBox()),
+                  ),
                 ),
               );
             },
@@ -497,6 +502,7 @@ class MyApp extends StatelessWidget {
               // Phone accounts (docs/PHONE_ACCOUNTS.md §6): opened after a
               // tracking-link sign-in, on the root navigator.
               '/my-packages': (context) => const MyPackagesScreen(),
+              '/points': (context) => const PointsScreen(),
               // A "number isn't theirs" notification on a package.
               '/business-package': (context) {
                 final args = ModalRoute.of(context)?.settings.arguments;

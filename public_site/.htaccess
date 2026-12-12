@@ -36,6 +36,9 @@
   # Business cards (docs/BUSINESS_CARDS.md): the QR printed on a card is
   # laawoldigital.com/c/<code>; the card's page lives on the customer host.
   RewriteRule ^c/([A-Za-z0-9]{8})/?$ https://customer.laawoldigital.com/c/$1 [R=302,L]
+  # Laawol points invite links: laawoldigital.com/i/<CODE> (letters then
+  # digits, no dash - item tags use a dash and live on the customer host).
+  RewriteRule ^i/([A-Za-z]{3,8}[0-9]{1,4})/?$ https://customer.laawoldigital.com/i/$1 [R=302,L]
 </IfModule>
 
 # Default document

@@ -925,6 +925,31 @@ const BUSINESS_TODAY_TRANSLATIONS: Record<string, string> = {
 };
 
 export const TEXT_TRANSLATIONS: Record<string, string> = {
+  // Laawol points (customer/points-panel.tsx).
+  "Points": "Points",
+  "Laawol points and rewards": "Points Laawol et récompenses",
+  "See my points": "Voir mes points",
+  "Badges": "Badges",
+  "Unlocked": "Débloqué",
+  "Your points will show here after your first package.": "Vos points s’afficheront ici après votre premier colis.",
+  "Invite a friend": "Inviter un ami",
+  "You get 200 points when their first package is delivered and paid.": "Vous gagnez 200 points quand leur premier colis est livré et payé.",
+  "Code:": "Code :",
+  "Share on WhatsApp": "Partager sur WhatsApp",
+  "Who invited you?": "Qui vous a invité ?",
+  "Use code": "Utiliser le code",
+  "How Laawol points work": "Comment fonctionnent les points Laawol",
+  "Earn 1 point for every $1": "Gagnez 1 point pour chaque 1 $",
+  "Send a package through Laawol: the app, the website or Laawol's WhatsApp. Once it is delivered and paid, you get 1 point for every dollar you paid.": "Envoyez un colis avec Laawol : l’application, le site ou le WhatsApp de Laawol. Une fois livré et payé, vous recevez 1 point pour chaque dollar payé.",
+  "If a payment is cancelled or the price changes, your points change with it. You always see why in your history.": "Si un paiement est annulé ou si le prix change, vos points changent aussi. Vous voyez toujours pourquoi dans votre historique.",
+  "Bonus points": "Points bonus",
+  "Joining Laawol +100": "Inscription à Laawol +100",
+  "Your first package +100": "Votre premier colis +100",
+  "Complete your profile +50": "Compléter votre profil +50",
+  "A friend you invited gets their first package +200": "Un ami que vous avez invité reçoit son premier colis +200",
+  "Your level counts every point you have ever earned.": "Votre niveau compte tous les points que vous avez déjà gagnés.",
+  "Coming soon: use your Laawol points for discounts and free shipping.": "Bientôt : utilisez vos points Laawol pour des réductions et l’expédition gratuite.",
+  "Points have no cash value and can't be exchanged for money. Laawol may update this program.": "Les points n’ont aucune valeur en argent et ne peuvent pas être échangés contre de l’argent. Laawol peut modifier ce programme.",
   "Invitation security": "Sécurité de l’invitation",
   // Send a package: price lists, comparison, drop-off windows (docs/PACKAGE_PRICE_LIST.md).
   "See your request": "Voir votre demande",
@@ -6485,6 +6510,9 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Known so far": "Connu pour l’instant",
   // Waiting requests (docs/WAITING_REQUESTS.md).
   "Answer now": "Répondre maintenant",
+  "New package request": "Nouvelle demande d'envoi",
+  "Silence": "Silence",
+  "Turn on sound": "Activer le son",
   "Later": "Plus tard",
   "Comparing prices": "Compare les prix",
   'Customers see "Often slow to answer" when requests go unanswered.': "Les clients voient « Répond souvent lentement » quand les demandes restent sans réponse.",
@@ -7491,6 +7519,7 @@ Object.assign(TEXT_TRANSLATIONS, {
 });
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
+  "Invite code": "Code d’invitation",
   // Laawol bills (billing-views.tsx).
   "Open this business's bill": "Ouvrir le montant dû de cette entreprise",
   "The records changed since this month was closed":

@@ -37,6 +37,7 @@ import { customerServiceFromLocation } from "@/lib/customer-service-intent";
 import { BusinessCardPage } from "@/components/business-card-page";
 import { ItemTagPage } from "@/components/item-tag-page";
 import { StaffInvitePage } from "@/components/staff-invite-page";
+import { INVITE_CODE_STORAGE_KEY, inviteCodeFromPath, normalizeInviteCode } from "@/lib/points";
 import { legalAcceptance } from "@/lib/disclosures";
 import { auth, db, functions } from "@/lib/firebase";
 import { useFrenchDomTranslation } from "@/lib/french-dom-runtime";
@@ -291,6 +292,20 @@ export function ConsoleRouter() {
   );
 
   useEffect(() => {
+    // A friend's invite link (laawoldigital.com/i/AMINATA7): keep the code for
+    // after sign-in and carry on to the normal sign-in page. Item-tag codes
+    // have a dash, so the two never collide.
+    // On the live site the host rewrites /i/CODE to /?invite=CODE.
+    const invite = inviteCodeFromPath(window.location.pathname) ||
+      normalizeInviteCode(new URLSearchParams(window.location.search).get("invite"));
+    if (invite) {
+      try {
+        window.localStorage.setItem(INVITE_CODE_STORAGE_KEY, invite);
+      } catch {
+        // Private mode: the code is simply not kept.
+      }
+      window.history.replaceState(null, "", "/");
+    }
     const intent = customerServiceFromLocation(window.location.pathname, window.location.search);
     setServiceIntent(intent);
     // "Send a package": ask for the businesses now, while the form's code is

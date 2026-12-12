@@ -236,6 +236,7 @@ const {
 // Customer package requests (docs/PACKAGE_REQUESTS.md §8). Namespaced: the
 // pure rules share names (toMillis, moneyText) with helpers in this file.
 const packageRequests = require("./package_requests");
+const requestRing = require("./request_ring");
 // Asking several businesses for a price (docs/ASK_BUSINESSES.md).
 const packageAsks = require("./package_asks");
 const packagePriceList = require("./package_price_list");
@@ -7084,6 +7085,38 @@ function collectionForHoldOrderType(orderType) {
   }
 }
 
+/**
+ * Sends one push to a person's tokens. With `ring` ({requestId}) the phones
+ * that allow it get the ringing alert (docs/REQUEST_RING.md); the others the
+ * normal one. The responses come back in the order of `tokens`.
+ *
+ * @param {object} args {tokens, tokenDocs, title, body, data, ring}.
+ * @return {Promise<{responses: Array<object>}>} One response per token.
+ */
+async function sendPushToTokens({tokens, tokenDocs, title, body, data,
+  ring}) {
+  const cleanData = Object.fromEntries(
+      Object.entries(data || {}).map(([key, value]) => [key, String(value)]),
+  );
+  const base = {notification: {title, body}, data: cleanData};
+  if (!ring?.requestId) {
+    return admin.messaging().sendEachForMulticast({tokens, ...base});
+  }
+  const split = requestRing.splitRingTokens(tokenDocs);
+  const send = (list, extra) => list.length ?
+    admin.messaging().sendEachForMulticast({tokens: list, ...base, ...extra}) :
+    Promise.resolve({responses: []});
+  const [rang, plain] = await Promise.all([
+    send(split.ring, {...requestRing.ringPlatformOptions(ring.requestId),
+      data: {...cleanData, ring: "1"}}),
+    send(split.plain, {}),
+  ]);
+  const byToken = new Map();
+  split.ring.forEach((token, i) => byToken.set(token, rang.responses[i]));
+  split.plain.forEach((token, i) => byToken.set(token, plain.responses[i]));
+  return {responses: tokens.map((token) => byToken.get(token) || {})};
+}
+
 async function sendPreferenceNotification({
   uid,
   preferenceKey,
@@ -7092,6 +7125,7 @@ async function sendPreferenceNotification({
   body,
   data = {},
   pushOnly = false,
+  ring = null,
 }) {
   if (!uid) return;
   const db = admin.firestore();
@@ -7143,6 +7177,7 @@ async function sendPreferenceNotification({
       .map((doc) => ({
         id: doc.id,
         token: String(doc.data()?.token || doc.id).trim(),
+        ringRequests: doc.data()?.ringRequests,
       }))
       .filter((item) => item.token);
   const tokens = tokenDocs.map((item) => item.token);
@@ -7157,13 +7192,8 @@ async function sendPreferenceNotification({
     return;
   }
 
-  const response = await admin.messaging().sendEachForMulticast({
-    tokens,
-    notification: {title, body},
-    data: Object.fromEntries(
-        Object.entries(data).map(([key, value]) => [key, String(value)]),
-    ),
-  });
+  const response = await sendPushToTokens({tokens, tokenDocs, title, body,
+    data, ring});
 
   await Promise.all(response.responses.map((item, index) => {
     if (!item.error) return Promise.resolve();
@@ -9604,6 +9634,8 @@ async function notifyParkingMonthEndFor(db, businessDoc, monthKey, now) {
 
 exports.notifyParkingMonthEnd = onSchedule(
     {
+      // Runs once per tick: one instance (CPU budget for points).
+      maxInstances: 1,
       schedule: "0 9 1 * *",
       timeZone: "America/New_York",
       // The default 60s is one slow lot away from cutting the run short and
@@ -10508,6 +10540,8 @@ async function backfillHoldCaptureDeadlines(db, nowMs, deadlineMs) {
 
 exports.captureExpiringPaymentHolds = onSchedule(
     {
+      // Runs once per tick: one instance (CPU budget for points).
+      maxInstances: 1,
       schedule: "every 30 minutes",
       timeZone: "America/New_York",
       timeoutSeconds: 540,
@@ -10816,6 +10850,8 @@ function stalePaymentSources({db, scan, nowMs, cutoff, stats}) {
 
 exports.reconcileStaleStripePayments = onSchedule(
     {
+      // Runs once per tick: one instance (CPU budget for points).
+      maxInstances: 1,
       schedule: "every 10 minutes",
       timeZone: "America/New_York",
       timeoutSeconds: 540,
@@ -45077,6 +45113,8 @@ exports.completeFreightSettlementPayment = onCall(
 
 exports.retryFreightSettlementRefunds = onSchedule(
     {
+      // Runs once per tick: one instance (CPU budget for points).
+      maxInstances: 1,
       schedule: "every 10 minutes",
       timeZone: "America/New_York",
       timeoutSeconds: 480,
@@ -46575,6 +46613,9 @@ exports.expireStaleCarViewings = onSchedule(
       schedule: "every 1 hours",
       timeZone: "America/New_York",
       timeoutSeconds: 300,
+      // An hourly job runs one copy at a time; the CPU budget pays for the
+      // ringing alerts instead (request_ring.js).
+      maxInstances: 1,
     },
     async () => {
       const db = admin.firestore();
@@ -48067,6 +48108,9 @@ exports.expirePaidCarHolds = onSchedule(
       schedule: "every 1 hours",
       timeZone: "America/New_York",
       timeoutSeconds: 540,
+      // An hourly job runs one copy at a time; the CPU budget pays for the
+      // ringing alerts instead (request_ring.js).
+      maxInstances: 1,
     },
     async () => {
       const db = admin.firestore();
@@ -51707,6 +51751,7 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
         people.set(ownerUid, {id: ownerUid, ...owner.data()});
       }
     }
+    const rings = requestRing.eventRings(event);
     await Promise.all([...people.values()].map((user) => {
       const words = typeof customWords === "function" ?
         customWords(recipientLanguage(user)) :
@@ -51726,8 +51771,23 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
           ...relatedRecordFields(PACKAGE_REQUESTS, requestId),
         },
         pushOnly: true,
+        ...(rings ? {ring: {requestId}} : {}),
       });
     }));
+    if (rings && people.size) {
+      // The ring state: the second ring and "stop on every phone" read it
+      // (docs/REQUEST_RING.md). create() so a repeated event never resets a
+      // ring somebody already stopped.
+      await db.collection(requestRing.RINGS).doc(requestId).create({
+        requestId, businessId, event,
+        uids: [...people.keys()],
+        rings: 1,
+        statusAtRing: String(request.status || ""),
+        createdAt: FirestoreFieldValue.serverTimestamp(),
+      }).catch((error) => {
+        if (error?.code !== 6 && error?.code !== "already-exists") throw error;
+      });
+    }
     return people.size;
   } catch (error) {
     logger.warn("Package request staff notification failed", {
@@ -51736,6 +51796,144 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
     return 0;
   }
 }
+
+/**
+ * Sends a ringing push to people again (no bell entry: the first ring made
+ * it). Best-effort, one person at a time.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {uids, requestId, request, event, businessId}.
+ * @return {Promise<void>}
+ */
+async function ringPackageRequestAgain(db, {uids, requestId, request, event,
+  businessId}) {
+  if (process.env.FUNCTIONS_EMULATOR === "true") return;
+  await Promise.all((uids || []).map(async (uid) => {
+    try {
+      const userSnap = await db.collection("users").doc(uid).get();
+      const user = userSnap.data() || {};
+      if (!userSnap.exists || accountAccessBlocked(user)) return;
+      const prefs = normalizeNotificationPreferences(
+          user.notificationPreferences);
+      if (prefs.businessActivity === false ||
+        prefs.pushNotifications === false) return;
+      const snap = await db.collection("users").doc(uid)
+          .collection("fcmTokens").where("enabled", "==", true).get();
+      const tokenDocs = snap.docs.map((doc) => ({id: doc.id,
+        token: String(doc.data()?.token || doc.id).trim(),
+        ringRequests: doc.data()?.ringRequests})).filter((t) => t.token);
+      // Only phones that allow ringing get the second ring.
+      const ringing = tokenDocs.filter((t) => t.ringRequests !== false);
+      if (!ringing.length) return;
+      const words = packageRequests.requestNotificationText(event, request,
+          recipientLanguage(user));
+      await sendPushToTokens({
+        tokens: ringing.map((t) => t.token), tokenDocs: ringing,
+        title: words.title, body: words.body,
+        data: {type: "package_request", event, requestId, businessId,
+          code: String(request.code || ""),
+          ...relatedRecordFields(PACKAGE_REQUESTS, requestId)},
+        ring: {requestId},
+      });
+    } catch (error) {
+      logger.warn("Second ring failed", {uid, requestId,
+        error: String(error?.message || error)});
+    }
+  }));
+}
+
+/**
+ * Tells every ringing phone to stop (data-only push). Best-effort.
+ *
+ * @param {object} db Firestore.
+ * @param {string[]} uids People who were rung.
+ * @param {string} requestId The request.
+ * @return {Promise<void>}
+ */
+async function sendRingStop(db, uids, requestId) {
+  if (process.env.FUNCTIONS_EMULATOR === "true") return;
+  const snaps = await Promise.all((uids || []).map((uid) =>
+    db.collection("users").doc(uid).collection("fcmTokens")
+        .where("enabled", "==", true).get().catch(() => null)));
+  const tokens = [...new Set(snaps.flatMap((snap) => snap ?
+    snap.docs.map((doc) => String(doc.data()?.token || doc.id).trim()) : [])
+      .filter(Boolean))];
+  for (let i = 0; i < tokens.length; i += 500) {
+    await admin.messaging().sendEachForMulticast({
+      tokens: tokens.slice(i, i + 500),
+      ...requestRing.ringStopMessage(requestId),
+    }).catch((error) => logger.warn("Ring stop failed", {requestId,
+      error: String(error?.message || error)}));
+  }
+}
+
+/**
+ * Stops the ringing of a request on every phone. Idempotent.
+ *
+ * @param {object} db Firestore.
+ * @param {string} requestId The request.
+ * @param {string} byUid Who stopped it ("" for the system).
+ * @return {Promise<boolean>} True when this call stopped it.
+ */
+async function stopPackageRequestRing(db, requestId, byUid) {
+  const ref = db.collection(requestRing.RINGS).doc(requestId);
+  const stopped = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.data().stoppedAt) return null;
+    tx.update(ref, {stoppedAt: FirestoreFieldValue.serverTimestamp(),
+      stoppedBy: byUid || ""});
+    // On the request too: an open business console reads it and goes quiet
+    // (admin_web request-ring.ts).
+    tx.update(db.collection(PACKAGE_REQUESTS).doc(requestId),
+        {ringStoppedAt: FirestoreFieldValue.serverTimestamp()});
+    return snap.data();
+  });
+  if (!stopped) return false;
+  await sendRingStop(db, stopped.uids, requestId);
+  return true;
+}
+
+// Somebody opened a ringing request (app or console): stop it everywhere.
+exports.stopPackageRequestRing = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
+      maxInstances: 2},
+    async (request) => {
+      const uid = requireAuth(request);
+      const db = admin.firestore();
+      const {ref} = await loadStaffPackageRequest(db, uid,
+          request.data || {});
+      const stopped = await stopPackageRequestRing(db, ref.id, uid);
+      return {success: true, stopped};
+    },
+);
+
+// The second ring, 30 seconds after the first, when nobody opened the
+// request and nobody moved it on.
+exports.ringPackageRequestAgain = onDocumentCreated(
+    {document: `${requestRing.RINGS}/{requestId}`, timeoutSeconds: 90,
+      maxInstances: 2, concurrency: 20},
+    async (event) => {
+      const db = admin.firestore();
+      const requestId = event.params.requestId;
+      await new Promise((resolve) =>
+        setTimeout(resolve, requestRing.SECOND_RING_DELAY_S * 1000));
+      const ref = db.collection(requestRing.RINGS).doc(requestId);
+      const claimed = await db.runTransaction(async (tx) => {
+        const [ringSnap, requestSnap] = await Promise.all([tx.get(ref),
+          tx.get(db.collection(PACKAGE_REQUESTS).doc(requestId))]);
+        const ring = ringSnap.exists ? ringSnap.data() : null;
+        const row = requestSnap.exists ? requestSnap.data() : null;
+        if (!requestRing.secondRingDue(ring, row)) return null;
+        tx.update(ref, {rings: (Number(ring.rings) || 0) + 1,
+          secondRingAt: FirestoreFieldValue.serverTimestamp()});
+        return {ring, row};
+      });
+      if (!claimed) return;
+      await ringPackageRequestAgain(db, {uids: claimed.ring.uids, requestId,
+        request: claimed.row, event: claimed.ring.event,
+        businessId: claimed.ring.businessId});
+    },
+);
 
 /**
  * @param {object} request A request before a write.
@@ -55869,3 +56067,372 @@ exports.flushStaffActivityAlerts = onSchedule(
       }
     },
 );
+
+// ---------------------------------------------------------------------------
+// Laawol points (points.js; owner decisions 2026-12-11). Off until
+// appConfig/points {enabled: true, launchAtMs} is set on launch day;
+// `testerUids` see and earn before that.
+// ---------------------------------------------------------------------------
+
+const points = require("./points");
+
+/**
+ * @param {object} db Firestore.
+ * @return {Promise<object>} {enabled, launchAtMs, testers: Set}.
+ */
+async function loadPointsConfig(db) {
+  const snap = await db.doc(points.CONFIG_DOC).get();
+  const raw = snap.exists ? snap.data() || {} : {};
+  const cfg = points.pointsConfig(raw);
+  const testers = new Set((Array.isArray(raw.testerUids) ? raw.testerUids :
+    []).map((u) => String(u || "")).filter(Boolean));
+  return {...cfg, testers};
+}
+
+/**
+ * @param {object} cfg loadPointsConfig().
+ * @param {string} uid A person.
+ * @return {boolean} Points are on for them.
+ */
+function pointsOnFor(cfg, uid) {
+  return Boolean(uid) && (cfg.enabled || cfg.testers.has(uid));
+}
+
+/**
+ * Who made the request behind a Laawol-booked line: the signed-in maker,
+ * else the account of the sender's phone.
+ *
+ * @param {object} db Firestore.
+ * @param {string} requestId The request.
+ * @return {Promise<object>} {uid, request (null when missing)}.
+ */
+async function pointsOwnerOf(db, requestId) {
+  const snap = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+  if (!snap.exists) return {uid: "", request: null};
+  const request = snap.data() || {};
+  const direct = String(request.sender?.uid || "").trim();
+  if (direct) return {uid: direct, request};
+  const digits = String(request.sender?.phoneE164 || "").replace(/\D/g, "");
+  if (!digits) return {uid: "", request};
+  const users = await db.collection("users")
+      .where("normalizedPhone", "==", digits).limit(1).get();
+  return {uid: users.empty ? "" : users.docs[0].id, request};
+}
+
+/**
+ * Starts an account inside a transaction when there is none: joining +100
+ * (decision: no one starts at zero; existing accounts get it at launch) and
+ * an invite code.
+ *
+ * @param {object} tx Transaction.
+ * @param {object} db Firestore.
+ * @param {string} uid The person.
+ * @param {object|null} account The account read in this transaction.
+ * @param {object} user Their users doc.
+ * @return {object} The account as it will be after this transaction.
+ */
+function pointsStartAccount(tx, db, uid, account, user) {
+  if (account) return {...account};
+  const ref = db.collection(points.POINTS).doc(uid);
+  const next = {uid, lifetime: points.BONUS.WELCOME,
+    available: points.BONUS.WELCOME, badges: {}, facts: {packages: 0},
+    profileBonus: false,
+    createdAt: FirestoreFieldValue.serverTimestamp()};
+  tx.set(ref, next);
+  tx.set(ref.collection(points.ENTRIES).doc("welcome"), {
+    kind: points.ENTRY.WELCOME, points: points.BONUS.WELCOME,
+    createdAt: FirestoreFieldValue.serverTimestamp()});
+  return next;
+}
+
+/**
+ * Gives the person an invite code once (create() so two people never share
+ * one; a taken code tries the next).
+ *
+ * @param {object} db Firestore.
+ * @param {string} uid The person.
+ * @param {string} name Their name.
+ * @return {Promise<string>} The code ("" if none could be made).
+ */
+async function ensureInviteCode(db, uid, name) {
+  const ref = db.collection(points.POINTS).doc(uid);
+  const current = String((await ref.get()).data()?.inviteCode || "");
+  if (current) return current;
+  const salt = points.uidSalt(uid);
+  for (let n = 0; n < 12; n++) {
+    const code = points.inviteCodeFor(name, n, salt);
+    try {
+      await db.collection(points.INVITES).doc(code).create({uid,
+        createdAt: FirestoreFieldValue.serverTimestamp()});
+      await ref.set({inviteCode: code}, {merge: true});
+      return code;
+    } catch (error) {
+      if (error?.code !== 6 && !/already exists/i.test(String(error))) {
+        throw error;
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * Settles one package's points: the group's target versus what it has
+ * earned so far. Idempotent; reversals and price changes move the
+ * difference.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {businessId, rootId, lineBefore, lineId}.
+ * @return {Promise<object|null>} What moved (for the push), or null.
+ */
+async function settlePackagePoints(db, {businessId, rootId, lineId,
+  lineBefore}) {
+  const groupRef = db.collection(points.GROUPS).doc(`${businessId}_${rootId}`);
+  const groupsSnap = await db.collection("containerLines")
+      .where("businessId", "==", businessId)
+      .where("rootLineId", "==", rootId).get();
+  const entries = groupsSnap.docs.map((d) => ({id: d.id, line: d.data()}));
+  if (!entries.some((e) => e.id === rootId)) {
+    const rootSnap = await db.collection("containerLines").doc(rootId).get();
+    if (rootSnap.exists) entries.push({id: rootId, line: rootSnap.data()});
+  }
+  const root = entries.find((e) => e.id === rootId)?.line;
+  if (!root || !points.isLaawolBooked(root)) return null;
+  const requestId = String(root.requestId || "");
+  const cfg = await loadPointsConfig(db);
+  const {uid, request} = await pointsOwnerOf(db, requestId);
+  if (!pointsOnFor(cfg, uid)) return null;
+  const target = points.groupTarget(entries, rootId);
+  // What the package was worth just before this write (the changed line
+  // as it was): tells "became delivered+paid now" from "already was".
+  const beforeEntries = entries.map((e) => e.id === lineId ?
+    {id: e.id, line: lineBefore || {}} : e);
+  const beforeTarget = lineBefore ?
+    points.groupTarget(beforeEntries, rootId) : {points: 0};
+
+  return db.runTransaction(async (tx) => {
+    const accountRef = db.collection(points.POINTS).doc(uid);
+    const [groupSnap, accountSnap, userSnap] = await Promise.all([
+      tx.get(groupRef), tx.get(accountRef),
+      tx.get(db.collection("users").doc(uid))]);
+    const group = groupSnap.exists ? groupSnap.data() || {} : null;
+    if (group?.preLaunch) return null;
+    if (!group && target.points > 0 && beforeTarget.points > 0) {
+      // Delivered and paid before points started (decision 5): never earns.
+      tx.set(groupRef, {uid, preLaunch: true, points: 0, businessId,
+        rootId});
+      return null;
+    }
+    const prev = Number(group?.points) || 0;
+    const settled = points.settledTarget(target, prev);
+    const delta = settled.points - prev;
+    if (delta === 0) return null;
+    const user = userSnap.exists ? userSnap.data() || {} : {};
+    const account = pointsStartAccount(tx, db, uid,
+        accountSnap.exists ? accountSnap.data() : null, user);
+    const code = String(root.trackingCode || root.labelCode ||
+      request?.code || "").slice(0, 40);
+    const reason = points.reasonFor({points: prev}, settled);
+    const now = FirestoreFieldValue.serverTimestamp();
+    const firstCount = !group?.counted && settled.points > 0;
+    let add = delta;
+    const lines = [{kind: points.ENTRY.PACKAGE, reason, points: delta, code,
+      businessName: String(root.businessName || request?.businessName ||
+        "").slice(0, 120)}];
+    let facts = {...(account.facts || {})};
+    let inviter = "";
+    if (firstCount) {
+      const wasFirst = (Number(facts.packages) || 0) === 0;
+      facts = points.factsWithPackage(facts, target.facts);
+      if (wasFirst && !account.firstPackageBonus) {
+        add += points.BONUS.FIRST_PACKAGE;
+        lines.push({kind: points.ENTRY.FIRST_PACKAGE,
+          points: points.BONUS.FIRST_PACKAGE});
+        account.firstPackageBonus = true;
+        inviter = String(user.pointsInvitedBy || "");
+      }
+    }
+    const lifetimeBefore = Number(account.lifetime) || 0;
+    const lifetime = Math.max(0, lifetimeBefore + add);
+    const badges = {...(account.badges || {})};
+    const unlocked = points.newBadges(badges, facts);
+    for (const id of unlocked) badges[id] = Date.now();
+    tx.set(accountRef, {
+      lifetime, available: Math.max(0, (Number(account.available) || 0) +
+        add), facts, badges, firstPackageBonus: account.firstPackageBonus ===
+        true, updatedAt: now}, {merge: true});
+    lines.forEach((line, i) => tx.set(accountRef.collection(points.ENTRIES)
+        .doc(), {...line, createdAt: now, order: i}));
+    tx.set(groupRef, {uid, businessId, rootId, points: settled.points,
+      counted: Boolean(group?.counted) || settled.points > 0,
+      updatedAt: now}, {merge: true});
+    if (inviter && inviter !== uid) {
+      const inviterRef = db.collection(points.POINTS).doc(inviter);
+      tx.set(db.collection("pointsInviteAwards").doc(uid), {inviter, uid,
+        at: now});
+      tx.set(inviterRef, {
+        lifetime: FirestoreFieldValue.increment(points.BONUS.INVITE),
+        available: FirestoreFieldValue.increment(points.BONUS.INVITE),
+        badges: {invited_friend: Date.now()},
+        facts: {invited: true}}, {merge: true});
+      tx.set(inviterRef.collection(points.ENTRIES).doc(), {
+        kind: points.ENTRY.INVITE, points: points.BONUS.INVITE,
+        friendName: String(user.fullName || "").split(" ")[0].slice(0, 60),
+        createdAt: now});
+    }
+    const before = points.levelOf(lifetimeBefore).level;
+    const after = points.levelOf(lifetime).level;
+    return {uid, add, code, reason, inviter,
+      level: after !== before && add > 0 ? after : "",
+      lang: String(user.preferredLanguage || "en").slice(0, 2)};
+  });
+}
+
+/**
+ * The push after points move.
+ *
+ * @param {object} moved settlePackagePoints() result.
+ * @return {Promise<void>}
+ */
+async function pushPoints(moved) {
+  if (!moved || !moved.add) return;
+  const words = points.pointsPushText({points: moved.add, code: moved.code,
+    reason: moved.reason, level: moved.level, kind: points.ENTRY.PACKAGE,
+    lang: moved.lang});
+  await sendPreferenceNotification({uid: moved.uid,
+    preferenceKey: "shipmentActivity", title: words.title, body: words.body,
+    data: {type: "points"}});
+  if (moved.inviter) {
+    const inviter = await admin.firestore().collection("users")
+        .doc(moved.inviter).get();
+    const lang = String(inviter.data()?.preferredLanguage || "en")
+        .slice(0, 2);
+    const w = points.pointsPushText({points: points.BONUS.INVITE,
+      kind: points.ENTRY.INVITE, lang});
+    await sendPreferenceNotification({uid: moved.inviter,
+      preferenceKey: "shipmentActivity", title: w.title, body: w.body,
+      data: {type: "points"}});
+  }
+}
+
+exports.settleLinePoints = onDocumentWritten(
+    {document: "containerLines/{lineId}", maxInstances: 2, concurrency: 20},
+    async (event) => {
+      const after = event.data?.after?.exists ? event.data.after.data() :
+        null;
+      const before = event.data?.before?.exists ? event.data.before.data() :
+        null;
+      const line = after || before;
+      if (!line || !points.isLaawolBooked(line)) return;
+      // Only what points read: price, payments, delivery, removal.
+      const keys = ["priceCents", "paidCents", "deliveredAt", "removed",
+        "deleted", "rootLineId"];
+      if (after && before && keys.every((k) =>
+        JSON.stringify(after[k] ?? null) ===
+          JSON.stringify(before[k] ?? null))) {
+        return;
+      }
+      const db = admin.firestore();
+      const lineId = event.params.lineId;
+      try {
+        const moved = await settlePackagePoints(db, {
+          businessId: String(line.businessId || ""),
+          rootId: points.rootOf(line, lineId), lineId, lineBefore: before});
+        await pushPoints(moved);
+      } catch (error) {
+        console.error("points settle failed", lineId, error);
+      }
+    });
+
+/**
+ * Gives the profile bonus once the name, email and home country are in.
+ *
+ * @param {object} db Firestore.
+ * @param {string} uid The person.
+ * @return {Promise<void>}
+ */
+async function settleProfilePoints(db, uid) {
+  await db.runTransaction(async (tx) => {
+    const ref = db.collection(points.POINTS).doc(uid);
+    const [snap, userSnap] = await Promise.all([tx.get(ref),
+      tx.get(db.collection("users").doc(uid))]);
+    const user = userSnap.exists ? userSnap.data() || {} : {};
+    const account = pointsStartAccount(tx, db, uid,
+        snap.exists ? snap.data() : null, user);
+    if (account.profileBonus || !points.profileComplete(user)) return;
+    const now = FirestoreFieldValue.serverTimestamp();
+    tx.set(ref, {profileBonus: true,
+      lifetime: (Number(account.lifetime) || 0) + points.BONUS.PROFILE,
+      available: (Number(account.available) || 0) + points.BONUS.PROFILE,
+      updatedAt: now}, {merge: true});
+    tx.set(ref.collection(points.ENTRIES).doc("profile"), {
+      kind: points.ENTRY.PROFILE, points: points.BONUS.PROFILE,
+      createdAt: now});
+  });
+}
+
+exports.getMyPoints = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, maxInstances: 3},
+    async (request) => {
+      const uid = requireAuth(request);
+      const db = admin.firestore();
+      const cfg = await loadPointsConfig(db);
+      if (!pointsOnFor(cfg, uid)) return {enabled: false};
+      // Joining +100 for every account, and the profile bonus when due.
+      await settleProfilePoints(db, uid);
+      const userDoc = await db.collection("users").doc(uid).get();
+      await ensureInviteCode(db, uid, String(userDoc.data()?.fullName || ""));
+      const ref = db.collection(points.POINTS).doc(uid);
+      const [snap, entries, userSnap] = await Promise.all([ref.get(),
+        ref.collection(points.ENTRIES).orderBy("createdAt", "desc")
+            .limit(60).get(),
+        db.collection("users").doc(uid).get()]);
+      const user = userSnap.data() || {};
+      const view = points.accountView(snap.data() || {},
+          entries.docs.map((d) => ({id: d.id, ...d.data()})));
+      return {...view,
+        invitedBy: Boolean(user.pointsInvitedBy),
+        canUseInviteCode: !user.pointsInvitedBy && view.packages === 0,
+        inviteUrl: view.inviteCode ?
+          `https://laawoldigital.com/i/${view.inviteCode}` : ""};
+    });
+
+exports.usePointsInviteCode = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, maxInstances: 2},
+    async (request) => {
+      const uid = requireAuth(request);
+      const code = points.normalizeInviteCode(request.data?.code);
+      if (!code) {
+        throw new HttpsError("invalid-argument", "invite_code_invalid");
+      }
+      const db = admin.firestore();
+      const invite = await db.collection(points.INVITES).doc(code).get();
+      const inviter = String(invite.data()?.uid || "");
+      if (!inviter) throw new HttpsError("not-found", "invite_code_invalid");
+      if (inviter === uid) {
+        throw new HttpsError("failed-precondition", "invite_own_code");
+      }
+      const userRef = db.collection("users").doc(uid);
+      const user = (await userRef.get()).data() || {};
+      if (user.pointsInvitedBy) {
+        throw new HttpsError("failed-precondition", "invite_already_set");
+      }
+      // Only a phone Laawol has never seen (decision 12).
+      const phone = String(user.phone || "");
+      if (phone) {
+        const seen = await db.collection("containerLines")
+            .where("customerPhoneE164", "==", phone).limit(1).get();
+        if (!seen.empty) {
+          throw new HttpsError("failed-precondition", "invite_not_new");
+        }
+      }
+      const account = await db.collection(points.POINTS).doc(uid).get();
+      if ((Number(account.data()?.facts?.packages) || 0) > 0) {
+        throw new HttpsError("failed-precondition", "invite_not_new");
+      }
+      await userRef.set({pointsInvitedBy: inviter,
+        pointsInvitedAt: FirestoreFieldValue.serverTimestamp()},
+      {merge: true});
+      const inviterUser = await db.collection("users").doc(inviter).get();
+      return {ok: true, inviterName: String(inviterUser.data()?.fullName ||
+        "").split(" ")[0].slice(0, 60)};
+    });

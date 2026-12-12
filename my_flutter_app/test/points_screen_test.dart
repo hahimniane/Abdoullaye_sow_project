@@ -1,0 +1,384 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:my_flutter_app/l10n/app_localizations.dart';
+import 'package:my_flutter_app/screens/points_screen.dart';
+import 'package:my_flutter_app/services/notification_routing.dart';
+import 'package:my_flutter_app/services/points_service.dart';
+
+Map<String, Object?> _json({
+  bool enabled = true,
+  bool canUseInviteCode = false,
+  List<Map<String, Object?>>? badges,
+  List<Map<String, Object?>>? entries,
+}) => {
+  'enabled': enabled,
+  'lifetime': 1340,
+  'available': 1340,
+  'level': 'silver',
+  'min': 1000,
+  'next': 'gold',
+  'nextMin': 5000,
+  'toNext': 3660,
+  'progress': 0.09,
+  'packages': 3,
+  'inviteCode': 'AMINATA7',
+  'inviteUrl': 'https://laawoldigital.com/i/AMINATA7',
+  'invitedBy': false,
+  'canUseInviteCode': canUseInviteCode,
+  'badges':
+      badges ??
+      [
+        {'id': 'first_package', 'unlockedAtMs': 1767500000000},
+      ],
+  'entries':
+      entries ??
+      [
+        {
+          'id': 'a',
+          'kind': 'package',
+          'reason': 'payment_cancelled',
+          'points': -240,
+          'code': 'RQ-7K2P',
+          'businessName': 'Company B',
+          'friendName': '',
+          'createdAtMs': 1767600000000,
+        },
+        {
+          'id': 'b',
+          'kind': 'package',
+          'reason': 'delivered',
+          'points': 240,
+          'code': 'RQ-7K2P',
+          'businessName': 'Company B',
+          'friendName': '',
+          'createdAtMs': 1767500000000,
+        },
+        {
+          'id': 'c',
+          'kind': 'invite',
+          'reason': '',
+          'points': 200,
+          'code': '',
+          'businessName': '',
+          'friendName': 'Aminata',
+          'createdAtMs': 1767400000000,
+        },
+        {
+          'id': 'd',
+          'kind': 'welcome',
+          'reason': '',
+          'points': 100,
+          'code': '',
+          'businessName': '',
+          'friendName': '',
+          'createdAtMs': 1767300000000,
+        },
+      ],
+};
+
+class _FakeService implements PointsService {
+  _FakeService(this.data, {this.inviteError});
+  final Object? data;
+  final String inviteResult = 'Fatou';
+  final PointsInviteFailureReason? inviteError;
+  final codes = <String>[];
+
+  @override
+  Future<PointsSummary?> fetch() async => parsePointsSummary(data);
+
+  @override
+  Future<String> useInviteCode(String code) async {
+    codes.add(code);
+    if (inviteError != null) throw PointsInviteFailure(inviteError!);
+    return inviteResult;
+  }
+}
+
+class _FailingService implements PointsService {
+  @override
+  Future<PointsSummary?> fetch() async => throw Exception('boom');
+  @override
+  Future<String> useInviteCode(String code) async => '';
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  Widget child, {
+  String locale = 'en',
+}) async {
+  tester.view.physicalSize = const Size(900, 3200);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: Locale(locale),
+      supportedLocales: const [Locale('en'), Locale('fr')],
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      home: Scaffold(body: child),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('en');
+    await initializeDateFormatting('fr');
+  });
+
+  group('parsePointsSummary', () {
+    test('disabled, missing or malformed answers are null', () {
+      expect(parsePointsSummary({'enabled': false}), isNull);
+      expect(parsePointsSummary(null), isNull);
+      expect(parsePointsSummary('x'), isNull);
+      expect(parsePointsSummary({'lifetime': 5}), isNull);
+    });
+
+    test('reads the numbers, the eight badges and the entries', () {
+      final s = parsePointsSummary(_json())!;
+      expect(s.lifetime, 1340);
+      expect(s.level, PointsLevel.silver);
+      expect(s.next, PointsLevel.gold);
+      expect(s.toNext, 3660);
+      expect(s.badges, hasLength(8));
+      expect(s.unlockedBadges, 1);
+      expect(s.entries.first.points, -240);
+      expect(s.hasInviteCode, isTrue);
+    });
+
+    test('a badge the server left out is locked; progress is clamped', () {
+      final s = parsePointsSummary({
+        ..._json(badges: []),
+        'progress': 7,
+        'next': '',
+      })!;
+      expect(s.badges.every((b) => !b.unlocked), isTrue);
+      expect(s.progress, 1.0);
+      expect(s.next, isNull);
+    });
+
+    test('invite refusals map to a reason', () {
+      expect(
+        parsePointsInviteFailure('invite_own_code'),
+        PointsInviteFailureReason.ownCode,
+      );
+      expect(
+        parsePointsInviteFailure('INVITE_CODE_INVALID'),
+        PointsInviteFailureReason.invalid,
+      );
+      expect(
+        parsePointsInviteFailure('something else'),
+        PointsInviteFailureReason.other,
+      );
+      expect(parsePointsInviteFailure(null), PointsInviteFailureReason.other);
+    });
+
+    test('signed points use a real minus sign', () {
+      expect(pointsSigned(240, 'en'), '+240');
+      expect(pointsSigned(-240, 'en'), '−240');
+    });
+  });
+
+  test('a points push opens the Points page', () {
+    final route = routeForNotificationData({'type': 'points'});
+    expect(route?.name, '/points');
+  });
+
+  test('every points key is in both ARBs with matching metadata', () {
+    Map<String, dynamic> read(String f) =>
+        jsonDecode(File('lib/l10n/$f').readAsStringSync())
+            as Map<String, dynamic>;
+    final en = read('app_en.arb');
+    final fr = read('app_fr.arb');
+    for (final k in en.keys.where(
+      (k) => k.startsWith('points') || k.startsWith('@points'),
+    )) {
+      expect(fr.containsKey(k), isTrue, reason: k);
+    }
+    for (final k in fr.keys.where(
+      (k) => k.startsWith('points') || k.startsWith('@points'),
+    )) {
+      expect(en.containsKey(k), isTrue, reason: k);
+    }
+  });
+
+  group('home card', () {
+    testWidgets('shows nothing when points are off', (tester) async {
+      await _pump(
+        tester,
+        PointsHomeCard(service: _FakeService({'enabled': false})),
+      );
+      expect(find.byKey(const Key('points-home-card')), findsNothing);
+      expect(find.textContaining('points'), findsNothing);
+    });
+
+    testWidgets('shows nothing on an error', (tester) async {
+      await _pump(tester, PointsHomeCard(service: _FailingService()));
+      expect(find.byKey(const Key('points-home-card')), findsNothing);
+    });
+
+    testWidgets('shows level, points and the way to the next level', (
+      tester,
+    ) async {
+      await _pump(tester, PointsHomeCard(service: _FakeService(_json())));
+      expect(find.text('Laawol points · Silver'), findsOneWidget);
+      expect(find.text('1,340 points'), findsOneWidget);
+      expect(find.text('3,660 points to Gold'), findsOneWidget);
+    });
+
+    testWidgets('tapping opens the Points page', (tester) async {
+      await _pump(tester, PointsHomeCard(service: _FakeService(_json())));
+      await tester.tap(find.byKey(const Key('points-home-card')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('points-level-card')), findsOneWidget);
+    });
+  });
+
+  group('points page', () {
+    testWidgets('level, points and progress in English', (tester) async {
+      await _pump(tester, PointsScreen(service: _FakeService(_json())));
+      expect(find.text('Silver'), findsWidgets);
+      expect(find.byKey(const Key('points-count')), findsOneWidget);
+      expect(find.text('1,340 points'), findsOneWidget);
+      expect(find.text('3,660 points to Gold'), findsOneWidget);
+      expect(find.text('Gold at 5,000'), findsOneWidget);
+      expect(
+        find.text(
+          'Coming soon: use your Laawol points for discounts and free shipping.',
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.text(
+          "Points have no cash value and can't be exchanged for money. Laawol may update this program.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('How Laawol points work'), findsOneWidget);
+    });
+
+    testWidgets('level, points and progress in French', (tester) async {
+      await _pump(
+        tester,
+        PointsScreen(service: _FakeService(_json())),
+        locale: 'fr',
+      );
+      expect(find.text('points Laawol'), findsOneWidget);
+      expect(find.text('Argent'), findsWidgets);
+      expect(find.textContaining('points avant Or'), findsOneWidget);
+      expect(
+        find.text('Comment fonctionnent les points Laawol'),
+        findsOneWidget,
+      );
+      expect(find.text('Colis RQ-7K2P livré'), findsOneWidget);
+    });
+
+    testWidgets('history lines, including a negative entry', (tester) async {
+      await _pump(tester, PointsScreen(service: _FakeService(_json())));
+      expect(find.text('Payment cancelled on package RQ-7K2P'), findsOneWidget);
+      expect(find.text('−240'), findsOneWidget);
+      expect(find.text('Package RQ-7K2P delivered'), findsOneWidget);
+      expect(find.text('+240'), findsOneWidget);
+      expect(find.text('Aminata received their first package'), findsOneWidget);
+      expect(find.text('Welcome to Laawol'), findsWidgets);
+    });
+
+    testWidgets('badges: unlocked and locked look different', (tester) async {
+      await _pump(tester, PointsScreen(service: _FakeService(_json())));
+      expect(
+        find.byKey(const ValueKey('points-badge-first_package-unlocked')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('points-badge-first_barrel-locked')),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.lock_outline), findsNWidgets(7));
+      expect(find.text('1 of 8'), findsOneWidget);
+      expect(find.text('3 of 5'), findsOneWidget);
+    });
+
+    testWidgets('invite field is hidden unless the server allows it', (
+      tester,
+    ) async {
+      await _pump(tester, PointsScreen(service: _FakeService(_json())));
+      expect(find.byKey(const Key('points-who-invited')), findsNothing);
+      expect(find.text('AMINATA7'), findsOneWidget);
+    });
+
+    testWidgets('invite field shows and applies a code', (tester) async {
+      final service = _FakeService(_json(canUseInviteCode: true));
+      await _pump(tester, PointsScreen(service: service));
+      expect(find.byKey(const Key('points-who-invited')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('points-code-field')),
+        'FATOU1',
+      );
+      await tester.tap(find.byKey(const Key('points-code-apply')));
+      await tester.pumpAndSettle();
+      expect(service.codes, ['FATOU1']);
+      expect(find.text('Fatou invited you. Thank you!'), findsOneWidget);
+    });
+
+    testWidgets('a refused code says why', (tester) async {
+      final service = _FakeService(
+        _json(canUseInviteCode: true),
+        inviteError: PointsInviteFailureReason.ownCode,
+      );
+      await _pump(tester, PointsScreen(service: service));
+      await tester.enterText(
+        find.byKey(const Key('points-code-field')),
+        'AMINATA7',
+      );
+      await tester.tap(find.byKey(const Key('points-code-apply')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('points-code-error')), findsOneWidget);
+      expect(find.text("That's your own code."), findsOneWidget);
+    });
+
+    testWidgets('Share on WhatsApp opens wa.me with the invite link', (
+      tester,
+    ) async {
+      Uri? opened;
+      await _pump(
+        tester,
+        PointsScreen(
+          service: _FakeService(_json()),
+          launcher: (uri) async {
+            opened = uri;
+            return true;
+          },
+        ),
+      );
+      await tester.tap(find.byKey(const Key('points-share-whatsapp')));
+      await tester.pumpAndSettle();
+      expect(opened?.host, 'wa.me');
+      expect(
+        opened?.queryParameters['text'],
+        contains('https://laawoldigital.com/i/AMINATA7'),
+      );
+    });
+
+    testWidgets('an error offers a retry; points off shows nothing', (
+      tester,
+    ) async {
+      await _pump(tester, PointsScreen(service: _FailingService()));
+      expect(find.byKey(const Key('points-retry')), findsOneWidget);
+      await _pump(
+        tester,
+        PointsScreen(service: _FakeService({'enabled': false})),
+      );
+      expect(find.byKey(const Key('points-level-card')), findsNothing);
+    });
+  });
+}

@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../widgets/customer_notification_bell.dart';
 import 'fleet_driver_shell.dart';
+import 'points_screen.dart';
 
 /// The content of each persistent-navbar tab. Services of the same nature live
 /// together: Shipping, Cars, and Activity. These are the *roots* of the tab
@@ -62,6 +63,8 @@ class HomeTab extends StatelessWidget {
             const FleetDriverHomeCard(
               padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
             ),
+            // Laawol points: nothing at all unless the program is on for them.
+            if (signedIn) const PointsHomeCard(),
             RiseIn(
               index: 1,
               child: Padding(

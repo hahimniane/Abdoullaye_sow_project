@@ -1,0 +1,157 @@
+"use strict";
+
+/**
+ * Ringing alerts for new package requests (DoorDash-style).
+ *
+ * A new request rings on the phones of everyone at the business who can
+ * answer requests: a ringtone of about 30 seconds, then a second ring 30
+ * seconds later if nobody has opened the request. Opening it on any phone
+ * stops the ringing on every phone.
+ *
+ * Pure helpers only: index.js does the Firestore and FCM work.
+ */
+
+/** Request events that ring. Everything else stays a plain push. */
+const RING_EVENTS = Object.freeze(["new", "ask_new", "card_paid"]);
+
+/** Android notification channel created by the app (sound res/raw). */
+const ANDROID_CHANNEL = "new_request_ring";
+/** Android sound name (res/raw/new_request.ogg, no extension). */
+const ANDROID_SOUND = "new_request";
+/** iOS sound in the app bundle. Apple plays at most 30 seconds. */
+const IOS_SOUND = "new_request.caf";
+/** Seconds between the first ring and the second. */
+const SECOND_RING_DELAY_S = 30;
+/** How many rings in all. */
+const MAX_RINGS = 2;
+
+/** Collection holding one ring state per request. */
+const RINGS = "packageRequestRings";
+
+/**
+ * @param {string} event A request notification event.
+ * @return {boolean} Whether it rings.
+ */
+function eventRings(event) {
+  return RING_EVENTS.includes(String(event || ""));
+}
+
+/**
+ * The tag both platforms use so the second ring replaces the first and the
+ * stop signal can remove it.
+ *
+ * @param {string} requestId The request.
+ * @return {string} The tag.
+ */
+function ringTag(requestId) {
+  return `req_${String(requestId || "").replace(/[^A-Za-z0-9_-]/g, "")}`
+      .slice(0, 60);
+}
+
+/**
+ * Splits a person's push tokens into ringing ones and plain ones. A phone
+ * where the person turned ringing off (fcmTokens/{id}.ringRequests === false)
+ * gets the normal push.
+ *
+ * @param {Array<object>} tokenDocs Tokens ({token, ringRequests}).
+ * @return {{ring: string[], plain: string[]}} The split.
+ */
+function splitRingTokens(tokenDocs) {
+  const ring = [];
+  const plain = [];
+  for (const item of tokenDocs || []) {
+    const token = String(item?.token || "").trim();
+    if (!token) continue;
+    if (item.ringRequests === false) plain.push(token);
+    else ring.push(token);
+  }
+  return {ring, plain};
+}
+
+/**
+ * The FCM platform options that make a push ring.
+ *
+ * @param {string} requestId The request.
+ * @return {{android: object, apns: object}} Options for an FCM message.
+ */
+function ringPlatformOptions(requestId) {
+  const tag = ringTag(requestId);
+  return {
+    android: {
+      priority: "high",
+      notification: {
+        channelId: ANDROID_CHANNEL,
+        sound: ANDROID_SOUND,
+        tag,
+        defaultSound: false,
+        notificationPriority: "PRIORITY_MAX",
+        visibility: "PUBLIC",
+      },
+    },
+    apns: {
+      headers: {
+        "apns-priority": "10",
+        "apns-push-type": "alert",
+        "apns-collapse-id": tag,
+      },
+      payload: {
+        aps: {
+          "sound": IOS_SOUND,
+          "interruption-level": "time-sensitive",
+          "thread-id": tag,
+        },
+      },
+    },
+  };
+}
+
+/**
+ * A data-only message telling the app to stop ringing for a request.
+ *
+ * @param {string} requestId The request.
+ * @return {object} FCM message fields (without tokens).
+ */
+function ringStopMessage(requestId) {
+  return {
+    data: {type: "ring_stop", requestId: String(requestId || ""),
+      tag: ringTag(requestId)},
+    android: {priority: "high"},
+    apns: {
+      headers: {"apns-priority": "5", "apns-push-type": "background"},
+      payload: {aps: {"content-available": 1}},
+    },
+  };
+}
+
+/**
+ * Whether the second ring should go.
+ *
+ * @param {object|null} ring The ring state (packageRequestRings doc).
+ * @param {object|null} request The request as it is now.
+ * @return {boolean} True to ring again.
+ */
+function secondRingDue(ring, request) {
+  if (!ring || !request) return false;
+  if (ring.stoppedAt) return false;
+  if ((Number(ring.rings) || 0) >= MAX_RINGS) return false;
+  // Somebody moved the request on (priced it, closed it, the customer left):
+  // no more ringing. The status is compared with the one it had at the
+  // first ring, so a paid-barrels request (already confirmed) still rings.
+  return String(request.status || "") === String(ring.statusAtRing || "");
+}
+
+module.exports = {
+  RING_EVENTS,
+  ANDROID_CHANNEL,
+  ANDROID_SOUND,
+  IOS_SOUND,
+  SECOND_RING_DELAY_S,
+  MAX_RINGS,
+  RINGS,
+  eventRings,
+  ringTag,
+  splitRingTokens,
+  ringPlatformOptions,
+  ringStopMessage,
+  secondRingDue,
+};

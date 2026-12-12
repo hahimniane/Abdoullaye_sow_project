@@ -26,6 +26,9 @@
   # /i/ like /t/; without it (a customer's phone camera) the browser lands on a
   # plain notice. The code is deliberately NOT carried over: that page shows
   # nothing about any product.
+  # Laawol points invite links (letters then digits, never a dash) come
+  # first: the code rides along as ?invite= for after sign-in.
+  RewriteRule ^i/([A-Za-z]{3,8}[0-9]{1,4})/?$ /?invite=$1 [R=302,L]
   RewriteRule ^i/([A-Za-z0-9-]{4,40})/?$ /?service=item-tag [R=302,L]
   # Package requests (docs/PACKAGE_REQUESTS.md §8.8): a business's request
   # link /r/<slug> and the WhatsApp estimate button /e/<token>. The app

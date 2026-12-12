@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The new-request ringtone is only named by pushes and the notification
+     channel, never by code: keep it when resources are shrunk. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/new_request" />

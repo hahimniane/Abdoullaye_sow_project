@@ -306,9 +306,8 @@ test("the Functions emulator cannot send outbound push notifications", () => {
   const emulatorGuard = notificationSource.indexOf(
       "process.env.FUNCTIONS_EMULATOR === \"true\"",
   );
-  const outboundSend = notificationSource.indexOf(
-      "admin.messaging().sendEachForMulticast",
-  );
+  // The send itself is sendPushToTokens (ringing alerts, request_ring.js).
+  const outboundSend = notificationSource.indexOf("sendPushToTokens(");
 
   assert.ok(emulatorGuard >= 0, "missing Functions emulator push guard");
   assert.ok(
