@@ -49,6 +49,8 @@ void main() {
       screen.indexOf('/// One remembered customer, offered as something to tap.'),
     );
     expect(tile, contains('if (miles != null)'));
-    expect(tile, contains("'\${place.availableSpaces} free'"));
+    // Both words come from the ARB files (English and French).
+    expect(tile, contains('parkSpacesFree(place.availableSpaces)'));
+    expect(tile, contains('parkMilesAway('));
   });
 }

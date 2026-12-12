@@ -10,11 +10,12 @@ import {
   badgeName,
   formatPoints,
   historyLine,
+  inviteCodeFromInput,
   inviteErrorText,
+  invitedByText,
   inviteLinkLabel,
   inviteWhatsAppHref,
   levelName,
-  normalizeInviteCode,
   pointsCountText,
   progressText,
   signedPoints,
@@ -136,7 +137,7 @@ export function PointsPanel({
         )}
       </section>
 
-      <HowPointsWork />
+      <HowPointsWork account={account} />
     </div>
   );
 }
@@ -161,7 +162,7 @@ function InvitePanel({ account, onInviteUsed }: { account: PointsAccount; onInvi
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const clean = normalizeInviteCode(code);
+    const clean = inviteCodeFromInput(code);
     if (!clean) {
       setError(inviteErrorText({ message: "invite_code_invalid" }, lang));
       return;
@@ -188,7 +189,7 @@ function InvitePanel({ account, onInviteUsed }: { account: PointsAccount; onInvi
         </div>
       </div>
       <div className="points-invite">
-        <p>You get 200 points when their first package is delivered and paid.</p>
+        <p>You get 200 points when their first package of $25 or more is delivered and paid.</p>
         {account.inviteCode && (
           <>
             <div className="points-invite-code">
@@ -219,9 +220,9 @@ function InvitePanel({ account, onInviteUsed }: { account: PointsAccount; onInvi
               <input
                 autoCapitalize="characters"
                 id="points-invite-input"
-                maxLength={14}
+                maxLength={200}
                 onChange={(event) => setCode(event.target.value)}
-                placeholder="Invite code"
+                placeholder="Invite code or link"
                 value={code}
               />
               <button className="secondary-button" disabled={busy || !code.trim()} type="submit">
@@ -233,9 +234,10 @@ function InvitePanel({ account, onInviteUsed }: { account: PointsAccount; onInvi
         )}
         {done !== "" || (account.invitedBy && !account.canUseInviteCode) ? (
           <small className="points-note">
-            {lang === "fr"
-              ? done ? `Merci ! ${done} vous a invité.` : "Vous avez rejoint Laawol avec un code d'invitation."
-              : done ? `Thanks! ${done} invited you.` : "You joined Laawol with an invite code."}
+            {done
+              ? lang === "fr" ? `Merci ! ${done} vous a invité.` : `Thanks! ${done} invited you.`
+              : invitedByText(account.invitedByName, lang) ||
+                (lang === "fr" ? "Vous avez rejoint Laawol avec un code d'invitation." : "You joined Laawol with an invite code.")}
           </small>
         ) : null}
       </div>
@@ -243,7 +245,16 @@ function InvitePanel({ account, onInviteUsed }: { account: PointsAccount; onInvi
   );
 }
 
-function HowPointsWork() {
+function BonusItem({ done, children }: { done: boolean; children: string }) {
+  return (
+    <li className={done ? "points-bonus-done" : undefined}>
+      {done && <Check aria-hidden="true" size={14} style={{ marginRight: 6, verticalAlign: "-2px" }} />}
+      {children}
+    </li>
+  );
+}
+
+function HowPointsWork({ account }: { account: PointsAccount }) {
   return (
     <section className="panel">
       <div className="panel-header">
@@ -261,10 +272,10 @@ function HowPointsWork() {
         <p>If a payment is cancelled or the price changes, your points change with it. You always see why in your history.</p>
         <h3>Bonus points</h3>
         <ul>
-          <li>Joining Laawol +100</li>
-          <li>Your first package +100</li>
-          <li>Complete your profile +50</li>
-          <li>A friend you invited gets their first package +200</li>
+          <BonusItem done={account.bonuses.welcome}>Joining Laawol +100</BonusItem>
+          <BonusItem done={account.bonuses.firstPackage}>Your first package +100</BonusItem>
+          <BonusItem done={account.bonuses.profile}>Complete your profile (name and home country) +50</BonusItem>
+          <li>A friend you invited gets their first package of $25 or more +200</li>
           <li>+25 Rate the company after each delivery</li>
         </ul>
         <p>Your level counts every point you have ever earned.</p>

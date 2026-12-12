@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -22,6 +23,9 @@ String _greeting(AppLocalizations l10n) {
   return l10n.goodEvening;
 }
 
+/// A person with a real account; a guest session (anonymous) is not.
+bool _isSignedInCustomer(User? user) => user != null && !user.isAnonymous;
+
 /// Home tab — who you are, the one thing the app is for, and the way in.
 ///
 /// This screen used to be a greeting, a sign-in slab and three rows, with the
@@ -39,7 +43,9 @@ class HomeTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final l10n = AppLocalizations.of(context)!;
-    final signedIn = auth.user != null;
+    // A guest (anonymous session) is not signed in: no points, and the
+    // sign-in row is offered.
+    final signedIn = _isSignedInCustomer(auth.user);
     return Scaffold(
       backgroundColor: AppColors.cream,
       body: SafeArea(
@@ -64,7 +70,10 @@ class HomeTab extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
             ),
             // Laawol points: nothing at all unless the program is on for them.
-            if (signedIn) const PointsHomeCard(),
+            PointsHomeCardGate(
+              uid: auth.user?.uid,
+              isAnonymous: auth.user?.isAnonymous ?? true,
+            ),
             RiseIn(
               index: 1,
               child: Padding(
@@ -491,7 +500,7 @@ class ActivityTab extends StatelessWidget {
                 ],
               ),
             ),
-            if (auth.user == null) ...[
+            if (!_isSignedInCustomer(auth.user)) ...[
               const SizedBox(height: 18),
               RiseIn(
                 index: 4,

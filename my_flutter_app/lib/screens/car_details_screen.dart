@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../utils/friendly_error.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/date_display.dart';
 import '../models/car.dart';
@@ -470,7 +471,13 @@ class CarDetailsScreen extends StatelessWidget {
     try {
       await FavoriteCarsService().setFavorite(car, value);
     } catch (error) {
-      if (context.mounted) showErrorSnackBar(context, '$error');
+      debugPrint('Favorite failed: $error');
+      if (context.mounted) {
+        showErrorSnackBar(
+          context,
+          friendlyErrorText(AppLocalizations.of(context)!, error),
+        );
+      }
     }
   }
 
@@ -833,7 +840,8 @@ class CarDetailsScreen extends StatelessWidget {
     } catch (error) {
       buyerPhoneController.dispose();
       if (context.mounted) {
-        showErrorSnackBar(context, l10n.operationFailed('$error'));
+        debugPrint('Hold pricing failed: $error');
+        showErrorSnackBar(context, friendlyErrorText(l10n, error));
       }
       return;
     }
@@ -1289,7 +1297,7 @@ class CarDetailsScreen extends StatelessWidget {
     launchUrl(uri).catchError((error) {
       messenger?.showSnackBar(
         SnackBar(
-          content: Text(localizations.operationFailed('$error')),
+          content: Text(friendlyErrorText(localizations, error)),
           backgroundColor: Colors.red,
         ),
       );

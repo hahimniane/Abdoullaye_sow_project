@@ -12,12 +12,62 @@ import 'my_card_screen.dart';
 import 'team_cards_screen.dart';
 import '../utils/business_permissions.dart';
 import '../services/support_service.dart';
+import '../services/account_deletion.dart';
 import '../services/biometric_lock_service.dart';
 import '../services/business_card.dart';
 import '../theme/app_colors.dart';
 import '../utils/action_confirmation.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/customer_notification_bell.dart';
+
+/// The proof step of the delete-account dialog: a password field only for a
+/// password account; for Google/Apple/phone accounts a note on how they will
+/// confirm.
+class DeleteAccountProofStep extends StatelessWidget {
+  const DeleteAccountProofStep({
+    super.key,
+    required this.proof,
+    required this.passwordController,
+    this.onSubmitted,
+  });
+
+  final AccountDeletionProof proof;
+  final TextEditingController passwordController;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final note = switch (proof) {
+      AccountDeletionProof.google => l10n.deleteAccountGoogleNote,
+      AccountDeletionProof.apple => l10n.deleteAccountAppleNote,
+      AccountDeletionProof.phone => l10n.phaDeletePhoneOnlyNote,
+      AccountDeletionProof.password => null,
+    };
+    if (note != null) {
+      return Text(
+        note,
+        key: const Key('delete-account-proof-note'),
+        style: Theme.of(context).textTheme.bodySmall,
+      );
+    }
+    return TextField(
+      key: const Key('delete-account-password'),
+      controller: passwordController,
+      autofocus: true,
+      obscureText: true,
+      textInputAction: TextInputAction.done,
+      autofillHints: const [AutofillHints.password],
+      decoration: InputDecoration(
+        labelText: l10n.enterPasswordToDelete,
+        prefixIcon: const Icon(Icons.lock_outline),
+      ),
+      onSubmitted: (value) {
+        if (value.trim().isNotEmpty) onSubmitted?.call(value);
+      },
+    );
+  }
+}
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -97,9 +147,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _handleDeleteAccount() async {
     if (_deletingAccount) return;
     final l10n = AppLocalizations.of(context)!;
-    // A phone account has no password to confirm with: a recent sign-in
-    // with the phone is the proof the server asks for.
-    final phoneOnly = context.read<AuthProvider>().isPhoneOnlyAccount;
+    // Confirm with the method the account really signs in with: a password
+    // only for a password account; Google/Apple for those accounts; a phone
+    // account has none, a recent sign-in with the phone is the proof.
+    final proof = context.read<AuthProvider>().accountDeletionProof;
+    final needsPassword = proof == AccountDeletionProof.password;
     final passwordController = TextEditingController();
     final password = await showDialog<String>(
       context: context,
@@ -118,29 +170,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: Theme.of(dialogContext).textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
-              if (phoneOnly)
-                Text(
-                  l10n.phaDeletePhoneOnlyNote,
-                  key: const Key('delete-account-phone-note'),
-                  style: Theme.of(dialogContext).textTheme.bodySmall,
-                )
-              else
-                TextField(
-                  controller: passwordController,
-                  autofocus: true,
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.password],
-                  decoration: InputDecoration(
-                    labelText: l10n.enterPasswordToDelete,
-                    prefixIcon: const Icon(Icons.lock_outline),
-                  ),
-                  onSubmitted: (value) {
-                    if (value.trim().isNotEmpty) {
-                      Navigator.of(dialogContext).pop(value);
-                    }
-                  },
-                ),
+              DeleteAccountProofStep(
+                proof: proof,
+                passwordController: passwordController,
+                onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+              ),
             ],
           ),
         ),
@@ -153,7 +187,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () {
               final value = passwordController.text;
-              if (phoneOnly || value.trim().isNotEmpty) {
+              if (!needsPassword || value.trim().isNotEmpty) {
                 Navigator.of(dialogContext).pop(value);
               }
             },
@@ -163,7 +197,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     passwordController.dispose();
-    if (password == null || (!phoneOnly && password.isEmpty) || !mounted) {
+    if (password == null || (needsPassword && password.isEmpty) || !mounted) {
       return;
     }
 
@@ -191,6 +225,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) {
         Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
       }
+    } on AccountDeletionCancelled {
+      // The Google/Apple sheet was closed: nothing was deleted, say nothing.
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

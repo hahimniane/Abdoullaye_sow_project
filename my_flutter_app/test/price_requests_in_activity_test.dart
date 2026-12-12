@@ -16,7 +16,7 @@ void main() {
 
     test('Activity subscribes to them and builds them', () {
       final screen = File('lib/screens/orders_screen.dart').readAsStringSync();
-      expect(screen, contains("collection('freightQuoteRequests')"));
+      expect(screen, contains("'freightQuoteRequests'"));
       expect(screen, contains('CustomerOrder.fromPriceRequest'));
       expect(screen, contains('_priceRequests == null'));
     });

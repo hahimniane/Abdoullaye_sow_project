@@ -17,6 +17,8 @@ export type UserProfile = FirestoreRow & {
   email?: string;
   fullName?: string;
   phone?: string;
+  /** ISO alpha-2 code of the customer's home country ("" or missing: not set). */
+  homeCountryId?: string;
   role?: Role;
   adminRole?: PlatformAdminRole;
   platformAdmin?: boolean;

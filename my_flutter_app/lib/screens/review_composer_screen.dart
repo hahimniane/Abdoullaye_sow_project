@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/business_review_service.dart';
+import '../services/points_celebration.dart' show pointsRefreshSignal;
+import '../utils/friendly_error.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_snackbars.dart';
@@ -77,6 +79,8 @@ class _ReviewComposerScreenState extends State<ReviewComposerScreen> {
         rating: _rating,
         comment: comment,
       );
+      // +25 arrives with no push: tell the Home points card to read again.
+      if (awarded > 0) pointsRefreshSignal.value++;
       if (!mounted) return;
       showSuccessSnackBar(
         context,
@@ -89,10 +93,12 @@ class _ReviewComposerScreenState extends State<ReviewComposerScreen> {
       Navigator.of(context).pop(true);
     } on FirebaseFunctionsException catch (error) {
       if (!mounted) return;
+      debugPrint('Review refused: ${error.code} ${error.message}');
       showErrorSnackBar(context, _errorMessage(l10n, error));
       // Already rated: the caller shows its "You rated" state too.
       if (error.code == 'already-exists') Navigator.of(context).pop(true);
     } catch (error) {
+      debugPrint('Review failed: $error');
       if (!mounted) return;
       showErrorSnackBar(context, l10n.reviewSubmitFailed);
     }
@@ -108,7 +114,7 @@ class _ReviewComposerScreenState extends State<ReviewComposerScreen> {
       case 'failed-precondition':
         return l10n.reviewOrderNotCompleted;
       default:
-        return error.message ?? error.code;
+        return friendlyErrorText(l10n, error, fallback: l10n.reviewSubmitFailed);
     }
   }
 
@@ -214,7 +220,7 @@ class _StarPicker extends StatelessWidget {
         for (var value = 1; value <= 5; value++)
           Semantics(
             button: true,
-            label: '$value ${value == 1 ? 'star' : 'stars'}',
+            label: AppLocalizations.of(context)!.starRatingLabel(value),
             child: GestureDetector(
               onTap: () => onChanged(value),
               child: Padding(

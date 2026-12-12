@@ -7,7 +7,7 @@ import { Star, X } from "lucide-react";
 
 import { db, functions } from "@/lib/firebase";
 import { currentLanguage } from "@/lib/format";
-import { isAlreadyRatedError, reviewPointsAwarded } from "@/lib/points";
+import { friendlyErrorText, isAlreadyRatedError, reviewPointsAwarded } from "@/lib/points";
 
 /** What the review callable answered; alreadyRated when it was rated before. */
 export type ReviewResult = { pointsAwarded: number; alreadyRated: boolean };
@@ -91,9 +91,9 @@ export function ReviewComposerDrawer({
         onClose();
         return;
       }
-      setError(
-        err instanceof Error ? err.message : "Could not submit your review.",
-      );
+      // Never the raw Firebase / server message: a friendly line in the page's language.
+      const lang = currentLanguage() === "fr" ? "fr" : "en";
+      setError(friendlyErrorText(err, lang));
     } finally {
       setBusy(false);
     }

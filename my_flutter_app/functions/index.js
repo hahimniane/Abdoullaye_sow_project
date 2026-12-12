@@ -1471,6 +1471,13 @@ exports.updateCustomerProfile = onCall(
         return {success: true, preferredLanguage};
       }
       const fullName = String(request.data?.fullName || "").trim();
+      // Home country (ISO alpha-2; "" clears). Optional: older apps omit it.
+      const homeCountryRaw = request.data?.homeCountryId;
+      const homeCountryId = homeCountryRaw === undefined ? undefined :
+        String(homeCountryRaw || "").trim().toUpperCase();
+      if (homeCountryId && !/^[A-Z]{2}$/.test(homeCountryId)) {
+        throw new HttpsError("invalid-argument", "Choose a valid country");
+      }
       const phone = String(request.data?.phone || "").trim();
       const profileImageUrl =
     String(request.data?.profileImageUrl || "").trim();
@@ -1558,6 +1565,10 @@ exports.updateCustomerProfile = onCall(
         if (profileImageUrl) updates.profileImageUrl = profileImageUrl;
         if (profileImagePath) updates.profileImagePath = profileImagePath;
         if (preferredLanguage) updates.preferredLanguage = preferredLanguage;
+        if (homeCountryId !== undefined) {
+          updates.homeCountryId = homeCountryId ||
+            FirestoreFieldValue.delete();
+        }
         transaction.set(userRef, updates, {merge: true});
       });
 
@@ -2486,7 +2497,7 @@ exports.submitBusinessReview = onCall(
       const relatedCollection = String(
           request.data?.relatedCollection || "",
       ).trim();
-      const relatedId = String(request.data?.relatedId || "").trim();
+      let relatedId = String(request.data?.relatedId || "").trim();
       const businessId = String(request.data?.businessId || "").trim();
       if (
         !REVIEW_ORDER_TYPE_BY_COLLECTION[relatedCollection] ||
@@ -2509,16 +2520,36 @@ exports.submitBusinessReview = onCall(
       // A Laawol package: only one booked through Laawol, rated by the
       // request's maker (the line itself has no uid).
       let packageOwnerUid = "";
+      let packageDelivered = false;
+      let reviewerName = "";
       if (relatedCollection === "containerLines") {
-        const lineSnap = await db.collection("containerLines")
+        let lineSnap = await db.collection("containerLines")
             .doc(relatedId).get();
-        const line = lineSnap.exists ? lineSnap.data() || {} : {};
+        let line = lineSnap.exists ? lineSnap.data() || {} : {};
+        // A split package is one package: its parts are rated once, on the
+        // root line (audit 2026-12-12).
+        const rootId = lineSnap.exists ? points.rootOf(line, relatedId) : "";
+        if (rootId && rootId !== relatedId) {
+          relatedId = rootId;
+          lineSnap = await db.collection("containerLines").doc(rootId).get();
+          line = lineSnap.exists ? lineSnap.data() || {} : {};
+        }
         if (!points.isLaawolBooked(line)) {
           throw new HttpsError("failed-precondition",
               "Only packages booked through Laawol can be rated.");
         }
+        const parts = await db.collection("containerLines")
+            .where("businessId", "==", String(line.businessId || ""))
+            .where("rootLineId", "==", relatedId).get();
+        packageDelivered = points.groupTarget([
+          {id: relatedId, line},
+          ...parts.docs.filter((d) => d.id !== relatedId)
+              .map((d) => ({id: d.id, line: d.data()}))], relatedId).delivered;
         packageOwnerUid = (await pointsOwnerOf(db,
             String(line.requestId || ""))).uid;
+        // The public name is the reviewer's own, never the receiver's.
+        const me = await db.collection("users").doc(uid).get();
+        reviewerName = String(me.data()?.fullName || "");
       }
       const orderRef = db.collection(relatedCollection).doc(relatedId);
       const businessRef = db.collection("businesses").doc(businessId);
@@ -2561,7 +2592,10 @@ exports.submitBusinessReview = onCall(
             order,
             relatedCollection,
         );
-        if (normalizeReviewOrderStatus(statusRaw) !== "completed") {
+        const completed = relatedCollection === "containerLines" ?
+          packageDelivered :
+          normalizeReviewOrderStatus(statusRaw) === "completed";
+        if (!completed) {
           throw new HttpsError(
               "failed-precondition",
               "This order is not completed yet.",
@@ -2582,7 +2616,9 @@ exports.submitBusinessReview = onCall(
         tx.set(reviewRef, {
           businessId,
           customerUid: uid,
-          customerDisplayName: firstNameLastInitial(order, request.auth),
+          customerDisplayName: relatedCollection === "containerLines" ?
+            firstNameLastInitial({customerName: reviewerName}, request.auth) :
+            firstNameLastInitial(order, request.auth),
           orderType: REVIEW_ORDER_TYPE_BY_COLLECTION[relatedCollection],
           relatedCollection,
           relatedId,
@@ -51805,14 +51841,32 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
       // The ring state: the second ring and "stop on every phone" read it
       // (docs/REQUEST_RING.md). create() so a repeated event never resets a
       // ring somebody already stopped.
-      await db.collection(requestRing.RINGS).doc(requestId).create({
+      const ringRef = db.collection(requestRing.RINGS).doc(requestId);
+      await ringRef.create({
         requestId, businessId, event,
         uids: [...people.keys()],
         rings: 1,
         statusAtRing: String(request.status || ""),
         createdAt: FirestoreFieldValue.serverTimestamp(),
-      }).catch((error) => {
+      }).catch(async (error) => {
         if (error?.code !== 6 && error?.code !== "already-exists") throw error;
+        // A NEW ringing event on the same request (card paid, a new ask):
+        // the phones ring again, so "open it to stop it everywhere" must
+        // work again too - un-stop the state for this event (audit
+        // 2026-12-12). The same event repeated never resets it.
+        await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ringRef);
+          const ring = snap.data() || {};
+          if (String(ring.event || "") === event) return;
+          tx.update(ringRef, {event,
+            uids: [...new Set([...(ring.uids || []), ...people.keys()])],
+            statusAtRing: String(request.status || ""),
+            stoppedAt: FirestoreFieldValue.delete(),
+            stoppedBy: FirestoreFieldValue.delete(),
+            reRingAt: FirestoreFieldValue.serverTimestamp()});
+          tx.update(db.collection(PACKAGE_REQUESTS).doc(requestId),
+              {ringStoppedAt: FirestoreFieldValue.delete()});
+        });
       });
     }
     return people.size;
@@ -56141,9 +56195,13 @@ async function pointsOwnerOf(db, requestId) {
   if (direct) return {uid: direct, request};
   const digits = String(request.sender?.phoneE164 || "").replace(/\D/g, "");
   if (!digits) return {uid: "", request};
+  // Only the account that proved this number with a code: anyone can type
+  // a number into a profile (audit 2026-12-12).
   const users = await db.collection("users")
-      .where("normalizedPhone", "==", digits).limit(1).get();
-  return {uid: users.empty ? "" : users.docs[0].id, request};
+      .where("normalizedPhone", "==", digits).limit(10).get();
+  const owner = users.docs.find((d) => d.data()?.phoneVerified === true &&
+    d.data()?.isGuest !== true);
+  return {uid: owner ? owner.id : "", request};
 }
 
 /**
@@ -56214,37 +56272,57 @@ async function ensureInviteCode(db, uid, name) {
 async function settlePackagePoints(db, {businessId, rootId, lineId,
   lineBefore}) {
   const groupRef = db.collection(points.GROUPS).doc(`${businessId}_${rootId}`);
-  const groupsSnap = await db.collection("containerLines")
-      .where("businessId", "==", businessId)
-      .where("rootLineId", "==", rootId).get();
-  const entries = groupsSnap.docs.map((d) => ({id: d.id, line: d.data()}));
-  if (!entries.some((e) => e.id === rootId)) {
-    const rootSnap = await db.collection("containerLines").doc(rootId).get();
-    if (rootSnap.exists) entries.push({id: rootId, line: rootSnap.data()});
+  const rootRef = db.collection("containerLines").doc(rootId);
+  const firstRoot = await rootRef.get();
+  if (!firstRoot.exists || !points.isLaawolBooked(firstRoot.data())) {
+    return null;
   }
-  const root = entries.find((e) => e.id === rootId)?.line;
-  if (!root || !points.isLaawolBooked(root)) return null;
-  const requestId = String(root.requestId || "");
+  const requestId = String(firstRoot.data()?.requestId || "");
   const cfg = await loadPointsConfig(db);
   const {uid, request} = await pointsOwnerOf(db, requestId);
   if (!pointsOnFor(cfg, uid)) return null;
-  const target = points.groupTarget(entries, rootId);
-  // What the package was worth just before this write (the changed line
-  // as it was): tells "became delivered+paid now" from "already was".
-  const beforeEntries = entries.map((e) => e.id === lineId ?
-    {id: e.id, line: lineBefore || {}} : e);
-  const beforeTarget = lineBefore ?
-    points.groupTarget(beforeEntries, rootId) : {points: 0};
+  const inviterId = String((await db.collection("users").doc(uid).get())
+      .data()?.pointsInvitedBy || "");
 
   return db.runTransaction(async (tx) => {
+    // The package's lines are read inside the transaction, so two writes
+    // settling at once never act on a stale copy (audit 2026-12-12).
     const accountRef = db.collection(points.POINTS).doc(uid);
-    const [groupSnap, accountSnap, userSnap] = await Promise.all([
+    const inviterRef = inviterId && inviterId !== uid ?
+      db.collection(points.POINTS).doc(inviterId) : null;
+    const [groupSnap, accountSnap, userSnap, partsSnap, rootSnap,
+      inviterSnap] = await Promise.all([
       tx.get(groupRef), tx.get(accountRef),
-      tx.get(db.collection("users").doc(uid))]);
+      tx.get(db.collection("users").doc(uid)),
+      tx.get(db.collection("containerLines")
+          .where("businessId", "==", businessId)
+          .where("rootLineId", "==", rootId)),
+      tx.get(rootRef),
+      inviterRef ? tx.get(inviterRef) : Promise.resolve(null)]);
+    const entries = partsSnap.docs.map((d) => ({id: d.id, line: d.data()}));
+    if (!entries.some((e) => e.id === rootId) && rootSnap.exists) {
+      entries.push({id: rootId, line: rootSnap.data()});
+    }
+    const root = entries.find((e) => e.id === rootId)?.line;
+    if (!root) return null;
+    const target = points.groupTarget(entries, rootId);
+    // What the package was worth just before this write (the changed line
+    // as it was): tells "became delivered+paid now" from "already was".
+    const beforeEntries = entries.map((e) => e.id === lineId ?
+      {id: e.id, line: lineBefore || {}} : e);
+    const beforeTarget = lineBefore ?
+      points.groupTarget(beforeEntries, rootId) : {points: 0};
     const group = groupSnap.exists ? groupSnap.data() || {} : null;
     if (group?.preLaunch) return null;
-    if (!group && target.points > 0 && beforeTarget.points > 0) {
-      // Delivered and paid before points started (decision 5): never earns.
+    // Delivered before points started (decision 5): never earns. By date
+    // when the launch moment is known, so a refund-then-repay of an old
+    // package cannot earn and a missed trigger on a new one still does.
+    const deliveredBeforeLaunch = cfg.launchAtMs > 0 &&
+      target.deliveredMs > 0 && target.deliveredMs < cfg.launchAtMs &&
+      !cfg.testers.has(uid);
+    const oldPaidPackage = cfg.launchAtMs > 0 ? deliveredBeforeLaunch :
+      target.points > 0 && beforeTarget.points > 0;
+    if (!group && oldPaidPackage) {
       tx.set(groupRef, {uid, preLaunch: true, points: 0, businessId,
         rootId});
       return null;
@@ -56275,7 +56353,11 @@ async function settlePackagePoints(db, {businessId, rootId, lineId,
         lines.push({kind: points.ENTRY.FIRST_PACKAGE,
           points: points.BONUS.FIRST_PACKAGE});
         account.firstPackageBonus = true;
-        inviter = String(user.pointsInvitedBy || "");
+        // The inviter's +200 needs a real first package ($25 or more,
+        // owner 2026-12-12), so a $1 package cannot farm it.
+        if (settled.points >= points.INVITE_MIN_POINTS && inviterRef) {
+          inviter = inviterId;
+        }
       }
     }
     const lifetimeBefore = Number(account.lifetime) || 0;
@@ -56292,14 +56374,16 @@ async function settlePackagePoints(db, {businessId, rootId, lineId,
     tx.set(groupRef, {uid, businessId, rootId, points: settled.points,
       counted: Boolean(group?.counted) || settled.points > 0,
       updatedAt: now}, {merge: true});
-    if (inviter && inviter !== uid) {
-      const inviterRef = db.collection(points.POINTS).doc(inviter);
+    if (inviter && inviterRef) {
       tx.set(db.collection("pointsInviteAwards").doc(uid), {inviter, uid,
         at: now});
+      // Keep the date of the first friend's badge.
+      const inviterBadges = inviterSnap?.data()?.badges || {};
       tx.set(inviterRef, {
         lifetime: FirestoreFieldValue.increment(points.BONUS.INVITE),
         available: FirestoreFieldValue.increment(points.BONUS.INVITE),
-        badges: {invited_friend: Date.now()},
+        ...(inviterBadges.invited_friend ? {} :
+          {badges: {invited_friend: Date.now()}}),
         facts: {invited: true}}, {merge: true});
       tx.set(inviterRef.collection(points.ENTRIES).doc(), {
         kind: points.ENTRY.INVITE, points: points.BONUS.INVITE,
@@ -56434,8 +56518,16 @@ exports.getMyPoints = onCall(
     async (request) => {
       const uid = requireAuth(request);
       const db = admin.firestore();
+      // A guest session (tracking, guest checkout) is not a member.
+      if (request.auth?.token?.firebase?.sign_in_provider === "anonymous") {
+        return {enabled: false};
+      }
       const cfg = await loadPointsConfig(db);
       if (!pointsOnFor(cfg, uid)) return {enabled: false};
+      const userFirst = await db.collection("users").doc(uid).get();
+      if (!userFirst.exists || userFirst.data()?.isGuest === true) {
+        return {enabled: false};
+      }
       // Joining +100 for every account, and the profile bonus when due.
       await settleProfilePoints(db, uid);
       const userDoc = await db.collection("users").doc(uid).get();
@@ -56448,8 +56540,16 @@ exports.getMyPoints = onCall(
       const user = userSnap.data() || {};
       const view = points.accountView(snap.data() || {},
           entries.docs.map((d) => ({id: d.id, ...d.data()})));
+      let invitedByName = "";
+      if (user.pointsInvitedBy) {
+        const inviterUser = await db.collection("users")
+            .doc(String(user.pointsInvitedBy)).get();
+        invitedByName = String(inviterUser.data()?.fullName || "")
+            .split(" ")[0].slice(0, 60);
+      }
       return {...view,
         invitedBy: Boolean(user.pointsInvitedBy),
+        invitedByName,
         canUseInviteCode: !user.pointsInvitedBy && view.packages === 0,
         inviteUrl: view.inviteCode ?
           `https://laawoldigital.com/i/${view.inviteCode}` : ""};
@@ -56475,14 +56575,19 @@ exports.usePointsInviteCode = onCall(
       if (user.pointsInvitedBy) {
         throw new HttpsError("failed-precondition", "invite_already_set");
       }
-      // Only a phone Laawol has never seen (decision 12).
-      const phone = String(user.phone || "");
-      if (phone) {
-        const seen = await db.collection("containerLines")
-            .where("customerPhoneE164", "==", phone).limit(1).get();
-        if (!seen.empty) {
-          throw new HttpsError("failed-precondition", "invite_not_new");
-        }
+      // Only a phone Laawol has never seen (decision 12), and only one the
+      // person proved with a code - a typed number proves nothing
+      // (audit 2026-12-12).
+      const digits = String(user.normalizedPhone || "").replace(/\D/g, "");
+      if (user.phoneVerified !== true || !digits) {
+        throw new HttpsError("failed-precondition", "invite_phone_required");
+      }
+      // Their own requests made before typing the code are fine; a package
+      // already on a container under this number is not.
+      const seen = await db.collection("containerLines")
+          .where("customerPhoneE164", "==", `+${digits}`).limit(1).get();
+      if (!seen.empty) {
+        throw new HttpsError("failed-precondition", "invite_not_new");
       }
       const account = await db.collection(points.POINTS).doc(uid).get();
       if ((Number(account.data()?.facts?.packages) || 0) > 0) {

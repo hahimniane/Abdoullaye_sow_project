@@ -25361,7 +25361,13 @@ class AppLocalizationsEn extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '$countString points';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString points',
+      one: '$countString point',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -25370,7 +25376,13 @@ class AppLocalizationsEn extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '$countString points to $level';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString points to $level',
+      one: '$countString point to $level',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -25476,10 +25488,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pointsWayFirst => 'First package';
 
   @override
-  String get pointsWayProfile => 'Complete your profile';
+  String get pointsWayProfile =>
+      'Complete your profile (name and home country)';
 
   @override
-  String get pointsWayProfileSub => 'Name, email and home country';
+  String get pointsWayProfileSub => 'Name and home country';
 
   @override
   String get pointsWayInvite => 'Invite a friend';
@@ -25674,7 +25687,13 @@ class AppLocalizationsEn extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '+$countString points';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString points',
+      one: '$countString point',
+    );
+    return '+$_temp0';
   }
 
   @override
@@ -25744,6 +25763,86 @@ class AppLocalizationsEn extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return 'Thanks for your rating. +$countString points';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString points',
+      one: '$countString point',
+    );
+    return 'Thanks for your rating. +$_temp0';
+  }
+
+  @override
+  String get deleteAccountGoogleNote =>
+      'You will be asked to confirm with your Google account.';
+
+  @override
+  String get deleteAccountAppleNote =>
+      'You will be asked to confirm with your Apple account.';
+
+  @override
+  String get accountProfileHomeCountry => 'Home country';
+
+  @override
+  String get accountProfileHomeCountryChoose => 'Choose your home country';
+
+  @override
+  String get accountProfileHomeCountryClear => 'Remove home country';
+
+  @override
+  String get ordersLoadError =>
+      'We could not load your orders. Check your connection and try again.';
+
+  @override
+  String pointsInvitedBy(String name) {
+    return 'Invited by $name';
+  }
+
+  @override
+  String get pointsInvitedByNoName => 'Invited by a friend';
+
+  @override
+  String get pointsUnavailable => 'Laawol points are not available yet';
+
+  @override
+  String get perDayUnit => '/day';
+
+  @override
+  String get friendlyErrorNetwork =>
+      'We could not reach Laawol. Check your connection and try again.';
+
+  @override
+  String get friendlyErrorPermission =>
+      'You do not have permission to do that.';
+
+  @override
+  String starRatingLabel(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count stars',
+      one: '$count star',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pointsInviteErrPhoneRequired =>
+      'Sign in with your phone number to use an invite code.';
+
+  @override
+  String parkMilesAway(String miles) {
+    return '$miles mi away';
+  }
+
+  @override
+  String parkSpacesFree(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count spaces free',
+      one: '1 space free',
+    );
+    return '$_temp0';
   }
 }

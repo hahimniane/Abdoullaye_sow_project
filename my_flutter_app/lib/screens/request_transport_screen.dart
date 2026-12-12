@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../data/car_catalog.dart';
+import '../utils/friendly_error.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/date_display.dart';
 import '../models/business_destination_option.dart';
@@ -88,7 +89,8 @@ class _RequestTransportScreenState extends State<RequestTransportScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _loadError = error.toString();
+        debugPrint('Transport options failed: $error');
+        _loadError = friendlyErrorText(AppLocalizations.of(context)!, error);
         _loading = false;
       });
     }

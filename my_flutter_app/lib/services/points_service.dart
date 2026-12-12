@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'waiting_package_service.dart'
     show ContainerCallableCaller, callContainerCallable;
@@ -96,6 +97,20 @@ class PointsEntry {
       createdAtMs > 0 ? DateTime.fromMillisecondsSinceEpoch(createdAtMs) : null;
 }
 
+/// Which one-time bonuses were already earned, from the server (the history
+/// the app gets is only the newest rows, so it cannot tell).
+class PointsBonuses {
+  const PointsBonuses({
+    required this.welcome,
+    required this.firstPackage,
+    required this.profile,
+  });
+
+  final bool welcome;
+  final bool firstPackage;
+  final bool profile;
+}
+
 class PointsSummary {
   const PointsSummary({
     required this.lifetime,
@@ -113,6 +128,8 @@ class PointsSummary {
     required this.canUseInviteCode,
     required this.badges,
     required this.entries,
+    this.invitedByName = '',
+    this.bonuses,
   });
 
   final int lifetime;
@@ -134,6 +151,20 @@ class PointsSummary {
   final bool canUseInviteCode;
   final List<PointsBadge> badges;
   final List<PointsEntry> entries;
+
+  /// The name of the friend whose invite code this person used; '' when
+  /// unknown (or an older server).
+  final String invitedByName;
+
+  /// Null from an older server: the screen then reads the history.
+  final PointsBonuses? bonuses;
+
+  bool _bonus(bool? fromServer, String kind) =>
+      fromServer ?? entries.any((e) => e.kind == kind);
+
+  bool get welcomeDone => _bonus(bonuses?.welcome, 'welcome');
+  bool get firstPackageDone => _bonus(bonuses?.firstPackage, 'first_package');
+  bool get profileDone => _bonus(bonuses?.profile, 'profile');
 
   int get unlockedBadges => badges.where((b) => b.unlocked).length;
   bool get hasInviteCode => inviteCode.isNotEmpty;
@@ -202,11 +233,49 @@ PointsSummary? parsePointsSummary(Object? raw) {
     canUseInviteCode: raw['canUseInviteCode'] == true,
     badges: badges,
     entries: entries,
+    invitedByName: _text(raw['invitedByName']),
+    bonuses: parsePointsBonuses(raw['bonuses']),
   );
 }
 
+/// The `bonuses` map of `getMyPoints`; null when the server did not send it.
+PointsBonuses? parsePointsBonuses(Object? raw) {
+  if (raw is! Map) return null;
+  return PointsBonuses(
+    welcome: raw['welcome'] == true,
+    firstPackage: raw['firstPackage'] == true,
+    profile: raw['profile'] == true,
+  );
+}
+
+/// The invite code inside what a person typed or pasted: a bare code, or a
+/// link such as `https://laawoldigital.com/i/AMINATA7?x=1` (its last path
+/// segment). Spaces are dropped; the server still validates the result.
+String extractInviteCode(String input) {
+  var text = input.trim();
+  if (text.contains('/')) {
+    text = text.split(RegExp(r'[?#]')).first;
+    final parts = text.split('/').where((p) => p.trim().isNotEmpty).toList();
+    if (parts.isNotEmpty) text = parts.last;
+  }
+  return text.replaceAll(RegExp(r'\s+'), '');
+}
+
+/// A code in an `/i/<code>` link that is an invite code rather than an item
+/// tag: letters then digits, no dash (item tags have one).
+final RegExp _inviteCodePattern = RegExp(r'^[A-Za-z]{3,8}[0-9]{1,4}$');
+
+bool looksLikeInviteCode(String code) => _inviteCodePattern.hasMatch(code);
+
 /// Why the server refused an invite code.
-enum PointsInviteFailureReason { invalid, ownCode, alreadySet, notNew, other }
+enum PointsInviteFailureReason {
+  invalid,
+  ownCode,
+  alreadySet,
+  notNew,
+  phoneRequired,
+  other,
+}
 
 PointsInviteFailureReason parsePointsInviteFailure(String? message) {
   final m = (message ?? '').toLowerCase();
@@ -218,6 +287,9 @@ PointsInviteFailureReason parsePointsInviteFailure(String? message) {
     return PointsInviteFailureReason.alreadySet;
   }
   if (m.contains('invite_not_new')) return PointsInviteFailureReason.notNew;
+  if (m.contains('invite_phone_required')) {
+    return PointsInviteFailureReason.phoneRequired;
+  }
   return PointsInviteFailureReason.other;
 }
 
@@ -246,10 +318,71 @@ class CallablePointsService implements PointsService {
   @override
   Future<String> useInviteCode(String code) async {
     try {
-      final data = await caller('usePointsInviteCode', {'code': code.trim()});
+      final data = await caller('usePointsInviteCode', {
+        'code': extractInviteCode(code),
+      });
       return data is Map ? _text(data['inviterName']) : '';
     } on FirebaseFunctionsException catch (error) {
       throw PointsInviteFailure(parsePointsInviteFailure(error.message));
+    }
+  }
+}
+
+/// The invite code an incoming `/i/<code>` link carries, or null: only a
+/// Laawol host and a code shaped like an invite code (letters then digits,
+/// no dash - item tags have a dash and go to the shop flow instead).
+String? inviteCodeFromLink(Uri? uri) {
+  if (uri == null) return null;
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme != 'https' && scheme != 'http') return null;
+  const hosts = {
+    'laawoldigital.com',
+    'www.laawoldigital.com',
+    'customer.laawoldigital.com',
+  };
+  if (!hosts.contains(uri.host.toLowerCase())) return null;
+  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segments.length != 2 || segments.first.toLowerCase() != 'i') return null;
+  final code = segments[1];
+  return looksLikeInviteCode(code) ? code.toUpperCase() : null;
+}
+
+/// An invite code from a link, waiting for a signed-in customer to use it.
+/// Kept on the phone, so a link opened before signing in is not lost.
+class PendingInviteCode {
+  PendingInviteCode._();
+
+  static const _key = 'pending_invite_code';
+
+  static Future<void> save(String code) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, code);
+  }
+
+  static Future<String?> read() async {
+    final prefs = await SharedPreferences.getInstance();
+    final code = prefs.getString(_key);
+    return code == null || code.isEmpty ? null : code;
+  }
+
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+  }
+
+  /// Uses the waiting code once, quietly, when [summary] says this person
+  /// still can; clears it either way (a code that cannot be used now never
+  /// can). Returns true when the server accepted it.
+  static Future<bool> redeem(PointsService service, PointsSummary summary) async {
+    final code = await read();
+    if (code == null) return false;
+    await clear();
+    if (!summary.canUseInviteCode) return false;
+    try {
+      await service.useInviteCode(code);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 }

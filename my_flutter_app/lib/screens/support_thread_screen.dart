@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../utils/friendly_error.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/date_display.dart';
 import '../models/support_case.dart';
@@ -407,7 +408,11 @@ class _SupportThreadScreenState extends State<SupportThreadScreen> {
         _composerRevision += 1;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${l10n.supportActionFailed}: $error')),
+        SnackBar(
+          content: Text(
+            friendlyErrorText(l10n, error, fallback: l10n.supportActionFailed),
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _sending = false);

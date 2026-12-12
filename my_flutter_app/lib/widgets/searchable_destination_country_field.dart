@@ -11,6 +11,7 @@ class SearchableDestinationCountryField extends StatelessWidget {
     required this.onChanged,
     required this.label,
     required this.requiredMessage,
+    this.required = true,
   });
 
   final List<DestinationCountry> countries;
@@ -18,6 +19,9 @@ class SearchableDestinationCountryField extends StatelessWidget {
   final ValueChanged<DestinationCountry> onChanged;
   final String label;
   final String requiredMessage;
+
+  /// False for an optional field: an empty value is valid.
+  final bool required;
 
   Future<void> _showPicker(BuildContext context) async {
     final selected = await showModalBottomSheet<DestinationCountry>(
@@ -34,7 +38,7 @@ class SearchableDestinationCountryField extends StatelessWidget {
   Widget build(BuildContext context) {
     return FormField<DestinationCountry>(
       initialValue: value,
-      validator: (_) => value == null ? requiredMessage : null,
+      validator: (_) => required && value == null ? requiredMessage : null,
       builder: (field) {
         return InkWell(
           borderRadius: BorderRadius.circular(12),

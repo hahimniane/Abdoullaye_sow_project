@@ -19,6 +19,7 @@ import '../services/notification_routing.dart';
 import '../services/phone_account_service.dart';
 import '../services/phone_accounts.dart';
 import '../services/push_notification_service.dart';
+import '../services/account_deletion.dart';
 import '../services/social_sign_in.dart';
 import '../services/staff_invites.dart'
     show ProfileAuthority, profileAccessLost;
@@ -149,6 +150,9 @@ class AuthProvider extends ChangeNotifier {
   bool _phoneVerified = false;
   String? _profileImageUrl;
 
+  /// The customer's home country as ISO alpha-2 (`homeCountryId`); '' = none.
+  String _homeCountryId = '';
+
   /// "Name customers see on WhatsApp" (`chatDisplayName`); '' = first name.
   String _chatDisplayName = '';
   NotificationPreferences _notificationPreferences =
@@ -247,6 +251,7 @@ class AuthProvider extends ChangeNotifier {
 
   String? get userEmail => _userEmail;
   String? get customerName => _customerName;
+  String get homeCountryId => _homeCountryId;
   String? get customerPhone => _customerPhone;
   String? get normalizedPhone => _normalizedPhone;
   String? get linkedPhoneNumber => _auth.currentUser?.phoneNumber;
@@ -629,6 +634,7 @@ class AuthProvider extends ChangeNotifier {
         _normalizedPhone = data?['normalizedPhone'] as String?;
         _phoneVerified = data?['phoneVerified'] == true;
         _profileImageUrl = data?['profileImageUrl'] as String?;
+        _homeCountryId = (data?['homeCountryId'] ?? '').toString().trim();
         _chatDisplayName = (data?['chatDisplayName'] ?? '').toString().trim();
         _notificationPreferences = NotificationPreferences.fromMap(
           data?['notificationPreferences'] is Map<String, dynamic>
@@ -718,6 +724,7 @@ class AuthProvider extends ChangeNotifier {
     _normalizedPhone = null;
     _phoneVerified = false;
     _profileImageUrl = null;
+    _homeCountryId = '';
     _chatDisplayName = '';
     _notificationPreferences = NotificationPreferences.defaults;
     _profileLanguage = null;
@@ -746,34 +753,51 @@ class AuthProvider extends ChangeNotifier {
         (current.phoneNumber ?? '').trim().isNotEmpty;
   }
 
+  /// How this account proves itself before deletion: the sign-in method it
+  /// really uses (a Google or Apple account has no password to type).
+  AccountDeletionProof get accountDeletionProof {
+    final current = _auth.currentUser ?? _user;
+    if (current == null) return AccountDeletionProof.phone;
+    return accountDeletionProofFor([
+      for (final info in current.providerData) info.providerId,
+    ]);
+  }
+
   /// Asks for this account's deletion. An email account proves itself with
-  /// its password first; a phone-only account has none, so the server's
-  /// own recent-sign-in check (15 minutes) is the proof - an older session
-  /// is refused with `recent-login-required` and the screen says to sign in
-  /// again with the phone.
-  Future<void> requestOwnAccountDeletion({String password = ''}) async {
+  /// its password first; a Google or Apple account confirms again with
+  /// Google or Apple; a phone-only account has none of these, so the
+  /// server's own recent-sign-in check (15 minutes) is the proof - an older
+  /// session is refused with `recent-login-required` and the screen says to
+  /// sign in again with the phone. Throws [AccountDeletionCancelled] when the
+  /// Google/Apple sheet is closed.
+  Future<void> requestOwnAccountDeletion({
+    String password = '',
+    SocialCredentialSource? socialSource,
+  }) async {
     final currentUser = _auth.currentUser;
-    final email = currentUser?.email?.trim();
     if (currentUser == null) {
       throw FirebaseAuthException(
         code: 'user-not-found',
         message: 'No signed-in account is available.',
       );
     }
-    if (email == null || email.isEmpty) {
-      if (!isPhoneOnlyAccount) {
-        throw FirebaseAuthException(
-          code: 'user-not-found',
-          message: 'No signed-in email account is available.',
-        );
-      }
-    } else {
-      final credential = EmailAuthProvider.credential(
-        email: email,
-        password: password,
+    final proof = accountDeletionProof;
+    final email = currentUser.email?.trim() ?? '';
+    if (proof == AccountDeletionProof.password && email.isEmpty) {
+      throw FirebaseAuthException(
+        code: 'user-not-found',
+        message: 'No signed-in email account is available.',
       );
-      await currentUser.reauthenticateWithCredential(credential);
     }
+    await reauthenticateForDeletion(
+      proof: proof,
+      email: email,
+      password: password,
+      reauthenticate: (credential) async {
+        await currentUser.reauthenticateWithCredential(credential);
+      },
+      source: socialSource ?? PlatformSocialCredentialSource.instance,
+    );
     await currentUser.getIdToken(true);
 
     final callable = _functions.httpsCallable('requestOwnAccountDeletion');
@@ -920,6 +944,9 @@ class AuthProvider extends ChangeNotifier {
     String? profileImageUrl,
     String? profileImagePath,
     NotificationPreferences? notificationPreferences,
+
+    /// ISO alpha-2; '' clears; null leaves it as it is.
+    String? homeCountryId,
   }) async {
     final trimmedPhone = phone.trim();
     if (_user == null) return;
@@ -945,6 +972,7 @@ class AuthProvider extends ChangeNotifier {
       'notificationPreferences': prefs.toMap(),
       'profileImageUrl': ?profileImageUrl,
       'profileImagePath': ?profileImagePath,
+      'homeCountryId': ?homeCountryId,
     });
     await _user!.updateDisplayName(fullName.trim());
     _customerName = fullName.trim();
@@ -956,6 +984,7 @@ class AuthProvider extends ChangeNotifier {
     _phoneVerified = response.data['phoneVerified'] == true;
     _notificationPreferences = prefs;
     if (profileImageUrl != null) _profileImageUrl = profileImageUrl;
+    if (homeCountryId != null) _homeCountryId = homeCountryId.trim();
     notifyListeners();
   }
 

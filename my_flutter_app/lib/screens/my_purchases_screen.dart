@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/friendly_error.dart';
 import '../l10n/app_localizations.dart';
 import '../models/car_purchase.dart';
 import '../providers/auth_provider.dart';
@@ -77,7 +78,8 @@ class MyPurchasesScreen extends StatelessWidget {
       showSuccessSnackBar(context, l10n.extensionRequestSent);
     } catch (e) {
       if (!context.mounted) return;
-      showErrorSnackBar(context, l10n.operationFailed('$e'));
+      debugPrint('Purchase action failed: $e');
+      showErrorSnackBar(context, friendlyErrorText(l10n, e));
     }
   }
 
@@ -109,7 +111,8 @@ class MyPurchasesScreen extends StatelessWidget {
       showSuccessSnackBar(context, l10n.extensionPaidHoldUpdated);
     } catch (e) {
       if (!context.mounted) return;
-      showErrorSnackBar(context, l10n.operationFailed('$e'));
+      debugPrint('Purchase action failed: $e');
+      showErrorSnackBar(context, friendlyErrorText(l10n, e));
     }
   }
 

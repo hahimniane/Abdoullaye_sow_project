@@ -105,11 +105,27 @@ describe("points: levels and badges", () => {
     assert.ok(!points.badgesFor(facts).includes("packages_25"));
   });
 
-  it("profile needs name, email and home country", () => {
-    assert.equal(points.profileComplete({fullName: "A", email: "a@b.c",
-      country: "Guinea"}), true);
-    assert.equal(points.profileComplete({fullName: "A", email: "a@b.c"}),
-        false);
+  it("profile needs name, home country and an email or verified phone",
+      () => {
+        assert.equal(points.profileComplete({fullName: "A", email: "a@b.c",
+          homeCountryId: "GN"}), true);
+        assert.equal(points.profileComplete({fullName: "A",
+          phoneVerified: true, homeCountryId: "SN"}), true);
+        // Unverified phone only: not reachable.
+        assert.equal(points.profileComplete({fullName: "A", phone: "+1 2",
+          homeCountryId: "SN"}), false);
+        assert.equal(points.profileComplete({fullName: "A", email: "a@b.c"}),
+            false);
+        assert.equal(points.profileComplete({fullName: "A", email: "a@b.c",
+          homeCountryId: "Guinea"}), false);
+        assert.equal(points.profileComplete({email: "a@b.c",
+          homeCountryId: "GN"}), false);
+      });
+
+  it("view says which one-time bonuses were given", () => {
+    const v = points.accountView({firstPackageBonus: true}, []);
+    assert.deepEqual(v.bonuses, {welcome: true, firstPackage: true,
+      profile: false});
   });
 });
 

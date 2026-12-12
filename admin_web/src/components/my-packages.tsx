@@ -3,11 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Inbox, Package, RefreshCw, ShieldCheck, Star } from "lucide-react";
 
-import {
-  ReviewComposerDrawer,
-  useReviewedOrderKeys,
-  type ReviewResult,
-} from "@/components/customer-review-composer";
+import { ReviewComposerDrawer, type ReviewResult } from "@/components/customer-review-composer";
 import { PhoneRefusalBox } from "@/components/phone-sign-in";
 import { confirmImportantAction } from "@/lib/action-confirmation";
 import { currentLanguage, formatDateTime } from "@/lib/format";
@@ -40,13 +36,10 @@ import { getMyShipments, reportShipmentNotMine } from "@/lib/phone-accounts-clie
  */
 export function MyPackages({
   onOpenProfile,
-  uid = "",
   pointsEnabled = false,
   onRated,
 }: {
   onOpenProfile: () => void;
-  /** The signed-in customer, to know which packages are already rated. */
-  uid?: string;
   /** Show the "+25 Laawol points" hint on the rate button. */
   pointsEnabled?: boolean;
   /** A rating was saved: the console reloads the points. */
@@ -65,7 +58,6 @@ export function MyPackages({
   const [reload, setReload] = useState(0);
   const [rating, setRating] = useState<MyShipmentItem | null>(null);
   const [ratedNow, setRatedNow] = useState<Set<string>>(new Set());
-  const reviewedKeys = useReviewedOrderKeys(uid);
   const lang = currentLanguage() === "fr" ? "fr" : "en";
   const moreRef = useRef(false);
 
@@ -156,10 +148,10 @@ export function MyPackages({
     (item: MyShipmentItem) => {
       const target = ratePackageTarget(item);
       if (!target) return false;
-      const key = `containerLines_${target.relatedId}`;
-      return reviewedKeys.has(key) || ratedNow.has(key);
+      // The server says whether it was rated before; ratedNow covers a rating just sent.
+      return item.reviewed === true || ratedNow.has(`containerLines_${target.relatedId}`);
     },
-    [reviewedKeys, ratedNow],
+    [ratedNow],
   );
 
   const grouped = useMemo(() => groupMyShipments(items), [items]);

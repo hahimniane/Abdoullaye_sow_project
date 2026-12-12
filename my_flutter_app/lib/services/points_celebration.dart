@@ -55,8 +55,8 @@ PointsCelebrationMemory memoryFor(PointsSummary s) => PointsCelebrationMemory(
 /// Pure: what to celebrate for [s] given what was celebrated before.
 ///
 /// [last] null = first time on this phone for this person: old history is
-/// never celebrated, except a history that is only the welcome gift, which
-/// is celebrated once. Negative entries never celebrate; they still move the
+/// never celebrated, except a history that is only the welcome gift (and the
+/// profile bonus), which is celebrated once, summed. Negative entries never celebrate; they still move the
 /// remembered position forward.
 PointsCelebration? planCelebration(
   PointsSummary s,
@@ -65,10 +65,15 @@ PointsCelebration? planCelebration(
   final List<PointsEntry> fresh;
   final List<String> badges;
   if (last == null) {
-    final onlyWelcome =
+    // The very first read of a brand-new account holds only the welcome gift
+    // and, when the name/country already exist, the profile bonus: both are
+    // celebrated once, together.
+    final onlyGifts =
         s.entries.isNotEmpty &&
-        s.entries.every((e) => e.kind == 'welcome' && e.points > 0);
-    fresh = onlyWelcome ? s.entries : const [];
+        s.entries.every(
+          (e) => (e.kind == 'welcome' || e.kind == 'profile') && e.points > 0,
+        );
+    fresh = onlyGifts ? s.entries : const [];
     badges = const [];
   } else {
     fresh = [

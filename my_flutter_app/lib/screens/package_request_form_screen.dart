@@ -273,6 +273,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
 
   Set<String> _errors = {};
   String _banner = '';
+
+  /// The form's scroll, and the "What are you sending?" title: a Send
+  /// refused for "no piece" brings the person back up to it (owner report
+  /// 2026-12-12: the error showed at the bottom with the section far above).
+  final _formScroll = ScrollController();
+  final _itemsKey = GlobalKey();
   bool _busy = false;
 
   @override
@@ -284,6 +290,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   @override
   void dispose() {
     _safety?.cancel();
+    _formScroll.dispose();
     for (final c in [
       _pickupAddress,
       _pickupNote,
@@ -829,6 +836,27 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     'dims_invalid',
   };
 
+  /// No piece yet: scroll back up to "What are you sending?".
+  void _showPiecesIfMissing(Iterable<String> reasons) {
+    if (!reasons.contains('pieces_required')) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_formScroll.hasClients) return;
+      // The section may be built lazily off-screen: go near the top first.
+      if (_itemsKey.currentContext == null) {
+        _formScroll.jumpTo(0);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      final target = _itemsKey.currentContext;
+      if (!mounted || target == null || !target.mounted) return;
+      await Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+        alignment: 0.05,
+      );
+    });
+  }
+
   Future<void> _send() async {
     final l10n = AppLocalizations.of(context)!;
     final row = _chosenRow(_rows);
@@ -850,6 +878,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             ? l10n.prqFixErrors
             : requestReasonText(l10n, general.first) ?? l10n.prqFixErrors;
       });
+      _showPiecesIfMissing(reasons);
       return;
     }
     setState(() {
@@ -981,6 +1010,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final airAvailable = anyOfferedForMode(countryOptions, 'air');
     return ListView(
       key: const Key('request-form'),
+      controller: _formScroll,
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
         AppSpacing.md,
@@ -1081,7 +1111,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final catalog = _theCatalog;
     final canAdd = _canAddPiece;
     return [
-      RequestSectionTitle(l10n.prqPieces),
+      KeyedSubtree(key: _itemsKey, child: RequestSectionTitle(l10n.prqPieces)),
       Text(
         l10n.spkItemsIntro(countryName),
         style: const TextStyle(
@@ -1526,15 +1556,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       for (var i = 0; i < _others.length; i++) _elseEditor(l10n, i, _others[i]),
       Align(
         alignment: Alignment.centerLeft,
-        child: TextButton(
+        child: OutlinedButton.icon(
           key: const Key('request-add-else'),
+          icon: const Icon(Icons.add, size: 18),
           onPressed: _canAddPiece
               ? () => setState(() {
                   _others.add(_ElsePiece());
                   _clear(const ['pieces_required']);
                 })
               : null,
-          child: Text(l10n.spkElseAdd),
+          label: Text(l10n.spkElseAdd),
         ),
       ),
     ];
@@ -2367,6 +2398,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             ? l10n.prqFixErrors
             : requestReasonText(l10n, general.first) ?? l10n.prqFixErrors;
       });
+      _showPiecesIfMissing(reasons);
       return;
     }
     setState(() {

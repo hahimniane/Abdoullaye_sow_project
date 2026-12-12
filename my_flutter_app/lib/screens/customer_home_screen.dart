@@ -38,6 +38,8 @@ import 'favorite_cars_screen.dart';
 import 'account_profile_screen.dart';
 import 'destination_countries_screen.dart';
 import 'login_screen.dart';
+import 'points_screen.dart';
+import 'business_registration_screen.dart';
 import 'signup_screen.dart';
 import '../models/parked_car.dart';
 import 'parked_car_details_screen.dart';
@@ -226,6 +228,14 @@ Route<dynamic>? _customerTabRoute(RouteSettings settings) {
     case '/signup':
       page = const SignUpScreen();
       break;
+    // The bell's "+N points" entries and the business application status
+    // route here too; unknown names would open a second copy of the tab.
+    case '/points':
+      page = const PointsScreen();
+      break;
+    case '/business-register':
+      page = const BusinessRegistrationScreen();
+      break;
     case '/parked-car-details':
       page = ParkedCarDetailsScreen(parkedCar: settings.arguments as ParkedCar);
       break;
@@ -243,6 +253,10 @@ Route<dynamic>? _customerTabRoute(RouteSettings settings) {
   if (page == null) return null;
   return MaterialPageRoute(builder: (_) => page!, settings: settings);
 }
+
+@visibleForTesting
+Route<dynamic>? customerTabRouteForTest(RouteSettings settings) =>
+    _customerTabRoute(settings);
 
 /// The customer shell: a persistent bottom navbar over five tabs, each with its
 /// own nested navigator so opening a service never hides the bar. Services of

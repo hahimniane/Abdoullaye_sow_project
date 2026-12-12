@@ -560,6 +560,33 @@ void main() {
   });
 
   group('Send a package: what is being sent', () {
+    // Owner report 2026-12-12: "Add at least one piece" showed at the bottom
+    // with no item section in sight. Send now scrolls back up to it.
+    testWidgets('Send with no piece brings the item section back into view', (
+      tester,
+    ) async {
+      final fake = FakePackageRequests()
+        ..options = _response([_conakry()]);
+      await _pump(tester, _form(fake));
+      await _tap(tester, 'request-mode:sea');
+      await _tap(tester, 'request-bring-in');
+      await _pickDay(tester, 'request-planned-day', '24');
+      await _tap(tester, 'request-window:10:00-12:00');
+      await _fillPeople(tester);
+      await _type(tester, 'request-sender-name', 'Awa Camara');
+      await _type(tester, 'request-sender-phone', '9175550188');
+      await _tap(tester, 'request-send');
+      await tester.pumpAndSettle();
+      expect(fake.of('submitPackageRequest'), isEmpty);
+      final title = find.text('What are you sending?');
+      expect(title, findsOneWidget);
+      final view = tester.getRect(find.byKey(const Key('request-form')));
+      final at = tester.getRect(title);
+      expect(at.top >= view.top && at.bottom <= view.bottom, isTrue,
+          reason: 'the item section is on screen after the refused Send');
+      expect(find.byKey(const Key('request-add-else')), findsOneWidget);
+    });
+
     testWidgets('size buttons fill in the pounds and the total reads about', (
       tester,
     ) async {

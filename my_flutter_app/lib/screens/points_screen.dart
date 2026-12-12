@@ -136,6 +136,8 @@ String pointsInviteErrorText(
       return l10n.pointsInviteErrAlready;
     case PointsInviteFailureReason.notNew:
       return l10n.pointsInviteErrNotNew;
+    case PointsInviteFailureReason.phoneRequired:
+      return l10n.pointsInviteErrPhoneRequired;
     case PointsInviteFailureReason.other:
       return l10n.pointsInviteErrOther;
   }
@@ -176,20 +178,30 @@ class PointsHomeCard extends StatefulWidget {
   State<PointsHomeCard> createState() => _PointsHomeCardState();
 }
 
-class _PointsHomeCardState extends State<PointsHomeCard> {
+class _PointsHomeCardState extends State<PointsHomeCard>
+    with WidgetsBindingObserver {
   PointsSummary? _summary;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     pointsRefreshSignal.addListener(_onPointsPush);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     pointsRefreshSignal.removeListener(_onPointsPush);
     super.dispose();
+  }
+
+  /// Coming back to the app: points may have arrived while it was away
+  /// (a delivery push that was not tapped), so read again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_load());
   }
 
   void _onPointsPush() => unawaited(_load());
@@ -203,7 +215,19 @@ class _PointsHomeCardState extends State<PointsHomeCard> {
     }
     if (!mounted) return;
     setState(() => _summary = summary);
-    if (summary != null) await _celebrate(summary);
+    if (summary == null) return;
+    // A friend's invite link opened the app: use the code once, quietly.
+    if (await PendingInviteCode.redeem(widget.service, summary)) {
+      try {
+        final fresh = await widget.service.fetch().timeout(_loadTimeout);
+        if (mounted && fresh != null) {
+          setState(() => _summary = fresh);
+          await _celebrate(fresh);
+          return;
+        }
+      } catch (_) {}
+    }
+    if (mounted) await _celebrate(summary);
   }
 
   Future<void> _celebrate(PointsSummary summary) async {
@@ -297,6 +321,35 @@ class _PointsHomeCardState extends State<PointsHomeCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The points card for a real signed-in customer. A guest (anonymous
+/// Firebase session) has no points, so nothing shows; the card is keyed by
+/// the uid, so signing in or out reads the right person's points again.
+class PointsHomeCardGate extends StatelessWidget {
+  const PointsHomeCardGate({
+    super.key,
+    required this.uid,
+    required this.isAnonymous,
+    this.service = const CallablePointsService(),
+    this.celebrator,
+  });
+
+  final String? uid;
+  final bool isAnonymous;
+  final PointsService service;
+  final PointsCelebrator? celebrator;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = uid;
+    if (id == null || isAnonymous) return const SizedBox.shrink();
+    return PointsHomeCard(
+      key: ValueKey('points-card-$id'),
+      service: service,
+      celebrator: celebrator,
     );
   }
 }
@@ -518,9 +571,19 @@ class _PointsScreenState extends State<PointsScreen> {
                   ),
                 ),
               )
-            // Points off for this person: nothing about points.
+            // Points off for this person: say so, never a blank page.
             : s == null
-            ? const SizedBox.shrink()
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    l10n.pointsUnavailable,
+                    key: const Key('points-unavailable'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
+                ),
+              )
             : _body(context, l10n, s),
       ),
     );
@@ -539,15 +602,43 @@ class _PointsScreenState extends State<PointsScreen> {
         const SizedBox(height: 18),
         _ways(l10n, s),
         if (s.hasInviteCode) ...[const SizedBox(height: 18), _invite(l10n, s)],
-        if (s.canUseInviteCode) ...[
+        if (s.canUseInviteCode || (_codeDone != null && !s.invitedBy)) ...[
           const SizedBox(height: 18),
           _whoInvited(l10n),
+        ] else if (s.invitedBy) ...[
+          const SizedBox(height: 18),
+          _invitedByLine(l10n, s),
         ],
         const SizedBox(height: 18),
         _history(l10n, s, locale),
         const SizedBox(height: 18),
         _howItWorks(l10n, locale),
       ],
+    );
+  }
+
+  /// Stays on the page after a code was accepted (the "Who invited you?"
+  /// card goes away because the code can only be used once).
+  Widget _invitedByLine(AppLocalizations l10n, PointsSummary s) {
+    return Container(
+      key: const Key('points-invited-by'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration,
+      child: Row(
+        children: [
+          const Icon(Icons.person_add_alt_1_outlined, color: AppColors.sage),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              s.invitedByName.isEmpty
+                  ? l10n.pointsInvitedByNoName
+                  : l10n.pointsInvitedBy(s.invitedByName),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -815,7 +906,6 @@ class _PointsScreenState extends State<PointsScreen> {
   }
 
   Widget _ways(AppLocalizations l10n, PointsSummary s) {
-    bool has(String kind) => s.entries.any((e) => e.kind == kind);
     final rows = <_Way>[
       _Way(
         l10n.pointsWaySend,
@@ -825,21 +915,21 @@ class _PointsScreenState extends State<PointsScreen> {
       ),
       _Way(
         l10n.pointsWayJoin,
-        has('welcome') ? l10n.pointsWayDone : '',
+        s.welcomeDone ? l10n.pointsWayDone : '',
         '+100',
-        has('welcome'),
+        s.welcomeDone,
       ),
       _Way(
         l10n.pointsWayFirst,
-        has('first_package') ? l10n.pointsWayDone : '',
+        s.firstPackageDone ? l10n.pointsWayDone : '',
         '+100',
-        has('first_package'),
+        s.firstPackageDone,
       ),
       _Way(
         l10n.pointsWayProfile,
-        has('profile') ? l10n.pointsWayDone : l10n.pointsWayProfileSub,
+        s.profileDone ? l10n.pointsWayDone : '',
         '+50',
-        has('profile'),
+        s.profileDone,
       ),
       _Way(l10n.pointsWayInvite, l10n.pointsWayInviteSub, '+200', false),
       _Way(l10n.pointsWayReview, '', '+25', false),

@@ -42615,13 +42615,13 @@ abstract class AppLocalizations {
   /// No description provided for @pointsCount.
   ///
   /// In en, this message translates to:
-  /// **'{count} points'**
+  /// **'{count, plural, one{{count} point} other{{count} points}}'**
   String pointsCount(int count);
 
   /// No description provided for @pointsToNext.
   ///
   /// In en, this message translates to:
-  /// **'{count} points to {level}'**
+  /// **'{count, plural, one{{count} point to {level}} other{{count} points to {level}}}'**
   String pointsToNext(int count, String level);
 
   /// No description provided for @pointsNextAt.
@@ -42777,13 +42777,13 @@ abstract class AppLocalizations {
   /// No description provided for @pointsWayProfile.
   ///
   /// In en, this message translates to:
-  /// **'Complete your profile'**
+  /// **'Complete your profile (name and home country)'**
   String get pointsWayProfile;
 
   /// No description provided for @pointsWayProfileSub.
   ///
   /// In en, this message translates to:
-  /// **'Name, email and home country'**
+  /// **'Name and home country'**
   String get pointsWayProfileSub;
 
   /// No description provided for @pointsWayInvite.
@@ -43083,7 +43083,7 @@ abstract class AppLocalizations {
   /// No description provided for @pointsEarnedAmount.
   ///
   /// In en, this message translates to:
-  /// **'+{count} points'**
+  /// **'+{count, plural, one{{count} point} other{{count} points}}'**
   String pointsEarnedAmount(int count);
 
   /// No description provided for @pointsEarnedMany.
@@ -43173,8 +43173,104 @@ abstract class AppLocalizations {
   /// No description provided for @reviewThanksPoints.
   ///
   /// In en, this message translates to:
-  /// **'Thanks for your rating. +{count} points'**
+  /// **'Thanks for your rating. +{count, plural, one{{count} point} other{{count} points}}'**
   String reviewThanksPoints(int count);
+
+  /// No description provided for @deleteAccountGoogleNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You will be asked to confirm with your Google account.'**
+  String get deleteAccountGoogleNote;
+
+  /// No description provided for @deleteAccountAppleNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You will be asked to confirm with your Apple account.'**
+  String get deleteAccountAppleNote;
+
+  /// No description provided for @accountProfileHomeCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Home country'**
+  String get accountProfileHomeCountry;
+
+  /// No description provided for @accountProfileHomeCountryChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your home country'**
+  String get accountProfileHomeCountryChoose;
+
+  /// No description provided for @accountProfileHomeCountryClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove home country'**
+  String get accountProfileHomeCountryClear;
+
+  /// No description provided for @ordersLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your orders. Check your connection and try again.'**
+  String get ordersLoadError;
+
+  /// No description provided for @pointsInvitedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Invited by {name}'**
+  String pointsInvitedBy(String name);
+
+  /// No description provided for @pointsInvitedByNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'Invited by a friend'**
+  String get pointsInvitedByNoName;
+
+  /// No description provided for @pointsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol points are not available yet'**
+  String get pointsUnavailable;
+
+  /// No description provided for @perDayUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'/day'**
+  String get perDayUnit;
+
+  /// No description provided for @friendlyErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reach Laawol. Check your connection and try again.'**
+  String get friendlyErrorNetwork;
+
+  /// No description provided for @friendlyErrorPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'You do not have permission to do that.'**
+  String get friendlyErrorPermission;
+
+  /// No description provided for @starRatingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} star} other{{count} stars}}'**
+  String starRatingLabel(int count);
+
+  /// No description provided for @pointsInviteErrPhoneRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with your phone number to use an invite code.'**
+  String get pointsInviteErrPhoneRequired;
+
+  /// No description provided for @parkMilesAway.
+  ///
+  /// In en, this message translates to:
+  /// **'{miles} mi away'**
+  String parkMilesAway(String miles);
+
+  /// No description provided for @parkSpacesFree.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 space free} other{{count} spaces free}}'**
+  String parkSpacesFree(int count);
 }
 
 class _AppLocalizationsDelegate

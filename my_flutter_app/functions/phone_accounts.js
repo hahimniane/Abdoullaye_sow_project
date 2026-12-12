@@ -711,10 +711,11 @@ function parkedCarDisplay(car, nowMs = Date.now()) {
  * @param {object} row {key, role, roles, collection, data, createdAtMs}.
  * @param {string} businessName The business's name.
  * @param {number} [nowMs] The moment the page is read.
+ * @param {boolean} [reviewed] The package was rated already.
  * @return {object} The item.
  */
 function privateShipmentItem(publicRecord, row, businessName,
-    nowMs = Date.now()) {
+    nowMs = Date.now(), reviewed = false) {
   const record = {...(publicRecord || {})};
   delete record.payment;
   delete record.signIn;
@@ -743,6 +744,8 @@ function privateShipmentItem(publicRecord, row, businessName,
       source: cleanText(row.data?.source, 40),
       rootLineId: cleanText(row.data?.rootLineId, 200),
       deliveredAtMs: millisOf(row.data?.deliveredAt),
+      // Rated already (a split package is rated once, on its root line).
+      reviewed: reviewed === true,
     } : {}),
     createdAtMs: row.createdAtMs,
   };
@@ -1981,6 +1984,23 @@ function createPhoneAccounts(deps) {
       [];
     const names = new Map(businessSnaps.map((snap) => [snap.id,
       cleanText(snap.data()?.businessName || snap.data()?.name, 120)]));
+    // Which Laawol packages on this page were rated already, so the Rate
+    // button stays gone after a reload (audit 2026-12-12).
+    const reviewKey = (row) => {
+      const bid = cleanText(row.data?.businessId, 128);
+      if (row.collection !== "containerLines" || !bid || bid.includes("/")) {
+        return "";
+      }
+      const root = cleanText(row.data?.rootLineId, 200) || row.id;
+      return root && !root.includes("/") ?
+        `businesses/${bid}/reviews/containerLines_${root}` : "";
+    };
+    const reviewPaths = [...new Set(page.rows.map(reviewKey)
+        .filter(Boolean))];
+    const reviewSnaps = reviewPaths.length ? await db().getAll(
+        ...reviewPaths.map((path) => db().doc(path))) : [];
+    const reviewedPaths = new Set(reviewSnaps.filter((snap) => snap.exists)
+        .map((snap) => snap.ref.path));
     const items = [];
     for (const row of page.rows) {
       const publicRecord = row.collection === "packageRequests" ?
@@ -1988,7 +2008,8 @@ function createPhoneAccounts(deps) {
         await deps.publicRecord(db(), row);
       items.push(privateShipmentItem(publicRecord, row,
           names.get(cleanText(row.data?.businessId, 128)) ||
-            cleanText(row.data?.businessName, 120)));
+            cleanText(row.data?.businessName, 120), Date.now(),
+          reviewedPaths.has(reviewKey(row))));
     }
     return {items, nextCursor: page.nextCursor, phoneLastTwo: lastTwo(e164)};
   }

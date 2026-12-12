@@ -21,6 +21,8 @@ export type PointsEntry = {
   createdAtMs: number;
 };
 
+export type PointsBonuses = { welcome: boolean; firstPackage: boolean; profile: boolean };
+
 export type PointsAccount = {
   enabled: true;
   lifetime: number;
@@ -35,7 +37,11 @@ export type PointsAccount = {
   inviteCode: string;
   inviteUrl: string;
   invitedBy: boolean;
+  /** Who invited this customer; "" when unknown or nobody. */
+  invitedByName: string;
   canUseInviteCode: boolean;
+  /** Which one-time bonuses were earned already (an older server sends none: all false). */
+  bonuses: PointsBonuses;
   badges: PointsBadge[];
   entries: PointsEntry[];
 };
@@ -91,6 +97,24 @@ function isLevel(value: unknown): value is PointsLevel {
   return value === "bronze" || value === "silver" || value === "gold" || value === "diamond";
 }
 
+function parseBonuses(value: unknown): PointsBonuses {
+  const b = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return { welcome: b.welcome === true, firstPackage: b.firstPackage === true, profile: b.profile === true };
+}
+
+/** "point" or "points": English only 1 is singular; French 0 and 1 are. */
+export function pointsWord(value: number, lang: PointsLang = "en") {
+  const n = Math.abs(Math.round(num(value)));
+  return (lang === "fr" ? n < 2 : n === 1) ? "point" : "points";
+}
+
+/** "Invited by Aminata"; "" when the name is not known. */
+export function invitedByText(name: string, lang: PointsLang = "en") {
+  const who = String(name ?? "").trim();
+  if (!who) return "";
+  return lang === "fr" ? `Invité par ${who}` : `Invited by ${who}`;
+}
+
 /** Reads the callable's answer. null means "show nothing about points". */
 export function parsePointsAccount(data: unknown): PointsAccount | null {
   if (!data || typeof data !== "object") return null;
@@ -113,6 +137,8 @@ export function parsePointsAccount(data: unknown): PointsAccount | null {
     inviteCode: str(d.inviteCode),
     inviteUrl: str(d.inviteUrl),
     invitedBy: d.invitedBy === true,
+    invitedByName: str(d.invitedByName).trim().slice(0, 80),
+    bonuses: parseBonuses(d.bonuses),
     canUseInviteCode: d.canUseInviteCode === true,
     badges: badges.map((raw) => {
       const b = (raw ?? {}) as Record<string, unknown>;
@@ -163,15 +189,15 @@ export function progressText(account: Pick<PointsAccount, "next" | "toNext">, la
   const count = formatPoints(account.toNext, lang);
   const next = levelName(account.next, lang);
   if (lang === "fr") {
-    return `${count} ${account.toNext === 1 ? "point" : "points"} avant ${next}`;
+    return `${count} ${pointsWord(account.toNext, lang)} avant ${next}`;
   }
-  return `${count} ${account.toNext === 1 ? "point" : "points"} from ${next}`;
+  return `${count} ${pointsWord(account.toNext, lang)} from ${next}`;
 }
 
 /** "Silver · 1,340 points" style headline pieces. */
 export function pointsCountText(value: number, lang: PointsLang = "en") {
   const n = Math.round(num(value));
-  return `${formatPoints(n, lang)} ${Math.abs(n) === 1 ? "point" : "points"}`;
+  return `${formatPoints(n, lang)} ${pointsWord(n, lang)}`;
 }
 
 /** The history line for one entry. */
@@ -240,6 +266,56 @@ export function normalizeInviteCode(value: unknown) {
   return /^[A-Z]{3,8}[0-9]{1,4}$/.test(clean) ? clean : "";
 }
 
+/**
+ * A code typed or pasted: the bare code, `laawoldigital.com/i/AMINATA7`, a
+ * full https link, or a `?invite=AMINATA7` link. "" when none is found.
+ */
+export function inviteCodeFromInput(value: unknown) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  const path = /\/i\/([A-Za-z]{3,8}[0-9]{1,4})(?![A-Za-z0-9-])/.exec(text);
+  if (path) return normalizeInviteCode(path[1]);
+  const query = /[?&]invite=([A-Za-z]{3,8}[0-9]{1,4})(?![A-Za-z0-9])/.exec(text);
+  if (query) return normalizeInviteCode(query[1]);
+  return normalizeInviteCode(text);
+}
+
+/** How long a code kept from a friend's link stays usable. */
+export const INVITE_CODE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** What goes in storage when a friend's link is opened: the code, when, and which browser session opened it. */
+export function serializeStoredInvite(code: string, nowMs: number, sessionId: string) {
+  return JSON.stringify({ code, at: Math.round(nowMs), session: sessionId });
+}
+
+/**
+ * The code to try after sign-in, or "". Ignored when it is older than 30
+ * days, when it was not left by this browser session (a code left in a shared
+ * browser by an earlier visitor), or when it is unreadable (an older bare
+ * code has no timestamp, so it is dropped).
+ */
+export function readStoredInvite(raw: unknown, nowMs: number, sessionId: string) {
+  if (typeof raw !== "string" || !raw) return "";
+  try {
+    const d = JSON.parse(raw) as Record<string, unknown>;
+    const at = Number(d?.at);
+    if (!d || typeof d !== "object" || !Number.isFinite(at)) return "";
+    if (nowMs - at > INVITE_CODE_MAX_AGE_MS || at - nowMs > 60_000) return "";
+    if (!sessionId || d.session !== sessionId) return "";
+    return normalizeInviteCode(d.code);
+  } catch {
+    return "";
+  }
+}
+
+/** True when the server's answer to using a code is final (it will never work), so the stored code can go. */
+export function isDefinitiveInviteRefusal(error: unknown) {
+  const raw = typeof error === "object" && error !== null
+    ? `${(error as { message?: unknown }).message ?? ""} ${JSON.stringify((error as { details?: unknown }).details ?? "")}`
+    : String(error ?? "");
+  return /invite_[a-z_]+/.test(raw);
+}
+
 /** The code in `/i/AMINATA7` ("" for an item tag like `/i/IT-K7M4P2` or anything else). */
 export function inviteCodeFromPath(pathname: string) {
   const match = /^\/i\/([A-Za-z]{3,8}[0-9]{1,4})\/?$/.exec(String(pathname ?? ""));
@@ -250,6 +326,7 @@ const INVITE_ERRORS: Record<string, Record<PointsLang, string>> = {
   invite_code_invalid: { en: "That code is not right. Check it and try again.", fr: "Ce code n'est pas valide. Vérifiez-le et réessayez." },
   invite_own_code: { en: "That is your own code.", fr: "C'est votre propre code." },
   invite_already_set: { en: "You already used an invite code.", fr: "Vous avez déjà utilisé un code d'invitation." },
+  invite_phone_required: { en: "Sign in with your phone number to use an invite code.", fr: "Connectez-vous avec votre numéro de téléphone pour utiliser un code d'invitation." },
   invite_not_new: { en: "Invite codes are for new customers, before a first package.", fr: "Les codes d'invitation sont pour les nouveaux clients, avant un premier colis." },
 };
 
@@ -262,6 +339,27 @@ export function inviteErrorText(error: unknown, lang: PointsLang = "en") {
     if (raw.includes(key)) return INVITE_ERRORS[key][lang];
   }
   return lang === "fr" ? "Nous n'avons pas pu utiliser ce code. Réessayez." : "We could not use that code. Try again.";
+}
+
+const FRIENDLY_ERRORS: Record<string, Record<PointsLang, string>> = {
+  signin: { en: "Sign in again, then try again.", fr: "Reconnectez-vous, puis réessayez." },
+  denied: { en: "You can't do that with this account.", fr: "Vous ne pouvez pas faire cela avec ce compte." },
+  notYet: { en: "This isn't ready yet. Try again later.", fr: "Ce n'est pas encore prêt. Réessayez plus tard." },
+  busy: { en: "Too many tries. Wait a moment, then try again.", fr: "Trop d'essais. Patientez un instant, puis réessayez." },
+  network: { en: "We could not reach Laawol. Check your connection and try again.", fr: "Nous n'avons pas pu joindre Laawol. Vérifiez votre connexion et réessayez." },
+  generic: { en: "Something went wrong. Try again.", fr: "Une erreur s'est produite. Réessayez." },
+};
+
+/** A Firebase / server error as a short sentence in the customer's language; never the raw message. */
+export function friendlyErrorText(error: unknown, lang: PointsLang = "en") {
+  const code = String((error as { code?: unknown } | null)?.code ?? "").replace(/^functions\//, "");
+  let key = "generic";
+  if (code === "unauthenticated") key = "signin";
+  else if (code === "permission-denied") key = "denied";
+  else if (code === "failed-precondition" || code === "not-found") key = "notYet";
+  else if (code === "resource-exhausted") key = "busy";
+  else if (code === "unavailable" || code === "deadline-exceeded" || code === "network-request-failed" || code === "internal") key = "network";
+  return FRIENDLY_ERRORS[key][lang];
 }
 
 // ---------------------------------------------------------------------------
@@ -363,7 +461,7 @@ export function planCelebration(account: PointsAccount, memory: CelebrationMemor
 
 /** The big line: "+240 points". */
 export function earnedHeadline(total: number, lang: PointsLang = "en") {
-  return `${signedPoints(total, lang)} ${Math.abs(Math.round(total)) === 1 ? "point" : "points"}`;
+  return `${signedPoints(total, lang)} ${pointsWord(total, lang)}`;
 }
 
 /** What the points are for: one history line, or a count when there are several. */
@@ -424,5 +522,7 @@ export function isAlreadyRatedError(error: unknown) {
 export function reviewThanksText(pointsAwarded: number, lang: PointsLang = "en") {
   const fr = lang === "fr";
   const base = fr ? "Merci d'avoir donné votre avis." : "Thank you for rating this company.";
-  return pointsAwarded > 0 ? `${base} ${fr ? `+${pointsAwarded} points Laawol` : `+${pointsAwarded} points`}` : base;
+  if (!(pointsAwarded > 0)) return base;
+  const word = pointsWord(pointsAwarded, lang);
+  return `${base} ${fr ? `+${pointsAwarded} ${word} Laawol` : `+${pointsAwarded} ${word}`}`;
 }

@@ -1250,3 +1250,14 @@ class CountryCatalog {
     ),
   ];
 }
+
+/// The catalog country with this ISO alpha-2 [code] (any case); null when
+/// the code is empty or unknown.
+DestinationCountry? countryByCode(String? code) {
+  final wanted = (code ?? '').trim().toUpperCase();
+  if (wanted.isEmpty) return null;
+  for (final country in CountryCatalog.all) {
+    if (country.displayCode == wanted) return country;
+  }
+  return null;
+}

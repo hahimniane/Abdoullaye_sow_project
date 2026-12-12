@@ -334,6 +334,8 @@ export type MyShipmentItem = {
   rootLineId?: string;
   /** When the package was delivered; 0 when not (or an older server). */
   deliveredAtMs?: number;
+  /** The server's answer to "did this customer already rate it" (false from an older server). */
+  reviewed?: boolean;
 };
 
 export type MyShipmentsCursor = { beforeMs: number; skipKeys: string[] };
@@ -394,6 +396,7 @@ function parseItem(value: unknown): MyShipmentItem | null {
     source: cleanString(row.source, 20),
     rootLineId: cleanString(row.rootLineId, 200),
     deliveredAtMs: wholeNumber(row.deliveredAtMs),
+    reviewed: row.reviewed === true,
   };
 }
 

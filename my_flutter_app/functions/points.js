@@ -32,6 +32,10 @@ const BONUS = Object.freeze({
   REVIEW: 25,
 });
 
+/** The friend's first package must be worth this many points (dollars)
+ * before the inviter gets BONUS.INVITE (owner 2026-12-12: $25). */
+const INVITE_MIN_POINTS = 25;
+
 const LEVELS = Object.freeze([
   {id: "bronze", min: 0},
   {id: "silver", min: 1000},
@@ -275,12 +279,15 @@ function newBadges(unlocked, facts) {
 
 /**
  * @param {object} user A users doc.
- * @return {boolean} Name, email and home country filled in (decision 12).
+ * @return {boolean} Name and home country filled in, and a way to reach
+ *   them: an email or a verified phone (owner 2026-12-12; phone sign-in
+ *   customers have no email).
  */
 function profileComplete(user) {
   const u = asRow(user);
-  return Boolean(text(u.fullName, 120) && text(u.email, 200) &&
-    text(u.country, 80));
+  const reachable = Boolean(text(u.email, 200)) || u.phoneVerified === true;
+  return Boolean(text(u.fullName, 120) &&
+    /^[A-Z]{2}$/.test(text(u.homeCountryId, 4)) && reachable);
 }
 
 /**
@@ -340,6 +347,10 @@ function accountView(account, entries) {
       unlockedAtMs: millis(asRow(a.badges)[id]) || 0})),
     packages: Number(asRow(a.facts).packages) || 0,
     inviteCode: text(a.inviteCode, 20),
+    // Which one-time bonuses were given (for "Ways to earn" done marks;
+    // the history list is cut to the newest rows).
+    bonuses: {welcome: true, firstPackage: a.firstPackageBonus === true,
+      profile: a.profileBonus === true},
     entries: (Array.isArray(entries) ? entries : []).map((e) => {
       const row = asRow(e);
       return {
@@ -395,6 +406,7 @@ function pointsPushText({points, code, reason, level, kind, lang}) {
 }
 
 module.exports = {
+  INVITE_MIN_POINTS,
   POINTS, ENTRIES, GROUPS, INVITES, CONFIG_DOC,
   BONUS, LEVELS, BADGES, ENTRY, REASON, LAAWOL_SOURCES,
   millis, pointsConfig, levelOf, isLaawolBooked, rootOf, groupTarget,

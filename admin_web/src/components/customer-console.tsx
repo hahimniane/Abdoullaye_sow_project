@@ -36,8 +36,14 @@ import { DESTINATION_COUNTRIES } from "@/lib/destination-countries";
 import { CalendarClock, Car, CircleAlert, CircleDollarSign, ClipboardList, Headphones, Home, LogOut, Menu, MessageCircle, Package, PackageSearch, Pencil, ReceiptText, Settings, ShieldCheck, Ship, Sparkles, Star, Truck, UserRound } from "lucide-react";
 import { PointsCard, PointsPanel } from "@/components/customer/points-panel";
 import { PointsCelebrations } from "@/components/customer/points-celebrations";
-import { INVITE_CODE_STORAGE_KEY, normalizeInviteCode, type PointsAccount } from "@/lib/points";
-import { loadMyPoints, redeemInviteCode } from "@/lib/points-client";
+import { isDefinitiveInviteRefusal, type PointsAccount } from "@/lib/points";
+import {
+  forgetInviteCode,
+  loadMyPoints,
+  loadMyPointsChecked,
+  redeemInviteCode,
+  storedInviteCode,
+} from "@/lib/points-client";
 
 import { auth, db, functions } from "@/lib/firebase";
 import { formatDate, formatMoney, text } from "@/lib/format";
@@ -84,6 +90,8 @@ import { FreightCustomerPay } from "@/components/freight-customer-pay";
 import { isValidE164, isValidPhone, normalizePhone } from "@/lib/phone";
 import { phoneVerificationErrorMessage } from "@/lib/phone-verification";
 import { currentWebLanguage } from "@/lib/language";
+import { cleanHomeCountryId, homeCountryOptions } from "@/lib/home-country";
+import { SearchableSelect } from "@/components/searchable-select";
 import { UserText } from "@/components/user-text";
 import { MyPackages } from "@/components/my-packages";
 import {
@@ -177,33 +185,36 @@ export function CustomerConsole({
   // Laawol points: null while loading, when the program is off or when the
   // call fails - in every one of those cases nothing about points shows.
   const [points, setPoints] = useState<PointsAccount | null>(null);
+  const isGuest = firebaseUser.isAnonymous === true;
   const reloadPoints = useCallback(() => {
-    void loadMyPoints().then(setPoints);
-  }, []);
+    void loadMyPoints({ isAnonymous: isGuest }).then(setPoints);
+  }, [isGuest]);
   useEffect(() => {
     let active = true;
     void (async () => {
-      let account = await loadMyPoints();
-      // A friend's link left a code in this browser: use it once, quietly.
-      let stored = "";
-      try {
-        stored = normalizeInviteCode(window.localStorage.getItem(INVITE_CODE_STORAGE_KEY));
-      } catch {
-        stored = "";
+      // A guest session has no points: no call, nothing shown, and a kept
+      // invite code stays for the real sign-in.
+      if (isGuest) {
+        if (active) setPoints(null);
+        return;
       }
-      if (stored && account?.canUseInviteCode) {
-        try {
-          await redeemInviteCode(stored);
-          account = await loadMyPoints();
-        } catch {
-          // Refused codes are ignored here; the Points tab can still be used by hand.
-        }
-      }
-      if (stored) {
-        try {
-          window.localStorage.removeItem(INVITE_CODE_STORAGE_KEY);
-        } catch {
-          // Nothing to clear.
+      let { account, failed } = await loadMyPointsChecked({ isAnonymous: isGuest });
+      // A friend's link left a code in this browser session: use it once,
+      // quietly, and forget it only on a definitive answer (it worked, the
+      // server refused it for good, or the account can no longer use a code).
+      // A failed load keeps it for the next visit.
+      const stored = storedInviteCode();
+      if (stored && !failed && account) {
+        if (account.canUseInviteCode) {
+          try {
+            await redeemInviteCode(stored);
+            forgetInviteCode();
+            account = await loadMyPoints({ isAnonymous: isGuest });
+          } catch (caught) {
+            if (isDefinitiveInviteRefusal(caught)) forgetInviteCode();
+          }
+        } else {
+          forgetInviteCode();
         }
       }
       if (active) setPoints(account);
@@ -211,7 +222,7 @@ export function CustomerConsole({
     return () => {
       active = false;
     };
-  }, [firebaseUser.uid]);
+  }, [firebaseUser.uid, isGuest]);
   const [activeTab, setActiveTab] = useState<CustomerTab>(() =>
     (typeof window !== "undefined" &&
       customerTabFromSearch(window.location.search)) || "home",
@@ -514,7 +525,6 @@ export function CustomerConsole({
               onOpenProfile={() => setActiveTab("profile")}
               onRated={reloadPoints}
               pointsEnabled={points !== null}
-              uid={firebaseUser.uid}
             />
           )}
           {activeTab === "points" && points && (
@@ -1318,6 +1328,11 @@ function pendingOrderCancellation(order: TaggedRow) {
 function ProfileView({ firebaseUser, profile }: { firebaseUser: User; profile: UserProfile }) {
   const [fullName, setFullName] = useState(text(profile.fullName, ""));
   const [phone, setPhone] = useState(text(profile.phone, ""));
+  const [homeCountry, setHomeCountry] = useState(cleanHomeCountryId(profile.homeCountryId));
+  const homeCountryChoices = useMemo(
+    () => homeCountryOptions(currentWebLanguage() === "fr" ? "fr" : "en"),
+    [],
+  );
   const [prefs, setPrefs] = useState(() =>
     mergeNotificationPreferences(profile.notificationPreferences),
   );
@@ -1453,6 +1468,7 @@ function ProfileView({ firebaseUser, profile }: { firebaseUser: User; profile: U
       await httpsCallable(functions, "updateCustomerProfile")({
         fullName: fullName.trim(),
         phone: phone.trim(),
+        homeCountryId: homeCountry,
         notificationPreferences: prefs,
       });
       setNotice("Profile saved.");
@@ -1619,6 +1635,16 @@ function ProfileView({ firebaseUser, profile }: { firebaseUser: User; profile: U
             onChange={changePhone}
             disabled={verifying}
             value={phone}
+          />
+          <SearchableSelect
+            emptyMessage="No countries match your search."
+            id="profile-home-country"
+            label="Home country"
+            listLabel="Home country options"
+            onChange={setHomeCountry}
+            options={homeCountryChoices}
+            placeholder="Search or choose a country"
+            value={homeCountry}
           />
         </div>
         <div className="customer-profile-actions">

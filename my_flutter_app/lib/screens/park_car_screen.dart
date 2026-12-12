@@ -21,7 +21,8 @@ import '../services/parked_vin.dart';
 import '../utils/parked_vin_localization.dart';
 import '../services/vin_catalog_matcher.dart';
 import '../services/lot_customers.dart';
-import '../services/lot_ledger.dart' show LotStaff, withBusinessOwner;
+import '../services/lot_ledger.dart'
+    show LotStaff, formatLotCents, withBusinessOwner;
 import '../services/vin_decoder_service.dart';
 import '../services/business_parking_entry.dart';
 import '../services/parking_rates.dart';
@@ -29,6 +30,7 @@ import '../services/parking_service.dart';
 import '../services/business_account_receiver.dart';
 import '../services/payment_flow_safety.dart';
 import '../widgets/language_toggle.dart';
+import '../utils/friendly_error.dart';
 import '../l10n/app_localizations.dart';
 import '../data/car_catalog.dart';
 import '../utils/business_parking_localization.dart';
@@ -854,7 +856,8 @@ class _ParkCarScreenState extends State<ParkCarScreen> {
       savedRecord = newRecord.copyWith(id: docRef.id);
     } catch (e) {
       if (mounted) {
-        showErrorSnackBar(context, l10n.errorGeneratingReceipt(e.toString()));
+        debugPrint('Receipt failed: $e');
+        showErrorSnackBar(context, friendlyErrorText(l10n, e));
         setState(() => _isLoading = false);
       }
       return;
@@ -1228,12 +1231,10 @@ class _ParkCarScreenState extends State<ParkCarScreen> {
           showSuccessSnackBar(context, l10n.parkingRecordedAndPartPaid);
         } catch (error) {
           if (!mounted) return;
+          debugPrint('Part payment failed: $error');
           showErrorSnackBar(
             context,
-            error is FirebaseFunctionsException &&
-                    (error.message ?? '').isNotEmpty
-                ? error.message!
-                : l10n.parkingRecordedNotPartPaid,
+            friendlyErrorText(l10n, error, fallback: l10n.parkingRecordedNotPartPaid),
           );
         }
         return;
@@ -1263,10 +1264,7 @@ class _ParkCarScreenState extends State<ParkCarScreen> {
         context,
         lotRefusal.isNotEmpty
             ? lotRefusal
-            : error is FirebaseFunctionsException &&
-                  (error.message ?? '').isNotEmpty
-            ? error.message!
-            : l10n.carCouldNotBeRecorded,
+            : friendlyErrorText(l10n, error, fallback: l10n.carCouldNotBeRecorded),
       );
     } finally {
       if (mounted) setState(() => _isRecordingEntry = false);
@@ -2956,7 +2954,10 @@ class _ParkingPlaceTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '\$${place.pricing.dailyRate.toStringAsFixed(0)}/day',
+                    parkDailyRateText(
+                      place.pricing.dailyRate,
+                      AppLocalizations.of(context)!,
+                    ),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -2964,7 +2965,9 @@ class _ParkingPlaceTile extends StatelessWidget {
                   ),
                   if (miles != null)
                     Text(
-                      '${miles.toStringAsFixed(miles < 10 ? 1 : 0)} mi away',
+                      AppLocalizations.of(context)!.parkMilesAway(
+                        miles.toStringAsFixed(miles < 10 ? 1 : 0),
+                      ),
                       style: TextStyle(
                         fontSize: 11,
                         color: Colors.grey.shade600,
@@ -2972,7 +2975,9 @@ class _ParkingPlaceTile extends StatelessWidget {
                     )
                   else if (place.availableSpaces > 0)
                     Text(
-                      '${place.availableSpaces} free',
+                      AppLocalizations.of(
+                        context,
+                      )!.parkSpacesFree(place.availableSpaces),
                       style: TextStyle(
                         fontSize: 11,
                         color: Colors.grey.shade600,
@@ -3544,3 +3549,8 @@ class _ParkingReviewDivider extends StatelessWidget {
     return const Divider(height: 1, color: AppColors.rule);
   }
 }
+
+/// "$12.50/day" (French "12,50 $/jour"): the exact daily rate with the app's
+/// money formatter, never rounded to whole dollars.
+String parkDailyRateText(double dailyRate, AppLocalizations l10n) =>
+    '${formatLotCents((dailyRate * 100).round())}${l10n.perDayUnit}';

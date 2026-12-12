@@ -25740,7 +25740,13 @@ class AppLocalizationsFr extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '$countString points';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString points',
+      one: '$countString point',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -25749,7 +25755,13 @@ class AppLocalizationsFr extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '$countString points avant $level';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString points avant $level',
+      one: '$countString point avant $level',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -25855,10 +25867,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pointsWayFirst => 'Premier colis';
 
   @override
-  String get pointsWayProfile => 'Compléter votre profil';
+  String get pointsWayProfile =>
+      'Complétez votre profil (nom et pays d\'origine)';
 
   @override
-  String get pointsWayProfileSub => 'Nom, e-mail et pays d\'origine';
+  String get pointsWayProfileSub => 'Nom et pays d\'origine';
 
   @override
   String get pointsWayInvite => 'Inviter un ami';
@@ -26057,7 +26070,13 @@ class AppLocalizationsFr extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '+$countString points';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString points',
+      one: '$countString point',
+    );
+    return '+$_temp0';
   }
 
   @override
@@ -26127,6 +26146,88 @@ class AppLocalizationsFr extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return 'Merci pour votre avis. +$countString points';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString points',
+      one: '$countString point',
+    );
+    return 'Merci pour votre avis. +$_temp0';
+  }
+
+  @override
+  String get deleteAccountGoogleNote =>
+      'Vous devrez confirmer avec votre compte Google.';
+
+  @override
+  String get deleteAccountAppleNote =>
+      'Vous devrez confirmer avec votre compte Apple.';
+
+  @override
+  String get accountProfileHomeCountry => 'Pays d\'origine';
+
+  @override
+  String get accountProfileHomeCountryChoose =>
+      'Choisissez votre pays d\'origine';
+
+  @override
+  String get accountProfileHomeCountryClear => 'Retirer le pays d\'origine';
+
+  @override
+  String get ordersLoadError =>
+      'Impossible de charger vos commandes. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String pointsInvitedBy(String name) {
+    return 'Invité par $name';
+  }
+
+  @override
+  String get pointsInvitedByNoName => 'Invité par un ami';
+
+  @override
+  String get pointsUnavailable =>
+      'Les points Laawol ne sont pas encore disponibles';
+
+  @override
+  String get perDayUnit => '/jour';
+
+  @override
+  String get friendlyErrorNetwork =>
+      'Impossible de joindre Laawol. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get friendlyErrorPermission =>
+      'Vous n\'avez pas l\'autorisation de faire cela.';
+
+  @override
+  String starRatingLabel(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count étoiles',
+      one: '$count étoile',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pointsInviteErrPhoneRequired =>
+      'Connectez-vous avec votre numéro de téléphone pour utiliser un code d\'invitation.';
+
+  @override
+  String parkMilesAway(String miles) {
+    return 'à $miles mi';
+  }
+
+  @override
+  String parkSpacesFree(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count places libres',
+      one: '1 place libre',
+    );
+    return '$_temp0';
   }
 }

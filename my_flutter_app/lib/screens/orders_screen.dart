@@ -18,6 +18,24 @@ import '../widgets/support_entry_button.dart';
 import 'review_composer_screen.dart';
 import 'tracking_screen.dart';
 
+/// One order source: the documents of [collection] whose [field] is [uid].
+typedef OrdersQuerySource =
+    Stream<List<DocumentSnapshot<Map<String, dynamic>>>> Function(
+      String collection,
+      String field,
+      String uid,
+    );
+
+Stream<List<DocumentSnapshot<Map<String, dynamic>>>> _firestoreOrdersSource(
+  String collection,
+  String field,
+  String uid,
+) => FirebaseFirestore.instance
+    .collection(collection)
+    .where(field, isEqualTo: uid)
+    .snapshots()
+    .map((snap) => snap.docs);
+
 /// Unified "Orders" — every paid transaction (cars, barrels, freight,
 /// transport, parking) in one searchable, type-filtered history.
 class OrdersScreen extends StatefulWidget {
@@ -25,10 +43,18 @@ class OrdersScreen extends StatefulWidget {
     super.key,
     this.showBackButton = false,
     this.initialArgs,
+    this.querySource = _firestoreOrdersSource,
+    this.reviewedKeysSource,
   });
 
   final bool showBackButton;
   final OrdersScreenArguments? initialArgs;
+
+  /// Where the orders come from; tests hand in their own.
+  final OrdersQuerySource querySource;
+
+  /// The review keys of this person; tests hand in their own.
+  final Stream<Set<String>> Function()? reviewedKeysSource;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -45,7 +71,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final BusinessReviewService _reviewService = BusinessReviewService();
-  bool _subscribed = false;
+  String? _subscribedUid;
+
+  /// A source failed (offline, permission, missing index): the screen says
+  /// so with a Retry, rather than reading as "no orders".
+  bool _failed = false;
   List<DocumentSnapshot<Map<String, dynamic>>>? _cars;
   List<DocumentSnapshot<Map<String, dynamic>>>? _barrels;
   List<DocumentSnapshot<Map<String, dynamic>>>? _freight;
@@ -67,72 +97,75 @@ class _OrdersScreenState extends State<OrdersScreen> {
       _appliedArgs = true;
       _typeFilter = _orderTypeForInnerTab(_args!);
     }
-    if (_subscribed) return;
-    final user = context.read<AuthProvider>().user;
-    if (user == null) return;
-    _subscribed = true;
-    final db = FirebaseFirestore.instance;
+    // Watching the account: signing in later (or as someone else) starts
+    // the right subscriptions; signing out stops them.
+    _syncSubscriptions(context.watch<AuthProvider>().user?.uid);
+  }
+
+  void _cancelSubscriptions() {
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
+    _subscriptions.clear();
+  }
+
+  void _syncSubscriptions(String? uid) {
+    if (uid == _subscribedUid) return;
+    _cancelSubscriptions();
+    _subscribedUid = uid;
+    _failed = false;
+    _cars = _barrels = _freight = _transport = _parking = _priceRequests = null;
+    _reviewedKeys = const {};
+    if (uid == null) return;
 
     void listen(
-      Query<Map<String, dynamic>> query,
+      String collection,
+      String field,
       void Function(List<DocumentSnapshot<Map<String, dynamic>>>) assign,
     ) {
       _subscriptions.add(
-        query.snapshots().listen(
-          (snap) {
-            if (mounted) setState(() => assign(snap.docs));
+        widget.querySource(collection, field, uid).listen(
+          (docs) {
+            if (mounted) setState(() => assign(docs));
           },
-          onError: (_) {
-            if (mounted) setState(() => assign(const []));
+          onError: (Object error) {
+            debugPrint('Orders: $collection failed: $error');
+            if (mounted) setState(() => _failed = true);
           },
         ),
       );
     }
 
+    listen('carPurchases', 'buyerUid', (docs) => _cars = docs);
+    listen('barrelShipments', 'customerUid', (docs) => _barrels = docs);
+    listen('freightShipments', 'customerUid', (docs) => _freight = docs);
+    listen('transportRequests', 'customerUid', (docs) => _transport = docs);
+    listen('parkedCars', 'customerUid', (docs) => _parking = docs);
     listen(
-      db.collection('carPurchases').where('buyerUid', isEqualTo: user.uid),
-      (docs) => _cars = docs,
-    );
-    listen(
-      db
-          .collection('barrelShipments')
-          .where('customerUid', isEqualTo: user.uid),
-      (docs) => _barrels = docs,
-    );
-    listen(
-      db
-          .collection('freightShipments')
-          .where('customerUid', isEqualTo: user.uid),
-      (docs) => _freight = docs,
-    );
-    listen(
-      db
-          .collection('transportRequests')
-          .where('customerUid', isEqualTo: user.uid),
-      (docs) => _transport = docs,
-    );
-    listen(
-      db.collection('parkedCars').where('customerUid', isEqualTo: user.uid),
-      (docs) => _parking = docs,
-    );
-    listen(
-      db
-          .collection('freightQuoteRequests')
-          .where('customerUid', isEqualTo: user.uid),
+      'freightQuoteRequests',
+      'customerUid',
       (docs) => _priceRequests = docs,
     );
     _subscriptions.add(
-      _reviewService.reviewedOrderKeysForCurrentUser().listen((keys) {
-        if (mounted) setState(() => _reviewedKeys = keys);
-      }),
+      (widget.reviewedKeysSource?.call() ??
+              _reviewService.reviewedOrderKeysForCurrentUser())
+          .listen((keys) {
+            if (mounted) setState(() => _reviewedKeys = keys);
+          }, onError: (_) {}),
     );
+  }
+
+  void _retry() {
+    final uid = _subscribedUid;
+    setState(() {
+      _subscribedUid = null;
+      _syncSubscriptions(uid);
+    });
   }
 
   @override
   void dispose() {
-    for (final sub in _subscriptions) {
-      sub.cancel();
-    }
+    _cancelSubscriptions();
     _searchController.dispose();
     super.dispose();
   }
@@ -286,6 +319,29 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    if (context.watch<AuthProvider>().user == null) {
+      return Scaffold(
+        backgroundColor: AppColors.lightBg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _OrdersHeader(
+                title: l10n.ordersTitle,
+                showBackButton: widget.showBackButton,
+              ),
+              Expanded(
+                child: _OrdersEmpty(
+                  key: const Key('orders-signed-out'),
+                  message: l10n.signInToAccount,
+                  actionLabel: l10n.signIn,
+                  onAction: () => Navigator.pushNamed(context, '/login'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final orders = _allOrders();
     _openFocusedOrder(orders);
     final presentTypes = {for (final o in orders) o.type};
@@ -325,7 +381,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 onSelected: (status) => setState(() => _statusFilter = status),
               ),
             Expanded(
-              child: _loading
+              child: _failed
+                  ? _OrdersEmpty(
+                      key: const Key('orders-error'),
+                      message: l10n.ordersLoadError,
+                      actionLabel: l10n.retry,
+                      onAction: _retry,
+                    )
+                  : _loading
                   ? const Center(child: CircularProgressIndicator())
                   : filtered.isEmpty
                   ? _OrdersEmpty(
@@ -823,9 +886,16 @@ class _ReviewedPill extends StatelessWidget {
 }
 
 class _OrdersEmpty extends StatelessWidget {
-  const _OrdersEmpty({required this.message});
+  const _OrdersEmpty({
+    super.key,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -849,6 +919,14 @@ class _OrdersEmpty extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
+                key: const Key('orders-action'),
+                onPressed: onAction,
+                child: Text(actionLabel!),
+              ),
+            ],
           ],
         ),
       ),

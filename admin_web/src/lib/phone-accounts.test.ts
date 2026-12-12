@@ -419,3 +419,15 @@ test("a number held by another account is recognised under both codes", () => {
   assert.equal(phoneHeldByAnotherAccount("auth/invalid-verification-code"), false);
   assert.equal(phoneHeldByAnotherAccount(undefined), false);
 });
+
+test("a shipment says whether the customer already rated it", () => {
+  const base = { collection: "containerLines", role: "sender", businessId: "b1", source: "request" };
+  const page = parseMyShipmentsPage({
+    items: [
+      { ...base, key: "containerLines/a", reviewed: true },
+      { ...base, key: "containerLines/b" },
+      { ...base, key: "containerLines/c", reviewed: "yes" },
+    ],
+  });
+  assert.deepEqual(page.items.map((i) => i.reviewed), [true, false, false]);
+});

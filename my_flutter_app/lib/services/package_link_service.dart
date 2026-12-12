@@ -22,6 +22,8 @@ import 'guest_tracking_service.dart';
 import 'inventory.dart';
 import 'package_codes.dart';
 import 'package_requests.dart';
+import 'points_celebration.dart' show pointsRefreshSignal;
+import 'points_service.dart' show PendingInviteCode, inviteCodeFromLink;
 import 'staff_invites.dart';
 
 /// The screen a package-request link opens: the estimate page for `/e/`,
@@ -139,6 +141,17 @@ class PackageLinkService {
         return;
       }
       _routeRequestLink(request);
+      return;
+    }
+    // `/i/<invite code>`: a friend's invite. Kept until a signed-in customer
+    // is loaded; the Home points card uses it once, quietly.
+    final inviteCode = inviteCodeFromLink(uri);
+    if (inviteCode != null) {
+      unawaited(
+        PendingInviteCode.save(
+          inviteCode,
+        ).then((_) => pointsRefreshSignal.value++),
+      );
       return;
     }
     final tag = inventoryCodeFromLink(uri);

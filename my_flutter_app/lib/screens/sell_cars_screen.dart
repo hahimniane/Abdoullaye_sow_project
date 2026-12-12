@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/friendly_error.dart';
 import '../l10n/app_localizations.dart';
 import '../models/car.dart';
 import '../models/car_purchase.dart';
@@ -133,7 +134,11 @@ class _SellCarsScreenState extends State<SellCarsScreen> {
           onError: (error) {
             if (!mounted) return;
             setState(() {
-              _errorMessage = error.toString();
+              debugPrint('Cars list failed: $error');
+              _errorMessage = friendlyErrorText(
+                AppLocalizations.of(context)!,
+                error,
+              );
               _isLoading = false;
               _isLoadingMore = false;
             });
@@ -441,7 +446,7 @@ class _SellCarsScreenState extends State<SellCarsScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            l10n.operationFailed(_errorMessage!),
+            _errorMessage!,
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.grey.shade700),
           ),

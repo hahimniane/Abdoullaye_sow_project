@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../data/country_catalog.dart';
 import '../l10n/app_localizations.dart';
+import '../models/destination_country.dart';
 import '../models/notification_preferences.dart';
 import '../models/platform_access.dart';
 import '../providers/auth_provider.dart';
@@ -25,6 +27,7 @@ import '../utils/root_navigation.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/country_phone_field.dart';
+import '../widgets/searchable_destination_country_field.dart';
 import '../widgets/whatsapp_widgets.dart' show WhatsAppDisplayNameField;
 import 'phone_verification_screen.dart';
 
@@ -50,6 +53,9 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
   bool _saving = false;
   bool _preparingVerification = false;
   bool _hydrated = false;
+
+  /// The customer's home country (ISO alpha-2); '' = none chosen.
+  String _homeCountry = '';
 
   @override
   void initState() {
@@ -94,6 +100,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
         auth.customerName ??
         (auth.isPhoneOnlyAccount ? (auth.user?.displayName ?? '') : auth.buyerName);
     _phoneController.text = auth.customerPhone ?? '';
+    _homeCountry = auth.homeCountryId;
     _preferences = auth.notificationPreferences;
   }
 
@@ -161,6 +168,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
         profileImageUrl: uploaded?.url,
         profileImagePath: uploaded?.path,
         notificationPreferences: _preferences,
+        homeCountryId: auth.role == 'customer' ? _homeCountry : null,
       );
       if (_preferences.carActivity ||
           _preferences.shipmentActivity ||
@@ -352,6 +360,14 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                       initialValue: auth.userEmail ?? '',
                       readOnly: true,
                       decoration: InputDecoration(labelText: l10n.email),
+                    ),
+                  ],
+                  if (auth.role == 'customer') ...[
+                    const SizedBox(height: 12),
+                    HomeCountryField(
+                      code: _homeCountry,
+                      enabled: !profileBusy,
+                      onChanged: (code) => setState(() => _homeCountry = code),
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -733,6 +749,53 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The customer's home country: every country, searchable, optional. The
+/// code is ISO alpha-2; '' clears it.
+class HomeCountryField extends StatelessWidget {
+  const HomeCountryField({
+    super.key,
+    required this.code,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final String code;
+  final ValueChanged<String> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final DestinationCountry? value = countryByCode(code);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: IgnorePointer(
+            ignoring: !enabled,
+            child: SearchableDestinationCountryField(
+              key: const Key('home-country-field'),
+              countries: CountryCatalog.all,
+              value: value,
+              label: l10n.accountProfileHomeCountry,
+              requiredMessage: l10n.accountProfileHomeCountryChoose,
+              required: false,
+              onChanged: (country) => onChanged(country.displayCode),
+            ),
+          ),
+        ),
+        if (value != null)
+          IconButton(
+            key: const Key('home-country-clear'),
+            tooltip: l10n.accountProfileHomeCountryClear,
+            icon: const Icon(Icons.close),
+            onPressed: enabled ? () => onChanged('') : null,
+          ),
+      ],
     );
   }
 }

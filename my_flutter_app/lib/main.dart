@@ -18,6 +18,7 @@ import 'services/package_link_service.dart';
 import 'services/push_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'l10n/app_localizations.dart';
+import 'widgets/keyboard_dismiss_host.dart';
 import 'widgets/request_ring_banner.dart';
 import 'widgets/app_gate_boundary.dart';
 import 'widgets/app_snackbars.dart';
@@ -261,7 +262,12 @@ class MyApp extends StatelessWidget {
                 child: AppGateBoundary(
                   child: BiometricLockGate(
                     // A new request rings: its bar sits above every screen.
-                    child: RequestRingHost(child: child ?? const SizedBox()),
+                    child: RequestRingHost(
+                      // Tap blank space or drag a page: the keyboard closes.
+                      child: KeyboardDismissHost(
+                        child: child ?? const SizedBox(),
+                      ),
+                    ),
                   ),
                 ),
               );

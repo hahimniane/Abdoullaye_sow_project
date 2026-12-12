@@ -14771,7 +14771,7 @@
       }
     }
   },
-  "pointsCount": "{count} points",
+  "pointsCount": "{count, plural, one{{count} point} other{{count} points}}",
   "@pointsCount": {
     "placeholders": {
       "count": {
@@ -14780,7 +14780,7 @@
       }
     }
   },
-  "pointsToNext": "{count} points avant {level}",
+  "pointsToNext": "{count, plural, one{{count} point avant {level}} other{{count} points avant {level}}}",
   "@pointsToNext": {
     "placeholders": {
       "count": {
@@ -14852,8 +14852,8 @@
   "pointsWaySendPts": "1 par 1 $",
   "pointsWayJoin": "Rejoindre Laawol",
   "pointsWayFirst": "Premier colis",
-  "pointsWayProfile": "Compléter votre profil",
-  "pointsWayProfileSub": "Nom, e-mail et pays d'origine",
+  "pointsWayProfile": "Complétez votre profil (nom et pays d'origine)",
+  "pointsWayProfileSub": "Nom et pays d'origine",
   "pointsWayInvite": "Inviter un ami",
   "pointsWayInviteSub": "Quand son premier colis arrive",
   "pointsWayDone": "Fait",
@@ -14982,7 +14982,7 @@
   "pointsHowBadgesTitle": "Badges",
   "pointsHowBadgesBody": "Débloquez 8 badges au fil du temps : premier colis, premier baril, première voiture, premier envoi par avion, dans les deux sens, 5 colis, 25 colis et l'invitation d'un ami.",
   "pointsHowNoCredit": "Les colis déposés chez une entreprise sans passer par Laawol ne rapportent pas de points.",
-  "pointsEarnedAmount": "+{count} points",
+  "pointsEarnedAmount": "+{count, plural, one{{count} point} other{{count} points}}",
   "@pointsEarnedAmount": {
     "placeholders": {
       "count": {
@@ -15039,13 +15039,53 @@
   "rateCompanyPoints": "+25 points Laawol",
   "rateCompanyDone": "Vous avez noté cette entreprise",
   "reviewThanksRating": "Merci pour votre avis",
-  "reviewThanksPoints": "Merci pour votre avis. +{count} points",
+  "reviewThanksPoints": "Merci pour votre avis. +{count, plural, one{{count} point} other{{count} points}}",
   "@reviewThanksPoints": {
     "placeholders": {
       "count": {
         "type": "int",
         "format": "decimalPattern"
       }
+    }
+  },
+  "deleteAccountGoogleNote": "Vous devrez confirmer avec votre compte Google.",
+  "deleteAccountAppleNote": "Vous devrez confirmer avec votre compte Apple.",
+  "accountProfileHomeCountry": "Pays d'origine",
+  "accountProfileHomeCountryChoose": "Choisissez votre pays d'origine",
+  "accountProfileHomeCountryClear": "Retirer le pays d'origine",
+  "ordersLoadError": "Impossible de charger vos commandes. Vérifiez votre connexion et réessayez.",
+  "pointsInvitedBy": "Invité par {name}",
+  "@pointsInvitedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsInvitedByNoName": "Invité par un ami",
+  "pointsUnavailable": "Les points Laawol ne sont pas encore disponibles",
+  "perDayUnit": "/jour",
+  "friendlyErrorNetwork": "Impossible de joindre Laawol. Vérifiez votre connexion et réessayez.",
+  "friendlyErrorPermission": "Vous n'avez pas l'autorisation de faire cela.",
+  "starRatingLabel": "{count, plural, one{{count} étoile} other{{count} étoiles}}",
+  "@starRatingLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pointsInviteErrPhoneRequired": "Connectez-vous avec votre numéro de téléphone pour utiliser un code d'invitation.",
+  "parkMilesAway": "à {miles} mi",
+  "@parkMilesAway": {
+    "placeholders": {
+      "miles": {"type": "String"}
+    }
+  },
+  "parkSpacesFree": "{count, plural, =1{1 place libre} other{{count} places libres}}",
+  "@parkSpacesFree": {
+    "placeholders": {
+      "count": {"type": "int"}
     }
   }
 }
