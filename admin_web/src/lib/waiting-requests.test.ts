@@ -7,7 +7,9 @@ import {
   durationText,
   itemLabel,
   oldestText,
+  parseSnooze,
   popupShouldShow,
+  SNOOZE_MS,
   timeLeftText,
   waitingForText,
   waitingItems,
@@ -59,13 +61,22 @@ test("durations", () => {
   assert.equal(durationText(72 * HOUR, "fr"), "3 jours");
 });
 
-test("Later hides the pop-up until a new request arrives", () => {
-  assert.equal(popupShouldShow([], null), false);
-  assert.equal(popupShouldShow(["a"], null), true);
-  const later = new Set(["a", "b"]);
-  assert.equal(popupShouldShow(["a", "b"], later), false);
-  assert.equal(popupShouldShow(["a"], later), false, "one answered: still hidden");
-  assert.equal(popupShouldShow(["a", "e"], later), true, "a new one brings it back");
+test("Remind me hides the pop-up 10 minutes, or until a new request arrives", () => {
+  assert.equal(popupShouldShow([], null, NOW), false);
+  assert.equal(popupShouldShow(["a"], null, NOW), true);
+  const snooze = { ids: ["a", "b"], untilMs: NOW + SNOOZE_MS };
+  assert.equal(popupShouldShow(["a", "b"], snooze, NOW), false);
+  assert.equal(popupShouldShow(["a"], snooze, NOW), false, "one answered: still hidden");
+  assert.equal(popupShouldShow(["a", "e"], snooze, NOW), true, "a new one brings it back");
+  assert.equal(popupShouldShow(["a"], snooze, NOW + SNOOZE_MS - 1), false);
+  assert.equal(popupShouldShow(["a"], snooze, NOW + SNOOZE_MS), true, "back after 10 minutes");
+});
+
+test("a stored snooze reads back, and junk reads as none", () => {
+  assert.deepEqual(parseSnooze(JSON.stringify({ ids: ["a"], untilMs: 5 })), { ids: ["a"], untilMs: 5 });
+  assert.equal(parseSnooze(null), null);
+  assert.equal(parseSnooze("{oops"), null);
+  assert.equal(parseSnooze(JSON.stringify({ ids: "a", untilMs: 5 })), null);
 });
 
 test("Laawol's list: waiting more than 4 hours", () => {

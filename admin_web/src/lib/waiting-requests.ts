@@ -109,14 +109,35 @@ export function itemLabel(item: WaitingItem, lang: Lang): string {
   return [who, item.what, item.code].filter(Boolean).join(" · ");
 }
 
+/** "Remind me in 10 min" (owner 2026-12-12): how long the pop-up stays away. */
+export const SNOOZE_MS = 10 * 60 * 1000;
+
+/** What "Remind me" (or the X, or Answer now) remembered. */
+export type Snooze = { ids: readonly string[]; untilMs: number };
+
 /**
- * "Later" hides the pop-up until the next reload or until a request arrives
- * that was not there when Later was pressed.
+ * The pop-up shows unless snoozed: it comes back once the 10 minutes are
+ * up, or at once when a request arrives that was not there when snoozed.
+ * The red bar stays the whole time.
  */
-export function popupShouldShow(ids: readonly string[], dismissedIds: ReadonlySet<string> | null): boolean {
+export function popupShouldShow(ids: readonly string[], snooze: Snooze | null, nowMs: number): boolean {
   if (ids.length === 0) return false;
-  if (!dismissedIds) return true;
-  return ids.some((id) => !dismissedIds.has(id));
+  if (!snooze) return true;
+  if (nowMs >= snooze.untilMs) return true;
+  const known = new Set(snooze.ids);
+  return ids.some((id) => !known.has(id));
+}
+
+/** A snooze read back from storage; anything malformed is no snooze. */
+export function parseSnooze(raw: string | null): Snooze | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as { ids?: unknown; untilMs?: unknown };
+    if (!Array.isArray(value.ids) || typeof value.untilMs !== "number") return null;
+    return { ids: value.ids.filter((id): id is string => typeof id === "string"), untilMs: value.untilMs };
+  } catch {
+    return null;
+  }
 }
 
 /** Laawol's admin list: waiting longer than this (4 hours). */

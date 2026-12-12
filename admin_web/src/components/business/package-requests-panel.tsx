@@ -308,11 +308,19 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
   const uid = auth.currentUser?.uid ?? "";
   const open = rows.find((row) => str(row.id) === openId) ?? null;
 
-  // A notification opens its request.
+  // A notification opens its request - once. The rows are a live listener
+  // (opening a request writes its ring stop), so without this the dialog
+  // reopened every time the business closed it (owner 2026-12-12).
+  const focusHandled = useRef("");
   useEffect(() => {
-    if (!focusId) return;
+    if (!focusId) {
+      focusHandled.current = "";
+      return;
+    }
+    if (focusHandled.current === focusId) return;
     const row = rows.find((r) => str(r.id) === focusId);
     if (!row) return;
+    focusHandled.current = focusId;
     const status = requestStatus(row);
     if (status === "estimate_sent") setFilter("waiting_customer");
     // An ask is answered from its own card's buttons, not by opening a dialog.

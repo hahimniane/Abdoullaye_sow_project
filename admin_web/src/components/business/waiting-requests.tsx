@@ -10,7 +10,10 @@ import { overlayDismiss } from "@/lib/overlay-dismiss";
 import {
   itemLabel,
   oldestText,
+  parseSnooze,
   popupShouldShow,
+  SNOOZE_MS,
+  type Snooze,
   timeLeftText,
   waitingForText,
   waitingItems,
@@ -22,6 +25,8 @@ import {
 // every open or reload of the console, and a red bar on every page, while a
 // request waits for this business's price. Counts and names are written per
 // language (data-no-translate); fixed words go through french-dom.
+
+const SNOOZE_KEY = "laawol.waitingRequests.snooze";
 
 const lang = (): "en" | "fr" => (currentLanguage() === "fr" ? "fr" : "en");
 
@@ -46,23 +51,31 @@ export function WaitingRequestsReminder({ rows, onOpen }: Props) {
   const l = lang();
   const items = useMemo(() => waitingItems(rows, l), [rows, l]);
   const ids = useMemo(() => items.map((item) => item.id), [items]);
-  // "Later": hidden until the next reload, or until a request arrives that
-  // was not there when it was pressed. Memory only, on purpose.
-  const [dismissed, setDismissed] = useState<ReadonlySet<string> | null>(null);
+  // "Remind me in 10 min" (owner 2026-12-12): the pop-up stays away 10
+  // minutes, or until a new request arrives; the red bar stays. Kept for the
+  // tab (sessionStorage) so a reload inside the 10 minutes does not undo it.
+  const [snooze, setSnooze] = useState<Snooze | null>(() =>
+    typeof window === "undefined" ? null : parseSnooze(window.sessionStorage.getItem(SNOOZE_KEY)),
+  );
   const now = useMinuteClock(items.length > 0);
   if (items.length === 0) return null;
-  const showPopup = popupShouldShow(ids, dismissed);
+  const showPopup = popupShouldShow(ids, snooze, now);
   // Either button also quiets a request ringing in this console
   // (request-ring-web.tsx listens).
   const quiet = () => window.dispatchEvent(new Event(RING_SILENCE_EVENT));
-  const open = (id: string) => {
-    setDismissed(new Set(ids));
+  const remindLater = () => {
+    const next = { ids: [...ids], untilMs: Date.now() + SNOOZE_MS };
+    setSnooze(next);
+    try {
+      window.sessionStorage.setItem(SNOOZE_KEY, JSON.stringify(next));
+    } catch {
+      // Private mode: the snooze still holds until the page reloads.
+    }
     quiet();
-    onOpen(id);
   };
-  const later = () => {
-    setDismissed(new Set(ids));
-    quiet();
+  const open = (id: string) => {
+    remindLater();
+    onOpen(id);
   };
   const oldest = items[0];
   return (
@@ -76,14 +89,14 @@ export function WaitingRequestsReminder({ rows, onOpen }: Props) {
         <button className="wr-bar-btn" onClick={() => open(oldest.id)} type="button">Answer now</button>
       </div>
       {showPopup && (
-        <div className="lst-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="wr-title" {...overlayDismiss(later)}>
+        <div className="lst-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="wr-title" {...overlayDismiss(remindLater)}>
           <div className="lst-modal wr-modal" onClick={(event) => event.stopPropagation()}>
             <header className="lst-modal-head">
               <div>
                 <h3 data-no-translate id="wr-title">{waitingTitle(items.length, l)}</h3>
                 <p data-no-translate>{oldestText(items, now, l)}</p>
               </div>
-              <button aria-label="Later" className="lst-icon-btn" onClick={later} type="button"><X size={18} /></button>
+              <button aria-label="Remind me in 10 min" className="lst-icon-btn" onClick={remindLater} type="button"><X size={18} /></button>
             </header>
             <div className="lst-modal-body">
               <ul className="wr-list">
@@ -111,7 +124,7 @@ export function WaitingRequestsReminder({ rows, onOpen }: Props) {
               <p className="wr-why">Customers see &quot;Often slow to answer&quot; when requests go unanswered.</p>
             </div>
             <footer className="lst-modal-foot">
-              <button className="lst-btn ghost" onClick={later} type="button">Later</button>
+              <button className="lst-btn ghost" onClick={remindLater} type="button">Remind me in 10 min</button>
               <button autoFocus className="lst-add" onClick={() => open(oldest.id)} type="button">Answer now</button>
             </footer>
           </div>

@@ -6524,6 +6524,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Silence": "Silence",
   "Turn on sound": "Activer le son",
   "Later": "Plus tard",
+  "Remind me in 10 min": "Me rappeler dans 10 min",
   "Comparing prices": "Compare les prix",
   'Customers see "Often slow to answer" when requests go unanswered.': "Les clients voient « Répond souvent lentement » quand les demandes restent sans réponse.",
   "Waiting too long": "En attente depuis trop longtemps",
