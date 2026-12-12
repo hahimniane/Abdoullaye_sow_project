@@ -120,7 +120,9 @@ test("the orders page is organised by service tab with status chips", () => {
   // One tab per service, so barrels and a car in transit are not
   // interleaved; chips filter by bucket within the tab. Empty tabs are
   // hidden - an empty Freight tab is noise, not navigation.
-  assert.match(source, /\.filter\(\(tab\) => tab\.count > 0\)/);
+  // (Packages alone stays while its feed loads or when arrived on.)
+  assert.match(source, /tab\.count > 0 \|\|/);
+  assert.match(source, /pickInnerTab\(/);
   assert.match(source, /customer-orders-tabs/);
   // The status filter reuses the services screen's segment pills - one
   // "narrow this list" design across the console, not a second one.

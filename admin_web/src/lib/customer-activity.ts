@@ -1,3 +1,4 @@
+import { guestServiceLabel } from "./guest-tracking.ts";
 import type { MyShipmentItem } from "./phone-accounts.ts";
 
 /**
@@ -47,12 +48,17 @@ export function accountKeySet(records: readonly Pick<ActivityAccountRecord, "col
   return new Set(records.map((record) => activityKey(record.collection, record.id)));
 }
 
-/** A phone item matches the search by tracking code or business name (case-insensitive). */
+/**
+ * A phone item matches the search by tracking code, part code, business name,
+ * car label or service label (case-insensitive), like the app.
+ */
 export function phoneItemMatches(item: MyShipmentItem, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
   if (item.trackingCode.toLowerCase().includes(needle)) return true;
   if (item.businessName.toLowerCase().includes(needle)) return true;
+  if ((item.vehicleLabel ?? "").toLowerCase().includes(needle)) return true;
+  if (guestServiceLabel(item.service).toLowerCase().includes(needle)) return true;
   return item.parts.some((part) => part.trackingCode.toLowerCase().includes(needle));
 }
 
@@ -108,4 +114,23 @@ export function visiblePhoneItems(
   return buildActivity({ account, phone, filter: "packages", query }).flatMap((entry) =>
     entry.kind === "phone" ? [entry.item] : [],
   );
+}
+
+/**
+ * Which inner tab "My activity" shows. A tab the customer clicked (or arrived
+ * on) wins while it exists. Otherwise Packages is the default while its feed
+ * is loading (no jump to Barrels and back) or when it has items; once counts
+ * are known and Packages is empty, the first other tab; null when no tab exists.
+ */
+export function pickInnerTab<T extends string>(input: {
+  chosen: T | null;
+  available: readonly T[];
+  packagesLoading: boolean;
+  packagesCount: number;
+}): T | null {
+  const { chosen, available } = input;
+  if (chosen !== null && available.includes(chosen)) return chosen;
+  const packages = "packages" as T;
+  if (available.includes(packages) && (input.packagesLoading || input.packagesCount > 0)) return packages;
+  return available.find((id) => id !== packages) ?? available[0] ?? null;
 }

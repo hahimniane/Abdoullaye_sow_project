@@ -94,7 +94,7 @@ import { cleanHomeCountryId, homeCountryOptions } from "@/lib/home-country";
 import { SearchableSelect } from "@/components/searchable-select";
 import { UserText } from "@/components/user-text";
 import { MyPackages, useMyShipmentsFeed } from "@/components/my-packages";
-import { accountKeySet, toActivityMs, visiblePhoneItems, type ActivityAccountRecord } from "@/lib/customer-activity";
+import { accountKeySet, pickInnerTab, toActivityMs, visiblePhoneItems, type ActivityAccountRecord } from "@/lib/customer-activity";
 import {
   LoginCodeEntry,
   PhoneRefusalBox,
@@ -261,6 +261,18 @@ export function CustomerConsole({
   const [bookingQuoteBusinessId, setBookingQuoteBusinessId] = useState("");
   const cars = usePublicCars(activeTab === "cars");
 
+
+  const trackedShipments = useMemo(
+    () => [
+      ...shipments.rows.map((row) => ({ ...row, relatedCollection: "barrelShipments" })),
+      ...freight.rows.map((row) => ({ ...row, relatedCollection: "freightShipments" })),
+      // A transported car is tracked exactly like a barrel: same journey card,
+      // same trackingEvents feed, same carrier integration - the backend has
+      // carried transportRequests in its tracking section map all along.
+      ...transports.rows.map((row) => ({ ...row, relatedCollection: "transportRequests" })),
+    ],
+    [freight.rows, shipments.rows, transports.rows],
+  );
 
   const allOrders = useMemo(
     () => [
@@ -492,24 +504,7 @@ export function CustomerConsole({
               pointsEnabled={points !== null}
               loading={dataLoading}
               orders={nonViewingOrders}
-              trackedShipments={[
-                ...shipments.rows.map((row) => ({
-                  ...row,
-                  relatedCollection: "barrelShipments",
-                })),
-                ...freight.rows.map((row) => ({
-                  ...row,
-                  relatedCollection: "freightShipments",
-                })),
-                // A transported car is tracked exactly like a barrel: same
-                // journey card, same trackingEvents feed, same carrier
-                // integration - the backend has carried transportRequests in
-                // its tracking section map all along.
-                ...transports.rows.map((row) => ({
-                  ...row,
-                  relatedCollection: "transportRequests",
-                })),
-              ]}
+              trackedShipments={trackedShipments}
               uid={firebaseUser.uid}
             />
           )}
@@ -709,7 +704,7 @@ function OrdersView({
     () =>
       [
         // Packages first: what most customers come here for.
-        {id: "packages" as const, label: "Packages", count: phoneCount},
+        {id: "packages" as const, label: "My packages", count: phoneCount},
         {id: "barrels" as const, label: "Barrels", count: barrels.length},
         {
           id: "freight" as const,
@@ -728,8 +723,16 @@ function OrdersView({
           label: "Cars & parking",
           count: untracked.length,
         },
-      ].filter((tab) => tab.count > 0),
+      ].filter(
+        (tab) =>
+          tab.count > 0 ||
+          // Packages stays while its feed loads and when the customer arrived
+          // on it (?open=packages): its empty message beats a vanished tab.
+          (tab.id === "packages" && (feed.loading || initialInner === "packages")),
+      ),
     [
+      feed.loading,
+      initialInner,
       barrels.length,
       freight.length,
       priceRequests.length,
@@ -738,13 +741,19 @@ function OrdersView({
       phoneCount,
     ],
   );
-  const [activeTab, setActiveTab] = useState<
-    "barrels" | "freight" | "transport" | "cars" | "packages"
-  >(initialInner ?? "packages");
+  // What the customer picked (or arrived on); null until then, so the default
+  // is chosen from the counts and never moves under a click.
+  const [chosenTab, setActiveTab] = useState<
+    "barrels" | "freight" | "transport" | "cars" | "packages" | null
+  >(initialInner ?? null);
   const [bucket, setBucket] = useState<"all" | StatusBucket>("all");
-  const shownTab = tabs.some((tab) => tab.id === activeTab)
-    ? activeTab
-    : tabs[0]?.id ?? "barrels";
+  const shownTab =
+    pickInnerTab({
+      chosen: chosenTab,
+      available: tabs.map((tab) => tab.id),
+      packagesLoading: feed.loading,
+      packagesCount: phoneCount,
+    }) ?? "barrels";
   const packagesOpen = shownTab === "packages";
 
   // A notification deep-link names one record; it must land on the tab that
@@ -806,7 +815,7 @@ function OrdersView({
               type="button"
             >
               {tab.label}
-              <span>{tab.count}</span>
+              <span>{tab.id === "packages" && feed.loading ? "…" : tab.count}</span>
             </button>
           ))}
         </div>
@@ -890,6 +899,7 @@ function OrdersView({
       <MyPackages
         accountRecords={accountRecords}
         feed={feed}
+        accountTabsEmpty={tabs.length === 0}
         hasAccountRows={orders.length + trackedShipments.length > 0}
         onOpenProfile={onOpenProfile}
         onRated={onRated}

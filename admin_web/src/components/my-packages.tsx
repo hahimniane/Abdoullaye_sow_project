@@ -46,9 +46,12 @@ export function useMyShipmentsFeed() {
   const [actionError, setActionError] = useState<PhoneRefusalText | null>(null);
   const [reload, setReload] = useState(0);
   const moreRef = useRef(false);
+  // Bumped when a (re)load starts: a "Show more" page fetched before it is stale.
+  const generationRef = useRef(0);
 
   useEffect(() => {
     let active = true;
+    generationRef.current += 1;
     setLoading(true);
     setError(null);
     setNeedsPhone(false);
@@ -70,10 +73,13 @@ export function useMyShipmentsFeed() {
       .catch((caught) => {
         if (!active) return;
         const refusal = phoneRefusalOf(caught);
-        setItems([]);
-        setCursor(null);
-        if (refusal.reason === "no_verified_phone") setNeedsPhone(true);
-        else setError(phoneRefusalText(refusal));
+        // A failed refresh keeps what is already shown; only "no verified
+        // phone" means the list really is gone.
+        if (refusal.reason === "no_verified_phone") {
+          setItems([]);
+          setCursor(null);
+          setNeedsPhone(true);
+        } else setError(phoneRefusalText(refusal));
       })
       .finally(() => {
         window.clearTimeout(safety);
@@ -88,14 +94,16 @@ export function useMyShipmentsFeed() {
   const showMore = useCallback(async () => {
     if (!cursor || moreRef.current) return;
     moreRef.current = true;
+    const generation = generationRef.current;
     setLoadingMore(true);
     setActionError(null);
     try {
       const page = await getMyShipments(cursor);
+      if (generation !== generationRef.current) return; // a refresh started meanwhile
       setItems((current) => appendShipmentPage(current, page.items));
       setCursor(page.nextCursor);
     } catch (caught) {
-      setActionError(phoneRefusalText(phoneRefusalOf(caught)));
+      if (generation === generationRef.current) setActionError(phoneRefusalText(phoneRefusalOf(caught)));
     } finally {
       moreRef.current = false;
       setLoadingMore(false);
@@ -123,6 +131,7 @@ export function MyPackages({
   query,
   showList,
   hasAccountRows,
+  accountTabsEmpty = false,
   onOpenProfile,
   pointsEnabled = false,
   onRated,
@@ -135,6 +144,8 @@ export function MyPackages({
   showList: boolean;
   /** The account has rows of its own, so the no-phone notice stays quiet. */
   hasAccountRows: boolean;
+  /** No inner tab has anything: with nothing here either, say so instead of a blank page. */
+  accountTabsEmpty?: boolean;
   onOpenProfile: () => void;
   /** Show the "+25 Laawol points" hint on the rate button. */
   pointsEnabled?: boolean;
@@ -244,6 +255,9 @@ export function MyPackages({
               <Inbox aria-hidden="true" size={20} />
               <p>No packages yet. When a business records a package with your number, it shows here.</p>
             </div>
+          )}
+          {(empty || needsPhone) && !loading && hasAccountRows && accountTabsEmpty && (
+            <p className="my-packages-none">Nothing here yet.</p>
           )}
           {!loading && grouped.mine.length > 0 && (
             <PackageGroups

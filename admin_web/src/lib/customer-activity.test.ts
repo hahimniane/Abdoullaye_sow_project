@@ -5,6 +5,7 @@ import {
   buildActivity,
   canReportNotMine,
   phoneItemMatches,
+  pickInnerTab,
   toActivityMs,
   visiblePhoneItems,
   type ActivityAccountRecord,
@@ -72,4 +73,26 @@ test("toActivityMs reads timestamps", () => {
   assert.equal(toActivityMs({ toMillis: () => 5 }), 5);
   assert.equal(toActivityMs({ seconds: 2 }), 2000);
   assert.equal(toActivityMs(null), 0);
+});
+
+test("search matches the car label and the service label", () => {
+  const car = phone({ service: "parking", vehicleLabel: "Honda Civic 2019", trackingCode: "P-1" });
+  assert.equal(phoneItemMatches(car, "civic"), true);
+  assert.equal(phoneItemMatches(car, "parking"), true);
+  assert.equal(phoneItemMatches(car, "zzz"), false);
+  assert.equal(phoneItemMatches(phone({ vehicleLabel: undefined as unknown as string }), "civic"), false);
+});
+
+test("pickInnerTab: a chosen tab wins, Packages is the default while loading or with items", () => {
+  const all = ["packages", "barrels"] as const;
+  assert.equal(pickInnerTab({ chosen: "barrels", available: all, packagesLoading: false, packagesCount: 3 }), "barrels");
+  assert.equal(pickInnerTab({ chosen: null, available: all, packagesLoading: true, packagesCount: 0 }), "packages");
+  assert.equal(pickInnerTab({ chosen: null, available: all, packagesLoading: false, packagesCount: 2 }), "packages");
+  // Counts known, Packages empty: first non-empty tab.
+  assert.equal(pickInnerTab({ chosen: null, available: all, packagesLoading: false, packagesCount: 0 }), "barrels");
+  // Arrived on Packages with nothing in it: stays (shows its empty message).
+  assert.equal(pickInnerTab({ chosen: "packages", available: all, packagesLoading: false, packagesCount: 0 }), "packages");
+  // A chosen tab that disappeared falls back; no tabs gives null.
+  assert.equal(pickInnerTab({ chosen: "barrels", available: ["packages"] as const, packagesLoading: false, packagesCount: 1 }), "packages");
+  assert.equal(pickInnerTab({ chosen: null, available: [] as string[], packagesLoading: false, packagesCount: 0 }), null);
 });
