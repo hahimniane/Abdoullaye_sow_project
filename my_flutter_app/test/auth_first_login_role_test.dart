@@ -124,9 +124,12 @@ void main() {
     });
 
     test('a failed refresh does not downgrade a loaded account', () {
+      final start = source.indexOf(
+        "debugPrint('❌ Error checking user role: \$e');",
+      );
       final catchBlock = source.substring(
-        source.indexOf("debugPrint('❌ Error checking user role: \$e');"),
-        source.indexOf('} finally {'),
+        start,
+        source.indexOf('} finally {', start),
       );
       expect(catchBlock, contains('_profileUid != _auth.currentUser?.uid'));
     });

@@ -158,31 +158,41 @@ describe("ring recheck on a second NEW event (issue 4)", () => {
   });
 });
 
-describe("package request limits key on the submitter (issue 3)", () => {
-  it("never produces a bucket shared by two submitters", () => {
-    const phone = "+15551234567";
-    const mine = limits.packageRequestLimits({identity: "attacker",
-      phoneE164: phone});
-    const theirs = limits.packageRequestLimits({identity: "owner",
-      phoneE164: phone});
-    const ids = new Set(mine.map((l) => `${l.name}:${l.identity}`));
-    for (const l of theirs) {
-      assert.ok(!ids.has(`${l.name}:${l.identity}`), l.identity);
-    }
-  });
+describe("package request limits never lock out a number's owner (issue 3)",
+    () => {
+      const phone = "+1 (555) 123-4567";
+      it("counts a submitter per number, and a number for everyone", () => {
+        const [mine, anyone] = limits.packageRequestLimits({
+          identity: "u1", phoneE164: phone});
+        assert.equal(mine.limit, limits.PHONE_LIMIT);
+        assert.equal(mine.identity, "submitter:u1|phone:15551234567");
+        assert.equal(anyone.limit, limits.PHONE_ANY_LIMIT);
+        assert.equal(anyone.identity, "phone:15551234567");
+      });
 
-  it("has a per-submitter cap and a softer per-submitter-phone cap", () => {
-    const [submitter, perPhone] = limits.packageRequestLimits({
-      identity: "u1", phoneE164: "+1 (555) 123-4567"});
-    assert.equal(submitter.limit, limits.SUBMITTER_LIMIT);
-    assert.equal(perPhone.limit, limits.PHONE_LIMIT);
-    assert.ok(perPhone.identity.includes("u1"));
-    assert.ok(perPhone.identity.endsWith("phone:15551234567"));
-  });
+      it("never counts the owner in the everyone bucket", () => {
+        const owner = limits.packageRequestLimits({identity: "owner",
+          phoneE164: phone, ownsPhone: true});
+        assert.deepEqual(owner.map((l) => l.name),
+            ["packageRequestSubmitterPhone"]);
+      });
 
-  it("falls back safely without a phone or identity", () => {
-    const only = limits.packageRequestLimits({});
-    assert.equal(only.length, 1);
-    assert.equal(only[0].identity, "submitter:unknown");
-  });
-});
+      it("knows the owner: WhatsApp session or verified profile", () => {
+        assert.equal(limits.submitterOwnsPhone({uid: "whatsapp:15551234567",
+          phoneE164: "+15551234567"}), true);
+        assert.equal(limits.submitterOwnsPhone({uid: "whatsapp:1999",
+          phoneE164: "+15551234567"}), false);
+        assert.equal(limits.submitterOwnsPhone({uid: "u1",
+          phoneE164: "+15551234567", profile: {phoneVerified: true,
+            normalizedPhone: "+15551234567"}}), true);
+        assert.equal(limits.submitterOwnsPhone({uid: "u1",
+          phoneE164: "+15551234567", profile: {phoneVerified: false,
+            normalizedPhone: "+15551234567"}}), false);
+        assert.equal(limits.submitterOwnsPhone({uid: "u1",
+          phoneE164: "+15551234567", profile: null}), false);
+      });
+
+      it("has nothing to count without a number", () => {
+        assert.deepEqual(limits.packageRequestLimits({identity: "u1"}), []);
+      });
+    });

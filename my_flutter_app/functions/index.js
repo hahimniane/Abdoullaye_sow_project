@@ -1169,20 +1169,33 @@ async function enforceRateLimitForIdentity(identity, {
  *   or the address for a guest session.
  */
 function submitterRateIdentity(request) {
-  return rateLimitIdentity(request.auth, isAnonymousCaller(request.auth),
-      callableClientAddress(request));
+  // A guest counts as its session here: its address is already capped by
+  // submitPackageRequestAddress, and the per-number cap holds anyway.
+  return isAnonymousCaller(request.auth) ?
+    `guest:${request.auth?.uid || ""}` :
+    rateLimitIdentity(request.auth, false, callableClientAddress(request));
 }
 
 /**
- * Counts a package request against the submitter's buckets (request_limits).
+ * Counts a package request against its hourly buckets (request_limits).
  *
  * @param {string} identity The submitter.
  * @param {string} phoneE164 The typed sender phone.
+ * @param {string} uid The caller's uid ("whatsapp:<digits>" on WhatsApp).
+ * @param {boolean} anonymous A guest session.
  * @return {Promise<void>} Rejects with resource-exhausted over a limit.
  */
-async function enforcePackageRequestLimits(identity, phoneE164) {
+async function enforcePackageRequestLimits(identity, phoneE164, uid,
+    anonymous) {
+  let profile = null;
+  if (uid && !anonymous && !String(uid).includes("/")) {
+    const snap = await admin.firestore().collection("users").doc(uid).get();
+    profile = snap.exists ? snap.data() || {} : null;
+  }
+  const ownsPhone = packageRequestLimits.submitterOwnsPhone({uid, phoneE164,
+    profile});
   for (const limit of packageRequestLimits.packageRequestLimits(
-      {identity, phoneE164})) {
+      {identity, phoneE164, ownsPhone})) {
     await enforceRateLimitForIdentity(limit.identity, {name: limit.name,
       limit: limit.limit, windowSeconds: limit.windowSeconds});
   }
@@ -52925,7 +52938,7 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   }
   try {
     await enforcePackageRequestLimits(rateIdentity || uid,
-        sender.phoneE164);
+        sender.phoneE164, uid, anonymous);
   } catch (error) {
     if (error?.code === "resource-exhausted") {
       throw requestError("resource-exhausted", "rate_limited");
@@ -53885,7 +53898,7 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
   // included. See request_limits.js.
   try {
     await enforcePackageRequestLimits(rateIdentity || uid,
-        checked.record.sender.phoneE164);
+        checked.record.sender.phoneE164, uid, anonymous);
   } catch (error) {
     if (error?.code === "resource-exhausted") {
       throw requestError("resource-exhausted", "rate_limited");

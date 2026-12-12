@@ -362,14 +362,26 @@ describe("submitting a request", () => {
     assert.notEqual(other.requestId, first.requestId);
   });
 
-  it("refuses the sixth request in an hour from one phone", async () => {
-    const phone = freshPhone();
-    for (let i = 0; i < 5; i++) {
-      await submit({sender: {name: "Spam", phoneE164: phone}});
-    }
-    assert.equal(await reasonOf(submit({sender: {name: "Spam",
-      phoneE164: phone}})), "rate_limited");
-  });
+  it("refuses a sixth request in an hour from one session for one number",
+      async () => {
+        const phone = freshPhone();
+        for (let i = 0; i < 5; i++) {
+          await submit({sender: {name: "Spam", phoneE164: phone}},
+              "anon-spammer");
+        }
+        assert.equal(await reasonOf(submit({sender: {name: "Spam",
+          phoneE164: phone}}, "anon-spammer")), "rate_limited");
+      });
+
+  it("refuses an eleventh request in an hour for one number, from anyone",
+      async () => {
+        const phone = freshPhone();
+        for (let i = 0; i < 10; i++) {
+          await submit({sender: {name: "Spam", phoneE164: phone}});
+        }
+        assert.equal(await reasonOf(submit({sender: {name: "Spam",
+          phoneE164: phone}})), "rate_limited");
+      });
 
   it("refuses every invalid field at once", async () => {
     try {

@@ -1,41 +1,61 @@
 "use strict";
 
 /**
- * Hourly limits on package requests (and asks).
+ * Hourly limits on package requests (owner audit 2026-12-12).
  *
- * The limit used to be keyed on the typed sender phone alone, so anyone
- * could use up a stranger's five requests an hour by typing that number
- * into the form. Every bucket now carries the SUBMITTER (a signed-in uid,
- * or the caller's address for a guest session, whose uid costs nothing to
- * change): typing someone else's number can only fill the typist's own
- * bucket for that number, never the owner's.
+ * The request form itself already has a per-caller limit
+ * (submitPackageRequestAddress: 20 an hour per signed-in account, per
+ * address for a guest). On top of it:
+ * - per submitter and typed number: 5 an hour - one person cannot hammer one
+ *   number;
+ * - per typed number, everyone together: 10 an hour - nobody can flood a
+ *   stranger with WhatsApp messages - except for the number's own verified
+ *   owner, who is never counted here, so typing someone's number can never
+ *   lock that person out of sending their own packages.
  */
 
-/** Requests one submitter may send in an hour, whatever the phones. */
-const SUBMITTER_LIMIT = 20;
-/** Requests one submitter may send in an hour for one typed phone. */
 const PHONE_LIMIT = 5;
+const PHONE_ANY_LIMIT = 10;
 const WINDOW_SECONDS = 60 * 60;
 
 /**
- * @param {object} args {identity: the submitter (rateLimitIdentity),
- *   phoneE164: the typed sender phone}.
- * @return {Array<{identity: string, name: string, limit: number,
- *   windowSeconds: number}>} The buckets to count this request against.
+ * @param {object} args {identity (the submitter), phoneE164 (the typed
+ *   sender number), ownsPhone (the submitter is that number's verified
+ *   owner)}.
+ * @return {Array<object>} {identity, name, limit, windowSeconds} buckets.
  */
-function packageRequestLimits({identity, phoneE164}) {
+function packageRequestLimits({identity, phoneE164, ownsPhone = false}) {
   const who = String(identity || "").trim() || "unknown";
   const digits = String(phoneE164 || "").replace(/\D/g, "");
-  const limits = [{identity: `submitter:${who}`,
-    name: "packageRequestSubmitter", limit: SUBMITTER_LIMIT,
+  if (!digits) return [];
+  const limits = [{identity: `submitter:${who}|phone:${digits}`,
+    name: "packageRequestSubmitterPhone", limit: PHONE_LIMIT,
     windowSeconds: WINDOW_SECONDS}];
-  if (digits) {
-    limits.push({identity: `submitter:${who}|phone:${digits}`,
-      name: "packageRequestSubmitterPhone", limit: PHONE_LIMIT,
+  if (!ownsPhone) {
+    limits.push({identity: `phone:${digits}`,
+      name: "packageRequestPhoneAny", limit: PHONE_ANY_LIMIT,
       windowSeconds: WINDOW_SECONDS});
   }
   return limits;
 }
 
-module.exports = {SUBMITTER_LIMIT, PHONE_LIMIT, WINDOW_SECONDS,
-  packageRequestLimits};
+/**
+ * Whether the submitter is the typed number's owner: a WhatsApp session of
+ * that number, or a signed-in profile whose verified phone it is.
+ *
+ * @param {object} args {uid, phoneE164, profile (users/{uid} data or null)}.
+ * @return {boolean} True for the owner.
+ */
+function submitterOwnsPhone({uid, phoneE164, profile}) {
+  const digits = String(phoneE164 || "").replace(/\D/g, "");
+  if (!digits) return false;
+  const id = String(uid || "");
+  if (id.startsWith("whatsapp:")) return id.slice(9) === digits;
+  if (!profile || profile.phoneVerified !== true) return false;
+  const own = String(profile.normalizedPhone || profile.phone || "")
+      .replace(/\D/g, "");
+  return own.length > 0 && own === digits;
+}
+
+module.exports = {PHONE_LIMIT, PHONE_ANY_LIMIT, WINDOW_SECONDS,
+  packageRequestLimits, submitterOwnsPhone};
