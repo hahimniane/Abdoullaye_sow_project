@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/widgets/keyboard_dismiss_host.dart';
@@ -41,6 +42,24 @@ void main() {
     await tester.tapAt(const Offset(200, 400));
     await tester.pump();
     expect(_hasFocus(tester, 'phone'), isFalse);
+  });
+
+  testWidgets('on iPhone a tap on a field opens the keyboard', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await tester.pumpWidget(_app());
+      await tester.tap(find.byKey(const Key('phone')));
+      await tester.pumpAndSettle();
+      expect(_hasFocus(tester, 'phone'), isTrue);
+      await tester.tap(find.byKey(const Key('name')));
+      await tester.pumpAndSettle();
+      expect(_hasFocus(tester, 'name'), isTrue);
+      await tester.tapAt(const Offset(200, 400));
+      await tester.pumpAndSettle();
+      expect(_hasFocus(tester, 'name'), isFalse);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('a tap on another field moves the keyboard there', (
