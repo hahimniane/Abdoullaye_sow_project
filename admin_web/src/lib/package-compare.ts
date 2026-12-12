@@ -14,7 +14,7 @@
  * strings live in the components and french-dom.ts.
  */
 
-import { boxLineProblems, boxPieceFor, boxSizeLabel, newBoxLine, type BoxLine } from "./package-box.ts";
+import { boxLineProblems, boxLineSize, boxPieceFor, boxSizeLabel, newBoxLine, type BoxLine } from "./package-box.ts";
 import {
   CATEGORIES,
   LIMIT as PRICE_LIMIT,
@@ -68,8 +68,18 @@ const text = (value: unknown, max = 200): string => String(value ?? "").trim().s
 export function modeOptions(options: readonly RequestOption[], countryId: string, mode: ShipMode): RequestOption[] {
   return options
     .filter((option) => option.country.id === countryId)
-    .filter((option) => (mode === "air" ? option.shipsByAir === true : true))
+    .filter((option) => (mode === "air" ? option.shipsByAir === true : option.shipsBySea !== false))
     .sort((a, b) => a.businessName.localeCompare(b.businessName));
+}
+
+/** Whether any business offers Sea to a country (an air-only business sends `shipsBySea: false`). */
+export function seaOffered(options: readonly RequestOption[], countryId: string): boolean {
+  return modeOptions(options, countryId, "sea").length > 0;
+}
+
+/** The mode a country starts on: Sea, unless nobody ships by sea there and someone flies. */
+export function startMode(options: readonly RequestOption[], countryId: string): ShipMode {
+  return !seaOffered(options, countryId) && airOffered(options, countryId) ? "air" : "sea";
 }
 
 /** Whether any business offers Air to a country. */
@@ -369,6 +379,9 @@ export type PickupQuote = {
   reason: string;
 };
 
+/** One named piece of the basket, in both languages (`kind: "pickup"` is the business's pickup fee). */
+export type PriceNote = { en: string; fr: string; quantity: number; cents: number | null; kind: "piece" | "pickup" };
+
 export type CompareRow = {
   businessId: string;
   businessName: string;
@@ -378,6 +391,9 @@ export type CompareRow = {
   unpricedCount: number;
   /** Pieces of the basket the list could not price. */
   piecesToQuote: number;
+  /** Which pieces are priced (with their price) and which wait for the business's price. */
+  pricedItems: PriceNote[];
+  waitingItems: PriceNote[];
   totalCents: number | null;
   pricedCents: number;
   weighsAtCounter: boolean;
@@ -395,6 +411,42 @@ export type CompareRow = {
   slow: boolean;
   answerRate: number | null;
 };
+
+/** A basket line's own name in both languages; `quantity` is how many of it. */
+function lineName(line: BasketLine): { en: string; fr: string; quantity: number } {
+  const both = (en: string, fr: string, quantity: number) => ({ en, fr, quantity });
+  switch (line.type) {
+    case "item": return both(line.label, line.label, line.quantity);
+    case "barrel": return both("Barrel", "Baril", line.quantity);
+    case "weight": return both(categoryLabel(line.categoryId, "en"), categoryLabel(line.categoryId, "fr"), 1);
+    case "box": return both(boxSizeLabel(boxLineSize(line), "en"), boxSizeLabel(boxLineSize(line), "fr"), line.quantity);
+    default: {
+      const said = line.description.trim();
+      return both(said || "Other", said || "Autre", 1);
+    }
+  }
+}
+
+/** Splits the basket, line by line, into what this business prices and what waits for its price. */
+export function priceNotes(
+  option: RequestOption,
+  lines: readonly BasketLine[],
+  mode: ShipMode,
+  pickupFeeCents: number | null,
+  pickupToQuote: boolean,
+): { pricedItems: PriceNote[]; waitingItems: PriceNote[] } {
+  const pricedItems: PriceNote[] = [];
+  const waitingItems: PriceNote[] = [];
+  for (const line of lines) {
+    const part = basketFor(option, [line], mode);
+    const named = lineName(line);
+    if (part.allPriced) pricedItems.push({ ...named, cents: part.pricedCents, kind: "piece" });
+    else waitingItems.push({ ...named, cents: null, kind: "piece" });
+  }
+  if (pickupFeeCents !== null && pickupFeeCents > 0) pricedItems.push({ en: "Pickup", fr: "Ramassage", quantity: 1, cents: pickupFeeCents, kind: "pickup" });
+  if (pickupToQuote) waitingItems.push({ en: "Pickup", fr: "Ramassage", quantity: 1, cents: null, kind: "pickup" });
+  return { pricedItems, waitingItems };
+}
 
 const NO_DEPARTURE: NextDepartureResult = { dateKey: "", source: "none", approximate: false };
 
@@ -422,6 +474,7 @@ export function compareRows(
       allPriced,
       unpricedCount: basket.unpricedCount + (pickupToQuote ? 1 : 0),
       piecesToQuote: basket.unpricedCount,
+      ...priceNotes(option, input.lines, input.mode, pickupFeeCents, pickupToQuote),
       totalCents: allPriced ? basket.totalCents : null,
       pricedCents: basket.pricedCents,
       weighsAtCounter: basket.weighsAtCounter,
@@ -471,23 +524,37 @@ export function businessesCountText(count: number, lang: Lang): string {
   return `${count} ${count === 1 ? "business ships" : "businesses ship"} there`;
 }
 
-/** "$140.00", "about $140.00", "$100.00 + 1 to quote", "Price on request". */
+/** "$140.00", "about $140.00" when everything is priced; the known part ("$100.00") when only some is; "" when nothing is. */
 export function totalText(
   row: Pick<CompareRow, "allPriced" | "totalCents" | "pricedCents" | "piecesToQuote" | "pickupToQuote" | "weighsAtCounter">,
   lang: Lang,
 ): string {
   const fr = lang === "fr";
+  if (!row.allPriced && row.pricedCents <= 0) return "";
   const money = moneyText(row.allPriced && row.totalCents !== null ? row.totalCents : row.pricedCents, lang);
-  const lead = row.weighsAtCounter ? (fr ? `environ ${money}` : `about ${money}`) : money;
-  if (row.allPriced) return lead;
-  const nothingPriced = row.pricedCents <= 0 && row.piecesToQuote > 0;
-  const parts: string[] = [];
-  if (!nothingPriced) parts.push(lead);
-  if (row.piecesToQuote > 0) {
-    parts.push(nothingPriced ? (fr ? "Prix sur demande" : "Price on request") : fr ? `${row.piecesToQuote} à estimer` : `${row.piecesToQuote} to quote`);
-  }
-  if (row.pickupToQuote) parts.push(fr ? "frais de collecte à confirmer" : "pickup fee to quote");
-  return parts.join(" + ");
+  return row.weighsAtCounter ? (fr ? `environ ${money}` : `about ${money}`) : money;
+}
+
+function noteName(note: PriceNote, lang: Lang): string {
+  return `${lang === "fr" ? note.fr : note.en}${note.quantity > 1 ? ` ×${note.quantity}` : ""}`;
+}
+
+/**
+ * Which pieces are priced and which wait, for a row that is not fully priced:
+ * "Priced: Barrel $100.00" / "Waiting for a price: Suitcase ×2, Pickup". A
+ * part with nothing in it is "" (nothing priced never says "$0").
+ */
+export function priceBreakdown(
+  row: Pick<CompareRow, "pricedItems" | "waitingItems">,
+  lang: Lang,
+): { priced: string; waiting: string } {
+  const fr = lang === "fr";
+  const priced = row.pricedItems.map((note) => `${noteName(note, lang)}${note.cents !== null ? ` ${moneyText(note.cents, lang)}` : ""}`).join(", ");
+  const waiting = row.waitingItems.map((note) => noteName(note, lang)).join(", ");
+  return {
+    priced: priced ? `${fr ? "Prix connu" : "Priced"}${fr ? " : " : ": "}${priced}` : "",
+    waiting: waiting ? `${fr ? "En attente de prix" : "Waiting for a price"}${fr ? " : " : ": "}${waiting}` : "",
+  };
 }
 
 function monthDayText(key: string, lang: Lang): string {

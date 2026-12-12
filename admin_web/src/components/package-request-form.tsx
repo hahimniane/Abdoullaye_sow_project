@@ -20,6 +20,8 @@ import {
   addOtherLine,
   addWeightLine,
   airOffered,
+  seaOffered,
+  startMode,
   applySizePreset,
   barrelQuantity,
   buildCatalog,
@@ -49,6 +51,7 @@ import {
   setWeightUnit,
   sentView,
   submitPayload,
+  priceBreakdown,
   totalText,
   typeWeight,
   visibleRows,
@@ -288,6 +291,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const onlyBusinessId = business?.businessId ?? "";
   const countries = useMemo(() => requestCountries(options, lang), [options, lang]);
   const airOk = useMemo(() => airOffered(options, draft.countryId), [options, draft.countryId]);
+  const seaOk = useMemo(() => seaOffered(options, draft.countryId), [options, draft.countryId]);
+  // A country whose businesses only fly (set before the customer picks, e.g. a link): leave Sea.
+  useEffect(() => {
+    if (draft.countryId && draft.shipMode === "sea" && !seaOk && airOk) setDraft((d) => (d.shipMode === "sea" ? { ...d, shipMode: "air" } : d));
+  }, [draft.countryId, draft.shipMode, seaOk, airOk]);
   const modeOpts = useMemo(() => modeOptions(options, draft.countryId, draft.shipMode), [options, draft.countryId, draft.shipMode]);
   // The unit the weights are asked in: the business's own on its own link, pounds when comparing
   // (each business then prices the customer's number in its own unit).
@@ -360,7 +368,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setError("");
     setQuotes([]);
     setQuotedKey("");
-    setDraft((d) => chooseCountry(d, countryId, onlyBusinessId));
+    setDraft((d) => {
+      const fresh = chooseCountry(d, countryId, onlyBusinessId);
+      // Nobody ships by sea there: start on Air, as Sea is not offered.
+      const mode = startMode(options, countryId);
+      return mode === fresh.shipMode ? fresh : { ...fresh, shipMode: mode };
+    });
   }
 
   function pickMode(mode: ShipMode) {
@@ -740,7 +753,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 ))}
               </select>
             </label>
-            {draft.countryId && airOk && (
+            {draft.countryId && airOk && seaOk && (
               <fieldset className="pkr-segments">
                 <legend>How should it travel?</legend>
                 {SHIP_MODES.map((mode) => (
@@ -1047,7 +1060,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             ) : (
               <>
                 {!row.allPriced && row.pricedCents > 0 && <small>Known so far</small>}
-                <strong data-no-translate>{totalText(row, lang)}</strong>
+                {totalText(row, lang) && <strong data-no-translate>{totalText(row, lang)}</strong>}
+                {!row.allPriced && <PriceBreakdown lang={lang} row={row} />}
                 {draft.handoff === "collect" && (
                   <small><span>Pickup fee</span> <span data-no-translate>{pickupFeeText(row, lang)}</span></small>
                 )}
@@ -1219,7 +1233,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const summary = (
     <div className="pkr-summary">
-      <p><span>{!chosen.allPriced && chosen.pricedCents > 0 ? "Known so far" : "Total"}</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>
+      {totalText(chosen, lang) && <p><span>{!chosen.allPriced && chosen.pricedCents > 0 ? "Known so far" : "Total"}</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>}
+      {!chosen.allPriced && <PriceBreakdown lang={lang} row={chosen} />}
       {handoff === "collect" && chosen.pickupFeeCents !== null && (
         <p className="pkr-hint"><span>Includes a pickup fee of</span> <span data-no-translate>{pickupFeeText(chosen, lang)}</span></p>
       )}
@@ -1349,5 +1364,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         </button>
       </div>
     </section>
+  );
+}
+
+/** Which pieces are priced and which still wait for the business's price (never "$0"). */
+type WebLang = ReturnType<typeof currentWebLanguage>;
+function PriceBreakdown({ row, lang }: { row: CompareRow; lang: WebLang }) {
+  const { priced, waiting } = priceBreakdown(row, lang);
+  return (
+    <>
+      {priced && <small data-no-translate>{priced}</small>}
+      {waiting && <small data-no-translate>{waiting}</small>}
+    </>
   );
 }

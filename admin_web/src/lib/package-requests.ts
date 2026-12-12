@@ -93,6 +93,8 @@ export type RequestOption = {
   routes?: { sea: PublicRoute | null; air: PublicRoute | null };
   departures?: { sea: NextDepartureResult; air: NextDepartureResult };
   shipsByAir?: boolean;
+  /** False only for an air-only business; missing (an older server) reads as true. */
+  shipsBySea?: boolean;
   rating?: number | null;
   reviewCount?: number;
   coversLoss?: boolean;

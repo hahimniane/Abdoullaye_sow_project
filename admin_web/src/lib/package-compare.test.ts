@@ -8,6 +8,9 @@ import {
   addOtherLine,
   addWeightLine,
   airOffered,
+  priceBreakdown,
+  seaOffered,
+  startMode,
   applySizePreset,
   barrelQuantity,
   basketFor,
@@ -237,12 +240,12 @@ test("the total is today's list price: 'about' when weighed, 'to quote' when par
   assert.equal(dala.pricedCents, 8000 + 30000 + 15000);
   assert.equal(dala.piecesToQuote, 1);
   assert.equal(dala.weighsAtCounter, true);
-  assert.equal(totalText(dala, "en"), "about $530.00 + 1 to quote");
-  assert.equal(totalText(dala, "fr"), "environ 530,00 $ + 1 à estimer");
+  assert.equal(totalText(dala, "en"), "about $530.00");
+  assert.equal(totalText(dala, "fr"), "environ 530,00 $");
   // Bronx prices phones and the barrel; the weighed clothes and the generator are to quote.
   assert.equal(bronx.pricedCents, 9000 + 14000);
   assert.equal(bronx.piecesToQuote, 2);
-  assert.equal(totalText(bronx, "en"), "$230.00 + 2 to quote");
+  assert.equal(totalText(bronx, "en"), "$230.00");
   // A basket every piece of which is priced is a plain total ("about" because phones are weighed).
   const priced = BASKET.slice(0, 3);
   const full = compareRows([DALA], { countryId: "guinea", mode: "sea", lines: priced, handoff: "bring_in", quotes: [] })[0];
@@ -253,8 +256,8 @@ test("the total is today's list price: 'about' when weighed, 'to quote' when par
   assert.equal(totalText(barrelOnly, "en"), "$150.00");
   // Nothing priced at all.
   const nothing = compareRows([SENEGAL], { countryId: "senegal", mode: "sea", lines: [BASKET[3]], handoff: "bring_in", quotes: [] })[0];
-  assert.equal(totalText(nothing, "en"), "Price on request");
-  assert.equal(totalText(nothing, "fr"), "Prix sur demande");
+  assert.equal(totalText(nothing, "en"), "");
+  assert.equal(totalText(nothing, "fr"), "");
   assert.equal(basketFor(DALA, priced, "sea").totalCents, 53000);
   // The same basket by air uses the air list: the phone is $90.
   assert.equal(basketFor(DALA, [BASKET[0]], "air").totalCents, 18000);
@@ -280,7 +283,7 @@ test("pickup: each row carries the business's fee, 'to quote', or is blocked", (
   assert.equal(noplan.pickupToQuote, true);
   assert.equal(noplan.allPriced, false);
   assert.equal(noplan.totalCents, null);
-  assert.equal(totalText(noplan, "en"), "about $80.00 + pickup fee to quote");
+  assert.equal(totalText(noplan, "en"), "about $80.00");
   assert.equal(pickupFeeText(noplan, "en"), "to quote");
   // Blocked rows come last and cannot be chosen; the rest are ranked, a known fee first.
   const { shown, blocked } = visibleRows(rows, "best", NO_FILTERS);
@@ -675,4 +678,42 @@ test("kilos: the error codes have messages and a step", () => {
   assert.ok(REQUEST_ERROR_MESSAGES.weight_kg_invalid);
   assert.ok(REQUEST_ERROR_MESSAGES.unit_invalid);
   assert.match(REQUEST_ERROR_MESSAGES.weight_kg_invalid, /kilos/);
+});
+
+test("Sea hides an air-only business; a missing shipsBySea still shows", () => {
+  const airOnly = { ...DALA, businessId: "kw", businessName: "Keetah Wayz", shipsByAir: true, shipsBySea: false };
+  const opts = [airOnly, { ...BRONX, shipsBySea: undefined }, { ...DALA, shipsBySea: true }];
+  assert.deepEqual(modeOptions(opts, "guinea", "sea").map((o) => o.businessId), ["bronx", "dala"]);
+  assert.deepEqual(modeOptions(opts, "guinea", "air").map((o) => o.businessId), ["dala", "kw"]);
+  assert.equal(seaOffered(opts, "guinea"), true);
+  assert.equal(seaOffered([airOnly], "guinea"), false);
+  assert.equal(startMode([airOnly], "guinea"), "air");
+  assert.equal(startMode(opts, "guinea"), "sea");
+  assert.equal(startMode([], "guinea"), "sea");
+  assert.equal(seaOffered([BRONX], "guinea"), true);
+});
+
+test("a partly priced row names what is priced and what waits", () => {
+  const lines: BasketLine[] = [
+    { key: "b", type: "barrel", quantity: 1 },
+    { key: "s", type: "other", kind: "other", description: "Suitcase", photos: [] },
+    { key: "t", type: "item", catalogKey: "electronics|tv", label: "TV", categoryId: "electronics", quantity: 2 },
+  ];
+  const bronx = compareRows([BRONX], { countryId: "guinea", mode: "sea", lines, handoff: "bring_in", quotes: [] })[0];
+  assert.equal(bronx.allPriced, false);
+  const text = priceBreakdown(bronx, "en");
+  assert.equal(text.priced, "Priced: Barrel $140.00");
+  assert.equal(text.waiting, "Waiting for a price: Suitcase, TV ×2");
+  assert.equal(priceBreakdown(bronx, "fr").waiting, "En attente de prix : Suitcase, TV ×2");
+  assert.match(priceBreakdown(bronx, "fr").priced, /^Prix connu : Baril /);
+  // Nothing priced: no priced part, and the known total is empty (never $0).
+  const none = compareRows([BRONX], { countryId: "guinea", mode: "sea", lines: lines.slice(1), handoff: "bring_in", quotes: [] })[0];
+  assert.equal(priceBreakdown(none, "en").priced, "");
+  assert.equal(totalText(none, "en"), "");
+  // A pickup fee the business sets itself waits as "Pickup".
+  const pick = compareRows([BRONX], { countryId: "guinea", mode: "sea", lines: lines.slice(0, 1), handoff: "collect", quotes: [] });
+  if (pick[0]) {
+    assert.equal(priceBreakdown(pick[0], "en").waiting, "Waiting for a price: Pickup");
+    assert.equal(priceBreakdown(pick[0], "fr").waiting, "En attente de prix : Ramassage");
+  }
 });
