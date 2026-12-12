@@ -405,6 +405,7 @@ class MyShipmentItem {
     this.source = '',
     this.rootLineId = '',
     this.reviewed = false,
+    this.ownRequest = false,
   });
 
   /// `<collection>/<id>`: what "This isn't mine" names.
@@ -453,6 +454,13 @@ class MyShipmentItem {
 
   /// This person already rated the company for this package.
   final bool reviewed;
+
+  /// A package request this person sent from their own account: it is
+  /// theirs, so the card offers no "This isn't mine".
+  final bool ownRequest;
+
+  /// "This isn't mine" is for records a business typed this number on.
+  bool get canReportNotMine => !ownRequest;
 
   /// Booked through Laawol (a request or a card order): the only packages
   /// that can be rated for Laawol points.
@@ -557,6 +565,7 @@ class MyShipmentItem {
       source: callableString(d['source']),
       rootLineId: callableString(d['rootLineId']),
       reviewed: d['reviewed'] == true,
+      ownRequest: d['ownRequest'] == true,
     );
   }
 
@@ -583,6 +592,7 @@ class MyShipmentItem {
     source: source,
     rootLineId: rootLineId,
     reviewed: true,
+    ownRequest: ownRequest,
   );
 }
 

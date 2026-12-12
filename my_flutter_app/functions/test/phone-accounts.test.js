@@ -348,6 +348,23 @@ describe("My packages", () => {
     });
   });
 
+  it("marks a request the viewer sent themselves as their own", () => {
+    const row = {key: "packageRequests/r1", collection: "packageRequests",
+      role: "sender", roles: ["sender"], createdAtMs: 1,
+      data: {customerUid: "u1", businessId: "nensona"}};
+    const rec = {trackingCode: "R-1", service: "package_request"};
+    assert.equal(privateShipmentItem(rec, row, "N", 0, false, "u1")
+        .ownRequest, true);
+    assert.equal(privateShipmentItem(rec, row, "N", 0, false, "u2")
+        .ownRequest, false);
+    assert.equal(privateShipmentItem(rec, row, "N", 0, false)
+        .ownRequest, false);
+    const line = privateShipmentItem(rec, {...row,
+      key: "containerLines/l1", collection: "containerLines"}, "N", 0,
+    false, "u1");
+    assert.equal("ownRequest" in line, false);
+  });
+
   it("projects a package request without its prices or contents", () => {
     const record = packageRequestPublicRecord({code: "R-48KQ2",
       status: "estimate_sent", pieces: [{description: "Rice",

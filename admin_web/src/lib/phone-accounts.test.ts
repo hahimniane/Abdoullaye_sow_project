@@ -431,3 +431,16 @@ test("a shipment says whether the customer already rated it", () => {
   });
   assert.deepEqual(page.items.map((i) => i.reviewed), [true, false, false]);
 });
+
+// Owner report 2026-12-12: "This isn't mine" showed on requests the customer
+// sent from their own account.
+test("a package request says whether this customer sent it", () => {
+  const base = { collection: "packageRequests", role: "sender", businessId: "b1" };
+  const page = parseMyShipmentsPage({
+    items: [
+      { ...base, key: "packageRequests/a", ownRequest: true },
+      { ...base, key: "packageRequests/b" },
+    ],
+  });
+  assert.deepEqual(page.items.map((i) => i.ownRequest), [true, false]);
+});

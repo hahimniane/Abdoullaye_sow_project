@@ -715,7 +715,7 @@ function parkedCarDisplay(car, nowMs = Date.now()) {
  * @return {object} The item.
  */
 function privateShipmentItem(publicRecord, row, businessName,
-    nowMs = Date.now(), reviewed = false) {
+    nowMs = Date.now(), reviewed = false, viewerUid = "") {
   const record = {...(publicRecord || {})};
   delete record.payment;
   delete record.signIn;
@@ -746,6 +746,12 @@ function privateShipmentItem(publicRecord, row, businessName,
       deliveredAtMs: millisOf(row.data?.deliveredAt),
       // Rated already (a split package is rated once, on its root line).
       reviewed: reviewed === true,
+    } : {}),
+    // A request the viewer sent from their own account is theirs by
+    // definition: no "This isn't mine" on it (owner report 2026-12-12).
+    ...(row.collection === "packageRequests" ? {
+      ownRequest: Boolean(viewerUid) &&
+        cleanText(row.data?.customerUid, 128) === viewerUid,
     } : {}),
     createdAtMs: row.createdAtMs,
   };
@@ -2009,7 +2015,7 @@ function createPhoneAccounts(deps) {
       items.push(privateShipmentItem(publicRecord, row,
           names.get(cleanText(row.data?.businessId, 128)) ||
             cleanText(row.data?.businessName, 120), Date.now(),
-          reviewedPaths.has(reviewKey(row))));
+          reviewedPaths.has(reviewKey(row)), uid));
     }
     return {items, nextCursor: page.nextCursor, phoneLastTwo: lastTwo(e164)};
   }
@@ -2046,6 +2052,11 @@ function createPhoneAccounts(deps) {
               data}, e164))
           .map((source) => source.raw);
       if (!data || !fields.length) return null;
+      // The caller sent this request themselves: it cannot be "not theirs".
+      if (target.collection === "packageRequests" &&
+        cleanText(data.customerUid, 128) === uid) {
+        return {own: true};
+      }
       const reported = Array.isArray(data[DERIVED.REPORTED]) ?
         data[DERIVED.REPORTED] : [];
       const fresh = fields.filter((field) => !reported.includes(field));
@@ -2059,6 +2070,10 @@ function createPhoneAccounts(deps) {
     if (!outcome) {
       throw refusal("not-found", "record_invalid",
           "That package could not be found");
+    }
+    if (outcome.own) {
+      throw refusal("failed-precondition", "own_request",
+          "You sent this request yourself");
     }
     let notified = false;
     if (outcome.fresh.length) {

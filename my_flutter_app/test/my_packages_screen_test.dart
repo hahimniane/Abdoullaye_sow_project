@@ -366,6 +366,43 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
+  testWidgets('a request you sent yourself has no "This isn\'t mine"', (
+    tester,
+  ) async {
+    final callable = _FakeCallable()
+      ..pages.add({
+        'items': [
+          _row(
+            'packageRequests/r1',
+            service: 'package_request',
+            stage: 'requested',
+            trackingCode: 'R-4V5CF',
+            extra: {'requestStatus': 'estimate_sent', 'ownRequest': true},
+          ),
+          _row(
+            'packageRequests/r2',
+            role: 'receiver',
+            service: 'package_request',
+            stage: 'requested',
+            trackingCode: 'R-OTHER',
+            extra: {'requestStatus': 'submitted'},
+          ),
+        ],
+        'nextCursor': null,
+      });
+    await _pump(tester, callable);
+    expect(find.text('R-4V5CF'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('my-package-not-mine:packageRequests/r1')),
+      findsNothing,
+    );
+    // Someone else's request with this number on it still can be reported.
+    expect(
+      find.byKey(const ValueKey('my-package-not-mine:packageRequests/r2')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('cancelling the confirm reports nothing', (tester) async {
     final callable = _FakeCallable()
       ..pages.add({

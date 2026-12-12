@@ -444,15 +444,17 @@ function PackageCard({
             </button>
           )
         )}
-        <button
-          className="text-button"
-          data-loading={reporting}
-          disabled={reportLocked}
-          onClick={onReport}
-          type="button"
-        >
-          {reporting ? "Sending..." : "This isn't mine"}
-        </button>
+        {!item.ownRequest && (
+          <button
+            className="text-button"
+            data-loading={reporting}
+            disabled={reportLocked}
+            onClick={onReport}
+            type="button"
+          >
+            {reporting ? "Sending..." : "This isn't mine"}
+          </button>
+        )}
       </div>
     </article>
   );

@@ -336,6 +336,8 @@ export type MyShipmentItem = {
   deliveredAtMs?: number;
   /** The server's answer to "did this customer already rate it" (false from an older server). */
   reviewed?: boolean;
+  /** A request this person sent from their own account: no "This isn't mine". */
+  ownRequest?: boolean;
 };
 
 export type MyShipmentsCursor = { beforeMs: number; skipKeys: string[] };
@@ -397,6 +399,7 @@ function parseItem(value: unknown): MyShipmentItem | null {
     rootLineId: cleanString(row.rootLineId, 200),
     deliveredAtMs: wholeNumber(row.deliveredAtMs),
     reviewed: row.reviewed === true,
+    ownRequest: row.ownRequest === true,
   };
 }
 

@@ -717,7 +717,7 @@ class _ShipmentCard extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                       )
-                    else
+                    else if (item.canReportNotMine)
                       TextButton(
                         key: ValueKey('my-package-not-mine:${item.key}'),
                         onPressed: onNotMine,
