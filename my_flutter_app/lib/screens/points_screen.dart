@@ -6,10 +6,14 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
+import '../services/points_celebration.dart';
 import '../services/points_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
+import '../widgets/points_celebration_dialogs.dart';
+
+export '../services/points_service.dart' show pointsLevelMins;
 
 /// How long a load may take before the screen gives up and offers a retry.
 const _loadTimeout = Duration(seconds: 25);
@@ -38,14 +42,6 @@ String pointsLevelName(AppLocalizations l10n, PointsLevel level) {
   }
 }
 
-/// The level thresholds the program is defined with (docs: owner rules).
-const pointsLevelMins = <PointsLevel, int>{
-  PointsLevel.bronze: 0,
-  PointsLevel.silver: 1000,
-  PointsLevel.gold: 5000,
-  PointsLevel.diamond: 15000,
-};
-
 /// One history row's headline, from its kind and reason.
 String pointsEntryTitle(AppLocalizations l10n, PointsEntry e) {
   String code(String Function(String) f) =>
@@ -57,6 +53,10 @@ String pointsEntryTitle(AppLocalizations l10n, PointsEntry e) {
       return l10n.pointsLineProfile;
     case 'first_package':
       return l10n.pointsLineFirstPackage;
+    case 'review':
+      return e.businessName.isEmpty
+          ? l10n.pointsLineReviewNoName
+          : l10n.pointsLineReview(e.businessName);
     case 'invite':
       return e.friendName.isEmpty
           ? l10n.pointsLineInviteNoName
@@ -163,10 +163,14 @@ class PointsHomeCard extends StatefulWidget {
     super.key,
     this.service = const CallablePointsService(),
     this.padding = const EdgeInsets.fromLTRB(20, 14, 20, 0),
+    this.celebrator,
   });
 
   final PointsService service;
   final EdgeInsetsGeometry padding;
+
+  /// Decides which pop-ups to show; tests hand in their own.
+  final PointsCelebrator? celebrator;
 
   @override
   State<PointsHomeCard> createState() => _PointsHomeCardState();
@@ -178,8 +182,17 @@ class _PointsHomeCardState extends State<PointsHomeCard> {
   @override
   void initState() {
     super.initState();
+    pointsRefreshSignal.addListener(_onPointsPush);
     unawaited(_load());
   }
+
+  @override
+  void dispose() {
+    pointsRefreshSignal.removeListener(_onPointsPush);
+    super.dispose();
+  }
+
+  void _onPointsPush() => unawaited(_load());
 
   Future<void> _load() async {
     PointsSummary? summary;
@@ -190,6 +203,15 @@ class _PointsHomeCardState extends State<PointsHomeCard> {
     }
     if (!mounted) return;
     setState(() => _summary = summary);
+    if (summary != null) await _celebrate(summary);
+  }
+
+  Future<void> _celebrate(PointsSummary summary) async {
+    final plan = await (widget.celebrator ?? PointsCelebrator.shared).check(
+      summary,
+    );
+    if (plan == null || !mounted) return;
+    await showPointsCelebration(context, summary, plan, onSeeBadges: _open);
   }
 
   Future<void> _open() async {
@@ -332,9 +354,13 @@ class PointsScreen extends StatefulWidget {
     super.key,
     this.service = const CallablePointsService(),
     this.launcher,
+    this.celebrator,
   });
 
   final PointsService service;
+
+  /// Decides which pop-ups to show; tests hand in their own.
+  final PointsCelebrator? celebrator;
 
   /// Opens a link; tests hand in their own. Defaults to url_launcher.
   final Future<bool> Function(Uri uri)? launcher;
@@ -357,13 +383,26 @@ class _PointsScreenState extends State<PointsScreen> {
   @override
   void initState() {
     super.initState();
+    pointsRefreshSignal.addListener(_onPointsPush);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    pointsRefreshSignal.removeListener(_onPointsPush);
     _codeController.dispose();
     super.dispose();
+  }
+
+  /// A points push arrived while this page is open: read again, quietly.
+  void _onPointsPush() => unawaited(_refreshQuietly());
+
+  Future<void> _celebrate(PointsSummary summary) async {
+    final plan = await (widget.celebrator ?? PointsCelebrator.shared).check(
+      summary,
+    );
+    if (plan == null || !mounted) return;
+    await showPointsCelebration(context, summary, plan);
   }
 
   Future<void> _load() async {
@@ -384,6 +423,7 @@ class _PointsScreenState extends State<PointsScreen> {
       _failed = failed;
       _loading = false;
     });
+    if (summary != null) await _celebrate(summary);
   }
 
   Future<void> _applyCode() async {
@@ -417,7 +457,10 @@ class _PointsScreenState extends State<PointsScreen> {
   Future<void> _refreshQuietly() async {
     try {
       final s = await widget.service.fetch().timeout(_loadTimeout);
-      if (mounted && s != null) setState(() => _summary = s);
+      if (mounted && s != null) {
+        setState(() => _summary = s);
+        await _celebrate(s);
+      }
     } catch (_) {}
   }
 
@@ -799,6 +842,7 @@ class _PointsScreenState extends State<PointsScreen> {
         has('profile'),
       ),
       _Way(l10n.pointsWayInvite, l10n.pointsWayInviteSub, '+200', false),
+      _Way(l10n.pointsWayReview, '', '+25', false),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1167,6 +1211,7 @@ class _PointsScreenState extends State<PointsScreen> {
           line(l10n.pointsWayFirst, '+100'),
           line(l10n.pointsWayProfile, '+50'),
           line(l10n.pointsWayInvite, '+200'),
+          line(l10n.pointsWayReview, '+25'),
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(bottom: 12),

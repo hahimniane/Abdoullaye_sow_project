@@ -187,6 +187,10 @@ export function historyLine(entry: PointsEntry, lang: PointsLang = "en") {
       return biz
         ? fr ? `Bonus premier colis · ${biz}` : `First package bonus · ${biz}`
         : fr ? "Bonus premier colis" : "First package bonus";
+    case "review":
+      return biz
+        ? fr ? `Avis sur ${biz}` : `Rated ${biz}`
+        : fr ? "Avis donné" : "Rated a company";
     case "invite": {
       const friend = entry.friendName;
       if (friend) {
@@ -258,4 +262,167 @@ export function inviteErrorText(error: unknown, lang: PointsLang = "en") {
     if (raw.includes(key)) return INVITE_ERRORS[key][lang];
   }
   return lang === "fr" ? "Nous n'avons pas pu utiliser ce code. Réessayez." : "We could not use that code. Try again.";
+}
+
+// ---------------------------------------------------------------------------
+// Celebrations: what is new since this browser last showed a pop-up.
+// ---------------------------------------------------------------------------
+
+/** What one browser has already celebrated for one customer. */
+export type CelebrationMemory = { lastEntryMs: number; badgeIds: string[] };
+
+/** The Earned pop-up: the new positive entries, summed. */
+export type EarnedMoment = {
+  total: number;
+  /** The new positive entries, newest first, at most 3 shown as lines. */
+  entries: PointsEntry[];
+  welcome: boolean;
+  /** The level reached by these points; "" when the level did not change. */
+  levelReached: PointsLevel | "";
+};
+
+export type CelebrationPlan = {
+  earned: EarnedMoment | null;
+  badgeIds: string[];
+  /** What to store so none of this shows twice. */
+  memory: CelebrationMemory;
+};
+
+export const CELEBRATION_STORAGE_PREFIX = "laawol.points.celebrated.";
+
+export function celebrationStorageKey(uid: string) {
+  return `${CELEBRATION_STORAGE_PREFIX}${uid}`;
+}
+
+/** The stored memory; null when there is none or it is unreadable (a first visit). */
+export function parseCelebrationMemory(raw: unknown): CelebrationMemory | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const d = JSON.parse(raw) as Record<string, unknown>;
+    if (!d || typeof d !== "object") return null;
+    const ids = Array.isArray(d.badgeIds) ? d.badgeIds.filter((x): x is string => typeof x === "string") : [];
+    return { lastEntryMs: Math.max(0, num(d.lastEntryMs)), badgeIds: ids };
+  } catch {
+    return null;
+  }
+}
+
+/** The level a lifetime total sits in. */
+export function levelForLifetime(lifetime: number): PointsLevel {
+  let level: PointsLevel = "bronze";
+  for (const step of POINTS_LEVELS) if (num(lifetime) >= step.min) level = step.id;
+  return level;
+}
+
+function levelRank(level: PointsLevel) {
+  return POINTS_LEVELS.findIndex((l) => l.id === level);
+}
+
+/**
+ * What to celebrate now. First time for this customer (no memory): nothing
+ * from old history, except a lone welcome bonus. Otherwise the positive
+ * entries newer than the last celebrated one, summed, plus every badge not
+ * celebrated yet. Negative entries never celebrate.
+ */
+export function planCelebration(account: PointsAccount, memory: CelebrationMemory | null): CelebrationPlan {
+  const unlocked = account.badges.filter((b) => b.unlockedAtMs > 0 && b.id).map((b) => b.id);
+  const newest = account.entries.reduce((max, e) => Math.max(max, e.createdAtMs), memory?.lastEntryMs ?? 0);
+  const nextMemory: CelebrationMemory = { lastEntryMs: newest, badgeIds: [...new Set(unlocked)] };
+
+  if (!memory) {
+    const only = account.entries.length === 1 ? account.entries[0] : null;
+    if (only && only.kind === "welcome" && only.points > 0) {
+      return {
+        earned: { total: only.points, entries: [only], welcome: true, levelReached: "" },
+        badgeIds: [],
+        memory: nextMemory,
+      };
+    }
+    return { earned: null, badgeIds: [], memory: nextMemory };
+  }
+
+  const fresh = account.entries
+    .filter((e) => e.points > 0 && e.createdAtMs > memory.lastEntryMs)
+    .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  let earned: EarnedMoment | null = null;
+  if (fresh.length > 0) {
+    const total = fresh.reduce((sum, e) => sum + e.points, 0);
+    const before = levelForLifetime(account.lifetime - total);
+    const reached = levelRank(account.level) > levelRank(before) ? account.level : "";
+    earned = {
+      total,
+      entries: fresh,
+      welcome: fresh.length === 1 && fresh[0].kind === "welcome",
+      levelReached: reached,
+    };
+  }
+  const seen = new Set(memory.badgeIds);
+  const badgeIds = [...new Set(unlocked)].filter((id) => !seen.has(id));
+  return { earned, badgeIds, memory: nextMemory };
+}
+
+/** The big line: "+240 points". */
+export function earnedHeadline(total: number, lang: PointsLang = "en") {
+  return `${signedPoints(total, lang)} ${Math.abs(Math.round(total)) === 1 ? "point" : "points"}`;
+}
+
+/** What the points are for: one history line, or a count when there are several. */
+export function earnedReason(moment: EarnedMoment, lang: PointsLang = "en") {
+  if (moment.welcome) return lang === "fr" ? "Bienvenue chez Laawol" : "Welcome to Laawol";
+  if (moment.entries.length === 1) return historyLine(moment.entries[0], lang);
+  const n = moment.entries.length;
+  return lang === "fr" ? `Pour ${n} nouveautés dans votre historique` : `From ${n} new entries in your history`;
+}
+
+/** "You reached Silver". */
+export function levelReachedText(level: PointsLevel, lang: PointsLang = "en") {
+  return lang === "fr" ? `Vous avez atteint le niveau ${levelName(level, lang)}` : `You reached ${levelName(level, lang)}`;
+}
+
+/** The first badge pop-up line: "3 of 8 badges unlocked". */
+export function badgesUnlockedText(count: number, lang: PointsLang = "en") {
+  return lang === "fr" ? `${count} badges sur ${BADGE_IDS.length} débloqués` : `${count} of ${BADGE_IDS.length} badges unlocked`;
+}
+
+// ---------------------------------------------------------------------------
+// Rating a company after a delivery (+25 points)
+// ---------------------------------------------------------------------------
+
+export const REVIEW_POINTS = 25;
+
+/** The ids of a Laawol request / card-order package the customer may rate. */
+export function ratePackageTarget(item: {
+  collection: string;
+  key: string;
+  businessId: string;
+  source?: string;
+  rootLineId?: string;
+  deliveredAtMs?: number;
+  role?: string;
+}): { relatedId: string; businessId: string } | null {
+  if (item.collection !== "containerLines" || !item.businessId) return null;
+  if (item.source !== "request" && item.source !== "card_order") return null;
+  if (!(Number(item.deliveredAtMs) > 0)) return null;
+  const own = item.key.split("/").slice(1).join("/");
+  const relatedId = item.rootLineId || own;
+  return relatedId ? { relatedId, businessId: item.businessId } : null;
+}
+
+/** Reads the review callable's answer. */
+export function reviewPointsAwarded(data: unknown) {
+  const n = Number((data as { pointsAwarded?: unknown } | null)?.pointsAwarded);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+/** True when the server said this order was already rated. */
+export function isAlreadyRatedError(error: unknown) {
+  const e = (error ?? {}) as { code?: unknown; message?: unknown };
+  return String(e.code ?? "").includes("already-exists");
+}
+
+/** The thank-you after a rating. */
+export function reviewThanksText(pointsAwarded: number, lang: PointsLang = "en") {
+  const fr = lang === "fr";
+  const base = fr ? "Merci d'avoir donné votre avis." : "Thank you for rating this company.";
+  return pointsAwarded > 0 ? `${base} ${fr ? `+${pointsAwarded} points Laawol` : `+${pointsAwarded} points`}` : base;
 }

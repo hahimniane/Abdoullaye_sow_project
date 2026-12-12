@@ -56,20 +56,23 @@ class BusinessReviewService {
         .map((snapshot) => snapshot.docs.map((doc) => doc.id).toSet());
   }
 
-  Future<void> submitReview({
+  /// Sends the review; returns the Laawol points it earned (25 for a
+  /// package booked through Laawol, 0 for anything else or an older server).
+  Future<int> submitReview({
     required String relatedCollection,
     required String relatedId,
     required String businessId,
     required int rating,
     required String comment,
-  }) {
-    return _functions.httpsCallable('submitBusinessReview').call({
+  }) async {
+    final result = await _functions.httpsCallable('submitBusinessReview').call({
       'relatedCollection': relatedCollection,
       'relatedId': relatedId,
       'businessId': businessId,
       'rating': rating,
       'comment': comment.trim(),
     });
+    return parseReviewPointsAwarded(result.data);
   }
 
   Future<void> flagReview({
@@ -83,4 +86,12 @@ class BusinessReviewService {
       'reason': reason.trim(),
     });
   }
+}
+
+/// `pointsAwarded` from the `submitBusinessReview` answer; 0 when absent.
+int parseReviewPointsAwarded(Object? data) {
+  if (data is! Map) return 0;
+  final v = data['pointsAwarded'];
+  if (v is num && v.isFinite && v > 0) return v.round();
+  return 0;
 }

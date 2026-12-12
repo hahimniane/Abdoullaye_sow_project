@@ -14991,5 +14991,71 @@
   "pointsHowBonusFriendNote": "Your friend must be new to Laawol.",
   "pointsHowBadgesTitle": "Badges",
   "pointsHowBadgesBody": "Unlock 8 badges as you go: first package, first barrel, first car, first air shipment, both ways, 5 packages, 25 packages, and inviting a friend.",
-  "pointsHowNoCredit": "Packages left at a business without going through Laawol don't earn points."
+  "pointsHowNoCredit": "Packages left at a business without going through Laawol don't earn points.",
+  "pointsEarnedAmount": "+{count} points",
+  "@pointsEarnedAmount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsEarnedMany": "From {count} new entries in your history",
+  "@pointsEarnedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsEarnedReached": "You reached {level}",
+  "@pointsEarnedReached": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsEarnedContinue": "Continue",
+  "pointsBadgeNewLabel": "NEW BADGE",
+  "pointsBadgeUnlockedCount": "{unlocked} of {total} badges unlocked",
+  "@pointsBadgeUnlockedCount": {
+    "placeholders": {
+      "unlocked": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsBadgeSee": "See my badges",
+  "pointsBadgeClose": "Close",
+  "pointsLineReview": "Rated {name}",
+  "@pointsLineReview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLineReviewNoName": "Rated a company",
+  "pointsWayReview": "Rate the company after each delivery",
+  "rateCompanyButton": "Rate this company",
+  "rateCompanyPoints": "+25 Laawol points",
+  "rateCompanyDone": "You rated this company",
+  "reviewThanksRating": "Thanks for your rating",
+  "reviewThanksPoints": "Thanks for your rating. +{count} points",
+  "@reviewThanksPoints": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  }
 }

@@ -401,6 +401,10 @@ class MyShipmentItem {
     this.parkingState = '',
     this.createdAtMs = 0,
     this.updatedAtMs = 0,
+    this.deliveredAtMs = 0,
+    this.source = '',
+    this.rootLineId = '',
+    this.reviewed = false,
   });
 
   /// `<collection>/<id>`: what "This isn't mine" names.
@@ -435,6 +439,47 @@ class MyShipmentItem {
   final String parkingState;
   final int createdAtMs;
   final int updatedAtMs;
+
+  /// When a package line was delivered; 0 = not delivered (or an older
+  /// server).
+  final int deliveredAtMs;
+
+  /// How a package line was booked: request | card_order | ... Empty from an
+  /// older server.
+  final String source;
+
+  /// The package's root line id when this row is a later line of one.
+  final String rootLineId;
+
+  /// This person already rated the company for this package.
+  final bool reviewed;
+
+  /// Booked through Laawol (a request or a card order): the only packages
+  /// that can be rated for Laawol points.
+  bool get bookedThroughLaawol =>
+      collection == 'containerLines' &&
+      (source == 'request' || source == 'card_order');
+
+  /// The id a rating is filed under: the package's root line.
+  String get reviewRelatedId {
+    if (rootLineId.isNotEmpty) return rootLineId;
+    final slash = key.indexOf('/');
+    return slash < 0 ? '' : key.substring(slash + 1);
+  }
+
+  /// "Rate this company" shows: delivered, booked through Laawol, made by
+  /// this person (not a receiver-only row), not yet rated.
+  bool get canRateCompany =>
+      bookedThroughLaawol &&
+      deliveredAtMs > 0 &&
+      !reviewed &&
+      !isReceiver &&
+      businessId.isNotEmpty &&
+      reviewRelatedId.isNotEmpty;
+
+  /// Delivered and already rated: the card says "You rated this company".
+  bool get ratedCompany =>
+      bookedThroughLaawol && deliveredAtMs > 0 && reviewed && !isReceiver;
 
   bool get isReceiver => role == PhoneRole.receiver;
   bool get isPackageRequest => service == packageRequestService;
@@ -508,8 +553,37 @@ class MyShipmentItem {
       parkingState: callableString(d['parkingState']),
       createdAtMs: callableInt(d['createdAtMs']),
       updatedAtMs: callableInt(d['updatedAtMs']),
+      deliveredAtMs: callableInt(d['deliveredAtMs']),
+      source: callableString(d['source']),
+      rootLineId: callableString(d['rootLineId']),
+      reviewed: d['reviewed'] == true,
     );
   }
+
+  MyShipmentItem copyWithReviewed() => MyShipmentItem(
+    key: key,
+    collection: collection,
+    role: role,
+    roles: roles,
+    businessId: businessId,
+    businessName: businessName,
+    service: service,
+    trackingCode: trackingCode,
+    stage: stage,
+    pieceCount: pieceCount,
+    parts: parts,
+    shipping: shipping,
+    quoteCount: quoteCount,
+    requestStatus: requestStatus,
+    vehicleLabel: vehicleLabel,
+    parkingState: parkingState,
+    createdAtMs: createdAtMs,
+    updatedAtMs: updatedAtMs,
+    deliveredAtMs: deliveredAtMs,
+    source: source,
+    rootLineId: rootLineId,
+    reviewed: true,
+  );
 }
 
 int _count(Object? value) =>

@@ -35,6 +35,7 @@ import { useCarCatalog } from "@/lib/use-car-catalog";
 import { DESTINATION_COUNTRIES } from "@/lib/destination-countries";
 import { CalendarClock, Car, CircleAlert, CircleDollarSign, ClipboardList, Headphones, Home, LogOut, Menu, MessageCircle, Package, PackageSearch, Pencil, ReceiptText, Settings, ShieldCheck, Ship, Sparkles, Star, Truck, UserRound } from "lucide-react";
 import { PointsCard, PointsPanel } from "@/components/customer/points-panel";
+import { PointsCelebrations } from "@/components/customer/points-celebrations";
 import { INVITE_CODE_STORAGE_KEY, normalizeInviteCode, type PointsAccount } from "@/lib/points";
 import { loadMyPoints, redeemInviteCode } from "@/lib/points-client";
 
@@ -509,7 +510,12 @@ export function CustomerConsole({
             />
           )}
           {activeTab === "packages" && (
-            <MyPackages onOpenProfile={() => setActiveTab("profile")} />
+            <MyPackages
+              onOpenProfile={() => setActiveTab("profile")}
+              onRated={reloadPoints}
+              pointsEnabled={points !== null}
+              uid={firebaseUser.uid}
+            />
           )}
           {activeTab === "points" && points && (
             <PointsPanel account={points} onInviteUsed={reloadPoints} />
@@ -519,6 +525,13 @@ export function CustomerConsole({
           )}
         </section>
       </main>
+      {points && (
+        <PointsCelebrations
+          account={points}
+          onSeeBadges={() => setActiveTab("points")}
+          uid={firebaseUser.uid}
+        />
+      )}
     </div>
   );
 }

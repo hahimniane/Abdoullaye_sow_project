@@ -70,7 +70,7 @@ class _ReviewComposerScreenState extends State<ReviewComposerScreen> {
       return;
     }
     try {
-      await _service.submitReview(
+      final awarded = await _service.submitReview(
         relatedCollection: widget.arguments.relatedCollection,
         relatedId: widget.arguments.relatedId,
         businessId: widget.arguments.businessId,
@@ -78,11 +78,20 @@ class _ReviewComposerScreenState extends State<ReviewComposerScreen> {
         comment: comment,
       );
       if (!mounted) return;
-      showSuccessSnackBar(context, l10n.reviewSubmitSuccess);
+      showSuccessSnackBar(
+        context,
+        awarded > 0
+            ? l10n.reviewThanksPoints(awarded)
+            : widget.arguments.relatedCollection == 'containerLines'
+            ? l10n.reviewThanksRating
+            : l10n.reviewSubmitSuccess,
+      );
       Navigator.of(context).pop(true);
     } on FirebaseFunctionsException catch (error) {
       if (!mounted) return;
       showErrorSnackBar(context, _errorMessage(l10n, error));
+      // Already rated: the caller shows its "You rated" state too.
+      if (error.code == 'already-exists') Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
       showErrorSnackBar(context, l10n.reviewSubmitFailed);

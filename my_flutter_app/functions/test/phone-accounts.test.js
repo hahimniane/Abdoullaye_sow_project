@@ -272,6 +272,8 @@ describe("My packages", () => {
       service: "container", stage: "in_transit", pieceCount: 2,
       parts: [{trackingCode: "CL-1", stage: "in_transit", pieceCount: 2}],
       shipping: {shippingLine: "Maersk"}, updatedAtMs: 9, createdAtMs: 8,
+      // What "Rate this company" needs (+25 Laawol points).
+      source: "", rootLineId: "", deliveredAtMs: 0,
     });
     assert.doesNotMatch(JSON.stringify(item), /5000|price|Fatou|payment/i);
   });

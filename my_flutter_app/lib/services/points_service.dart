@@ -24,6 +24,23 @@ PointsLevel? parsePointsLevel(Object? raw) {
   return null;
 }
 
+/// The level thresholds the program is defined with (docs: owner rules).
+const pointsLevelMins = <PointsLevel, int>{
+  PointsLevel.bronze: 0,
+  PointsLevel.silver: 1000,
+  PointsLevel.gold: 5000,
+  PointsLevel.diamond: 15000,
+};
+
+/// The level a lifetime total sits in.
+PointsLevel pointsLevelForLifetime(int lifetime) {
+  var level = PointsLevel.bronze;
+  for (final entry in pointsLevelMins.entries) {
+    if (lifetime >= entry.value) level = entry.key;
+  }
+  return level;
+}
+
 /// The eight badges, in the order the screen shows them.
 const pointsBadgeIds = <String>[
   'first_package',
@@ -64,7 +81,7 @@ class PointsEntry {
 
   final String id;
 
-  /// welcome | profile | first_package | package | invite
+  /// welcome | profile | first_package | package | invite | review
   final String kind;
 
   /// delivered | price_up | price_down | payment_cancelled | delivery_undone | ''

@@ -14981,5 +14981,71 @@
   "pointsHowBonusFriendNote": "Votre ami doit être nouveau sur Laawol.",
   "pointsHowBadgesTitle": "Badges",
   "pointsHowBadgesBody": "Débloquez 8 badges au fil du temps : premier colis, premier baril, première voiture, premier envoi par avion, dans les deux sens, 5 colis, 25 colis et l'invitation d'un ami.",
-  "pointsHowNoCredit": "Les colis déposés chez une entreprise sans passer par Laawol ne rapportent pas de points."
+  "pointsHowNoCredit": "Les colis déposés chez une entreprise sans passer par Laawol ne rapportent pas de points.",
+  "pointsEarnedAmount": "+{count} points",
+  "@pointsEarnedAmount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsEarnedMany": "Pour {count} nouveautés dans votre historique",
+  "@pointsEarnedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsEarnedReached": "Vous avez atteint le niveau {level}",
+  "@pointsEarnedReached": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsEarnedContinue": "Continuer",
+  "pointsBadgeNewLabel": "NOUVEAU BADGE",
+  "pointsBadgeUnlockedCount": "{unlocked} badges sur {total} débloqués",
+  "@pointsBadgeUnlockedCount": {
+    "placeholders": {
+      "unlocked": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "pointsBadgeSee": "Voir mes badges",
+  "pointsBadgeClose": "Fermer",
+  "pointsLineReview": "Avis sur {name}",
+  "@pointsLineReview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pointsLineReviewNoName": "Avis sur une entreprise",
+  "pointsWayReview": "Donnez votre avis après chaque livraison",
+  "rateCompanyButton": "Noter cette entreprise",
+  "rateCompanyPoints": "+25 points Laawol",
+  "rateCompanyDone": "Vous avez noté cette entreprise",
+  "reviewThanksRating": "Merci pour votre avis",
+  "reviewThanksPoints": "Merci pour votre avis. +{count} points",
+  "@reviewThanksPoints": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  }
 }

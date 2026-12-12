@@ -737,6 +737,13 @@ function privateShipmentItem(publicRecord, row, businessName,
     // an older app ignores both and keeps its generic title and stage).
     ...(row.collection === "parkedCars" ?
       parkedCarDisplay(row.data, nowMs) : {}),
+    // A package booked through Laawol can be rated once delivered (+25
+    // Laawol points): what the app and website need to offer it.
+    ...(row.collection === "containerLines" ? {
+      source: cleanText(row.data?.source, 40),
+      rootLineId: cleanText(row.data?.rootLineId, 200),
+      deliveredAtMs: millisOf(row.data?.deliveredAt),
+    } : {}),
     createdAtMs: row.createdAtMs,
   };
 }

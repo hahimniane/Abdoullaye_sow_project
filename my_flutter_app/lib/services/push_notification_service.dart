@@ -10,6 +10,7 @@ import '../navigation/app_launch_gate.dart';
 import '../navigation/app_navigator.dart';
 import 'fleet_driver_service.dart' show noteFleetDriverPush;
 import 'notification_routing.dart';
+import 'points_celebration.dart' show notePointsPush;
 import 'request_ringer.dart';
 
 /// Must be a top-level (or static) function annotated like this - the FCM
@@ -24,7 +25,10 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (isRingStopPush(message.data)) {
     final requestId = message.data['requestId']?.toString() ?? '';
     if (requestId.isNotEmpty) {
-      await cancelRingNotification(FlutterLocalNotificationsPlugin(), requestId);
+      await cancelRingNotification(
+        FlutterLocalNotificationsPlugin(),
+        requestId,
+      );
     }
   }
 }
@@ -121,6 +125,8 @@ class PushNotificationService {
     FirebaseMessaging.onMessage.listen((message) {
       // A Fleet driver's account changed: its screens read it again.
       noteFleetDriverPush(message.data);
+      // A points push: the Points flow reads again and shows its pop-up.
+      notePointsPush(message.data);
       if (isRingStopPush(message.data)) {
         unawaited(RequestRinger.instance.onStopPush(message.data));
         return;

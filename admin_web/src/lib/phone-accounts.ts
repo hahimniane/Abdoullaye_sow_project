@@ -329,6 +329,11 @@ export type MyShipmentItem = {
   parkingState: ParkingState | "";
   createdAtMs: number;
   updatedAtMs: number;
+  /** A shipment line's origin (counter | request | card_order) and the first line of its request; "" from an older server. */
+  source?: string;
+  rootLineId?: string;
+  /** When the package was delivered; 0 when not (or an older server). */
+  deliveredAtMs?: number;
 };
 
 export type MyShipmentsCursor = { beforeMs: number; skipKeys: string[] };
@@ -386,6 +391,9 @@ function parseItem(value: unknown): MyShipmentItem | null {
     parkingState: PARKING_STATES.includes(String(row.parkingState)) ? (row.parkingState as ParkingState) : "",
     createdAtMs,
     updatedAtMs: Math.max(wholeNumber(row.updatedAtMs), createdAtMs),
+    source: cleanString(row.source, 20),
+    rootLineId: cleanString(row.rootLineId, 200),
+    deliveredAtMs: wholeNumber(row.deliveredAtMs),
   };
 }
 

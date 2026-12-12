@@ -29,6 +29,7 @@ const BONUS = Object.freeze({
   FIRST_PACKAGE: 100,
   PROFILE: 50,
   INVITE: 200,
+  REVIEW: 25,
 });
 
 const LEVELS = Object.freeze([
@@ -50,6 +51,7 @@ const ENTRY = Object.freeze({
   FIRST_PACKAGE: "first_package",
   PACKAGE: "package",
   INVITE: "invite",
+  REVIEW: "review",
 });
 
 /** Why a package's points moved. */

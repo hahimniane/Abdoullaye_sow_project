@@ -2506,12 +2506,27 @@ exports.submitBusinessReview = onCall(
       }
 
       const db = admin.firestore();
+      // A Laawol package: only one booked through Laawol, rated by the
+      // request's maker (the line itself has no uid).
+      let packageOwnerUid = "";
+      if (relatedCollection === "containerLines") {
+        const lineSnap = await db.collection("containerLines")
+            .doc(relatedId).get();
+        const line = lineSnap.exists ? lineSnap.data() || {} : {};
+        if (!points.isLaawolBooked(line)) {
+          throw new HttpsError("failed-precondition",
+              "Only packages booked through Laawol can be rated.");
+        }
+        packageOwnerUid = (await pointsOwnerOf(db,
+            String(line.requestId || ""))).uid;
+      }
       const orderRef = db.collection(relatedCollection).doc(relatedId);
       const businessRef = db.collection("businesses").doc(businessId);
       const reviewRef = businessRef.collection("reviews")
           .doc(businessReviewDocId(relatedCollection, relatedId));
 
       let committedAggregate = null;
+      let reviewedBusinessName = "";
       await db.runTransaction(async (tx) => {
         const [orderSnap, businessSnap, reviewSnap] = await Promise.all([
           tx.get(orderRef),
@@ -2528,10 +2543,11 @@ exports.submitBusinessReview = onCall(
           );
         }
         const order = orderSnap.data() || {};
-        const ownerUid = userIdFrom(
-            order,
-            REVIEW_OWNER_UID_FIELDS_BY_COLLECTION[relatedCollection],
-        );
+        const ownerUid = relatedCollection === "containerLines" ?
+          packageOwnerUid : userIdFrom(
+              order,
+              REVIEW_OWNER_UID_FIELDS_BY_COLLECTION[relatedCollection],
+          );
         if (!ownerUid || ownerUid !== uid) {
           throw new HttpsError(
               "permission-denied",
@@ -2555,6 +2571,8 @@ exports.submitBusinessReview = onCall(
           throw new HttpsError("not-found", "Business not found.");
         }
         const business = businessSnap.data() || {};
+        reviewedBusinessName = String(business.name ||
+          business.businessName || order.businessName || "").slice(0, 120);
         const nextAggregate = computeReviewAggregate({
           reviewCount: Number(business.reviewCount || 0) + 1,
           reviewRatingSum: Number(business.reviewRatingSum || 0) + rating,
@@ -2588,7 +2606,16 @@ exports.submitBusinessReview = onCall(
         );
       }
 
-      return {success: true};
+      let pointsAwarded = 0;
+      if (relatedCollection === "containerLines") {
+        try {
+          pointsAwarded = await awardReviewPoints(db, uid, relatedId,
+              reviewedBusinessName);
+        } catch (error) {
+          console.error("review points failed", relatedId, error);
+        }
+      }
+      return {success: true, pointsAwarded};
     },
 );
 
@@ -56367,6 +56394,38 @@ async function settleProfilePoints(db, uid) {
     tx.set(ref.collection(points.ENTRIES).doc("profile"), {
       kind: points.ENTRY.PROFILE, points: points.BONUS.PROFILE,
       createdAt: now});
+  });
+}
+
+/**
+ * +25 once per package for rating the company after delivery.
+ *
+ * @param {object} db Firestore.
+ * @param {string} uid The customer.
+ * @param {string} lineId The package (its root line).
+ * @param {string} businessName Who was rated.
+ * @return {Promise<number>} Points given (0 when off or already given).
+ */
+async function awardReviewPoints(db, uid, lineId, businessName) {
+  const cfg = await loadPointsConfig(db);
+  if (!pointsOnFor(cfg, uid)) return 0;
+  return db.runTransaction(async (tx) => {
+    const ref = db.collection(points.POINTS).doc(uid);
+    const entryRef = ref.collection(points.ENTRIES).doc(`review_${lineId}`);
+    const [snap, entrySnap, userSnap] = await Promise.all([tx.get(ref),
+      tx.get(entryRef), tx.get(db.collection("users").doc(uid))]);
+    if (entrySnap.exists) return 0;
+    const account = pointsStartAccount(tx, db, uid,
+        snap.exists ? snap.data() : null,
+        userSnap.exists ? userSnap.data() || {} : {});
+    const now = FirestoreFieldValue.serverTimestamp();
+    tx.set(ref, {
+      lifetime: (Number(account.lifetime) || 0) + points.BONUS.REVIEW,
+      available: (Number(account.available) || 0) + points.BONUS.REVIEW,
+      updatedAt: now}, {merge: true});
+    tx.set(entryRef, {kind: points.ENTRY.REVIEW, points: points.BONUS.REVIEW,
+      businessName, createdAt: now});
+    return points.BONUS.REVIEW;
   });
 }
 

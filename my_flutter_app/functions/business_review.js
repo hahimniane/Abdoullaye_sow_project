@@ -7,6 +7,10 @@ const ORDER_TYPE_BY_COLLECTION = {
   freightShipments: "freight",
   transportRequests: "transport",
   parkedCars: "parking",
+  // A package booked through Laawol (owner 2026-12-12: rate the company
+  // after delivery, +25 Laawol points). Owner = the request's maker,
+  // checked in index.js (lines carry no uid).
+  containerLines: "package",
 };
 
 // Mirrors the owner-uid lookup order already used by each collection's
@@ -18,6 +22,7 @@ const OWNER_UID_FIELDS_BY_COLLECTION = {
   freightShipments: ["customerUid", "senderUid", "uid"],
   transportRequests: ["customerUid"],
   parkedCars: ["customerUid", "ownerUid", "uid"],
+  containerLines: [],
 };
 
 function cleanText(value, maxLength = 1000) {
@@ -61,6 +66,8 @@ function statusFieldsByCollection(data, relatedCollection) {
       return cleanText(d.purchaseStatus) || cleanText(d.paymentStatus);
     case "parkedCars":
       return cleanText(d.status) || cleanText(d.paymentStatus);
+    case "containerLines":
+      return d.deliveredAt ? "completed" : "pending";
     default:
       return cleanText(d.status);
   }

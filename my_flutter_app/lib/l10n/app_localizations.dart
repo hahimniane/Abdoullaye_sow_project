@@ -43079,6 +43079,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Packages left at a business without going through Laawol don\'t earn points.'**
   String get pointsHowNoCredit;
+
+  /// No description provided for @pointsEarnedAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} points'**
+  String pointsEarnedAmount(int count);
+
+  /// No description provided for @pointsEarnedMany.
+  ///
+  /// In en, this message translates to:
+  /// **'From {count} new entries in your history'**
+  String pointsEarnedMany(int count);
+
+  /// No description provided for @pointsEarnedReached.
+  ///
+  /// In en, this message translates to:
+  /// **'You reached {level}'**
+  String pointsEarnedReached(String level);
+
+  /// No description provided for @pointsEarnedContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get pointsEarnedContinue;
+
+  /// No description provided for @pointsBadgeNewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'NEW BADGE'**
+  String get pointsBadgeNewLabel;
+
+  /// No description provided for @pointsBadgeUnlockedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{unlocked} of {total} badges unlocked'**
+  String pointsBadgeUnlockedCount(int unlocked, int total);
+
+  /// No description provided for @pointsBadgeSee.
+  ///
+  /// In en, this message translates to:
+  /// **'See my badges'**
+  String get pointsBadgeSee;
+
+  /// No description provided for @pointsBadgeClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get pointsBadgeClose;
+
+  /// No description provided for @pointsLineReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Rated {name}'**
+  String pointsLineReview(String name);
+
+  /// No description provided for @pointsLineReviewNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'Rated a company'**
+  String get pointsLineReviewNoName;
+
+  /// No description provided for @pointsWayReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate the company after each delivery'**
+  String get pointsWayReview;
+
+  /// No description provided for @rateCompanyButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate this company'**
+  String get rateCompanyButton;
+
+  /// No description provided for @rateCompanyPoints.
+  ///
+  /// In en, this message translates to:
+  /// **'+25 Laawol points'**
+  String get rateCompanyPoints;
+
+  /// No description provided for @rateCompanyDone.
+  ///
+  /// In en, this message translates to:
+  /// **'You rated this company'**
+  String get rateCompanyDone;
+
+  /// No description provided for @reviewThanksRating.
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks for your rating'**
+  String get reviewThanksRating;
+
+  /// No description provided for @reviewThanksPoints.
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks for your rating. +{count} points'**
+  String reviewThanksPoints(int count);
 }
 
 class _AppLocalizationsDelegate

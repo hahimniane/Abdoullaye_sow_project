@@ -265,6 +265,7 @@ function HowPointsWork() {
           <li>Your first package +100</li>
           <li>Complete your profile +50</li>
           <li>A friend you invited gets their first package +200</li>
+          <li>+25 Rate the company after each delivery</li>
         </ul>
         <p>Your level counts every point you have ever earned.</p>
         <p className="points-soon">Coming soon: use your Laawol points for discounts and free shipping.</p>

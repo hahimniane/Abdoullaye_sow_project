@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/guest_tracking_result.dart';
 import '../services/guest_tracking_service.dart'
     show GuestTrackingLookupService;
+import '../services/business_review_service.dart';
 import '../services/phone_account_service.dart';
 import '../services/phone_accounts.dart';
+import '../services/points_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
@@ -21,6 +25,7 @@ import '../widgets/guest_tracking_lookup.dart'
 import '../widgets/package_request_widgets.dart' show requestStatusLabel;
 import '../widgets/phone_account_widgets.dart';
 import 'phone_sign_in_screen.dart';
+import 'review_composer_screen.dart';
 import 'phone_verification_screen.dart' show PhoneVerificationArguments;
 
 enum _State { loading, ready, signedOut, noVerifiedPhone, failed }
@@ -37,7 +42,16 @@ class MyPackagesScreen extends StatefulWidget {
     this.guestTrackingService,
     this.loadTimeout = const Duration(seconds: 20),
     this.onlyBusinessId = '',
+    this.reviewService,
+    this.pointsService,
   });
+
+  /// For tests: the review sender "Rate this company" uses.
+  final BusinessReviewService? reviewService;
+
+  /// For tests: tells whether Laawol points are on for this person (the
+  /// "+25 Laawol points" line shows only then).
+  final PointsService? pointsService;
 
   /// When set, only this business's packages are listed: a Fleet driver
   /// whose business shows its drivers nothing else of Laawol sees the
@@ -76,6 +90,9 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
   MyShipmentsCursor? _next;
   String _lastTwo = '';
   final Set<String> _reporting = {};
+
+  /// Null until asked (only when a package can be rated); true = points on.
+  bool? _pointsOn;
 
   /// Bumped by every reload, so an older answer never lands over a newer.
   int _generation = 0;
@@ -116,6 +133,7 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
         _error = null;
         _state = _State.ready;
       });
+      unawaited(_checkPoints());
       // One business only: its packages may sit on a later page. Read on, a
       // few pages at most, rather than say "nothing" too early.
       for (
@@ -150,6 +168,48 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
         );
       }
     }
+  }
+
+  /// Asked once, and only when a card offers "Rate this company": points
+  /// off (or any failure) means the card never mentions points.
+  Future<void> _checkPoints() async {
+    if (_pointsOn != null || !_items.any((i) => i.canRateCompany)) return;
+    bool on;
+    try {
+      final summary =
+          await (widget.pointsService ?? const CallablePointsService())
+              .fetch()
+              .timeout(const Duration(seconds: 15));
+      on = summary != null;
+    } catch (_) {
+      on = false;
+    }
+    if (!mounted) return;
+    setState(() => _pointsOn = on);
+  }
+
+  Future<void> _rate(MyShipmentItem item) async {
+    final rated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ReviewComposerScreen(
+          reviewService: widget.reviewService,
+          arguments: ReviewComposerArguments(
+            relatedCollection: 'containerLines',
+            relatedId: item.reviewRelatedId,
+            businessId: item.businessId,
+            businessName: item.businessName,
+            orderTitle: item.trackingCode,
+          ),
+        ),
+      ),
+    );
+    if (rated != true || !mounted) return;
+    setState(() {
+      _setItems([
+        for (final row in _items)
+          if (row.key == item.key) row.copyWithReviewed() else row,
+      ]);
+    });
   }
 
   Future<void> _loadMore() async {
@@ -350,6 +410,8 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
               item: item,
               reporting: _reporting.contains(item.key),
               onNotMine: () => _confirmNotMine(item),
+              onRate: item.canRateCompany ? () => _rate(item) : null,
+              pointsOn: _pointsOn == true,
               onOpen: item.isParking && item.trackingCode.isNotEmpty
                   ? () => _openTracking(item)
                   : null,
@@ -437,8 +499,16 @@ class _ShipmentCard extends StatelessWidget {
     required this.item,
     required this.reporting,
     required this.onNotMine,
+    this.onRate,
+    this.pointsOn = false,
     this.onOpen,
   });
+
+  /// Opens the rating; null when this card cannot be rated.
+  final VoidCallback? onRate;
+
+  /// Laawol points are on: the rate button says what it earns.
+  final bool pointsOn;
 
   final MyShipmentItem item;
   final bool reporting;
@@ -587,6 +657,42 @@ class _ShipmentCard extends StatelessWidget {
                 if (item.sentToSelf) ...[
                   const SizedBox(height: 4),
                   Text(l10n.phaSentToSelf, style: muted),
+                ],
+                if (onRate != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  OutlinedButton.icon(
+                    key: ValueKey('my-package-rate:${item.key}'),
+                    onPressed: onRate,
+                    icon: const Icon(Icons.star_outline_rounded, size: 18),
+                    label: Text(l10n.rateCompanyButton),
+                  ),
+                  if (pointsOn)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        l10n.rateCompanyPoints,
+                        key: const Key('my-package-rate-points'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.cobalt,
+                        ),
+                      ),
+                    ),
+                ] else if (item.ratedCompany) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    key: const Key('my-package-rated'),
+                    children: [
+                      const Icon(
+                        Icons.check_circle_outline,
+                        size: 16,
+                        color: AppColors.sage,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(l10n.rateCompanyDone, style: muted),
+                    ],
+                  ),
                 ],
                 const SizedBox(height: 4),
                 Row(

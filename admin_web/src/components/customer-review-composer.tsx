@@ -6,6 +6,11 @@ import { httpsCallable } from "firebase/functions";
 import { Star, X } from "lucide-react";
 
 import { db, functions } from "@/lib/firebase";
+import { currentLanguage } from "@/lib/format";
+import { isAlreadyRatedError, reviewPointsAwarded } from "@/lib/points";
+
+/** What the review callable answered; alreadyRated when it was rated before. */
+export type ReviewResult = { pointsAwarded: number; alreadyRated: boolean };
 
 // The `relatedCollection_relatedId` key of every order the current customer
 // has already reviewed, so a completed-order card can tell "leave a review"
@@ -37,6 +42,7 @@ export function ReviewComposerDrawer({
   relatedCollection,
   relatedId,
   businessId,
+  pointsHint = false,
   onClose,
   onSubmitted,
 }: {
@@ -46,8 +52,10 @@ export function ReviewComposerDrawer({
   relatedCollection: string;
   relatedId: string;
   businessId: string;
+  /** Show the "+25 Laawol points" hint (only when the points program is on). */
+  pointsHint?: boolean;
   onClose: () => void;
-  onSubmitted: () => void;
+  onSubmitted: (result: ReviewResult) => void;
 }) {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
@@ -68,16 +76,21 @@ export function ReviewComposerDrawer({
     setBusy(true);
     setError("");
     try {
-      await httpsCallable(functions, "submitBusinessReview")({
+      const answer = await httpsCallable(functions, "submitBusinessReview")({
         relatedCollection,
         relatedId,
         businessId,
         rating,
         comment: comment.trim(),
       });
-      onSubmitted();
+      onSubmitted({ pointsAwarded: reviewPointsAwarded(answer.data), alreadyRated: false });
       onClose();
     } catch (err) {
+      if (isAlreadyRatedError(err)) {
+        onSubmitted({ pointsAwarded: 0, alreadyRated: true });
+        onClose();
+        return;
+      }
       setError(
         err instanceof Error ? err.message : "Could not submit your review.",
       );
@@ -106,6 +119,7 @@ export function ReviewComposerDrawer({
             <X size={18} />
           </button>
         </div>
+        <div className="review-drawer-body">
         {businessName && (
           <p style={{ fontWeight: 700, margin: "4px 0 0" }}>{businessName}</p>
         )}
@@ -114,10 +128,17 @@ export function ReviewComposerDrawer({
             {orderTitle}
           </p>
         )}
+        {pointsHint && (
+          <p className="points-note" style={{ margin: "8px 0 0" }}>
+            +25 Laawol points
+          </p>
+        )}
         <div style={{ display: "flex", gap: 6, margin: "18px 0" }}>
           {[1, 2, 3, 4, 5].map((value) => (
             <button
-              aria-label={`${value} star${value === 1 ? "" : "s"}`}
+              aria-label={currentLanguage() === "fr" ?
+                `${value} étoile${value === 1 ? "" : "s"}` :
+                `${value} star${value === 1 ? "" : "s"}`}
               key={value}
               onClick={() => setRating(value)}
               style={{
@@ -139,7 +160,9 @@ export function ReviewComposerDrawer({
         <textarea
           maxLength={1000}
           onChange={(event) => setComment(event.target.value)}
-          placeholder="How was your experience with this business?"
+          placeholder={currentLanguage() === "fr" ?
+            "Comment s’est passée votre expérience avec cette entreprise ?" :
+            "How was your experience with this business?"}
           rows={5}
           value={comment}
         />
@@ -158,6 +181,7 @@ export function ReviewComposerDrawer({
           <button className="secondary-button" onClick={onClose} type="button">
             Cancel
           </button>
+        </div>
         </div>
       </aside>
     </div>

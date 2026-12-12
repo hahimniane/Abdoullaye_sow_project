@@ -1,8 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Inbox, Package, RefreshCw, ShieldCheck } from "lucide-react";
+import { Inbox, Package, RefreshCw, ShieldCheck, Star } from "lucide-react";
 
+import {
+  ReviewComposerDrawer,
+  useReviewedOrderKeys,
+  type ReviewResult,
+} from "@/components/customer-review-composer";
 import { PhoneRefusalBox } from "@/components/phone-sign-in";
 import { confirmImportantAction } from "@/lib/action-confirmation";
 import { currentLanguage, formatDateTime } from "@/lib/format";
@@ -24,6 +29,7 @@ import {
   type MyShipmentsCursor,
   type PhoneRefusalText,
 } from "@/lib/phone-accounts";
+import { ratePackageTarget, reviewThanksText } from "@/lib/points";
 import { getMyShipments, reportShipmentNotMine } from "@/lib/phone-accounts-client";
 
 /**
@@ -32,7 +38,20 @@ import { getMyShipments, reportShipmentNotMine } from "@/lib/phone-accounts-clie
  * ones they sent apart from the ones coming to them. Status only - never a
  * price, a list of contents or the other person's details.
  */
-export function MyPackages({ onOpenProfile }: { onOpenProfile: () => void }) {
+export function MyPackages({
+  onOpenProfile,
+  uid = "",
+  pointsEnabled = false,
+  onRated,
+}: {
+  onOpenProfile: () => void;
+  /** The signed-in customer, to know which packages are already rated. */
+  uid?: string;
+  /** Show the "+25 Laawol points" hint on the rate button. */
+  pointsEnabled?: boolean;
+  /** A rating was saved: the console reloads the points. */
+  onRated?: () => void;
+}) {
   const [items, setItems] = useState<MyShipmentItem[]>([]);
   const [cursor, setCursor] = useState<MyShipmentsCursor | null>(null);
   const [lastTwo, setLastTwo] = useState("");
@@ -44,6 +63,9 @@ export function MyPackages({ onOpenProfile }: { onOpenProfile: () => void }) {
   const [actionError, setActionError] = useState<PhoneRefusalText | null>(null);
   const [flash, setFlash] = useState("");
   const [reload, setReload] = useState(0);
+  const [rating, setRating] = useState<MyShipmentItem | null>(null);
+  const [ratedNow, setRatedNow] = useState<Set<string>>(new Set());
+  const reviewedKeys = useReviewedOrderKeys(uid);
   const lang = currentLanguage() === "fr" ? "fr" : "en";
   const moreRef = useRef(false);
 
@@ -123,6 +145,23 @@ export function MyPackages({ onOpenProfile }: { onOpenProfile: () => void }) {
     }
   }
 
+  function ratingSubmitted(item: MyShipmentItem, result: ReviewResult) {
+    const target = ratePackageTarget(item);
+    if (target) setRatedNow((current) => new Set(current).add(`containerLines_${target.relatedId}`));
+    setFlash(result.alreadyRated ? "You rated this company" : reviewThanksText(result.pointsAwarded, lang));
+    if (!result.alreadyRated) onRated?.();
+  }
+
+  const isRated = useCallback(
+    (item: MyShipmentItem) => {
+      const target = ratePackageTarget(item);
+      if (!target) return false;
+      const key = `containerLines_${target.relatedId}`;
+      return reviewedKeys.has(key) || ratedNow.has(key);
+    },
+    [reviewedKeys, ratedNow],
+  );
+
   const grouped = useMemo(() => groupMyShipments(items), [items]);
   const empty = !loading && !error && !needsPhone && items.length === 0;
 
@@ -195,7 +234,10 @@ export function MyPackages({ onOpenProfile }: { onOpenProfile: () => void }) {
           <PackageGroups
             groups={grouped.mine}
             lang={lang}
+            isRated={isRated}
+            onRate={setRating}
             onReport={(item) => void reportNotMine(item)}
+            pointsEnabled={pointsEnabled}
             reportingKey={reportingKey}
           />
         )}
@@ -217,10 +259,27 @@ export function MyPackages({ onOpenProfile }: { onOpenProfile: () => void }) {
           <PackageGroups
             groups={grouped.comingToYou}
             lang={lang}
+            isRated={isRated}
+            onRate={setRating}
             onReport={(item) => void reportNotMine(item)}
+            pointsEnabled={pointsEnabled}
             reportingKey={reportingKey}
           />
         </section>
+      )}
+
+      {rating && (
+        <ReviewComposerDrawer
+          businessId={rating.businessId}
+          businessName={rating.businessName}
+          onClose={() => setRating(null)}
+          onSubmitted={(result) => ratingSubmitted(rating, result)}
+          open
+          orderTitle={rating.trackingCode}
+          pointsHint={pointsEnabled}
+          relatedCollection="containerLines"
+          relatedId={ratePackageTarget(rating)?.relatedId ?? ""}
+        />
       )}
 
       {!loading && cursor && (
@@ -241,13 +300,19 @@ export function MyPackages({ onOpenProfile }: { onOpenProfile: () => void }) {
 
 function PackageGroups({
   groups,
+  isRated,
   lang,
+  onRate,
   onReport,
+  pointsEnabled,
   reportingKey,
 }: {
   groups: BusinessShipmentGroup[];
+  isRated: (item: MyShipmentItem) => boolean;
   lang: "en" | "fr";
+  onRate: (item: MyShipmentItem) => void;
   onReport: (item: MyShipmentItem) => void;
+  pointsEnabled: boolean;
   reportingKey: string;
 }) {
   return (
@@ -263,6 +328,9 @@ function PackageGroups({
                 item={item}
                 key={item.key}
                 lang={lang}
+                onRate={() => onRate(item)}
+                pointsEnabled={pointsEnabled}
+                rated={isRated(item)}
                 onReport={() => onReport(item)}
                 reporting={reportingKey === item.key}
                 reportLocked={reportingKey !== ""}
@@ -278,12 +346,18 @@ function PackageGroups({
 function PackageCard({
   item,
   lang,
+  onRate,
   onReport,
+  pointsEnabled,
+  rated,
   reporting,
   reportLocked,
 }: {
   item: MyShipmentItem;
   lang: "en" | "fr";
+  onRate: () => void;
+  pointsEnabled: boolean;
+  rated: boolean;
   onReport: () => void;
   reporting: boolean;
   reportLocked: boolean;
@@ -368,6 +442,16 @@ function PackageCard({
       )}
       {item.roles.length > 1 && <p className="my-package-note">You are the sender and the receiver.</p>}
       <div className="my-package-actions">
+        {ratePackageTarget(item) && item.role === "sender" && (
+          rated ? (
+            <span className="status-pill compact">You rated this company</span>
+          ) : (
+            <button className="secondary-button" onClick={onRate} type="button">
+              <Star aria-hidden="true" size={15} /> Rate this company
+              {pointsEnabled && <small className="points-note"> +25 Laawol points</small>}
+            </button>
+          )
+        )}
         <button
           className="text-button"
           data-loading={reporting}

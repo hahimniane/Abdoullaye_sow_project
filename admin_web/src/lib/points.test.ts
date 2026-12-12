@@ -13,6 +13,18 @@ import {
   progressText,
   signedPoints,
   formatPoints,
+  badgesUnlockedText,
+  earnedHeadline,
+  earnedReason,
+  isAlreadyRatedError,
+  levelForLifetime,
+  levelReachedText,
+  parseCelebrationMemory,
+  planCelebration,
+  ratePackageTarget,
+  reviewPointsAwarded,
+  reviewThanksText,
+  type PointsAccount,
   type PointsEntry,
 } from "./points.ts";
 
@@ -77,4 +89,101 @@ test("invite codes and links", () => {
 test("invite errors", () => {
   assert.equal(inviteErrorText({ message: "invite_own_code" }), "That is your own code.");
   assert.match(inviteErrorText({ message: "boom" }, "fr"), /Réessayez/);
+});
+
+const account = (over: Partial<PointsAccount>): PointsAccount => ({
+  ...(parsePointsAccount({ enabled: true }) as PointsAccount), ...over,
+});
+
+test("first visit stores old history without celebrating", () => {
+  const a = account({ entries: [entry({ id: "1", createdAtMs: 50 }), entry({ id: "2", createdAtMs: 90 })], badges: [{ id: "first_package", unlockedAtMs: 5 }] });
+  const plan = planCelebration(a, null);
+  assert.equal(plan.earned, null);
+  assert.deepEqual(plan.badgeIds, []);
+  assert.deepEqual(plan.memory, { lastEntryMs: 90, badgeIds: ["first_package"] });
+});
+
+test("a lone welcome bonus is celebrated once", () => {
+  const a = account({ entries: [entry({ kind: "welcome", points: 100, createdAtMs: 10 })] });
+  const plan = planCelebration(a, null);
+  assert.equal(plan.earned?.total, 100);
+  assert.equal(plan.earned?.welcome, true);
+  assert.equal(earnedReason(plan.earned!, "en"), "Welcome to Laawol");
+  assert.equal(planCelebration(a, plan.memory).earned, null);
+});
+
+test("new positive entries are summed; negatives and old ones are ignored", () => {
+  const a = account({
+    lifetime: 1340, level: "silver",
+    entries: [
+      entry({ id: "a", points: 200, createdAtMs: 300 }),
+      entry({ id: "b", points: 40, createdAtMs: 200 }),
+      entry({ id: "c", points: -90, createdAtMs: 250 }),
+      entry({ id: "d", points: 500, createdAtMs: 100 }),
+    ],
+  });
+  const plan = planCelebration(a, { lastEntryMs: 150, badgeIds: [] });
+  assert.equal(plan.earned?.total, 240);
+  assert.equal(plan.earned?.entries.length, 2);
+  assert.equal(plan.memory.lastEntryMs, 300);
+  assert.equal(earnedHeadline(240), "+240 points");
+  assert.equal(earnedReason(plan.earned!, "en"), "From 2 new entries in your history");
+  // 1340 - 240 = 1100 is already Silver: no level line.
+  assert.equal(plan.earned?.levelReached, "");
+  const second = planCelebration(a, plan.memory);
+  assert.equal(second.earned, null);
+});
+
+test("a level change is named", () => {
+  const a = account({ lifetime: 1040, level: "silver", entries: [entry({ points: 100, createdAtMs: 9 })] });
+  const plan = planCelebration(a, { lastEntryMs: 1, badgeIds: [] });
+  assert.equal(plan.earned?.levelReached, "silver");
+  assert.equal(levelReachedText("silver"), "You reached Silver");
+  assert.equal(levelReachedText("gold", "fr"), "Vous avez atteint le niveau Or");
+  assert.equal(levelForLifetime(999), "bronze");
+  assert.equal(levelForLifetime(5000), "gold");
+});
+
+test("a negative-only change celebrates nothing", () => {
+  const a = account({ entries: [entry({ points: -40, createdAtMs: 500 })] });
+  const plan = planCelebration(a, { lastEntryMs: 1, badgeIds: [] });
+  assert.equal(plan.earned, null);
+  assert.equal(plan.memory.lastEntryMs, 500);
+});
+
+test("each new badge is celebrated once", () => {
+  const a = account({ badges: [{ id: "first_package", unlockedAtMs: 5 }, { id: "first_barrel", unlockedAtMs: 7 }, { id: "first_car", unlockedAtMs: 0 }] });
+  const plan = planCelebration(a, { lastEntryMs: 0, badgeIds: ["first_package"] });
+  assert.deepEqual(plan.badgeIds, ["first_barrel"]);
+  assert.deepEqual(planCelebration(a, plan.memory).badgeIds, []);
+  assert.equal(badgesUnlockedText(3), "3 of 8 badges unlocked");
+});
+
+test("celebration memory is read defensively", () => {
+  assert.equal(parseCelebrationMemory(null), null);
+  assert.equal(parseCelebrationMemory("{bad"), null);
+  assert.deepEqual(parseCelebrationMemory('{"lastEntryMs":5,"badgeIds":["a",3]}'), { lastEntryMs: 5, badgeIds: ["a"] });
+});
+
+test("rating a delivered request package", () => {
+  const base = { collection: "containerLines", key: "containerLines/L2", businessId: "B", source: "request", deliveredAtMs: 5 };
+  assert.deepEqual(ratePackageTarget(base), { relatedId: "L2", businessId: "B" });
+  assert.deepEqual(ratePackageTarget({ ...base, rootLineId: "L1" }), { relatedId: "L1", businessId: "B" });
+  assert.ok(ratePackageTarget({ ...base, source: "card_order" }));
+  assert.equal(ratePackageTarget({ ...base, source: "counter" }), null);
+  assert.equal(ratePackageTarget({ ...base, deliveredAtMs: 0 }), null);
+  assert.equal(ratePackageTarget({ ...base, collection: "parkedCars" }), null);
+  assert.equal(ratePackageTarget({ ...base, businessId: "" }), null);
+});
+
+test("review answers and lines", () => {
+  assert.equal(reviewPointsAwarded({ success: true, pointsAwarded: 25 }), 25);
+  assert.equal(reviewPointsAwarded({ pointsAwarded: 0 }), 0);
+  assert.equal(reviewPointsAwarded(null), 0);
+  assert.equal(isAlreadyRatedError({ code: "functions/already-exists" }), true);
+  assert.equal(isAlreadyRatedError({ code: "functions/permission-denied" }), false);
+  assert.equal(reviewThanksText(25), "Thank you for rating this company. +25 points");
+  assert.equal(reviewThanksText(0, "fr"), "Merci d'avoir donné votre avis.");
+  assert.equal(historyLine(entry({ kind: "review", businessName: "Keren", points: 25 })), "Rated Keren");
+  assert.equal(historyLine(entry({ kind: "review", businessName: "Keren" }), "fr"), "Avis sur Keren");
 });

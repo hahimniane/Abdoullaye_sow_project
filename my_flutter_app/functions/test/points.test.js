@@ -143,3 +143,16 @@ describe("points: invites and words", () => {
     assert.equal(points.pointsConfig(null).enabled, false);
   });
 });
+
+describe("points: rating a Laawol package", () => {
+  const review = require("../business_review");
+  it("a package can be reviewed once delivered", () => {
+    assert.equal(review.ORDER_TYPE_BY_COLLECTION.containerLines, "package");
+    assert.equal(review.normalizeOrderStatus(review.statusFieldsByCollection(
+        {deliveredAt: 5}, "containerLines")), "completed");
+    assert.equal(review.normalizeOrderStatus(review.statusFieldsByCollection(
+        {}, "containerLines")), "pending");
+    assert.equal(points.BONUS.REVIEW, 25);
+    assert.equal(points.ENTRY.REVIEW, "review");
+  });
+});

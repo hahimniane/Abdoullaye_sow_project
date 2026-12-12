@@ -25667,4 +25667,83 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pointsHowNoCredit =>
       'Packages left at a business without going through Laawol don\'t earn points.';
+
+  @override
+  String pointsEarnedAmount(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '+$countString points';
+  }
+
+  @override
+  String pointsEarnedMany(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'From $countString new entries in your history';
+  }
+
+  @override
+  String pointsEarnedReached(String level) {
+    return 'You reached $level';
+  }
+
+  @override
+  String get pointsEarnedContinue => 'Continue';
+
+  @override
+  String get pointsBadgeNewLabel => 'NEW BADGE';
+
+  @override
+  String pointsBadgeUnlockedCount(int unlocked, int total) {
+    final intl.NumberFormat unlockedNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String unlockedString = unlockedNumberFormat.format(unlocked);
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return '$unlockedString of $totalString badges unlocked';
+  }
+
+  @override
+  String get pointsBadgeSee => 'See my badges';
+
+  @override
+  String get pointsBadgeClose => 'Close';
+
+  @override
+  String pointsLineReview(String name) {
+    return 'Rated $name';
+  }
+
+  @override
+  String get pointsLineReviewNoName => 'Rated a company';
+
+  @override
+  String get pointsWayReview => 'Rate the company after each delivery';
+
+  @override
+  String get rateCompanyButton => 'Rate this company';
+
+  @override
+  String get rateCompanyPoints => '+25 Laawol points';
+
+  @override
+  String get rateCompanyDone => 'You rated this company';
+
+  @override
+  String get reviewThanksRating => 'Thanks for your rating';
+
+  @override
+  String reviewThanksPoints(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Thanks for your rating. +$countString points';
+  }
 }
