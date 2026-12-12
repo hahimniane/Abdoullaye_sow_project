@@ -436,6 +436,26 @@ bool profileAccessLost(ProfileAuthority before, ProfileAuthority? after) {
   return false;
 }
 
+/// Same entries, any order (permission and service lists).
+bool sameStringSet(List<String> a, List<String> b) =>
+    a.length == b.length &&
+    a.toSet().containsAll(b) &&
+    b.toSet().containsAll(a);
+
+/// Whether a session showing the customer screens just got business or
+/// platform access on the server: an invitation accepted on the website or
+/// from a WhatsApp link, an approved business, a role an admin changed, or a
+/// stale offline copy of the profile read at start-up. The app then reloads
+/// the profile and opens the business screens (owner report 2026-12-12:
+/// businesses saw the customer side until they signed out and back in).
+bool profileAccessGained(ProfileAuthority before, ProfileAuthority? after) {
+  if (after == null) return false;
+  final was = before.role.trim();
+  if (_businessRoles.contains(was) || was == 'admin') return false;
+  final now = after.role.trim();
+  return _businessRoles.contains(now) || now == 'admin';
+}
+
 // ---------------------------------------------------------------------------
 // The "Join {business}" prompt after a normal sign-in (§4.1).
 // ---------------------------------------------------------------------------

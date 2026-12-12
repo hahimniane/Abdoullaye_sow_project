@@ -18,6 +18,7 @@ import 'services/package_link_service.dart';
 import 'services/push_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'l10n/app_localizations.dart';
+import 'widgets/business_access_router.dart';
 import 'widgets/keyboard_dismiss_host.dart';
 import 'widgets/request_ring_banner.dart';
 import 'widgets/app_gate_boundary.dart';
@@ -109,8 +110,10 @@ void main() async {
   // the background rather than standing between the customer and the app.
   unawaited(_startupStep('Stripe', StripeConfigService.ensureConfigured));
   unawaited(
-    _startupStep('push notifications',
-        PushNotificationService.instance.initialize),
+    _startupStep(
+      'push notifications',
+      PushNotificationService.instance.initialize,
+    ),
   );
 
   // Before runApp, so the tracking link that launched the app is caught;
@@ -262,9 +265,12 @@ class MyApp extends StatelessWidget {
                   child: BiometricLockGate(
                     // A new request rings: its bar sits above every screen.
                     child: RequestRingHost(
-                      // Tap blank space or drag a page: the keyboard closes.
-                      child: KeyboardDismissHost(
-                        child: child ?? const SizedBox(),
+                      // Became a business while signed in: open its screens.
+                      child: BusinessAccessRouter(
+                        // Tap blank space or drag a page: the keyboard closes.
+                        child: KeyboardDismissHost(
+                          child: child ?? const SizedBox(),
+                        ),
                       ),
                     ),
                   ),
@@ -312,7 +318,9 @@ class MyApp extends StatelessWidget {
                 final rawArgs = ModalRoute.of(context)!.settings.arguments;
                 return OrdersScreen(
                   showBackButton: true,
-                  initialArgs: rawArgs is OrdersScreenArguments ? rawArgs : null,
+                  initialArgs: rawArgs is OrdersScreenArguments
+                      ? rawArgs
+                      : null,
                 );
               },
               // Named so a notification about a price can open it. Before
@@ -378,8 +386,9 @@ class MyApp extends StatelessWidget {
               '/home-menu': (context) => const HomeMenu(),
               // Business destinations for notification taps.
               '/business-home': (context) {
-                final args = ModalRoute.of(context)!.settings.arguments
-                    as BusinessHomeArguments?;
+                final args =
+                    ModalRoute.of(context)!.settings.arguments
+                        as BusinessHomeArguments?;
                 return HomeMenu(
                   initialCategory: serviceCategoryFromKey(args?.category),
                   showBackButton: true,
@@ -396,8 +405,9 @@ class MyApp extends StatelessWidget {
                 );
               },
               '/business-record': (context) {
-                final args = ModalRoute.of(context)!.settings.arguments
-                    as BusinessRecordArguments;
+                final args =
+                    ModalRoute.of(context)!.settings.arguments
+                        as BusinessRecordArguments;
                 return BusinessRecordScreen(arguments: args);
               },
               // "A second Dispatch was recorded for ..." (the lot ledger's
@@ -413,8 +423,9 @@ class MyApp extends StatelessWidget {
                 }
                 return LotLedgerScreen(
                   businessId: businessId,
-                  focusActivityId:
-                      args is LotLedgerArguments ? args.activityId : null,
+                  focusActivityId: args is LotLedgerArguments
+                      ? args.activityId
+                      : null,
                 );
               },
               '/business-transport': (context) {
@@ -455,8 +466,9 @@ class MyApp extends StatelessWidget {
                 final auth = context.read<AuthProvider>();
                 final args = ModalRoute.of(context)?.settings.arguments;
                 final own = auth.businessId ?? '';
-                final named =
-                    args is BusinessBankArguments ? args.businessId : '';
+                final named = args is BusinessBankArguments
+                    ? args.businessId
+                    : '';
                 final businessId = named.isNotEmpty ? named : own;
                 // The bank is the real owner's alone: not a full-access
                 // staff member's (docs/STAFF_FULL_ACCESS.md).
@@ -477,8 +489,9 @@ class MyApp extends StatelessWidget {
                 final args = ModalRoute.of(context)?.settings.arguments;
                 return BusinessRequestsScreen(
                   businessId: context.read<AuthProvider>().businessId ?? '',
-                  focusRequestId:
-                      args is BusinessRequestsArguments ? args.requestId : '',
+                  focusRequestId: args is BusinessRequestsArguments
+                      ? args.requestId
+                      : '',
                 );
               },
               // A Fleet alert: Fleet on a tab, then the driver or plate.
@@ -531,7 +544,9 @@ class MyApp extends StatelessWidget {
                   requestId: args is PackageRequestDetailArguments
                       ? args.requestId
                       : '',
-                  token: args is PackageRequestDetailArguments ? args.token : '',
+                  token: args is PackageRequestDetailArguments
+                      ? args.token
+                      : '',
                 );
               },
               // An ask sent to several businesses (docs/ASK_BUSINESSES.md).

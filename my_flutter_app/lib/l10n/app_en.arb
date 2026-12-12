@@ -15101,5 +15101,7 @@
   "myActivityTitle": "My activity",
   "myActivitySubtitle": "Packages, orders, cars and parking in one place",
   "myActivityPackagesFilter": "Packages",
-  "myActivityAddPhoneHint": "Add your phone number to also see packages businesses recorded with it"
+  "myActivityAddPhoneHint": "Add your phone number to also see packages businesses recorded with it",
+  "businessAccessReady": "Your business account is ready",
+  "businessAccessOpen": "Open"
 }

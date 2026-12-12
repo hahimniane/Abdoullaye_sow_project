@@ -43295,6 +43295,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add your phone number to also see packages businesses recorded with it'**
   String get myActivityAddPhoneHint;
+
+  /// No description provided for @businessAccessReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Your business account is ready'**
+  String get businessAccessReady;
+
+  /// No description provided for @businessAccessOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get businessAccessOpen;
 }
 
 class _AppLocalizationsDelegate

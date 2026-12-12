@@ -25859,4 +25859,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get myActivityAddPhoneHint =>
       'Add your phone number to also see packages businesses recorded with it';
+
+  @override
+  String get businessAccessReady => 'Your business account is ready';
+
+  @override
+  String get businessAccessOpen => 'Open';
 }

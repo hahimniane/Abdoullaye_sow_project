@@ -22,7 +22,11 @@ import '../services/push_notification_service.dart';
 import '../services/account_deletion.dart';
 import '../services/social_sign_in.dart';
 import '../services/staff_invites.dart'
-    show ProfileAuthority, profileAccessLost;
+    show
+        ProfileAuthority,
+        profileAccessGained,
+        profileAccessLost,
+        sameStringSet;
 import '../utils/phone_number_validator.dart';
 import '../utils/business_permissions.dart';
 import '../models/marketplace_disclosure_acceptance.dart';
@@ -328,10 +332,20 @@ class AuthProvider extends ChangeNotifier {
     _accessRecheck = null;
   }
 
-  /// Starts following [uid]'s profile when this session has business or
-  /// platform access; idempotent for the same account.
+  /// Bumped each time this session gains business or platform access while
+  /// signed in (see [profileAccessGained]); the app's root then opens the
+  /// business screens. Never bumped by a sign-in: that one routes itself.
+  int get businessAccessGainedCount => _businessAccessGainedCount;
+  int _businessAccessGainedCount = 0;
+  bool _accessGainReloading = false;
+
+  /// Starts following [uid]'s profile for every signed-in (non-guest)
+  /// account; idempotent for the same account. Business and platform
+  /// sessions are watched for lost access and store changes; customer
+  /// sessions for gained access, which used to need a sign-out and sign-in.
   void _ensureProfileWatch(String uid) {
-    if (!hasBusinessDashboardAccess) return;
+    final current = _auth.currentUser;
+    if (current == null || current.uid != uid || current.isAnonymous) return;
     if (_profileWatch != null && _profileWatchUid == uid) return;
     _stopProfileWatch();
     _profileWatchUid = uid;
@@ -346,11 +360,39 @@ class AuthProvider extends ChangeNotifier {
               role: (data['role'] ?? '').toString(),
               businessId: (data['businessId'] ?? '').toString(),
             );
-      if (profileAccessLost(
-        ProfileAuthority(role: _role ?? '', businessId: _businessId ?? ''),
-        after,
-      )) {
+      final before = ProfileAuthority(
+        role: _role ?? '',
+        businessId: _businessId ?? '',
+      );
+      if (profileAccessLost(before, after)) {
         unawaited(_onAccessLost(uid));
+        return;
+      }
+      // Became a business (or platform) account, or was given / lost full
+      // access, while signed in: read the whole profile again.
+      final fullAccessNow =
+          data != null &&
+          isFullAccessStaff(
+            role: data['role'] as String?,
+            fullAccess: data['fullAccess'],
+            businessId: data['businessId'],
+          );
+      final gained = profileAccessGained(before, after);
+      // The owner changed what this staff member may do, or the business's
+      // services changed: the screens follow without a sign-out.
+      final permissionsChanged =
+          hasBusinessDashboardAccess &&
+          data != null &&
+          (!sameStringSet(
+                _stringList(data['businessPermissions']),
+                _businessPermissions,
+              ) ||
+              !sameStringSet(
+                _stringList(data['businessServices']),
+                _businessServices,
+              ));
+      if (gained || fullAccessNow != _hasFullAccess || permissionsChanged) {
+        unawaited(_reloadAfterAccessChange(uid, announce: gained));
         return;
       }
       final homeStoreId = (data?['inventoryHomeStoreId'] ?? '')
@@ -410,6 +452,33 @@ class AuthProvider extends ChangeNotifier {
         }
       }
     });
+  }
+
+  Future<void> _reloadAfterAccessChange(
+    String uid, {
+    required bool announce,
+  }) async {
+    if (_accessGainReloading) return;
+    _accessGainReloading = true;
+    try {
+      final user = _auth.currentUser;
+      if (user == null || user.uid != uid) return;
+      // Fresh claims first: storage rules and some reads go by them.
+      try {
+        await user.getIdToken(true);
+      } catch (error) {
+        debugPrint('Token refresh after access change failed: $error');
+      }
+      if (_auth.currentUser?.uid != uid) return;
+      await _reloadProfileFresh();
+      if (_auth.currentUser?.uid != uid) return;
+      if (announce && hasBusinessDashboardAccess) {
+        _businessAccessGainedCount++;
+        notifyListeners();
+      }
+    } finally {
+      _accessGainReloading = false;
+    }
   }
 
   /// Reads the profile again even when a lookup is already running: that one

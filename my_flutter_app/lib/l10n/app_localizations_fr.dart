@@ -26244,4 +26244,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get myActivityAddPhoneHint =>
       'Ajoutez votre numéro de téléphone pour voir aussi les colis que les entreprises ont enregistrés avec lui';
+
+  @override
+  String get businessAccessReady => 'Votre compte entreprise est prêt';
+
+  @override
+  String get businessAccessOpen => 'Ouvrir';
 }

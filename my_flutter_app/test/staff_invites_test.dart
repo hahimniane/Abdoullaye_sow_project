@@ -276,6 +276,49 @@ void main() {
     });
   });
 
+  // Owner report 2026-12-12: businesses saw the customer side until they
+  // signed out and back in.
+  test('sameStringSet: order does not matter, content does', () {
+    expect(sameStringSet(['a', 'b'], ['b', 'a']), isTrue);
+    expect(sameStringSet([], []), isTrue);
+    expect(sameStringSet(['a'], ['a', 'b']), isFalse);
+    expect(sameStringSet(['a', 'c'], ['a', 'b']), isFalse);
+  });
+
+  group('profileAccessGained', () {
+    const customer = ProfileAuthority(role: 'customer');
+    test('a customer who becomes staff, an owner or an admin gained it', () {
+      for (final role in ['staff', 'businessOwner', 'admin']) {
+        expect(
+          profileAccessGained(
+            customer,
+            ProfileAuthority(role: role, businessId: 'b1'),
+          ),
+          isTrue,
+          reason: role,
+        );
+      }
+      expect(
+        profileAccessGained(
+          const ProfileAuthority(),
+          const ProfileAuthority(role: 'staff', businessId: 'b1'),
+        ),
+        isTrue,
+      );
+    });
+    test('no change, a missing profile, or already business: not gained', () {
+      expect(profileAccessGained(customer, customer), isFalse);
+      expect(profileAccessGained(customer, null), isFalse);
+      expect(
+        profileAccessGained(
+          const ProfileAuthority(role: 'staff', businessId: 'b1'),
+          const ProfileAuthority(role: 'businessOwner', businessId: 'b1'),
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('profileAccessLost (removal)', () {
     const staff = ProfileAuthority(role: 'staff', businessId: 'b1');
 
