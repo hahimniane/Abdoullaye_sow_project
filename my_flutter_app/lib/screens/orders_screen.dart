@@ -69,6 +69,9 @@ class _Entry {
       order?.createdAt ??
       item?.createdAt ??
       DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Breaks ties between equal (or missing) timestamps: a fixed order.
+  String get tieKey => order?.id ?? item!.key;
 }
 
 /// A phone record's order type for the type chips; null for Laawol packages
@@ -189,6 +192,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
   // The merged list, rebuilt once per data change (never per build).
   List<CustomerOrder> _orders = const [];
   List<_Entry> _entries = const [];
+  Set<OrderStatus> _presentStatuses = const {};
+  bool _hasPackages = false;
 
   @override
   void didChangeDependencies() {
@@ -306,6 +311,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       _subscribedUid = null;
       _syncSubscriptions(uid);
     });
+    if (_phoneState != _PhoneState.noPhone && _phoneState != _PhoneState.idle) {
+      unawaited(_loadPhone());
+    }
   }
 
   // ---------------------------------------------------------------- phone
@@ -327,8 +335,29 @@ class _OrdersScreenState extends State<OrdersScreen> {
       final page = await _phone.myShipments().timeout(widget.loadTimeout);
       if (!mounted || generation != _phoneGeneration) return;
       setState(() {
-        _phoneItems = page.items;
-        _phoneNext = page.nextCursor;
+        if (_phoneItems.isEmpty) {
+          _phoneItems = page.items;
+          _phoneNext = page.nextCursor;
+        } else {
+          // A refresh keeps the pages Show more loaded: page 1 updates
+          // its rows by key, everything else stays, and a cursor that was
+          // further along is kept.
+          final fresh = {for (final i in page.items) i.key: i};
+          final seen = <String>{};
+          _phoneItems = [
+            for (final row in _phoneItems)
+              if (seen.add(row.key)) fresh[row.key] ?? row,
+            for (final i in page.items)
+              if (seen.add(i.key)) i,
+          ];
+          final old = _phoneNext;
+          final next = page.nextCursor;
+          if (old != null && (next == null || old.beforeMs <= next.beforeMs)) {
+            _phoneNext = old;
+          } else if (old != null) {
+            _phoneNext = next;
+          }
+        }
         _phoneState = _PhoneState.ready;
         _recompute();
       });
@@ -342,6 +371,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 reason == PhoneRefusalReason.signInRequired
             ? _PhoneState.noPhone
             : _PhoneState.failed;
+        _recompute();
       });
     }
   }
@@ -376,6 +406,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       arguments: const PhoneVerificationArguments(),
     );
     if (!mounted || verified != true) return;
+    // Verifying changes the account's phone state, which already starts the
+    // load (see _syncPhone): load here only if that has not happened.
+    if (_phoneState == _PhoneState.loading) return;
     await _loadPhone();
   }
 
@@ -412,10 +445,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
     );
     if (rated != true || !mounted) return;
+    // A split package is several rows under one rating: all its lines
+    // from this business read as rated.
     setState(() {
       _phoneItems = [
         for (final row in _phoneItems)
-          if (row.key == item.key) row.copyWithReviewed() else row,
+          if (row.key == item.key ||
+              (row.reviewRelatedId == item.reviewRelatedId &&
+                  row.businessId == item.businessId))
+            row.copyWithReviewed()
+          else
+            row,
       ];
       _recompute();
     });
@@ -487,13 +527,33 @@ class _OrdersScreenState extends State<OrdersScreen> {
   void _recompute() {
     final orders = _allOrders();
     final accountKeys = _accountKeys();
-    final entries = <_Entry>[
-      for (final o in orders) _Entry.order(o),
-      for (final i in _phoneItems)
-        if (!accountKeys.contains(i.key)) _Entry.item(i),
-    ]..sort((a, b) => b.when.compareTo(a.when));
+    final entries =
+        <_Entry>[
+          for (final o in orders) _Entry.order(o),
+          for (final i in _phoneItems)
+            if (!accountKeys.contains(i.key)) _Entry.item(i),
+        ]..sort((a, b) {
+          final byTime = b.when.compareTo(a.when);
+          return byTime != 0 ? byTime : a.tieKey.compareTo(b.tieKey);
+        });
     _orders = orders;
     _entries = entries;
+    _presentStatuses = {for (final o in orders) o.status};
+    _hasPackages = entries.any(
+      (e) => e.item != null && _isPackageItem(e.item!),
+    );
+    // A filter whose rows are gone must never strand the list: the status
+    // chip row hides below two statuses, and Packages with no packages is
+    // an empty page. (Not while the phone side is still unknown.)
+    if (_statusFilter != null && !_presentStatuses.contains(_statusFilter)) {
+      _statusFilter = null;
+    }
+    if (_packagesOnly &&
+        !_hasPackages &&
+        _phoneState != _PhoneState.loading &&
+        _phoneState != _PhoneState.idle) {
+      _packagesOnly = false;
+    }
   }
 
   /// "collection/docId" of every record the account's listeners returned.
@@ -600,11 +660,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
         () => CustomerOrder.fromBarrelGroup(group),
       );
     }
-    orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    orders.sort((a, b) {
+      final byTime = b.createdAt.compareTo(a.createdAt);
+      return byTime != 0 ? byTime : a.id.compareTo(b.id);
+    });
     return orders;
   }
 
-  bool _matchesEntry(_Entry e) {
+  bool _matchesEntry(_Entry e, AppLocalizations l10n) {
     final order = e.order;
     if (order != null) return !_packagesOnly && _matches(order);
     final item = e.item!;
@@ -618,7 +681,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final q = _query.toLowerCase();
     return item.trackingCode.toLowerCase().contains(q) ||
         item.businessName.toLowerCase().contains(q) ||
-        item.vehicleLabel.toLowerCase().contains(q);
+        item.vehicleLabel.toLowerCase().contains(q) ||
+        myShipmentServiceText(l10n, item).toLowerCase().contains(q) ||
+        item.parts.any((p) => p.trackingCode.toLowerCase().contains(q));
   }
 
   bool _matches(CustomerOrder order) {
@@ -737,11 +802,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       for (final e in _entries)
         if (e.item != null) ?_phoneItemType(e.item!),
     };
-    final presentStatuses = {for (final o in orders) o.status};
-    final hasPackages = _entries.any(
-      (e) => e.item != null && _isPackageItem(e.item!),
-    );
-    final filtered = _entries.where(_matchesEntry).toList();
+    final presentStatuses = _presentStatuses;
+    final hasPackages = _hasPackages;
+    final filtered = _entries.where((e) => _matchesEntry(e, l10n)).toList();
     final phoneLoading = _phoneState == _PhoneState.loading;
 
     return Scaffold(
@@ -776,6 +839,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 }),
                 onPackages: () => setState(() {
                   _typeFilter = null;
+                  _statusFilter = null;
                   _packagesOnly = true;
                 }),
               ),
@@ -788,48 +852,107 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ),
             if (_phoneState == _PhoneState.noPhone) _phoneHint(l10n),
             if (_phoneState == _PhoneState.failed) _phoneRetry(l10n),
-            Expanded(
-              child: _failed
-                  ? _OrdersEmpty(
-                      key: const Key('orders-error'),
-                      message: l10n.ordersLoadError,
-                      actionLabel: l10n.retry,
-                      onAction: _retry,
-                    )
-                  : _loading || (phoneLoading && _entries.isEmpty)
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                        key: Key('activity-loading'),
-                      ),
-                    )
-                  : filtered.isEmpty
-                  ? _OrdersEmpty(
-                      message: _entries.isEmpty
-                          ? l10n.ordersEmpty
-                          : l10n.ordersNoMatch,
-                    )
-                  // Pull down: packages read again (orders are live).
-                  : RefreshIndicator(
-                      key: const Key('activity-refresh'),
-                      onRefresh: _pullToRefresh,
-                      child: ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                        itemCount:
-                            filtered.length + (_phoneNext == null ? 0 : 1),
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          if (index == filtered.length) return _showMore(l10n);
-                          return _entryCard(filtered[index]);
-                        },
-                      ),
-                    ),
-            ),
+            Expanded(child: _body(l10n, filtered, phoneLoading)),
           ],
         ),
       ),
     );
   }
+
+  /// The list area. An account failure replaces the body only when there is
+  /// nothing else to show; with packages loaded it is an inline row.
+  Widget _body(
+    AppLocalizations l10n,
+    List<_Entry> filtered,
+    bool phoneLoading,
+  ) {
+    if (_failed && _phoneItems.isEmpty) {
+      return _OrdersEmpty(
+        key: const Key('orders-error'),
+        message: l10n.ordersLoadError,
+        actionLabel: l10n.retry,
+        onAction: _retry,
+      );
+    }
+    if (!_failed && (_loading || (phoneLoading && filtered.isEmpty))) {
+      return const Center(
+        child: CircularProgressIndicator(key: Key('activity-loading')),
+      );
+    }
+    final errorRow = _failed;
+    final more = _phoneNext != null;
+    if (filtered.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (errorRow) _accountErrorRow(l10n),
+          Expanded(
+            child: _OrdersEmpty(
+              message: _entries.isEmpty ? l10n.ordersEmpty : l10n.ordersNoMatch,
+            ),
+          ),
+          if (more)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: _showMore(l10n),
+            ),
+        ],
+      );
+    }
+    final lead = errorRow ? 1 : 0;
+    // Pull down: packages read again (orders are live).
+    return RefreshIndicator(
+      key: const Key('activity-refresh'),
+      onRefresh: _pullToRefresh,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        itemCount: lead + filtered.length + (more ? 1 : 0),
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          if (index < lead) return _accountErrorRow(l10n);
+          final at = index - lead;
+          if (at == filtered.length) return _showMore(l10n);
+          return _entryCard(filtered[at]);
+        },
+      ),
+    );
+  }
+
+  /// The account's orders failed but packages loaded: say so inline.
+  Widget _accountErrorRow(AppLocalizations l10n) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+    child: Container(
+      key: const Key('orders-error'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 20,
+            color: AppColors.muted,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              l10n.ordersLoadError,
+              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            ),
+          ),
+          TextButton(
+            key: const Key('orders-action'),
+            onPressed: _retry,
+            child: Text(l10n.retry),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _entryCard(_Entry entry) {
     final order = entry.order;
