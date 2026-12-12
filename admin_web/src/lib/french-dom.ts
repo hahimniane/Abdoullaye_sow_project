@@ -1841,6 +1841,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   // Business sidebar since the Shipping page (business-sidebar.ts).
   Money: "Caisse",
   Waiting: "À charger",
+  "See in Waiting": "Voir dans À charger",
   "Barrel orders": "Commandes de barils",
   "Transport jobs": "Missions de transport",
   "Requests, waiting list, containers, deliveries": "Demandes, liste d’attente, conteneurs, livraisons",

@@ -1776,6 +1776,8 @@ export function ContainersPanel({
           canRefund={canRefundPayNow}
           closedRows={askClosed.rows}
           stats={askStats}
+          noteLang={lang}
+          onSeeWaiting={() => { setSelectedId(""); setView("waiting"); }}
           timeZone={text((business as Row | null)?.packageRequestSettings && ((business as Row).packageRequestSettings as Row).timeZone, "") || undefined}
         />
       ) : view === "waiting" ? (

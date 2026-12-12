@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmedWaitingAction, confirmedWaitingText } from "@/lib/confirmed-waiting-note";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import {
@@ -280,6 +281,9 @@ type PanelProps = {
   stats?: FirestoreRow | null;
   /** The business's time zone (the month of the counters, the deadlines). */
   timeZone?: string;
+  /** Switches the Shipping step to Waiting (the page's own view callback). */
+  onSeeWaiting?: () => void;
+  noteLang?: "en" | "fr";
 };
 
 /**
@@ -287,7 +291,8 @@ type PanelProps = {
  * for, by what it needs - an estimate, or the customer's answer. One person
  * writes an estimate at a time; the others see who.
  */
-export function PackageRequestsPanel({ businessId, business, rows, loading, error, tabs, officeLocations, onFlash, enabled, focusId = "", canRefund = false, closedRows = [], stats = null, timeZone = DEFAULT_TIME_ZONE }: PanelProps) {
+export function PackageRequestsPanel({ businessId, business, rows, loading, error, tabs, officeLocations, onFlash, enabled, focusId = "", canRefund = false, closedRows = [], stats = null, timeZone = DEFAULT_TIME_ZONE, onSeeWaiting, noteLang = "en" }: PanelProps) {
+  const confirmedCount = useMemo(() => expectedRequests(rows).length, [rows]);
   const [filter, setFilter] = useState<RequestFilter>("needs_estimate");
   const [openId, setOpenId] = useState("");
   // Opening a request stops its ringing on every phone (functions/request_ring.js).
@@ -351,6 +356,12 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
           </button>
         ))}
       </div>
+      {confirmedCount > 0 && (
+        <p className="pkq-banner" role="status" data-no-translate>
+          {confirmedWaitingText(confirmedCount, noteLang)}
+          {onSeeWaiting && (<> <button className="lst-btn ghost" type="button" onClick={onSeeWaiting}>{confirmedWaitingAction(noteLang)}</button></>)}
+        </p>
+      )}
       <p className="panel-lede">Customers ask on your request link. Send each one an estimate on WhatsApp; confirmed requests wait in the Waiting list as Expected.</p>
       {business && !asRow(business.packageRequestSettings).acceptRequests && (
         <p className="pkq-banner" role="status">You are not taking new requests. Turn them on in Request settings; open requests continue either way.</p>
