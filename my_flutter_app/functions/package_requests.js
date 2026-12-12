@@ -586,7 +586,7 @@ function requestOption({businessId, business, destinationId, destination,
     areas: settings.pickup.enabled ? settings.pickup.areas : ""};
   if (!bringIn.available && !collect.available) return null;
   const price = Number(destination.barrelShippingPrice || 0);
-  return {
+  const option = {
     businessId,
     businessName: text(business.name, 120) || businessId,
     businessPhone: text(business.phone, 40),
@@ -603,6 +603,23 @@ function requestOption({businessId, business, destinationId, destination,
     ...comparisonFields({business, destinationId, destination,
       priceListDoc, planned, nowMs, zone: settings.timeZone}),
   };
+  // Sea is offered unless the business only flies: it has a sea price list
+  // or a barrel price, or it has never said it ships by air (owner
+  // 2026-12-12: an air-only business showed under Sea).
+  option.shipsBySea = shipsBySeaOf(option);
+  return option;
+}
+
+/**
+ * Whether a comparison option can carry by sea.
+ *
+ * @param {object} option {routes, barrelPriceCents, shipsByAir}.
+ * @return {boolean} False only for a business that ships by air alone.
+ */
+function shipsBySeaOf(option) {
+  if (option?.routes?.sea) return true;
+  if (Number.isInteger(option?.barrelPriceCents)) return true;
+  return option?.shipsByAir !== true;
 }
 
 const LEGACY_DAY = Object.freeze({monday: "mon", tuesday: "tue",
@@ -2175,6 +2192,7 @@ function requestNotificationText(event, request, language) {
 }
 
 module.exports = {
+  shipsBySeaOf,
   normalizeRequestCode,
   staffReminderPlan,
   dueStaffReminders,

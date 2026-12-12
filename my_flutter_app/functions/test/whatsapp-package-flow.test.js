@@ -1390,7 +1390,7 @@ describe("review price line", () => {
   it("says Known so far and that the rest comes before drop-off", () => {
     const text = reviewTotalText({allPriced: false, pricedCents: 45000,
       unpricedCount: 1, weighsAtCounter: false}, "en");
-    assert.match(text, /^Known so far: \$450 \+ 1 to quote\n/);
+    assert.match(text, /^Known so far: \$450\n1 to quote\n/);
     assert.match(text, /full price on WhatsApp before you bring anything/);
     const fr = reviewTotalText({allPriced: false, pricedCents: 45000,
       unpricedCount: 1, weighsAtCounter: false}, "fr");
@@ -1406,5 +1406,68 @@ describe("review price line", () => {
       unpricedCount: 2}, "en");
     assert.doesNotMatch(text, /\$0/);
     assert.match(text, /^Total: The business prices the rest/);
+  });
+});
+
+describe("priced and waiting pieces are named (owner 2026-12-12)", () => {
+  const flow = require("../whatsapp_package_flow");
+  const basket = {allPriced: false, pricedCents: 10000, unpricedCount: 2,
+    pieces: [{estimateCents: 10000}, {estimateCents: null},
+      {estimateCents: null}]};
+  const lines = [{kind: "barrel", label: "Barrel", amount: 1},
+    {kind: "ask", label: "Suitcase", amount: 2}];
+  it("names them on the review screen, in English and French", () => {
+    const names = flow.pieceNames(lines, "");
+    const text = flow.reviewTotalText(basket, "en", names);
+    assert.match(text,
+        /^Priced: Barrel \$100\nWaiting for a price: Suitcase ×2\n/);
+    const fr = flow.reviewTotalText(basket, "fr",
+        flow.pieceNames([{kind: "barrel", label: "Baril", amount: 1},
+          {kind: "ask", label: "Valise", amount: 2}], ""));
+    assert.match(fr, /^Prix connu ?: Baril/);
+    assert.match(fr, /En attente de prix ?: Valise ×2/);
+  });
+  it("names the typed something-else and a box with a count", () => {
+    assert.deepEqual(flow.pieceNames([{kind: "box_size",
+      label: "Medium box", amount: 3}], "Shoes"), ["3 × Medium box",
+      "Shoes"]);
+  });
+});
+
+describe("Sea leaves out a business that only flies (owner 2026-12-12)", () => {
+  const {shipsBySeaOf} = require("../package_requests");
+  it("keeps sea routes, barrel prices and businesses that never flew", () => {
+    assert.equal(shipsBySeaOf({routes: {sea: {}, air: null},
+      shipsByAir: true}), true);
+    assert.equal(shipsBySeaOf({routes: {sea: null, air: null},
+      barrelPriceCents: 10000, shipsByAir: true}), true);
+    assert.equal(shipsBySeaOf({routes: {sea: null, air: null},
+      barrelPriceCents: null, shipsByAir: false}), true);
+  });
+  it("drops an air-only business", () => {
+    assert.equal(shipsBySeaOf({routes: {sea: null, air: null},
+      barrelPriceCents: null, shipsByAir: true}), false);
+  });
+});
+
+describe("the Sea list leaves out an air-only business", () => {
+  it("shows only who ships by sea, and names the waiting piece", async () => {
+    const airOnly = option("k", "Keetah", {barrelPriceCents: null,
+      routes: {sea: null, air: null}, shipsBySea: false});
+    const unpriced = option("c", "Conakry", {barrelPriceCents: null});
+    const {f} = harness({options: [option("a", "Atlantic"), airOnly,
+      unpriced]});
+    await f.handle({action: "INIT", flow_token: "tok"});
+    await step(f, "WHERE", {country: "gn", mode: "sea"});
+    await step(f, "ITEMS", {item_1: "barrel"});
+    let next = await step(f, "AMOUNTS", {qty_1: "1"});
+    if (next.screen === "BOXES") next = await step(f, "BOXES", {});
+    const pick = await step(f, "HOW", {how: "bring_in"});
+    assert.equal(pick.screen, "PICK");
+    assert.deepEqual(pick.data.businesses.map((b) => b.id).sort(),
+        ["a", "c"]);
+    const conakry = pick.data.businesses.find((b) => b.id === "c");
+    assert.match(conakry.description, /^Waiting for a price: Barrel/);
+    assert.doesNotMatch(conakry.description, /\$0|to quote/);
   });
 });

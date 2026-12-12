@@ -111,6 +111,7 @@ const T = Object.freeze({
     pay: "You pay at drop-off or pickup. Weighed items are priced on the " +
       "scale.",
     total: "Total", items: "Items", from: "From", to: "To", at: "At",
+    waitingPrice: "Waiting for a price", priced: "Priced",
     knownSoFar: "Known so far", notFull: "The business prices the rest " +
       "and sends you the full price on WhatsApp before you bring anything.",
     noBusinesses: "No business ships there by this way yet.",
@@ -123,6 +124,7 @@ const T = Object.freeze({
     errGone: "This form expired. Send \"Send a package\" again.",
     errSend: "We could not send it. Check the answers and try again.",
     errAir: "Air is not offered there. Choose Sea.",
+    errSea: "Sea is not offered there. Choose Air.",
     something: "Something else",
     quotes: "The business quotes it",
     boxesTitle: "Your boxes",
@@ -200,6 +202,7 @@ const T = Object.freeze({
     pay: "Vous payez au dépôt ou au ramassage. Les articles pesés sont " +
       "facturés à la balance.",
     total: "Total", items: "Articles", from: "De", to: "Pour", at: "À",
+    waitingPrice: "En attente de prix", priced: "Prix connu",
     knownSoFar: "Connu pour l'instant", notFull: "L'entreprise chiffre le " +
       "reste et vous envoie le prix complet sur WhatsApp avant que vous " +
       "apportiez quoi que ce soit.",
@@ -214,6 +217,7 @@ const T = Object.freeze({
     errGone: "Ce formulaire a expiré. Écrivez « Envoyer un colis ».",
     errSend: "Envoi impossible. Vérifiez les réponses et réessayez.",
     errAir: "L'avion n'est pas proposé là-bas. Choisissez Bateau.",
+    errSea: "Le bateau n'est pas proposé là-bas. Choisissez Avion.",
     something: "Autre chose",
     quotes: "L'entreprise donne son prix",
     boxesTitle: "Vos cartons",
@@ -983,20 +987,80 @@ function whenChoices({handoff, locations, todayKey, nowMinutes, lang}) {
 }
 
 /**
+ * The name of each piece piecesFor() makes, in the same order, so a
+ * comparison row can say which pieces are priced and which wait for the
+ * business's price (owner 2026-12-12: "$100 + 1 to quote" was vague).
+ *
+ * @param {object[]} lines The session's lines.
+ * @param {string} other The typed "something else".
+ * @return {string[]} One name per piece.
+ */
+function pieceNames(lines, other) {
+  const names = [];
+  for (const line of lines || []) {
+    const label = String(line.label || "").trim();
+    if (line.kind === "barrel" || line.kind === "ask") {
+      for (let i = 0; i < line.amount; i++) names.push(label);
+    } else if (line.kind === "item" || line.kind === "box_size") {
+      names.push(line.amount > 1 ? `${line.amount} × ${label}` : label);
+    } else if (line.kind === "per_lb") {
+      names.push(label);
+    }
+  }
+  const text = String(other || "").trim();
+  if (text) names.push(text.slice(0, 40));
+  return names;
+}
+
+/**
+ * "Barrel $100" for the priced pieces and "Box, Suitcase" for the ones
+ * waiting, with repeats counted ("Barrel ×2 $200").
+ *
+ * @param {object} basket priceList.priceBasket() result.
+ * @param {string[]} names pieceNames() for the same pieces.
+ * @param {string} lang "en" | "fr".
+ * @return {{priced: string, waiting: string}} Both may be empty.
+ */
+function basketBreakdown(basket, names, lang) {
+  const priced = new Map();
+  const waiting = new Map();
+  (basket.pieces || []).forEach((row, index) => {
+    const name = names[index] || "";
+    if (!name) return;
+    if (Number.isInteger(row.estimateCents)) {
+      const was = priced.get(name) || {count: 0, cents: 0};
+      priced.set(name, {count: was.count + 1,
+        cents: was.cents + row.estimateCents});
+    } else {
+      waiting.set(name, (waiting.get(name) || 0) + 1);
+    }
+  });
+  const times = (count) => count > 1 ? ` ×${count}` : "";
+  return {
+    priced: [...priced.entries()].map(([name, v]) =>
+      `${name}${times(v.count)} ${money(v.cents, lang)}`).join(", "),
+    waiting: [...waiting.entries()].map(([name, count]) =>
+      `${name}${times(count)}`).join(", "),
+  };
+}
+
+/**
  * What one comparison row says.
  *
- * @param {object} args {option, basket, mode, quote, lang}.
+ * @param {object} args {option, basket, mode, quote, lang, names}.
  * @return {string} The description line.
  */
-function rowDescription({option, basket, mode, quote, lang}) {
+function rowDescription({option, basket, mode, quote, lang, names = []}) {
   const w = words(lang);
   const parts = [];
   if (basket.allPriced) {
     parts.push(`${basket.weighsAtCounter ? `${w.about} ` : ""}` +
       money(basket.totalCents, lang));
   } else {
-    parts.push(`${money(basket.pricedCents, lang)} + ${basket.unpricedCount}` +
-      ` ${w.toQuote}`);
+    const split = basketBreakdown(basket, names, lang);
+    if (split.priced) parts.push(`${w.priced}: ${split.priced}`);
+    parts.push(split.waiting ? `${w.waitingPrice}: ${split.waiting}` :
+      `${basket.unpricedCount} ${w.toQuote}`);
   }
   if (quote && quote.priced) {
     parts.push(`${w.pickupFee} ${money(quote.feeCents, lang)}`);
@@ -1154,7 +1218,7 @@ function createPackageFlow(deps) {
 
   const countryOptions = (session, all) => all.filter((o) =>
     o.country.id === session.country &&
-    (session.mode !== "air" || o.shipsByAir));
+    (session.mode === "air" ? o.shipsByAir : o.shipsBySea !== false));
 
   const askGate = async () => {
     if (typeof deps.askEnabled !== "function") return false;
@@ -1255,9 +1319,11 @@ function createPackageFlow(deps) {
       if (mode === "air" && !here.some((o) => o.shipsByAir)) {
         return fail(session, "WHERE", w.errAir);
       }
+      const byMode = here.filter((o) => mode === "air" ? o.shipsByAir :
+        o.shipsBySea !== false);
+      if (!byMode.length) return fail(session, "WHERE", w.errSea);
       const weightUnit = flowWeightUnit(Boolean(business), here);
-      const catalog = catalogFor(mode === "air" ?
-        here.filter((o) => o.shipsByAir) : here, mode, lang, weightUnit);
+      const catalog = catalogFor(byMode, mode, lang, weightUnit);
       await deps.saveSession(token, {country, mode, catalog, weightUnit,
         countryName: here[0].country.name});
       const items = catalog.length ? itemRows(catalog) :
@@ -1455,7 +1521,8 @@ function createPackageFlow(deps) {
       ranked = ranked.slice(0, MAX_BUSINESSES);
       const businesses = ranked.map((row) => {
         const text = rowDescription({option: row.option,
-          basket: row.basket, mode: session.mode, quote: row.quote, lang});
+          basket: row.basket, mode: session.mode, quote: row.quote, lang,
+          names: pieceNames(session.lines, session.other)});
         return {id: row.businessId, title: clip(row.businessName, 30),
           description: slowOf(row) ? clip(`${w.slowToAnswer} · ${text}`,
               300) : text};
@@ -1578,7 +1645,8 @@ function createPackageFlow(deps) {
           `${session.mode === "air" ? w.air : w.sea}`,
         `${w.items}: ${lineTexts.join(", ")}`,
         ...(photoCount ? [`${w.photos}: ${photoCount}`] : []),
-        reviewTotalText(basket, lang),
+        reviewTotalText(basket, lang,
+            pieceNames(session.lines, session.other)),
         `${session.handoff === "collect" ? w.pickup : w.bring}: ` +
           `${priceList.dateKeyValid(when.date) ? dayText(when.date, lang) :
             ""}, ${clock(when.from, lang)}–${clock(when.to, lang)}` +
@@ -1715,23 +1783,29 @@ function createPackageFlow(deps) {
  *
  * @param {object} basket priceList.priceBasket() result.
  * @param {string} lang "en" | "fr".
- * @return {string} One or two lines.
+ * @param {string[]} names pieceNames() for the same pieces.
+ * @return {string} The price lines.
  */
-function reviewTotalText(basket, lang) {
+function reviewTotalText(basket, lang, names = []) {
   const w = words(lang);
   if (basket.allPriced) {
     return `${w.total}: ${basket.weighsAtCounter ? `${w.about} ` : ""}` +
       money(basket.totalCents, lang);
   }
+  const split = basketBreakdown(basket, names, lang);
+  const waiting = split.waiting ? `${w.waitingPrice}: ${split.waiting}` :
+    `${basket.unpricedCount} ${w.toQuote}`;
   if (basket.pricedCents > 0) {
-    return `${w.knownSoFar}: ${money(basket.pricedCents, lang)} + ` +
-      `${basket.unpricedCount} ${w.toQuote}\n${w.notFull}`;
+    const known = split.priced ? `${w.priced}: ${split.priced}` :
+      `${w.knownSoFar}: ${money(basket.pricedCents, lang)}`;
+    return `${known}\n${waiting}\n${w.notFull}`;
   }
   return `${w.total}: ${w.notFull}`;
 }
 
 module.exports = {
   reviewTotalText,
+  pieceNames,
   FLOW_VERSION,
   FLOW_REVISION,
   SCREENS,
