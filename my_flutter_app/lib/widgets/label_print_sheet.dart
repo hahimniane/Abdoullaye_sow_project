@@ -51,8 +51,9 @@ enum LabelPrintMethod {
 
   /// Labels per package unless changed: one on the label printer (a pickup,
   /// a torn label), two everywhere else (two sides of a barrel).
-  int get defaultCopies =>
-      this == labelPrinter ? packageLabelCopiesPrinter : packageLabelCopiesSheet;
+  int get defaultCopies => this == labelPrinter
+      ? packageLabelCopiesPrinter
+      : packageLabelCopiesSheet;
 
   static LabelPrintMethod? fromSaved(String? value) {
     for (final m in values) {
@@ -63,10 +64,8 @@ enum LabelPrintMethod {
 }
 
 /// Opens the label printer's settings (pick the printer, sizes, alignment).
-typedef PrinterSettingsOpener = Future<void> Function(
-  BuildContext context,
-  LabelPrinterController printer,
-);
+typedef PrinterSettingsOpener =
+    Future<void> Function(BuildContext context, LabelPrinterController printer);
 
 /// Choose how package labels print, then print them.
 ///
@@ -196,13 +195,13 @@ class _LabelPrintSheetState extends State<LabelPrintSheet> {
   }
 
   void _start(_Busy what) => setState(() {
-        _busy = what;
-        _error = '';
-        _done = '';
-        _stop = false;
-        _printed = 0;
-        _total = 0;
-      });
+    _busy = what;
+    _error = '';
+    _done = '';
+    _stop = false;
+    _printed = 0;
+    _total = 0;
+  });
 
   void _finish() {
     if (mounted) setState(() => _busy = _Busy.none);
@@ -225,12 +224,14 @@ class _LabelPrintSheetState extends State<LabelPrintSheet> {
     final l10n = AppLocalizations.of(context)!;
     _start(_Busy.opening);
     try {
-      await widget.onPrint(LabelPrintChoice(
-        format: _method == LabelPrintMethod.browserThermal
-            ? labelFormatThermal
-            : labelFormatSheet,
-        copies: _copies,
-      ));
+      await widget.onPrint(
+        LabelPrintChoice(
+          format: _method == LabelPrintMethod.browserThermal
+              ? labelFormatThermal
+              : labelFormatSheet,
+          copies: _copies,
+        ),
+      );
       await _saveFormat();
       if (!mounted) return;
       AppHaptics.commit();
@@ -295,8 +296,12 @@ class _LabelPrintSheetState extends State<LabelPrintSheet> {
     if (!_sizeValid) return;
     if (!_printer.settings.hasPrinter) {
       AppHaptics.refuse();
-      setState(() => _error =
-          labelPrinterFailureText(l10n, PrintFailure.noPrinterChosen));
+      setState(
+        () => _error = labelPrinterFailureText(
+          l10n,
+          PrintFailure.noPrinterChosen,
+        ),
+      );
       return;
     }
     if (!await ensureBluetoothExplained(context)) return;
@@ -317,13 +322,16 @@ class _LabelPrintSheetState extends State<LabelPrintSheet> {
           cancelled = true;
           break;
         }
-        final image = await widget.renderer(layoutPackageLabel(
-          run.label,
-          size: size,
-          businessName: set.businessName,
-          businessPhone: set.businessPhone,
-          reference: set.reference,
-        ));
+        final image = await widget.renderer(
+          layoutPackageLabel(
+            run.label,
+            size: size,
+            businessName: set.businessName,
+            businessPhone: set.businessPhone,
+            reference: set.reference,
+            logo: set.logoBytes,
+          ),
+        );
         final outcome = await _printer.printLabels(
           image: image,
           copies: run.copies,
@@ -418,12 +426,11 @@ class _LabelPrintSheetState extends State<LabelPrintSheet> {
   }
 
   String _busyLabel(AppLocalizations l10n) => switch (_method) {
-        LabelPrintMethod.browserSheet ||
-        LabelPrintMethod.browserThermal =>
-          l10n.ctrLabelOpening,
-        LabelPrintMethod.systemPrint => l10n.pkgLabelsPreparing,
-        LabelPrintMethod.labelPrinter => _buttonLabel(l10n),
-      };
+    LabelPrintMethod.browserSheet ||
+    LabelPrintMethod.browserThermal => l10n.ctrLabelOpening,
+    LabelPrintMethod.systemPrint => l10n.pkgLabelsPreparing,
+    LabelPrintMethod.labelPrinter => _buttonLabel(l10n),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -436,11 +443,11 @@ class _LabelPrintSheetState extends State<LabelPrintSheet> {
   }
 
   Widget _shell(AppLocalizations l10n) => LotSheetShell(
-        title: l10n.ctrPrintLabels,
-        subtitle: widget.subtitle,
-        footer: _footer(l10n),
-        body: _body(l10n),
-      );
+    title: l10n.ctrPrintLabels,
+    subtitle: widget.subtitle,
+    footer: _footer(l10n),
+    body: _body(l10n),
+  );
 
   Widget _footer(AppLocalizations l10n) {
     final printing = _busy == _Busy.printing;
@@ -641,7 +648,9 @@ class _ErrorNote extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: AppColors.errorRed.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(AppSpacing.radiusSm),

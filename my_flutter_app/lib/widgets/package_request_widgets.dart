@@ -12,6 +12,7 @@ import '../services/business_price_list.dart' show priceLbText;
 import '../services/package_price_list.dart' show unitOf;
 import '../services/package_coming_today.dart' show requestWindowTextOf;
 import '../services/package_price_list.dart' show priceCategoryOf;
+import '../services/estimate_display.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
@@ -20,6 +21,7 @@ import '../utils/date_display.dart';
 import 'app_back_button.dart';
 import 'box_size_widgets.dart' show boxPieceLabel;
 import 'lot_sheets.dart';
+import 'price_clarity.dart';
 import 'proof_refusal_text.dart';
 
 // ---------------------------------------------------------------------------
@@ -99,10 +101,7 @@ String? requestPieceNote(AppLocalizations l10n, RequestPiece piece) {
   // A box says its inches too (the size is in its title).
   final inches = piece.isSizedBox ? piece.dimsIn?.text : null;
   final note = _pricingNote(l10n, piece);
-  final parts = [
-    ?inches,
-    if (note != null && note.isNotEmpty) note,
-  ];
+  final parts = [?inches, if (note != null && note.isNotEmpty) note];
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
@@ -587,6 +586,7 @@ class RequestPriceTable extends StatelessWidget {
       bool strong = false,
       Key? key,
       String? note,
+      Widget? valueWidget,
     }) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -613,14 +613,20 @@ class RequestPriceTable extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          Text(
-            value,
-            key: key,
-            style: style(strong: strong),
-          ),
+          if (valueWidget != null)
+            Flexible(
+              child: KeyedSubtree(key: key, child: valueWidget),
+            )
+          else
+            Text(
+              value,
+              key: key,
+              style: style(strong: strong),
+            ),
         ],
       ),
     );
+    final clarity = estimate == null ? null : estimateSavings(estimate.raw);
     final language = Localizations.localeOf(context).languageCode;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -630,13 +636,19 @@ class RequestPriceTable extends StatelessWidget {
             explain
                 ? requestPieceListTitle(l10n, piece, language)
                 : requestPieceTitle(l10n, piece),
-            switch (estimate?.pieceCents[piece.id] ??
-                (explain ? piece.estimateCents : null)) {
-              final int cents => formatRequestCents(cents),
-              null => l10n.prqPriceToCome,
-            },
+            '',
+            valueWidget: LinePriceText(
+              clarity: clarity,
+              id: piece.id,
+              cents:
+                  estimate?.pieceCents[piece.id] ??
+                  (explain ? piece.estimateCents : null),
+              style: style(),
+            ),
             note: explain ? requestPieceNote(l10n, piece) : null,
           ),
+        if (clarity != null && clarity.oneTotal)
+          PriceForEverythingRow(clarity: clarity, style: style(strong: true)),
         if (estimate?.pickupFeeCents case final int fee when fee > 0)
           row(l10n.prqPickupFee, formatRequestCents(fee)),
         const Divider(height: AppSpacing.lg, color: AppColors.rule),
@@ -648,6 +660,7 @@ class RequestPriceTable extends StatelessWidget {
           strong: true,
           key: const Key('request-total'),
         ),
+        YouSaveRow(clarity: clarity),
       ],
     );
   }

@@ -25873,4 +25873,198 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get businessAccessOpen => 'Open';
+
+  @override
+  String wrqTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count customers are waiting for your price',
+      one: '1 customer is waiting for your price',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wrqOldest(String span) {
+    return 'Oldest: $span ago';
+  }
+
+  @override
+  String wrqWaiting(String span) {
+    return 'Waiting $span';
+  }
+
+  @override
+  String wrqLeft(String span) {
+    return '$span left';
+  }
+
+  @override
+  String wrqMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String wrqHours(int n) {
+    return '$n h';
+  }
+
+  @override
+  String wrqDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get wrqComparing => 'Comparing prices';
+
+  @override
+  String get wrqWhy =>
+      'Customers see “Often slow to answer” when requests go unanswered.';
+
+  @override
+  String get wrqAnswerNow => 'Answer now';
+
+  @override
+  String get wrqLater => 'Later';
+
+  @override
+  String wrqMore(int count) {
+    return 'and $count more';
+  }
+
+  @override
+  String get wrqCustomer => 'A customer';
+
+  @override
+  String pclFromList(String price) {
+    return 'From your price list · $price';
+  }
+
+  @override
+  String get pclNeedsPrice => 'Needs your price';
+
+  @override
+  String get pclFree => 'Free';
+
+  @override
+  String get pclNormalPrice => 'Normal price (\$, optional)';
+
+  @override
+  String get pclOneTotal => 'One price for everything';
+
+  @override
+  String get pclOneTotalHelp =>
+      'The customer sees one total instead of a price per item.';
+
+  @override
+  String get pclPriceForEverything => 'Price for everything';
+
+  @override
+  String get pclSharedEqually =>
+      'Shared equally between the items on the receipt.';
+
+  @override
+  String pclPreviewDiscount(String was, String now, String saved) {
+    return 'The customer sees a discount: $was → $now (saves $saved)';
+  }
+
+  @override
+  String get pclErrPieceRequired =>
+      'Every line needs a price. Tick Free for a line you give for free.';
+
+  @override
+  String get pclErrNormalBelow =>
+      'The normal price cannot be lower than your price.';
+
+  @override
+  String get pclErrTotalRequired => 'Enter the price for everything.';
+
+  @override
+  String get pclInTheTotal => 'In the total';
+
+  @override
+  String get pclYouSave => 'You save';
+
+  @override
+  String get pclKnownSoFar => 'Known so far';
+
+  @override
+  String get pclBusinessWillPrice => 'The business will price this';
+
+  @override
+  String get pclNotFullPrice =>
+      'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.';
+
+  @override
+  String get stayBoxesStayed => 'Boxes stayed';
+
+  @override
+  String get stayIntro =>
+      'Tick the boxes that are still at the shop, by the number on their label.';
+
+  @override
+  String stayBoxOf(int number, int of) {
+    return '$number of $of';
+  }
+
+  @override
+  String get stayExplain =>
+      'They go back to Waiting under the same customer, and the payments stay on this package. The labels already on them still work: scan them on the next container.';
+
+  @override
+  String get stayShippedNote =>
+      'This container has shipped: the sender and receiver get a WhatsApp naming the boxes that left and the ones that follow.';
+
+  @override
+  String get staySave => 'Save';
+
+  @override
+  String get stayPickSome => 'Tick the box numbers that stayed at the shop.';
+
+  @override
+  String get stayPickAll =>
+      'Every box stayed. Take the whole package off the container instead.';
+
+  @override
+  String stayDone(String boxes, String code) {
+    return 'Boxes $boxes are back in Waiting as $code.';
+  }
+
+  @override
+  String stayDoneMessaged(String boxes, String code) {
+    return 'Boxes $boxes are back in Waiting as $code. The sender and receiver were told on WhatsApp.';
+  }
+
+  @override
+  String stayNoteLeft(String boxes, int of, String stayed) {
+    return 'Boxes $boxes of $of · $stayed stayed';
+  }
+
+  @override
+  String stayNotePart(String boxes, int of) {
+    return 'Boxes $boxes of $of · stayed behind';
+  }
+
+  @override
+  String get stayShipWarning =>
+      'Not every box of these packages was scanned. Did some stay at the shop?';
+
+  @override
+  String stayScannedOf(int scanned, int total) {
+    return '$scanned of $total scanned';
+  }
+
+  @override
+  String get stayContainerArrived =>
+      'This container has arrived. Boxes can only be marked as stayed while it is loading or shipped.';
+
+  @override
+  String get stayCarRefused => 'A car cannot be split.';
 }

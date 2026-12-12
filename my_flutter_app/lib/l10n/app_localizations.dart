@@ -43319,6 +43319,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open'**
   String get businessAccessOpen;
+
+  /// Waiting requests pop-up and red bar heading (docs/WAITING_REQUESTS.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 customer is waiting for your price} other{{count} customers are waiting for your price}}'**
+  String wrqTitle(int count);
+
+  /// No description provided for @wrqOldest.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest: {span} ago'**
+  String wrqOldest(String span);
+
+  /// No description provided for @wrqWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting {span}'**
+  String wrqWaiting(String span);
+
+  /// No description provided for @wrqLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{span} left'**
+  String wrqLeft(String span);
+
+  /// No description provided for @wrqMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} min'**
+  String wrqMinutes(int n);
+
+  /// No description provided for @wrqHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} h'**
+  String wrqHours(int n);
+
+  /// No description provided for @wrqDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 day} other{{n} days}}'**
+  String wrqDays(int n);
+
+  /// No description provided for @wrqComparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Comparing prices'**
+  String get wrqComparing;
+
+  /// No description provided for @wrqWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Customers see “Often slow to answer” when requests go unanswered.'**
+  String get wrqWhy;
+
+  /// No description provided for @wrqAnswerNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer now'**
+  String get wrqAnswerNow;
+
+  /// No description provided for @wrqLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get wrqLater;
+
+  /// No description provided for @wrqMore.
+  ///
+  /// In en, this message translates to:
+  /// **'and {count} more'**
+  String wrqMore(int count);
+
+  /// No description provided for @wrqCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'A customer'**
+  String get wrqCustomer;
+
+  /// No description provided for @pclFromList.
+  ///
+  /// In en, this message translates to:
+  /// **'From your price list · {price}'**
+  String pclFromList(String price);
+
+  /// No description provided for @pclNeedsPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs your price'**
+  String get pclNeedsPrice;
+
+  /// No description provided for @pclFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get pclFree;
+
+  /// No description provided for @pclNormalPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal price (\$, optional)'**
+  String get pclNormalPrice;
+
+  /// No description provided for @pclOneTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'One price for everything'**
+  String get pclOneTotal;
+
+  /// No description provided for @pclOneTotalHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer sees one total instead of a price per item.'**
+  String get pclOneTotalHelp;
+
+  /// No description provided for @pclPriceForEverything.
+  ///
+  /// In en, this message translates to:
+  /// **'Price for everything'**
+  String get pclPriceForEverything;
+
+  /// No description provided for @pclSharedEqually.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared equally between the items on the receipt.'**
+  String get pclSharedEqually;
+
+  /// No description provided for @pclPreviewDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer sees a discount: {was} → {now} (saves {saved})'**
+  String pclPreviewDiscount(String was, String now, String saved);
+
+  /// No description provided for @pclErrPieceRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Every line needs a price. Tick Free for a line you give for free.'**
+  String get pclErrPieceRequired;
+
+  /// No description provided for @pclErrNormalBelow.
+  ///
+  /// In en, this message translates to:
+  /// **'The normal price cannot be lower than your price.'**
+  String get pclErrNormalBelow;
+
+  /// No description provided for @pclErrTotalRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the price for everything.'**
+  String get pclErrTotalRequired;
+
+  /// No description provided for @pclInTheTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'In the total'**
+  String get pclInTheTotal;
+
+  /// No description provided for @pclYouSave.
+  ///
+  /// In en, this message translates to:
+  /// **'You save'**
+  String get pclYouSave;
+
+  /// No description provided for @pclKnownSoFar.
+  ///
+  /// In en, this message translates to:
+  /// **'Known so far'**
+  String get pclKnownSoFar;
+
+  /// No description provided for @pclBusinessWillPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'The business will price this'**
+  String get pclBusinessWillPrice;
+
+  /// No description provided for @pclNotFullPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.'**
+  String get pclNotFullPrice;
+
+  /// No description provided for @stayBoxesStayed.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes stayed'**
+  String get stayBoxesStayed;
+
+  /// No description provided for @stayIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the boxes that are still at the shop, by the number on their label.'**
+  String get stayIntro;
+
+  /// No description provided for @stayBoxOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{number} of {of}'**
+  String stayBoxOf(int number, int of);
+
+  /// No description provided for @stayExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'They go back to Waiting under the same customer, and the payments stay on this package. The labels already on them still work: scan them on the next container.'**
+  String get stayExplain;
+
+  /// No description provided for @stayShippedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This container has shipped: the sender and receiver get a WhatsApp naming the boxes that left and the ones that follow.'**
+  String get stayShippedNote;
+
+  /// No description provided for @staySave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get staySave;
+
+  /// No description provided for @stayPickSome.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the box numbers that stayed at the shop.'**
+  String get stayPickSome;
+
+  /// No description provided for @stayPickAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Every box stayed. Take the whole package off the container instead.'**
+  String get stayPickAll;
+
+  /// No description provided for @stayDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes {boxes} are back in Waiting as {code}.'**
+  String stayDone(String boxes, String code);
+
+  /// No description provided for @stayDoneMessaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes {boxes} are back in Waiting as {code}. The sender and receiver were told on WhatsApp.'**
+  String stayDoneMessaged(String boxes, String code);
+
+  /// No description provided for @stayNoteLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes {boxes} of {of} · {stayed} stayed'**
+  String stayNoteLeft(String boxes, int of, String stayed);
+
+  /// No description provided for @stayNotePart.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes {boxes} of {of} · stayed behind'**
+  String stayNotePart(String boxes, int of);
+
+  /// No description provided for @stayShipWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Not every box of these packages was scanned. Did some stay at the shop?'**
+  String get stayShipWarning;
+
+  /// No description provided for @stayScannedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{scanned} of {total} scanned'**
+  String stayScannedOf(int scanned, int total);
+
+  /// No description provided for @stayContainerArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'This container has arrived. Boxes can only be marked as stayed while it is loading or shipped.'**
+  String get stayContainerArrived;
+
+  /// No description provided for @stayCarRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'A car cannot be split.'**
+  String get stayCarRefused;
 }
 
 class _AppLocalizationsDelegate

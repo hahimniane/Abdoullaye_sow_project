@@ -60,7 +60,10 @@ class StructuredAddressFields extends StatefulWidget {
   /// The chosen suggestion travels with the change so a caller can apply its
   /// extras (the pickup borough) in the same state update rather than in a
   /// second, racing one. It is null when the customer typed the change.
-  final void Function(StructuredAddress value, BarrelAddressSuggestion? suggestion)
+  final void Function(
+    StructuredAddress value,
+    BarrelAddressSuggestion? suggestion,
+  )
   onChanged;
 
   /// Address suggestions for a query. Errors are swallowed by the caller's
@@ -109,7 +112,9 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
     _apartmentController = TextEditingController(text: widget.value.apartment);
     _cityController = TextEditingController(text: widget.value.city);
     _stateController = TextEditingController(text: widget.value.state);
-    _postalCodeController = TextEditingController(text: widget.value.postalCode);
+    _postalCodeController = TextEditingController(
+      text: widget.value.postalCode,
+    );
     _countryController = TextEditingController(text: widget.value.country);
   }
 
@@ -533,9 +538,7 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
         _catalogField(
           label: l10n.addressCountryLabel,
           value: widget.value.country,
-          options: [
-            for (final country in CountryCatalog.all) country.name,
-          ],
+          options: [for (final country in CountryCatalog.all) country.name],
           apply: (value) => widget.value.copyWith(country: value),
         ),
         if (widget.showLocateMe) ...[

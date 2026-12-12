@@ -36,11 +36,8 @@ Future<String?> showShipSheet(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: AppColors.ink.withValues(alpha: 0.38),
-    builder: (sheetContext) => _ShipSheet(
-      title: title,
-      subtitle: subtitle,
-      options: options,
-    ),
+    builder: (sheetContext) =>
+        _ShipSheet(title: title, subtitle: subtitle, options: options),
   );
 }
 
@@ -183,11 +180,7 @@ class _ShipOptionRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: AppColors.muted,
-              ),
+              const Icon(Icons.chevron_right, size: 20, color: AppColors.muted),
             ],
           ),
         ),

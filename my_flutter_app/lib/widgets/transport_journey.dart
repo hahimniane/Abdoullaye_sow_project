@@ -51,9 +51,7 @@ class TransportJourneyBar extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: i <= index ? AppColors.cobalt : Colors.white,
                     border: Border.all(
-                      color: i <= index
-                          ? AppColors.cobalt
-                          : AppColors.rule,
+                      color: i <= index ? AppColors.cobalt : AppColors.rule,
                       width: 2,
                     ),
                   ),
@@ -82,9 +80,7 @@ class TransportJourneyBar extends StatelessWidget {
                 height: 3,
                 margin: const EdgeInsets.only(bottom: 18),
                 decoration: BoxDecoration(
-                  color: i < index
-                      ? AppColors.cobalt
-                      : AppColors.rule,
+                  color: i < index ? AppColors.cobalt : AppColors.rule,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -166,19 +162,11 @@ class _TimelineRow extends StatelessWidget {
               if (detail.isNotEmpty)
                 Text(
                   detail,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.muted,
-                  ),
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
               Text(
-                carrier && when.isNotEmpty
-                    ? '$when · from the carrier'
-                    : when,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppColors.muted,
-                ),
+                carrier && when.isNotEmpty ? '$when · from the carrier' : when,
+                style: const TextStyle(fontSize: 11, color: AppColors.muted),
               ),
             ],
           ),

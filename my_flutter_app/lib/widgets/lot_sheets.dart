@@ -28,7 +28,12 @@ enum LotTone { neutral, good, warn }
 /// translucent layer the list scrolls under rather than an opaque strip that
 /// eats the bottom of the screen.
 class LotPrimaryBar extends StatelessWidget {
-  const LotPrimaryBar({super.key, required this.label, required this.icon, required this.onTap});
+  const LotPrimaryBar({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
 
   final String label;
   final IconData icon;
@@ -47,7 +52,11 @@ class LotPrimaryBar extends StatelessWidget {
             ),
           ),
           padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
           child: SafeArea(
             top: false,
             child: PressableScale(
@@ -90,7 +99,12 @@ class LotPrimaryBar extends StatelessWidget {
 }
 
 class LotEmptyState extends StatelessWidget {
-  const LotEmptyState({super.key, required this.icon, required this.title, this.hint});
+  const LotEmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.hint,
+  });
 
   final IconData icon;
   final String title;
@@ -100,7 +114,9 @@ class LotEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xl, vertical: 48),
+        horizontal: AppSpacing.xl,
+        vertical: 48,
+      ),
       child: Column(
         children: [
           Icon(icon, size: 30, color: AppColors.muted.withValues(alpha: 0.55)),
@@ -132,7 +148,6 @@ class LotEmptyState extends StatelessWidget {
   }
 }
 
-
 /// Sheets arrive from the bottom and leave the same way, over a scrim that
 /// dims what they interrupt.
 Future<T?> showLotSheet<T>(BuildContext context, Widget child) {
@@ -147,8 +162,9 @@ Future<T?> showLotSheet<T>(BuildContext context, Widget child) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (sheetContext) => Padding(
-      padding:
-          EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+      ),
       child: child,
     ),
   );
@@ -180,7 +196,11 @@ class LotSheetShell extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.md,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -211,14 +231,22 @@ class LotSheetShell extends StatelessWidget {
           Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.lg),
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                AppSpacing.lg,
+              ),
               child: body,
             ),
           ),
           if (footer != null)
             Container(
               padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.lg),
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.lg,
+              ),
               decoration: BoxDecoration(
                 color: AppColors.paper,
                 border: Border(
@@ -335,7 +363,9 @@ class LotPickerField extends StatelessWidget {
           scale: 0.99,
           child: Container(
             padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.md,
+            ),
             decoration: BoxDecoration(
               color: AppColors.parchment,
               borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
@@ -365,15 +395,16 @@ class LotPickerField extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
-                          fontWeight: filled ? FontWeight.w600 : FontWeight.w400,
+                          fontWeight: filled
+                              ? FontWeight.w600
+                              : FontWeight.w400,
                           color: filled ? AppColors.ink : AppColors.muted,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.unfold_more,
-                    size: 18, color: AppColors.muted),
+                const Icon(Icons.unfold_more, size: 18, color: AppColors.muted),
               ],
             ),
           ),
@@ -447,7 +478,9 @@ Future<T?> pickLotSearchableOption<T>(
                 if (section.options.any(matches)) ...[
                   Padding(
                     padding: const EdgeInsets.only(
-                        top: AppSpacing.sm, bottom: AppSpacing.sm),
+                      top: AppSpacing.sm,
+                      bottom: AppSpacing.sm,
+                    ),
                     child: Text(
                       section.title,
                       style: const TextStyle(
@@ -464,14 +497,16 @@ Future<T?> pickLotSearchableOption<T>(
                       child: Container(
                         margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                            vertical: AppSpacing.md),
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.md,
+                        ),
                         decoration: BoxDecoration(
                           color: option.value == selected
                               ? AppColors.mist
                               : AppColors.parchment,
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.radiusSm),
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.radiusSm,
+                          ),
                           border: Border.all(
                             color: option.value == selected
                                 ? AppColors.cobalt.withValues(alpha: 0.4)
@@ -530,7 +565,9 @@ Future<T?> pickLotOption<T>(
               child: Container(
                 margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                 padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.md,
+                ),
                 decoration: BoxDecoration(
                   color: option.value == selected
                       ? AppColors.mist
@@ -568,7 +605,11 @@ Future<T?> pickLotOption<T>(
                       ),
                     ),
                     if (option.value == selected)
-                      const Icon(Icons.check, size: 18, color: AppColors.cobalt),
+                      const Icon(
+                        Icons.check,
+                        size: 18,
+                        color: AppColors.cobalt,
+                      ),
                   ],
                 ),
               ),
@@ -695,10 +736,7 @@ class LotHistorySheet extends StatelessWidget {
               LotAuditEvent.fromMap(d.id, d.data()),
           ];
           if (events.isEmpty) {
-            return LotEmptyState(
-              icon: Icons.history,
-              title: l10n.lotNoHistory,
-            );
+            return LotEmptyState(icon: Icons.history, title: l10n.lotNoHistory);
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -710,8 +748,10 @@ class LotHistorySheet extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        auditSummaryFor(event.summary,
-                            Localizations.localeOf(context).languageCode),
+                        auditSummaryFor(
+                          event.summary,
+                          Localizations.localeOf(context).languageCode,
+                        ),
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -727,10 +767,9 @@ class LotHistorySheet extends StatelessWidget {
                                   ?.name ??
                               '',
                           if (event.at != null)
-                            DateFormat.yMMMd(Localizations.localeOf(context)
-                                    .toLanguageTag())
-                                .add_jm()
-                                .format(event.at!),
+                            DateFormat.yMMMd(
+                              Localizations.localeOf(context).toLanguageTag(),
+                            ).add_jm().format(event.at!),
                         ].where((p) => p.isNotEmpty).join(' · '),
                         style: const TextStyle(
                           fontSize: 12,
@@ -747,4 +786,3 @@ class LotHistorySheet extends StatelessWidget {
     );
   }
 }
-

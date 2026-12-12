@@ -397,6 +397,110 @@ void main() {
       expect(find.text('Indiquez un prix.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    // docs/PRICE_CLARITY.md: list price vs quoted, Free, a quoted line's
+    // normal price, one price for everything.
+    group('price clarity', () {
+      testWidgets('tags each line; a normal price shows the discount',
+          (tester) async {
+        final fake = await open(tester, _req('a', 'new'));
+        expect(find.byKey(const Key('estimate-list:p1')), findsOneWidget);
+        expect(find.textContaining('From your price list'), findsOneWidget);
+        expect(find.byKey(const Key('estimate-needs-price:p2')), findsOneWidget);
+        expect(find.text('Needs your price'), findsOneWidget);
+        // Only a quoted line asks for its normal price.
+        expect(find.byKey(const Key('estimate-normal:p1')), findsNothing);
+        await _type(tester, 'estimate-price:p2', '45');
+        await _type(tester, 'estimate-normal:p2', '60');
+        expect(
+          find.byKey(const Key('estimate-discount-preview')),
+          findsOneWidget,
+        );
+        await _tap(tester, 'estimate-send');
+        final pieces = fake.of('sendPackageEstimate').single['pieces'];
+        expect(pieces, [
+          {'id': 'p1', 'cents': 12000},
+          {'id': 'p2', 'cents': 4500, 'normalCents': 6000},
+        ]);
+      });
+
+      testWidgets('\$0 is refused; Free sends the line free', (tester) async {
+        final fake = await open(tester, _req('a', 'new'));
+        await _type(tester, 'estimate-price:p2', '0');
+        await _tap(tester, 'estimate-send');
+        expect(fake.of('sendPackageEstimate'), isEmpty);
+        expect(
+          find.text(
+            'Every line needs a price. Tick Free for a line you give for free.',
+          ),
+          findsWidgets,
+        );
+        await _tap(tester, 'estimate-free:p2');
+        expect(find.byKey(const Key('estimate-price:p2')), findsNothing);
+        expect(find.byKey(const Key('estimate-free-label:p2')), findsOneWidget);
+        await _tap(tester, 'estimate-send');
+        final pieces = fake.of('sendPackageEstimate').single['pieces'];
+        expect((pieces as List).last, {'id': 'p2', 'cents': 0, 'free': true});
+      });
+
+      testWidgets('a normal price under the price is refused', (tester) async {
+        final fake = await open(tester, _req('a', 'new'));
+        await _type(tester, 'estimate-price:p2', '45');
+        await _type(tester, 'estimate-normal:p2', '30');
+        await _tap(tester, 'estimate-send');
+        expect(fake.of('sendPackageEstimate'), isEmpty);
+        expect(
+          find.text('The normal price cannot be lower than your price.'),
+          findsWidgets,
+        );
+      });
+
+      testWidgets('one price for everything: blank refused, then sent',
+          (tester) async {
+        final fake = await open(tester, _req('a', 'new'));
+        await _tap(tester, 'estimate-one-total');
+        expect(find.byKey(const Key('estimate-price:p1')), findsNothing);
+        expect(find.byKey(const Key('estimate-total')), findsOneWidget);
+        expect(
+          find.text('Shared equally between the items on the receipt.'),
+          findsOneWidget,
+        );
+        await _tap(tester, 'estimate-send');
+        expect(fake.of('sendPackageEstimate'), isEmpty);
+        expect(find.text('Enter the price for everything.'), findsWidgets);
+        await _type(tester, 'estimate-total', '150');
+        await _tap(tester, 'estimate-send');
+        final sent = fake.of('sendPackageEstimate').single;
+        expect(sent['oneTotal'], isTrue);
+        expect(sent['itemsCents'], 15000);
+      });
+
+      testWidgets('one request piece has no one-price switch', (tester) async {
+        await open(
+          tester,
+          _req('a', 'new', {
+            'pieces': [
+              {'id': 'p1', 'kind': 'barrel', 'estimateCents': 12000},
+            ],
+          }),
+        );
+        expect(find.byKey(const Key('estimate-one-total')), findsNothing);
+      });
+
+      testWidgets('French, narrow phone', (tester) async {
+        await open(
+          tester,
+          _req('a', 'new'),
+          locale: const Locale('fr'),
+          width: 320,
+        );
+        expect(find.text('Un seul prix pour le tout'), findsOneWidget);
+        expect(find.text('Offert'), findsNWidgets(2));
+        await _tap(tester, 'estimate-one-total');
+        await _tap(tester, 'estimate-send');
+        expect(tester.takeException(), isNull);
+      });
+    });
   });
 
   group('Expected in the Waiting list', () {

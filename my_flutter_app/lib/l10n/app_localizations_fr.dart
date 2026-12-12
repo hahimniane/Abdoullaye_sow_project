@@ -26258,4 +26258,198 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get businessAccessOpen => 'Ouvrir';
+
+  @override
+  String wrqTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count clients attendent votre prix',
+      one: '1 client attend votre prix',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wrqOldest(String span) {
+    return 'Le plus ancien : il y a $span';
+  }
+
+  @override
+  String wrqWaiting(String span) {
+    return 'En attente depuis $span';
+  }
+
+  @override
+  String wrqLeft(String span) {
+    return 'Plus que $span';
+  }
+
+  @override
+  String wrqMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String wrqHours(int n) {
+    return '$n h';
+  }
+
+  @override
+  String wrqDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n jours',
+      one: '1 jour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get wrqComparing => 'Compare les prix';
+
+  @override
+  String get wrqWhy =>
+      'Les clients voient « Souvent lent à répondre » quand les demandes restent sans réponse.';
+
+  @override
+  String get wrqAnswerNow => 'Répondre maintenant';
+
+  @override
+  String get wrqLater => 'Plus tard';
+
+  @override
+  String wrqMore(int count) {
+    return 'et $count autres';
+  }
+
+  @override
+  String get wrqCustomer => 'Un client';
+
+  @override
+  String pclFromList(String price) {
+    return 'De votre liste de prix · $price';
+  }
+
+  @override
+  String get pclNeedsPrice => 'À vous de fixer le prix';
+
+  @override
+  String get pclFree => 'Offert';
+
+  @override
+  String get pclNormalPrice => 'Prix normal (\$, facultatif)';
+
+  @override
+  String get pclOneTotal => 'Un seul prix pour le tout';
+
+  @override
+  String get pclOneTotalHelp =>
+      'Le client voit un seul total au lieu d’un prix par article.';
+
+  @override
+  String get pclPriceForEverything => 'Prix pour le tout';
+
+  @override
+  String get pclSharedEqually =>
+      'Réparti à parts égales entre les articles sur le reçu.';
+
+  @override
+  String pclPreviewDiscount(String was, String now, String saved) {
+    return 'Le client voit une remise : $was → $now (économie $saved)';
+  }
+
+  @override
+  String get pclErrPieceRequired =>
+      'Chaque ligne doit avoir un prix. Cochez Offert pour une ligne gratuite.';
+
+  @override
+  String get pclErrNormalBelow =>
+      'Le prix normal ne peut pas être plus bas que votre prix.';
+
+  @override
+  String get pclErrTotalRequired => 'Saisissez le prix pour le tout.';
+
+  @override
+  String get pclInTheTotal => 'Inclus dans le total';
+
+  @override
+  String get pclYouSave => 'Vous économisez';
+
+  @override
+  String get pclKnownSoFar => 'Connu pour l’instant';
+
+  @override
+  String get pclBusinessWillPrice => 'L’entreprise fixera ce prix';
+
+  @override
+  String get pclNotFullPrice =>
+      'Ce n’est pas encore le prix complet. L’entreprise chiffre le reste et vous envoie le prix complet sur WhatsApp avant que vous apportiez quoi que ce soit.';
+
+  @override
+  String get stayBoxesStayed => 'Colis restés';
+
+  @override
+  String get stayIntro =>
+      'Cochez les colis encore au magasin, selon le numéro sur leur étiquette.';
+
+  @override
+  String stayBoxOf(int number, int of) {
+    return '$number sur $of';
+  }
+
+  @override
+  String get stayExplain =>
+      'Ils reviennent en attente au nom du même client, et les paiements restent sur ce colis. Les étiquettes déjà collées restent valables : scannez-les dans le prochain conteneur.';
+
+  @override
+  String get stayShippedNote =>
+      'Ce conteneur est parti : l’expéditeur et le destinataire reçoivent un WhatsApp indiquant les colis partis et ceux qui suivent.';
+
+  @override
+  String get staySave => 'Enregistrer';
+
+  @override
+  String get stayPickSome => 'Cochez les numéros des colis restés au magasin.';
+
+  @override
+  String get stayPickAll =>
+      'Tous les colis sont restés. Retirez plutôt le colis entier du conteneur.';
+
+  @override
+  String stayDone(String boxes, String code) {
+    return 'Colis n° $boxes remis en attente sous $code.';
+  }
+
+  @override
+  String stayDoneMessaged(String boxes, String code) {
+    return 'Colis n° $boxes remis en attente sous $code. L’expéditeur et le destinataire ont été prévenus sur WhatsApp.';
+  }
+
+  @override
+  String stayNoteLeft(String boxes, int of, String stayed) {
+    return 'Colis n° $boxes sur $of · n° $stayed restés';
+  }
+
+  @override
+  String stayNotePart(String boxes, int of) {
+    return 'Colis n° $boxes sur $of · restés au magasin';
+  }
+
+  @override
+  String get stayShipWarning =>
+      'Tous les colis de ces envois n’ont pas été scannés. Certains sont-ils restés au magasin ?';
+
+  @override
+  String stayScannedOf(int scanned, int total) {
+    return '$scanned sur $total scannés';
+  }
+
+  @override
+  String get stayContainerArrived =>
+      'Ce conteneur est arrivé. On ne peut marquer des colis restés que pendant le chargement ou après le départ.';
+
+  @override
+  String get stayCarRefused => 'Une voiture ne peut pas être divisée.';
 }

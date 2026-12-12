@@ -39,6 +39,7 @@ import '../services/package_proof.dart';
 import '../services/price_list_fill.dart' show PriceFill;
 import '../services/package_request_feed.dart';
 import '../services/package_request_service.dart';
+import '../services/pieces_stayed.dart';
 import '../services/phone_accounts.dart'
     show RecordPhoneField, RecordPhoneFlags;
 import '../services/vin_decoder_service.dart';
@@ -52,6 +53,7 @@ import '../theme/app_spacing.dart';
 import '../utils/action_confirmation.dart';
 import '../utils/vin_utils.dart';
 import '../widgets/app_back_button.dart';
+import '../widgets/pieces_stayed_sheet.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/container_volume_card.dart';
 import '../widgets/country_phone_field.dart';
@@ -2208,6 +2210,25 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
     );
   }
 
+  /// Boxes stayed (docs/PIECES_STAYED.md): true once saved.
+  Future<bool> _piecesStayed(ContainerLine line) async {
+    final container = _container;
+    if (container == null || _busy.isNotEmpty) return false;
+    final l10n = AppLocalizations.of(context)!;
+    final done = await showPiecesStayedSheet(
+      context,
+      businessId: widget.businessId,
+      containerId: container.id,
+      containerStatus: container.status,
+      line: line,
+      title: containerLineTitle(l10n, line),
+    );
+    if (done == null || !mounted) return false;
+    AppHaptics.commit();
+    showSuccessSnackBar(context, done);
+    return true;
+  }
+
   Future<void> _ship() async {
     final l10n = AppLocalizations.of(context)!;
     final container = _container;
@@ -2216,10 +2237,15 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
         container, containerStatusShipped, _lines.length);
     if (refusal != null) return _refuse(refusal);
     // The day it really sailed and, for a box, the mattresses packed around
-    // the cars (docs/CONTAINER_SHIP_DAY.md).
+    // the cars (docs/CONTAINER_SHIP_DAY.md). Packages scanned in part are
+    // named first, each with Boxes stayed (docs/PIECES_STAYED.md).
     final answer = await showLotSheet<ShipRequest>(
       context,
-      _ShipSheet(container: container),
+      _ShipSheet(
+        container: container,
+        partlyScanned: partlyScannedLines(_lines, container.status),
+        onStayed: _piecesStayed,
+      ),
     );
     if (answer == null || !answer.ok || !mounted) return;
     await _run('ship', () async {
@@ -2485,9 +2511,14 @@ class _ContainerDetailScreenState extends State<ContainerDetailScreen> {
         payment: groupPayment(lineGroupOf(line, _feed.groups)),
         canDeliver: canMarkDelivered(line, container, access),
         canUndoDelivery: canUndoDelivery(line, access),
+        canStay: canMarkStayed(line, container.status),
       ),
     );
     if (action == null || !mounted) return;
+    if (action == 'stayed') {
+      await _piecesStayed(line);
+      return;
+    }
     if (action == 'deliver') {
       await _markDelivered(line);
       return;
@@ -3488,6 +3519,15 @@ class _LineCard extends StatelessWidget {
                           '${packageSize(line)!.dimensionsText} · ${packageSize(line)!.volumeText}',
                       color: AppColors.muted,
                     ),
+                  if (stayedNoteOf(line) case final note?)
+                    _LineNote(
+                      key: const Key('line-stayed-note'),
+                      icon: Icons.inventory_2_outlined,
+                      text: note.stayed.isNotEmpty
+                          ? l10n.stayNoteLeft(note.boxes, note.of, note.stayed)
+                          : l10n.stayNotePart(note.boxes, note.of),
+                      color: AppColors.muted,
+                    ),
                   if (line.trackingCode.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
@@ -3629,10 +3669,15 @@ class _LineActionsSheet extends StatelessWidget {
     this.payment,
     this.canDeliver = false,
     this.canUndoDelivery = false,
+    this.canStay = false,
   });
 
   final ContainerLine line;
   final List<LotStaff> staff;
+
+  /// Offer Boxes stayed (docs/PIECES_STAYED.md): loading or shipped, not a
+  /// car, 2+ pieces.
+  final bool canStay;
 
   /// The group's standing on money ([_LineCard.payment]).
   final PackagePayment? payment;
@@ -3689,6 +3734,13 @@ class _LineActionsSheet extends StatelessWidget {
             label: l10n.ctrEditContacts,
             onTap: () => Navigator.of(context).pop('contacts'),
           ),
+          if (canStay)
+            ContainerSheetAction(
+              key: const Key('line-boxes-stayed'),
+              icon: Icons.inventory_2_outlined,
+              label: l10n.stayBoxesStayed,
+              onTap: () => Navigator.of(context).pop('stayed'),
+            ),
           ContainerSheetAction(
             key: const Key('line-print-labels'),
             icon: Icons.qr_code_2,
@@ -7798,9 +7850,17 @@ class ShipFields extends StatelessWidget {
 /// Mark shipped: the day it sailed and the mattresses, checked as the
 /// server will; pops the accepted [ShipRequest].
 class _ShipSheet extends StatefulWidget {
-  const _ShipSheet({required this.container});
+  const _ShipSheet({
+    required this.container,
+    this.partlyScanned = const [],
+    this.onStayed,
+  });
 
   final ShippingContainer container;
+
+  /// Packages with only some boxes scanned, and the Boxes stayed opener.
+  final List<ContainerLine> partlyScanned;
+  final Future<bool> Function(ContainerLine line)? onStayed;
 
   @override
   State<_ShipSheet> createState() => _ShipSheetState();
@@ -7808,6 +7868,7 @@ class _ShipSheet extends StatefulWidget {
 
 class _ShipSheetState extends State<_ShipSheet> {
   String _day = shipTodayKey();
+  late final List<ContainerLine> _partly = [...widget.partlyScanned];
   final _king = TextEditingController(text: '0');
   final _queen = TextEditingController(text: '0');
   String _error = '';
@@ -7880,6 +7941,48 @@ class _ShipSheetState extends State<_ShipSheet> {
             air ? l10n.airShipFixNote : l10n.ctrShipFixNote,
             style: const TextStyle(fontSize: 12, color: AppColors.muted),
           ),
+          if (_partly.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              l10n.stayShipWarning,
+              key: const Key('ship-partly-scanned'),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
+            ),
+            for (final line in _partly)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${containerLineTitle(l10n, line)} · '
+                        '${l10n.stayScannedOf(line.loadScannedPieces, line.allPieces.length)}',
+                        style: const TextStyle(fontSize: 13, color: AppColors.ink),
+                      ),
+                    ),
+                    if (widget.onStayed != null)
+                      OutlinedButton(
+                        key: Key('ship-stayed:${line.id}'),
+                        onPressed: () async {
+                          final saved = await widget.onStayed!(line);
+                          if (saved && mounted) {
+                            setState(() => _partly.remove(line));
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 34),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: Text(l10n.stayBoxesStayed),
+                      ),
+                  ],
+                ),
+              ),
+          ],
         ],
       ),
     );

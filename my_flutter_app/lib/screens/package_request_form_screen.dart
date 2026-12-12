@@ -2273,6 +2273,48 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             color: AppColors.muted,
           ),
         ),
+      if (!asking && !ready && basket.pricedCents > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.pclKnownSoFar,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    formatRequestCents(basket.pricedCents),
+                    key: const Key('request-known-so-far'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                l10n.pclNotFullPrice,
+                key: const Key('request-not-full-price'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1.3,
+                  color: AppColors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
       if (!asking && basket.weighsAtCounter)
         Padding(
           padding: const EdgeInsets.only(top: 4),

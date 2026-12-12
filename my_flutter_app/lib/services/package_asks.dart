@@ -12,6 +12,7 @@
 /// is mapped from its `details.reason`, never from its English message.
 library;
 
+import 'estimate_display.dart';
 import 'eastern_clock.dart' show easternWall;
 import 'package_request_compare.dart' show ComparisonRow;
 import 'package_requests.dart';
@@ -225,6 +226,7 @@ class AskOffer {
     this.choosable = false,
     this.questions = const [],
     this.when = const AskWhen(),
+    this.clarity,
   });
 
   factory AskOffer.fromMap(Object? value) {
@@ -260,8 +262,13 @@ class AskOffer {
           if (AskQuestion.fromMap(q) case final AskQuestion x) x,
       ],
       when: AskWhen.fromMap(m['when']),
+      clarity: clarityOf(m['clarity']),
     );
   }
+
+  /// What the customer saves on this price (docs/PRICE_CLARITY.md), when the
+  /// server sends it.
+  final Clarity? clarity;
 
   final String requestId;
   final String businessId;

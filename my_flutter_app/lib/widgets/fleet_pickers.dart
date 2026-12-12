@@ -24,8 +24,10 @@ InputDecoration _dec(String label) => InputDecoration(
   ),
 );
 
-Widget _gap(Widget child) =>
-    Padding(padding: const EdgeInsets.only(bottom: AppSpacing.md), child: child);
+Widget _gap(Widget child) => Padding(
+  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+  child: child,
+);
 
 const _addNew = '__add_new__';
 
@@ -130,13 +132,16 @@ class _FleetPickOrAddState extends State<FleetPickOrAdd> {
     }
     final fixedValues = widget.fixed.map((f) => f.value).toList();
     final saved = widget.known
-        .where((k) => !fixedValues.any((f) => f.toLowerCase() == k.toLowerCase()))
+        .where(
+          (k) => !fixedValues.any((f) => f.toLowerCase() == k.toLowerCase()),
+        )
         .toList();
     final all = [...fixedValues, ...saved];
     final current = fleetMatchKnown(all, widget.value);
-    final extra = fleetOptionsWith(all, current)
-        .where((o) => !all.contains(o))
-        .toList();
+    final extra = fleetOptionsWith(
+      all,
+      current,
+    ).where((o) => !all.contains(o)).toList();
     return _gap(
       DropdownButtonFormField<String>(
         key: ValueKey('pick-${widget.label}-$current'),
@@ -217,14 +222,17 @@ class FleetDueDayField extends StatelessWidget {
         items: [
           if (emptyLabel != null)
             DropdownMenuItem(value: 0, child: Text(emptyLabel!)),
-          if (legacy > 0) DropdownMenuItem(value: legacy, child: Text('$legacy')),
+          if (legacy > 0)
+            DropdownMenuItem(value: legacy, child: Text('$legacy')),
           for (final d in days)
             DropdownMenuItem(
               value: d,
               child: Text(weekly ? names[d - 1] : '$d'),
             ),
         ],
-        onChanged: enabled ? (d) => onChanged(d == null || d == 0 ? null : d) : null,
+        onChanged: enabled
+            ? (d) => onChanged(d == null || d == 0 ? null : d)
+            : null,
       ),
     );
   }
@@ -274,10 +282,7 @@ class FleetChargeReasonFields extends StatelessWidget {
                   value: r,
                   child: Text(fleetChargeReasonLabel(l10n, r)),
                 ),
-              DropdownMenuItem(
-                value: '',
-                child: Text(l10n.fltPickReasonOther),
-              ),
+              DropdownMenuItem(value: '', child: Text(l10n.fltPickReasonOther)),
             ],
             onChanged: enabled ? (v) => onReason(v ?? '') : null,
           ),
@@ -419,7 +424,9 @@ class _FleetAddressFieldsState extends State<FleetAddressFields> {
                   focusNode: focus,
                   enabled: widget.enabled,
                   maxLength: 160,
-                  decoration: _dec(l10n.fltFieldStreet).copyWith(counterText: ''),
+                  decoration: _dec(
+                    l10n.fltFieldStreet,
+                  ).copyWith(counterText: ''),
                 ),
             optionsViewBuilder: (context, onSelected, options) => Align(
               alignment: Alignment.topLeft,
@@ -454,10 +461,7 @@ class _FleetAddressFieldsState extends State<FleetAddressFields> {
             items: [
               DropdownMenuItem(value: '', child: Text(l10n.fltPickChooseState)),
               for (final c in stateItems)
-                DropdownMenuItem(
-                  value: c,
-                  child: Text(usStateNames[c] ?? c),
-                ),
+                DropdownMenuItem(value: c, child: Text(usStateNames[c] ?? c)),
             ],
             onChanged: widget.enabled
                 ? (v) => setState(() {
@@ -481,7 +485,9 @@ class _FleetAddressFieldsState extends State<FleetAddressFields> {
               DropdownMenuItem(
                 value: '',
                 child: Text(
-                  code.isEmpty ? l10n.fltPickStateFirst : l10n.fltPickChooseCity,
+                  code.isEmpty
+                      ? l10n.fltPickStateFirst
+                      : l10n.fltPickChooseCity,
                 ),
               ),
               for (final c in cityItems)
@@ -767,7 +773,9 @@ class _FleetPlateCarFieldsState extends State<FleetPlateCarFields> {
           'fleet-car-year',
           l10n.fltPickYear,
           _parts.year,
-          _parts.model.isEmpty ? l10n.fltPickModelFirst : l10n.fltPickChooseYear,
+          _parts.model.isEmpty
+              ? l10n.fltPickModelFirst
+              : l10n.fltPickChooseYear,
           years,
           widget.enabled && _parts.model.isNotEmpty,
           (v) => _update(

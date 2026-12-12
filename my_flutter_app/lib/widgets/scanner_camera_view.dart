@@ -16,7 +16,10 @@ class ScannerCameraView extends StatelessWidget {
     required this.controller,
     required this.onDetect,
     required this.unavailableText,
-    this.frameMargin = const EdgeInsets.symmetric(horizontal: 28, vertical: 160),
+    this.frameMargin = const EdgeInsets.symmetric(
+      horizontal: 28,
+      vertical: 160,
+    ),
     this.frameRadius = 12,
   });
 
@@ -45,8 +48,11 @@ class ScannerCameraView extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.no_photography_outlined,
-                        color: Colors.white70, size: 28),
+                    const Icon(
+                      Icons.no_photography_outlined,
+                      color: Colors.white70,
+                      size: 28,
+                    ),
                     const SizedBox(height: 10),
                     Text(
                       unavailableText,
