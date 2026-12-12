@@ -101,18 +101,12 @@ class HomeTab extends StatelessWidget {
                     AppColors.cobaltMid,
                     '/tracking',
                   ),
-                  // Everything any business recorded with this phone
-                  // number, sent or coming (docs/PHONE_ACCOUNTS.md §6).
+                  // One list: packages recorded with the phone number (sent or
+                  // coming, docs/PHONE_ACCOUNTS.md §6) and the account's
+                  // orders, cars and parking.
                   _HubItem(
-                    l10n.phaMyPackagesTitle,
-                    l10n.phaMyPackagesSubtitle,
-                    Icons.inventory_2_outlined,
-                    AppColors.sage,
-                    '/my-packages',
-                  ),
-                  _HubItem(
-                    l10n.myOrders,
-                    l10n.hubOrdersSubtitle,
+                    l10n.myActivityTitle,
+                    l10n.myActivitySubtitle,
                     Icons.receipt_long_outlined,
                     AppColors.sage,
                     '/orders',
@@ -474,8 +468,8 @@ class ActivityTab extends StatelessWidget {
                     '/tracking',
                   ),
                   _HubItem(
-                    l10n.myOrders,
-                    l10n.hubOrdersSubtitle,
+                    l10n.myActivityTitle,
+                    l10n.myActivitySubtitle,
                     Icons.receipt_long_outlined,
                     AppColors.cobaltMid,
                     '/orders',

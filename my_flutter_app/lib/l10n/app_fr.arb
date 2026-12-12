@@ -15087,5 +15087,9 @@
     "placeholders": {
       "count": {"type": "int"}
     }
-  }
+  },
+  "myActivityTitle": "Mon activité",
+  "myActivitySubtitle": "Colis, commandes, voitures et parking au même endroit",
+  "myActivityPackagesFilter": "Colis",
+  "myActivityAddPhoneHint": "Ajoutez votre numéro de téléphone pour voir aussi les colis que les entreprises ont enregistrés avec lui"
 }

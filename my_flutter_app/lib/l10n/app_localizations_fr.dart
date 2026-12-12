@@ -26230,4 +26230,18 @@ class AppLocalizationsFr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get myActivityTitle => 'Mon activité';
+
+  @override
+  String get myActivitySubtitle =>
+      'Colis, commandes, voitures et parking au même endroit';
+
+  @override
+  String get myActivityPackagesFilter => 'Colis';
+
+  @override
+  String get myActivityAddPhoneHint =>
+      'Ajoutez votre numéro de téléphone pour voir aussi les colis que les entreprises ont enregistrés avec lui';
 }

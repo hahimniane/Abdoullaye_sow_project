@@ -13,9 +13,8 @@ test("phone verification is discoverable without hijacking navigation", () => {
   // Stripe, so paying for a barrel landed the customer on an account form.
   // The goal (make verification findable) is kept; the mechanism is a prompt
   // on Home, which the customer can act on or ignore.
-  // Home, unless the address names My packages (`?open=packages`, where a
-  // phone sign-in from a tracking link lands): an explicit arrival only.
-  assert.match(source, /useState<CustomerTab>\(\(\) =>\s*\(typeof window !== "undefined" &&\s*customerTabFromSearch\(window\.location\.search\)\) \|\| "home",?\s*\)/);
+  // Home, unless the address names the packages (`?open=packages`): then My activity.
+  assert.match(source, /useState<CustomerTab>\(\(\) => \(arrivedForPackages \? "orders" : "home"\)\)/);
   assert.doesNotMatch(source, /firebaseUser\.phoneNumber \? "home" : "profile"/);
   assert.match(source, /needsPhoneVerification=\{profile\?\.phoneVerified !== true\}/);
   assert.match(source, /needsPhoneVerification && \(/);

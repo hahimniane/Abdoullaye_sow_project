@@ -6,15 +6,30 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../models/guest_tracking_result.dart';
 import '../utils/date_display.dart';
 import '../models/customer_order.dart';
 import '../providers/auth_provider.dart';
 import '../services/business_review_service.dart';
+import '../services/guest_tracking_service.dart'
+    show GuestTrackingLookupService;
 import '../services/notification_routing.dart';
+import '../services/phone_account_service.dart';
+import '../services/phone_accounts.dart';
+import '../services/points_service.dart';
+import '../services/support_service.dart' show SupportRepository;
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../utils/root_navigation.dart';
 import '../widgets/app_back_button.dart';
+import '../widgets/app_snackbars.dart';
 import '../widgets/async_action_button.dart';
+import '../widgets/guest_tracking_lookup.dart' show GuestTrackingLookupPage;
+import '../widgets/my_shipment_card.dart';
+import '../widgets/phone_account_widgets.dart';
 import '../widgets/support_entry_button.dart';
+import 'phone_sign_in_screen.dart' show PhoneSignInClient;
+import 'phone_verification_screen.dart' show PhoneVerificationArguments;
 import 'review_composer_screen.dart';
 import 'tracking_screen.dart';
 
@@ -36,8 +51,46 @@ Stream<List<DocumentSnapshot<Map<String, dynamic>>>> _firestoreOrdersSource(
     .snapshots()
     .map((snap) => snap.docs);
 
-/// Unified "Orders" — every paid transaction (cars, barrels, freight,
-/// transport, parking) in one searchable, type-filtered history.
+/// "My activity": every paid transaction (cars, barrels, freight, transport,
+/// parking) from the account, plus every package, request and parked car any
+/// business recorded with the account's verified phone number, in ONE
+/// searchable, type-filtered list, newest first. A record both sources know
+/// shows once, as the account's (richer) order card.
+///
+/// One entry of the merged list: an account order or a phone-only record.
+class _Entry {
+  const _Entry.order(CustomerOrder this.order) : item = null;
+  const _Entry.item(MyShipmentItem this.item) : order = null;
+
+  final CustomerOrder? order;
+  final MyShipmentItem? item;
+
+  DateTime get when =>
+      order?.createdAt ??
+      item?.createdAt ??
+      DateTime.fromMillisecondsSinceEpoch(0);
+}
+
+/// A phone record's order type for the type chips; null for Laawol packages
+/// and package requests (they have the Packages filter).
+OrderType? _phoneItemType(MyShipmentItem item) {
+  if (item.isPackageRequest) return null;
+  return switch (item.serviceType) {
+    GuestTrackingServiceType.barrel ||
+    GuestTrackingServiceType.sharedBarrel => OrderType.barrel,
+    GuestTrackingServiceType.freight ||
+    GuestTrackingServiceType.freightQuote => OrderType.freight,
+    GuestTrackingServiceType.transport => OrderType.transport,
+    GuestTrackingServiceType.parking => OrderType.parking,
+    _ => null,
+  };
+}
+
+bool _isPackageItem(MyShipmentItem item) =>
+    item.isPackageRequest || item.collection == 'containerLines';
+
+enum _PhoneState { idle, loading, ready, noPhone, failed }
+
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({
     super.key,
@@ -45,7 +98,41 @@ class OrdersScreen extends StatefulWidget {
     this.initialArgs,
     this.querySource = _firestoreOrdersSource,
     this.reviewedKeysSource,
+    this.phoneService,
+    this.guestTrackingService,
+    this.phoneSignInClient,
+    this.reviewService,
+    this.pointsService,
+    this.initialPackagesFilter = false,
+    this.supportRepository,
+    this.loadTimeout = const Duration(seconds: 20),
   });
+
+  /// The phone-account callable's stand-in (tests hand in their own).
+  final PhoneAccountService? phoneService;
+
+  /// For tests: the code lookup a tapped parked car opens.
+  final GuestTrackingLookupService? guestTrackingService;
+
+  /// For tests: the sign-in the tracking page offers.
+  final PhoneSignInClient? phoneSignInClient;
+
+  /// For tests: the review sender "Rate this company" uses.
+  final BusinessReviewService? reviewService;
+
+  /// For tests: tells whether Laawol points are on.
+  final PointsService? pointsService;
+
+  /// For tests: the support chat the order cards open.
+  final SupportRepository? supportRepository;
+
+  /// Opens with the Packages filter on (the old "My packages" links and
+  /// notifications land here).
+  final bool initialPackagesFilter;
+
+  /// Neither the account's lists nor the phone's first page may spin
+  /// forever: after this they read as a failure with Retry.
+  final Duration loadTimeout;
 
   final bool showBackButton;
   final OrdersScreenArguments? initialArgs;
@@ -65,6 +152,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String _query = '';
   OrderType? _typeFilter;
   OrderStatus? _statusFilter;
+  late bool _packagesOnly = widget.initialPackagesFilter;
   OrdersScreenArguments? _args;
   bool _appliedArgs = false;
   bool _openedFocus = false;
@@ -84,6 +172,24 @@ class _OrdersScreenState extends State<OrdersScreen> {
   List<DocumentSnapshot<Map<String, dynamic>>>? _priceRequests;
   Set<String> _reviewedKeys = const {};
 
+  // --- the phone's records (packages, requests, parked cars) ---
+  late final PhoneAccountService _phone =
+      widget.phoneService ?? const PhoneAccountService();
+  _PhoneState _phoneState = _PhoneState.idle;
+  List<MyShipmentItem> _phoneItems = const [];
+  MyShipmentsCursor? _phoneNext;
+  int _phoneGeneration = 0;
+  String? _phoneKey;
+  final Set<String> _reporting = {};
+
+  /// Null until asked (only when a package can be rated); true = points on.
+  bool? _pointsOn;
+  Timer? _safety;
+
+  // The merged list, rebuilt once per data change (never per build).
+  List<CustomerOrder> _orders = const [];
+  List<_Entry> _entries = const [];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -99,7 +205,33 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
     // Watching the account: signing in later (or as someone else) starts
     // the right subscriptions; signing out stops them.
-    _syncSubscriptions(context.watch<AuthProvider>().user?.uid);
+    final auth = context.watch<AuthProvider>();
+    _syncSubscriptions(auth.user?.uid);
+    _syncPhone(auth);
+  }
+
+  /// Starts (or stops) the phone's list when the account or its verified
+  /// phone changes.
+  void _syncPhone(AuthProvider auth) {
+    final uid = auth.user?.uid;
+    final verified = uid != null && auth.phoneVerified;
+    final key = uid == null ? '' : '$uid:$verified';
+    if (key == _phoneKey) return;
+    _phoneKey = key;
+    _phoneGeneration++;
+    _phoneItems = const [];
+    _phoneNext = null;
+    if (uid == null) {
+      _phoneState = _PhoneState.idle;
+    } else if (!verified) {
+      _phoneState = _PhoneState.noPhone;
+    } else {
+      _phoneState = _PhoneState.loading;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadPhone();
+      });
+    }
+    _recompute();
   }
 
   void _cancelSubscriptions() {
@@ -116,7 +248,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
     _failed = false;
     _cars = _barrels = _freight = _transport = _parking = _priceRequests = null;
     _reviewedKeys = const {};
+    _safety?.cancel();
+    _safety = null;
+    _recompute();
     if (uid == null) return;
+    // A source that never answers must end in Retry, not a spinner.
+    _safety = Timer(widget.loadTimeout, () {
+      if (mounted && _loading && !_failed) setState(() => _failed = true);
+    });
 
     void listen(
       String collection,
@@ -124,15 +263,21 @@ class _OrdersScreenState extends State<OrdersScreen> {
       void Function(List<DocumentSnapshot<Map<String, dynamic>>>) assign,
     ) {
       _subscriptions.add(
-        widget.querySource(collection, field, uid).listen(
-          (docs) {
-            if (mounted) setState(() => assign(docs));
-          },
-          onError: (Object error) {
-            debugPrint('Orders: $collection failed: $error');
-            if (mounted) setState(() => _failed = true);
-          },
-        ),
+        widget
+            .querySource(collection, field, uid)
+            .listen(
+              (docs) {
+                if (!mounted) return;
+                setState(() {
+                  assign(docs);
+                  _recompute();
+                });
+              },
+              onError: (Object error) {
+                debugPrint('Orders: $collection failed: $error');
+                if (mounted) setState(() => _failed = true);
+              },
+            ),
       );
     }
 
@@ -163,9 +308,219 @@ class _OrdersScreenState extends State<OrdersScreen> {
     });
   }
 
+  // ---------------------------------------------------------------- phone
+
+  /// Pull to refresh (kept from the old My packages list).
+  Future<void> _pullToRefresh() async {
+    if (_phoneState == _PhoneState.noPhone || _phoneState == _PhoneState.idle) {
+      return;
+    }
+    await _loadPhone();
+  }
+
+  Future<void> _loadPhone() async {
+    final generation = ++_phoneGeneration;
+    if (_phoneState != _PhoneState.loading) {
+      setState(() => _phoneState = _PhoneState.loading);
+    }
+    try {
+      final page = await _phone.myShipments().timeout(widget.loadTimeout);
+      if (!mounted || generation != _phoneGeneration) return;
+      setState(() {
+        _phoneItems = page.items;
+        _phoneNext = page.nextCursor;
+        _phoneState = _PhoneState.ready;
+        _recompute();
+      });
+      unawaited(_checkPoints());
+    } catch (error) {
+      if (!mounted || generation != _phoneGeneration) return;
+      final reason = error is PhoneAccountFailure ? error.reason : '';
+      setState(() {
+        _phoneState =
+            reason == PhoneRefusalReason.noVerifiedPhone ||
+                reason == PhoneRefusalReason.signInRequired
+            ? _PhoneState.noPhone
+            : _PhoneState.failed;
+      });
+    }
+  }
+
+  Future<void> _loadMorePhone() async {
+    final cursor = _phoneNext;
+    if (cursor == null) return;
+    final generation = _phoneGeneration;
+    try {
+      final page = await _phone
+          .myShipments(cursor: cursor)
+          .timeout(widget.loadTimeout);
+      if (!mounted || generation != _phoneGeneration) return;
+      setState(() {
+        _phoneItems = appendShipmentPage(_phoneItems, page.items);
+        _phoneNext = page.nextCursor;
+        _recompute();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      showErrorSnackBar(
+        context,
+        phoneAccountErrorText(AppLocalizations.of(context)!, error),
+      );
+    }
+  }
+
+  Future<void> _verifyPhone() async {
+    final verified = await pushRootNamed<bool>(
+      context,
+      '/verify-phone',
+      arguments: const PhoneVerificationArguments(),
+    );
+    if (!mounted || verified != true) return;
+    await _loadPhone();
+  }
+
+  /// Asked once, and only when a card offers "Rate this company".
+  Future<void> _checkPoints() async {
+    if (_pointsOn != null || !_phoneItems.any((i) => i.canRateCompany)) return;
+    bool on;
+    try {
+      final summary =
+          await (widget.pointsService ?? const CallablePointsService())
+              .fetch()
+              .timeout(const Duration(seconds: 15));
+      on = summary != null;
+    } catch (_) {
+      on = false;
+    }
+    if (!mounted) return;
+    setState(() => _pointsOn = on);
+  }
+
+  Future<void> _rate(MyShipmentItem item) async {
+    final rated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ReviewComposerScreen(
+          reviewService: widget.reviewService,
+          arguments: ReviewComposerArguments(
+            relatedCollection: 'containerLines',
+            relatedId: item.reviewRelatedId,
+            businessId: item.businessId,
+            businessName: item.businessName,
+            orderTitle: item.trackingCode,
+          ),
+        ),
+      ),
+    );
+    if (rated != true || !mounted) return;
+    setState(() {
+      _phoneItems = [
+        for (final row in _phoneItems)
+          if (row.key == item.key) row.copyWithReviewed() else row,
+      ];
+      _recompute();
+    });
+  }
+
+  Future<void> _confirmNotMine(MyShipmentItem item) async {
+    if (_reporting.contains(item.key)) return;
+    final l10n = AppLocalizations.of(context)!;
+    final business = item.businessName;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.phaNotMineTitle),
+        content: Text(
+          business.isEmpty
+              ? l10n.phaNotMineBodyPlain
+              : l10n.phaNotMineBody(business),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            key: const Key('my-packages-not-mine-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.phaNotMineConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _reporting.add(item.key));
+    try {
+      await _phone.reportNotMine(key: item.key, role: item.role);
+      if (!mounted) return;
+      setState(() {
+        _phoneItems = [
+          for (final row in _phoneItems)
+            if (row.key != item.key) row,
+        ];
+        _recompute();
+      });
+      showSuccessSnackBar(context, l10n.phaNotMineDone);
+    } catch (error) {
+      if (!mounted) return;
+      showErrorSnackBar(context, phoneAccountErrorText(l10n, error));
+    } finally {
+      if (mounted) setState(() => _reporting.remove(item.key));
+    }
+  }
+
+  /// A parked car's card opens that car's tracking page.
+  void _openTracking(MyShipmentItem item) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => GuestTrackingLookupPage(
+          service: widget.guestTrackingService,
+          initialCode: item.trackingCode,
+          phoneSignInClient: widget.phoneSignInClient,
+        ),
+      ),
+    );
+  }
+
+  /// Merges both sources once per data change: account orders, plus phone
+  /// records the account does not already show (same collection + doc id),
+  /// newest first.
+  void _recompute() {
+    final orders = _allOrders();
+    final accountKeys = _accountKeys();
+    final entries = <_Entry>[
+      for (final o in orders) _Entry.order(o),
+      for (final i in _phoneItems)
+        if (!accountKeys.contains(i.key)) _Entry.item(i),
+    ]..sort((a, b) => b.when.compareTo(a.when));
+    _orders = orders;
+    _entries = entries;
+  }
+
+  /// "collection/docId" of every record the account's listeners returned.
+  Set<String> _accountKeys() {
+    final keys = <String>{};
+    void add(
+      String collection,
+      List<DocumentSnapshot<Map<String, dynamic>>>? l,
+    ) {
+      for (final doc in l ?? const []) {
+        keys.add('$collection/${doc.id}');
+      }
+    }
+
+    add('carPurchases', _cars);
+    add('barrelShipments', _barrels);
+    add('freightShipments', _freight);
+    add('transportRequests', _transport);
+    add('parkedCars', _parking);
+    add('freightQuoteRequests', _priceRequests);
+    return keys;
+  }
+
   @override
   void dispose() {
     _cancelSubscriptions();
+    _safety?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -183,7 +538,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
     // One malformed document (e.g. a legacy or hand-edited record missing a
     // required field) must not blank out every other order on this screen -
     // skip just that record and keep going.
-    void addSafely(String collection, String docId, CustomerOrder Function() build) {
+    void addSafely(
+      String collection,
+      String docId,
+      CustomerOrder Function() build,
+    ) {
       try {
         orders.add(build());
       } catch (error) {
@@ -192,13 +551,25 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
 
     for (final doc in _cars ?? const []) {
-      addSafely('carPurchases', doc.id, () => CustomerOrder.fromCarPurchase(doc));
+      addSafely(
+        'carPurchases',
+        doc.id,
+        () => CustomerOrder.fromCarPurchase(doc),
+      );
     }
     for (final doc in _freight ?? const []) {
-      addSafely('freightShipments', doc.id, () => CustomerOrder.fromFreight(doc));
+      addSafely(
+        'freightShipments',
+        doc.id,
+        () => CustomerOrder.fromFreight(doc),
+      );
     }
     for (final doc in _transport ?? const []) {
-      addSafely('transportRequests', doc.id, () => CustomerOrder.fromTransport(doc));
+      addSafely(
+        'transportRequests',
+        doc.id,
+        () => CustomerOrder.fromTransport(doc),
+      );
     }
     for (final doc in _parking ?? const []) {
       // A car the lot voided (entered by mistake) is not the customer's
@@ -231,6 +602,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
     orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return orders;
+  }
+
+  bool _matchesEntry(_Entry e) {
+    final order = e.order;
+    if (order != null) return !_packagesOnly && _matches(order);
+    final item = e.item!;
+    if (_packagesOnly && !_isPackageItem(item)) return false;
+    if (_typeFilter != null && _phoneItemType(item) != _typeFilter) {
+      return false;
+    }
+    // Phone records carry no order status.
+    if (_statusFilter != null) return false;
+    if (_query.isEmpty) return true;
+    final q = _query.toLowerCase();
+    return item.trackingCode.toLowerCase().contains(q) ||
+        item.businessName.toLowerCase().contains(q) ||
+        item.vehicleLabel.toLowerCase().contains(q);
   }
 
   bool _matches(CustomerOrder order) {
@@ -326,7 +714,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           child: Column(
             children: [
               _OrdersHeader(
-                title: l10n.ordersTitle,
+                title: l10n.myActivityTitle,
                 showBackButton: widget.showBackButton,
               ),
               Expanded(
@@ -342,11 +730,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
       );
     }
-    final orders = _allOrders();
+    final orders = _orders;
     _openFocusedOrder(orders);
-    final presentTypes = {for (final o in orders) o.type};
+    final presentTypes = {
+      for (final o in orders) o.type,
+      for (final e in _entries)
+        if (e.item != null) ?_phoneItemType(e.item!),
+    };
     final presentStatuses = {for (final o in orders) o.status};
-    final filtered = orders.where(_matches).toList();
+    final hasPackages = _entries.any(
+      (e) => e.item != null && _isPackageItem(e.item!),
+    );
+    final filtered = _entries.where(_matchesEntry).toList();
+    final phoneLoading = _phoneState == _PhoneState.loading;
 
     return Scaffold(
       backgroundColor: AppColors.lightBg,
@@ -354,7 +750,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         child: Column(
           children: [
             _OrdersHeader(
-              title: l10n.ordersTitle,
+              title: l10n.myActivityTitle,
               showBackButton: widget.showBackButton,
             ),
             _OrdersSearchField(
@@ -366,12 +762,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 _query = '';
               }),
             ),
-            if (presentTypes.length > 1)
+            if (presentTypes.length + (hasPackages ? 1 : 0) > 1)
               _TypeChips(
                 present: presentTypes,
                 selected: _typeFilter,
                 allLabel: l10n.filterAll,
-                onSelected: (type) => setState(() => _typeFilter = type),
+                showPackages: hasPackages,
+                packagesSelected: _packagesOnly,
+                packagesLabel: l10n.myActivityPackagesFilter,
+                onSelected: (type) => setState(() {
+                  _typeFilter = type;
+                  _packagesOnly = false;
+                }),
+                onPackages: () => setState(() {
+                  _typeFilter = null;
+                  _packagesOnly = true;
+                }),
               ),
             if (presentStatuses.length > 1)
               _StatusChips(
@@ -380,6 +786,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 allLabel: l10n.filterAll,
                 onSelected: (status) => setState(() => _statusFilter = status),
               ),
+            if (_phoneState == _PhoneState.noPhone) _phoneHint(l10n),
+            if (_phoneState == _PhoneState.failed) _phoneRetry(l10n),
             Expanded(
               child: _failed
                   ? _OrdersEmpty(
@@ -388,26 +796,32 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       actionLabel: l10n.retry,
                       onAction: _retry,
                     )
-                  : _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  : _loading || (phoneLoading && _entries.isEmpty)
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        key: Key('activity-loading'),
+                      ),
+                    )
                   : filtered.isEmpty
                   ? _OrdersEmpty(
-                      message: orders.isEmpty
+                      message: _entries.isEmpty
                           ? l10n.ordersEmpty
                           : l10n.ordersNoMatch,
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) => _OrderCard(
-                        order: filtered[index],
-                        onTap: () => _open(filtered[index]),
-                        reviewed: _reviewedKeys.contains(
-                          '${filtered[index].relatedCollection}_'
-                          '${filtered[index].relatedId}',
-                        ),
-                        onLeaveReview: () => _openReview(filtered[index]),
+                  // Pull down: packages read again (orders are live).
+                  : RefreshIndicator(
+                      key: const Key('activity-refresh'),
+                      onRefresh: _pullToRefresh,
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                        itemCount:
+                            filtered.length + (_phoneNext == null ? 0 : 1),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          if (index == filtered.length) return _showMore(l10n);
+                          return _entryCard(filtered[index]);
+                        },
                       ),
                     ),
             ),
@@ -416,6 +830,117 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
     );
   }
+
+  Widget _entryCard(_Entry entry) {
+    final order = entry.order;
+    if (order != null) {
+      return _OrderCard(
+        order: order,
+        onTap: () => _open(order),
+        reviewed: _reviewedKeys.contains(
+          '${order.relatedCollection}_${order.relatedId}',
+        ),
+        onLeaveReview: () => _openReview(order),
+        supportRepository: widget.supportRepository,
+      );
+    }
+    final item = entry.item!;
+    return MyShipmentCard(
+      key: ValueKey('my-package:${item.key}'),
+      item: item,
+      reporting: _reporting.contains(item.key),
+      onNotMine: () => _confirmNotMine(item),
+      onRate: item.canRateCompany ? () => _rate(item) : null,
+      pointsOn: _pointsOn == true,
+      showBusiness: true,
+      showComing: true,
+      onOpen: item.isParking && item.trackingCode.isNotEmpty
+          ? () => _openTracking(item)
+          : null,
+    );
+  }
+
+  Widget _showMore(AppLocalizations l10n) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.sm),
+    child: AsyncActionButton.outlined(
+      key: const Key('my-packages-show-more'),
+      onPressed: _loadMorePhone,
+      label: l10n.phaShowMore,
+      loadingLabel: l10n.phaLoadingMore,
+      icon: Icons.expand_more,
+    ),
+  );
+
+  /// Signed in without a verified phone: the orders still show; this quiet
+  /// row says what a phone number adds.
+  Widget _phoneHint(AppLocalizations l10n) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+    child: Container(
+      key: const Key('activity-phone-hint'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.phone_iphone_outlined,
+            size: 20,
+            color: AppColors.cobaltDeep,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              l10n.myActivityAddPhoneHint,
+              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            ),
+          ),
+          TextButton(
+            key: const Key('activity-verify-phone'),
+            onPressed: _verifyPhone,
+            child: Text(l10n.verifyPhone),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// The packages could not load: the orders stay, with a Retry for these.
+  Widget _phoneRetry(AppLocalizations l10n) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+    child: Container(
+      key: const Key('activity-phone-failed'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 20,
+            color: AppColors.muted,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              l10n.phaLoadFailed,
+              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            ),
+          ),
+          TextButton(
+            key: const Key('activity-phone-retry'),
+            onPressed: _loadPhone,
+            child: Text(l10n.retry),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 ({IconData icon, Color color}) _typeVisual(OrderType type) {
@@ -561,12 +1086,20 @@ class _TypeChips extends StatelessWidget {
     required this.selected,
     required this.allLabel,
     required this.onSelected,
+    required this.showPackages,
+    required this.packagesSelected,
+    required this.packagesLabel,
+    required this.onPackages,
   });
 
   final Set<OrderType> present;
   final OrderType? selected;
   final String allLabel;
   final ValueChanged<OrderType?> onSelected;
+  final bool showPackages;
+  final bool packagesSelected;
+  final String packagesLabel;
+  final VoidCallback onPackages;
 
   @override
   Widget build(BuildContext context) {
@@ -578,7 +1111,15 @@ class _TypeChips extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
         children: [
-          _chip(allLabel, null, selected == null),
+          _chip(allLabel, null, selected == null && !packagesSelected),
+          if (showPackages) ...[
+            const SizedBox(width: 8),
+            GestureDetector(
+              key: const Key('activity-filter-packages'),
+              onTap: onPackages,
+              child: _pill(packagesLabel, packagesSelected),
+            ),
+          ],
           for (final type in types) ...[
             const SizedBox(width: 8),
             _chip(_typeLabel(l10n, type), type, selected == type),
@@ -591,7 +1132,13 @@ class _TypeChips extends StatelessWidget {
   Widget _chip(String label, OrderType? type, bool isSelected) {
     return GestureDetector(
       onTap: () => onSelected(type),
-      child: AnimatedContainer(
+      child: _pill(label, isSelected),
+    );
+  }
+
+  Widget _pill(String label, bool isSelected) {
+    return Builder(
+      builder: (_) => AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         alignment: Alignment.center,
@@ -689,8 +1236,10 @@ class _OrderCard extends StatelessWidget {
     required this.onTap,
     required this.reviewed,
     required this.onLeaveReview,
+    this.supportRepository,
   });
 
+  final SupportRepository? supportRepository;
   final CustomerOrder order;
   final VoidCallback onTap;
   final bool reviewed;
@@ -799,6 +1348,7 @@ class _OrderCard extends StatelessWidget {
                       subject: l10n.supportChat,
                       relatedLabel: order.title,
                       compact: true,
+                      supportRepository: supportRepository,
                     ),
                   ),
                   if (order.status == OrderStatus.completed) ...[

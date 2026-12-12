@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Inbox, Package, RefreshCw, ShieldCheck, Star } from "lucide-react";
+import { Inbox, RefreshCw, ShieldCheck, Star } from "lucide-react";
 
 import { ReviewComposerDrawer, type ReviewResult } from "@/components/customer-review-composer";
 import { PhoneRefusalBox } from "@/components/phone-sign-in";
 import { confirmImportantAction } from "@/lib/action-confirmation";
+import { canReportNotMine, visiblePhoneItems, type ActivityAccountRecord } from "@/lib/customer-activity";
 import { currentLanguage, formatDateTime } from "@/lib/format";
 import {
   GUEST_SHIPPING_FIELDS,
@@ -29,22 +30,12 @@ import { ratePackageTarget, reviewThanksText } from "@/lib/points";
 import { getMyShipments, reportShipmentNotMine } from "@/lib/phone-accounts-client";
 
 /**
- * My packages (docs/PHONE_ACCOUNTS.md §6): every package a business recorded
- * with the signed-in person's verified number, grouped by business, the
- * ones they sent apart from the ones coming to them. Status only - never a
- * price, a list of contents or the other person's details.
+ * The phone side of "My activity" (docs/PHONE_ACCOUNTS.md §6): every package a
+ * business recorded with the signed-in person's verified number. Loaded once
+ * by the console (this hook) so the Packages count is known before its tab is
+ * opened. Every path ends loading (35 s safety).
  */
-export function MyPackages({
-  onOpenProfile,
-  pointsEnabled = false,
-  onRated,
-}: {
-  onOpenProfile: () => void;
-  /** Show the "+25 Laawol points" hint on the rate button. */
-  pointsEnabled?: boolean;
-  /** A rating was saved: the console reloads the points. */
-  onRated?: () => void;
-}) {
+export function useMyShipmentsFeed() {
   const [items, setItems] = useState<MyShipmentItem[]>([]);
   const [cursor, setCursor] = useState<MyShipmentsCursor | null>(null);
   const [lastTwo, setLastTwo] = useState("");
@@ -52,13 +43,8 @@ export function MyPackages({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<PhoneRefusalText | null>(null);
   const [needsPhone, setNeedsPhone] = useState(false);
-  const [reportingKey, setReportingKey] = useState("");
   const [actionError, setActionError] = useState<PhoneRefusalText | null>(null);
-  const [flash, setFlash] = useState("");
   const [reload, setReload] = useState(0);
-  const [rating, setRating] = useState<MyShipmentItem | null>(null);
-  const [ratedNow, setRatedNow] = useState<Set<string>>(new Set());
-  const lang = currentLanguage() === "fr" ? "fr" : "en";
   const moreRef = useRef(false);
 
   useEffect(() => {
@@ -116,6 +102,52 @@ export function MyPackages({
     }
   }, [cursor]);
 
+  const refresh = useCallback(() => setReload((value) => value + 1), []);
+  return {
+    items, setItems, cursor, lastTwo, loading, loadingMore, error, needsPhone,
+    actionError, setActionError, refresh, showMore,
+  };
+}
+
+export type MyShipmentsFeed = ReturnType<typeof useMyShipmentsFeed>;
+
+/**
+ * The packages part of "My activity": phone-only items (an item the account
+ * already lists is dropped, the account row wins), grouped by business, the
+ * ones the person sent apart from the ones coming to them. Status only -
+ * never a price, a list of contents or the other person's details.
+ */
+export function MyPackages({
+  feed,
+  accountRecords,
+  query,
+  showList,
+  hasAccountRows,
+  onOpenProfile,
+  pointsEnabled = false,
+  onRated,
+}: {
+  feed: MyShipmentsFeed;
+  /** What the account already lists, to drop duplicates. */
+  accountRecords: readonly ActivityAccountRecord[];
+  query: string;
+  /** The Packages filter is open: list the items. Otherwise only the notices show. */
+  showList: boolean;
+  /** The account has rows of its own, so the no-phone notice stays quiet. */
+  hasAccountRows: boolean;
+  onOpenProfile: () => void;
+  /** Show the "+25 Laawol points" hint on the rate button. */
+  pointsEnabled?: boolean;
+  /** A rating was saved: the console reloads the points. */
+  onRated?: () => void;
+}) {
+  const { items, setItems, cursor, lastTwo, loading, loadingMore, error, needsPhone, actionError, setActionError, refresh, showMore } = feed;
+  const [reportingKey, setReportingKey] = useState("");
+  const [flash, setFlash] = useState("");
+  const [rating, setRating] = useState<MyShipmentItem | null>(null);
+  const [ratedNow, setRatedNow] = useState<Set<string>>(new Set());
+  const lang = currentLanguage() === "fr" ? "fr" : "en";
+
   async function reportNotMine(item: MyShipmentItem) {
     if (reportingKey) return;
     const confirmed = await confirmImportantAction(
@@ -154,48 +186,28 @@ export function MyPackages({
     [ratedNow],
   );
 
-  const grouped = useMemo(() => groupMyShipments(items), [items]);
+  // Once per data change: dedupe against the account rows, search, newest first, group.
+  const visible = useMemo(() => visiblePhoneItems(accountRecords, items, query), [accountRecords, items, query]);
+  const grouped = useMemo(() => groupMyShipments(visible), [visible]);
   const empty = !loading && !error && !needsPhone && items.length === 0;
 
   return (
     <div className="stack my-packages">
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <Package size={18} />
-            <h2>My packages</h2>
-            {!loading && grouped.mine.length > 0 && (
-              <span className="panel-count">{grouped.mine.reduce((sum, group) => sum + group.items.length, 0)}</span>
-            )}
-          </div>
-          <button
-            className="secondary-button"
-            data-loading={loading}
-            disabled={loading}
-            onClick={() => setReload((value) => value + 1)}
-            type="button"
-          >
-            <RefreshCw aria-hidden="true" className={loading ? "spin" : ""} size={15} />
-            Refresh
-          </button>
+      {loading && (
+        <div className="my-packages-state" role="status">
+          <RefreshCw aria-hidden="true" className="spin" size={18} />
+          Loading your packages...
         </div>
-        {lastTwo ? (
-          <p className="panel-lede">
-            Packages businesses recorded with your number ending in{" "}
-            <span data-no-translate>••{lastTwo}</span>.
-          </p>
-        ) : (
-          <p className="panel-lede">Packages businesses recorded with your phone number.</p>
-        )}
-        {flash && <div className="info-band" role="status">{flash}</div>}
-        {actionError && <PhoneRefusalBox refusal={actionError} />}
-        {loading && (
-          <div className="my-packages-state" role="status">
-            <RefreshCw aria-hidden="true" className="spin" size={18} />
-            Loading your packages...
+      )}
+      {!loading && needsPhone && (
+        hasAccountRows ? (
+          <div className="info-band customer-phone-prompt">
+            <span>Add your phone number to also see packages businesses recorded with it</span>
+            <button className="secondary-button" onClick={onOpenProfile} type="button">
+              Open profile
+            </button>
           </div>
-        )}
-        {!loading && needsPhone && (
+        ) : (
           <div className="my-packages-state my-packages-needs-phone">
             <ShieldCheck aria-hidden="true" size={20} />
             <div>
@@ -206,60 +218,76 @@ export function MyPackages({
               Open profile
             </button>
           </div>
-        )}
-        {!loading && error && (
-          <div className="my-packages-error">
-            <PhoneRefusalBox refusal={error} />
-            <button className="secondary-button" onClick={() => setReload((value) => value + 1)} type="button">
-              <RefreshCw aria-hidden="true" size={15} />
-              Retry
-            </button>
-          </div>
-        )}
-        {empty && (
-          <div className="my-packages-state">
-            <Inbox aria-hidden="true" size={20} />
-            <p>No packages yet. When a business records a package with your number, it shows here.</p>
-          </div>
-        )}
-        {!loading && grouped.mine.length > 0 && (
-          <PackageGroups
-            groups={grouped.mine}
-            lang={lang}
-            isRated={isRated}
-            onRate={setRating}
-            onReport={(item) => void reportNotMine(item)}
-            pointsEnabled={pointsEnabled}
-            reportingKey={reportingKey}
-          />
-        )}
-        {!loading && !empty && !error && !needsPhone && grouped.mine.length === 0 && (
-          <p className="my-packages-none">Nothing you sent yet.</p>
-        )}
-      </section>
-
-      {!loading && grouped.comingToYou.length > 0 && (
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <Package size={18} />
-              <h2>Coming to you</h2>
-              <span className="panel-count">{grouped.comingToYou.reduce((sum, group) => sum + group.items.length, 0)}</span>
-            </div>
-          </div>
-          <p className="panel-lede">Packages someone is sending to your number.</p>
-          <PackageGroups
-            groups={grouped.comingToYou}
-            lang={lang}
-            isRated={isRated}
-            onRate={setRating}
-            onReport={(item) => void reportNotMine(item)}
-            pointsEnabled={pointsEnabled}
-            reportingKey={reportingKey}
-          />
-        </section>
+        )
       )}
-
+      {!loading && error && (
+        <div className="my-packages-error">
+          <PhoneRefusalBox refusal={error} />
+          <button className="secondary-button" onClick={refresh} type="button">
+            <RefreshCw aria-hidden="true" size={15} />
+            Retry
+          </button>
+        </div>
+      )}
+      {actionError && <PhoneRefusalBox refusal={actionError} />}
+      {flash && <div className="info-band" role="status">{flash}</div>}
+      {showList && (
+        <>
+          {lastTwo && !loading && (
+            <p className="panel-lede">
+              Packages businesses recorded with your number ending in{" "}
+              <span data-no-translate>••{lastTwo}</span>.
+            </p>
+          )}
+          {empty && !hasAccountRows && (
+            <div className="my-packages-state">
+              <Inbox aria-hidden="true" size={20} />
+              <p>No packages yet. When a business records a package with your number, it shows here.</p>
+            </div>
+          )}
+          {!loading && grouped.mine.length > 0 && (
+            <PackageGroups
+              groups={grouped.mine}
+              lang={lang}
+              isRated={isRated}
+              onRate={setRating}
+              onReport={(item) => void reportNotMine(item)}
+              pointsEnabled={pointsEnabled}
+              reportingKey={reportingKey}
+            />
+          )}
+          {!loading && grouped.comingToYou.length > 0 && (
+            <section>
+              <h3>Coming to you</h3>
+              <p className="panel-lede">Packages someone is sending to your number.</p>
+              <PackageGroups
+                groups={grouped.comingToYou}
+                lang={lang}
+                isRated={isRated}
+                onRate={setRating}
+                onReport={(item) => void reportNotMine(item)}
+                pointsEnabled={pointsEnabled}
+                reportingKey={reportingKey}
+              />
+            </section>
+          )}
+          {!loading && !empty && !error && !needsPhone && visible.length === 0 && (
+            <p className="my-packages-none">{query.trim() ? "No package matches your search." : "Nothing here yet."}</p>
+          )}
+          {!loading && cursor && (
+            <button
+              className="secondary-button my-packages-more"
+              data-loading={loadingMore}
+              disabled={loadingMore}
+              onClick={() => void showMore()}
+              type="button"
+            >
+              <RefreshCw aria-hidden="true" className={loadingMore ? "spin" : ""} size={15} />
+              {loadingMore ? "Loading more..." : "Show more"}
+            </button>
+          )}
+        </>
+      )}
       {rating && (
         <ReviewComposerDrawer
           businessId={rating.businessId}
@@ -272,19 +300,6 @@ export function MyPackages({
           relatedCollection="containerLines"
           relatedId={ratePackageTarget(rating)?.relatedId ?? ""}
         />
-      )}
-
-      {!loading && cursor && (
-        <button
-          className="secondary-button my-packages-more"
-          data-loading={loadingMore}
-          disabled={loadingMore}
-          onClick={() => void showMore()}
-          type="button"
-        >
-          <RefreshCw aria-hidden="true" className={loadingMore ? "spin" : ""} size={15} />
-          {loadingMore ? "Loading more..." : "Show more"}
-        </button>
       )}
     </div>
   );
@@ -335,7 +350,7 @@ function PackageGroups({
   );
 }
 
-function PackageCard({
+export function PackageCard({
   item,
   lang,
   onRate,
@@ -444,7 +459,7 @@ function PackageCard({
             </button>
           )
         )}
-        {!item.ownRequest && (
+        {canReportNotMine(item) && (
           <button
             className="text-button"
             data-loading={reporting}

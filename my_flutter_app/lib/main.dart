@@ -73,7 +73,6 @@ import 'screens/fleet_screen.dart';
 import 'services/fleet_requests.dart' show fleetAccess;
 import 'services/fleet_tabs.dart' show FleetTab;
 import 'screens/my_package_requests_screen.dart';
-import 'screens/my_packages_screen.dart';
 import 'screens/points_screen.dart';
 import 'screens/package_result_screen.dart';
 import 'screens/package_ask_screen.dart';
@@ -507,7 +506,10 @@ class MyApp extends StatelessWidget {
               '/my-requests': (context) => const MyPackageRequestsScreen(),
               // Phone accounts (docs/PHONE_ACCOUNTS.md §6): opened after a
               // tracking-link sign-in, on the root navigator.
-              '/my-packages': (context) => const MyPackagesScreen(),
+              '/my-packages': (context) => const OrdersScreen(
+                showBackButton: true,
+                initialPackagesFilter: true,
+              ),
               '/points': (context) => const PointsScreen(),
               // A "number isn't theirs" notification on a package.
               '/business-package': (context) {

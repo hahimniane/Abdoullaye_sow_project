@@ -330,9 +330,9 @@ test("the strings the other screens gained for phone accounts have their French"
     "Is this your package?", "Sign in with a code to see every package sent with your number.",
     "Sign in as the number ending in",
     // customer-console.tsx
-    "My packages", "Packages sent with your number", "Verify on WhatsApp instead",
+    "My activity", "Verify on WhatsApp instead",
     "Code sent on WhatsApp. Enter the 6-digit code below.",
-    "Phone number verified. Packages recorded with it are now in My packages.",
+    "Phone number verified. Packages recorded with it are now in My activity.",
     "This number is on packages a business recorded. Adding it to your account...",
     "For your security, sign out, sign in again with your phone, then request deletion.",
     "You signed in with your phone, so no password is needed. Required transaction records may be retained for legal and accounting obligations.",

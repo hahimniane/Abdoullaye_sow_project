@@ -93,7 +93,8 @@ import { currentWebLanguage } from "@/lib/language";
 import { cleanHomeCountryId, homeCountryOptions } from "@/lib/home-country";
 import { SearchableSelect } from "@/components/searchable-select";
 import { UserText } from "@/components/user-text";
-import { MyPackages } from "@/components/my-packages";
+import { MyPackages, useMyShipmentsFeed } from "@/components/my-packages";
+import { accountKeySet, toActivityMs, visiblePhoneItems, type ActivityAccountRecord } from "@/lib/customer-activity";
 import {
   LoginCodeEntry,
   PhoneRefusalBox,
@@ -122,7 +123,6 @@ import {
 
 type CustomerTab =
   | "home"
-  | "packages"
   | "services"
   | "parkingPools"
   | "cars"
@@ -161,8 +161,7 @@ const tabs: Array<{
   { id: "parkingPools", label: "Parking & shared barrels", description: "Reserve space or join a pool", icon: PackageSearch },
   { id: "cars", label: "Browse cars", description: "Listings from approved businesses", icon: Car },
   { id: "viewings", label: "Car viewings", description: "Appointments to see a car", icon: CalendarClock },
-  { id: "orders", label: "Orders & tracking", description: "Shipping and vehicle services", icon: ClipboardList },
-  { id: "packages", label: "My packages", description: "Packages sent with your number", icon: Package },
+  { id: "orders", label: "My activity", description: "Packages, orders, cars and parking", icon: ClipboardList },
   { id: "support", label: "Support", description: "Messages about your orders", icon: Headphones },
   { id: "points", label: "Points", description: "Laawol points and rewards", icon: Sparkles },
   { id: "profile", label: "Profile", description: "Account and security", icon: UserRound },
@@ -223,10 +222,12 @@ export function CustomerConsole({
       active = false;
     };
   }, [firebaseUser.uid, isGuest]);
-  const [activeTab, setActiveTab] = useState<CustomerTab>(() =>
-    (typeof window !== "undefined" &&
-      customerTabFromSearch(window.location.search)) || "home",
+  // `?open=packages` (a tracking-link sign-in) lands on My activity with the
+  // Packages filter selected; the old "packages" tab no longer exists.
+  const [arrivedForPackages] = useState(
+    () => typeof window !== "undefined" && customerTabFromSearch(window.location.search) === "packages",
   );
+  const [activeTab, setActiveTab] = useState<CustomerTab>(() => (arrivedForPackages ? "orders" : "home"));
   useConsoleDocumentTitle(
     "customer",
     tabs.find((item) => item.id === activeTab)?.label,
@@ -484,7 +485,11 @@ export function CustomerConsole({
                 setActiveTab("services");
               }}
               focusedRecord={focusedRecord}
+              initialInner={arrivedForPackages ? "packages" : undefined}
               onFocusConsumed={() => setFocusedRecord(null)}
+              onOpenProfile={() => setActiveTab("profile")}
+              onRated={reloadPoints}
+              pointsEnabled={points !== null}
               loading={dataLoading}
               orders={nonViewingOrders}
               trackedShipments={[
@@ -518,13 +523,6 @@ export function CustomerConsole({
                 label: `${label} · ${text(row.trackingCode ?? row.id)}`,
               }))}
               uid={firebaseUser.uid}
-            />
-          )}
-          {activeTab === "packages" && (
-            <MyPackages
-              onOpenProfile={() => setActiveTab("profile")}
-              onRated={reloadPoints}
-              pointsEnabled={points !== null}
             />
           )}
           {activeTab === "points" && points && (
@@ -582,7 +580,7 @@ function CustomerHome({
             <Car size={16} /> Browse cars
           </button>
           <button className="secondary-button" onClick={onOpenOrders} type="button">
-            <ClipboardList size={16} /> View orders
+            <ClipboardList size={16} /> View my activity
           </button>
         </div>
       </section>
@@ -613,14 +611,23 @@ function CustomerHome({
 function OrdersView({
   onBookAgreedPrice,
   focusedRecord,
+  initialInner,
   onFocusConsumed,
+  onOpenProfile,
+  onRated,
+  pointsEnabled,
   loading,
   orders,
   trackedShipments,
   uid,
 }: {
   focusedRecord: {collection: string; id: string; openReview?: boolean} | null;
+  /** Arrive on the Packages filter (tracking-link sign-in). */
+  initialInner?: "packages";
   onFocusConsumed: () => void;
+  onOpenProfile: () => void;
+  onRated?: () => void;
+  pointsEnabled: boolean;
   loading: boolean;
   orders: TaggedRow[];
   trackedShipments: FirestoreRow[];
@@ -632,6 +639,29 @@ function OrdersView({
   // thing, so it gets one card - and that card opens this panel's drawer for
   // the actions (pay, cancel, review) the row used to carry.
   const [openKey, setOpenKey] = useState("");
+  // The packages businesses recorded with the customer's phone: one load,
+  // merged here with the account rows (an item the account lists is dropped).
+  const feed = useMyShipmentsFeed();
+  const [search, setSearch] = useState("");
+  const accountRecords = useMemo<ActivityAccountRecord[]>(
+    () => [
+      ...orders.map(({collectionName, row}) => ({
+        collection: collectionName,
+        id: row.id,
+        createdAtMs: toActivityMs(row.createdAt),
+      })),
+      ...trackedShipments.map((row) => ({
+        collection: text(row.relatedCollection, ""),
+        id: row.id,
+        createdAtMs: toActivityMs(row.createdAt),
+      })),
+    ],
+    [orders, trackedShipments],
+  );
+  const phoneCount = useMemo(
+    () => visiblePhoneItems(accountRecords, feed.items).length,
+    [accountRecords, feed.items],
+  );
   const priceRequests = useMemo(
     () =>
       orders.filter(
@@ -678,6 +708,8 @@ function OrdersView({
   const tabs = useMemo(
     () =>
       [
+        // Packages first: what most customers come here for.
+        {id: "packages" as const, label: "Packages", count: phoneCount},
         {id: "barrels" as const, label: "Barrels", count: barrels.length},
         {
           id: "freight" as const,
@@ -703,15 +735,17 @@ function OrdersView({
       priceRequests.length,
       transportJobs.length,
       untracked.length,
+      phoneCount,
     ],
   );
   const [activeTab, setActiveTab] = useState<
-    "barrels" | "freight" | "transport" | "cars"
-  >("barrels");
+    "barrels" | "freight" | "transport" | "cars" | "packages"
+  >(initialInner ?? "packages");
   const [bucket, setBucket] = useState<"all" | StatusBucket>("all");
   const shownTab = tabs.some((tab) => tab.id === activeTab)
     ? activeTab
     : tabs[0]?.id ?? "barrels";
+  const packagesOpen = shownTab === "packages";
 
   // A notification deep-link names one record; it must land on the tab that
   // record lives in, with no filter hiding it. Price requests live on Freight
@@ -782,6 +816,7 @@ function OrdersView({
           visible when the tab has records: a filter that hides itself
           when it would show one chip is a filter nobody learns exists. */}
       {tabs.length > 0 &&
+        !packagesOpen &&
         (shownTab === "cars" ? orderRowsForTab : tabRecords).length > 0 && (
         <div
           aria-label="Filter by status"
@@ -825,10 +860,10 @@ function OrdersView({
         }
         uid={uid}
         visibleOrders={
-          shownTab === "cars" || shownTab === "freight" ? shownOrders : []
+          !packagesOpen && (shownTab === "cars" || shownTab === "freight") ? shownOrders : []
         }
       />
-      {!loading && shownTab !== "cars" && (
+      {!loading && shownTab !== "cars" && !packagesOpen && (
         <CustomerTracking
           focusedRecordId={focusedRecord?.id ?? ""}
           onFocusConsumed={
@@ -841,6 +876,27 @@ function OrdersView({
           uid={uid}
         />
       )}
+      {packagesOpen && (
+        <label className="field customer-activity-search">
+          <input
+            aria-label="Search packages"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search by tracking code or business"
+            type="search"
+            value={search}
+          />
+        </label>
+      )}
+      <MyPackages
+        accountRecords={accountRecords}
+        feed={feed}
+        hasAccountRows={orders.length + trackedShipments.length > 0}
+        onOpenProfile={onOpenProfile}
+        onRated={onRated}
+        pointsEnabled={pointsEnabled}
+        query={search}
+        showList={packagesOpen || tabs.length === 0}
+      />
     </div>
   );
 }
@@ -1398,7 +1454,7 @@ function ProfileView({ firebaseUser, profile }: { firebaseUser: User; profile: U
     setPhoneNotice("");
     setNotice(
       merged
-        ? "Phone number verified. Packages recorded with it are now in My packages."
+        ? "Phone number verified. Packages recorded with it are now in My activity."
         : "Phone number verified.",
     );
   }

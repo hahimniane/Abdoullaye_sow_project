@@ -6871,6 +6871,16 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Sign in as the number ending in": "Se connecter avec le numéro se terminant par",
   "Package request": "Demande d’envoi de colis",
   // My packages (my-packages.tsx, customer-console.tsx).
+  // My activity: Orders & tracking and My packages merged (2026-12-12).
+  "My activity": "Mon activité",
+  "Nothing here yet.": "Rien ici pour l’instant.",
+  "Packages, orders, cars and parking": "Colis, commandes, voitures et parking",
+  "View my activity": "Voir mon activité",
+  "Add your phone number to also see packages businesses recorded with it":
+    "Ajoutez votre numéro de téléphone pour voir aussi les colis enregistrés avec lui par des entreprises",
+  "Search by tracking code or business": "Rechercher par code de suivi ou entreprise",
+  "Search packages": "Rechercher des colis",
+  "No package matches your search.": "Aucun colis ne correspond à votre recherche.",
   "My packages": "Mes colis",
   "Packages sent with your number": "Colis envoyés avec votre numéro",
   "Packages businesses recorded with your number ending in":
@@ -6898,8 +6908,8 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Verify on WhatsApp instead": "Vérifier plutôt sur WhatsApp",
   "Code sent on WhatsApp. Enter the 6-digit code below.":
     "Code envoyé sur WhatsApp. Saisissez le code à 6 chiffres ci-dessous.",
-  "Phone number verified. Packages recorded with it are now in My packages.":
-    "Numéro de téléphone vérifié. Les colis enregistrés avec ce numéro sont maintenant dans Mes colis.",
+  "Phone number verified. Packages recorded with it are now in My activity.":
+    "Numéro de téléphone vérifié. Les colis enregistrés avec ce numéro sont maintenant dans Mon activité.",
   "This number is on packages a business recorded. Adding it to your account...":
     "Ce numéro figure sur des colis enregistrés par une entreprise. Ajout à votre compte...",
   "For your security, sign out, sign in again with your phone, then request deletion.":
@@ -9761,3 +9771,9 @@ export function startDomTranslation(): () => void {
   });
   return () => observer?.disconnect();
 }
+
+// My activity: the search field's placeholder and aria-label.
+Object.assign(ATTRIBUTE_TRANSLATIONS, {
+  "Search by tracking code or business": "Rechercher par code de suivi ou entreprise",
+  "Search packages": "Rechercher des colis",
+});

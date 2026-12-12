@@ -25845,4 +25845,18 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get myActivityTitle => 'My activity';
+
+  @override
+  String get myActivitySubtitle =>
+      'Packages, orders, cars and parking in one place';
+
+  @override
+  String get myActivityPackagesFilter => 'Packages';
+
+  @override
+  String get myActivityAddPhoneHint =>
+      'Add your phone number to also see packages businesses recorded with it';
 }

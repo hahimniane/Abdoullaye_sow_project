@@ -43271,6 +43271,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 space free} other{{count} spaces free}}'**
   String parkSpacesFree(int count);
+
+  /// No description provided for @myActivityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My activity'**
+  String get myActivityTitle;
+
+  /// No description provided for @myActivitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Packages, orders, cars and parking in one place'**
+  String get myActivitySubtitle;
+
+  /// No description provided for @myActivityPackagesFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Packages'**
+  String get myActivityPackagesFilter;
+
+  /// No description provided for @myActivityAddPhoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your phone number to also see packages businesses recorded with it'**
+  String get myActivityAddPhoneHint;
 }
 
 class _AppLocalizationsDelegate

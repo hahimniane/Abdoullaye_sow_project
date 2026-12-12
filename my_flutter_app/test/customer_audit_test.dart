@@ -110,6 +110,8 @@ class _FakeAuth extends ChangeNotifier implements AuthProvider {
   @override
   User? get user => _user;
   @override
+  bool get phoneVerified => false;
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

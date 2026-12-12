@@ -109,9 +109,10 @@ test("the console opens on Home, never on the profile form", () => {
   // true for every customer who signed up by email and never did SMS
   // verification. It fired on every reload AND on the return from Stripe, so
   // paying for a barrel landed the customer on an account form.
-  // Home, unless the address names My packages (`?open=packages`, where a
-  // phone sign-in from a tracking link lands): an explicit arrival only.
-  assert.match(source, /useState<CustomerTab>\(\(\) =>\s*\(typeof window !== "undefined" &&\s*customerTabFromSearch\(window\.location\.search\)\) \|\| "home",?\s*\)/);
+  // Home, unless the address names the packages (`?open=packages`, where a
+  // phone sign-in from a tracking link lands): then My activity, Packages filter.
+  assert.match(source, /customerTabFromSearch\(window\.location\.search\) === "packages"/);
+  assert.match(source, /useState<CustomerTab>\(\(\) => \(arrivedForPackages \? "orders" : "home"\)\)/);
   assert.doesNotMatch(source, /firebaseUser\.phoneNumber \? "home" : "profile"/);
 });
 
