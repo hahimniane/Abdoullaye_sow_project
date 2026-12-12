@@ -712,6 +712,7 @@ function parkedCarDisplay(car, nowMs = Date.now()) {
  * @param {string} businessName The business's name.
  * @param {number} [nowMs] The moment the page is read.
  * @param {boolean} [reviewed] The package was rated already.
+ * @param {string} [viewerUid] Who is reading (marks their own requests).
  * @return {object} The item.
  */
 function privateShipmentItem(publicRecord, row, businessName,
