@@ -783,8 +783,11 @@ describe("the sender's confirmation and photos with a code (docs/AIR_PACKAGES.md
 describe("Fleet payment pictures (docs/FLEET_PAYMENT_PROOF.md)", () => {
   const FLEET = "wa-fleet-biz";
   const DRIVER_PHONE = "+16465550777";
+  // Yesterday, not a fixed date: a payment older than the allowed age goes
+  // to the office, so a fixed day makes these tests fail once it grows old.
+  const RECENT_DAY = new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 10);
   const reading = (over = {}) => JSON.stringify({isPayment: true, amountCents: 40000,
-    dayKey: "2026-12-02", recipient: "Wa Fleet Co", senderName: "Someone", confident: true, ...over});
+    dayKey: RECENT_DAY, recipient: "Wa Fleet Co", senderName: "Someone", confident: true, ...over});
   const photo = (id) => ({message: {type: "image", image: {id, mime_type: "image/jpeg"}}});
 
   before(async () => {
