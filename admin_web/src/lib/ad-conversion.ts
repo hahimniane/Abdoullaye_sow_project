@@ -5,18 +5,22 @@
  * As little as possible leaves our site:
  * - the ad puts a click code in the link (`?oppref=`). It is kept on the
  *   visitor's own device and nothing is sent when they arrive;
- * - OpenAI's script is loaded only once a request HAS been sent, on the "sent"
- *   screen, and only for a visitor who came from the ad. So it never sees the
- *   form with the customer's name and phone number, nor any other visitor;
- * - the event says "a lead was created". No name, number, item, price or id.
+ * - only once a request HAS been sent, and only for a visitor who came from
+ *   the ad, one image request tells OpenAI "a lead was created" with that code.
+ *   No name, number, item, price or request id;
+ * - a browser that asks not to be shared (Global Privacy Control) is left alone.
  *
- * Docs: https://developers.openai.com/ads/measurement-pixel
+ * Never OpenAI's JavaScript pixel: it scans the page and its forms for names,
+ * emails and phone numbers ("automatic advanced matching"), and Ads Manager
+ * has no switch for that. The privacy page promises we do not send those.
+ *
+ * Docs: https://developers.openai.com/ads/image-tag
  */
 
 /** From OpenAI Ads Manager > Conversions. Empty = everything here is off. */
 export const OPENAI_PIXEL_ID = "NUVJTeDLPVtXPz8hWNbmNQ";
 
-const SCRIPT_URL = "https://bzrcdn.openai.com/sdk/oaiq.min.js";
+const EVENT_URL = "https://bzr.openai.com/v1/sdk/events";
 const CLICK_PARAM = "oppref";
 const STORAGE_KEY = "laawol.adClick";
 /** As long as OpenAI itself keeps a click. */
@@ -24,13 +28,12 @@ const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CODE = 2000;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-type Queue = ((...args: unknown[]) => void) & { q?: unknown[][] };
 type AdWindow = {
   location: { href: string };
   localStorage: Store;
-  history: { state: unknown; replaceState: (state: unknown, title: string, url: string) => void };
-  document: Pick<Document, "createElement" | "head">;
-  oaiq?: Queue;
+  navigator: { globalPrivacyControl?: boolean };
+  crypto: { randomUUID?: () => string };
+  Image: new () => { src: string };
 };
 
 /** The ad's click code in an address, or "". */
@@ -45,12 +48,16 @@ export function adClickFromUrl(href: string): string {
 
 /** Keeps the click code on this device. A page without one changes nothing. */
 export function rememberAdClick(win: AdWindow | undefined = browser(), nowMs = Date.now(), pixelId = OPENAI_PIXEL_ID): void {
-  if (!win || !pixelId) return;
+  if (!win || !pixelId || optedOut(win)) return;
   const code = adClickFromUrl(win.location.href);
   if (!code) return;
   try {
     win.localStorage.setItem(STORAGE_KEY, JSON.stringify({ code, atMs: nowMs }));
   } catch { /* storage is off: the address still has it on this page */ }
+}
+
+function optedOut(win: AdWindow): boolean {
+  return win.navigator.globalPrivacyControl === true;
 }
 
 function keptClick(win: AdWindow, nowMs: number): string {
@@ -74,30 +81,25 @@ function keptClick(win: AdWindow, nowMs: number): string {
 export function reportAdRequest(win: AdWindow | undefined = browser(), nowMs = Date.now(), pixelId = OPENAI_PIXEL_ID): boolean {
   if (!win || !pixelId) return false;
   try {
+    if (optedOut(win)) return false;
     const code = adClickFromUrl(win.location.href) || keptClick(win, nowMs);
     if (!code) return false;
-    // OpenAI's script reads the click from the address, so a visitor who came
-    // back later without it gets it put back.
-    const url = new URL(win.location.href);
-    if (url.searchParams.get(CLICK_PARAM) !== code) {
-      url.searchParams.set(CLICK_PARAM, code);
-      win.history.replaceState(win.history.state, "", url.toString());
-    }
-    if (!win.oaiq) {
-      const queue: Queue = (...args: unknown[]) => { queue.q?.push(args); };
-      queue.q = [];
-      win.oaiq = queue;
-      const script = win.document.createElement("script");
-      script.async = true;
-      script.src = SCRIPT_URL;
-      win.document.head.appendChild(script);
-      win.oaiq("init", { pixelId });
-    }
-    win.oaiq("measure", "lead_created", { type: "customer_action" });
+    new win.Image().src = leadUrl(pixelId, code, win.crypto.randomUUID?.() ?? `${nowMs}-${Math.random().toString(36).slice(2)}`);
     return true;
   } catch {
     return false;
   }
+}
+
+/** The whole of what OpenAI is told. `eventId` is random: it only stops one request being counted twice. */
+export function leadUrl(pixelId: string, code: string, eventId: string): string {
+  const url = new URL(EVENT_URL);
+  url.searchParams.set("pid", pixelId);
+  url.searchParams.set("event", "lead_created");
+  url.searchParams.set("event_id", eventId);
+  url.searchParams.set(CLICK_PARAM, code);
+  url.searchParams.set("data[type]", "customer_action");
+  return url.toString();
 }
 
 function browser(): AdWindow | undefined {
