@@ -14,7 +14,7 @@
  */
 
 /** From OpenAI Ads Manager > Conversions. Empty = everything here is off. */
-export const OPENAI_PIXEL_ID = "";
+export const OPENAI_PIXEL_ID = "NUVJTeDLPVtXPz8hWNbmNQ";
 
 const SCRIPT_URL = "https://bzrcdn.openai.com/sdk/oaiq.min.js";
 const CLICK_PARAM = "oppref";
