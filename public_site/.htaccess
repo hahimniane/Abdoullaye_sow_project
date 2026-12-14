@@ -6,6 +6,10 @@
   RewriteCond %{HTTPS} off
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+  # One address for the site: Google listed www and non-www as two copies.
+  RewriteCond %{HTTP_HOST} ^www\.laawoldigital\.com$ [NC]
+  RewriteRule ^ https://laawoldigital.com%{REQUEST_URI} [L,R=301]
+
   # The admin console moved to its own subdomain.
   RewriteRule ^admin(/.*)?$ https://admin.laawoldigital.com/ [L,R=301]
 

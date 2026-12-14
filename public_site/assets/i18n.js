@@ -2,6 +2,13 @@
   var storageKey = "laawol:lang";
   var defaultLang = "fr";
   var enToFr = {
+    "Ship barrels, boxes and packages, buy or ship a car, and find parking with registered businesses between the United States and West Africa. Clear prices and tracking on WhatsApp.": "Expédition de colis et de barils, achat et transport de voitures, stationnement — par des entreprises inscrites servant la diaspora entre les États-Unis et l’Afrique de l’Ouest. Prix clairs, suivi, assistance.",
+    "See the services registered businesses offer on Laawol: packages and barrels, cars, car transport and parking, with clear prices, routes and tracking.": "Découvrez les services proposés par des entreprises inscrites sur Laawol Digital, avec des prix, trajets, suivis et une assistance plus clairs.",
+    "Tell us what you want to ship, track or find. We can point you to the right registered business.": "Dites-nous ce que vous souhaitez expédier, suivre ou trouver. Nous pouvons orienter votre demande vers la bonne entreprise inscrite.",
+    "Apply to offer package shipping, cars and more on Laawol. Register your business, choose your services, and customers see you once you are approved.": "Postulez pour proposer l’expédition de colis, des voitures et plus sur Laawol Digital. Inscrivez votre entreprise, choisissez vos services et soyez visible après approbation.",
+    "Follow every package, barrel or car from departure to delivery. Tracking number, status updates and a direct link to the carrier’s tracking, in one place with your order.": "Suivez chaque colis, baril ou voiture du départ à la livraison. Numéro de suivi, mises à jour de statut et lien direct vers le suivi transporteur, au même endroit que votre commande.",
+    "Ship to Guinea": "Envoyer en Guinée",
+    "Ship to Sierra Leone": "Envoyer en Sierra Leone",
     "Laawol app home screen: send a package, track a shipment, see your orders.": "Écran d’accueil de l’application Laawol : envoyer un colis, suivre une expédition, voir ses commandes.",
     "Laawol app Activity screen: shipment tracking, orders and requests.": "Écran Activité de l’application Laawol : suivi des expéditions, commandes et demandes.",
     "What happens next": "Et ensuite",
@@ -172,7 +179,7 @@
     "In transit": "En transit",
     "Laawol — the road home.": "Laawol — la route vers le pays.",
     "Laawol Digital home": "Accueil Laawol Digital",
-    "Laawol Digital — Trusted Services from Registered Businesses": "Laawol Digital — Services de confiance proposés par des entreprises inscrites",
+    "Ship barrels, packages and cars to West Africa | Laawol": "Envoyer barils, colis et voitures en Afrique de l’Ouest | Laawol",
     "Laawol connects customers with registered businesses on both sides of the route — so services are easier to compare, track, and support.": "Laawol relie les clients à des entreprises inscrites des deux côtés du trajet, afin que les services soient plus faciles à comparer, suivre et accompagner.",
     "Laawol app Shipping screen showing packages, barrels, and car transport.": "Écran Expédition de l’application Laawol présentant les colis, les barils et le transport de voitures.",
     "Lawyers & professionals": "Avocats et professionnels",
@@ -511,7 +518,16 @@
   frToEn["Transport de véhicules"] = "Car transport";
   frToEn["Barils partagés"] = "Shared barrels";
 
+  // A page with its own language address (build-seo.mjs: <name>-en.html and the
+  // route pages) always reads in that language, and the visitor keeps it.
+  var pageLang = document.documentElement.getAttribute("data-page-lang");
+  if (pageLang !== "en" && pageLang !== "fr") pageLang = null;
+  if (pageLang) {
+    try { localStorage.setItem(storageKey, pageLang); } catch (_) {}
+  }
+
   function getLang() {
+    if (pageLang) return pageLang;
     try {
       return localStorage.getItem(storageKey) === "en" ? "en" : "fr";
     } catch (_) {
@@ -524,15 +540,14 @@
     try {
       localStorage.setItem(storageKey, targetLang);
     } catch (_) {}
-    var page = location.pathname.split("/").pop();
-    var legalTarget = {
-      "privacy.html": targetLang === "en" ? "privacy-en.html" : "privacy.html",
-      "privacy-en.html": targetLang === "fr" ? "privacy.html" : "privacy-en.html",
-      "terms.html": targetLang === "en" ? "terms-en.html" : "terms.html",
-      "terms-en.html": targetLang === "fr" ? "terms.html" : "terms-en.html",
-    }[page];
-    if (legalTarget && legalTarget !== page) {
-      location.href = legalTarget;
+    // Each language has its own address, which Google lists. A French page
+    // already shown in English (an old link) only needs a reload.
+    var current = document.documentElement.lang === "en" ? "en" : "fr";
+    var other = document.querySelector('link[rel="alternate"][hreflang="' + targetLang + '"]');
+    var target = other && new URL(other.href).pathname;
+    var here = location.pathname.replace(/\/index\.html$/, "/");
+    if (target && current !== targetLang && target !== here) {
+      location.href = target + location.search + location.hash;
       return;
     }
     location.reload();

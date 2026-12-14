@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" translate="no" class="notranslate">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
+  <title>List your business — Laawol Digital</title>
+  <meta name="description" content="Apply to offer package shipping, cars and more on Laawol. Register your business, choose your services, and customers see you once you are approved." />
+  <meta name="theme-color" content="#032346" />
+  <!-- seo:start (build-seo.mjs) -->
+  <link rel="canonical" href="https://laawoldigital.com/partner-en.html" />
+  <link rel="alternate" hreflang="en" href="https://laawoldigital.com/partner-en.html" />
+  <link rel="alternate" hreflang="fr" href="https://laawoldigital.com/partner.html" />
+  <link rel="alternate" hreflang="x-default" href="https://laawoldigital.com/partner-en.html" />
+  <meta property="og:site_name" content="Laawol" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="List your business — Laawol Digital" />
+  <meta property="og:description" content="Apply to offer package shipping, cars and more on Laawol. Register your business, choose your services, and customers see you once you are approved." />
+  <meta property="og:url" content="https://laawoldigital.com/partner-en.html" />
+  <meta property="og:image" content="https://laawoldigital.com/assets/home/delivery-conakry.jpg" />
+  <!-- seo:end -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css?v=34" /><link rel="stylesheet" href="assets/theme.css?v=2w" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <style>
+    /* Partner application — scoped styles layered on top of the shared form CSS */
+    .apply-inner{max-width:760px; margin:0 auto}
+    .apply-card{background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg); padding:26px; box-shadow:var(--shadow); margin-bottom:22px}
+    .apply-card h2{font-size:20px; color:var(--ink); display:flex; align-items:center; gap:10px}
+    .apply-card .card-sub{color:var(--ink-soft); font-size:14.5px; margin:6px 0 18px}
+    .apply-card .field-row{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+    .apply-card label.fld{display:block; font-weight:700; font-size:14px; color:var(--ink-soft); margin-bottom:16px}
+    .apply-card input[type=text],.apply-card input[type=email],.apply-card input[type=tel],.apply-card input[type=password],.apply-card input[type=url],.apply-card select,.apply-card textarea{width:100%; margin-top:7px; padding:13px 14px; border:1.5px solid var(--line); border-radius:12px; font:inherit; font-size:15px; background:var(--bg); color:var(--ink); transition:border-color .15s ease, box-shadow .15s ease}
+    .apply-card input:focus,.apply-card select:focus,.apply-card textarea:focus{outline:none; border-color:var(--teal); box-shadow:0 0 0 4px rgba(3,35,70,.14); background:#fff}
+    .apply-card textarea{resize:vertical}
+    .partner-service-list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+    .partner-service-choice{position:relative; display:flex; min-height:78px; gap:12px; align-items:flex-start; border:1.5px solid var(--line); border-radius:14px; padding:14px; cursor:pointer; background:var(--bg); transition:border-color .15s ease, background .15s ease, box-shadow .15s ease}
+    .partner-service-choice:hover{border-color:var(--teal)}
+    .partner-service-choice.on{border-color:var(--teal); background:rgba(3,35,70,.06); box-shadow:0 0 0 3px rgba(3,35,70,.08)}
+    .partner-service-choice input{flex:0 0 auto; margin-top:3px; width:18px; height:18px; accent-color:var(--teal)}
+    .partner-service-text b{display:block; color:var(--ink); font-size:15px; line-height:1.25}
+    .partner-service-text span{display:block; color:var(--ink-soft); font-size:13.5px; line-height:1.35; margin-top:3px}
+    .logo-row{display:flex; align-items:center; gap:16px}
+    .logo-prev{width:64px; height:64px; border-radius:14px; object-fit:cover; border:1px solid var(--line); background:var(--bg); display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:22px}
+    .form-msg{display:none; padding:13px 15px; border-radius:12px; font-size:14px; font-weight:600; margin-bottom:16px}
+    .form-msg.err{display:block; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca}
+    .form-msg.ok{display:block; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0}
+    .apply-success{display:none; text-align:center; background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg); padding:40px 26px; box-shadow:var(--shadow)}
+    .apply-success .tick{width:64px; height:64px; border-radius:50%; background:rgba(3,35,70,.12); color:var(--teal); display:inline-flex; align-items:center; justify-content:center; font-size:34px; margin-bottom:14px}
+    .apply-success h2{font-size:24px; color:var(--ink)}
+    .apply-success p{color:var(--ink-soft); max-width:460px; margin:12px auto 0}
+    .apply-success .btn{margin-top:22px}
+    .hint{color:var(--muted); font-size:12px; margin-top:6px}
+    .req{color:#dc2626}
+    .signed-note{background:rgba(3,35,70,.06); border:1px solid rgba(3,35,70,.25); border-radius:12px; padding:12px 14px; font-size:14px; color:var(--ink-soft); margin-bottom:16px}
+    .consent-row{display:flex; align-items:flex-start; gap:10px; font-size:14px; color:var(--ink-soft); cursor:pointer; margin-bottom:14px}
+    .consent-row:last-child{margin-bottom:0}
+    .consent-row input{flex:0 0 auto; margin-top:3px; width:18px; height:18px; accent-color:var(--teal)}
+    .consent-row a{color:var(--teal); font-weight:600}
+    @media (max-width:680px){ .apply-card .field-row,.partner-service-list{grid-template-columns:1fr} }
+  </style>
+</head>
+<body class="lw">
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="index-en.html" aria-label="Laawol Digital home">
+        <span class="brand-mark" aria-hidden="true"><img src="assets/logo.png" alt="Laawol" width="36" height="36" style="border-radius:9px;display:block" /></span>
+        <span class="brand-text">Laawol<span>Digital</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="services-en.html">Services</a>
+        <a href="tracking-en.html">Order tracking</a>
+        <a href="app-en.html">The app</a>
+        <a href="about-en.html">About</a>
+        <a href="partner-en.html" class="active">For businesses</a>
+        <a href="contact-en.html">Contact</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="h-signin" href="https://customer.laawoldigital.com">Log in</a>
+        <a class="h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel">Send a package</a>
+      </div>
+      <button class="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
+    </div>
+    <div class="mobile-menu" id="mobileMenu">
+      <a href="index-en.html">Home</a>
+      <a href="services-en.html">Services</a>
+      <a href="tracking-en.html">Order tracking</a>
+      <a href="app-en.html">The app</a>
+      <a href="about-en.html">About</a>
+      <a href="contact-en.html">Contact</a>
+      <a href="partner-en.html" class="active">For businesses</a>
+      <a href="app-en.html">Get the app</a>
+      <a class="btn h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel">Send a package</a>
+      <a class="btn btn-primary" href="https://customer.laawoldigital.com">Use Laawol online</a>
+    </div>
+  </header>
+
+  <section class="page-head"><div class="hero-bg" aria-hidden="true"></div><div class="container">
+    <h1>List your business on Laawol</h1>
+    <p>Apply once, choose the services you offer, and prepare your operations. Customers see your business after platform approval.</p>
+  </div></section>
+
+  <section class="section" style="padding-top:36px"><div class="container apply-inner">
+    <aside class="apply-next" aria-label="What happens next">
+      <h2>What happens next</h2>
+      <ol>
+        <li><span class="n">1</span><div><b>Send your application</b><p>Choose your services and describe your business.</p></div></li>
+        <li><span class="n">2</span><div><b>Set up your console right away</b><p>Add your destinations, listings and staff while we review your application.</p></div></li>
+        <li><span class="n">3</span><div><b>Laawol approves your business</b><p>Our team checks your business. Customers only see approved businesses.</p></div></li>
+        <li><span class="n">4</span><div><b>Customers find you</b><p>Once approved, your business appears on Laawol and in the app.</p></div></li>
+      </ol>
+    </aside>
+
+    <!-- Success state -->
+    <div class="apply-success" id="applySuccess">
+      <span class="tick" aria-hidden="true">✓</span>
+      <h2>Application submitted</h2>
+      <p>Thanks! Your business application is now pending platform approval. You can sign in to the admin console to set up destinations, listings, and staff right away — customers will see you once you're approved.</p>
+      <a class="btn btn-primary btn-lg" href="https://admin.laawoldigital.com" id="goAdmin">Open the admin console</a>
+    </div>
+
+    <!-- Application form -->
+    <form id="applyForm" novalidate>
+      <div class="form-msg" id="formMsg" role="alert"></div>
+
+      <div class="apply-card">
+        <h2>Owner account</h2>
+        <p class="card-sub" id="ownerSub">Create the login you'll use to manage your business.</p>
+        <div class="signed-note" id="signedNote" style="display:none"></div>
+        <div class="field-row">
+          <label class="fld">Full name <span class="req">*</span>
+            <input type="text" id="ownerName" name="ownerName" autocomplete="name" required />
+          </label>
+          <label class="fld">Phone <span class="req">*</span>
+            <input type="tel" id="ownerPhone" name="ownerPhone" autocomplete="tel" placeholder="+1 555 123 4567" data-phone-autocode="true" required />
+          </label>
+        </div>
+        <div id="credFields">
+          <div class="field-row">
+            <label class="fld">Email <span class="req">*</span>
+              <input type="email" id="email" name="email" autocomplete="email" required />
+            </label>
+            <label class="fld">Password <span class="req">*</span>
+              <input type="password" id="password" name="password" autocomplete="new-password" minlength="6" required />
+              <span class="hint">At least 6 characters.</span>
+            </label>
+          </div>
+          <label class="fld">Confirm password <span class="req">*</span>
+            <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password" required />
+          </label>
+        </div>
+      </div>
+
+      <div class="apply-card">
+        <h2>Services you offer</h2>
+        <p class="card-sub">Pick everything your business can provide. You can adjust these later.</p>
+        <div class="partner-service-list" id="svcList"></div>
+      </div>
+
+      <div class="apply-card">
+        <h2>Business profile</h2>
+        <p class="card-sub">This is what the platform reviews. Customers only see approved businesses.</p>
+        <label class="fld">Business name <span class="req">*</span>
+          <input type="text" id="businessName" name="businessName" required />
+        </label>
+        <div class="field-row">
+          <label class="fld">Business phone
+            <input type="tel" id="businessPhone" name="businessPhone" placeholder="Optional" data-phone-autocode="true" />
+          </label>
+          <label class="fld">Business email
+            <input type="email" id="businessEmail" name="businessEmail" placeholder="Optional" />
+          </label>
+        </div>
+        <label class="fld">Website
+          <input type="url" id="businessWebsite" name="businessWebsite" placeholder="https:// (optional)" />
+        </label>
+        <div class="field-row">
+          <label class="fld">Business country <span class="req">*</span>
+            <select id="businessCountry" name="businessCountry" required>
+              <option value="">Select a country</option>
+            </select>
+          </label>
+          <label class="fld">Business city <span class="req">*</span>
+            <select id="businessCity" name="businessCity" disabled required>
+              <option value="">Select a city</option>
+            </select>
+            <input type="text" id="businessCityText" name="businessCityText" placeholder="Enter a city" autocomplete="address-level2" hidden disabled />
+          </label>
+        </div>
+        <label class="fld">Street address <span class="req">*</span>
+          <input type="text" id="businessStreet" name="businessStreet" autocomplete="street-address" required />
+          <span class="hint">Default drop-off address for your customers.</span>
+        </label>
+        <div class="field-row">
+          <label class="fld">State or region
+            <input type="text" id="businessState" name="businessState" autocomplete="address-level1" />
+          </label>
+          <label class="fld">Postal code
+            <input type="text" id="businessPostal" name="businessPostal" autocomplete="postal-code" placeholder="Optional" />
+          </label>
+        </div>
+        <label class="fld">Tell us about your service
+          <textarea id="serviceNote" name="serviceNote" rows="4" placeholder="Routes, pricing, experience, anything useful for approval (optional)"></textarea>
+        </label>
+        <label class="fld">Logo or storefront image (optional)
+          <div class="logo-row">
+            <span class="logo-prev" id="logoPrev" aria-hidden="true">＋</span>
+            <input type="file" id="logo" name="logo" accept="image/*" />
+          </div>
+        </label>
+      </div>
+
+      <div class="apply-card">
+        <h2>Terms</h2>
+        <label class="consent-row">
+          <input type="checkbox" id="legalAccept" required />
+          <span>I accept the <a href="terms-en.html" target="_blank" rel="noreferrer">Terms of Service</a> and the <a href="privacy-en.html" target="_blank" rel="noreferrer">Privacy Policy</a>. <span class="req">*</span></span>
+        </label>
+        <label class="consent-row">
+          <input type="checkbox" id="marketplaceAccept" required />
+          <span>I understand that the selected business is the independent service provider responsible for fulfillment, timing, and performance. <span class="req">*</span></span>
+        </label>
+      </div>
+
+      <button class="btn btn-primary btn-lg" type="submit" id="submitBtn" style="width:100%">Submit application</button>
+      <small class="form-note">By submitting, you create a Laawol business account and agree to platform review. You can set up your dashboard immediately; customers see you after approval.</small>
+    </form>
+  </div></section>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="index-en.html"><span class="brand-mark"><img src="assets/logo.png" alt="Laawol" width="32" height="32" style="border-radius:8px;display:block" /></span><span class="brand-text light">Laawol<span>Digital</span></span></a>
+        <p>A trusted platform for the African diaspora: registered businesses offer package and barrel shipping, car sales, transport, and parking — with clear prices and real tracking.</p>
+      </div>
+      <div class="footer-col"><h4>Explore</h4>
+        <a href="services-en.html">Services</a><a href="tracking-en.html">Order tracking</a><a href="app-en.html">The app</a><a href="about-en.html">About</a>
+      </div>
+      <div class="footer-col"><h4>Company</h4>
+        <a href="about-en.html">Our story</a><a href="partner-en.html">List your business</a><a href="contact-en.html">Contact</a><a href="https://admin.laawoldigital.com">Admin console</a>
+      </div>
+      <div class="footer-col"><h4>Get the app</h4>
+        <a href="https://apps.apple.com/app/laawol/id6791795025" target="_blank" rel="noopener">iOS — App Store</a><a href="https://play.google.com/store/apps/details?id=com.laawoldigital.app" target="_blank" rel="noopener">Android — Google Play</a><a href="contact-en.html" data-cms-contact="supportEmail" data-cms-contact-href="supportEmail">Support</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© <span id="year"></span> Laawol Digital. All rights reserved.</span>
+      <span class="footer-legal"><a href="privacy-en.html">Privacy</a><span aria-hidden="true"> · </span><a href="terms-en.html">Terms of Service</a></span>
+      <span class="footer-tag">“Laawol” means “the road” in Pular. Laawol — the road home.</span>
+    </div>
+  </footer>
+
+  <script src="assets/script.js?v=13"></script>
+  <script src="assets/mailto.js?v=2" defer></script>
+  <script src="assets/site-config.js?v=3"></script>
+  <script src="assets/chat.js?v=7" defer></script>
+  <script src="assets/i18n.js?v=21"></script>
+  <script src="assets/country-catalog.js?v=1"></script>
+  <script src="assets/content.js?v=12"></script><script src="assets/site.js?v=2" defer></script>
+
+  <script type="module">
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
+    import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
+    import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+    // Same Firebase project the mobile app and admin console use.
+    // (assets/site-config.js is the single source for the project values.)
+    const firebaseConfig = window.LAAWOL_CONFIG.firebase;
+    const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+    // createCustomerUser/submitBusinessApplication enforce App Check in
+    // production; without this, every call from this page fails with a
+    // generic "Unauthenticated" error (Firebase reports a missing/invalid
+    // App Check token on a callable the same way it reports a missing auth
+    // token, which is misleading). Same reCAPTCHA Enterprise key admin_web
+    // uses, already registered for laawoldigital.com.
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(window.LAAWOL_CONFIG.appCheckSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+    const auth = getAuth(app);
+    const functions = getFunctions(app); // default region us-central1, matches mobile
+    const storage = getStorage(app);
+    const CITY_OPTIONS = {
+      "United States": ["New York", "Bronx", "Brooklyn", "Manhattan", "Queens", "Newark", "Jersey City", "Philadelphia", "Atlanta"],
+      "Guinea": ["Conakry", "Kankan", "Labe", "Nzerekore", "Kindia", "Mamou"],
+      "Senegal": ["Dakar", "Touba", "Thiès", "Saint-Louis", "Kaolack", "Ziguinchor"],
+      "Mali": ["Bamako", "Sikasso", "Mopti", "Ségou", "Kayes", "Koutiala"],
+      "Côte d'Ivoire": ["Abidjan", "Bouaké", "Yamoussoukro", "Daloa", "San-Pedro", "Korhogo"],
+      "Gambia": ["Banjul", "Serekunda", "Brikama", "Bakau", "Farafenni"],
+      "Sierra Leone": ["Freetown", "Bo", "Kenema", "Makeni", "Koidu"],
+      "Liberia": ["Monrovia", "Gbarnga", "Buchanan", "Ganta", "Kakata"],
+    };
+
+    // Service catalog — mirrors my_flutter_app/lib/models/business_service.dart
+    const SERVICES = [
+      { key: "barrelShipping", label: "Package shipping", desc: "Barrels, boxes, suitcases and parcels, by sea or air." },
+      // Shared barrels: paused platform-wide (Settings -> Feature availability
+      // -> Shared barrel pools). Not deleted, just hidden until re-enabled.
+      // { key: "sharedBarrels", label: "Shared barrels", desc: "Manage partial barrels, drop-offs, and customer consolidation." },
+      { key: "carSales",       label: "Car sales", desc: "Publish cars so customers can browse and buy them." },
+      { key: "carParking",     label: "Car parking", desc: "Manage parked cars and parking receipts." },
+      { key: "carTransport",   label: "Car transport", desc: "Track vehicle transport requests." },
+    ];
+
+    // Not a real service key: a request the platform team reviews.
+    const INVENTORY_REQUEST = { label: "Inventory", desc: "Track stock and sell at the counter. You can register with Inventory alone. Switched on by our team after approval." };
+
+    const $ = (id) => document.getElementById(id);
+    const form = $("applyForm");
+    const msg = $("formMsg");
+    const submitBtn = $("submitBtn");
+    const businessCountry = $("businessCountry");
+    const businessCity = $("businessCity");
+    const businessCityText = $("businessCityText");
+    const countryCatalog = window.LaawolCountryCatalog;
+
+    // Must match functions/marketplace_disclosure.js exactly — the backend
+    // rejects createCustomerUser/submitBusinessApplication without these.
+    const LEGAL_ACCEPTANCE_VERSION = "terms-privacy-marketplace-v1";
+    const MARKETPLACE_DISCLOSURE_VERSION = "marketplace-provider-responsibility-v1";
+
+    function localize(value) {
+      return window.LaawolI18n && typeof window.LaawolI18n.localize === "function"
+        ? window.LaawolI18n.localize(value)
+        : value;
+    }
+
+    if (countryCatalog && typeof countryCatalog.populateCountrySelect === "function") {
+      countryCatalog.populateCountrySelect(businessCountry);
+    }
+
+    function setBusinessCityOptions() {
+      const cities = CITY_OPTIONS[businessCountry.value] || [];
+      businessCity.innerHTML = "";
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = localize("Select a city");
+      businessCity.appendChild(placeholder);
+      cities.forEach((city) => {
+        const option = document.createElement("option");
+        option.value = city;
+        option.textContent = city;
+        businessCity.appendChild(option);
+      });
+      const hasCountry = businessCountry.value.trim().length > 0;
+      const useTextCity = hasCountry && cities.length === 0;
+      businessCity.hidden = useTextCity;
+      businessCity.disabled = useTextCity || !hasCountry;
+      businessCity.required = !useTextCity;
+      businessCityText.hidden = !useTextCity;
+      businessCityText.disabled = !useTextCity;
+      businessCityText.required = useTextCity;
+      if (!useTextCity) businessCityText.value = "";
+      if (useTextCity) businessCity.value = "";
+    }
+
+    function selectedDialCode() {
+      if (countryCatalog && typeof countryCatalog.dialCodeForCountry === "function") {
+        return countryCatalog.dialCodeForCountry(businessCountry.value);
+      }
+      return "";
+    }
+
+    function isOnlyPrefix(value, prefix) {
+      return value.replace(/\s+/g, "") === prefix;
+    }
+
+    function applyPhoneCountryCode(input, dialCode) {
+      const prefix = dialCode ? "+" + dialCode : "";
+      const previousPrefix = input.dataset.autoDialPrefix || "";
+      const value = input.value.trim();
+      input.placeholder = prefix ? prefix + " 555 123 4567" : localize("Phone number");
+      if (!prefix) return;
+
+      if (!value || (previousPrefix && isOnlyPrefix(value, previousPrefix))) {
+        input.value = prefix + " ";
+      } else if (previousPrefix && value.startsWith(previousPrefix + " ")) {
+        const rest = value.slice(previousPrefix.length).trim();
+        input.value = rest ? prefix + " " + rest : prefix + " ";
+      } else if (!value.startsWith("+") && /^\d[\d\s().-]*$/.test(value)) {
+        input.value = prefix + " " + value;
+      }
+      input.dataset.autoDialPrefix = prefix;
+    }
+
+    function syncPhoneCountryCodes() {
+      const dialCode = selectedDialCode();
+      document.querySelectorAll("[data-phone-autocode='true']").forEach((input) => {
+        applyPhoneCountryCode(input, dialCode);
+      });
+    }
+
+    businessCountry.addEventListener("change", () => {
+      setBusinessCityOptions();
+      syncPhoneCountryCodes();
+    });
+    document.querySelectorAll("[data-phone-autocode='true']").forEach((input) => {
+      input.addEventListener("focus", () => {
+        if (!input.value.trim()) applyPhoneCountryCode(input, selectedDialCode());
+      });
+    });
+    setBusinessCityOptions();
+    syncPhoneCountryCodes();
+
+    // Build service checkboxes (all selected by default, like mobile)
+    const svcList = $("svcList");
+    SERVICES.forEach((s) => {
+      const lab = document.createElement("label");
+      lab.className = "partner-service-choice on";
+      lab.innerHTML =
+        '<input type="checkbox" value="' + s.key + '" checked />' +
+        '<span class="partner-service-text"><b>' + s.label + '</b><span>' + s.desc + '</span></span>';
+      const cb = lab.querySelector("input");
+      cb.addEventListener("change", () => lab.classList.toggle("on", cb.checked));
+      svcList.appendChild(lab);
+    });
+    // Inventory is never self-served: the platform team switches it on after
+    // approval. This card only REQUESTS it (sent as requestInventory, never
+    // inside enabledServices) and starts unchecked. Asking for it does satisfy
+    // the "choose at least one service" rule: a shop can register with
+    // Inventory alone, and the server accepts an application with no services
+    // when requestInventory is true.
+    const inventoryLabel = document.createElement("label");
+    inventoryLabel.className = "partner-service-choice";
+    inventoryLabel.innerHTML =
+      '<input type="checkbox" id="requestInventory" />' +
+      '<span class="partner-service-text"><b>' + INVENTORY_REQUEST.label + '</b><span>' + INVENTORY_REQUEST.desc + '</span></span>';
+    const inventoryBox = inventoryLabel.querySelector("input");
+    inventoryBox.addEventListener("change", () => inventoryLabel.classList.toggle("on", inventoryBox.checked));
+    svcList.appendChild(inventoryLabel);
+    const selectedServices = () =>
+      Array.from(svcList.querySelectorAll("input[value]:checked")).map((c) => c.value);
+    const inventoryRequested = () => inventoryBox.checked === true;
+    const reducedMotion = window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const scrollToPanel = (node) => {
+      node.scrollIntoView({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "center",
+      });
+    };
+
+    // Logo preview
+    let logoFile = null;
+    $("logo").addEventListener("change", (e) => {
+      logoFile = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+      const prev = $("logoPrev");
+      if (logoFile) {
+        const url = URL.createObjectURL(logoFile);
+        prev.style.backgroundImage = "url(" + url + ")";
+        prev.style.backgroundSize = "cover";
+        prev.textContent = "";
+      } else {
+        prev.style.backgroundImage = "";
+        prev.textContent = "＋";
+      }
+    });
+
+    // Public marketing page: every applicant gets (or signs into) their OWN
+    // business account. We deliberately do NOT reuse any pre-existing browser
+    // session — doing so could convert a signed-in admin/customer into a
+    // business owner. The submit handler always signs in as the entered email
+    // before calling submitBusinessApplication.
+
+    const PHONE_OK = (v) => {
+      const raw = String(v || "").trim();
+      if (!raw || /[A-Za-z]/.test(raw)) return false;
+      const norm = raw.replace(/[\s().-]/g, "");
+      if (!/^\+?\d+$/.test(norm)) return false;
+      const digits = norm.replace(/\D/g, "");
+      return digits.length >= 7 && digits.length <= 15;
+    };
+    const EMAIL_OK = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim());
+
+    function showError(text) {
+      msg.className = "form-msg err";
+      msg.textContent = text;
+      scrollToPanel(msg);
+    }
+    function clearMsg() { msg.className = "form-msg"; msg.textContent = ""; }
+
+    async function uploadLogo(businessId) {
+      const ext = (logoFile.name.split(".").pop() || "jpg").toLowerCase();
+      const safe = ["jpg", "jpeg", "png", "webp"].includes(ext) ? ext : "jpg";
+      const path = "businesses/" + businessId + "/profile/profile_" + Date.now() + "." + safe;
+      const r = storageRef(storage, path);
+      await uploadBytes(r, logoFile, { contentType: logoFile.type || "image/jpeg" });
+      return { path, url: await getDownloadURL(r) };
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearMsg();
+
+      const ownerName = $("ownerName").value.trim();
+      const ownerPhone = $("ownerPhone").value.trim();
+      const email = $("email").value.trim();
+      const password = $("password").value;
+      const confirmPassword = $("confirmPassword").value;
+      const businessName = $("businessName").value.trim();
+      const businessPhone = $("businessPhone").value.trim();
+      const businessEmail = $("businessEmail").value.trim();
+      const businessWebsite = $("businessWebsite").value.trim();
+      const selectedCountry = businessCountry.value.trim();
+      const selectedCity = (businessCity.hidden ? businessCityText.value : businessCity.value).trim();
+      const selectedStreet = $("businessStreet").value.trim();
+      const selectedState = $("businessState").value.trim();
+      const selectedPostal = $("businessPostal").value.trim();
+      const serviceNote = $("serviceNote").value.trim();
+      const services = selectedServices();
+
+      // Client-side validation (server re-validates everything)
+      if (!ownerName) return showError("Veuillez saisir le nom complet du propriétaire.");
+      if (!PHONE_OK(ownerPhone)) return showError("Saisissez un numéro de téléphone propriétaire valide (7 à 15 chiffres).");
+      if (!EMAIL_OK(email)) return showError("Saisissez une adresse email valide.");
+      if (password.length < 6) return showError("Le mot de passe doit contenir au moins 6 caractères.");
+      if (password !== confirmPassword) return showError("Les mots de passe ne correspondent pas.");
+      if (!services.length && !inventoryRequested()) return showError("Choisissez au moins un service d’entreprise.");
+      if (!businessName) return showError("Veuillez saisir le nom de votre entreprise.");
+      if (!selectedCountry) return showError("Sélectionnez le pays de votre entreprise.");
+      if (!selectedCity) return showError("Sélectionnez la ville de votre entreprise.");
+      if (!selectedStreet) return showError("Saisissez l’adresse (rue) de votre entreprise.");
+      if (selectedCountry === "United States" && !selectedState) return showError("Saisissez l’état de votre entreprise (obligatoire aux États-Unis).");
+      if (businessPhone && !PHONE_OK(businessPhone)) return showError("Saisissez un téléphone d’entreprise valide, ou laissez ce champ vide.");
+      if (businessEmail && !EMAIL_OK(businessEmail)) return showError("Saisissez un email d’entreprise valide, ou laissez ce champ vide.");
+      if (!$("legalAccept").checked) return showError("Veuillez accepter les conditions d’utilisation et la politique de confidentialité.");
+      if (!$("marketplaceAccept").checked) return showError("Veuillez confirmer que vous comprenez votre rôle de prestataire indépendant.");
+
+      submitBtn.disabled = true;
+      // localize() maps through the i18n dictionary for the CURRENT language -
+      // a hardcoded string here shows French to English readers (the page
+      // walker only translates static markup, not text set after a click).
+      submitBtn.textContent = localize("Envoi…");
+      submitBtn.classList.add("is-loading");
+      submitBtn.setAttribute("aria-busy", "true");
+
+      try {
+        // 1. Always create (or sign into) the applicant's OWN account, and make
+        //    it the active session before applying. This guarantees the
+        //    application is filed under the applicant — never a pre-existing
+        //    admin/customer session that happened to be in the browser.
+        try {
+          const createUser = httpsCallable(functions, "createCustomerUser");
+          const res = await createUser({
+            email,
+            password,
+            fullName: ownerName,
+            phone: ownerPhone,
+            legalAcceptance: { accepted: true, version: LEGAL_ACCEPTANCE_VERSION, locale: "fr" },
+          });
+          const signInEmail = (res.data && res.data.email) ? res.data.email : email;
+          await signInWithEmailAndPassword(auth, signInEmail, password);
+        } catch (err) {
+          // Account may already exist — sign the applicant in with the password they entered.
+          if (err && (err.code === "functions/already-exists" || /already/i.test(err.message || ""))) {
+            try {
+              await signInWithEmailAndPassword(auth, email, password);
+            } catch (signInErr) {
+              throw new Error("Un compte existe déjà pour cet email. Saisissez le bon mot de passe pour continuer.");
+            }
+          } else {
+            throw err;
+          }
+        }
+        const currentUser = auth.currentUser;
+
+        // 2. Submit the business application (same callable the mobile app uses)
+        const submit = httpsCallable(functions, "submitBusinessApplication");
+        const appRes = await submit({
+          ownerName,
+          ownerPhone,
+          businessName,
+          businessPhone,
+          businessEmail: businessEmail || (currentUser && currentUser.email) || email,
+          businessWebsite,
+          enabledServices: services,
+          requestInventory: inventoryRequested(),
+          serviceNote,
+          addressLine1: selectedStreet,
+          city: selectedCity,
+          country: selectedCountry,
+          state: selectedState,
+          postalCode: selectedPostal,
+          marketplaceDisclosure: { accepted: true, version: MARKETPLACE_DISCLOSURE_VERSION, locale: "fr" },
+        });
+        const businessId = appRes.data && appRes.data.businessId;
+
+        // 3. Optional logo upload (mirrors mobile: only when an image was chosen)
+        if (businessId && logoFile) {
+          try {
+            const up = await uploadLogo(businessId);
+            const updateProfile = httpsCallable(functions, "updateBusinessProfile");
+            await updateProfile({
+              businessId,
+              name: businessName,
+              phone: businessPhone,
+              email: businessEmail || (currentUser && currentUser.email) || email,
+              website: businessWebsite,
+              enabledServices: services,
+              profileImageUrl: up.url,
+              profileImagePath: up.path,
+              serviceNote,
+              addressLine1: selectedStreet,
+              city: selectedCity,
+              country: selectedCountry,
+              state: selectedState,
+              postalCode: selectedPostal,
+              carHoldPricingMode: "flat",
+              carHoldFlatFee: 500,
+              carHoldDailyRate: 100,
+              carHoldMaxDays: 14,
+            });
+          } catch (imgErr) {
+            console.warn("Logo upload failed (application still submitted):", imgErr);
+          }
+        }
+
+        // 4. Success
+        form.style.display = "none";
+        $("applySuccess").style.display = "block";
+        scrollToPanel($("applySuccess"));
+      } catch (err) {
+        console.error("Business application failed:", err);
+        const friendly = (err && err.message) ? err.message.replace(/^functions\/[a-z-]+:?\s*/i, "") : "Une erreur est survenue. Veuillez réessayer.";
+        showError(friendly);
+        submitBtn.disabled = false;
+        submitBtn.textContent = localize("Envoyer la demande");
+        submitBtn.classList.remove("is-loading");
+        submitBtn.removeAttribute("aria-busy");
+      }
+    });
+  </script>
+</body>
+</html>

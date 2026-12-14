@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://laawoldigital.com/sitemap.xml

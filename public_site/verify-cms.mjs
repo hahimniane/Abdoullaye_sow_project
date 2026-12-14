@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { build as buildSeo } from "./build-seo.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const htmlFiles = readdirSync(root)
@@ -409,3 +410,9 @@ for (const key of [
 console.log(
   `Verified public CMS/privacy hooks across ${htmlFiles.length} HTML files.`,
 );
+
+// Google pages (build-seo.mjs): the committed files are what the script makes.
+for (const [file, text] of Object.entries(buildSeo())) {
+  assert(existsSync(path.join(root, file)) && read(file) === text,
+    `${file} is out of date: run node public_site/build-seo.mjs`);
+}

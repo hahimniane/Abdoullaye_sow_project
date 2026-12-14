@@ -47,3 +47,12 @@
   # card's page in the browser.
   RewriteRule ^c/([A-Za-z0-9]{8})/?$ /?service=business-card&c=$1 [R=302,L]
 </IfModule>
+
+# The business and admin consoles are for staff: keep their sign-in pages out of
+# Google. The customer site (same file) stays listed.
+<IfModule mod_setenvif.c>
+  SetEnvIfNoCase Host ^(admin|business)\. LAAWOL_STAFF_CONSOLE
+</IfModule>
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex" env=LAAWOL_STAFF_CONSOLE
+</IfModule>

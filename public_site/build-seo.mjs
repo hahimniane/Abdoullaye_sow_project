@@ -1,0 +1,260 @@
+// Gives Google something to list: an English address for every French page, the
+// route pages, the sitemap, and the canonical/hreflang tags.
+//
+//   node public_site/build-seo.mjs          write the files
+//   node public_site/build-seo.mjs --check  fail when a file is out of date
+//
+// The French page is the source. Its English twin (<name>-en.html) is made from
+// it with the same dictionary the language button uses (assets/i18n.js), so the
+// words are written once. Never edit a *-en.html listed in TWINS by hand.
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import { ROUTES, WORDS, PRICES_AS_OF } from "./seo-routes.mjs";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const SITE = "https://laawoldigital.com";
+const read = (f) => readFileSync(path.join(root, f), "utf8");
+
+/** French pages whose English twin is generated. */
+export const TWINS = ["index", "services", "about", "app", "contact", "partner", "tracking"];
+/** Pages written by hand in both languages. */
+const LEGAL = ["privacy", "terms", "sms"];
+const START = "<!-- seo:start (build-seo.mjs) -->";
+const END = "<!-- seo:end -->";
+
+export const url = (f) => `${SITE}/${f === "index.html" ? "" : f}`;
+
+function dictionary() {
+  const window = {};
+  vm.runInNewContext(read("assets/i18n.js"), {
+    window, document: { addEventListener() {}, documentElement: { getAttribute: () => null } },
+    localStorage: { getItem: () => "en", setItem() {} },
+  });
+  return window.LaawolI18n.localize;
+}
+
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: "\u00a0" };
+const decode = (s) => s.replace(/&(amp|lt|gt|quot|nbsp);/g, (_, e) => ENTITIES[e]);
+const escText = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/(\d) \$/g, "$1\u00a0$$").replace(/\u00a0/g, "&nbsp;");
+const escAttr = (s) => escText(s).replace(/"/g, "&quot;");
+
+/** Splits HTML so scripts, styles and comments are never touched. */
+function translateHtml(html, localize) {
+  return html.split(/(<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<[^>]+>)/).map((part) => {
+    if (!part) return part;
+    if (/^<(!--|script|style)/.test(part)) return part;
+    if (part.startsWith("<")) {
+      return part.replace(/ (aria-label|alt|placeholder|title|content)="([^"]*)"/g, (all, name, value) => {
+        const plain = decode(value);
+        const out = localize(plain);
+        return out === plain ? all : ` ${name}="${escAttr(out)}"`;
+      });
+    }
+    const trimmed = part.trim();
+    if (!trimmed) return part;
+    const plain = decode(trimmed);
+    const out = localize(plain);
+    return out === plain ? part : part.replace(trimmed, () => escText(out));
+  }).join("");
+}
+
+/** Links between pages stay in the reader's language. */
+function localLinks(html, lang) {
+  const map = {};
+  for (const name of [...TWINS, ...LEGAL]) map[`${name}.html`] = `${name}-en.html`;
+  for (const r of ROUTES) map[r.files.fr] = r.files.en;
+  const table = lang === "en" ? map : Object.fromEntries(Object.entries(map).map(([a, b]) => [b, a]));
+  return html.replace(/ href="([a-z0-9-]+\.html)([#?][^"]*)?"/g, (all, file, rest = "") =>
+    table[file] ? ` href="${table[file]}${rest}"` : all);
+}
+
+function seoBlock({ fr, en, self, extra = "" }) {
+  const html = self === "en" ? en : fr;
+  return [START,
+    `  <link rel="canonical" href="${url(html)}" />`,
+    `  <link rel="alternate" hreflang="en" href="${url(en)}" />`,
+    `  <link rel="alternate" hreflang="fr" href="${url(fr)}" />`,
+    `  <link rel="alternate" hreflang="x-default" href="${url(en)}" />`,
+    extra, `  ${END}`].filter(Boolean).join("\n");
+}
+
+function social(html, file) {
+  const title = /<title>([\s\S]*?)<\/title>/.exec(html)[1].trim();
+  const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] || "";
+  return [
+    `  <meta property="og:site_name" content="Laawol" />`,
+    `  <meta property="og:type" content="website" />`,
+    `  <meta property="og:title" content="${title}" />`,
+    `  <meta property="og:description" content="${description}" />`,
+    `  <meta property="og:url" content="${url(file)}" />`,
+    `  <meta property="og:image" content="${SITE}/assets/home/delivery-conakry.jpg" />`,
+  ].join("\n");
+}
+
+const jsonLd = (data) => `  <script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+
+function organization(lang) {
+  return jsonLd({
+    "@context": "https://schema.org", "@type": "Organization", name: "Laawol", legalName: "Laawol Digital LLC",
+    url: `${SITE}/`, logo: `${SITE}/assets/logo.png`,
+    description: lang === "en" ? "Compare companies that ship barrels, packages and cars from the United States to West Africa."
+      : "Comparez les entreprises qui envoient barils, colis et voitures des États-Unis vers l’Afrique de l’Ouest.",
+    sameAs: ["https://apps.apple.com/app/laawol/id6791795025", "https://play.google.com/store/apps/details?id=com.laawoldigital.app"],
+  });
+}
+
+/** The page without the tags this script adds. */
+function bare(html) {
+  const a = html.indexOf(`\n  ${START}`);
+  return a === -1 ? html : html.slice(0, a) + html.slice(html.indexOf(END) + END.length);
+}
+
+function withBlock(html, block) {
+  const clean = bare(html);
+  const at = clean.indexOf("\n  <link ", clean.indexOf("</title>"));
+  return `${clean.slice(0, at)}\n  ${block}${clean.slice(at)}`;
+}
+
+const money = (n, lang) => (lang === "en" ? `$${n}` : `${n} $`);
+
+function routePage(route, lang, shell) {
+  const t = route[lang]; const w = { ...WORDS[lang], ...(route.barrelUsd.length === 1 ? WORDS[lang].single : {}) };
+  const low = Math.min(...route.barrelUsd); const high = Math.max(...route.barrelUsd);
+  const range = low === high ? money(low, lang)
+    : lang === "en" ? `${money(low, lang)} to ${money(high, lang)}` : `${money(low, lang)} à ${money(high, lang)}`;
+  const fill = (s) => s.replace("{range}", range).replace("{asOf}", PRICES_AS_OF[lang]);
+  const e = (s) => escText(fill(s));
+  const file = route.files[lang];
+  const book = `https://customer.laawoldigital.com/?service=barrel&amp;to=${route.id}`;
+  const other = ROUTES.find((r) => r.id === route.other);
+  const price = low === high ? money(low, lang) : w.from.replace("{price}", money(low, lang));
+  const main = `
+  <main>
+  <section class="a-hero r-hero" id="top"><div class="a-wrap">
+    <div class="a-hero-grid">
+      <div class="a-hero-head">
+        <h1>${e(t.h1)}</h1>
+        <p>${e(t.lead)}</p>
+      </div>
+      <div class="a-book">
+        <div class="a-book-head">${e(t.panel)}</div>
+        <div class="a-book-pane">
+          <p class="r-price"><strong>${e(price)}</strong> <span>${e(w.each)}</span></p>
+          <a class="a-book-btn" href="${book}">${e(w.compare)}</a>
+          <p class="a-book-note">${e(t.panelNote)}</p>
+        </div>
+      </div>
+    </div>
+    <div class="r-photos">
+${route.photos.map((p) => `      <figure class="a-photo"><img src="${p.src}" width="${p.w}" height="${p.h}" decoding="async" alt="${escAttr(p[lang])}" /></figure>`).join("\n")}
+    </div>
+  </div></section>
+
+  <section class="a-section" id="prices"><div class="a-wrap">
+    <div class="a-row-head"><h2>${e(w.prices)}</h2></div>
+    <table class="r-table">
+      <thead><tr><th scope="col">${e(w.what)}</th><th scope="col">${e(w.price)}</th><th scope="col">${e(w.time)}</th></tr></thead>
+      <tbody>
+${t.rows.map(([a, b, c]) => `        <tr><th scope="row">${e(a)}</th><td data-label="${escAttr(w.price)}">${e(b)}</td><td data-label="${escAttr(w.time)}">${e(c)}</td></tr>`).join("\n")}
+      </tbody>
+    </table>
+    <p class="r-note">${e(t.priceNote)}</p>
+  </div></section>
+
+  <section class="a-section" id="how"><div class="a-wrap">
+    <div class="a-row-head"><h2>${e(w.how)}</h2></div>
+    <ol class="a-steps">
+${w.steps.map(([a, b], i) => `      <li><span class="a-step-num">${i + 1}</span><h3>${e(a)}</h3><p>${e(b)}</p></li>`).join("\n")}
+    </ol>
+    <p class="r-note">${e(t.handover)}</p>
+  </div></section>
+
+  <section class="a-section"><div class="a-wrap">
+    <div class="a-panel r-ready">
+      <h2>${e(w.ready)}</h2>
+      <ul class="a-checks">
+${w.checks.map((c) => `        <li>${e(c)}</li>`).join("\n")}
+      </ul>
+    </div>
+  </div></section>
+
+  <section class="a-section" id="faq"><div class="a-wrap a-faq-grid">
+    <h2>${e(w.faq)}</h2>
+    <div class="a-faq">
+${t.faq.map(([q, a], i) => `      <details${i === 0 ? " open" : ""}><summary>${e(q)}</summary><p>${e(a)}</p></details>`).join("\n")}
+    </div>
+  </div></section>
+
+  <section class="a-section a-closing-sec"><div class="a-wrap">
+    <div class="a-closing">
+      <h2>${e(w.closing)}</h2>
+      <p>${e(w.closingText)}</p>
+      <a class="a-btn a-btn-light" href="${book}">${e(w.compare)}</a>
+    </div>
+    <p class="r-other"><strong>${e(w.otherTitle)}</strong> <a href="${other.files[lang]}">${e(w.otherLink.replace("{country}", other.country[lang]))}</a> <a href="https://customer.laawoldigital.com/?service=car-transport">${e(w.cars)}</a></p>
+  </div></section>
+  </main>
+
+  `;
+  const service = jsonLd({
+    "@context": "https://schema.org", "@type": "Service", name: t.h1, url: url(file),
+    serviceType: lang === "en" ? "Barrel shipping" : "Expédition de barils",
+    provider: { "@type": "Organization", name: "Laawol", url: `${SITE}/` },
+    areaServed: { "@type": "Country", name: route.country[lang] },
+    offers: { "@type": "AggregateOffer", priceCurrency: "USD", lowPrice: low, highPrice: high, offerCount: route.barrelUsd.length, url: book.replace("&amp;", "&") },
+  });
+  let html = shell
+    .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escText(t.title)}</title>`)
+    .replace(/(<meta name="description" content=")[^"]*"/, (_, a) => `${a}${escAttr(t.description)}"`)
+    .replace(/<body class="[^"]*">/, '<body class="lw route">')
+    .replace(/(<\/header>)[\s\S]*?(<footer class="site-footer">)/, (_, a, b) => `${a}${main}${b}`)
+    .replace(/(assets\/theme\.css\?v=[^"]*" \/>)/, (m) => `${m}\n  <link rel="stylesheet" href="assets/route.css?v=1" />`);
+  return withBlock(html, seoBlock({ ...route.files, self: lang, extra: `${social(html, file)}\n${service}` }));
+}
+
+const pageLang = (html, lang) => html.replace(/<html lang="[a-z]+"( data-page-lang="[a-z]+")?/, `<html lang="${lang}" data-page-lang="${lang}"`);
+
+/** Every file this script owns, name -> contents. */
+export function build() {
+  const localize = dictionary();
+  const out = {};
+  for (const name of TWINS) {
+    const fr = `${name}.html`; const en = `${name}-en.html`;
+    const source = bare(read(fr));
+    const org = (l) => (name === "index" ? `\n${organization(l)}` : "");
+    const twin = pageLang(localLinks(translateHtml(source, localize), "en"), "en")
+      .replace(/ src="[^"]*"( data-src-fr="[^"]*" data-src-en=")([^"]*)"/g, (_, mid, src) => ` src="${src}"${mid}${src}"`);
+    out[fr] = withBlock(source, seoBlock({ fr, en, self: "fr", extra: social(source, fr) + org("fr") }));
+    out[en] = withBlock(twin, seoBlock({ fr, en, self: "en", extra: social(twin, en) + org("en") }));
+  }
+  for (const name of LEGAL) {
+    const fr = `${name}.html`; const en = `${name}-en.html`;
+    for (const [lang, file] of [["fr", fr], ["en", en]]) out[file] = withBlock(read(file), seoBlock({ fr, en, self: lang }));
+  }
+  const frShell = bare(read("about.html"));
+  const shells = { fr: pageLang(frShell, "fr"), en: pageLang(localLinks(translateHtml(frShell, localize), "en"), "en") };
+  for (const route of ROUTES) for (const lang of ["en", "fr"]) out[route.files[lang]] = routePage(route, lang, shells[lang]);
+
+  const pairs = [...ROUTES.map((r) => r.files), ...[...TWINS, ...LEGAL].map((n) => ({ fr: `${n}.html`, en: `${n}-en.html` }))];
+  out["sitemap.xml"] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${
+    pairs.flatMap((p) => [p.en, p.fr].map((f) => `  <url><loc>${url(f)}</loc><xhtml:link rel="alternate" hreflang="en" href="${url(p.en)}"/><xhtml:link rel="alternate" hreflang="fr" href="${url(p.fr)}"/></url>`)).join("\n")}\n</urlset>\n`;
+  out["robots.txt"] = `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`;
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const check = process.argv.includes("--check");
+  const stale = [];
+  for (const [file, text] of Object.entries(build())) {
+    if (existsSync(path.join(root, file)) && read(file) === text) continue;
+    stale.push(file);
+    if (!check) writeFileSync(path.join(root, file), text);
+  }
+  if (check && stale.length) {
+    console.error(`Out of date: ${stale.join(", ")}. Run: node public_site/build-seo.mjs`);
+    process.exit(1);
+  }
+  console.log(check ? "SEO pages are up to date." : `Wrote ${stale.length} file(s): ${stale.join(", ")}`);
+}

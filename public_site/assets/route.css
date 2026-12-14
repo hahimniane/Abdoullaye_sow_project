@@ -1,0 +1,29 @@
+/* Route pages (ship a barrel to Guinea...): only what theme.css does not have. */
+.r-hero .a-hero-grid{margin-bottom:40px}
+.r-price{margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; color:var(--text-2); font-size:16px}
+.r-price strong{font-size:40px; font-weight:800; line-height:1.1; letter-spacing:-.03em; color:var(--text)}
+.r-photos{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px}
+.r-photos .a-photo{aspect-ratio:4/3}
+.r-table{width:100%; border-collapse:collapse; font-size:16px; line-height:1.45}
+.r-table th,.r-table td{padding:18px 16px 18px 0; text-align:left; vertical-align:top; border-bottom:1px solid var(--line)}
+.r-table thead th{padding-top:0; font-size:14px; font-weight:600; color:var(--text-2)}
+.r-table tbody th{font-weight:600; color:var(--text)}
+.r-table td{color:var(--text)}
+.r-note{max-width:760px; margin:20px 0 0; font-size:15px; line-height:1.6; color:var(--text-2)}
+.r-ready{display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); gap:24px 64px; padding:40px}
+.r-other{display:flex; flex-wrap:wrap; justify-content:center; gap:8px 24px; margin:32px 0 0; font-size:15px; color:var(--text)}
+.r-other a{display:inline-flex; align-items:center; min-height:44px; color:var(--text); font-weight:600; text-decoration:underline; text-underline-offset:3px}
+.r-other strong{display:inline-flex; align-items:center; font-weight:500; color:var(--text-2)}
+@media (max-width:760px){
+  .r-ready{grid-template-columns:1fr; padding:28px 20px}
+  .r-photos{gap:8px}
+  .r-photos .a-photo{aspect-ratio:3/4; border-radius:14px}
+  .r-table thead{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0)}
+  .r-table,.r-table tbody,.r-table tr,.r-table th,.r-table td{display:block; width:100%}
+  .r-table tr{padding:16px 0; border-bottom:1px solid var(--line)}
+  .r-table tbody th,.r-table td{padding:0; border:0}
+  .r-table tbody th{margin-bottom:6px}
+  .r-table td{display:flex; justify-content:space-between; gap:16px; padding:3px 0; text-align:right}
+  .r-table td::before{content:attr(data-label); flex:0 0 auto; color:var(--text-2); text-align:left}
+}
+body.route .a-section{scroll-margin-top:72px}
