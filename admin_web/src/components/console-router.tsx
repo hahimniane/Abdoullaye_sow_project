@@ -1,5 +1,6 @@
 "use client";
 
+import { rememberAdClick } from "@/lib/ad-conversion";
 import { prefetchPackageOptions, type PackageOptionsAnswer } from "@/lib/package-request-options";
 import { requestSlugFromLocation } from "@/lib/package-requests";
 import { effectiveProfile } from "@/lib/full-access";
@@ -293,6 +294,8 @@ export function ConsoleRouter() {
   );
 
   useEffect(() => {
+    // Came from our ChatGPT ad: kept on this device until a request is sent.
+    rememberAdClick();
     // A friend's invite link (laawoldigital.com/i/AMINATA7): keep the code for
     // after sign-in and carry on to the normal sign-in page. Item-tag codes
     // have a dash, so the two never collide.

@@ -9,6 +9,7 @@ import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { BoxLineCard } from "@/components/box-designer/box-line-card";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
+import { reportAdRequest } from "@/lib/ad-conversion";
 import { functions } from "@/lib/firebase";
 import { phoneCountryForDestination } from "@/lib/container-manifest";
 import { currentWebLanguage } from "@/lib/language";
@@ -558,6 +559,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       }
       setSent(null);
       setAskSent({ sent: result, asked: askedNames(askRows, result), notAsked: skippedNames(askRows, result) });
+      reportAdRequest();
       setStep("sent");
     } catch (err) {
       const failure = requestFailure(err);
@@ -611,6 +613,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         place: draft.handoff === "collect" ? draft.pickupAddress.trim() : location?.address ?? "",
         weighs: chosen.weighsAtCounter,
       });
+      reportAdRequest();
       setStep("sent");
     } catch (err) {
       const failure = requestFailure(err);
