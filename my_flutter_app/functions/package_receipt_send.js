@@ -189,6 +189,9 @@ function senderOf(line) {
 // registration and laawoldigital.com/sms-en.html promise (2026-11-23).
 const SMS_OPT_OUT = "Reply STOP to opt out, HELP for help.";
 
+// The name every text opens with: the registered company, Laawol Digital LLC.
+const SMS_BRAND = "Laawol Digital";
+
 // One text is 160 characters; past that it is billed as two.
 const SMS_SEGMENT = 160;
 
@@ -216,7 +219,8 @@ function smsBusinessName(name, room) {
 /**
  * One package text. **Laawol is the sender** (Twilio registers one brand per
  * number: 2026-12-01, errors 30474 and 30499), so every text opens with
- * "Laawol:" and the business is only where the package was dropped off.
+ * "Laawol Digital:" (the registered company is Laawol Digital LLC; 30488,
+ * 2026-12-08) and the business is only where the package was dropped off.
  *
  * @param {function(string): string} write The words, given " at {name}"'s
  *   name ("" when there is no room for one).
@@ -225,7 +229,7 @@ function smsBusinessName(name, room) {
  * @return {string} The text, with how to stop.
  */
 function laawolText(write, businessName, most = 40) {
-  const whole = (name) => `Laawol: ${write(name)} ${SMS_OPT_OUT}`;
+  const whole = (name) => `${SMS_BRAND}: ${write(name)} ${SMS_OPT_OUT}`;
   const room = Math.min(most, SMS_SEGMENT - whole("x").length + 1);
   return whole(room < 3 ? "" : smsBusinessName(businessName, room));
 }
@@ -242,8 +246,8 @@ function receiptSmsBody(args) {
   const label = code ? ` ${code}` : "";
   const name = smsBusinessName(args?.businessName, 40);
   const at = name ? ` at ${name}` : "";
-  return `Laawol: receipt for package${label} dropped off${at} / recu du ` +
-    `colis: ${text(args?.link, 1000)} ${SMS_OPT_OUT}`;
+  return `${SMS_BRAND}: receipt for package${label} dropped off${at} / ` +
+    `recu du colis: ${text(args?.link, 1000)} ${SMS_OPT_OUT}`;
 }
 
 /**

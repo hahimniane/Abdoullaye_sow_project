@@ -52,7 +52,7 @@ export const RECEIPT_ERROR_MESSAGES: Record<string, string> = {
 };
 export const RECEIPT_GENERIC_ERROR = "Could not send the receipt. Try again.";
 /** Read to the customer, word for word as on laawoldigital.com/sms-en.html. */
-export const TEXT_CONSENT_QUESTION = "“Laawol can text you about your package at this number: your receipt, and an update when your package is received, has left, is ready and is delivered, if we cannot reach you on WhatsApp. Up to about 6 texts per package. Message and data rates may apply. Reply HELP for help or STOP to stop at any time. Our terms and privacy policy are at laawoldigital.com/sms-en.html. Do you agree to receive these texts from Laawol, yes or no?”";
+export const TEXT_CONSENT_QUESTION = "“Laawol Digital can text you about your package at this number: your receipt, and an update when your package is received, has left, is ready and is delivered, if we cannot reach you on WhatsApp. Up to about 6 texts per package. Message and data rates may apply. Reply HELP for help or STOP to stop at any time. Our terms and privacy policy are at laawoldigital.com/sms-en.html. Do you agree to receive these texts from Laawol Digital, yes or no?”";
 
 /** A just-saved package whose sender has not answered about texts yet. */
 export type TextAsk = { lineId: string; name: string; phone: string; trackingCode: string };

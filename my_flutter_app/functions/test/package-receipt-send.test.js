@@ -95,14 +95,14 @@ describe("texting", () => {
   it("writes a short message in both languages with the link", () => {
     const body = receiptSmsBody({businessName: "Dala Shipping",
       code: "CL-K7M4P2", link: "https://laawoldigital.com/d?view=x"});
-    assert.equal(body, "Laawol: receipt for package CL-K7M4P2 dropped off " +
-      "at Dala Shipping / recu du colis: https://laawoldigital.com/d?view=x " +
+    assert.equal(body, "Laawol Digital: receipt for package CL-K7M4P2 " +
+      "dropped off at Dala Shipping / recu du colis: https://laawoldigital.com/d?view=x " +
       "Reply STOP to opt out, HELP for help.");
     assert.ok(body.length < 240);
     // The toll-free registration's sample ends this way: every text must.
     assert.match(receiptSmsBody({link: "https://x.test"}),
         / Reply STOP to opt out, HELP for help\.$/);
-    assert.match(receiptSmsBody({link: "https://x.test"}), /^Laawol: /);
+    assert.match(receiptSmsBody({link: "https://x.test"}), /^Laawol Digital: /);
   });
 });
 

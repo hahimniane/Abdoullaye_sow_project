@@ -6505,8 +6505,8 @@ describe("Send receipt", () => {
           assert.equal(twilioCalls[0].body.get("From"), "+15550001111");
           const line = (await lineRef(lineId).get()).data();
           assert.match(twilioCalls[0].body.get("Body"), new RegExp(
-              `^Laawol: receipt for package ${line.trackingCode} dropped ` +
-              "off at Dala Shipping / recu du colis: " +
+              `^Laawol Digital: receipt for package ${line.trackingCode} ` +
+              "dropped off at Dala Shipping / recu du colis: " +
               "https://laawoldigital\\.com/d/Receipt-CL-[A-Z0-9]+\\.pdf\\?view=packageReceiptPdf"));
           const [log] = await receiptRows(lineId);
           assert.equal(log.id, out.messageId);
@@ -6577,12 +6577,13 @@ describe("Send receipt", () => {
               {success: true, textConsent: true});
           assert.equal(twilioCalls.length, 1);
           assert.equal(twilioCalls[0].body.get("To"), "+16465550100");
-          assert.equal(twilioCalls[0].body.get("Body"), "Laawol: you agreed " +
-            "to texts about your package, up to about 6 per package. Msg & " +
-            "data rates may apply. Reply HELP for help, STOP to opt out.");
+          assert.equal(twilioCalls[0].body.get("Body"), "Laawol Digital: " +
+            "you agreed to texts about your package, up to about 6 per " +
+            "package. Msg & data rates may apply. Reply HELP for help, " +
+            "STOP to opt out.");
           const kept = await consent();
           assert.equal(kept.agreed, true);
-          assert.equal(kept.wording, "2026-12-01");
+          assert.equal(kept.wording, "2026-12-14");
           assert.ok(kept.byUid && kept.atMs > 0 && kept.confirmedAtMs > 0);
           // A second package, the same number: no second confirmation.
           const again = await dropOff();
@@ -6638,7 +6639,7 @@ describe("Send receipt", () => {
             await answer(lineId, true);
             assert.equal(twilioCalls.length, 2);
             assert.match(twilioCalls[1].body.get("Body"),
-                /^Laawol: package CL-[A-Z0-9]+ received at /);
+                /^Laawol Digital: package CL-[A-Z0-9]+ received at /);
             assert.equal((await rowRef(lineId, "sender").get()).data()
                 .smsFallback.status, "sent");
             await answer(lineId, true);
@@ -6821,7 +6822,7 @@ describe("Send receipt", () => {
         return realFetch(url, init);
       };
     }
-    const bodyFor = (code) => `Laawol: package ${code} received at ` +
+    const bodyFor = (code) => `Laawol Digital: package ${code} received at ` +
       `Dala Shipping / colis recu. https://customer.laawoldigital.com/t/` +
       `${code} Reply STOP to opt out, HELP for help.`;
     const rowOf = async (lineId, role = "sender", update = "received") =>
@@ -7036,8 +7037,9 @@ describe("Send receipt", () => {
       await deliver(messageId);
       assert.equal(texts.length, 1);
       const code = (await lineOf(lineId)).trackingCode;
-      assert.match(texts[0].get("Body"), new RegExp("^Laawol: receipt for " +
-        `package ${code} dropped off at Dala Shipping / recu du colis: ` +
+      assert.match(texts[0].get("Body"), new RegExp("^Laawol Digital: " +
+        `receipt for package ${code} dropped off ` +
+        "at Dala Shipping / recu du colis: " +
         "https://laawoldigital\\.com/d/Receipt-CL-[A-Z0-9]+\\.pdf\\?view=packageReceiptPdf&t=.+ " +
         "Reply STOP to opt out, HELP for help\\.$"));
       const row = (await db.collection("containerUpdates").doc(messageId)

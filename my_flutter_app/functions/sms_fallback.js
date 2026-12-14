@@ -72,12 +72,13 @@ function smsFallbackBody(args) {
 
 // Which wording of the counter question the customer said yes to
 // (receipt-send-dialog.tsx and laawoldigital.com/sms-en.html).
-const CONSENT_WORDING = "2026-12-01";
+const CONSENT_WORDING = "2026-12-14";
 
 // Sent once, when a customer's yes is recorded for their number.
 const CONSENT_CONFIRMATION =
-  "Laawol: you agreed to texts about your package, up to about 6 per " +
-  "package. Msg & data rates may apply. Reply HELP for help, STOP to opt out.";
+  "Laawol Digital: you agreed to texts about your package, up to about 6 " +
+  "per package. Msg & data rates may apply. Reply HELP for help, STOP to " +
+  "opt out.";
 
 /**
  * The consent record's id for a number: its E.164 form ("" when it is not a

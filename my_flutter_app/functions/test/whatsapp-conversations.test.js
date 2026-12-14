@@ -910,7 +910,7 @@ describe("a text when a delivery report says WhatsApp failed (docs/WHATSAPP_SMS_
     return {lineId, rowId, wamid, code: `CL-SMS${seq}`};
   }
   const rowOf = async (rowId) => (await db.collection("containerUpdates").doc(rowId).get()).data();
-  const bodyFor = (code) => `Laawol: package ${code} received at Nensona / colis recu. ` +
+  const bodyFor = (code) => `Laawol Digital: package ${code} received at Nensona / colis recu. ` +
     `https://customer.laawoldigital.com/t/${code} Reply STOP to opt out, HELP for help.`;
 
   beforeEach(async () => {
@@ -1072,7 +1072,7 @@ describe("a text when a delivery report says WhatsApp failed (docs/WHATSAPP_SMS_
     const before = (await db.collection("containerLines").doc(made.lineId).get()).data().lastCustomerUpdate;
     await postWebhook(failed(made.wamid));
     assert.equal(twilioTexts.length, 1);
-    assert.match(twilioTexts[0].get("Body"), new RegExp(`^Laawol: receipt for package ${made.code} dropped off at Nensona / recu du colis: ` +
+    assert.match(twilioTexts[0].get("Body"), new RegExp(`^Laawol Digital: receipt for package ${made.code} dropped off at Nensona / recu du colis: ` +
       "https://laawoldigital\\.com/d/Receipt-CL-[A-Z0-9]+\\.pdf\\?view=packageReceiptPdf&t=.+ Reply STOP to opt out, HELP for help\\.$"));
     assert.equal((await rowOf(made.rowId)).smsFallback.status, "sent");
     assert.deepEqual((await db.collection("containerLines").doc(made.lineId).get()).data().lastCustomerUpdate, before);

@@ -41,7 +41,7 @@ business with its own number; a shared number must carry one brand) and 30499
 (the content must match the use case and name the brand). The owner chose to
 make **Laawol** the sender, not only in the registration but in fact:
 
-- every text opens with `Laawol:`; the business is only where the package was
+- every text opens with `Laawol Digital:`; the business is only where the package was
   dropped off, cut at a word so the text fits one segment (160, no accents);
 - **no text without a recorded yes**: the counter question is read from the
   Send receipt dialog, the answer is kept per number in `smsConsents/{+1…}`
@@ -53,6 +53,12 @@ make **Laawol** the sender, not only in the registration but in fact:
   confirmation and every text; tests compare the page with the code;
 - parking texts are written in the lot's name and are NOT in the
   registration: their own switch, `SMS_PARKING`, off.
+
+**Second refusal (2026-12-08).** 30488 (the texts said "Laawol", the company is
+Laawol Digital LLC, and the form's DBA box was empty) and 30511 (verbal consent
+needs the script, a sample conversation, how the yes is recorded, STOP). The
+owner confirmed the registered name, so every text, the question and the HELP
+reply say **Laawol Digital**, and the page shows the conversation and the record.
 
 **Delivery reports.** Twilio accepts a text and a carrier refuses it seconds
 later (30032), so every text carries a status callback to `whatsappWebhook`
@@ -85,11 +91,11 @@ phone, watching its report come back.
 `{biz}` the business name, `{link}` = `https://customer.laawoldigital.com/t/{code}`,
 each ending `Reply STOP to opt out, HELP for help.`
 
-- received / confirm: `Laawol: package {code} received at {biz} / colis recu. {link}`
-- shipped: `Laawol: package {code} from {biz} has left / colis parti. {link}`
-- arrived: `Laawol: package {code} from {biz} is ready / colis pret. {link}`
-- delivered: `Laawol: package {code} from {biz} delivered / colis remis. {link}`
-- receipt: `Laawol: receipt for package {code} dropped off at {biz} / recu du colis: {receipt link}`
+- received / confirm: `Laawol Digital: package {code} received at {biz} / colis recu. {link}`
+- shipped: `Laawol Digital: package {code} from {biz} has left / colis parti. {link}`
+- arrived: `Laawol Digital: package {code} from {biz} is ready / colis pret. {link}`
+- delivered: `Laawol Digital: package {code} from {biz} delivered / colis remis. {link}`
+- receipt: `Laawol Digital: receipt for package {code} dropped off at {biz} / recu du colis: {receipt link}`
 
 ## What is recorded
 

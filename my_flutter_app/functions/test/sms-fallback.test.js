@@ -48,20 +48,20 @@ describe("smsFallbackBody", () => {
     businessName: "Dala Shipping", code: "CL-K7M4P2", ...extra});
   it("comes from Laawol, in both languages, with the link and how to stop",
       () => {
-        assert.equal(body("received"), "Laawol: package CL-K7M4P2 received " +
-          `at Dala Shipping / colis recu. ${LINK} ${TAIL}`);
+        assert.equal(body("received"), "Laawol Digital: package CL-K7M4P2 " +
+          `received at Dala Shipping / colis recu. ${LINK} ${TAIL}`);
         assert.equal(body("confirm"), body("received"));
-        assert.equal(body("shipped"), "Laawol: package CL-K7M4P2 from Dala " +
-          `Shipping has left / colis parti. ${LINK} ${TAIL}`);
-        assert.equal(body("arrived"), "Laawol: package CL-K7M4P2 from Dala " +
-          `Shipping is ready / colis pret. ${LINK} ${TAIL}`);
-        assert.equal(body("delivered"), "Laawol: package CL-K7M4P2 from " +
-          `Dala Shipping delivered / colis remis. ${LINK} ${TAIL}`);
+        assert.equal(body("shipped"), "Laawol Digital: package CL-K7M4P2 " +
+          `from Dala has left / colis parti. ${LINK} ${TAIL}`);
+        assert.equal(body("arrived"), "Laawol Digital: package CL-K7M4P2 " +
+          `from Dala Shipping is ready / colis pret. ${LINK} ${TAIL}`);
+        assert.equal(body("delivered"), "Laawol Digital: package CL-K7M4P2 " +
+          `from Dala delivered / colis remis. ${LINK} ${TAIL}`);
       });
   it("uses the receipt's own words and link for a receipt", () => {
     const out = body("receipt", {receiptLink: "https://x.test/d?p=1"});
-    assert.equal(out, "Laawol: receipt for package CL-K7M4P2 dropped off " +
-      `at Dala Shipping / recu du colis: https://x.test/d?p=1 ${TAIL}`);
+    assert.equal(out, "Laawol Digital: receipt for package CL-K7M4P2 " +
+      `dropped off at Dala Shipping / recu du colis: https://x.test/d?p=1 ${TAIL}`);
   });
   // Twilio refused the registration because texts opened with the business's
   // name (30474, 30499), and a text over 160 characters is billed twice.
@@ -71,19 +71,19 @@ describe("smsFallbackBody", () => {
     for (const businessName of long) {
       for (const update of ["received", "shipped", "arrived", "delivered"]) {
         const out = body(update, {businessName});
-        assert.ok(out.startsWith("Laawol: "), out);
+        assert.ok(out.startsWith("Laawol Digital: "), out);
         assert.ok(out.endsWith(TAIL), out);
         assert.ok(out.length <= 160, `${out.length}: ${out}`);
         assert.match(out, /^[\x20-\x7e]+$/);
       }
     }
     assert.match(body("received", {businessName: long[0]}),
-        / at Nensona Auto Sales \/ /);
+        / at Nensona Auto \/ /);
   });
   it("is empty for an update with no text, and survives no code", () => {
     assert.equal(body("at_port"), "");
     assert.equal(sms.smsFallbackBody({update: "received",
-      businessName: ""}), "Laawol: package received / colis recu. " +
+      businessName: ""}), "Laawol Digital: package received / colis recu. " +
       `https://customer.laawoldigital.com/t/ ${TAIL}`);
   });
 });
@@ -221,7 +221,7 @@ describe("the customer's yes", () => {
     }
   });
   it("is confirmed in one text that names Laawol, HELP and STOP", () => {
-    assert.ok(sms.CONSENT_CONFIRMATION.startsWith("Laawol: "));
+    assert.ok(sms.CONSENT_CONFIRMATION.startsWith("Laawol Digital: "));
     assert.ok(sms.CONSENT_CONFIRMATION.length <= 160);
     assert.match(sms.CONSENT_CONFIRMATION, /Msg & data rates may apply/);
     assert.match(sms.CONSENT_CONFIRMATION, /HELP.*STOP/);
@@ -294,10 +294,10 @@ describe("the public page says the same words", () => {
       assert.ok(page.includes(sms.CONSENT_CONFIRMATION));
       for (const update of ["received", "shipped", "arrived", "delivered"]) {
         assert.ok(page.includes(sms.smsFallbackBody({update,
-          businessName: "Example Shipping", code: "CL-K7M4P2"})), update);
+          businessName: "Example Co", code: "CL-K7M4P2"})), update);
       }
       assert.ok(page.includes(sms.smsFallbackBody({update: "receipt",
-        businessName: "Example Shipping", code: "CL-K7M4P2",
+        businessName: "Example Co", code: "CL-K7M4P2",
         receiptLink: "https://laawoldigital.com/d/…"})));
     });
   }
