@@ -24,6 +24,7 @@ import {
 
 import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
+import { RequestCarDetail } from "@/components/request-car-detail";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
 import { PiecesEditor } from "@/components/business/pieces-editor";
@@ -823,6 +824,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                       <small className="pkq-tag quote">Needs your price</small>
                     )}
                     {piece.description && <small data-no-translate>{piece.description}</small>}
+                    <RequestCarDetail lang={l} piece={rawPieces[index]} />
                     <RequestBoxDetail lang={l} piece={rawPieces[index]} />
                     <RequestPhotos paths={piece.photoPaths} />
                   </span>
@@ -1211,6 +1213,7 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
                 <span>
                   <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, l)}</span></strong>
                   {piece.description && <small data-no-translate>{piece.description}</small>}
+                  <RequestCarDetail lang={l} piece={raw[index]} />
                   <RequestBoxDetail lang={l} piece={raw[index]} />
                   <RequestPhotos paths={piece.photoPaths} />
                 </span>

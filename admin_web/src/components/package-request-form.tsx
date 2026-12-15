@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { ArrowLeft, Box, CheckCircle2, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck } from "lucide-react";
 
+import { CarLineCard } from "@/components/car-line-card";
 import { CountryWaitlistForm } from "@/components/country-waitlist-form";
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { catalogCountryForLink, countryChoices, needsWaitlist } from "@/lib/country-waitlist";
@@ -20,6 +21,7 @@ import {
   SHIP_MODES,
   SORT_KEYS,
   addBoxLine,
+  addCar,
   addOtherLine,
   addWeightLine,
   airOffered,
@@ -95,6 +97,17 @@ import {
   type Ticks,
 } from "@/lib/package-ask-form";
 import { askDeadlineText } from "@/lib/package-ask";
+import {
+  MAX_CARS,
+  ONE_DOOR_CARS,
+  type CarLine,
+  carCount,
+  carLineProblems,
+  carSummaryLines,
+  carsGoOnlyToText,
+  carsOffered,
+  singleBusinessCarProblem,
+} from "@/lib/package-cars";
 import { BOX_PHOTO_LIMIT, boxPricesOf, lowestBoxPrices, type BoxLine } from "@/lib/package-box";
 import { SIZE_PRESETS } from "@/lib/package-price-list";
 import {
@@ -123,7 +136,7 @@ type Step = RequestFieldStep | "compare" | "sent";
 type SentRequest = { requestId: string; code: string; token: string; status: string; totalCents: number | null };
 
 /** What an ask's "sent" screen shows (docs/ASK_BUSINESSES.md §8.3). */
-type AskSnapshot = { sent: AskSent; asked: string[]; notAsked: string[] };
+type AskSnapshot = { sent: AskSent; asked: string[]; notAsked: string[]; cars: string[] };
 
 type SentSnapshot = {
   result: SentRequest;
@@ -132,6 +145,8 @@ type SentSnapshot = {
   when: string;
   place: string;
   weighs: boolean;
+  /** One line per car sent (name, runs, VIN). */
+  cars: string[];
 };
 
 type PackageRequestFormProps = {
@@ -142,6 +157,8 @@ type PackageRequestFormProps = {
   senderPhone?: string;
   /** Chosen "pay barrels now by card" at a business that keeps card booking. */
   onPayByCard?: (option: RequestOption) => void;
+  /** The old "Car transport" link: opens with one car already added (when a business here takes cars). */
+  startWithCar?: boolean;
 };
 
 async function call<T>(name: string, data: Record<string, unknown>): Promise<T> {
@@ -189,7 +206,7 @@ const SORT_LABELS: Record<SortKey, string> = {
  * Opened on a business's own link (`slug`) it skips the comparison. No card
  * is asked: the price is shown, paid at drop-off or pickup.
  */
-export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "", onPayByCard }: PackageRequestFormProps) {
+export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "", onPayByCard, startWithCar = false }: PackageRequestFormProps) {
   const lang = currentWebLanguage();
   const [options, setOptions] = useState<RequestOption[]>([]);
   const [business, setBusiness] = useState<RequestBusinessHeader | null>(null);
@@ -210,6 +227,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // The server's refusal, shown on the step it sent the customer back to.
   const errorFor = (where: string) => (error && serverErrors.some((r) => REQUEST_ERROR_STEP[r] === where) ? error : "");
   const [sending, setSending] = useState(false);
+  // A car is added for the customer once, when they reach the items step.
+  const [wantCar, setWantCar] = useState(startWithCar);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [sent, setSent] = useState<SentSnapshot | null>(null);
   // Asking several businesses (docs/ASK_BUSINESSES.md): the gate, the ticks
@@ -312,6 +331,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // (each business then prices the customer's number in its own unit).
   const weightUnit = useMemo(() => catalogWeightUnit(modeOpts, viaBusiness ? onlyBusinessId : ""), [modeOpts, viaBusiness, onlyBusinessId]);
   const catalog = useMemo(() => buildCatalog(modeOpts, draft.shipMode, weightUnit), [modeOpts, draft.shipMode, weightUnit]);
+  // The Car choice exists only where a business takes cars (never a dead end).
+  const carsOk = useMemo(() => carsOffered(modeOpts), [modeOpts]);
+  const carsAnywhere = useMemo(() => carsOffered(options), [options]);
   const canBring = modeOpts.some((o) => o.bringIn.available);
   const canCollect = modeOpts.some((o) => o.collect.available);
   const rows = useMemo(
@@ -329,6 +351,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const askRows = useMemo(() => tickedRows(shown.shown, askSend), [shown, askSend]);
   const asking = step === "people" && askMode && askRows.length >= 2;
   const button = useMemo(() => compareButton(ticked, pickable.length, lang), [ticked, pickable.length, lang]);
+  // One business about to get the whole basket while a car is in it: it must take the car (never dropped silently).
+  const soleRow: CompareRow | null = askMode ? (ticked.length === 1 ? ticked[0] : null) : (rows.find((row) => row.businessId === (draft.businessId || (viaBusiness ? onlyBusinessId : ""))) ?? null);
+  const soleLacksCars = soleRow !== null && singleBusinessCarProblem(soleRow.option, draft.lines) !== "";
   // On a business's own link the business is the only one in the list.
   const chosenId = draft.businessId || (viaBusiness ? onlyBusinessId : "");
   const chosen: CompareRow | null = rows.find((row) => row.businessId === chosenId && !row.blocked) ?? null;
@@ -357,6 +382,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const shownHandoff = tried === "handoff" ? [...handoffErrors, ...serverErrors] : serverErrors;
   const shownWhen = tried === "when" ? [...whenErrors, ...serverErrors] : serverErrors;
   const shownPeople = tried === "people" ? [...peopleErrors, ...serverErrors] : serverErrors;
+
+  // The old car transport link: one car is added when the items step opens.
+  useEffect(() => {
+    if (!wantCar || step !== "items" || modeOpts.length === 0) return;
+    setWantCar(false);
+    if (carsOk && carCount(draft.lines) === 0) setDraft((d) => ({ ...d, lines: addCar(d.lines), businessId: viaBusiness ? d.businessId : "" }));
+  }, [wantCar, step, carsOk, modeOpts.length, draft.lines, viaBusiness]);
 
   function update(patch: Partial<SendDraft>) {
     setServerErrors([]);
@@ -451,7 +483,21 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setTicks(next);
   }
 
+  /** Takes every car out of the basket (the customer chose a business that does not ship cars). */
+  function removeCars() {
+    const left = draft.lines.filter((line) => line.type !== "car");
+    setLines(() => left);
+    if (left.length === 0) {
+      setError("");
+      go("items");
+    }
+  }
+
   function continueFromCompare() {
+    if (soleLacksCars && (!askMode || ticked.length === 1)) {
+      setError(REQUEST_ERROR_MESSAGES.car_not_offered);
+      return;
+    }
     if (askMode) {
       if (ticked.length === 0) {
         setError(CHOOSE_BUSINESS);
@@ -568,7 +614,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         return;
       }
       setSent(null);
-      setAskSent({ sent: result, asked: askedNames(askRows, result), notAsked: skippedNames(askRows, result) });
+      setAskSent({ sent: result, asked: askedNames(askRows, result), notAsked: skippedNames(askRows, result), cars: carSummaryLines(draft.lines, lang) });
       reportAdRequest();
       setStep("sent");
     } catch (err) {
@@ -587,6 +633,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   async function send() {
     if (!option || !chosen) return;
+    if (singleBusinessCarProblem(option, draft.lines)) {
+      setError(REQUEST_ERROR_MESSAGES.car_not_offered);
+      setServerErrors(["car_not_offered"]);
+      setStep(viaBusiness ? "items" : "compare");
+      return;
+    }
     if (peopleErrors.length > 0 || whenErrors.length > 0 || itemErrors.length > 0) {
       setTried("people");
       if (whenErrors.length > 0) setStep("when");
@@ -622,6 +674,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         when: draft.handoff === "collect" ? whenText(draft.pickupDate, draft.pickupWindow, lang) : whenText(draft.plannedDate, draft.plannedWindow, lang),
         place: draft.handoff === "collect" ? draft.pickupAddress.trim() : location?.address ?? "",
         weighs: chosen.weighsAtCounter,
+        cars: carSummaryLines(draft.lines, lang),
       });
       reportAdRequest();
       setStep("sent");
@@ -670,11 +723,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   ) : null;
 
   if (step === "sent" && askSent) {
-    const { sent: ask, asked, notAsked } = askSent;
+    const { sent: ask, asked, notAsked, cars: sentCars } = askSent;
     return (
       <section className="pkr-card pkr-sent" ref={cardRef}>
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
         <h2 data-no-translate>{sentHeading(ask.count - notAsked.length, lang)}</h2>
+        {sentCars.length > 0 && <CarsList lines={sentCars} />}
         <p className="pkr-hint">We message you on WhatsApp when a new price arrives.</p>
         <div className="pkr-ask-list">
           <div className="pkr-ask-list-head">
@@ -722,6 +776,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <h2>Request sent</h2>
         <p className="pkr-sent-title" data-no-translate>{view.title}</p>
         {view.plan && <p className="pkr-hint" data-no-translate>{view.plan}</p>}
+        {sent.cars.length > 0 && <CarsList lines={sent.cars} />}
         {view.totalLine && <p className="pkr-sent-total" data-no-translate>{view.totalLine}</p>}
         <p className="pkr-hint" data-no-translate>{view.payNote}</p>
         <p className="pkr-code"><span>Your request code</span> <strong data-no-translate>{sent.result.code}</strong></p>
@@ -748,7 +803,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const notTaking = business && (!business.acceptRequests || options.length === 0);
     return (
       <section className="pkr-card" ref={cardRef}>
-        <h2>Send a package</h2>
+        <h2>{ONE_DOOR_CARS && carsAnywhere ? "Send a package or a car" : "Send a package"}</h2>
         <p className="pkr-lede">See the price from each business that ships there, pick one, and say when you will bring it. Nothing is paid now.</p>
         {header}
         {notTaking ? (
@@ -824,6 +879,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const weightLines = draft.lines.filter((line): line is Extract<BasketLine, { type: "weight" }> => line.type === "weight");
     const otherLines = draft.lines.filter((line): line is Extract<BasketLine, { type: "other" }> => line.type === "other");
     const boxLines = draft.lines.filter((line): line is BoxLine => line.type === "box");
+    const carLines = draft.lines.filter((line): line is CarLine => line.type === "car");
     const sea = draft.shipMode === "sea";
     // One business (its own link): its prices. Several: the lowest per size, "from $X".
     const boxComparing = modeOpts.length > 1;
@@ -947,6 +1003,26 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </div>
         )}
 
+        {carsOk && (
+          <div className="pkr-group">
+            <h3>Car</h3>
+            <p className="pkr-hint">Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.</p>
+            {carLines.map((line) => (
+              <CarLineCard
+                disabled={sending}
+                errors={tried === "items" ? carLineProblems(line) : []}
+                key={line.key}
+                line={line}
+                onChange={(next) => updateLine(line.key, () => next)}
+                onRemove={() => setLines((lines) => lines.filter((row) => row.key !== line.key))}
+              />
+            ))}
+            <button className="secondary-button pkr-add" disabled={sending || carLines.length >= MAX_CARS} onClick={() => setLines((lines) => addCar(lines))} type="button">
+              <Plus size={16} aria-hidden="true" /> {carLines.length === 0 ? "Add a car" : "Add another car"}
+            </button>
+          </div>
+        )}
+
         <div className="pkr-group">
           <h3>Something else</h3>
           <p className="pkr-hint">Anything not listed. The business sends you its price on WhatsApp.</p>
@@ -988,7 +1064,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </button>
         </div>
 
-        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "piece_description_required", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid"]} />
+        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "piece_description_required", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
         {count > 0 && <p className="pkr-hint" data-no-translate>{piecesCountText(count, lang)}</p>}
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <div className="pkr-actions">
@@ -1086,6 +1162,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               {row.picksUp && draft.handoff === "bring_in" && <span className="pkr-tag">Picks up</span>}
               {askMode && row.slow && <span className="pkr-tag pkr-tag-slow">Often slow to answer</span>}
             </span>
+            {row.carsLeftOut > 0 && <small>Doesn&apos;t ship cars — packages only</small>}
           </span>
           <span className="pkr-compare-total">
             {row.blocked ? (
@@ -1094,6 +1171,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               <>
                 {!row.allPriced && row.pricedCents > 0 && <small>Known so far</small>}
                 {totalText(row, lang) && <strong data-no-translate>{totalText(row, lang)}</strong>}
+                {!totalText(row, lang) && row.hasCar && <strong>Price on request</strong>}
                 {!row.allPriced && <PriceBreakdown lang={lang} row={row} />}
                 {draft.handoff === "collect" && (
                   <small><span>Pickup fee</span> <span data-no-translate>{pickupFeeText(row, lang)}</span></small>
@@ -1155,6 +1233,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             )}
             <p className="pkr-hint">These are today&apos;s prices. Items that are weighed get their final price at the counter.</p>
             {askMode && <p className="pkr-hint" data-no-translate>{button.helper}</p>}
+            {soleLacksCars && (
+              <div className="pkr-notice" role="alert">
+                <p>This business does not ship cars. Remove the car or choose another business.</p>
+                <button className="secondary-button" onClick={removeCars} type="button"><Trash2 size={16} aria-hidden="true" /> Remove the car</button>
+              </div>
+            )}
             {payRow?.option.cardBarrelBooking && onPayByCard && allBarrels && (
               <button className="text-button pkr-card-pay" onClick={() => onPayByCard(payRow.option)} type="button">
                 <CreditCard aria-hidden="true" size={16} /> Pay barrels now by card
@@ -1234,6 +1318,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           <small>What they will see</small>
           <strong data-no-translate>{piecesCountText(pieceCount(draft.lines), lang)}</strong>
           <span data-no-translate>{countryLabel}</span>
+          {carSummaryLines(draft.lines, lang).map((line) => (
+            <span data-no-translate key={line}>{line}</span>
+          ))}
+          {carCount(draft.lines) > 0 && askRows.some((row) => row.carsLeftOut > 0) && (
+            <span data-no-translate>{carsGoOnlyToText(carCount(draft.lines), askRows.filter((row) => row.takesCars).map((row) => row.businessName), lang)}</span>
+          )}
           <span>{draft.shipMode === "air" ? "By air" : "By sea"}</span>
           <span>{handoff === "collect" ? "Pickup: they see the area only, never your street" : "You drop it off at the business"}</span>
         </div>
@@ -1266,6 +1356,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const summary = (
     <div className="pkr-summary">
+      {carCount(draft.lines) > 0 && <CarsList lines={carSummaryLines(draft.lines, lang)} />}
       {totalText(chosen, lang) && <p><span>{!chosen.allPriced && chosen.pricedCents > 0 ? "Known so far" : "Total"}</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>}
       {!chosen.allPriced && <PriceBreakdown lang={lang} row={chosen} />}
       {handoff === "collect" && chosen.pickupFeeCents !== null && (
@@ -1409,5 +1500,16 @@ function PriceBreakdown({ row, lang }: { row: CompareRow; lang: WebLang }) {
       {priced && <small data-no-translate>{priced}</small>}
       {waiting && <small data-no-translate>{waiting}</small>}
     </>
+  );
+}
+
+/** The cars of a request, one line each ("2015 Toyota Camry · Runs: Yes"), priced on request. */
+function CarsList({ lines }: { lines: readonly string[] }) {
+  return (
+    <ul className="pkr-cars-list" aria-label="Cars">
+      {lines.map((line) => (
+        <li data-no-translate key={line}>{line}</li>
+      ))}
+    </ul>
   );
 }

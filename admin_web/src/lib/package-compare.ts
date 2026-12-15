@@ -14,6 +14,19 @@
  * strings live in the components and french-dom.ts.
  */
 
+import {
+  MAX_CARS,
+  addCarLine,
+  carCount,
+  carDescription,
+  carLineProblems,
+  carPieceFor,
+  businessTakesBasket,
+  linesForOption,
+  optionTakesCars,
+  type CarLine,
+  type CarPiece,
+} from "./package-cars.ts";
 import { boxLineProblems, boxLineSize, boxPieceFor, boxSizeLabel, newBoxLine, type BoxLine } from "./package-box.ts";
 import {
   CATEGORIES,
@@ -186,7 +199,8 @@ export type BasketLine =
   | { key: string; type: "barrel"; quantity: number }
   | { key: string; type: "weight"; categoryId: string; weightLb: string; weightUnit: WeightUnit; sizePreset: string }
   | { key: string; type: "other"; kind: "box" | "other"; description: string; photos: PhotoDraft[] }
-  | BoxLine;
+  | BoxLine
+  | CarLine;
 
 let lineSerial = 0;
 export function newLineKey(): string {
@@ -235,6 +249,11 @@ export function addOtherLine(lines: readonly BasketLine[], kind: "box" | "other"
 /** A Sea box: a size card, optional inches, a quantity and up to 3 photos (docs/PACKAGE_BOX_SIZES_PAY_NOW.md). */
 export function addBoxLine(lines: readonly BasketLine[]): BasketLine[] {
   return [...lines, newBoxLine(newLineKey())];
+}
+
+/** A car (up to 3 a request): make, model and year from the car catalog, runs or not, optional VIN and transport. */
+export function addCar(lines: readonly BasketLine[]): BasketLine[] {
+  return addCarLine(lines, newLineKey()) as BasketLine[];
 }
 
 /** A size button: fills the weight with the preset's, in the line's unit (still editable). */
@@ -287,7 +306,9 @@ export function itemsProblems(lines: readonly BasketLine[]): string[] {
   };
   if (lines.length === 0) add("pieces_required");
   if (pieceCount(lines) > REQUEST_LIMITS.pieces) add("too_many_pieces");
+  if (carCount(lines) > MAX_CARS) add("too_many_cars");
   for (const line of lines) {
+    if (line.type === "car") carLineProblems(line).forEach(add);
     if (line.type === "item" && !(line.quantity >= 1 && line.quantity <= PRICE_LIMIT.QUANTITY)) add("quantity_invalid");
     if (line.type === "weight" && readWeight(line.weightLb, line.weightUnit) === null) add(line.weightUnit === "kg" ? "weight_kg_invalid" : "weight_invalid");
     if (line.type === "box") boxLineProblems(line).forEach(add);
@@ -314,11 +335,13 @@ export type SendPiece = {
   weightLb?: number;
   weightUnit?: WeightUnit;
   sizePreset?: string;
-  kind?: "barrel" | "box" | "other";
+  kind?: "barrel" | "box" | "other" | "car";
   description?: string;
   photoPaths?: string[];
   boxSize?: string;
   dimsIn?: { l: number; w: number; h: number };
+  /** A car piece (kind "car"): always priced on request. */
+  car?: CarPiece["car"];
 };
 
 /**
@@ -329,8 +352,12 @@ export type SendPiece = {
 export function piecesFor(lines: readonly BasketLine[], option: RequestOption, mode: ShipMode): SendPiece[] {
   const route = option.routes?.[mode] ?? null;
   const pieces: SendPiece[] = [];
-  for (const line of lines) {
-    if (line.type === "item") {
+  // A business that does not take cars is never sent one (the form tells the
+  // customer before it gets here: `singleBusinessCarProblem`).
+  for (const line of linesForOption(option, lines)) {
+    if (line.type === "car") {
+      pieces.push(carPieceFor(line));
+    } else if (line.type === "item") {
       const item = (route?.items ?? []).find((row) => itemKey(row.categoryId, row.label) === line.catalogKey);
       pieces.push(item
         ? { priceItemId: item.id, quantity: line.quantity, label: item.label }
@@ -407,6 +434,12 @@ export type CompareRow = {
   reviewCount: number;
   departure: NextDepartureResult;
   departureKey: string;
+  /** This business takes cars (the server's `takesCars`). */
+  takesCars: boolean;
+  /** Cars in the basket this business does not take: its price covers the rest only. */
+  carsLeftOut: number;
+  /** The basket holds a car this business will price on request. */
+  hasCar: boolean;
   /** Often slow to answer an ask (docs/ASK_BUSINESSES.md): last in "Best match", never ticked by "Select all". */
   slow: boolean;
   answerRate: number | null;
@@ -419,6 +452,10 @@ function lineName(line: BasketLine): { en: string; fr: string; quantity: number 
     case "item": return both(line.label, line.label, line.quantity);
     case "barrel": return both("Barrel", "Baril", line.quantity);
     case "weight": return both(categoryLabel(line.categoryId, "en"), categoryLabel(line.categoryId, "fr"), 1);
+    case "car": {
+      const name = carDescription(line);
+      return both(name || "Car", name || "Voiture", 1);
+    }
     case "box": return both(boxSizeLabel(boxLineSize(line), "en"), boxSizeLabel(boxLineSize(line), "fr"), line.quantity);
     default: {
       const said = line.description.trim();
@@ -457,6 +494,8 @@ export function compareRows(
 ): CompareRow[] {
   const rows: CompareRow[] = [];
   for (const option of modeOptions(options, input.countryId, input.mode)) {
+    // A cars-only request lists only the businesses that take cars.
+    if (!businessTakesBasket(option, input.lines)) continue;
     if (input.handoff === "bring_in" && !option.bringIn.available) continue;
     if (input.handoff === "collect" && !option.collect.available) continue;
     const quote = input.handoff === "collect" ? input.quotes.find((row) => row.businessId === option.businessId) ?? null : null;
@@ -464,7 +503,9 @@ export function compareRows(
     const feeKnown = input.handoff === "collect" && quote !== null && quote.available && quote.priced && Number.isInteger(quote.feeCents);
     const pickupFeeCents = feeKnown ? (quote?.feeCents as number) : null;
     const pickupToQuote = input.handoff === "collect" && !blocked && !feeKnown;
-    const basket = basketFor(option, input.lines, input.mode, pickupFeeCents);
+    // A business that does not take cars is priced on the rest of the basket.
+    const lines = linesForOption(option, input.lines);
+    const basket = basketFor(option, lines, input.mode, pickupFeeCents);
     const allPriced = basket.allPriced && !pickupToQuote;
     const departure = option.departures?.[input.mode] ?? NO_DEPARTURE;
     rows.push({
@@ -474,7 +515,7 @@ export function compareRows(
       allPriced,
       unpricedCount: basket.unpricedCount + (pickupToQuote ? 1 : 0),
       piecesToQuote: basket.unpricedCount,
-      ...priceNotes(option, input.lines, input.mode, pickupFeeCents, pickupToQuote),
+      ...priceNotes(option, lines, input.mode, pickupFeeCents, pickupToQuote),
       totalCents: allPriced ? basket.totalCents : null,
       pricedCents: basket.pricedCents,
       weighsAtCounter: basket.weighsAtCounter,
@@ -487,6 +528,9 @@ export function compareRows(
       reviewCount: Number(option.reviewCount) > 0 ? Number(option.reviewCount) : 0,
       departure,
       departureKey: departure.dateKey,
+      takesCars: optionTakesCars(option),
+      carsLeftOut: carCount(input.lines) - carCount(lines),
+      hasCar: carCount(lines) > 0,
       slow: option.ask?.slow === true,
       answerRate: typeof option.ask?.answerRate === "number" ? option.ask.answerRate : null,
     });

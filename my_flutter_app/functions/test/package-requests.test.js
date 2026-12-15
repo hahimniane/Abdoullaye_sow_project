@@ -267,7 +267,8 @@ describe("the customer's submission", () => {
         ["pieces_required"]);
     assert.deepEqual(validate(submission({pieces: [{kind: "other"}]}))
         .errors, ["piece_description_required"]);
-    assert.deepEqual(validate(submission({pieces: [{kind: "car"}]}))
+    // "car" became a real kind with docs/ONE_DOOR.md (test/one-door.test.js).
+    assert.deepEqual(validate(submission({pieces: [{kind: "plane"}]}))
         .errors, ["piece_kind_invalid", "piece_description_required"]);
   });
 

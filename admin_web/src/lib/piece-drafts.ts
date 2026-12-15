@@ -87,14 +87,14 @@ function freshKey(): string {
   return `piece-${nextKey}`;
 }
 
-const PIECE_KIND_LABELS: Record<"en" | "fr", Record<PieceKind, string>> = {
-  en: { barrel: "Barrel", box: "Box", other: "Other" },
-  fr: { barrel: "Baril", box: "Carton", other: "Autre" },
+const PIECE_KIND_LABELS: Record<"en" | "fr", Record<PieceKind | "car", string>> = {
+  en: { barrel: "Barrel", box: "Box", other: "Other", car: "Car" },
+  fr: { barrel: "Baril", box: "Carton", other: "Autre", car: "Voiture" },
 };
 
 /** The kind on its segmented control, in the reader's language (a bare "Box" is no dictionary key: it would rewrite a container named "Box 2"). */
-export function pieceKindLabel(kind: PieceKind, lang: Lang = "en"): string {
-  return PIECE_KIND_LABELS[lang === "fr" ? "fr" : "en"][kind];
+export function pieceKindLabel(kind: PieceKind | "car", lang: Lang = "en"): string {
+  return PIECE_KIND_LABELS[lang === "fr" ? "fr" : "en"][kind] ?? PIECE_KIND_LABELS[lang === "fr" ? "fr" : "en"].other;
 }
 
 /** A blank piece (a barrel unless told otherwise: the counter's most common thing). */

@@ -17,6 +17,7 @@ import { centsToInput as ledgerCentsToInput, moneyText as ledgerMoneyText } from
 import { pickupFeeOf, pieceSizeOf, piecesLineFields } from "./line-pieces.ts";
 import { payNowOn } from "./pay-now.ts";
 import { estimateSavings, listCentsOf, type Clarity } from "./estimate-display.ts";
+import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import type { BoxSizeId, NextDepartureResult, PriceItem } from "./package-price-list.ts";
 import {
   newPieceDraft as newPieceDraftOf,
@@ -32,6 +33,8 @@ import {
 
 export type Lang = "en" | "fr";
 export type PieceKind = "barrel" | "box" | "other";
+/** What a request's piece can be: the counter's kinds, plus a car (one door; cars are priced on request). */
+export type RequestPieceKind = PieceKind | "car";
 export type Handoff = "bring_in" | "collect";
 export type PickupWindow = "morning" | "afternoon" | "evening";
 export type WeekDay = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
@@ -87,6 +90,8 @@ export type RequestOption = {
   bringIn: { available: boolean; locations: RequestLocation[] };
   collect: { available: boolean; areas: string };
   timeZone: string;
+  /** This business ships cars (one door); missing on an older server reads as false. */
+  takesCars?: boolean;
   // The comparison fields (docs/PACKAGE_PRICE_LIST.md §4). Optional so an
   // option from a server that predates price lists still reads: no prices,
   // no ratings, "ask me" for every piece.
@@ -148,8 +153,10 @@ export type PublicRequest = {
   receiver: { name: string };
   pieces: {
     id: string;
-    kind: PieceKind;
+    kind: RequestPieceKind;
     description: string;
+    /** A car piece's details (year, make, model, runs, VIN, transport) when the server sends them. */
+    car?: CarDetails | null;
     sizeIn: unknown;
     /** A sized box (Sea): its size id and the inches the customer typed, if any. */
     boxSize?: string;
@@ -519,6 +526,10 @@ export const REQUEST_ERROR_STEP: Record<string, RequestFieldStep> = {
   too_many_pieces: "items",
   piece_kind_invalid: "items",
   piece_description_required: "items",
+  car_invalid: "items",
+  car_vin_invalid: "items",
+  car_not_offered: "items",
+  too_many_cars: "items",
   too_many_photos: "items",
   photo_invalid: "items",
   size_invalid: "items",
@@ -599,6 +610,10 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   too_many_pieces: "A request can hold at most 20 pieces.",
   piece_kind_invalid: "Choose what each piece is.",
   piece_description_required: "Say what each box or item is.",
+  car_invalid: "Choose the make, model and year of each car.",
+  car_vin_invalid: "A VIN has 17 letters and numbers (no I, O or Q).",
+  car_not_offered: "This business does not ship cars. Remove the car or choose another business.",
+  too_many_cars: "A request can hold at most 3 cars.",
   text_too_long: "One of the answers is too long.",
   size_invalid: "Sizes are inches, all three or none.",
   too_many_photos: "Up to 5 photos per piece.",
@@ -761,14 +776,15 @@ export function lockView(row: unknown, uid: string, nowMs = Date.now()): LockVie
   };
 }
 
-export function requestPieces(row: unknown): { id: string; kind: PieceKind; description: string; photoPaths: string[]; estimateCents: number | null }[] {
+export function requestPieces(row: unknown): { id: string; kind: RequestPieceKind; description: string; car: CarDetails | null; photoPaths: string[]; estimateCents: number | null }[] {
   const list = Array.isArray(asRow(row).pieces) ? (asRow(row).pieces as unknown[]) : [];
   return list.map((raw) => {
     const piece = asRow(raw);
-    const kind = text(piece.kind, 20) as PieceKind;
+    const kind = text(piece.kind, 20) as RequestPieceKind;
     return {
       id: text(piece.id, 10),
-      kind: PIECE_KINDS.includes(kind) ? kind : "other",
+      kind: kind === "car" ? "car" : PIECE_KINDS.includes(kind as PieceKind) ? kind : "other",
+      car: kind === "car" ? readCarDetails(piece) : null,
       description: text(piece.description, REQUEST_LIMITS.description),
       photoPaths: Array.isArray(piece.photoPaths) ? piece.photoPaths.map((p) => text(p, 300)).filter(Boolean) : [],
       estimateCents: Number.isInteger(piece.estimateCents) ? Number(piece.estimateCents) : null,
@@ -1066,7 +1082,8 @@ export function receiveDraftsFrom(row: unknown): LinePieceDraft[] {
     const size = pieceSizeOf(asRow(raw[i]).sizeIn);
     const cents = prices.get(piece.id) ?? null;
     return {
-      ...newPieceDraftOf(piece.kind),
+      // A car is counted at the counter as an "other" piece named after the car.
+      ...newPieceDraftOf(piece.kind === "car" ? "other" : piece.kind),
       id: piece.id,
       description: piece.description,
       lengthIn: size ? String(size.l) : "",
@@ -1223,7 +1240,7 @@ export function estimatePageState(request: Pick<PublicRequest, "status" | "price
 }
 
 /** The /e/ page's piece rows: what it is and its price. */
-export function estimateRows(request: Pick<PublicRequest, "pieces" | "estimate">): { id: string; kind: PieceKind; description: string; cents: number | null }[] {
+export function estimateRows(request: Pick<PublicRequest, "pieces" | "estimate">): { id: string; kind: RequestPieceKind; description: string; cents: number | null }[] {
   const prices = new Map((request.estimate?.pieces ?? []).map((row) => [row.id, row.cents]));
   return request.pieces.map((piece) => ({
     id: piece.id,

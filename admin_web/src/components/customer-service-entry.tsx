@@ -140,6 +140,8 @@ export function CustomerServiceEntry({
   });
   // Freight is part of Send a package: an old freight link is already
   // mapped to "barrel" (customer-service-intent.ts).
+  // One door (ONE_DOOR_CARS): the old car transport link opens the same form
+  // with a car already added; CustomerShippingServices maps "transport" to it.
   const shippingService:
     | "barrel"
     | "transport"

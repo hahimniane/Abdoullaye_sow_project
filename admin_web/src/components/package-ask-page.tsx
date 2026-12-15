@@ -58,6 +58,7 @@ import {
   type OfferSort,
 } from "@/lib/package-ask";
 import { pieceSummaryText } from "@/lib/line-pieces";
+import { carName } from "@/lib/package-cars";
 import {
   REQUEST_ERROR_MESSAGES,
   countryName,
@@ -89,7 +90,10 @@ async function call<T>(name: string, data: Record<string, unknown>): Promise<T> 
 type Busy = "" | "choose" | "ask_again" | "cancel" | `answer:${string}`;
 
 function itemsText(view: AskView, lang: Lang): string {
-  return pieceSummaryText(view.pieces, lang) || piecesCountText(view.pieces.length, lang);
+  const summary = pieceSummaryText(view.pieces, lang) || piecesCountText(view.pieces.length, lang);
+  // The cars by name ("2015 Toyota Camry"), after the counts.
+  const cars = view.pieces.map((piece) => (piece.car ? carName(piece.car) : "")).filter(Boolean);
+  return cars.length ? `${summary} (${cars.join(", ")})` : summary;
 }
 
 function modeText(view: AskView): string {

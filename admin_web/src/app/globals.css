@@ -15722,6 +15722,20 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
 
 .pkr-summary p { margin: 0; }
 
+/* One door: the cars of a request (docs: package-cars.ts). */
+.pkr-cars-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.pkr-cars-list li { font-size: 14px; }
+.pkr-car-detail { color: var(--muted); display: block; font-size: 13px; overflow-wrap: anywhere; }
+.pkr-car-line { overflow-wrap: anywhere; }
+
 .pkr-sent { justify-items: center; text-align: center; }
 .pkr-sent-icon { color: var(--money); }
 .pkr-code { margin: 0; }

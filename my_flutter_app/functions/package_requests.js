@@ -22,6 +22,7 @@ const estimateDisplay = require("./estimate_display");
 // this top-level require never meets a half-built module.
 const {ASK_MESSAGES} = require("./package_asks");
 const {resolveServicePickup} = require("./pickup_plan");
+const carOffer = require("./car_offer");
 
 const STATUS = Object.freeze({
   NEW: "new",
@@ -39,7 +40,13 @@ const OPEN_STATUSES = Object.freeze(
 
 const HANDOFF = Object.freeze({BRING_IN: "bring_in", COLLECT: "collect"});
 const HANDOFFS = Object.freeze(Object.values(HANDOFF));
-const PIECE_KINDS = Object.freeze(["barrel", "box", "other"]);
+// A car is a piece too (docs/ONE_DOOR.md): always "ask me", priced by the
+// business through the same estimate as any other piece.
+const PIECE_KINDS = Object.freeze(["barrel", "box", "other", "car"]);
+const CAR_TRANSPORTS = Object.freeze(["open", "enclosed"]);
+// A VIN: 17 letters and digits, never I, O or Q.
+const VIN_PATTERN = /^[A-HJ-NPR-Z0-9]{17}$/;
+const CAR_YEAR_MIN = 1950;
 const PICKUP_WINDOWS = Object.freeze(["morning", "afternoon", "evening"]);
 const WEEK_DAYS = Object.freeze(["mon", "tue", "wed", "thu", "fri", "sat",
   "sun"]);
@@ -58,6 +65,8 @@ const DEFAULT_TIME_ZONE = "America/New_York";
 
 const LIMIT = Object.freeze({
   PIECES: 20,
+  CARS: 3,
+  CAR_TEXT: 40,
   PHOTOS_PER_PIECE: 5,
   NAME: 80,
   DESCRIPTION: 120,
@@ -149,6 +158,9 @@ const REQUEST_MESSAGES = Object.freeze({
     "Enter the receiver's phone number with its country code.",
   pieces_required: "Add at least one piece.",
   too_many_pieces: "A request can hold at most 20 pieces.",
+  car_invalid: "Check the car: year, make, model and whether it runs.",
+  car_not_offered: "This business does not take cars to that country.",
+  too_many_cars: "A request can hold at most 3 cars.",
   piece_kind_invalid: "Choose what each piece is.",
   piece_description_required: "Say what each box or item is.",
   text_too_long: "One of the answers is too long.",
@@ -597,6 +609,9 @@ function requestOption({businessId, business, destinationId, destination,
     barrelPriceCents: Number.isFinite(price) && price > 0 ?
       Math.round(price * 100) : null,
     cardBarrelBooking: settings.cardBarrelBooking,
+    // Whether this business takes cars to this country (car_offer.js): the
+    // form offers "Car" as a thing to send only where it is true.
+    takesCars: carOffer.takesCars(business, destination),
     bringIn,
     collect,
     timeZone: settings.timeZone,
@@ -740,10 +755,73 @@ function cleanSize(raw) {
 }
 
 /**
+ * One car as stored (docs/ONE_DOOR.md §1).
+ *
+ * @param {*} raw {year, make, model, runs, vin?, transport?}.
+ * @param {number} [nowMs] Now: the newest model year is next year's.
+ * @return {{car: ?object, description: string}} The cleaned car and the
+ *   "<year> <make> <model>" line, or a null car when any field is bad.
+ */
+function cleanCar(raw, nowMs = Date.now()) {
+  const car = raw && typeof raw === "object" && !Array.isArray(raw) ?
+    raw : null;
+  const bad = {car: null, description: ""};
+  if (!car) return bad;
+  const yearNumber = typeof car.year === "string" &&
+    /^\d{4}$/.test(car.year.trim()) ? Number(car.year) : car.year;
+  const maxYear = new Date(Number(nowMs) || Date.now()).getUTCFullYear() + 1;
+  if (!intIn(yearNumber, CAR_YEAR_MIN, maxYear)) return bad;
+  const words = (value) => isText(value) ?
+    value.trim().replace(/\s+/g, " ") : "";
+  const make = words(car.make);
+  const model = words(car.model);
+  if (!make || make.length > LIMIT.CAR_TEXT || !model ||
+      model.length > LIMIT.CAR_TEXT) {
+    return bad;
+  }
+  if (typeof car.runs !== "boolean") return bad;
+  let vin = "";
+  if (car.vin !== undefined && car.vin !== null && car.vin !== "") {
+    if (!isText(car.vin)) return bad;
+    vin = car.vin.trim().toUpperCase();
+    if (vin && !VIN_PATTERN.test(vin)) return bad;
+  }
+  let transport = "";
+  if (car.transport !== undefined && car.transport !== null &&
+      car.transport !== "") {
+    if (!CAR_TRANSPORTS.includes(car.transport)) return bad;
+    transport = car.transport;
+  }
+  return {
+    car: {year: yearNumber, make, model, runs: car.runs,
+      ...(vin ? {vin} : {}), ...(transport ? {transport} : {})},
+    description: `${yearNumber} ${make} ${model}`,
+  };
+}
+
+/**
+ * What a customer page shows of a car piece (docs/ONE_DOOR.md §1).
+ *
+ * @param {*} car The stored `car` of a piece.
+ * @return {object} {} or {car: {year, make, model, runs, vin, transport}}.
+ */
+function carView(car) {
+  if (!car || typeof car !== "object") return {};
+  return {car: {
+    year: Number.isInteger(car.year) ? car.year : null,
+    make: text(car.make, LIMIT.CAR_TEXT),
+    model: text(car.model, LIMIT.CAR_TEXT),
+    runs: car.runs === true,
+    vin: text(car.vin, 17),
+    transport: CAR_TRANSPORTS.includes(car.transport) ? car.transport : "",
+  }};
+}
+
+/**
  * The pieces as stored, with the barrel price as their estimate.
  *
  * @param {*} raw The client's pieces.
- * @param {object} ctx {barrelPriceCents, businessId, uid}.
+ * @param {object} ctx {barrelPriceCents, businessId, uid, takesCars, nowMs}.
  * @return {{pieces: object[], errors: string[], photoPaths: string[]}}
  */
 function cleanPieces(raw, ctx = {}) {
@@ -756,8 +834,40 @@ function cleanPieces(raw, ctx = {}) {
   if (list.length > LIMIT.PIECES) add("too_many_pieces");
   const pieces = [];
   const photoPaths = [];
+  const carCount = list.slice(0, LIMIT.PIECES).filter((item) =>
+    item && typeof item === "object" && text(item.kind, 20) === "car").length;
+  if (carCount > LIMIT.CARS) add("too_many_cars");
+  if (carCount > 0 && ctx.takesCars !== true) add("car_not_offered");
   list.slice(0, LIMIT.PIECES).forEach((item, index) => {
     const piece = item && typeof item === "object" ? item : {};
+    if (text(piece.kind, 20) === "car") {
+      // A car is always "ask me": no list price, no size, and nothing a
+      // client sent about prices is read (docs/ONE_DOOR.md §1).
+      const {car, description} = cleanCar(piece.car, ctx.nowMs);
+      if (!car) add("car_invalid");
+      const carPaths = Array.isArray(piece.photoPaths) ? piece.photoPaths : [];
+      if (carPaths.length > LIMIT.PHOTOS_PER_PIECE) add("too_many_photos");
+      const keptPaths = [];
+      for (const path of carPaths.slice(0, LIMIT.PHOTOS_PER_PIECE)) {
+        if (!photoPathValid(path, ctx.businessId, ctx.uid) ||
+            photoPaths.includes(path)) {
+          add("photo_invalid");
+          continue;
+        }
+        keptPaths.push(path);
+        photoPaths.push(path);
+      }
+      pieces.push({
+        id: `p${index + 1}`,
+        kind: "car",
+        description,
+        sizeIn: null,
+        photoPaths: keptPaths,
+        estimateCents: null,
+        ...(car ? {car} : {}),
+      });
+      return;
+    }
     // A piece from the price list (docs/PACKAGE_PRICE_LIST.md): an item
     // with a quantity, or a category by the pound. It says what it is, so
     // it needs no description of its own.
@@ -897,13 +1007,15 @@ function rescheduleDecision(request, input, ctx) {
 
 /**
  * @param {object[]} pieces Stored pieces.
- * @return {{pieceCount: number, barrelPieces: number, packagePieces: number}}
+ * @return {{pieceCount: number, barrelPieces: number, packagePieces: number,
+ *   carPieces: number}} Every piece is a barrel, a car or a package.
  */
 function pieceCounts(pieces) {
   const list = Array.isArray(pieces) ? pieces : [];
   const barrels = list.filter((p) => p?.kind === "barrel").length;
+  const cars = list.filter((p) => p?.kind === "car").length;
   return {pieceCount: list.length, barrelPieces: barrels,
-    packagePieces: list.length - barrels};
+    packagePieces: list.length - barrels - cars, carPieces: cars};
 }
 
 /**
@@ -1074,6 +1186,8 @@ function validateSubmission(input, ctx) {
     businessId: ctx.businessId,
     uid: ctx.uid,
     lang: text(data.language, 5),
+    takesCars: option.takesCars === true,
+    nowMs: ctx.nowMs,
   });
   pieceErrors.forEach(add);
   const language = text(data.language, 5);
@@ -1761,9 +1875,9 @@ function nextTimer(request, extra = {}) {
 
 const KIND_WORDS = Object.freeze({
   en: {barrel: ["barrel", "barrels"], box: ["box", "boxes"],
-    other: ["item", "items"]},
+    other: ["item", "items"], car: ["car", "cars"]},
   fr: {barrel: ["baril", "barils"], box: ["carton", "cartons"],
-    other: ["article", "articles"]},
+    other: ["article", "articles"], car: ["voiture", "voitures"]},
 });
 
 /**
@@ -1774,11 +1888,13 @@ const KIND_WORDS = Object.freeze({
  */
 function describePieces(pieces, language) {
   const words = KIND_WORDS[language === "fr" ? "fr" : "en"];
-  const counts = {barrel: 0, box: 0, other: 0};
+  const counts = {barrel: 0, box: 0, other: 0, car: 0};
   for (const piece of Array.isArray(pieces) ? pieces : []) {
     if (counts[piece?.kind] !== undefined) counts[piece.kind] += 1;
   }
-  return PIECE_KINDS.filter((kind) => counts[kind] > 0)
+  // Cars first: it is the one thing a business reads before the rest.
+  return ["car", ...PIECE_KINDS.filter((kind) => kind !== "car")]
+      .filter((kind) => counts[kind] > 0)
       .map((kind) => `${counts[kind]} ${words[kind][counts[kind] === 1 ? 0 :
         1]}`)
       .join(", ");
@@ -1985,6 +2101,7 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       boxSize: text(p.boxSize, 10),
       dimsIn: p.dimsIn || null,
       photoCount: Array.isArray(p.photoPaths) ? p.photoPaths.length : 0,
+      ...carView(p.car),
       // How the price list priced it (docs/PACKAGE_PRICE_LIST.md): the
       // page explains "up to 2 lb each" and "weighed at drop-off".
       price: p.price && typeof p.price === "object" ? {
@@ -2203,6 +2320,9 @@ module.exports = {
   HANDOFF,
   HANDOFFS,
   PIECE_KINDS,
+  cleanCar,
+  carView,
+  CAR_TRANSPORTS,
   PICKUP_WINDOWS,
   WEEK_DAYS,
   CONFIRMED_VIA,

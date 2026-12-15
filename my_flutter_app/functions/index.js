@@ -236,6 +236,12 @@ const {
 // Customer package requests (docs/PACKAGE_REQUESTS.md §8). Namespaced: the
 // pure rules share names (toMillis, moneyText) with helpers in this file.
 const packageRequests = require("./package_requests");
+const {
+  destinationServiceMap,
+  destinationServiceEnabled,
+  carTransportDestinationAvailable,
+  businessHasCarService,
+} = require("./car_offer");
 const requestRing = require("./request_ring");
 // Asking several businesses for a price (docs/ASK_BUSINESSES.md).
 const packageAsks = require("./package_asks");
@@ -3669,36 +3675,6 @@ function nullableNumberInRange(value, min, max) {
   return numeric;
 }
 
-function destinationServiceMap(country) {
-  const availability = country?.serviceAvailability;
-  return availability && typeof availability === "object" ?
-    availability :
-    null;
-}
-
-function destinationServiceEnabled(country, serviceKey) {
-  const availability = destinationServiceMap(country);
-  if (availability &&
-      Object.prototype.hasOwnProperty.call(availability, serviceKey)) {
-    return availability[serviceKey] === true;
-  }
-
-  const isActive = country?.isActive === true;
-  if (serviceKey === "barrelShipping") {
-    return isActive && Number(country?.barrelShippingPrice || 0) > 0;
-  }
-  if (serviceKey === "freightAir") {
-    return isActive && Number(country?.freightAirPricePerKg || 0) > 0;
-  }
-  if (serviceKey === "freightSea") {
-    return isActive && Number(country?.freightSeaPricePerKg || 0) > 0;
-  }
-  if (serviceKey === "carTransport") {
-    return isActive && country?.carTransportAvailable === true;
-  }
-  return false;
-}
-
 function destinationServiceAvailability(country) {
   return {
     barrelShipping: destinationServiceEnabled(country, "barrelShipping"),
@@ -3725,11 +3701,6 @@ function freightDestinationAvailable(country, mode) {
     destinationServiceEnabled(country, serviceKey) &&
     Number.isFinite(price) &&
     price > 0;
-}
-
-function carTransportDestinationAvailable(country) {
-  return country?.isActive === true &&
-    destinationServiceEnabled(country, "carTransport");
 }
 
 function normalizedDestinationServiceAvailability(data) {
@@ -4253,7 +4224,7 @@ exports.listTransportBusinessOptions = onCall(
       for (const businessDoc of businesses.docs) {
         const business = businessDoc.data();
         const services = normalizeBusinessServices(business.enabledServices);
-        if (!services.includes("carTransport")) continue;
+        if (!businessHasCarService(business.enabledServices)) continue;
 
         const destinations = await businessDoc.ref
             .collection("destinationCountries")
@@ -4508,9 +4479,7 @@ async function eligibleTransportProviders(db, destinationCountryId) {
       .where("status", "==", "approved")
       .get();
   const candidates = businesses.docs.filter((businessDoc) =>
-    normalizeBusinessServices(
-        businessDoc.data().enabledServices,
-    ).includes("carTransport"),
+    businessHasCarService(businessDoc.data().enabledServices),
   );
   const destinations = await Promise.all(candidates.map((businessDoc) =>
     businessDoc.ref.collection("destinationCountries")

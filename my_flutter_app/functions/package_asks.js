@@ -198,6 +198,8 @@ function askSignature(pieces) {
     let key = "other";
     if (piece?.kind === "barrel") {
       key = "barrel";
+    } else if (piece?.kind === "car") {
+      key = "car";
     } else if (piece?.kind === "box") {
       key = `box:${plain(piece.boxSize) || "custom"}`;
     } else if (plain(piece?.price?.label)) {
@@ -669,6 +671,7 @@ function askView(ask, children, extras, nowMs) {
       boxSize: plain(p.boxSize).slice(0, 10),
       dimsIn: p.dimsIn || null,
       photoCount: Array.isArray(p.photoPaths) ? p.photoPaths.length : 0,
+      ...requests().carView(p.car),
     })),
     count: Number(ask.count) || list.length,
     answeredCount: list.filter(isAnswered).length,

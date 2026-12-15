@@ -62,6 +62,31 @@ const RECEIVE_ERROR_CODES = Object.freeze({
 });
 
 /**
+ * A car piece of a request as the counter's line can hold it. A line is
+ * either one car (kind "car", its own VIN fields) or pieces; line_pieces.js
+ * never writes a car as a piece, and one request is one line. So a car that
+ * arrives with a package request becomes an "other" piece named after the
+ * car (year make model, VIN, "not running"), which staff can correct at
+ * Received (docs/ONE_DOOR.md §6). Anything else is returned as it is.
+ *
+ * @param {object} piece A stored request piece.
+ * @return {object} The piece as a line piece candidate.
+ */
+function carAsLinePiece(piece) {
+  const row = asRow(piece);
+  if (text(row.kind, 20) !== "car") return row;
+  const car = asRow(row.car);
+  const base = text(row.description, 90) || [car.year, car.make, car.model]
+      .filter(Boolean).join(" ");
+  let said = car.vin ? `${base} · VIN ${text(car.vin, 17)}` : base;
+  if (car.runs === false && `${said} · not running`.length <= 120) {
+    said = `${said} · not running`;
+  }
+  return {...row, kind: "other", description: said.slice(0, 120),
+    sizeIn: row.sizeIn || null};
+}
+
+/**
  * What each request piece is priced at before staff touch anything: the
  * estimate's price for it, else the piece's own `estimateCents`. The pickup
  * fee is NOT in here: it is the line's own amount beside the pieces
@@ -150,7 +175,7 @@ function cleanReceivePieces(raw, request) {
     if (!errors.includes(code)) errors.push(code);
   };
   const requested = Array.isArray(request?.pieces) ?
-    request.pieces.map(asRow) : [];
+    request.pieces.map(asRow).map(carAsLinePiece) : [];
   const byId = new Map(requested.map((p) => [text(p.id, 40), p]));
   const prefill = receivePrefillCents(request);
   const has = (row, key) => Object.prototype.hasOwnProperty.call(row, key);
@@ -178,7 +203,8 @@ function cleanReceivePieces(raw, request) {
         const base = byId.get(id);
         typed.push({
           id,
-          kind: has(row, "kind") ? row.kind : base.kind,
+          kind: has(row, "kind") ?
+            (text(row.kind, 20) === "car" ? "other" : row.kind) : base.kind,
           description: has(row, "description") ? row.description :
             base.description,
           sizeIn: has(row, "sizeIn") ? row.sizeIn : base.sizeIn || null,
@@ -298,6 +324,7 @@ function requestLineRecord(request, args) {
 module.exports = {
   REQUEST_LINE_FIELDS,
   MAX_RECEIVE_PIECES,
+  carAsLinePiece,
   receivePrefillCents,
   receivePrefillPickupFeeCents,
   cleanReceivePickupFee,

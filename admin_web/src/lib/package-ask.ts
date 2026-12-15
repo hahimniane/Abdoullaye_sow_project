@@ -11,6 +11,7 @@
  */
 
 import { clarityOf, type Clarity } from "./estimate-display.ts";
+import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import {
   PICKUP_HOURS,
   parseWindow,
@@ -94,7 +95,7 @@ export type AskView = {
   sender: { name: string };
   receiver: { name: string };
   pickupAddress: string;
-  pieces: { id: string; kind: string; description: string; photoCount: number }[];
+  pieces: { id: string; kind: string; description: string; photoCount: number; car: CarDetails | null }[];
   count: number;
   answeredCount: number;
   pricedCount: number;
@@ -215,6 +216,7 @@ export function readAskView(value: unknown): AskView | null {
       kind: str(row(p).kind, 20),
       description: str(row(p).description, 200),
       photoCount: int(row(p).photoCount) ?? 0,
+      car: str(row(p).kind, 20) === "car" ? readCarDetails(p) : null,
     })),
     count: int(v.count) ?? 0,
     answeredCount: int(v.answeredCount) ?? 0,

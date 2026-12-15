@@ -5,6 +5,7 @@ import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, CreditCard, MapPin, Phone, Plane, RefreshCw, Ship, Truck, XCircle } from "lucide-react";
 
 import { BoxDesigner } from "@/components/box-designer/box-designer";
+import { RequestCarDetail } from "@/components/request-car-detail";
 
 import { functions } from "@/lib/firebase";
 import { boxPicture, requestBoxOf, requestBoxText, type BoxSizeId } from "@/lib/package-box";
@@ -272,6 +273,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
                 <strong data-no-translate>{pieceKindLabel(row.kind, lang)}</strong>
                 {row.description && <small data-no-translate>{row.description}</small>}
                 {explanation && <small data-no-translate>{explanation}</small>}
+                <RequestCarDetail lang={lang} piece={piecesById.get(row.id)} />
                 <RequestBox lang={lang} piece={piecesById.get(row.id)} />
               </span>
               <LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} />
