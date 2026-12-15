@@ -9,6 +9,8 @@ import {
   waitlistFailure,
   waitlistPayload,
   waitlistProblems,
+  fromCountryChoices,
+  WAITLIST_DEFAULT_FROM,
 } from "./country-waitlist.ts";
 import { COUNTRY_CATALOG } from "./country-catalog.ts";
 import type { RequestOption } from "./package-requests.ts";
@@ -73,4 +75,12 @@ test("a refusal says served, or what to fix", () => {
   assert.equal((waitlistFailure({ details: { reason: "phone_invalid" } }) as { message: string }).message, "Enter your WhatsApp number with its country code.");
   assert.equal(waitlistFailure({ code: "functions/resource-exhausted" }).kind, "error");
   assert.equal(waitlistFailure(null).kind, "error");
+});
+
+test("shipping from is a full country list, United States among it", () => {
+  const en = fromCountryChoices("en");
+  assert.equal(en.length, COUNTRY_CATALOG.length);
+  assert.ok(en.some((c) => c.value === WAITLIST_DEFAULT_FROM));
+  const fr = fromCountryChoices("fr");
+  assert.equal(fr.find((c) => c.value === "United States")?.label, "États-Unis");
 });

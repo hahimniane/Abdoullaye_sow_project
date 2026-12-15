@@ -16,6 +16,7 @@ import {
   WAITLIST_LIMITS,
   WAITLIST_MESSAGES,
   emptyWaitlistForm,
+  fromCountryChoices,
   waitlistFailure,
   waitlistPayload,
   waitlistProblems,
@@ -114,8 +115,11 @@ export function CountryWaitlistForm({ countryId, countryLabel, lang, seedName = 
       />
       <label className="pkr-field">
         <span>Shipping from</span>
-        <input autoComplete="country-name" maxLength={WAITLIST_LIMITS.fromText} onChange={(event) => update({ fromText: event.target.value })} value={form.fromText} />
-        {show("text_too_long")}
+        <select autoComplete="country-name" onChange={(event) => update({ fromText: event.target.value })} value={form.fromText}>
+          {fromCountryChoices(lang).map((country) => (
+            <option data-no-translate key={country.value} value={country.value}>{country.label}</option>
+          ))}
+        </select>
       </label>
       <label className="pkr-field">
         <span>What are you sending?</span>

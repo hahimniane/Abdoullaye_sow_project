@@ -71,6 +71,15 @@ export function countryChoices(
   return { served, others };
 }
 
+/**
+ * "Shipping from" as a list (never free text): every country, labelled in the
+ * page's language, valued by its English name so the console reads one way.
+ */
+export function fromCountryChoices(lang: Lang): { value: string; label: string }[] {
+  return COUNTRY_CATALOG.map((entry) => ({ value: entry.name, label: countryName({ id: entry.id, name: entry.name }, lang) }))
+    .sort((a, b) => a.label.localeCompare(b.label, lang));
+}
+
 /** True when a country is picked and no business ships there (any mode). */
 export function needsWaitlist(options: readonly RequestOption[], countryId: string): boolean {
   if (!countryId) return false;
