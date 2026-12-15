@@ -56281,6 +56281,17 @@ exports.flushStaffActivityAlerts = onSchedule(
         logger.warn("App downloads summary failed",
             {error: String(error?.message || error).slice(0, 300)});
       }
+      // New accounts since the last morning (new_accounts.js; owner,
+      // 2026-12-14). Its own try: it must never hold the alerts back.
+      try {
+        const outcome = await appDownloads().sendNewAccountsSummary();
+        if (outcome !== "not_due") {
+          logger.info("New accounts summary", {outcome});
+        }
+      } catch (error) {
+        logger.warn("New accounts summary failed",
+            {error: String(error?.message || error).slice(0, 300)});
+      }
       const nowMs = Date.now();
       const deadlineMs = sweepDeadline({startMs: nowMs,
         timeoutSeconds: STAFF_ACTIVITY_FLUSH_TIMEOUT_S});

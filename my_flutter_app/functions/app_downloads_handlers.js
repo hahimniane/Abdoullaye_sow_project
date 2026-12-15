@@ -7,6 +7,7 @@
 
 const zlib = require("node:zlib");
 const downloads = require("./app_downloads");
+const accounts = require("./new_accounts");
 const {recipientLanguage} = require("./notification_settings");
 const {planPlatformRecipients} = require("./platform_activity_alerts");
 
@@ -28,15 +29,16 @@ function createAppDownloads(deps) {
    * Super admins only, each in their language.
    *
    * @param {function(string): object} words {title, body} for a language.
+   * @param {string} type The push's data type.
    * @return {Promise<number>} How many were told.
    */
-  async function tellSuperAdmins(words) {
+  async function tellSuperAdmins(words, type = downloads.APP_DOWNLOADS_TYPE) {
     const people = planPlatformRecipients({admins: await deps.admins(db),
       isBlocked: deps.isBlocked})
         .filter(({user}) => user.adminRole === "superAdmin");
     await Promise.all(people.map(({uid, user}) => deps.notify({uid,
       ...words(recipientLanguage(user)),
-      data: {type: downloads.APP_DOWNLOADS_TYPE}})));
+      data: {type}})));
     return people.length;
   }
 
@@ -166,7 +168,56 @@ function createAppDownloads(deps) {
     return "sent";
   }
 
-  return {sendMorningSummary};
+  /**
+   * The accounts made since the last look, counted by kind, test records
+   * left out (new_accounts.js).
+   *
+   * @param {number} fromMs Window start.
+   * @param {number} toMs Window end.
+   * @return {Promise<object>} countAccounts' answer.
+   */
+  async function countNewAccounts(fromMs, toMs) {
+    const [snap, testsDoc] = await Promise.all([
+      db.collection("users")
+          .where("createdAt", ">=", new Date(fromMs))
+          .where("createdAt", "<", new Date(toMs))
+          .limit(2000).get(),
+      db.collection("platformConfig").doc("testRecords").get(),
+    ]);
+    const tests = accounts.testSets(testsDoc.exists ?
+      testsDoc.data()?.entries : {});
+    return accounts.countAccounts(
+        snap.docs.map((doc) => ({id: doc.id, data: doc.data() || {}})), tests);
+  }
+
+  /**
+   * Once a day from 9:00 AM in New York: how many accounts were made since
+   * the last message, to the super admins, only when there are any. The
+   * window is kept before sending, so it is never told twice.
+   *
+   * @return {Promise<string>} not_due | quiet | sent.
+   */
+  async function sendNewAccountsSummary() {
+    const stateRef = db.collection(downloads.APP_DOWNLOAD_STATE)
+        .doc("newAccounts");
+    const at = now();
+    const claim = await db.runTransaction(async (tx) => {
+      const doc = await tx.get(stateRef);
+      const step = accounts.accountsDue(doc.exists ? doc.data() : {}, at);
+      if (!step.due) return null;
+      tx.set(stateRef, {sentDay: step.day, throughMs: at}, {merge: true});
+      return step;
+    });
+    if (!claim) return "not_due";
+    const counts = await countNewAccounts(claim.fromMs, at);
+    logger.info("New accounts", {...counts, fromMs: claim.fromMs, toMs: at});
+    const words = (language) => accounts.accountsMessage(language, counts);
+    if (!words("en")) return "quiet";
+    await tellSuperAdmins(words, accounts.NEW_ACCOUNTS_TYPE);
+    return "sent";
+  }
+
+  return {sendMorningSummary, sendNewAccountsSummary, countNewAccounts};
 }
 
 module.exports = {createAppDownloads};
