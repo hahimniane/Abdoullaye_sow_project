@@ -26433,6 +26433,10 @@ function packageFlowEndpoint() {
     // "My country is not listed": the same entry the website writes.
     joinWaitlist: (data) => countryWaitlistService().join(data,
         {uid: "", source: "whatsapp"}),
+    // Off until the published Flow carries the WAITLIST screen: the
+    // owner script writes flowRevision when it turns the new version on.
+    waitlistEnabled: async () => Number((await db.collection("appConfig")
+        .doc("whatsappPackageFlow").get()).data()?.flowRevision || 0) >= 5,
     nowMs: () => Date.now(),
     todayKey: (zone) => packageRequests.dateKeyIn(Date.now(),
         packageRequests.businessTimeZone(zone)),

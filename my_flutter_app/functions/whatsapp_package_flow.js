@@ -1337,7 +1337,10 @@ function createPackageFlow(deps) {
             description: ""}));
       // The last row: a country nobody ships to yet (not on a business's own
       // link, where the list is that business's).
-      if (!business) {
+      // Only once the published Flow has the WAITLIST screen
+      // (deps.waitlistEnabled): an older Flow cannot open it.
+      if (!business && typeof deps.waitlistEnabled === "function" &&
+          await deps.waitlistEnabled()) {
         countries.push({id: NOT_LISTED, title: w.notListed,
           description: w.notListedHelp});
       }

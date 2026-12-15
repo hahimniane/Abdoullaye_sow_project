@@ -68,6 +68,7 @@ function harness(over = {}) {
       created.push(data);
       return {code: "R-B2C3D", token: "t".repeat(43), status: "confirmed"};
     },
+    waitlistEnabled: async () => true,
     nowMs: () => 1,
     todayKey: () => "2026-11-03",
     nowMinutes: () => 600,
@@ -269,6 +270,13 @@ describe("whatsapp package flow", () => {
           receiver_phone: "224 620 00 00 00"}));
         assert.deepEqual(seen, ["WHERE", "ITEMS", "AMOUNTS", "BOXES", "HOW",
           "WHEN", "PEOPLE", "REVIEW"]);
+      });
+
+  it("hides My country is not listed until the new Flow is on",
+      async () => {
+        const {f} = harness({deps: {waitlistEnabled: async () => false}});
+        const init = await f.handle({action: "INIT", flow_token: "tok"});
+        assert.deepEqual(init.data.countries.map((c) => c.id), ["gn"]);
       });
 
   it("answers Meta's health check", async () => {

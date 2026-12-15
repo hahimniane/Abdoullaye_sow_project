@@ -346,6 +346,7 @@ test("WhatsApp form: the not-listed row, the screen, the doc", async () => {
       joined.push(data);
       return {success: true};
     },
+    waitlistEnabled: async () => true,
     nowMs: () => 1,
   });
   const init = await flow.handle({action: "INIT", flow_token: "tok"});
