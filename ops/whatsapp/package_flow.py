@@ -168,10 +168,16 @@ def cmd_publish():
 
 def cmd_enable():
     fid = flow_id()
+    # The server offers screens by the published Flow's revision (the
+    # WAITLIST row needs 5), so the revision travels with the id.
+    revision = subprocess.check_output(
+        ["node", "-e", "console.log(require('./whatsapp_package_flow')"
+         ".FLOW_REVISION)"], cwd=FUNCTIONS).decode().strip()
     script = ("const a=require('firebase-admin');a.initializeApp({projectId:"
               f"'{PROJECT}'}});a.firestore().collection('appConfig')"
               ".doc('whatsappPackageFlow').set({flowId:'" + fid +
-              "',enabled:true,updatedAt:a.firestore.FieldValue"
+              "',enabled:true,flowRevision:" + str(int(revision)) +
+              ",updatedAt:a.firestore.FieldValue"
               ".serverTimestamp()},{merge:true}).then(()=>console.log("
               "'enabled " + fid + "'))")
     subprocess.check_call(["node", "-e", script], cwd=FUNCTIONS)
