@@ -6,6 +6,8 @@ import { build as buildSeo } from "./build-seo.mjs";
 const root = path.dirname(fileURLToPath(import.meta.url));
 const htmlFiles = readdirSync(root)
   .filter((name) => name.endsWith(".html"))
+  // Google Search Console's ownership file: one line, not a page. Keep it.
+  .filter((name) => !/^google[0-9a-f]{16}\.html$/.test(name))
   .sort();
 
 function read(relativePath) {
