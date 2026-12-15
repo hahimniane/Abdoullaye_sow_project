@@ -5931,7 +5931,7 @@ function MoreSettings({
     });
   }
 
-  async function sendNotificationTest(channel: "email" | "sms") {
+  async function sendNotificationTest(channel: "email" | "sms" | "push") {
     if (previewMode) return;
     await httpsCallable(functions, "sendTestNotificationDelivery")({
       channel,
@@ -6756,6 +6756,30 @@ function MoreSettings({
               >
                 <Send size={15} />
                 Send SMS test
+              </button>
+            </div>
+          </article>
+          <article className="provider-setup-card">
+            <header>
+              <span className="status-pill compact good">Ready to test</span>
+              <strong>Push to your phone</strong>
+            </header>
+            <p>
+              Sends a test notification to every phone signed in to your
+              account in the Laawol app.
+            </p>
+            <div className="provider-setup-actions">
+              <button
+                className="primary-button compact"
+                type="button"
+                onClick={() =>
+                  runAction("Test push sent to your phone", () =>
+                    sendNotificationTest("push"),
+                  )
+                }
+              >
+                <Send size={15} />
+                Send a test push
               </button>
             </div>
           </article>

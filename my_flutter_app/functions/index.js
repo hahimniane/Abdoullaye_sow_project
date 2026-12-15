@@ -7042,6 +7042,56 @@ exports.retryNotificationDelivery = onCall(
     },
 );
 
+/**
+ * Sends a test push to every enabled phone of one account and says how many
+ * phones took it. Dead tokens are switched off, as for any other push.
+ *
+ * @param {object} db Firestore.
+ * @param {string} uid The admin.
+ * @param {object} profile The admin's profile.
+ * @return {Promise<object>} {success, channel, phones, delivered}.
+ */
+async function sendTestPushToSelf(db, uid, profile) {
+  const snap = await db.collection("users").doc(uid).collection("fcmTokens")
+      .where("enabled", "==", true).get();
+  const tokenDocs = snap.docs.map((doc) => ({ref: doc.ref,
+    token: String(doc.data()?.token || doc.id).trim()}))
+      .filter((t) => t.token);
+  if (!tokenDocs.length) {
+    throw new HttpsError("failed-precondition",
+        "No phone is signed in to your account with notifications on. " +
+        "Open the Laawol app on your phone, sign in, and allow " +
+        "notifications.", {code: "no_push_device"});
+  }
+  const french = recipientLanguage(profile) === "fr";
+  const result = await sendPushToTokens({
+    tokens: tokenDocs.map((t) => t.token),
+    title: french ? "Test Laawol" : "Laawol test",
+    body: french ?
+      "Les notifications arrivent bien sur ce téléphone." :
+      "Notifications reach this phone.",
+    data: {type: "notification_test", channel: "push"},
+  });
+  const responses = result?.responses || [];
+  const dead = new Set(["messaging/registration-token-not-registered",
+    "messaging/invalid-registration-token"]);
+  await Promise.all(responses.map((r, i) => r && !r.success &&
+    dead.has(r.error?.code) ?
+    tokenDocs[i].ref.set({enabled: false,
+      disabledReason: r.error.code}, {merge: true}).catch(() => null) :
+    null));
+  const delivered = responses.filter((r) => r?.success).length;
+  logger.info("Test push", {uid, phones: tokenDocs.length, delivered});
+  if (!delivered) {
+    throw new HttpsError("failed-precondition",
+        "Google refused the push for every phone on your account. Open " +
+        "the Laawol app on your phone again to refresh it.",
+        {code: "push_refused"});
+  }
+  return {success: true, channel: "push", phones: tokenDocs.length,
+    delivered};
+}
+
 exports.sendTestNotificationDelivery = onCall(
     {
       enforceAppCheck: ENFORCE_APP_CHECK,
@@ -7058,11 +7108,17 @@ exports.sendTestNotificationDelivery = onCall(
       const channel = String(request.data?.channel || "")
           .trim()
           .toLowerCase();
-      if (!["email", "sms"].includes(channel)) {
+      if (!["email", "sms", "push"].includes(channel)) {
         throw new HttpsError(
             "invalid-argument",
-            "Choose email or SMS for the notification test",
+            "Choose email, SMS or push for the notification test",
         );
+      }
+      // Push (owner, 2026-12-14: "test sending something to my phone"):
+      // straight to every phone signed in to this admin's account, so the
+      // morning alerts can be trusted to arrive.
+      if (channel === "push") {
+        return sendTestPushToSelf(admin.firestore(), adminUid, adminUser);
       }
 
       const db = admin.firestore();

@@ -2765,6 +2765,12 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
     "Un worker SMS Firestore doit traiter les enregistrements smsMessages et écrire le statut de livraison sur chaque enregistrement.",
   "SMS test queued": "Test SMS mis en file",
   "Send SMS test": "Envoyer un test SMS",
+  "Push to your phone": "Notification sur votre téléphone",
+  "Sends a test notification to every phone signed in to your account in the Laawol app.": "Envoie une notification de test à chaque téléphone connecté à votre compte dans l’application Laawol.",
+  "Send a test push": "Envoyer une notification de test",
+  "Test push sent to your phone": "Notification de test envoyée à votre téléphone",
+  "No phone is signed in to your account with notifications on. Open the Laawol app on your phone, sign in, and allow notifications.": "Aucun téléphone n’est connecté à votre compte avec les notifications activées. Ouvrez l’application Laawol sur votre téléphone, connectez-vous et autorisez les notifications.",
+  "Google refused the push for every phone on your account. Open the Laawol app on your phone again to refresh it.": "Google a refusé la notification pour tous les téléphones de votre compte. Rouvrez l’application Laawol sur votre téléphone pour l’actualiser.",
   "Laawol Digital test notification": "Notification de test Laawol Digital",
   "This confirms your notification provider is connected.":
     "Cela confirme que votre fournisseur de notifications est connecté.",
