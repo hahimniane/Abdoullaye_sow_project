@@ -24,6 +24,8 @@ test("web consoles still expose their selected language to the browser", () => {
 test("every public website page opts out of browser auto-translation", () => {
   const publicPages = readdirSync("../public_site")
     .filter((name) => name.endsWith(".html"))
+    // Google Search Console's one-line ownership file is not a page.
+    .filter((name) => !/^google[0-9a-f]{16}\.html$/.test(name))
     .sort();
 
   assert.ok(publicPages.length > 0);

@@ -84,7 +84,8 @@ test("the shared public-site script adds a clear customer login without duplicat
 
 test("every public HTML page loads the shared customer CTA mechanism", () => {
   const pages = readdirSync("../public_site").filter((file) =>
-    file.endsWith(".html"),
+    // Google Search Console's one-line ownership file is not a page.
+    file.endsWith(".html") && !/^google[0-9a-f]{16}\.html$/.test(file),
   );
   assert.ok(pages.length >= 10);
   for (const page of pages) {
