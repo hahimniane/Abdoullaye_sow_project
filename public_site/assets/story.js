@@ -32,7 +32,7 @@
     var d=document.createElement("div");d.className="story-step";
     d.innerHTML='<div class="story-num">0'+(i+1)+' / 06</div><h2></h2><p></p>';
     d.querySelector("h2").textContent=s[0];d.querySelector("p").textContent=s[1];
-    if(i===5){var a=document.createElement("a");a.className="story-cta";a.href=CTA;a.textContent=t.cta;d.appendChild(a)}
+    if(i===0||i===5){var a=document.createElement("a");a.className="story-cta";a.href=CTA;a.textContent=t.cta;d.appendChild(a)}
     stepsEl.appendChild(d);stepEls.push(d);
     if(plain){var f=document.createElement("figure");
       f.innerHTML='<img alt="" loading="lazy" width="1280" height="720"><figcaption><h2></h2><p></p></figcaption>';
@@ -91,6 +91,7 @@
   // Pictures are only fetched when the section is about to come on screen.
   function start(){
     if(started)return;started=true;
+    load(1,function(){drawn=-1;onScroll()});
     pass(16,function(){hideLoad();drawn=-1;onScroll();pass(4,function(){pass(1,function(){})})});
     setTimeout(hideLoad,8000); // never stuck on loading
   }

@@ -402,6 +402,8 @@ body.lw .cta-band .btn-outline:hover{background:rgba(255,255,255,.1); border-col
 
 /* The reasons list (About): two columns, hairlines */
 body.lw .why-inner{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); gap:64px; align-items:start}
+/* Phones: one column (a visitor from Guinea read it one word per line, 12/15). */
+@media (max-width:860px){ body.lw .why-inner{grid-template-columns:minmax(0,1fr); gap:32px} }
 body.lw .why-copy h2{color:var(--text); font-size:32px; font-weight:800; line-height:1.15; letter-spacing:-.025em}
 body.lw .why-copy p{color:var(--text-2); font-size:16px; line-height:1.6}
 body.lw .why-list{gap:0 32px}

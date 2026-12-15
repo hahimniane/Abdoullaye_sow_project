@@ -7,6 +7,7 @@
 .story-frame::before{left:0;background:linear-gradient(to right,#032346,rgba(3,35,70,0))}
 .story-frame::after{right:0;background:linear-gradient(to left,#032346,rgba(3,35,70,0))}
 @media (min-width:1441px){.story-frame::before,.story-frame::after{display:block}}
+.story-frame{background:#032346 url(story/f/001.webp) center/cover no-repeat}
 .story canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .story-scrim{position:absolute;inset:auto 0 0 0;height:60%;background:linear-gradient(to top,rgba(3,20,46,.9),rgba(3,20,46,.55) 38%,rgba(3,20,46,0));pointer-events:none}
 .story-step{position:absolute;z-index:2;left:max(40px,calc((100% - 1200px)/2));right:6%;bottom:8%;max-width:640px;color:#fff;opacity:0;transform:translateY(18px);will-change:opacity,transform;pointer-events:none}
@@ -15,10 +16,12 @@ body.lw main .story-step h2{margin:0;color:#fff;font-size:clamp(28px,3.7vw,52px)
 body.lw main .story-step p{margin:14px 0 0;font-size:clamp(16px,1.5vw,20px);line-height:1.45;max-width:520px;color:rgba(255,255,255,.9)}
 .story-cta{display:inline-flex;align-items:center;min-height:48px;margin-top:22px;padding:0 24px;border-radius:8px;background:#fff;color:#032346;font-size:16px;font-weight:600;pointer-events:auto}
 .story-cta:hover{background:#eef2f7}
+.story-step .story-cta{margin-right:10px}
 .story-cta:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .story-rail{position:absolute;right:24px;top:50%;transform:translateY(-50%);width:3px;height:180px;border-radius:3px;background:rgba(255,255,255,.28)}
 .story-rail i{display:block;width:100%;height:100%;border-radius:3px;background:#fff;transform-origin:top;transform:scaleY(0)}
-.story-load{position:absolute;inset:0;display:grid;place-items:center;background:#032346;color:#fff;font-size:14px;font-weight:600;transition:opacity .4s}
+/* No full-screen "Loading" cover: the first picture is already shown. */
+.story-load{display:none}
 /* squarer screens: the whole picture, never cropped at the sides */
 @media (max-aspect-ratio:3/2){
   .story-frame{top:50%;bottom:auto;left:0;width:100%;transform:translateY(-50%);aspect-ratio:16/9}
@@ -26,9 +29,11 @@ body.lw main .story-step p{margin:14px 0 0;font-size:clamp(16px,1.5vw,20px);line
   body.lw main .story-step h2{font-size:clamp(24px,4.4vw,44px)}
   .story-rail{display:none}
 }
-/* upright phones: picture on top, words below it */
+/* upright phones: a bigger picture on top, words below it, and a shorter scroll
+   (a visitor on a phone in Guinea saw 8 screens of scroll before any button, 12/15) */
 @media (max-aspect-ratio:1/1){
-  .story-frame{top:8vh;transform:none}
+  .story{height:460vh}
+  .story-frame{top:4vh;transform:none;aspect-ratio:4/3}
   .story-scrim{display:none}
   .story-step{bottom:auto;top:calc(100% + 28px)}
   body.lw main .story-step h2{font-size:clamp(26px,7.4vw,38px)}
