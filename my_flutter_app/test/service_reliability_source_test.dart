@@ -79,7 +79,7 @@ void main() {
     // Freight folded into Send a package: no Freight tile, one Send a package.
     expect(find.text('Fret'), findsNothing);
     expect(find.text('Envoyer un colis'), findsOneWidget);
-    expect(find.text('Transporter une voiture'), findsOneWidget);
+    expect(find.text('Envoyer une voiture'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
