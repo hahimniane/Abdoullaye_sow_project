@@ -30975,6 +30975,42 @@ abstract class AppLocalizations {
   /// **'The business collects your pieces and you pay then.'**
   String get prqNext3Collect;
 
+  /// No description provided for @prqPayAtHandover.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay when you hand it over.'**
+  String get prqPayAtHandover;
+
+  /// No description provided for @prqNext3Arrange.
+  ///
+  /// In en, this message translates to:
+  /// **'The business contacts you to arrange the hand-over, and you pay when you hand it over.'**
+  String get prqNext3Arrange;
+
+  /// No description provided for @prqSentPlanArrange.
+  ///
+  /// In en, this message translates to:
+  /// **'The business will contact you to arrange the hand-over.'**
+  String get prqSentPlanArrange;
+
+  /// No description provided for @prqSentPiecesHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Your packages'**
+  String get prqSentPiecesHeading;
+
+  /// What the sent page says about a drop-off that is not confirmed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'You bring it {when} to {where}.'**
+  String prqSentPlanBring(String when, String where);
+
+  /// What the sent page says about a pickup that is not confirmed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} picks it up {when} at {where}.'**
+  String prqSentPlanPickup(String business, String when, String where);
+
   /// No description provided for @prqSeeRequest.
   ///
   /// In en, this message translates to:
@@ -38771,6 +38807,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Total {total}. You pay at drop-off, no card now.'**
   String spkSendReadyBring(String total);
+
+  /// Under Send when every piece is priced and the business arranges the hand-over (no day planned).
+  ///
+  /// In en, this message translates to:
+  /// **'Total {total}. You pay when you hand it over, no card now.'**
+  String spkSendReadyHandover(String total);
 
   /// Under Send when every piece is priced and the package is picked up.
   ///

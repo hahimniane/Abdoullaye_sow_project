@@ -8894,6 +8894,37 @@
   "prqNext2": "Ouvrez l’estimation et touchez Confirmer si elle vous convient.",
   "prqNext3Bring": "Apportez vos colis le jour prévu et payez sur place.",
   "prqNext3Collect": "L’entreprise récupère vos colis et vous payez à ce moment-là.",
+  "prqPayAtHandover": "Vous payez à la remise.",
+  "prqNext3Arrange": "L’entreprise vous contactera pour organiser la remise, et vous payez à la remise.",
+  "prqSentPlanArrange": "L’entreprise vous contactera pour organiser la remise.",
+  "prqSentPiecesHeading": "Vos colis",
+  "prqSentPlanBring": "Vous l’apportez {when} à {where}.",
+  "@prqSentPlanBring": {
+    "description": "What the sent page says about a drop-off that is not confirmed yet.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "prqSentPlanPickup": "{business} vient le chercher {when} à {where}.",
+  "@prqSentPlanPickup": {
+    "description": "What the sent page says about a pickup that is not confirmed yet.",
+    "placeholders": {
+      "business": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
   "prqSeeRequest": "Voir ma demande",
   "prqMineEmptyTitle": "Aucune demande pour l’instant",
   "prqMineEmptyHint": "Envoyez un colis pour obtenir une estimation d’une entreprise.",
@@ -12850,6 +12881,15 @@
   "spkSendReadyBring": "Total {total}. Vous payez au dépôt, pas de carte maintenant.",
   "@spkSendReadyBring": {
     "description": "Under Send when every piece is priced and the package is brought in.",
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "spkSendReadyHandover": "Total {total}. Vous payez à la remise, pas de carte maintenant.",
+  "@spkSendReadyHandover": {
+    "description": "Under Send when every piece is priced and the business arranges the hand-over (no day planned).",
     "placeholders": {
       "total": {
         "type": "String"

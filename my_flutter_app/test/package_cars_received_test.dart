@@ -406,6 +406,20 @@ void main() {
       ]);
     });
 
+    testWidgets('the VIN error wraps instead of being cut with an ellipsis', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _request([_car('p2', 'Camry', '')]),
+        locale: const Locale('fr'),
+      );
+      final field = tester.widget<TextField>(
+        find.byKey(const Key('receive-car-vin:p2')),
+      );
+      expect(field.decoration!.errorMaxLines, greaterThanOrEqualTo(3));
+    });
+
     testWidgets('a cars-only request hides the pieces editor', (tester) async {
       await open(
         tester,

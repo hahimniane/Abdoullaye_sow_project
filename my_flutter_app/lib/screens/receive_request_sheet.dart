@@ -417,6 +417,7 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
         decoration: InputDecoration(
           labelText: l10n.prqReceiveCarVin,
           errorText: _carVinError(l10n, i),
+          errorMaxLines: 3,
           counterText: '',
         ),
       ),

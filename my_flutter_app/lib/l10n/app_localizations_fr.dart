@@ -18369,6 +18369,30 @@ class AppLocalizationsFr extends AppLocalizations {
       'L’entreprise récupère vos colis et vous payez à ce moment-là.';
 
   @override
+  String get prqPayAtHandover => 'Vous payez à la remise.';
+
+  @override
+  String get prqNext3Arrange =>
+      'L’entreprise vous contactera pour organiser la remise, et vous payez à la remise.';
+
+  @override
+  String get prqSentPlanArrange =>
+      'L’entreprise vous contactera pour organiser la remise.';
+
+  @override
+  String get prqSentPiecesHeading => 'Vos colis';
+
+  @override
+  String prqSentPlanBring(String when, String where) {
+    return 'Vous l’apportez $when à $where.';
+  }
+
+  @override
+  String prqSentPlanPickup(String business, String when, String where) {
+    return '$business vient le chercher $when à $where.';
+  }
+
+  @override
   String get prqSeeRequest => 'Voir ma demande';
 
   @override
@@ -23320,6 +23344,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String spkSendReadyBring(String total) {
     return 'Total $total. Vous payez au dépôt, pas de carte maintenant.';
+  }
+
+  @override
+  String spkSendReadyHandover(String total) {
+    return 'Total $total. Vous payez à la remise, pas de carte maintenant.';
   }
 
   @override

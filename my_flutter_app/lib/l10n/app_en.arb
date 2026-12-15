@@ -8895,6 +8895,37 @@
   "prqNext2": "Open the estimate and tap Confirm if it suits you.",
   "prqNext3Bring": "Bring your pieces on the day you planned and pay there.",
   "prqNext3Collect": "The business collects your pieces and you pay then.",
+  "prqPayAtHandover": "Pay when you hand it over.",
+  "prqNext3Arrange": "The business contacts you to arrange the hand-over, and you pay when you hand it over.",
+  "prqSentPlanArrange": "The business will contact you to arrange the hand-over.",
+  "prqSentPiecesHeading": "Your packages",
+  "prqSentPlanBring": "You bring it {when} to {where}.",
+  "@prqSentPlanBring": {
+    "description": "What the sent page says about a drop-off that is not confirmed yet.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "prqSentPlanPickup": "{business} picks it up {when} at {where}.",
+  "@prqSentPlanPickup": {
+    "description": "What the sent page says about a pickup that is not confirmed yet.",
+    "placeholders": {
+      "business": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
   "prqSeeRequest": "See my request",
   "prqMineEmptyTitle": "No requests yet",
   "prqMineEmptyHint": "Send a package to get an estimate from a business.",
@@ -12851,6 +12882,15 @@
   "spkSendReadyBring": "Total {total}. You pay at drop-off, no card now.",
   "@spkSendReadyBring": {
     "description": "Under Send when every piece is priced and the package is brought in.",
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "spkSendReadyHandover": "Total {total}. You pay when you hand it over, no card now.",
+  "@spkSendReadyHandover": {
+    "description": "Under Send when every piece is priced and the business arranges the hand-over (no day planned).",
     "placeholders": {
       "total": {
         "type": "String"

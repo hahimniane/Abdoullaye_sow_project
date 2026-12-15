@@ -108,6 +108,36 @@ String requestPieceListTitle(
   return requestPieceTitle(l10n, piece);
 }
 
+/// A piece the customer is about to send, in the customer's language: "2 ×
+/// Phone", "Clothes · 50 lb", "Medium box", "Barrel". The sent screen lists
+/// them; a car is listed by its own summary line, not here.
+String requestDraftPieceTitle(
+  AppLocalizations l10n,
+  RequestPieceDraft piece,
+  String languageCode,
+) {
+  final count = piece.quantity ?? 1;
+  if (piece.isItem) {
+    return count > 1 ? '$count × ${piece.label}' : piece.label;
+  }
+  if (piece.isByWeight) {
+    final category = priceCategoryOf(piece.categoryId);
+    final weight = piece.weightLb;
+    if (category != null && weight != null) {
+      return '${category.label(languageCode)} · ${priceLbText(weight)} '
+          '${piece.weightUnit == 'kg' ? 'kg' : 'lb'}';
+    }
+  }
+  if (piece.isBox) {
+    final label = boxPieceLabel(l10n, piece.boxSize);
+    return count > 1 ? l10n.boxQuantityLine(count, label) : label;
+  }
+  final label = piece.description.trim().isNotEmpty
+      ? piece.description.trim()
+      : requestPieceKindLabel(l10n, piece.kind);
+  return count > 1 ? '$count × $label' : label;
+}
+
 /// How a piece was priced, in a line: "Up to 2 lb each · Extra pounds are
 /// $4.50 per lb, weighed at drop-off." Null when there is nothing to add.
 String? requestPieceNote(AppLocalizations l10n, RequestPiece piece) {
@@ -671,7 +701,7 @@ class RequestPriceTable extends StatelessWidget {
               id: piece.id,
               cents:
                   estimate?.pieceCents[piece.id] ??
-                  (explain ? piece.estimateCents : null),
+                  (explain ? requestPieceKnownCents(piece) : null),
               style: style(),
             ),
             note: explain ? requestPieceNote(l10n, piece) : null,

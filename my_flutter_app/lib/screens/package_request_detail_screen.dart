@@ -451,7 +451,13 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               [
-                request.isCollect ? l10n.prqPayAtPickup : l10n.prqPayAtDropOff,
+                request.isCollect
+                    ? l10n.prqPayAtPickup
+                    // No day was planned: the business arranges the
+                    // hand-over, so there is no drop-off to pay at.
+                    : request.handoffToArrange
+                    ? l10n.prqPayAtHandover
+                    : l10n.prqPayAtDropOff,
                 // A price the customer agreed to in the form is not an
                 // estimate; what is weighed at the counter still moves it.
                 if (request.confirmedVia != 'form')

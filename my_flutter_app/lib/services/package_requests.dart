@@ -2243,6 +2243,89 @@ Map<String, String> estimatePrefill(PackageRequest request) => {
     },
 };
 
+/// The parts of the request form, top to bottom.
+enum RequestFormSection { items, handoff, when, people }
+
+const _sectionOfReason = <String, RequestFormSection>{
+  'pieces_required': RequestFormSection.items,
+  'too_many_pieces': RequestFormSection.items,
+  'piece_kind_invalid': RequestFormSection.items,
+  'piece_description_required': RequestFormSection.items,
+  'quantity_invalid': RequestFormSection.items,
+  'category_invalid': RequestFormSection.items,
+  'weight_invalid': RequestFormSection.items,
+  'weight_kg_invalid': RequestFormSection.items,
+  'box_size_invalid': RequestFormSection.items,
+  'dims_invalid': RequestFormSection.items,
+  'size_invalid': RequestFormSection.items,
+  'car_invalid': RequestFormSection.items,
+  'car_vin_invalid': RequestFormSection.items,
+  'car_not_offered': RequestFormSection.items,
+  'too_many_cars': RequestFormSection.items,
+  'ship_mode_invalid': RequestFormSection.items,
+  'air_unavailable': RequestFormSection.items,
+  'handoff_invalid': RequestFormSection.handoff,
+  'pickup_address_required': RequestFormSection.handoff,
+  'location_invalid': RequestFormSection.when,
+  'planned_date_invalid': RequestFormSection.when,
+  'planned_day_closed': RequestFormSection.when,
+  'window_invalid': RequestFormSection.when,
+  'pickup_date_invalid': RequestFormSection.when,
+  'pickup_window_invalid': RequestFormSection.when,
+  'sender_name_required': RequestFormSection.people,
+  'sender_phone_invalid': RequestFormSection.people,
+  'receiver_name_required': RequestFormSection.people,
+  'receiver_phone_invalid': RequestFormSection.people,
+  'text_too_long': RequestFormSection.people,
+};
+
+/// The highest part of the form that holds one of [reasons], or null when
+/// none of them belongs to a part (a general refusal): where a refused Send
+/// scrolls to.
+RequestFormSection? firstProblemSection(Iterable<String> reasons) {
+  RequestFormSection? first;
+  for (final reason in reasons) {
+    final section = _sectionOfReason[reason];
+    if (section != null && (first == null || section.index < first.index)) {
+      first = section;
+    }
+  }
+  return first;
+}
+
+/// What a piece costs as far as the customer's page knows, from the price
+/// snapshot the server sends (the website's `listPriceCents`): an item or
+/// box is its unit price times the quantity, a per-pound piece its rate
+/// times the weight, a barrel its price. The public view carries no
+/// `estimateCents`, so this is how a piece priced from the list shows its
+/// price while the request waits for the business to price the rest. Null
+/// for a piece nobody priced (a car, a piece to quote).
+int? requestPieceKnownCents(RequestPiece piece) {
+  final price = piece.price;
+  if (price != null) {
+    int? whole(Object? v) =>
+        v is num && v.isFinite && v >= 0 ? v.round() : null;
+    final unit = whole(price['unitCents']);
+    final quantity = price['quantity'] is num && (price['quantity'] as num) > 0
+        ? (price['quantity'] as num).round()
+        : 1;
+    switch (price['source']) {
+      case 'item' || 'box_size':
+        if (unit != null) return unit * quantity;
+      case 'per_lb':
+        final rate = whole(price['perLbCents']);
+        final weight = price['weightLb'];
+        if (rate != null && weight is num && weight > 0) {
+          return (rate * weight).round();
+        }
+      case 'barrel':
+        if (unit != null) return unit;
+    }
+  }
+  final kept = piece.listCents ?? piece.estimateCents;
+  return kept != null && kept >= 0 ? kept : null;
+}
+
 /// A piece's list price (the server's `listCentsOf`,
 /// functions/estimate_display.js): the kept `listCents`, else the first
 /// automatic estimate's, else the prefilled price while no person priced it.

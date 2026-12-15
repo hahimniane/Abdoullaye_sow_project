@@ -291,6 +291,8 @@ class _RequestCarCardState extends State<RequestCarCard> {
               labelText: l10n.vinOptional,
               counterText: '',
               errorText: vinBad ? l10n.odrVinBad : null,
+              // The French wording is long: wrap, never cut it with an ellipsis.
+              errorMaxLines: 3,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -324,15 +326,30 @@ class _RequestCarCardState extends State<RequestCarCard> {
 /// The cars of a request, one line each ("2015 Toyota Camry · Runs: Yes"),
 /// priced on request: the review, the sent screens.
 class RequestCarsList extends StatelessWidget {
-  const RequestCarsList({super.key, required this.lines, this.title = ''});
+  const RequestCarsList({
+    super.key,
+    required this.lines,
+    this.title = '',
+    this.icon = Icons.directions_car_outlined,
+    this.keyPrefix = 'request-car-line',
+  });
 
   final List<String> lines;
   final String title;
 
+  /// The row icon, and the prefix of each row's key: the sent screen lists
+  /// the packages of a mixed request the same way as its cars.
+  final IconData icon;
+  final String keyPrefix;
+
   @override
   Widget build(BuildContext context) {
     return RequestCard(
-      key: const Key('request-cars-list'),
+      key: Key(
+        keyPrefix == 'request-car-line'
+            ? 'request-cars-list'
+            : '$keyPrefix-list',
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -354,16 +371,12 @@ class RequestCarsList extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.directions_car_outlined,
-                    size: 16,
-                    color: AppColors.cobaltDeep,
-                  ),
+                  Icon(icon, size: 16, color: AppColors.cobaltDeep),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
                       lines[i],
-                      key: Key('request-car-line:$i'),
+                      key: Key('$keyPrefix:$i'),
                       style: const TextStyle(
                         fontSize: 13.5,
                         height: 1.35,

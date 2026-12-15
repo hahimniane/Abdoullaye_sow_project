@@ -304,6 +304,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   /// 2026-12-12: the error showed at the bottom with the section far above).
   final _formScroll = ScrollController();
   final _itemsKey = GlobalKey();
+  final _handoffKey = GlobalKey();
+  final _whenKey = GlobalKey();
+  final _peopleKey = GlobalKey();
   bool _busy = false;
 
   @override
@@ -991,24 +994,42 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     'car_not_offered',
   };
 
-  /// No piece yet: scroll back up to "What are you sending?".
-  void _showPiecesIfMissing(Iterable<String> reasons) {
-    if (!reasons.contains('pieces_required')) return;
+  /// A refused Send: scroll the first section with a problem into view, so
+  /// the error is not far above or below the button that was pressed.
+  void _showFirstProblem(Iterable<String> reasons) {
+    final section = firstProblemSection(reasons);
+    if (section == null) return;
+    final key = switch (section) {
+      RequestFormSection.items => _itemsKey,
+      RequestFormSection.handoff => _handoffKey,
+      RequestFormSection.when => _whenKey,
+      RequestFormSection.people => _peopleKey,
+    };
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || !_formScroll.hasClients) return;
-      // The section may be built lazily off-screen: go near the top first.
-      if (_itemsKey.currentContext == null) {
-        _formScroll.jumpTo(0);
+      // A section far off-screen is not built yet: walk up from the button
+      // until it is (a handful of frames at most).
+      for (var step = 0; step < 24; step++) {
+        if (!mounted || !_formScroll.hasClients) return;
+        final target = key.currentContext;
+        if (target != null && target.mounted) {
+          await Scrollable.ensureVisible(
+            target,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
+            alignment: 0.05,
+          );
+          return;
+        }
+        final position = _formScroll.position;
+        if (position.pixels <= 0) return;
+        _formScroll.jumpTo(
+          (position.pixels - position.viewportDimension * 0.75).clamp(
+            0.0,
+            position.maxScrollExtent,
+          ),
+        );
         await WidgetsBinding.instance.endOfFrame;
       }
-      final target = _itemsKey.currentContext;
-      if (!mounted || target == null || !target.mounted) return;
-      await Scrollable.ensureVisible(
-        target,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
-        alignment: 0.05,
-      );
     });
   }
 
@@ -1038,7 +1059,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             ? l10n.prqFixErrors
             : requestReasonText(l10n, general.first) ?? l10n.prqFixErrors;
       });
-      _showPiecesIfMissing(reasons);
+      _showFirstProblem(reasons);
       return;
     }
     setState(() {
@@ -1084,6 +1105,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             cars: carSummaryLines([
               for (final c in _cars) c.value,
             ], carWords(l10n)),
+            pieces: [
+              for (final p in draft.pieces)
+                if (p.kind != requestPieceCar)
+                  requestDraftPieceTitle(l10n, p, _language),
+            ],
             arrange: arrangesHandover(option, _handoff),
           ),
         ),
@@ -1095,6 +1121,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         _errors = failure.refusal.reasons.toSet();
         _banner = requestRefusalText(l10n, failure.refusal);
       });
+      _showFirstProblem(failure.refusal.reasons);
     } catch (_) {
       if (!mounted) return;
       AppHaptics.refuse();
@@ -1910,6 +1937,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final bringAny = offered.any((o) => o.bringInAvailable);
     final collectAny = offered.any((o) => o.collectAvailable);
     return [
+      SizedBox.shrink(key: _handoffKey),
       RequestSectionTitle(l10n.prqStepHandoff),
       LotChoiceCard(
         key: const Key('request-bring-in'),
@@ -2262,6 +2290,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     // hand-over (docs/ONE_DOOR.md section 9).
     if (arrangesHandover(chosen.option, _handoff)) {
       return [
+        SizedBox.shrink(key: _whenKey),
         RequestSectionTitle(l10n.spkStepWhenBring),
         RequestCard(
           key: const Key('request-arrange-handover'),
@@ -2274,6 +2303,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       ];
     }
     return [
+      SizedBox.shrink(key: _whenKey),
       RequestSectionTitle(
         collect ? l10n.spkStepWhenPickup : l10n.spkStepWhenBring,
       ),
@@ -2500,6 +2530,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final ready = basket.allPriced && !chosen.feePending;
     final carsOnly = _basket.carsOnly;
     return [
+      SizedBox.shrink(key: _peopleKey),
       if (asking) ..._askSummary(l10n, askRows),
       if (!asking && _cars.isNotEmpty) ...[
         RequestSectionTitle(l10n.odrCarsHeading),
@@ -2570,6 +2601,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           ready
               ? (collect
                     ? l10n.spkSendReadyPickup(
+                        formatRequestCents(basket.totalCents ?? 0),
+                      )
+                    : arrangesHandover(option, _handoff)
+                    ? l10n.spkSendReadyHandover(
                         formatRequestCents(basket.totalCents ?? 0),
                       )
                     : l10n.spkSendReadyBring(
@@ -2782,7 +2817,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             ? l10n.prqFixErrors
             : requestReasonText(l10n, general.first) ?? l10n.prqFixErrors;
       });
-      _showPiecesIfMissing(reasons);
+      _showFirstProblem(reasons);
       return;
     }
     setState(() {
@@ -2832,6 +2867,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         _errors = failure.refusal.reasons.toSet();
         _banner = requestRefusalText(l10n, failure.refusal);
       });
+      _showFirstProblem(failure.refusal.reasons);
     } catch (_) {
       if (!mounted) return;
       AppHaptics.refuse();
@@ -2994,6 +3030,7 @@ class PackageRequestSentScreen extends StatelessWidget {
     this.where = '',
     this.weighs = false,
     this.cars = const [],
+    this.pieces = const [],
     this.arrange = false,
   });
 
@@ -3003,6 +3040,10 @@ class PackageRequestSentScreen extends StatelessWidget {
 
   /// One line per car sent ("2015 Toyota Camry · Runs: Yes").
   final List<String> cars;
+
+  /// One line per package sent ("Barrel", "2 × Phone"): shown with the cars
+  /// when a request holds both.
+  final List<String> pieces;
 
   final RequestSubmitted submitted;
   final String businessName;
@@ -3024,11 +3065,28 @@ class PackageRequestSentScreen extends StatelessWidget {
     final confirmed = submitted.status == requestStatusConfirmed;
     final ready = submitted.status == requestStatusEstimateSent;
     final total = submitted.totalCents;
+    // No day planned: the business arranges the hand-over (the website's
+    // `sentView`), so nothing says "the day you planned" or "drop-off".
+    final arranging = arrange && !collect;
+    final allSet = confirmed && !arranging;
     final steps = [
       ready ? l10n.prqNext1Ready : l10n.prqNext1(businessName),
       l10n.prqNext2,
-      collect ? l10n.prqNext3Collect : l10n.prqNext3Bring,
+      collect
+          ? l10n.prqNext3Collect
+          : arranging
+          ? l10n.prqNext3Arrange
+          : l10n.prqNext3Bring,
     ];
+    // What the business will do, for a request not confirmed yet (a
+    // confirmed one says it in the title).
+    final plan = arranging
+        ? l10n.prqSentPlanArrange
+        : !confirmed && when.trim().isNotEmpty
+        ? (collect
+              ? l10n.prqSentPlanPickup(businessName, when, where)
+              : l10n.prqSentPlanBring(when, where))
+        : '';
     return Scaffold(
       backgroundColor: AppColors.cream,
       body: SafeArea(
@@ -3043,7 +3101,7 @@ class PackageRequestSentScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              confirmed
+              allSet
                   ? (collect
                         ? l10n.spkSentAllSetPickup(when, where)
                         : l10n.spkSentAllSetBring(when, where))
@@ -3051,7 +3109,7 @@ class PackageRequestSentScreen extends StatelessWidget {
               key: const Key('request-sent-title'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: confirmed ? 18 : 22,
+                fontSize: allSet ? 18 : 22,
                 height: 1.3,
                 fontWeight: FontWeight.w700,
                 color: AppColors.ink,
@@ -3077,16 +3135,14 @@ class PackageRequestSentScreen extends StatelessWidget {
                   ),
                 ),
               ),
-            if (cars.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
-            ],
-            if (arrange)
+            if (plan.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Text(
-                  l10n.odrArrangeHandover,
-                  key: const Key('request-sent-arrange'),
+                  plan,
+                  key: Key(
+                    arranging ? 'request-sent-arrange' : 'request-sent-plan',
+                  ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 14,
@@ -3095,6 +3151,19 @@ class PackageRequestSentScreen extends StatelessWidget {
                   ),
                 ),
               ),
+            if (pieces.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              RequestCarsList(
+                lines: pieces,
+                title: l10n.prqSentPiecesHeading,
+                icon: Icons.inventory_2_outlined,
+                keyPrefix: 'request-piece-line',
+              ),
+            ],
+            if (cars.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
+            ],
             const SizedBox(height: AppSpacing.lg),
             RequestCard(
               child: Column(
@@ -3134,7 +3203,11 @@ class PackageRequestSentScreen extends StatelessWidget {
                 ),
               const SizedBox(height: 4),
               Text(
-                collect ? l10n.prqPayAtPickup : l10n.prqPayAtDropOff,
+                collect
+                    ? l10n.prqPayAtPickup
+                    : arranging
+                    ? l10n.prqPayAtHandover
+                    : l10n.prqPayAtDropOff,
                 key: const Key('request-sent-pay'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 14, color: AppColors.muted),
