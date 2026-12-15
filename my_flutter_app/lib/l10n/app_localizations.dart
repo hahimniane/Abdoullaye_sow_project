@@ -43931,6 +43931,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'and'**
   String get odrAnd;
+
+  /// No description provided for @odrCarsOnlyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This business ships cars only. Remove the other items or choose another business.'**
+  String get odrCarsOnlyNotice;
+
+  /// No description provided for @odrRemoveOtherItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the other items'**
+  String get odrRemoveOtherItems;
+
+  /// No description provided for @odrShipsCarsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Ships cars only'**
+  String get odrShipsCarsOnly;
+
+  /// No description provided for @odrArrangeHandover.
+  ///
+  /// In en, this message translates to:
+  /// **'The business will contact you to arrange the hand-over'**
+  String get odrArrangeHandover;
+
+  /// No description provided for @prqErrVinRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the VIN of each car.'**
+  String get prqErrVinRequired;
+
+  /// No description provided for @prqErrVinDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Two of the cars have the same VIN.'**
+  String get prqErrVinDuplicate;
+
+  /// No description provided for @prqErrVinAlreadyLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'This VIN is already waiting or on a container. Check the VIN, or leave the car out if it did not come.'**
+  String get prqErrVinAlreadyLoaded;
+
+  /// No description provided for @prqErrVinAlreadyLoadedNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'The VIN {vin} is already waiting or on a container. Check the VIN, or leave the car out if it did not come.'**
+  String prqErrVinAlreadyLoadedNamed(String vin);
+
+  /// No description provided for @prqErrRequestChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The request changed while you were receiving it. Open it again.'**
+  String get prqErrRequestChanged;
+
+  /// No description provided for @prqReceiveCarsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each car becomes its own line with its own tracking code. Type the VIN (at least 6 characters) and the price.'**
+  String get prqReceiveCarsHint;
+
+  /// No description provided for @prqReceiveCarVin.
+  ///
+  /// In en, this message translates to:
+  /// **'VIN'**
+  String get prqReceiveCarVin;
+
+  /// No description provided for @prqReceiveCarPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Price (\$)'**
+  String get prqReceiveCarPrice;
+
+  /// No description provided for @prqTrackingCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracking codes {codes}'**
+  String prqTrackingCodes(String codes);
+
+  /// No description provided for @prqTrackCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Track {code}'**
+  String prqTrackCode(String code);
+
+  /// No description provided for @prqTrackLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Track {label} · {code}'**
+  String prqTrackLine(String label, String code);
+
+  /// No description provided for @prqReceivedDoneMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Received. Tracking codes {codes}.'**
+  String prqReceivedDoneMany(String codes);
+
+  /// No description provided for @prqAlreadyReceivedMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Already received as {codes}.'**
+  String prqAlreadyReceivedMany(String codes);
 }
 
 class _AppLocalizationsDelegate

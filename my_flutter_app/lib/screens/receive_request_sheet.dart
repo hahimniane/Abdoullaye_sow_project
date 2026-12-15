@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/invoice_ledger.dart' show invoicePaymentMethods;
@@ -118,15 +119,38 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
     // estimates added up, never the pickup fee) when every piece has one.
     packagePriceCents: packagePriceFromEstimates([
       for (final piece in widget.request.pieces)
-        widget.request.priceOf(piece),
+        if (!piece.isCar) widget.request.priceOf(piece),
     ]),
     // A piece the business's list prices by weight asks for its weighed
     // pounds and fills its price from the list (docs/PACKAGE_PRICE_LIST.md).
     priceSnapshots: {
       for (final piece in widget.request.pieces)
-        if (priceSnapshotWeighs(piece.price)) piece.id: piece.price!,
+        if (!piece.isCar && priceSnapshotWeighs(piece.price))
+          piece.id: piece.price!,
     },
   )..addListener(_edited);
+
+  // Every car becomes its own car line (docs/ONE_DOOR.md section 5): staff
+  // confirm its VIN (the customer's prefills) and its price.
+  late final List<ReceiveCarDraft> _carBase = receiveCarDraftsFrom(
+    widget.request,
+  );
+  late final List<TextEditingController> _carVins = [
+    for (final car in _carBase) TextEditingController(text: car.vin),
+  ];
+  late final List<TextEditingController> _carPrices = [
+    for (final car in _carBase) TextEditingController(text: car.price),
+  ];
+
+  /// The cars as typed.
+  List<ReceiveCarDraft> get _cars => [
+    for (var i = 0; i < _carBase.length; i++)
+      _carBase[i].copyWith(vin: _carVins[i].text, price: _carPrices[i].text),
+  ];
+
+  /// Every piece is a car: nothing but car lines, so no pieces editor.
+  bool get _carsOnly =>
+      _carBase.isNotEmpty && widget.request.pieces.every((p) => p.isCar);
 
   /// The total as the payment fields read it ("money received" needs a
   /// price), kept in step with the piece prices.
@@ -176,6 +200,9 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
   @override
   void dispose() {
     _pieces.dispose();
+    for (final c in [..._carVins, ..._carPrices]) {
+      c.dispose();
+    }
     _total.dispose();
     _amount.dispose();
     _note.dispose();
@@ -185,9 +212,10 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
   }
 
   ReceiveCheck get _check => checkReceive(
-    _pieces.draftPieces,
+    _carsOnly ? const [] : _pieces.draftPieces,
     pickupFeeCents: _pieces.pickupFeeForRequest,
     pickupFeeInvalid: _pieces.pickupFeeInvalid,
+    cars: _cars,
   );
 
   void _syncTotal() {
@@ -336,6 +364,78 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
     return null;
   }
 
+  String? _carVinError(AppLocalizations l10n, int index) {
+    if (!_showPieceErrors) return null;
+    final cars = _cars;
+    final vin = cars[index].cleanVinText;
+    if (vin.length < receiveMinVin || vin.length > receiveMaxVin) {
+      return l10n.prqErrVinRequired;
+    }
+    final clash = [
+      for (var i = 0; i < cars.length; i++)
+        if (i != index && cars[i].cleanVinText == vin) i,
+    ];
+    return clash.isEmpty ? null : l10n.prqErrVinDuplicate;
+  }
+
+  String? _carPriceError(AppLocalizations l10n, int index) {
+    if (!_showPieceErrors) return null;
+    final cents = _cars[index].priceCents;
+    return cents == null || cents <= 0 ? l10n.pcsErrPriceRequired : null;
+  }
+
+  /// "Cars": each car's VIN (the customer's prefilled) and price; each
+  /// becomes a line of its own with its own tracking code.
+  List<Widget> _carsSection(AppLocalizations l10n) => [
+    Text(
+      l10n.odrCarsHeading,
+      key: const Key('receive-cars-title'),
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+    ),
+    const SizedBox(height: 2),
+    Text(
+      l10n.prqReceiveCarsHint,
+      style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+    ),
+    for (var i = 0; i < _carBase.length; i++) ...[
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        _carBase[i].name,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(height: 6),
+      TextField(
+        key: Key('receive-car-vin:${_carBase[i].id}'),
+        controller: _carVins[i],
+        enabled: !_busy,
+        maxLength: receiveMaxVin,
+        textCapitalization: TextCapitalization.characters,
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+        ],
+        onChanged: (_) => _edited(),
+        decoration: InputDecoration(
+          labelText: l10n.prqReceiveCarVin,
+          errorText: _carVinError(l10n, i),
+          counterText: '',
+        ),
+      ),
+      const SizedBox(height: 6),
+      TextField(
+        key: Key('receive-car-price:${_carBase[i].id}'),
+        controller: _carPrices[i],
+        enabled: !_busy,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        onChanged: (_) => _edited(),
+        decoration: InputDecoration(
+          labelText: l10n.prqReceiveCarPrice,
+          errorText: _carPriceError(l10n, i),
+        ),
+      ),
+    ],
+    const SizedBox(height: AppSpacing.md),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -370,35 +470,38 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
-          PiecesEditor(
-            controller: _pieces,
-            describe: (code) => containerErrorText(l10n, code),
-            showErrors: _showPieceErrors,
-            enabled: !_busy,
-            // A request is always a customer's: every piece is priced
-            // (docs/PACKAGE_PRICE_REQUIRED.md).
-            requirePrices: true,
-            error: _errors.contains('too_many_pieces')
-                ? requestReasonText(l10n, 'too_many_pieces')
-                : null,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          PiecesTotalLine(controller: _pieces),
-          // One price for the whole package says its problem at its own field.
-          if (!_pieces.isPackageMode &&
-              (check.reasons.contains('price_required') ||
-                  check.reasons.contains('package_price_required')))
-            Text(
-              check.reasons.contains('price_required')
-                  ? l10n.pcsErrPriceRequired
-                  : l10n.pcsErrPackagePriceRequired,
-              key: const Key('receive-price-required'),
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.errorRed,
-              ),
+          if (_carBase.isNotEmpty) ..._carsSection(l10n),
+          if (!_carsOnly) ...[
+            PiecesEditor(
+              controller: _pieces,
+              describe: (code) => containerErrorText(l10n, code),
+              showErrors: _showPieceErrors,
+              enabled: !_busy,
+              // A request is always a customer's: every piece is priced
+              // (docs/PACKAGE_PRICE_REQUIRED.md).
+              requirePrices: true,
+              error: _errors.contains('too_many_pieces')
+                  ? requestReasonText(l10n, 'too_many_pieces')
+                  : null,
             ),
+            const SizedBox(height: AppSpacing.sm),
+            PiecesTotalLine(controller: _pieces),
+            // One price for the whole package says its problem at its own field.
+            if (!_pieces.isPackageMode &&
+                (check.reasons.contains('price_required') ||
+                    check.reasons.contains('package_price_required')))
+              Text(
+                check.reasons.contains('price_required')
+                    ? l10n.pcsErrPriceRequired
+                    : l10n.pcsErrPackagePriceRequired,
+                key: const Key('receive-price-required'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.errorRed,
+                ),
+              ),
+          ],
           const SizedBox(height: AppSpacing.md),
           // Proof on the package (docs/AIR_PACKAGES.md §2): photos staff
           // take now, what is inside, weight and declared value - for a

@@ -230,6 +230,14 @@ bool carsOffered<T>(Iterable<T> options, bool Function(T) takes) =>
 /// A request to ONE business that does not take cars while a car is in the
 /// basket: the customer must remove the car or pick another company (a car is
 /// never dropped silently). The server's code for it is `car_not_offered`.
+/// A request to ONE business that ships cars only while packages are in the
+/// basket: `packages_not_offered`, or '' when nothing is left behind. Mirrors
+/// `singleBusinessPackagesProblem` on the website.
+String singleBusinessPackagesProblem({
+  required bool carsOnly,
+  required int nonCarPieces,
+}) => carsOnly && nonCarPieces > 0 ? 'packages_not_offered' : '';
+
 bool singleBusinessLacksCars({required bool takesCars, required int cars}) =>
     cars > 0 && !takesCars;
 

@@ -15257,5 +15257,67 @@
       }
     }
   },
-  "odrAnd": "and"
+  "odrAnd": "and",
+  "odrCarsOnlyNotice": "This business ships cars only. Remove the other items or choose another business.",
+  "odrRemoveOtherItems": "Remove the other items",
+  "odrShipsCarsOnly": "Ships cars only",
+  "odrArrangeHandover": "The business will contact you to arrange the hand-over",
+  "prqErrVinRequired": "Enter the VIN of each car.",
+  "prqErrVinDuplicate": "Two of the cars have the same VIN.",
+  "prqErrVinAlreadyLoaded": "This VIN is already waiting or on a container. Check the VIN, or leave the car out if it did not come.",
+  "prqErrVinAlreadyLoadedNamed": "The VIN {vin} is already waiting or on a container. Check the VIN, or leave the car out if it did not come.",
+  "@prqErrVinAlreadyLoadedNamed": {
+    "placeholders": {
+      "vin": {
+        "type": "String"
+      }
+    }
+  },
+  "prqErrRequestChanged": "The request changed while you were receiving it. Open it again.",
+  "prqReceiveCarsHint": "Each car becomes its own line with its own tracking code. Type the VIN (at least 6 characters) and the price.",
+  "prqReceiveCarVin": "VIN",
+  "prqReceiveCarPrice": "Price ($)",
+  "prqTrackingCodes": "Tracking codes {codes}",
+  "@prqTrackingCodes": {
+    "placeholders": {
+      "codes": {
+        "type": "String"
+      }
+    }
+  },
+  "prqTrackCode": "Track {code}",
+  "@prqTrackCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "prqTrackLine": "Track {label} · {code}",
+  "@prqTrackLine": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "prqReceivedDoneMany": "Received. Tracking codes {codes}.",
+  "@prqReceivedDoneMany": {
+    "placeholders": {
+      "codes": {
+        "type": "String"
+      }
+    }
+  },
+  "prqAlreadyReceivedMany": "Already received as {codes}.",
+  "@prqAlreadyReceivedMany": {
+    "placeholders": {
+      "codes": {
+        "type": "String"
+      }
+    }
+  }
 }

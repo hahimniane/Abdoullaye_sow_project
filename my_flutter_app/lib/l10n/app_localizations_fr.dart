@@ -26651,4 +26651,72 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get odrAnd => 'et';
+
+  @override
+  String get odrCarsOnlyNotice =>
+      'Cette entreprise expédie des voitures uniquement. Retirez les autres articles ou choisissez une autre entreprise.';
+
+  @override
+  String get odrRemoveOtherItems => 'Retirer les autres articles';
+
+  @override
+  String get odrShipsCarsOnly => 'Expédie des voitures uniquement';
+
+  @override
+  String get odrArrangeHandover =>
+      'L’entreprise vous contactera pour organiser la remise';
+
+  @override
+  String get prqErrVinRequired => 'Saisissez le NIV de chaque voiture.';
+
+  @override
+  String get prqErrVinDuplicate => 'Deux des voitures ont le même NIV.';
+
+  @override
+  String get prqErrVinAlreadyLoaded =>
+      'Ce NIV est déjà en attente ou sur un conteneur. Vérifiez le NIV, ou retirez la voiture si elle n’est pas venue.';
+
+  @override
+  String prqErrVinAlreadyLoadedNamed(String vin) {
+    return 'Le NIV $vin est déjà en attente ou sur un conteneur. Vérifiez le NIV, ou retirez la voiture si elle n’est pas venue.';
+  }
+
+  @override
+  String get prqErrRequestChanged =>
+      'La demande a changé pendant la réception. Ouvrez-la de nouveau.';
+
+  @override
+  String get prqReceiveCarsHint =>
+      'Chaque voiture devient une ligne à part avec son propre code de suivi. Saisissez le NIV (au moins 6 caractères) et le prix.';
+
+  @override
+  String get prqReceiveCarVin => 'NIV';
+
+  @override
+  String get prqReceiveCarPrice => 'Prix (\$)';
+
+  @override
+  String prqTrackingCodes(String codes) {
+    return 'Codes de suivi $codes';
+  }
+
+  @override
+  String prqTrackCode(String code) {
+    return 'Suivre $code';
+  }
+
+  @override
+  String prqTrackLine(String label, String code) {
+    return 'Suivre $label · $code';
+  }
+
+  @override
+  String prqReceivedDoneMany(String codes) {
+    return 'Reçu. Codes de suivi $codes.';
+  }
+
+  @override
+  String prqAlreadyReceivedMany(String codes) {
+    return 'Déjà reçu sous $codes.';
+  }
 }

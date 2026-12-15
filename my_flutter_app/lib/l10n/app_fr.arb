@@ -15247,5 +15247,22 @@
       }
     }
   },
-  "odrAnd": "et"
+  "odrAnd": "et",
+  "odrCarsOnlyNotice": "Cette entreprise expédie des voitures uniquement. Retirez les autres articles ou choisissez une autre entreprise.",
+  "odrRemoveOtherItems": "Retirer les autres articles",
+  "odrShipsCarsOnly": "Expédie des voitures uniquement",
+  "odrArrangeHandover": "L’entreprise vous contactera pour organiser la remise",
+  "prqErrVinRequired": "Saisissez le NIV de chaque voiture.",
+  "prqErrVinDuplicate": "Deux des voitures ont le même NIV.",
+  "prqErrVinAlreadyLoaded": "Ce NIV est déjà en attente ou sur un conteneur. Vérifiez le NIV, ou retirez la voiture si elle n’est pas venue.",
+  "prqErrVinAlreadyLoadedNamed": "Le NIV {vin} est déjà en attente ou sur un conteneur. Vérifiez le NIV, ou retirez la voiture si elle n’est pas venue.",
+  "prqErrRequestChanged": "La demande a changé pendant la réception. Ouvrez-la de nouveau.",
+  "prqReceiveCarsHint": "Chaque voiture devient une ligne à part avec son propre code de suivi. Saisissez le NIV (au moins 6 caractères) et le prix.",
+  "prqReceiveCarVin": "NIV",
+  "prqReceiveCarPrice": "Prix ($)",
+  "prqTrackingCodes": "Codes de suivi {codes}",
+  "prqTrackCode": "Suivre {code}",
+  "prqTrackLine": "Suivre {label} · {code}",
+  "prqReceivedDoneMany": "Reçu. Codes de suivi {codes}.",
+  "prqAlreadyReceivedMany": "Déjà reçu sous {codes}."
 }

@@ -297,6 +297,18 @@ class RequestBasket {
   RequestBasket forBusiness({required bool takesCars}) =>
       takesCars ? this : withoutCars();
 
+  /// The same basket with only its cars: what a business that ships cars
+  /// only is shown, priced and sent (docs/ONE_DOOR.md section 9).
+  RequestBasket onlyCars() => carsOnly ? this : RequestBasket(cars: cars);
+
+  /// The basket as [option] sees it: a cars-only business keeps just the
+  /// cars, one that does not take cars loses them, any other sees it all.
+  RequestBasket forOption(RequestOption option) =>
+      option.carsOnly ? onlyCars() : forBusiness(takesCars: option.takesCars);
+
+  /// Pieces that are not cars (what a cars-only business would leave behind).
+  int get nonCarPieceCount => pieceCount - cars.length;
+
   /// Every piece is a car (a cars-only request); false for an empty basket.
   bool get carsOnly =>
       cars.isNotEmpty &&
@@ -535,6 +547,12 @@ List<RequestPieceDraft> basketDrafts(
   String mode, {
   bool omitCarsForNonTakers = false,
 }) {
+  // A business that ships cars only is sent the cars alone, in a single
+  // request too: the form blocks that pick while packages are in the basket,
+  // and a multi-business ask leaves them out (piecesByBusiness).
+  if (option.carsOnly) {
+    return [for (final c in basket.cars) RequestPieceDraft.car(c)];
+  }
   final route = option.routeFor(mode);
   final out = <RequestPieceDraft>[];
   for (final entry in basket.items.entries) {
@@ -692,8 +710,20 @@ class ComparisonRow {
     this.tags = const [],
     this.names = const PieceNames(),
     this.carsLeftOut = 0,
+    this.packagesLeftOut = 0,
     this.hasCar = false,
   });
+
+  /// Pieces that are not cars in the basket a cars-only business would leave
+  /// behind: it is priced and sent the cars alone ("Ships cars only").
+  final int packagesLeftOut;
+
+  /// This business ships cars only (the server's `carsOnly`).
+  bool get carsOnlyBusiness => option.carsOnly;
+
+  /// Something of the basket stays behind with this business: cars it does
+  /// not take, or packages it does not ship.
+  bool get leavesSomethingBehind => carsLeftOut > 0 || packagesLeftOut > 0;
 
   /// Cars in the basket this business does not take: its price covers the
   /// rest only ("Doesn't ship cars — packages only").
@@ -775,8 +805,11 @@ List<ComparisonRow> comparisonRows({
     // A cars-only request lists only the businesses that take cars: the
     // others would have nothing to price.
     if (basket.carsOnly && !option.takesCars) continue;
-    // A business that does not take cars is priced on the rest.
-    final seen = basket.forBusiness(takesCars: option.takesCars);
+    // A business that ships cars only is listed only for a basket with a car.
+    if (option.carsOnly && basket.cars.isEmpty) continue;
+    // A business that does not take cars is priced on the rest; one that
+    // ships cars only, on the cars alone.
+    final seen = basket.forOption(option);
     final tags = basketPieceTags(seen, catalog, names);
     PickupQuote? quote;
     var reason = '';
@@ -799,6 +832,7 @@ List<ComparisonRow> comparisonRows({
         tags: tags,
         names: names,
         carsLeftOut: basket.cars.length - seen.cars.length,
+        packagesLeftOut: basket.nonCarPieceCount - seen.nonCarPieceCount,
         hasCar: seen.cars.isNotEmpty,
         basket: priceBasket(
           option.routeFor(mode),
@@ -831,8 +865,8 @@ List<ComparisonRow> arrangeRows(
   // A business that would leave the car behind comes after those that take
   // everything.
   final choosable = [
-    ...ranked.where((r) => r.carsLeftOut == 0),
-    ...ranked.where((r) => r.carsLeftOut > 0),
+    ...ranked.where((r) => !r.leavesSomethingBehind),
+    ...ranked.where((r) => r.leavesSomethingBehind),
   ];
   final others = rankBy<ComparisonRow>(
     kept.where((r) => !r.available),

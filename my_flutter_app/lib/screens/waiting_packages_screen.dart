@@ -7,7 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../models/destination_country.dart';
 import '../services/container_manifest.dart';
 import '../services/container_packages.dart';
-import '../services/line_pieces.dart' show LineGroupSummary, piecesLineFields;
+import '../services/line_pieces.dart' show LineGroupSummary;
 import '../services/lot_customers.dart';
 import '../services/lot_ledger.dart' show LotKnownCar, LotStaff;
 import '../services/package_coming_today.dart';
@@ -277,38 +277,46 @@ class _WaitingPackagesScreenState extends State<WaitingPackagesScreen> {
       priceMode: widget.proofSettings.packagePriceMode,
     );
     if (received == null || !mounted) return;
+    // Every line Received made has its own code (a package and each car).
+    final codes = received.trackingCodes.join(', ');
     showSuccessSnackBar(
       context,
-      received.alreadyReceived
-          ? l10n.prqAlreadyReceived(received.trackingCode)
-          : l10n.prqReceivedDone(received.trackingCode),
+      received.trackingCodes.length > 1
+          ? (received.alreadyReceived
+                ? l10n.prqAlreadyReceivedMany(codes)
+                : l10n.prqReceivedDoneMany(codes))
+          : (received.alreadyReceived
+                ? l10n.prqAlreadyReceived(received.trackingCode)
+                : l10n.prqReceivedDone(received.trackingCode)),
     );
     if (received.lineId.isEmpty) return;
     // Labels, one per piece ("CODE · 1 of N"), from the server's own label
-    // set for the new line - the same sheet as any waiting package.
-    final line =
-        widget.feed.lines.where((l) => l.id == received.lineId).firstOrNull ??
-        ContainerLine.fromMap(received.lineId, {
-          'businessId': widget.businessId,
-          'containerId': '',
-          'containerStatus': containerLineStatusWaiting,
-          // The pieces as they arrived (some may have been added or left
-          // out at Received), the way the server stored them.
-          ...piecesLineFields(
-            received.pieces.isNotEmpty
-                ? received.pieces
-                : [for (final p in requestLinePieces(request)) p.toMap()],
-            received.pickupFeeCents,
-          ),
-          'customerName': request.senderName,
-          'customerPhone': request.senderPhone,
-          'receiverName': request.receiverName,
-          'receiverPhone': request.receiverPhone,
-          'trackingCode': received.trackingCode,
-          'destinationCountryId': request.destinationCountryId,
-          'destinationCountryName': request.destinationCountryName,
-        });
-    await _printLabel(line);
+    // set for each new line - the same sheet as any waiting package.
+    final stubs = receivedLineStubs(
+      received,
+      packagePieces: received.pieces.isNotEmpty
+          ? received.pieces
+          : [for (final p in requestLinePieces(request)) p.toMap()],
+      pickupFeeCents: received.pickupFeeCents,
+    );
+    for (final stub in stubs) {
+      if (!mounted) return;
+      final line =
+          widget.feed.lines.where((l) => l.id == stub.lineId).firstOrNull ??
+          ContainerLine.fromMap(stub.lineId, {
+            'businessId': widget.businessId,
+            // The pieces as they arrived (some may have been added or left
+            // out at Received), the way the server stored them.
+            ...stub.fields,
+            'customerName': request.senderName,
+            'customerPhone': request.senderPhone,
+            'receiverName': request.receiverName,
+            'receiverPhone': request.receiverPhone,
+            'destinationCountryId': request.destinationCountryId,
+            'destinationCountryName': request.destinationCountryName,
+          });
+      await _printLabel(line);
+    }
   }
 
   Future<void> _cancelRequest(PackageRequest request) async {

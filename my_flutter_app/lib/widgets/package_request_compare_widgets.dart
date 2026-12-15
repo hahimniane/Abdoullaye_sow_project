@@ -477,6 +477,19 @@ class RequestComparisonCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (row.packagesLeftOut > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    l10n.odrShipsCarsOnly,
+                    key: Key('request-row-cars-only:${option.businessId}'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.warn,
+                    ),
+                  ),
+                ),
               if (enabled && row.priceKind == RowPriceKind.partial)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),

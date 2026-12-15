@@ -491,6 +491,45 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         );
   }
 
+  /// The business about to get the whole basket ships cars only while
+  /// packages are in it: the customer must remove them or choose another
+  /// business, never dropped silently (the server's `packages_not_offered`).
+  /// With several businesses ticked, each is sent only the cars, so nothing
+  /// blocks.
+  bool _packagesBlocked(List<ComparisonRow> rows) {
+    if (_cars.isEmpty || _basket.nonCarPieceCount == 0) return false;
+    final shown = _shownRows(rows);
+    final picked = _askActive(shown)
+        ? _askPickedRows()
+        : const <ComparisonRow>[];
+    if (picked.length >= askMinBusinesses) return false;
+    final sole = picked.length == 1 ? picked.single : _chosenRow(rows);
+    return sole != null &&
+        singleBusinessPackagesProblem(
+          carsOnly: sole.option.carsOnly,
+          nonCarPieces: _basket.nonCarPieceCount,
+        ).isNotEmpty;
+  }
+
+  /// Takes every piece but the cars out of the basket (the customer chose a
+  /// business that ships cars only).
+  void _removeOtherItems() => setState(() {
+    _qty.clear();
+    for (final w in _weights) {
+      w.controller.dispose();
+    }
+    _weights.clear();
+    _barrels = 0;
+    _boxes.clear();
+    for (final o in _others) {
+      o.description.dispose();
+    }
+    _others.clear();
+    _errors = {};
+    _banner = '';
+    _reconcileBusiness();
+  });
+
   /// Takes every car out of the basket (the customer chose a business that
   /// does not ship cars).
   void _removeCars() => setState(() {
@@ -896,11 +935,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   RequestDraft _draft(RequestOption option, {bool asking = false}) {
     final windowParts = _plannedWindow.split('-');
     final bring = _handoff == requestHandoffBringIn;
+    final arrange = arrangesHandover(option, _handoff);
     return RequestDraft(
       businessId: option.businessId,
       destinationCountryId: option.countryId,
       handoff: _handoff,
-      locationId: _locationId,
+      locationId: arrange && _locationId.isEmpty
+          ? (option.locations.firstOrNull?.id ?? '')
+          : _locationId,
+      arrangeHandover: arrange,
       plannedDate: _plannedDate,
       pickupAddress: _composedAddress,
       pickupDate: _pickupDate,
@@ -922,7 +965,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       shipMode: _mode,
       foundVia: _fromBusinessLink ? 'business' : 'laawol',
       channel: 'app',
-      plannedWindow: bring && windowParts.length == 2
+      plannedWindow: bring && !arrange && windowParts.length == 2
           ? RequestTimeWindow(from: windowParts[0], to: windowParts[1])
           : null,
     );
@@ -974,7 +1017,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final row = _chosenRow(_rows);
     if (_busy || row == null) return;
     // The notice with "Remove the car" is already on screen.
-    if (_carBlocked(_rows)) {
+    if (_carBlocked(_rows) || _packagesBlocked(_rows)) {
       AppHaptics.refuse();
       return;
     }
@@ -1041,6 +1084,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             cars: carSummaryLines([
               for (final c in _cars) c.value,
             ], carWords(l10n)),
+            arrange: arrangesHandover(option, _handoff),
           ),
         ),
       );
@@ -2055,6 +2099,30 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
               ],
             ),
           ),
+        if (_packagesBlocked(rows))
+          RequestCard(
+            key: const Key('request-packages-blocked'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.odrCarsOnlyNotice,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    height: 1.4,
+                    color: AppColors.errorRed,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                OutlinedButton.icon(
+                  key: const Key('request-remove-other-items'),
+                  onPressed: _removeOtherItems,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: Text(l10n.odrRemoveOtherItems),
+                ),
+              ],
+            ),
+          ),
         if (asking)
           ..._askHelper(l10n, shown, picked)
         else if (!single && shown.where((r) => r.available).length > 1)
@@ -2190,6 +2258,21 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     String locale,
   ) {
     final collect = _handoff == requestHandoffCollect;
+    // A business with no hours of its own: no day or time, it arranges the
+    // hand-over (docs/ONE_DOOR.md section 9).
+    if (arrangesHandover(chosen.option, _handoff)) {
+      return [
+        RequestSectionTitle(l10n.spkStepWhenBring),
+        RequestCard(
+          key: const Key('request-arrange-handover'),
+          color: AppColors.parchment,
+          child: Text(
+            l10n.odrArrangeHandover,
+            style: const TextStyle(fontSize: 13.5, height: 1.4),
+          ),
+        ),
+      ];
+    }
     return [
       RequestSectionTitle(
         collect ? l10n.spkStepWhenPickup : l10n.spkStepWhenBring,
@@ -2675,7 +2758,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final l10n = AppLocalizations.of(context)!;
     final picked = _askPickedRows();
     if (_busy || picked.length < askMinBusinesses) return;
-    if (_carBlocked(_rows)) {
+    if (_carBlocked(_rows) || _packagesBlocked(_rows)) {
       AppHaptics.refuse();
       return;
     }
@@ -2911,7 +2994,12 @@ class PackageRequestSentScreen extends StatelessWidget {
     this.where = '',
     this.weighs = false,
     this.cars = const [],
+    this.arrange = false,
   });
+
+  /// The business has no hours: it contacts the customer to arrange the
+  /// hand-over, so there is no day or time to show.
+  final bool arrange;
 
   /// One line per car sent ("2015 Toyota Camry · Runs: Yes").
   final List<String> cars;
@@ -2993,6 +3081,20 @@ class PackageRequestSentScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
             ],
+            if (arrange)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  l10n.odrArrangeHandover,
+                  key: const Key('request-sent-arrange'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
             const SizedBox(height: AppSpacing.lg),
             RequestCard(
               child: Column(

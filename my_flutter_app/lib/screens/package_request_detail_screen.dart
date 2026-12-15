@@ -581,9 +581,11 @@ class _StateCard extends StatelessWidget {
       ),
       CustomerRequestState.received => (
         l10n.prqStateReceived(business),
-        request.trackingCode.isEmpty
+        request.trackingCodes.isEmpty
             ? null
-            : l10n.prqTrackingCode(request.trackingCode),
+            : request.trackingCodes.length > 1
+            ? l10n.prqTrackingCodes(request.trackingCodes.join(', '))
+            : l10n.prqTrackingCode(request.trackingCodes.single),
         AppColors.cobaltDeep,
         Icons.inventory_2_outlined,
       ),
@@ -666,14 +668,30 @@ class _StateCard extends StatelessWidget {
                   ),
                 ],
                 if (state == CustomerRequestState.received &&
-                    request.trackingCode.isNotEmpty) ...[
+                    request.trackingCodes.length == 1) ...[
                   const SizedBox(height: AppSpacing.sm),
                   OutlinedButton(
                     key: const Key('request-track'),
-                    onPressed: () => onTrack(request.trackingCode),
+                    onPressed: () => onTrack(request.trackingCodes.single),
                     child: Text(l10n.prqTrack),
                   ),
                 ],
+                // Received made several lines (a package and each car): one
+                // code, one Track button each.
+                if (state == CustomerRequestState.received &&
+                    request.trackingCodes.length > 1)
+                  for (final line in request.lines) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    OutlinedButton(
+                      key: Key('request-track:${line.trackingCode}'),
+                      onPressed: () => onTrack(line.trackingCode),
+                      child: Text(
+                        line.label.isEmpty
+                            ? l10n.prqTrackCode(line.trackingCode)
+                            : l10n.prqTrackLine(line.label, line.trackingCode),
+                      ),
+                    ),
+                  ],
               ],
             ),
           ),
@@ -733,6 +751,10 @@ class _WhereWhen extends StatelessWidget {
         lines.addAll(
           [location.label, location.address].where((s) => s.isNotEmpty),
         );
+      }
+      if (request.plannedDate.isEmpty && request.handoffToArrange) {
+        // No hours: the business arranges the hand-over.
+        lines.add(l10n.odrArrangeHandover);
       }
       if (request.plannedDate.isNotEmpty) {
         final window = request.plannedWindow;

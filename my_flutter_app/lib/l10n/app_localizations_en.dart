@@ -26261,4 +26261,72 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get odrAnd => 'and';
+
+  @override
+  String get odrCarsOnlyNotice =>
+      'This business ships cars only. Remove the other items or choose another business.';
+
+  @override
+  String get odrRemoveOtherItems => 'Remove the other items';
+
+  @override
+  String get odrShipsCarsOnly => 'Ships cars only';
+
+  @override
+  String get odrArrangeHandover =>
+      'The business will contact you to arrange the hand-over';
+
+  @override
+  String get prqErrVinRequired => 'Enter the VIN of each car.';
+
+  @override
+  String get prqErrVinDuplicate => 'Two of the cars have the same VIN.';
+
+  @override
+  String get prqErrVinAlreadyLoaded =>
+      'This VIN is already waiting or on a container. Check the VIN, or leave the car out if it did not come.';
+
+  @override
+  String prqErrVinAlreadyLoadedNamed(String vin) {
+    return 'The VIN $vin is already waiting or on a container. Check the VIN, or leave the car out if it did not come.';
+  }
+
+  @override
+  String get prqErrRequestChanged =>
+      'The request changed while you were receiving it. Open it again.';
+
+  @override
+  String get prqReceiveCarsHint =>
+      'Each car becomes its own line with its own tracking code. Type the VIN (at least 6 characters) and the price.';
+
+  @override
+  String get prqReceiveCarVin => 'VIN';
+
+  @override
+  String get prqReceiveCarPrice => 'Price (\$)';
+
+  @override
+  String prqTrackingCodes(String codes) {
+    return 'Tracking codes $codes';
+  }
+
+  @override
+  String prqTrackCode(String code) {
+    return 'Track $code';
+  }
+
+  @override
+  String prqTrackLine(String label, String code) {
+    return 'Track $label · $code';
+  }
+
+  @override
+  String prqReceivedDoneMany(String codes) {
+    return 'Received. Tracking codes $codes.';
+  }
+
+  @override
+  String prqAlreadyReceivedMany(String codes) {
+    return 'Already received as $codes.';
+  }
 }

@@ -280,6 +280,11 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'car_invalid' => l10n.odrCarInvalid,
       'car_vin_invalid' => l10n.odrVinBad,
       'car_not_offered' => l10n.odrNotOffered,
+      'packages_not_offered' => l10n.odrCarsOnlyNotice,
+      'vin_required' => l10n.prqErrVinRequired,
+      'vin_duplicate' => l10n.prqErrVinDuplicate,
+      'vin_already_loaded' => l10n.prqErrVinAlreadyLoaded,
+      'request_changed' => l10n.prqErrRequestChanged,
       'too_many_cars' => l10n.odrTooManyCars,
       'piece_kind_invalid' => l10n.prqErrPieceKind,
       'piece_description_required' => l10n.prqErrPieceDescription,
@@ -365,6 +370,9 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
 String requestRefusalText(AppLocalizations l10n, RequestRefusal refusal) {
   if (refusal.has('estimate_locked') && refusal.lockedByName.isNotEmpty) {
     return l10n.prqLockedBy(refusal.lockedByName);
+  }
+  if (refusal.has('vin_already_loaded') && refusal.vin.isNotEmpty) {
+    return l10n.prqErrVinAlreadyLoadedNamed(refusal.vin);
   }
   for (final reason in refusal.reasons) {
     final text =

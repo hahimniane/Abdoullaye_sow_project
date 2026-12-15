@@ -887,6 +887,8 @@ class PackageRequest {
     this.payNow,
     this.askId = '',
     this.ask,
+    this.lines = const [],
+    this.handoffToArrange = false,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -974,6 +976,10 @@ class PackageRequest {
       payNow: RequestPayNow.fromMap(d['payNow']),
       askId: _text(d['askId']),
       ask: RequestAskInfo.fromMap(d['ask'], closedAtMs: d['closedAtMs']),
+      // The customer's page sends `lines`; the business's request holds
+      // `receivedLines`.
+      lines: receivedLinesFrom(d['lines'] ?? d['receivedLines']),
+      handoffToArrange: _bool(d['handoffToArrange']),
     );
   }
 
@@ -1009,6 +1015,17 @@ class PackageRequest {
   final DateTime? expiresAt;
   final String lineId;
   final String trackingCode;
+
+  /// Each line Received made (a package and every car), with its own
+  /// tracking code. Empty before Received and from an older server.
+  final List<ReceivedLine> lines;
+
+  /// A bring-in with no day or time: the business contacts the customer to
+  /// arrange the hand-over (docs/ONE_DOOR.md section 9).
+  final bool handoffToArrange;
+
+  /// Every tracking code (the single code when `lines` is missing).
+  List<String> get trackingCodes => receivedCodes(lines, trackingCode);
   final DateTime? receivedAt;
   final String paymentTiming;
   final int paidCents;
@@ -1272,6 +1289,8 @@ class RequestOption {
     this.askAnswerRate,
     this.askSlow = false,
     this.takesCars = false,
+    this.carsOnly = false,
+    this.handoffToArrange = false,
   });
 
   factory RequestOption.fromMap(Object? value) {
@@ -1283,6 +1302,14 @@ class RequestOption {
     final locations = [
       for (final l in _list(bring['locations'])) RequestLocation.fromMap(l),
     ].where((l) => l.id.isNotEmpty).toList();
+    // A business with no hours of its own: the hand-over is arranged, at its
+    // main address (docs/ONE_DOOR.md section 9). That address is the one
+    // place to bring it to.
+    final arrange = _bool(m['handoffToArrange']);
+    final main = RequestLocation.fromMap(bring['mainLocation']);
+    if (arrange && locations.isEmpty && main.id.isNotEmpty) {
+      locations.add(main);
+    }
     return RequestOption(
       businessId: _text(m['businessId']),
       businessName: _text(m['businessName']),
@@ -1322,6 +1349,10 @@ class RequestOption {
       askSlow: _bool(_map(m['ask'])['slow']),
       // Missing reads as no: an older server never offers a car.
       takesCars: m['takesCars'] == true,
+      // A business that never set up "Send a package" but ships cars
+      // (docs/ONE_DOOR.md section 9). Missing reads as no.
+      carsOnly: m['carsOnly'] == true,
+      handoffToArrange: arrange,
     );
   }
 
@@ -1373,6 +1404,17 @@ class RequestOption {
   /// This business takes cars to this country (`takesCars`, docs/
   /// ONE_DOOR.md §2). A multi-business ask sends the car only to those.
   final bool takesCars;
+
+  /// This business ships cars only (`carsOnly`, docs/ONE_DOOR.md section 9):
+  /// it is shown only when the basket holds a car, priced and sent the cars
+  /// alone, never ranked ahead of one that takes everything, and never
+  /// counted as shipping packages.
+  final bool carsOnly;
+
+  /// No opening hours of its own: a bring-in has no day or time, the
+  /// business contacts the customer to arrange the hand-over
+  /// (`locations` then holds its main address).
+  final bool handoffToArrange;
 
   bool get anyHandoff => bringInAvailable || collectAvailable;
 
@@ -1686,6 +1728,7 @@ class RequestDraft {
     this.foundVia = '',
     this.channel = '',
     this.plannedWindow,
+    this.arrangeHandover = false,
   });
 
   final String businessId;
@@ -1717,9 +1760,20 @@ class RequestDraft {
   /// request on the estimate flow instead of pricing it from the list.
   final String channel;
 
+  /// A bring-in to a business with no hours: no day or time is sent, the
+  /// business arranges the hand-over (docs/ONE_DOOR.md section 9).
+  final bool arrangeHandover;
+
   /// A bring-in's 2-hour window on [plannedDate].
   final RequestTimeWindow? plannedWindow;
 }
+
+/// Whether a bring-in to [option] is arranged by the business: no day or
+/// time to pick. Mirrors `arrangesHandover` on the website.
+bool arrangesHandover(RequestOption? option, String handoff) =>
+    option != null &&
+    option.handoffToArrange &&
+    handoff == requestHandoffBringIn;
 
 final _e164 = RegExp(r'^\+[1-9]\d{7,14}$');
 bool isRequestPhone(String value) => _e164.hasMatch(value.trim());
@@ -1766,6 +1820,11 @@ List<String> validateRequestDraft(
       }
     } else {
       add('handoff_invalid');
+    }
+  } else if (arrangesHandover(option, draft.handoff)) {
+    // No day or time: the business arranges it (a location is all it needs).
+    if (option.locations.where((l) => l.id == draft.locationId).isEmpty) {
+      add('location_invalid');
     }
   } else if (draft.handoff == requestHandoffBringIn) {
     final location = option.locations
@@ -1908,8 +1967,8 @@ Map<String, Object?> submitRequestPayload(RequestDraft draft) {
     if (draft.channel.isNotEmpty) 'channel': draft.channel,
     if (draft.channel.isNotEmpty) 'foundVia': draft.foundVia,
     if (bring) 'locationId': draft.locationId,
-    if (bring) 'plannedDate': draft.plannedDate,
-    if (bring && window != null)
+    if (bring && !draft.arrangeHandover) 'plannedDate': draft.plannedDate,
+    if (bring && !draft.arrangeHandover && window != null)
       'plannedWindow': {'from': window.from, 'to': window.to},
     if (!bring)
       'pickup': {
@@ -2540,8 +2599,115 @@ List<lp.LinePiece> requestLinePieces(
 
 /// Where the Received sheet starts, as phase 1's pieces editor takes it: the
 /// request's pieces, ids kept, priced by [receivePrefillCents].
-List<lp.LinePiece> receivePrefillPieces(PackageRequest request) =>
-    requestLinePieces(request, receivePrefillCents(request));
+///
+/// A car is not here: it becomes its own car line, with its own VIN and price
+/// ([receiveCarDraftsFrom]).
+List<lp.LinePiece> receivePrefillPieces(PackageRequest request) {
+  final cars = {
+    for (final piece in request.pieces)
+      if (piece.isCar) piece.id,
+  };
+  return [
+    for (final piece in requestLinePieces(
+      request,
+      receivePrefillCents(request),
+    ))
+      if (!cars.contains(piece.id)) piece,
+  ];
+}
+
+/// One car of the request at Received: it becomes its own car line, with the
+/// VIN and the price staff confirm (docs/ONE_DOOR.md section 5).
+class ReceiveCarDraft {
+  const ReceiveCarDraft({
+    required this.id,
+    required this.name,
+    this.vin = '',
+    this.price = '',
+  });
+
+  /// The request piece's id.
+  final String id;
+
+  /// "2015 Toyota Camry".
+  final String name;
+
+  /// As typed (the customer's VIN prefills).
+  final String vin;
+
+  /// Dollars as typed; blank until the car is priced.
+  final String price;
+
+  ReceiveCarDraft copyWith({String? vin, String? price}) => ReceiveCarDraft(
+    id: id,
+    name: name,
+    vin: vin ?? this.vin,
+    price: price ?? this.price,
+  );
+
+  /// The VIN as sent: letters and digits, capitals.
+  String get cleanVinText => cleanVin(vin);
+
+  /// The price in cents, null when blank or not money.
+  int? get priceCents => _readCents(price);
+}
+
+/// The cars of a request as the Received sheet opens on them: the customer's
+/// VIN (blank when none) and the car's estimate (blank when none).
+List<ReceiveCarDraft> receiveCarDraftsFrom(PackageRequest request) {
+  final prices = receivePrefillCents(request);
+  return [
+    for (final piece in request.pieces)
+      if (piece.isCar)
+        ReceiveCarDraft(
+          id: piece.id,
+          name: _carName(piece),
+          vin: piece.car?.vin ?? '',
+          price: switch (prices[piece.id]) {
+            final int cents => requestCentsToInput(cents),
+            null => '',
+          },
+        ),
+  ];
+}
+
+String _carName(RequestPiece piece) {
+  final car = piece.car;
+  if (car == null) return piece.description;
+  final name = carDescription(
+    year: car.year > 0 ? car.year : '',
+    make: car.make,
+    model: car.model,
+  );
+  return name.isEmpty ? piece.description : name;
+}
+
+/// The shortest and longest VIN a car line takes (the counter's own rule).
+const receiveMinVin = 6;
+const receiveMaxVin = 17;
+
+/// Each car needs a VIN of 6 to 17 characters (`vin_required`), not shared
+/// with another car of the request (`vin_duplicate`), and a price over $0
+/// (`price_required`). Each code once, in the order a person meets them.
+List<String> receiveCarProblems(List<ReceiveCarDraft> cars) {
+  final codes = <String>[];
+  void add(String code) {
+    if (!codes.contains(code)) codes.add(code);
+  }
+
+  final seen = <String>{};
+  for (final car in cars) {
+    final vin = car.cleanVinText;
+    if (vin.length < receiveMinVin || vin.length > receiveMaxVin) {
+      add('vin_required');
+    } else if (!seen.add(vin)) {
+      add('vin_duplicate');
+    }
+    final cents = car.priceCents;
+    if (cents == null || cents <= 0) add('price_required');
+  }
+  return codes;
+}
 
 class ReceiveCheck {
   const ReceiveCheck({
@@ -2549,12 +2715,21 @@ class ReceiveCheck {
     required this.reasons,
     required this.totalCents,
     this.pickupFeeCents,
+    this.cars = const [],
   });
 
   /// The pieces as `receivePackageRequest` takes them: a request piece by
   /// its id with what it turned out to be, a piece brought on top without
-  /// an id (the server numbers it).
+  /// an id (the server numbers it). Cars are not here: see [cars].
   final List<Map<String, Object?>> pieces;
+
+  /// Each car as the server takes it: `{id, kind: 'car', vin, priceCents}`.
+  /// Every car becomes its own line (docs/ONE_DOOR.md section 5).
+  final List<Map<String, Object?>> cars;
+
+  /// Everything the payload's `pieces` holds: the package's pieces, then the
+  /// cars.
+  List<Map<String, Object?>> get payloadPieces => [...pieces, ...cars];
 
   /// Every problem, as the server names it: phase 1's piece codes, then
   /// `too_many_pieces` (a request holds 20), `price_required` (a piece has no
@@ -2580,9 +2755,18 @@ ReceiveCheck checkReceive(
   List<Map<String, Object?>> drafts, {
   int? pickupFeeCents,
   bool pickupFeeInvalid = false,
+  List<ReceiveCarDraft> cars = const [],
 }) {
-  final reasons = <String>[...lp.pieceErrors(drafts, requestMaxPieces)];
+  // A cars-only request has no package line: nothing to check in the editor.
+  final carsOnly = drafts.isEmpty && cars.isNotEmpty;
+  final reasons = <String>[
+    if (!carsOnly) ...lp.pieceErrors(drafts, requestMaxPieces),
+  ];
   if (reasons.remove('pieces_too_many')) reasons.add('too_many_pieces');
+  if (drafts.length + cars.length > requestMaxPieces &&
+      !reasons.contains('too_many_pieces')) {
+    reasons.add('too_many_pieces');
+  }
   final pieces = <Map<String, Object?>>[];
   for (final draft in drafts) {
     final clean = lp.normalizePieces([draft]).first;
@@ -2598,16 +2782,44 @@ ReceiveCheck checkReceive(
   // (docs/PACKAGE_PRICE_REQUIRED.md): a request is always a customer's. A
   // price typed wrong already has its own reason. Mirrors the server, which
   // names a piece with no price `price_required`.
-  if (!reasons.contains('piece_price_invalid')) {
+  if (!carsOnly && !reasons.contains('piece_price_invalid')) {
     for (final code in lp.piecePriceRequiredErrors(pieces)) {
       reasons.add(code == 'piece_price_required' ? 'price_required' : code);
     }
   }
+  for (final code in receiveCarProblems(cars)) {
+    if (!reasons.contains(code)) reasons.add(code);
+  }
   if (pickupFeeInvalid) reasons.add('pickup_fee_invalid');
+  final carMaps = [
+    for (final car in cars)
+      {
+        'id': car.id,
+        'kind': requestPieceCar,
+        'vin': car.cleanVinText,
+        'priceCents': car.priceCents,
+      },
+  ];
+  // The total is the package line's plus every car's own price; a collect
+  // fee on a cars-only request goes to the first car (the server's rule),
+  // inside the same total.
+  final carsTotal = [
+    for (final car in cars)
+      if (car.priceCents != null) car.priceCents!,
+  ].fold<int>(0, (a, b) => a + b);
+  final packageTotal = carsOnly
+      ? null
+      : lp.lineTotalCents(pieces, pickupFeeCents ?? 0);
+  final total = packageTotal == null && carsTotal == 0
+      ? null
+      : (packageTotal ?? 0) +
+            carsTotal +
+            (carsOnly ? lp.pickupFeeOf(pickupFeeCents ?? 0) : 0);
   return ReceiveCheck(
     pieces: pieces,
+    cars: carMaps,
     reasons: reasons,
-    totalCents: lp.lineTotalCents(pieces, pickupFeeCents ?? 0),
+    totalCents: total,
     pickupFeeCents: pickupFeeCents,
   );
 }
@@ -2624,7 +2836,9 @@ Map<String, Object?> receivePayload({
 }) => {
   'businessId': businessId,
   'requestId': requestId,
-  'pieces': check.pieces,
+  // The package line's pieces by id, then each car as
+  // {id, kind: 'car', vin, priceCents}: every car becomes its own line.
+  'pieces': check.payloadPieces,
   'pickupFeeCents': ?check.pickupFeeCents,
   if (payOnArrival) 'payOnArrival': true,
   'payment': ?payment,
@@ -2646,6 +2860,7 @@ class RequestReceived {
     this.alreadyReceived = false,
     this.pieces = const [],
     this.pickupFeeCents,
+    this.lines = const [],
   });
 
   factory RequestReceived.fromResponse(Object? data) {
@@ -2655,8 +2870,18 @@ class RequestReceived {
       trackingCode: _text(m['trackingCode']),
       paidCents: _int(m['paidCents']),
       alreadyReceived: _bool(m['alreadyReceived']),
+      lines: receivedLinesFrom(m['lines']),
     );
   }
+
+  /// Every line Received made (a package line and one per car), each with
+  /// its own code. Empty from an older server: the one [lineId] /
+  /// [trackingCode] then stands for all.
+  final List<ReceivedLine> lines;
+
+  /// Every tracking code, in line order (the single code from an older
+  /// server).
+  List<String> get trackingCodes => receivedCodes(lines, trackingCode);
 
   final String lineId;
   final String trackingCode;
@@ -2681,7 +2906,131 @@ class RequestReceived {
     alreadyReceived: alreadyReceived,
     pieces: sent,
     pickupFeeCents: pickupFeeCents,
+    lines: lines,
   );
+}
+
+/// One line Received made: a package line or a car line.
+class ReceivedLine {
+  const ReceivedLine({
+    required this.trackingCode,
+    this.lineId = '',
+    this.kind = 'package',
+    this.label = '',
+    this.pieceIds = const [],
+  });
+
+  factory ReceivedLine.fromMap(Object? value) {
+    final m = _map(value);
+    return ReceivedLine(
+      lineId: _text(m['lineId']),
+      trackingCode: _text(m['trackingCode']),
+      kind: _text(m['kind']) == requestPieceCar ? requestPieceCar : 'package',
+      label: _text(m['label']),
+      pieceIds: [for (final id in _list(m['pieceIds'])) _text(id)],
+    );
+  }
+
+  final String lineId;
+  final String trackingCode;
+
+  /// `package` or `car`.
+  final String kind;
+
+  /// What the line holds ("2015 Toyota Camry", "2 barrels").
+  final String label;
+  final List<String> pieceIds;
+
+  bool get isCar => kind == requestPieceCar;
+}
+
+/// A line Received just made, as the labels sheet reads it until the waiting
+/// list has the real one: its id and code, waiting, and (for a package) the
+/// pieces as they arrived or (for a car) the car's name.
+class ReceivedLineStub {
+  const ReceivedLineStub({
+    required this.lineId,
+    required this.trackingCode,
+    this.isCar = false,
+    this.label = '',
+    this.pieces = const [],
+    this.pickupFeeCents,
+  });
+
+  final String lineId;
+  final String trackingCode;
+  final bool isCar;
+  final String label;
+  final List<Map<String, Object?>> pieces;
+  final int? pickupFeeCents;
+
+  /// The fields of a waiting line (the caller adds the customer, receiver
+  /// and destination).
+  Map<String, Object?> get fields => {
+    'containerId': '',
+    'containerStatus': 'waiting',
+    'trackingCode': trackingCode,
+    if (isCar) ...{
+      'kind': requestPieceCar,
+      'carMake': '',
+      'carModel': label,
+      'carYear': '',
+      'pieceCount': 1,
+    } else
+      ...lp.piecesLineFields(pieces, pickupFeeCents),
+  };
+}
+
+/// The lines Received made, one stub each, in the answer's order: the package
+/// line (the pieces as they arrived) and one per car. An older server
+/// answers one line only (`lines` empty): the single stub as before.
+List<ReceivedLineStub> receivedLineStubs(
+  RequestReceived result, {
+  required List<Map<String, Object?>> packagePieces,
+  int? pickupFeeCents,
+}) {
+  final lines = result.lines;
+  if (lines.length <= 1 && !lines.any((line) => line.isCar)) {
+    return [
+      ReceivedLineStub(
+        lineId: result.lineId,
+        trackingCode: result.trackingCode,
+        pieces: packagePieces,
+        pickupFeeCents: pickupFeeCents,
+      ),
+    ];
+  }
+  return [
+    for (final line in lines)
+      ReceivedLineStub(
+        lineId: line.lineId,
+        trackingCode: line.trackingCode,
+        isCar: line.isCar,
+        label: line.label,
+        pieces: line.isCar ? const [] : packagePieces,
+        pickupFeeCents: line.isCar ? null : pickupFeeCents,
+      ),
+  ];
+}
+
+/// The lines of a server answer (`lines`, or a request's `receivedLines`),
+/// those with a tracking code, at most 25.
+List<ReceivedLine> receivedLinesFrom(Object? raw) => [
+  for (final entry in _list(raw).take(25))
+    if (ReceivedLine.fromMap(entry) case final line
+        when line.trackingCode.isNotEmpty)
+      line,
+];
+
+/// Every tracking code of a received request: each line's own, else the
+/// request's single [fallback] code (an older server), else none.
+List<String> receivedCodes(List<ReceivedLine> lines, String fallback) {
+  final codes = [
+    for (final line in lines)
+      if (line.trackingCode.isNotEmpty) line.trackingCode,
+  ];
+  if (codes.isNotEmpty) return codes;
+  return fallback.isEmpty ? const [] : [fallback];
 }
 
 // ---------------------------------------------------------------------------
@@ -2709,7 +3058,11 @@ class RequestRefusal {
     this.lockedByName = '',
     this.untilMs,
     this.status = '',
+    this.vin = '',
   });
+
+  /// The VIN a Received refusal names (`vin_already_loaded`), else ''.
+  final String vin;
 
   /// The Functions code: `failed-precondition`, `invalid-argument`,
   /// `unauthenticated`, `unavailable`...
@@ -2742,6 +3095,7 @@ RequestRefusal parseRequestRefusal(String code, Object? details) {
     lockedByName: _text(d['lockedByName']),
     untilMs: _intOrNull(d['untilMs']),
     status: _text(d['status']),
+    vin: _text(d['vin']),
   );
 }
 
