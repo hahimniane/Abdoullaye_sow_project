@@ -128,13 +128,24 @@ function createCountryWaitlist(deps) {
     if (!deps.whatsappConfigured()) {
       return {outcome: "not_configured", told: 0, failed: 0};
     }
-    const waiting = await entries().where("notifiedAt", "==", null)
-        .limit(waitlist.NOTIFY_BATCH).get();
-    if (waiting.empty) return {outcome: "quiet", told: 0, failed: 0};
-    const due = waitlist.waitlistDue(
-        waiting.docs.map((doc) => ({id: doc.id, ref: doc.ref,
-          data: doc.data() || {}})),
-        await deps.servedIds());
+    // Anyone waiting at all? One read keeps a quiet run cheap.
+    const any = await entries().where("notifiedAt", "==", null).limit(1).get();
+    if (any.empty) return {outcome: "quiet", told: 0, failed: 0};
+    // Ask per served country, never "the first N waiting": a long line for
+    // countries nobody serves yet must not hide the people who are due.
+    const served = [...(await deps.servedIds())];
+    const due = [];
+    for (let i = 0; i < served.length && due.length < waitlist.NOTIFY_BATCH;
+      i += 30) {
+      const snap = await entries()
+          .where("countryId", "in", served.slice(i, i + 30))
+          .where("notifiedAt", "==", null)
+          .limit(waitlist.NOTIFY_BATCH - due.length).get();
+      for (const doc of snap.docs) {
+        due.push({id: doc.id, ref: doc.ref, data: doc.data() || {}});
+      }
+    }
+    if (due.length === 0) return {outcome: "quiet", told: 0, failed: 0};
     let told = 0;
     let failed = 0;
     for (const entry of due) {

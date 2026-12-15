@@ -134,13 +134,31 @@ function fakeDb(store) {
     doc: refOf,
     collection: (name) => ({
       doc: (id) => refOf(`${name}/${id}`),
-      where: () => ({limit: () => ({get: async () => {
-        const docs = Object.keys(store).filter((k) =>
-          k.startsWith(`${name}/`) && !store[k].notifiedAt)
-            .map((k) => ({id: k.split("/")[1], ref: refOf(k),
-              data: () => store[k]}));
-        return {empty: docs.length === 0, docs};
-      }})}),
+      where: (...first) => {
+        const filters = [first];
+        let max = Infinity;
+        const query = {
+          where: (...next) => {
+            filters.push(next);
+            return query;
+          },
+          limit: (n) => {
+            max = n;
+            return query;
+          },
+          get: async () => {
+            const keep = (d) => filters.every(([field, op, value]) =>
+              op === "in" ? value.includes(d[field]) :
+                (d[field] ?? null) === value);
+            const docs = Object.keys(store).filter((k) =>
+              k.startsWith(`${name}/`) && keep(store[k])).slice(0, max)
+                .map((k) => ({id: k.split("/")[1], ref: refOf(k),
+                  data: () => store[k]}));
+            return {empty: docs.length === 0, docs};
+          },
+        };
+        return query;
+      },
     }),
     runTransaction: async (fn) => fn({
       get: (ref) => ref.get(),
@@ -253,6 +271,25 @@ test("notify: a passing failure retries, a refusal does not", async () => {
   assert.equal(store["countryWaitlist/1_guinea"].notifiedAt, "NOW");
   assert.equal(store["countryWaitlist/1_guinea"].notifyStatus, "failed");
 });
+
+test("notify: a long line for other countries never hides who is due",
+    async () => {
+      const store = {"appConfig/countryWaitlist": {notifyEnabled: true}};
+      for (let i = 0; i < waitlist.NOTIFY_BATCH + 50; i += 1) {
+        store[`countryWaitlist/${1000 + i}_mali`] = {countryId: "mali",
+          countryName: "Mali", phone: `+223${1000 + i}`, name: "M",
+          lang: "fr", notifiedAt: null};
+      }
+      store["countryWaitlist/9_guinea"] = {countryId: "guinea",
+        countryName: "Guinea", phone: "+2249", name: "G", lang: "en",
+        notifiedAt: null};
+      const {handlers, sent} = harness(store);
+      const out = await handlers.notify();
+      assert.equal(out.told, 1);
+      assert.equal(sent.length, 1);
+      assert.equal(store["countryWaitlist/9_guinea"].notifyStatus, "sent");
+      assert.equal(store["countryWaitlist/1000_mali"].notifiedAt, null);
+    });
 
 test("notify: waits when WhatsApp is not connected", async () => {
   const store = {"appConfig/countryWaitlist": {notifyEnabled: true},
