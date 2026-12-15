@@ -910,6 +910,18 @@ describe("public Website CMS rules", () => {
   });
 });
 
+describe("platform insights rules", () => {
+  it("lets admins read the numbers; nobody writes them", async () => {
+    await assertSucceeds(
+        firestoreFor("content-admin").doc("platformInsights/latest").get());
+    await assertFails(firestoreFor("owner-a").doc("platformInsights/latest")
+        .get());
+    await assertFails(firestoreFor(null).doc("platformInsights/latest").get());
+    await assertFails(firestoreFor("content-admin")
+        .doc("platformInsights/latest").set({funnel: {}}));
+  });
+});
+
 describe("business dashboard Firestore rules", () => {
   // The app does not read parked cars one document at a time: it subscribes to
   // `parkedCars where businessId == mine`. A query is evaluated against the

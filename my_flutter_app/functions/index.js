@@ -56765,3 +56765,112 @@ exports.usePointsInviteCode = onCall(
       return {ok: true, inviterName: String(inviterUser.data()?.fullName ||
         "").split(" ")[0].slice(0, 60)};
     });
+
+// ---------------------------------------------------------------------------
+// Insights (owner, 2026-12-14): six numbers about what works, computed at
+// night into platformInsights/latest and only read by the console
+// (insights.js has the rules). Test records are left out.
+// ---------------------------------------------------------------------------
+
+const insights = require("./insights");
+
+const INSIGHTS_PAGE = 500;
+const INSIGHTS_MAX_PAGES = 40;
+
+/**
+ * Reads a collection newest-window-first in pages, never unbounded.
+ *
+ * @param {object} db Firestore.
+ * @param {string} collection Collection name.
+ * @param {string} field Ordered, range-filtered field.
+ * @param {number|object} from Lower bound (ms, or a Timestamp).
+ * @return {Promise<{rows: object[], truncated: boolean}>} Rows with `id`.
+ */
+async function readInsightsWindow(db, collection, field, from) {
+  const rows = [];
+  let last = null;
+  for (let page = 0; page < INSIGHTS_MAX_PAGES; page += 1) {
+    let query = db.collection(collection).where(field, ">=", from)
+        .orderBy(field).limit(INSIGHTS_PAGE);
+    if (last) query = query.startAfter(last);
+    const snap = await query.get();
+    snap.docs.forEach((doc) => rows.push({...doc.data(), id: doc.id}));
+    if (snap.size < INSIGHTS_PAGE) return {rows, truncated: false};
+    last = snap.docs[snap.docs.length - 1];
+  }
+  return {rows, truncated: true};
+}
+
+/**
+ * Computes and stores platformInsights/latest.
+ *
+ * @return {Promise<object>} What was stored (computedAtMs, not the stamp).
+ */
+async function computeAndStoreInsights() {
+  const db = admin.firestore();
+  const nowMs = Date.now();
+  const fromMs = nowMs - insights.REPEAT_DAYS * insights.DAY_MS;
+  const [requests, lines, businesses, tests] = await Promise.all([
+    readInsightsWindow(db, "packageRequests", "createdAtMs", fromMs),
+    readInsightsWindow(db, "containerLines", "createdAt",
+        FirestoreTimestamp.fromMillis(fromMs)),
+    db.collection("businesses").select("name").get(),
+    db.collection("platformConfig").doc("testRecords").get(),
+  ]);
+  const names = {};
+  businesses.docs.forEach((doc) => {
+    names[doc.id] = String(doc.get("name") || doc.id);
+  });
+  const body = insights.computeInsights({
+    requests: requests.rows,
+    lines: lines.rows,
+    names,
+    testEntries: tests.exists ? tests.data().entries : {},
+    nowMs,
+  });
+  const doc = {
+    ...body,
+    computedAtMs: nowMs,
+    truncated: requests.truncated || lines.truncated,
+  };
+  await db.collection("platformInsights").doc("latest")
+      .set({...doc, computedAt: FirestoreTimestamp.fromMillis(nowMs)});
+  return doc;
+}
+
+exports.computeInsightsNightly = onSchedule(
+    {
+      schedule: "every day 03:30",
+      timeZone: "America/New_York",
+      maxInstances: 1,
+      memory: "512MiB",
+      timeoutSeconds: 300,
+    },
+    async () => {
+      try {
+        await computeAndStoreInsights();
+      } catch (error) {
+        logger.error("Insights nightly failed",
+            {error: String(error?.message || error).slice(0, 300)});
+        throw error;
+      }
+    },
+);
+
+exports.refreshInsights = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      maxInstances: 1,
+      memory: "512MiB",
+      timeoutSeconds: 300,
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const user = await getUserProfile(uid);
+      requireSuperAdmin(user, "Only super admins can refresh insights");
+      const doc = await computeAndStoreInsights();
+      return {success: true, computedAtMs: doc.computedAtMs};
+    },
+);

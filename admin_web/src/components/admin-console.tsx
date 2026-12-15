@@ -57,6 +57,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Lightbulb,
   Receipt,
   RefreshCw,
   Search,
@@ -183,6 +184,7 @@ import {
 } from "@/lib/admin-areas";
 import { AdminVolumeView } from "@/components/volume-views";
 import { AdminBillsView } from "@/components/billing-views";
+import { AdminInsightsView } from "@/components/insights-view";
 import type { FirestoreRow, Role, UserProfile } from "@/types/admin";
 import {
   PEOPLE_SIGN_IN_STATES,
@@ -233,7 +235,7 @@ const tabs = adminAreaIds;
 type Tab = string;
 
 const navGroups: Array<{ label: string; tabs: Tab[] }> = [
-  { label: "Overview", tabs: ["today"] },
+  { label: "Overview", tabs: ["today", "insights"] },
   { label: "Network", tabs: ["businesses", "people"] },
   {
     label: "Queues",
@@ -2794,6 +2796,7 @@ export function AdminConsole() {
             />
           )}
           {activeTab === "bills" && <AdminBillsView canPayOut={perms.can("finance")} previewMode={previewMode} />}
+          {activeTab === "insights" && <AdminInsightsView previewMode={previewMode} />}
           {activeTab === "support" && (
             <SupportCasesPanel
               scope="admin"
@@ -14187,6 +14190,7 @@ function tabLabel(tab: Tab) {
     finance: "Finance",
     volume: "Volume",
     bills: "Bills",
+    insights: "Insights",
     support: "Support",
     website: "Website",
     tools: "Tools",
@@ -14204,6 +14208,7 @@ function tabHint(tab: Tab) {
     finance: "Commission & returns",
     volume: "Pieces and containers by month",
     bills: "What businesses owe Laawol",
+    insights: "What works, worked out nightly",
     support: "Escalated cases",
     website: "Site content",
     tools: "Setup utilities",
@@ -14222,6 +14227,7 @@ function tabIcon(tab: Tab) {
     finance: <BadgeDollarSign {...props} />,
     volume: <BarChart3 {...props} />,
     bills: <Receipt {...props} />,
+    insights: <Lightbulb {...props} />,
     support: <LifeBuoy {...props} />,
     website: <Store {...props} />,
     tools: <DatabaseZap {...props} />,

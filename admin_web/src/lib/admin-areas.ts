@@ -61,6 +61,8 @@ export const adminAreas: AdminArea[] = [
   // Laawol bills: read by whoever reads Finance; changing a deal, a payment
   // or a closed month is checked on the server (super admins only).
   {id: "bills", label: "Bills", governance: "follows", follows: "finance"},
+  // What works: nightly numbers computed on the server (platformInsights).
+  {id: "insights", label: "Insights", governance: "superAdmin"},
   {id: "support", label: "Reply to support requests", governance: "capability", cap: "support"},
   {id: "website", label: "Website", governance: "role", cap: "website"},
   {id: "tools", label: "Tools", governance: "superAdmin"},

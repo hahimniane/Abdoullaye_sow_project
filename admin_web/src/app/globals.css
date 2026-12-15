@@ -19174,3 +19174,40 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 /* A package card with "Rate this company": buttons wrap instead of squeezing. */
 .my-package-actions { flex-wrap: wrap; gap: 8px; }
 .my-package-actions > * { flex: 0 0 auto; }
+
+/* Insights (nightly numbers). Content never touches a panel's edge. */
+.insights-page .insights-body {
+  display: grid;
+  gap: 14px;
+  padding: 16px 20px 20px;
+}
+.insights-page .insights-note {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.4;
+  margin: 0;
+}
+.insights-page .insights-warning {
+  background: #fff7e6;
+  border: 1px solid #f0d9a8;
+  border-radius: 8px;
+  color: #6a4a00;
+  padding: 10px 14px;
+}
+.insights-page .insights-sub {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.insights-page .insights-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.insights-page .insights-tiles .metric small {
+  display: block;
+}
+.insights-page .insights-num {
+  text-align: right;
+}
+.insights-page .vol-table-scroll {
+  border: 1px solid #ebebeb;
+  border-radius: 8px;
+}
