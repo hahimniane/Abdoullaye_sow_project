@@ -82,6 +82,7 @@ import 'screens/package_request_form_screen.dart';
 import 'services/notification_routing.dart';
 import 'utils/business_permissions.dart';
 import 'services/stripe_config_service.dart';
+import 'services/app_analytics.dart';
 import 'widgets/profile_language_sync_host.dart';
 import 'widgets/system_nav_bar_safe_area.dart';
 
@@ -105,6 +106,12 @@ void main() async {
   // device that cannot attest starts the app instead of hanging it.
   await _startupStep('Crashlytics', initializeFirebaseCrashlytics);
   await _startupStep('App Check', initializeFirebaseAppCheck);
+  // Before runApp so the recording wraps the first screen; bounded like the
+  // rest, so PostHog can never hold the splash screen.
+  await _startupStep(
+    'PostHog',
+    () => AppAnalytics.start(usesEmulators: useFirebaseEmulators),
+  );
 
   // Neither of these is read before a screen asks for it, so they finish in
   // the background rather than standing between the customer and the app.
@@ -243,8 +250,9 @@ class MyApp extends StatelessWidget {
         builder: (context, languageProvider, child) {
           // Money on French screens reads "190,00 $" (formatLotCents).
           setMoneyDisplayLanguage(languageProvider.currentLocale.languageCode);
-          return MaterialApp(
+          return AppAnalytics.wrap(MaterialApp(
             title: 'Laawol Digital',
+            navigatorObservers: AppAnalytics.navigatorObservers,
             navigatorKey: rootNavigatorKey,
             scaffoldMessengerKey: rootScaffoldMessengerKey,
             locale: languageProvider.currentLocale,
@@ -565,7 +573,7 @@ class MyApp extends StatelessWidget {
                 return SupportThreadScreen(caseId: caseId);
               },
             },
-          );
+          ));
         },
       ),
     );

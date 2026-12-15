@@ -23,6 +23,8 @@
         android:label="Laawol"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- PostHog starts from Dart (lib/services/app_analytics.dart), release builds only. -->
+        <meta-data android:name="com.posthog.posthog.AUTO_INIT" android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
