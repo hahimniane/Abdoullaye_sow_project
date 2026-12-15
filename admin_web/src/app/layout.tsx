@@ -46,6 +46,9 @@ export default function RootLayout({
         <link rel="preconnect" href="https://www.gstatic.com" crossOrigin="" />
         <link rel="preconnect" href={`https://us-central1-${ACTIVE_FIREBASE_CONFIG.projectId}.cloudfunctions.net`} crossOrigin="" />
         <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
+        {/* Visitor analytics for the customer site only; the file itself
+            checks the address and does nothing anywhere else. */}
+        <script src="/customer-analytics.js" defer />
       </head>
       <body>
         {children}
