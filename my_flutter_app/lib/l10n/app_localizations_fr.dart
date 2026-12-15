@@ -26452,4 +26452,83 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get stayCarRefused => 'Une voiture ne peut pas être divisée.';
+
+  @override
+  String get cwlOtherCountries => 'Autres pays';
+
+  @override
+  String cwlNotice(String country) {
+    return 'Nous vérifions des entreprises d’expédition de confiance pour $country. Laissez votre numéro WhatsApp et nous vous préviendrons dès qu’une est disponible.';
+  }
+
+  @override
+  String get cwlName => 'Votre nom';
+
+  @override
+  String get cwlPhone => 'Votre numéro WhatsApp';
+
+  @override
+  String get cwlFrom => 'Expédition depuis';
+
+  @override
+  String get cwlWhat => 'Qu’envoyez-vous ?';
+
+  @override
+  String get cwlChooseOne => 'Choisissez';
+
+  @override
+  String get cwlKindBarrel => 'Baril';
+
+  @override
+  String get cwlKindPackages => 'Cartons ou colis';
+
+  @override
+  String get cwlKindCar => 'Voiture';
+
+  @override
+  String get cwlKindOther => 'Autre chose';
+
+  @override
+  String get cwlConsent => 'Écrivez-moi sur WhatsApp quand c’est disponible';
+
+  @override
+  String get cwlSubmit => 'Prévenez-moi quand c’est disponible';
+
+  @override
+  String cwlThanks(String country) {
+    return 'Merci. Nous vous écrirons sur WhatsApp dès qu’une entreprise expédie vers $country.';
+  }
+
+  @override
+  String get cwlServed =>
+      'Bonne nouvelle, des entreprises expédient déjà là-bas.';
+
+  @override
+  String get cwlContinue => 'Continuer';
+
+  @override
+  String get cwlErrCountry => 'Choisissez un pays.';
+
+  @override
+  String get cwlErrName => 'Saisissez votre nom.';
+
+  @override
+  String get cwlErrPhone =>
+      'Saisissez votre numéro WhatsApp avec son indicatif pays.';
+
+  @override
+  String get cwlErrKind => 'Choisissez ce que vous envoyez.';
+
+  @override
+  String get cwlErrConsent =>
+      'Cochez la case pour que nous puissions vous écrire sur WhatsApp.';
+
+  @override
+  String get cwlErrTooLong => 'Une des réponses est trop longue.';
+
+  @override
+  String get cwlErrRate => 'Trop d’essais. Réessayez plus tard.';
+
+  @override
+  String get cwlErrGeneric => 'Envoi impossible. Veuillez réessayer.';
 }

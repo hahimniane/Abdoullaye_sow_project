@@ -615,3 +615,9 @@ Add future project conventions and repeated architectural decisions here.
   unavailable" stop for real accounts only. Any new startup or role check
   that reads the profile asks `isAnonymous` first; a stop there leaves the
   guest on the opening screen forever.
+
+## Country picker: served first, then every country (waitlist)
+
+- The Send-a-package picker lists served countries, then "Other countries" from `CountryCatalog` (never a forked list); a business's own `/r/` link keeps only its served list.
+- A country's id is the slug of its English name (`countrySlug` in `services/country_waitlist.dart`); this equals the website's catalog ids and is tested against `admin_web/src/lib/country-catalog.ts`.
+- An unserved pick shows `CountryWaitlistForm` (callable `joinCountryWaitlist`, injected as `waitlistJoiner` so tests need no Firebase). The app has no French country names: catalog (English) names show in both languages.

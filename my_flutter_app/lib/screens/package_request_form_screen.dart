@@ -12,6 +12,7 @@ import '../providers/auth_provider.dart';
 import '../services/barrel_shipment_service.dart'
     show BarrelAddressSuggestion, BarrelShipmentService;
 import '../services/box_sizes.dart';
+import '../services/country_waitlist.dart';
 import '../services/business_price_list.dart' show priceLbText;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
@@ -28,6 +29,7 @@ import '../widgets/box_designer/box_designer.dart' show BoxBadgePrice;
 import '../widgets/box_designer/box_geometry.dart' show BoxDims, inchesText;
 import '../widgets/box_size_widgets.dart';
 import '../widgets/country_phone_field.dart';
+import '../widgets/country_waitlist_form.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_request_compare_widgets.dart';
@@ -182,6 +184,7 @@ class PackageRequestFormScreen extends StatefulWidget {
     this.photoPicker = pickRequestPhoto,
     this.clock = DateTime.now,
     this.addressSuggestions,
+    this.waitlistJoiner = joinCountryWaitlist,
   });
 
   /// A business chosen by its `/r/<slug>` link.
@@ -197,6 +200,9 @@ class PackageRequestFormScreen extends StatefulWidget {
   /// when null.
   final Future<List<BarrelAddressSuggestion>> Function(String query)?
   addressSuggestions;
+
+  /// `joinCountryWaitlist`: "tell me when" for a country nobody ships to.
+  final WaitlistJoiner waitlistJoiner;
 
   @override
   State<PackageRequestFormScreen> createState() =>
@@ -566,6 +572,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         LotOptionSection(l10n.prqStepCountry, [
           for (final c in countries) LotOption(c.id, c.name),
         ]),
+        // Every other country, to be told when a company ships there. Not on
+        // one business's own link: it ships where it ships.
+        if (!_fromBusinessLink && _options != null)
+          LotOptionSection(l10n.cwlOtherCountries, [
+            for (final c in otherCountries(_options!)) LotOption(c.id, c.name),
+          ]),
       ],
     );
     if (picked == null || !mounted) return;
@@ -1012,7 +1024,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final options = _options!;
     final countryName =
         options.countries.where((c) => c.id == _countryId).firstOrNull?.name ??
+        catalogCountryById(_countryId)?.name ??
         '';
+    final waitlist = !_fromBusinessLink && needsWaitlist(options, _countryId);
     final countryOptions = _countryOptions;
     final airAvailable = anyOfferedForMode(countryOptions, 'air');
     return ListView(
@@ -1033,7 +1047,20 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           placeholder: l10n.prqPickCountry,
           onTap: _chooseCountry,
         ),
-        if (_countryId.isNotEmpty && countryOptions.isEmpty)
+        if (waitlist)
+          CountryWaitlistForm(
+            key: ValueKey('waitlist:$_countryId'),
+            countryId: _countryId,
+            countryName: countryName,
+            language: _language,
+            joiner: widget.waitlistJoiner,
+            seedName: _senderName.text.trim(),
+            seedPhone: isRequestPhone(_senderPhone.text)
+                ? _senderPhone.text.trim()
+                : '',
+            onServed: _load,
+          ),
+        if (!waitlist && _countryId.isNotEmpty && countryOptions.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.md),
             child: Text(
@@ -1041,8 +1068,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
               style: const TextStyle(color: AppColors.muted),
             ),
           ),
-        if (_countryId.isNotEmpty && airAvailable) ..._modeStep(l10n),
-        if (_countryId.isNotEmpty && _mode.isNotEmpty)
+        if (!waitlist && _countryId.isNotEmpty && airAvailable)
+          ..._modeStep(l10n),
+        if (!waitlist && _countryId.isNotEmpty && _mode.isNotEmpty)
           ..._afterMode(l10n, countryName),
       ],
     );

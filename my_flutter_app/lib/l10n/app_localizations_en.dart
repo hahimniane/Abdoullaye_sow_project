@@ -26067,4 +26067,80 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stayCarRefused => 'A car cannot be split.';
+
+  @override
+  String get cwlOtherCountries => 'Other countries';
+
+  @override
+  String cwlNotice(String country) {
+    return 'We\'re vetting trusted shipping companies for $country. Leave your WhatsApp number and we\'ll tell you as soon as one is available.';
+  }
+
+  @override
+  String get cwlName => 'Your name';
+
+  @override
+  String get cwlPhone => 'Your WhatsApp number';
+
+  @override
+  String get cwlFrom => 'Shipping from';
+
+  @override
+  String get cwlWhat => 'What are you sending?';
+
+  @override
+  String get cwlChooseOne => 'Choose one';
+
+  @override
+  String get cwlKindBarrel => 'Barrel';
+
+  @override
+  String get cwlKindPackages => 'Boxes or packages';
+
+  @override
+  String get cwlKindCar => 'Car';
+
+  @override
+  String get cwlKindOther => 'Something else';
+
+  @override
+  String get cwlConsent => 'Message me on WhatsApp when it\'s available';
+
+  @override
+  String get cwlSubmit => 'Tell me when it\'s available';
+
+  @override
+  String cwlThanks(String country) {
+    return 'Thanks. We\'ll message you on WhatsApp as soon as a company ships to $country.';
+  }
+
+  @override
+  String get cwlServed => 'Good news, companies already ship there.';
+
+  @override
+  String get cwlContinue => 'Continue';
+
+  @override
+  String get cwlErrCountry => 'Choose a country.';
+
+  @override
+  String get cwlErrName => 'Enter your name.';
+
+  @override
+  String get cwlErrPhone => 'Enter your WhatsApp number with its country code.';
+
+  @override
+  String get cwlErrKind => 'Choose what you are sending.';
+
+  @override
+  String get cwlErrConsent => 'Tick the box so we can message you on WhatsApp.';
+
+  @override
+  String get cwlErrTooLong => 'One of the answers is too long.';
+
+  @override
+  String get cwlErrRate => 'Too many tries. Please try again later.';
+
+  @override
+  String get cwlErrGeneric => 'We couldn\'t send this. Please try again.';
 }

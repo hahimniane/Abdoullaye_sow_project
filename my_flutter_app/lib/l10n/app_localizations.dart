@@ -43595,6 +43595,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A car cannot be split.'**
   String get stayCarRefused;
+
+  /// No description provided for @cwlOtherCountries.
+  ///
+  /// In en, this message translates to:
+  /// **'Other countries'**
+  String get cwlOtherCountries;
+
+  /// No description provided for @cwlNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re vetting trusted shipping companies for {country}. Leave your WhatsApp number and we\'ll tell you as soon as one is available.'**
+  String cwlNotice(String country);
+
+  /// No description provided for @cwlName.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name'**
+  String get cwlName;
+
+  /// No description provided for @cwlPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your WhatsApp number'**
+  String get cwlPhone;
+
+  /// No description provided for @cwlFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Shipping from'**
+  String get cwlFrom;
+
+  /// No description provided for @cwlWhat.
+  ///
+  /// In en, this message translates to:
+  /// **'What are you sending?'**
+  String get cwlWhat;
+
+  /// No description provided for @cwlChooseOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one'**
+  String get cwlChooseOne;
+
+  /// No description provided for @cwlKindBarrel.
+  ///
+  /// In en, this message translates to:
+  /// **'Barrel'**
+  String get cwlKindBarrel;
+
+  /// No description provided for @cwlKindPackages.
+  ///
+  /// In en, this message translates to:
+  /// **'Boxes or packages'**
+  String get cwlKindPackages;
+
+  /// No description provided for @cwlKindCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Car'**
+  String get cwlKindCar;
+
+  /// No description provided for @cwlKindOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else'**
+  String get cwlKindOther;
+
+  /// No description provided for @cwlConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Message me on WhatsApp when it\'s available'**
+  String get cwlConsent;
+
+  /// No description provided for @cwlSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell me when it\'s available'**
+  String get cwlSubmit;
+
+  /// No description provided for @cwlThanks.
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks. We\'ll message you on WhatsApp as soon as a company ships to {country}.'**
+  String cwlThanks(String country);
+
+  /// No description provided for @cwlServed.
+  ///
+  /// In en, this message translates to:
+  /// **'Good news, companies already ship there.'**
+  String get cwlServed;
+
+  /// No description provided for @cwlContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get cwlContinue;
+
+  /// No description provided for @cwlErrCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a country.'**
+  String get cwlErrCountry;
+
+  /// No description provided for @cwlErrName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your name.'**
+  String get cwlErrName;
+
+  /// No description provided for @cwlErrPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your WhatsApp number with its country code.'**
+  String get cwlErrPhone;
+
+  /// No description provided for @cwlErrKind.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what you are sending.'**
+  String get cwlErrKind;
+
+  /// No description provided for @cwlErrConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the box so we can message you on WhatsApp.'**
+  String get cwlErrConsent;
+
+  /// No description provided for @cwlErrTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'One of the answers is too long.'**
+  String get cwlErrTooLong;
+
+  /// No description provided for @cwlErrRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Please try again later.'**
+  String get cwlErrRate;
+
+  /// No description provided for @cwlErrGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send this. Please try again.'**
+  String get cwlErrGeneric;
 }
 
 class _AppLocalizationsDelegate
