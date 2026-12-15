@@ -95,6 +95,8 @@ import { PriceListPanel } from "@/components/business/price-list-panel";
 import { ReviewsPanel } from "@/components/business/reviews-panel";
 import { SearchableSelect } from "@/components/searchable-select";
 import { ToggleRow } from "@/components/toggle-row";
+import { isTestRecord } from "@/lib/test-records";
+import { saveTestMark, useTestRecords } from "@/lib/use-test-records";
 import { chatDisplayName, whatsappMessagesOn } from "@/lib/whatsapp-conversations";
 import {
   mergeNotificationPreferences,
@@ -4249,6 +4251,8 @@ function PersonDetailWorkspace({
   const [resendOutcome, setResendOutcome] = useState<StaffInviteResult | null>(null);
   useEffect(() => setResendOutcome(null), [invitationId]);
   const isCurrentUser = userId === currentUserId;
+  const testRecords = useTestRecords();
+  const personIsTest = isTestRecord(testRecords, "person", userId);
   const status = peoplePersonStatus(user);
   const kind = peoplePersonKind(user);
   const memberships = peopleMemberships(user);
@@ -4313,7 +4317,39 @@ function PersonDetailWorkspace({
               <span className={`people-state people-state-${status}`}>
                 {peoplePersonStatusLabel(user)}
               </span>
+              {personIsTest && (
+                <span className="status-pill compact warning">Test account</span>
+              )}
             </div>
+            {isSuperAdmin && userId && (
+              <button
+                className="ghost-button compact"
+                onClick={() =>
+                  runAction(
+                    personIsTest ? "No longer marked as test" : "Marked as test",
+                    () =>
+                      saveTestMark(testRecords, {
+                        kind: "person",
+                        id: userId,
+                        label: userDisplayName(user),
+                        test: !personIsTest,
+                      }),
+                    personIsTest ?
+                      {
+                        confirm: `Count ${userDisplayName(user)} in reports again?`,
+                        confirmFr: `Compter de nouveau ${userDisplayName(user)} dans les rapports ?`,
+                      } :
+                      {
+                        confirm: `Mark ${userDisplayName(user)} as a test account? It will be left out of reports and counts. Nothing is deleted, and you can undo this.`,
+                        confirmFr: `Marquer ${userDisplayName(user)} comme compte de test ? Il ne sera plus compté dans les rapports. Rien n’est supprimé et vous pouvez annuler.`,
+                      },
+                  )
+                }
+                type="button"
+              >
+                {personIsTest ? "Count in reports" : "Mark as test"}
+              </button>
+            )}
           </div>
         </div>
         <span className="people-record-id">ID {userId || "Not available"}</span>
@@ -8815,6 +8851,7 @@ function BusinessesView({
   /** Only a super admin may approve a business without Stripe. */
   isSuperAdmin?: boolean;
 }) {
+  const testRecords = useTestRecords();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -9222,6 +9259,9 @@ function BusinessesView({
                       <span className="status-pill compact warning">
                         Requested Inventory
                       </span>
+                    )}
+                    {isTestRecord(testRecords, "business", business.id) && (
+                      <span className="status-pill compact muted">Test</span>
                     )}
                   </span>
                   {open > 0 && <span className="master-badge">{open}</span>}
@@ -10083,6 +10123,8 @@ function BusinessWorkspace({
   const owner = members.find((user) => text(user.role, "") === "businessOwner");
   const staff = members.filter((user) => text(user.role, "") === "staff");
   const inferred = business._inferred === true;
+  const testRecords = useTestRecords();
+  const businessIsTest = isTestRecord(testRecords, "business", business.id);
   const verificationItems: BusinessVerificationItem[] =
     baseVerification.items.map((item) => ({
       ...item,
@@ -10438,6 +10480,47 @@ function BusinessWorkspace({
                 type="button"
               >
                 {fleetOn ? "Switch Fleet off" : "Switch Fleet on"}
+              </button>
+            </div>
+          )}
+          {isSuperAdmin && (
+            <div
+              className="inventory-service-switch"
+              role="group"
+              aria-label="Test business"
+            >
+              <span>Test business</span>
+              <span
+                className={`status-pill compact ${businessIsTest ? "warning" : "muted"}`}
+              >
+                {businessIsTest ? "Left out of reports" : "Counted in reports"}
+              </span>
+              <button
+                className="secondary-button"
+                onClick={() =>
+                  runAction(
+                    businessIsTest ? "No longer marked as test" : "Marked as test",
+                    () =>
+                      saveTestMark(testRecords, {
+                        kind: "business",
+                        id: business.id,
+                        label: text(business.name, business.id),
+                        test: !businessIsTest,
+                      }),
+                    businessIsTest ?
+                      {
+                        confirm: `Count ${text(business.name, business.id)} in reports again?`,
+                        confirmFr: `Compter de nouveau ${text(business.name, business.id)} dans les rapports ?`,
+                      } :
+                      {
+                        confirm: `Mark ${text(business.name, business.id)} as a test business? It will be left out of reports and counts. Nothing is deleted, and you can undo this.`,
+                        confirmFr: `Marquer ${text(business.name, business.id)} comme entreprise de test ? Elle ne sera plus comptée dans les rapports. Rien n’est supprimé et vous pouvez annuler.`,
+                      },
+                  )
+                }
+                type="button"
+              >
+                {businessIsTest ? "Count in reports" : "Mark as test"}
               </button>
             </div>
           )}
