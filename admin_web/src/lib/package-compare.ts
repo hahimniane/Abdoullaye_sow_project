@@ -548,7 +548,9 @@ export function visibleRows(rows: readonly CompareRow[], sort: SortKey, filters:
     (!filters.coversLoss || row.coversLoss) &&
     (!filters.rated || (row.rating !== null && row.reviewCount > 0)));
   return {
-    shown: rankOptions(kept.filter((row) => !row.blocked), sort),
+    // A business that would leave the car behind comes after those that take everything.
+    shown: ((ranked) => [...ranked.filter((row) => row.carsLeftOut === 0), ...ranked.filter((row) => row.carsLeftOut > 0)])(
+      rankOptions(kept.filter((row) => !row.blocked), sort)),
     blocked: kept.filter((row) => row.blocked).sort((a, b) => a.businessName.localeCompare(b.businessName)),
   };
 }

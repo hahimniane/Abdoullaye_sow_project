@@ -495,7 +495,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   function continueFromCompare() {
     if (soleLacksCars && (!askMode || ticked.length === 1)) {
-      setError(REQUEST_ERROR_MESSAGES.car_not_offered);
+      // The notice with "Remove the car" is already on screen; no second copy of it.
+      setError("");
       return;
     }
     if (askMode) {

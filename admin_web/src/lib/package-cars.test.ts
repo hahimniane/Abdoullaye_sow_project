@@ -33,6 +33,7 @@ import {
   piecesFor,
   setBarrelQuantity,
   submitPayload,
+  visibleRows,
   type BasketLine,
 } from "./package-compare.ts";
 import { pieceSummaryText } from "./line-pieces.ts";
@@ -249,5 +250,13 @@ test("every new customer string has a French entry", () => {
     "Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.",
   ]) {
     assert.notEqual(translateValue(text, "fr"), text, text);
+  }
+});
+
+test("with a car in the basket, a business that leaves it behind is listed after those that take it", () => {
+  const lines: BasketLine[] = [{ key: "b", type: "barrel", quantity: 1 }, car()];
+  for (const order of [[CARS, PACKAGES], [PACKAGES, CARS]]) {
+    const shown = visibleRows(rowsFor(lines, order), "best", { picksUp: false, coversLoss: false, rated: false }).shown;
+    assert.deepEqual(shown.map((row) => row.businessId), ["cars", "pkg"]);
   }
 });
