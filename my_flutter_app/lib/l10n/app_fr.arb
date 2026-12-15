@@ -15256,13 +15256,19 @@
   "prqErrVinDuplicate": "Deux des voitures ont le même NIV.",
   "prqErrVinAlreadyLoaded": "Ce NIV est déjà en attente ou sur un conteneur. Vérifiez le NIV, ou retirez la voiture si elle n’est pas venue.",
   "prqErrVinAlreadyLoadedNamed": "Le NIV {vin} est déjà en attente ou sur un conteneur. Vérifiez le NIV, ou retirez la voiture si elle n’est pas venue.",
+  "@prqErrVinAlreadyLoadedNamed": {"placeholders": {"vin": {"type": "String"}}},
   "prqErrRequestChanged": "La demande a changé pendant la réception. Ouvrez-la de nouveau.",
   "prqReceiveCarsHint": "Chaque voiture devient une ligne à part avec son propre code de suivi. Saisissez le NIV (au moins 6 caractères) et le prix.",
   "prqReceiveCarVin": "NIV",
   "prqReceiveCarPrice": "Prix ($)",
   "prqTrackingCodes": "Codes de suivi {codes}",
+  "@prqTrackingCodes": {"placeholders": {"codes": {"type": "String"}}},
   "prqTrackCode": "Suivre {code}",
+  "@prqTrackCode": {"placeholders": {"code": {"type": "String"}}},
   "prqTrackLine": "Suivre {label} · {code}",
+  "@prqTrackLine": {"placeholders": {"label": {"type": "String"}, "code": {"type": "String"}}},
   "prqReceivedDoneMany": "Reçu. Codes de suivi {codes}.",
-  "prqAlreadyReceivedMany": "Déjà reçu sous {codes}."
+  "@prqReceivedDoneMany": {"placeholders": {"codes": {"type": "String"}}},
+  "prqAlreadyReceivedMany": "Déjà reçu sous {codes}.",
+  "@prqAlreadyReceivedMany": {"placeholders": {"codes": {"type": "String"}}}
 }
