@@ -137,6 +137,7 @@ describe("whatsapp package flow", () => {
     const ids = json.screens.map((s) => s.id);
     assert.deepEqual(ids, flow.SCREENS);
     assert.deepEqual(json.routing_model.REVIEW, []);
+    assert.deepEqual(json.routing_model.WAITLIST, []);
     for (const [from, tos] of Object.entries(json.routing_model)) {
       for (const to of tos) {
         assert.ok(ids.includes(to));
@@ -191,9 +192,14 @@ describe("whatsapp package flow", () => {
         }
         const terminal = json.screens.filter((s) => s.terminal)
             .map((s) => s.id);
-        assert.deepEqual(terminal, ["REVIEW"]);
-        assert.deepEqual([...walk("REVIEW", back)].sort(), [...ids].sort(),
+        assert.deepEqual(terminal, ["REVIEW", "WAITLIST"]);
+        // The waiting list is its own ending, reached from WHERE only.
+        const toReview = ids.filter((id) => id !== "WAITLIST");
+        assert.deepEqual([...walk("REVIEW", back)].sort(),
+            [...toReview].sort(),
             "every screen reaches the terminal screen");
+        assert.deepEqual([...walk("WAITLIST", back)].sort(),
+            ["WAITLIST", "WHERE"]);
         assert.ok(json.routing_model.AMOUNTS.includes("BOXES"));
         assert.deepEqual(json.routing_model.BOXES, ["HOW"]);
 
@@ -277,7 +283,8 @@ describe("whatsapp package flow", () => {
         const init = await f.handle({action: "INIT", flow_token: "tok"});
         assert.equal(init.screen, "WHERE");
         assert.deepEqual(init.data.countries, [{id: "gn", title: "Guinea",
-          description: ""}]);
+          description: ""}, {id: "not-listed", title: "My country is not " +
+          "listed", description: "My country is not listed"}]);
         const items = await step(f, "WHERE", {country: "gn", mode: "air"});
         assert.equal(items.screen, "ITEMS");
         assert.deepEqual(items.data.items.map((i) => i.id),

@@ -5,7 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { ArrowLeft, Box, CheckCircle2, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck } from "lucide-react";
 
+import { CountryWaitlistForm } from "@/components/country-waitlist-form";
 import { CustomerPhoneField } from "@/components/customer-phone-field";
+import { catalogCountryForLink, countryChoices, needsWaitlist } from "@/lib/country-waitlist";
 import { BoxLineCard } from "@/components/box-designer/box-line-card";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
@@ -244,6 +246,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       // destination; the customer can still change it.
       const linked = typeof window === "undefined" ? "" : linkedCountryId(window.location.search, list);
       if (linked) setDraft((d) => (d.countryId ? d : { ...d, countryId: linked }));
+      // A link to a country nobody ships to yet opens its waiting-list form.
+      else if (!result.business && typeof window !== "undefined") {
+        const unserved = catalogCountryForLink(window.location.search);
+        if (unserved) setDraft((d) => (d.countryId ? d : { ...d, countryId: unserved }));
+      }
     };
     // The last answer on this device shows at once; the fresh one replaces it
     // (lib/package-request-options.ts). Without one the spinner shows as before.
@@ -291,6 +298,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const onlyBusinessId = business?.businessId ?? "";
   const countries = useMemo(() => requestCountries(options, lang), [options, lang]);
+  // Every country is offered: where businesses ship first, then the rest.
+  const choices = useMemo(() => countryChoices(options, lang, countries), [options, lang, countries]);
+  const waiting = !viaBusiness && needsWaitlist(options, draft.countryId);
   const airOk = useMemo(() => airOffered(options, draft.countryId), [options, draft.countryId]);
   const seaOk = useMemo(() => seaOffered(options, draft.countryId), [options, draft.countryId]);
   // A country whose businesses only fly (set before the customer picks, e.g. a link): leave Sea.
@@ -743,7 +753,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {header}
         {notTaking ? (
           <p className="pkr-notice" role="status">This business is not taking requests right now.</p>
-        ) : options.length === 0 ? (
+        ) : options.length === 0 && viaBusiness ? (
           <p className="pkr-notice" role="status">No business is taking requests right now. Please check again soon.</p>
         ) : (
           <>
@@ -751,12 +761,30 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               <span>Where is it going?</span>
               <select onChange={(event) => pickCountry(event.target.value)} value={draft.countryId}>
                 <option value="">Choose a country</option>
-                {countries.map((country) => (
+                {choices.served.map((country) => (
                   <option key={country.id} value={country.id}>{country.name}</option>
                 ))}
+                {!viaBusiness && choices.others.length > 0 && (
+                  <optgroup label="Other countries">
+                    {choices.others.map((country) => (
+                      <option key={country.id} value={country.id}>{country.name}</option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </label>
-            {draft.countryId && airOk && seaOk && (
+            {waiting && (
+              <CountryWaitlistForm
+                countryId={draft.countryId}
+                countryLabel={choices.others.find((c) => c.id === draft.countryId)?.name ?? ""}
+                key={draft.countryId}
+                lang={lang}
+                onServed={() => setReload((r) => r + 1)}
+                seedName={draft.senderName}
+                seedPhone={draft.senderPhone}
+              />
+            )}
+            {!waiting && draft.countryId && airOk && seaOk && (
               <fieldset className="pkr-segments">
                 <legend>How should it travel?</legend>
                 {SHIP_MODES.map((mode) => (
@@ -768,11 +796,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 ))}
               </fieldset>
             )}
-            {showWhereError && <p className="customer-field-error" role="alert">Choose a country.</p>}
-            {errorFor("where") && <p className="customer-field-error" role="alert">{errorFor("where")}</p>}
-            <div className="pkr-actions">
-              <button className="primary-button" onClick={continueFromWhere} type="button">Continue</button>
-            </div>
+            {!waiting && showWhereError && <p className="customer-field-error" role="alert">Choose a country.</p>}
+            {!waiting && errorFor("where") && <p className="customer-field-error" role="alert">{errorFor("where")}</p>}
+            {!waiting && (
+              <div className="pkr-actions">
+                <button className="primary-button" onClick={continueFromWhere} type="button">Continue</button>
+              </div>
+            )}
           </>
         )}
       </section>

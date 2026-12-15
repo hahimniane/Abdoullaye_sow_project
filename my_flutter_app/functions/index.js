@@ -630,6 +630,8 @@ const staffActivity = require("./staff_activity_alerts");
 const fleetAdminAlerts = require("./fleet_admin_alerts");
 const platformActivity = require("./platform_activity_alerts");
 const {createAppDownloads} = require("./app_downloads_handlers");
+const countryWaitlist = require("./country_waitlist");
+const {createCountryWaitlist} = require("./country_waitlist_handlers");
 const inventoryTransfers = require("./inventory_transfers");
 const {renderInventoryTags} = require("./inventory_tags");
 const {
@@ -26309,6 +26311,13 @@ async function packageFlowSlugFor(businessId) {
  */
 async function packageFlowCompleted({phone, lang, reply}) {
   const db = admin.firestore();
+  // A number left for a country nobody ships to yet: the thank-you.
+  if (reply.waitlistCountry) {
+    await sendWhatsAppMessage(whatsappInbox.freeFormBody({phone,
+      text: countryWaitlist.thankYouText(lang,
+          countryWaitlist.countryNameIn(reply.waitlistCountry, lang))}));
+    return;
+  }
   // A request sent to several businesses: how many were asked, and the link
   // of the page where their prices arrive (free text: the customer wrote
   // to us a moment ago).
@@ -26421,6 +26430,9 @@ function packageFlowEndpoint() {
     createAsk: (data, session) => createPackageAsk(db, {
       uid: `whatsapp:${String(session.phone).replace(/\D/g, "")}`,
       anonymous: true, data, mapsKey: safeSecretValue(googleMapsApiKey)}),
+    // "My country is not listed": the same entry the website writes.
+    joinWaitlist: (data) => countryWaitlistService().join(data,
+        {uid: "", source: "whatsapp"}),
     nowMs: () => Date.now(),
     todayKey: (zone) => packageRequests.dateKeyIn(Date.now(),
         packageRequests.businessTimeZone(zone)),
@@ -56239,6 +56251,8 @@ function appDownloads() {
     notify: ({uid, title, body, data}) => safeSendPreferenceNotification({
       uid, preferenceKey: platformActivity.PLATFORM_ACTIVITY_PREFERENCE,
       title, body, data, pushOnly: true}),
+    waitlistCounts: (fromMs, toMs) =>
+      countryWaitlistService().newEntryCounts(fromMs, toMs),
     readPlayFile: async (path) => {
       const file = admin.storage().bucket(playReportsBucket()).file(path);
       try {
@@ -56263,8 +56277,10 @@ exports.flushStaffActivityAlerts = onSchedule(
       timeoutSeconds: STAFF_ACTIVITY_FLUSH_TIMEOUT_S,
       // One run every 10 minutes: one instance is all it uses.
       maxInstances: 1,
-      // The morning downloads message (docs/APP_DOWNLOADS.md).
-      secrets: [appleSalesKey],
+      // The morning downloads message (docs/APP_DOWNLOADS.md), and the
+      // WhatsApp message to people waiting for a country
+      // (docs/COUNTRY_WAITLIST.md).
+      secrets: [appleSalesKey, whatsappAccessToken, whatsappPhoneNumberId],
     },
     async () => {
       const db = admin.firestore();
@@ -56290,6 +56306,18 @@ exports.flushStaffActivityAlerts = onSchedule(
         }
       } catch (error) {
         logger.warn("New accounts summary failed",
+            {error: String(error?.message || error).slice(0, 300)});
+      }
+      // People waiting for a country somebody now ships to
+      // (country_waitlist_handlers.js). Off until appConfig/countryWaitlist
+      // says notifyEnabled; its own try, it must never hold the alerts back.
+      try {
+        const result = await countryWaitlistService().notify();
+        if (result.outcome === "done") {
+          logger.info("Country waitlist told", result);
+        }
+      } catch (error) {
+        logger.warn("Country waitlist notify failed",
             {error: String(error?.message || error).slice(0, 300)});
       }
       const nowMs = Date.now();
@@ -56872,5 +56900,102 @@ exports.refreshInsights = onCall(
       requireSuperAdmin(user, "Only super admins can refresh insights");
       const doc = await computeAndStoreInsights();
       return {success: true, computedAtMs: doc.computedAtMs};
+    },
+);
+
+// ---------------------------------------------------------------------------
+// "Tell me when you ship to my country" (docs/COUNTRY_WAITLIST.md): people
+// who want a country no business serves yet leave their WhatsApp number.
+// ---------------------------------------------------------------------------
+
+let countryWaitlistInstance = null;
+
+/**
+ * @return {object} The country waiting list handlers, Firestore behind them.
+ */
+function countryWaitlistService() {
+  if (!countryWaitlistInstance) {
+    const db = admin.firestore();
+    countryWaitlistInstance = createCountryWaitlist({
+      db,
+      FieldValue: FirestoreFieldValue,
+      Timestamp: FirestoreTimestamp,
+      logger,
+      // The same comparison the customer form shows.
+      servedIds: async () => countryWaitlist.servedCountryIds(
+          await allPackageRequestOptions(db)),
+      refuse: (status, reason, details = {}) => new HttpsError(status,
+          countryWaitlist.REASONS[reason] || "The request was refused.",
+          {reason, ...details}),
+      sendWhatsApp: (body) => sendWhatsAppMessage(body),
+      whatsappConfigured: () => containerWhatsAppConfigured(),
+    });
+  }
+  return countryWaitlistInstance;
+}
+
+// Guest-callable like submitPackageRequest: a guest holds an anonymous
+// session (the web page signs one in), App Check is enforced, and the same
+// address bucket and per-number hourly limits apply
+// (enforceCallableRateLimit, enforceRateLimitForIdentity).
+exports.joinCountryWaitlist = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      maxInstances: 2,
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const data = request.data || {};
+      const limited = (error) => {
+        if (error?.code === "resource-exhausted") {
+          return new HttpsError("resource-exhausted",
+              countryWaitlist.REASONS.rate_limited,
+              {reason: "rate_limited"});
+        }
+        return error;
+      };
+      try {
+        await enforceCallableRateLimit(request, {
+          name: "joinCountryWaitlistAddress",
+          limit: 20,
+          windowSeconds: 60 * 60,
+        });
+        // One number cannot be filled in again and again, and typing a
+        // stranger's number cannot be used to flood it (nothing is sent
+        // before a company ships there, but the list stays clean).
+        const digits = String(data.phone || "").replace(/\D/g, "");
+        if (digits) {
+          await enforceRateLimitForIdentity(
+              `submitter:${submitterRateIdentity(request)}|phone:${digits}`,
+              {name: "countryWaitlistSubmitterPhone", limit: 5,
+                windowSeconds: 60 * 60});
+          await enforceRateLimitForIdentity(`phone:${digits}`,
+              {name: "countryWaitlistPhoneAny", limit: 10,
+                windowSeconds: 60 * 60});
+        }
+      } catch (error) {
+        throw limited(error);
+      }
+      const source = countryWaitlist.CLIENT_SOURCES.includes(data.source) ?
+        data.source : "web";
+      return countryWaitlistService().join(data, {
+        uid: isAnonymousCaller(request.auth) ? "" : uid, source});
+    },
+);
+
+exports.listCountryWaitlist = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      maxInstances: 1,
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const user = await getUserProfile(uid);
+      requireSuperAdmin(user, "Only super admins can see who is waiting");
+      return {success: true, ...(await countryWaitlistService().list())};
     },
 );

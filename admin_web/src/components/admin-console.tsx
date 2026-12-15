@@ -57,6 +57,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Globe2,
   Lightbulb,
   Receipt,
   RefreshCw,
@@ -185,6 +186,7 @@ import {
 import { AdminVolumeView } from "@/components/volume-views";
 import { AdminBillsView } from "@/components/billing-views";
 import { AdminInsightsView } from "@/components/insights-view";
+import { AdminCountryWaitlistView } from "@/components/country-waitlist-view";
 import type { FirestoreRow, Role, UserProfile } from "@/types/admin";
 import {
   PEOPLE_SIGN_IN_STATES,
@@ -235,7 +237,7 @@ const tabs = adminAreaIds;
 type Tab = string;
 
 const navGroups: Array<{ label: string; tabs: Tab[] }> = [
-  { label: "Overview", tabs: ["today", "insights"] },
+  { label: "Overview", tabs: ["today", "insights", "waiting"] },
   { label: "Network", tabs: ["businesses", "people"] },
   {
     label: "Queues",
@@ -2797,6 +2799,7 @@ export function AdminConsole() {
           )}
           {activeTab === "bills" && <AdminBillsView canPayOut={perms.can("finance")} previewMode={previewMode} />}
           {activeTab === "insights" && <AdminInsightsView previewMode={previewMode} />}
+          {activeTab === "waiting" && <AdminCountryWaitlistView previewMode={previewMode} />}
           {activeTab === "support" && (
             <SupportCasesPanel
               scope="admin"
@@ -14191,6 +14194,7 @@ function tabLabel(tab: Tab) {
     volume: "Volume",
     bills: "Bills",
     insights: "Insights",
+    waiting: "Waiting for a country",
     support: "Support",
     website: "Website",
     tools: "Tools",
@@ -14209,6 +14213,7 @@ function tabHint(tab: Tab) {
     volume: "Pieces and containers by month",
     bills: "What businesses owe Laawol",
     insights: "What works, worked out nightly",
+    waiting: "Asked to be told when we ship there",
     support: "Escalated cases",
     website: "Site content",
     tools: "Setup utilities",
@@ -14228,6 +14233,7 @@ function tabIcon(tab: Tab) {
     volume: <BarChart3 {...props} />,
     bills: <Receipt {...props} />,
     insights: <Lightbulb {...props} />,
+    waiting: <Globe2 {...props} />,
     support: <LifeBuoy {...props} />,
     website: <Store {...props} />,
     tools: <DatabaseZap {...props} />,

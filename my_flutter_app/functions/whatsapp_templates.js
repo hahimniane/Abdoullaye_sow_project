@@ -1288,6 +1288,59 @@ function staffInviteTemplateMessage(args) {
   };
 }
 
+/**
+ * "A company now ships to your country" (docs/COUNTRY_WAITLIST.md), sent
+ * once to each person who left their number for a country nobody served.
+ * Created in Meta by the owner (UTILITY), one template per language:
+ *
+ *   EN  Good news, {{1}}. Shipping companies on Laawol now ship to {{2}}.
+ *       Tap below to get prices.   [Get prices]
+ *   FR  Bonne nouvelle, {{1}}. Des compagnies d’expédition sur Laawol
+ *       envoient maintenant vers {{2}}. Touchez ci-dessous pour voir les
+ *       prix.   [Voir les prix]
+ *
+ * One fixed URL button, https://customer.laawoldigital.com/?service=barrel
+ * (no parameter). The send itself stays off until appConfig/countryWaitlist
+ * has notifyEnabled: true (country_waitlist.CONFIG_DOC).
+ */
+const COUNTRY_AVAILABLE_TEMPLATE = "country_available";
+const COUNTRY_AVAILABLE_LANGUAGES = Object.freeze({en: "en_US", fr: "fr"});
+const COUNTRY_AVAILABLE_VARIABLES = Object.freeze(["name", "country"]);
+const COUNTRY_AVAILABLE_BUTTON_URL =
+  "https://customer.laawoldigital.com/?service=barrel";
+const COUNTRY_AVAILABLE_FALLBACK = Object.freeze({en: "there", fr: "à vous"});
+
+/**
+ * The /messages body for one "your country is available" message.
+ *
+ * @param {{phone: string, name: string, country: string, language: string}}
+ *   args Who, what to call them, the country's name in their language, and
+ *   their language ("fr" or anything else for English).
+ * @return {object} The request body.
+ */
+function countryAvailableTemplateMessage(args) {
+  const values = args || {};
+  const language = values.language === "fr" ? "fr" : "en";
+  const parameter = (text) => ({type: "text", text});
+  return {
+    messaging_product: "whatsapp",
+    to: String(values.phone ?? "").replace(/\D/g, ""),
+    type: "template",
+    template: {
+      name: COUNTRY_AVAILABLE_TEMPLATE,
+      language: {code: COUNTRY_AVAILABLE_LANGUAGES[language]},
+      components: [{
+        type: "body",
+        parameters: [
+          parameter(clean(values.name, 60) ||
+              COUNTRY_AVAILABLE_FALLBACK[language]),
+          parameter(clean(values.country, 60)),
+        ],
+      }],
+    },
+  };
+}
+
 module.exports = {
   TEMPLATE,
   TEMPLATE_SET,
@@ -1332,4 +1385,9 @@ module.exports = {
   staffInviteLanguage,
   staffInviteAccessText,
   staffInviteTemplateMessage,
+  COUNTRY_AVAILABLE_TEMPLATE,
+  COUNTRY_AVAILABLE_LANGUAGES,
+  COUNTRY_AVAILABLE_VARIABLES,
+  COUNTRY_AVAILABLE_BUTTON_URL,
+  countryAvailableTemplateMessage,
 };

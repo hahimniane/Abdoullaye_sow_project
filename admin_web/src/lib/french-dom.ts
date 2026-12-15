@@ -9556,6 +9556,38 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Now waiting as": "Maintenant en attente sous",
   "stay on": "restent dans",
 });
+// Waiting for a country (docs/COUNTRY_WAITLIST.md).
+Object.assign(TEXT_TRANSLATIONS, {
+  "Other countries": "Autres pays",
+  "We're vetting trusted shipping companies for": "Nous vérifions des entreprises d’expédition de confiance pour",
+  ". Leave your WhatsApp number and we'll tell you as soon as one is available.": ". Laissez votre numéro WhatsApp et nous vous préviendrons dès qu’une est disponible.",
+  "Thanks. We'll message you on WhatsApp as soon as a company ships to": "Merci. Nous vous écrirons sur WhatsApp dès qu’une entreprise expédie vers",
+  "Good news, companies already ship there.": "Bonne nouvelle, des entreprises expédient déjà là-bas.",
+  "Shipping from": "Expédition depuis",
+  "Choose one": "Choisissez",
+  "Barrel": "Baril",
+  "Boxes or packages": "Cartons ou colis",
+  "Message me on WhatsApp when it's available": "Écrivez-moi sur WhatsApp quand c’est disponible",
+  "Tell me when it's available": "Prévenez-moi quand c’est disponible",
+  "Choose what you are sending.": "Choisissez ce que vous envoyez.",
+  "Tick the box so we can message you on WhatsApp.": "Cochez la case pour que nous puissions vous écrire sur WhatsApp.",
+  "One of the answers is too long.": "Une des réponses est trop longue.",
+  "Too many tries. Wait a little and try again.": "Trop d’essais. Attendez un peu et réessayez.",
+  "We could not save that. Check your connection and try again.": "Enregistrement impossible. Vérifiez votre connexion et réessayez.",
+  // The console view.
+  "Waiting for a country": "En attente d’un pays",
+  "Asked to be told when we ship there": "Ont demandé à être prévenus quand nous expédions là-bas",
+  "People who asked to be told when a company ships to their country. They get a WhatsApp message once a company does.": "Personnes qui ont demandé à être prévenues quand une entreprise expédie vers leur pays. Elles reçoivent un message WhatsApp dès qu’une entreprise le fait.",
+  "People waiting:": "Personnes en attente :",
+  "Nobody is waiting yet.": "Personne n’attend pour le moment.",
+  "Could not load the list. Try again in a moment.": "Impossible de charger la liste. Réessayez dans un instant.",
+  "Only the newest people are shown because there are too many.": "Seules les personnes les plus récentes sont affichées, car il y en a trop.",
+  "Countries": "Pays concernés",
+  "People waiting": "Personnes en attente",
+  "Latest request": "Dernière demande",
+  "Sending": "Contenu de l’envoi",
+  "Told": "Prévenu",
+});
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };
 const frenchDictionary = buildReverseDictionary([
   TEXT_TRANSLATIONS,

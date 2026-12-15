@@ -81,7 +81,7 @@ test("every grantable area reaches the role editor", () => {
 test("areas outside the role editor are deliberate, not forgotten", () => {
   assert.deepEqual(
     nonGrantableAreas.map((area) => area.id).sort(),
-    ["insights", "settings", "today", "tools"],
+    ["insights", "settings", "today", "tools", "waiting"],
   );
 });
 

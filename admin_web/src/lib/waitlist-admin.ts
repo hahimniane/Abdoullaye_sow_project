@@ -1,0 +1,73 @@
+// The console's "Waiting for a country" view (docs/COUNTRY_WAITLIST.md): the
+// server's answer from listCountryWaitlist, parsed defensively, and the pure
+// helpers the view uses. Nothing here reads Firestore.
+
+import { WAITLIST_KIND_LABELS, type WaitlistItemKind } from "./country-waitlist.ts";
+
+export type WaitingCountry = {
+  countryId: string;
+  countryName: string;
+  count: number;
+  notified: number;
+  latestMs: number;
+};
+
+export type WaitingPerson = {
+  id: string;
+  countryId: string;
+  name: string;
+  phone: string;
+  itemKind: string;
+  fromText: string;
+  source: string;
+  createdAtMs: number;
+  notified: boolean;
+  notifiedAtMs: number;
+};
+
+export type WaitingList = { countries: WaitingCountry[]; people: WaitingPerson[]; truncated: boolean };
+
+const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const str = (value: unknown, max = 200) => (typeof value === "string" ? value.slice(0, max) : "");
+const rows = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object") : [];
+
+/** The callable's answer; junk becomes an empty list, never an error. */
+export function parseWaitingList(data: unknown): WaitingList {
+  const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+  return {
+    countries: rows(record.countries).map((row) => ({
+      countryId: str(row.countryId, 80),
+      countryName: str(row.countryName, 120),
+      count: num(row.count),
+      notified: num(row.notified),
+      latestMs: num(row.latestMs),
+    })),
+    people: rows(record.people).map((row) => ({
+      id: str(row.id, 120),
+      countryId: str(row.countryId, 80),
+      name: str(row.name, 120),
+      phone: str(row.phone, 40),
+      itemKind: str(row.itemKind, 20),
+      fromText: str(row.fromText, 120),
+      source: str(row.source, 20),
+      createdAtMs: num(row.createdAtMs),
+      notified: row.notified === true,
+      notifiedAtMs: num(row.notifiedAtMs),
+    })),
+    truncated: record.truncated === true,
+  };
+}
+
+/** One country's people, newest first. */
+export function peopleFor(list: WaitingList, countryId: string): WaitingPerson[] {
+  return list.people.filter((person) => person.countryId === countryId).sort((a, b) => b.createdAtMs - a.createdAtMs);
+}
+
+export function totalWaiting(list: WaitingList): number {
+  return list.countries.reduce((sum, row) => sum + row.count, 0);
+}
+
+export function kindText(kind: string): string {
+  return WAITLIST_KIND_LABELS[kind as WaitlistItemKind] ?? "Something else";
+}

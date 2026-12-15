@@ -19211,3 +19211,15 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
   border: 1px solid #ebebeb;
   border-radius: 8px;
 }
+
+/* Waiting for a country (admin) and its form on Send a package. Content never touches a panel's edge. */
+.waitlist-page .waitlist-body { padding: 16px 20px 20px; }
+.waitlist-page .waitlist-note { color: var(--muted); font-size: 13.5px; margin: 0; }
+.waitlist-page .waitlist-num { text-align: right; }
+.waitlist-page .waitlist-selected { background: #f3f6fb; }
+.waitlist-page .waitlist-pick { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-weight: 600; padding: 4px 0; text-align: left; }
+.waitlist-page .vol-table-scroll { border: 1px solid #ebebeb; border-radius: 8px; }
+.pkr-waitlist { display: grid; gap: 14px; }
+.pkr-waitlist-consent { align-items: flex-start; display: flex; gap: 10px; font-size: 14px; }
+.pkr-waitlist-consent input { margin-top: 3px; }
+.pkr-waitlist-done { align-items: center; display: grid; gap: 12px; }

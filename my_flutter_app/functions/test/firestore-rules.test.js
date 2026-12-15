@@ -922,6 +922,21 @@ describe("platform insights rules", () => {
   });
 });
 
+describe("country waitlist rules", () => {
+  it("lets admins read the list; nobody writes it from a client", async () => {
+    await assertSucceeds(firestoreFor("content-admin")
+        .doc("countryWaitlist/22370000000_mali").get());
+    await assertFails(firestoreFor("owner-a")
+        .doc("countryWaitlist/22370000000_mali").get());
+    await assertFails(firestoreFor(null)
+        .doc("countryWaitlist/22370000000_mali").get());
+    for (const uid of ["content-admin", "owner-a", null]) {
+      await assertFails(firestoreFor(uid).doc("countryWaitlist/x_mali")
+          .set({name: "A", phone: "+22370000000"}));
+    }
+  });
+});
+
 describe("business dashboard Firestore rules", () => {
   // The app does not read parked cars one document at a time: it subscribes to
   // `parkedCars where businessId == mine`. A query is evaluated against the

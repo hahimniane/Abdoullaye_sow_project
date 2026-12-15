@@ -8,6 +8,7 @@
 const zlib = require("node:zlib");
 const downloads = require("./app_downloads");
 const accounts = require("./new_accounts");
+const countryWaitlist = require("./country_waitlist");
 const {recipientLanguage} = require("./notification_settings");
 const {planPlatformRecipients} = require("./platform_activity_alerts");
 
@@ -18,7 +19,9 @@ const BUDGET_MS = 75 * 1000;
 
 /**
  * @param {object} deps {db, admins(db), notify({uid, title, body, data}),
- *   isBlocked, logger, fetch, readPlayFile(path) -> Buffer or null, now()}.
+ *   isBlocked, logger, fetch, readPlayFile(path) -> Buffer or null, now(),
+ *   waitlistCounts(fromMs, toMs) (optional: the country waiting list's new
+ *   entries by country)}.
  * @return {object} {sendMorningSummary}.
  */
 function createAppDownloads(deps) {
@@ -211,7 +214,20 @@ function createAppDownloads(deps) {
     if (!claim) return "not_due";
     const counts = await countNewAccounts(claim.fromMs, at);
     logger.info("New accounts", {...counts, fromMs: claim.fromMs, toMs: at});
-    const words = (language) => accounts.accountsMessage(language, counts);
+    // People who joined a country's waiting list in the same window ride on
+    // the same push (docs/COUNTRY_WAITLIST.md). Never allowed to hold the
+    // accounts message back: a failed read is just no waitlist sentence.
+    let waiting = [];
+    if (typeof deps.waitlistCounts === "function") {
+      try {
+        waiting = await deps.waitlistCounts(claim.fromMs, at);
+      } catch (error) {
+        logger.warn("Country waitlist counts not read",
+            {error: String(error?.message || error).slice(0, 200)});
+      }
+    }
+    const words = (language) => countryWaitlist.morningMessage(language,
+        accounts.accountsMessage(language, counts), waiting);
     if (!words("en")) return "quiet";
     await tellSuperAdmins(words, accounts.NEW_ACCOUNTS_TYPE);
     return "sent";

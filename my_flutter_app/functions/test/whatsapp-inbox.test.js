@@ -306,7 +306,8 @@ describe("a finished Send a package form (nfm_reply)", () => {
             flow_token: "tok", request_code: "R-B2C3D",
             request_token: "abc"})}}}]}}]}]});
     assert.deepEqual(event.flowReply, {flowToken: "tok",
-      requestCode: "R-B2C3D", requestToken: "abc", askToken: ""});
+      requestCode: "R-B2C3D", requestToken: "abc", askToken: "",
+      waitlistCountry: ""});
     assert.equal(event.text, "");
   });
 
