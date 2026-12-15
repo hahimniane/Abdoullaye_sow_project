@@ -717,3 +717,14 @@ test("a partly priced row names what is priced and what waits", () => {
     assert.equal(priceBreakdown(pick[0], "fr").waiting, "En attente de prix : Ramassage");
   }
 });
+
+test("sent screen: with no day chosen the business arranges the hand-over, and nothing says drop off", () => {
+  const base = { status: "new", handoff: "bring_in" as const, businessName: "Company C", when: "", place: "", totalCents: null, weighs: false };
+  const en = sentView(base, "en");
+  assert.equal(en.plan, "The business will contact you to arrange the hand-over.");
+  assert.equal(en.payNote, "Pay when you hand it over.");
+  const fr = sentView(base, "fr");
+  assert.equal(fr.plan, "L’entreprise vous contactera pour organiser la remise.");
+  assert.equal(fr.payNote, "Vous payez à la remise.");
+  assert.equal(sentView({ ...base, when: "Wed, Dec 16" }, "en").payNote, "Pay when you drop it off.");
+});

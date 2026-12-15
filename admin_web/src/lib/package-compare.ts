@@ -995,7 +995,11 @@ export function sentView(
   const confirmed = input.status === "confirmed";
   const place = input.place ? (fr ? ` à ${input.place}` : ` to ${input.place}`) : "";
   const at = input.place ? (fr ? ` à ${input.place}` : ` at ${input.place}`) : "";
-  const plan = bring
+  // No day was chosen: the business has no hours saved and arranges it.
+  const arrange = bring && !input.when.trim();
+  const plan = arrange
+    ? `${arrangeHandoverText(lang)}.`
+    : bring
     ? fr ? `Vous l’apportez ${input.when}${place}.` : `You bring it ${input.when}${place}.`
     : fr ? `${input.businessName} vient le chercher ${input.when}${at}.` : `${input.businessName} picks it up ${input.when}${at}.`;
   const title = confirmed
@@ -1006,7 +1010,7 @@ export function sentView(
   const totalLine = confirmed && input.totalCents !== null
     ? (input.weighs ? (fr ? `Total : environ ${moneyText(input.totalCents, lang)}` : `Total: about ${moneyText(input.totalCents, lang)}`) : fr ? `Total : ${moneyText(input.totalCents, lang)}` : `Total: ${moneyText(input.totalCents, lang)}`)
     : "";
-  const moment = bring ? (fr ? "au dépôt" : "when you drop it off") : fr ? "à la collecte" : "when it is picked up";
+  const moment = arrange ? (fr ? "à la remise" : "when you hand it over") : bring ? (fr ? "au dépôt" : "when you drop it off") : fr ? "à la collecte" : "when it is picked up";
   const payNote = fr
     ? `Vous payez ${moment}${input.weighs ? " ; le prix final est fixé au comptoir (articles pesés)." : "."}`
     : `Pay ${moment}${input.weighs ? "; the final price is set at the counter (weighed items)." : "."}`;
