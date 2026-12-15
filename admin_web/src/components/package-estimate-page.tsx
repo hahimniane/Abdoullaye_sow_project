@@ -259,7 +259,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
         <div className="pkr-code">
           <span>Tracking codes</span>
           {request.lines.map((line) => (
-            <p key={line.trackingCode}><span data-no-translate>{line.label}</span> <a data-no-translate href={`/t/${line.trackingCode}`}>{line.trackingCode}</a></p>
+            <p key={line.trackingCode}><span data-no-translate>{line.label.charAt(0).toUpperCase() + line.label.slice(1)}</span> <a data-no-translate href={`/t/${line.trackingCode}`}>{line.trackingCode}</a></p>
           ))}
         </div>
       )}
@@ -320,7 +320,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
           )}
         </div>
       )}
-      {estimate && (
+      {estimate && state !== "received" && (
         <p className="pkr-hint">
           {request.handoff === "collect"
             ? "The final price is set when the business takes your goods. You pay when the business collects."

@@ -1310,6 +1310,11 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
   }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // A long Received window (pieces above the cars): bring the error into view.
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
   const collect = str(row.handoff) === "collect";
   // A collected request's pickup fee: its own field beside the pieces,
   // prefilled from the estimate, inside the total (never in the prices).
@@ -1487,7 +1492,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
               )}
             </>
           )}
-          {error && <div className="lst-form-error" role="alert">{error}</div>}
+          {error && <div className="lst-form-error" ref={errorRef} role="alert">{error}</div>}
         </div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost" disabled={busy} onClick={onClose} type="button">Cancel</button>
