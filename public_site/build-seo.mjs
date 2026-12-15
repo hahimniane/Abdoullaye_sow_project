@@ -77,7 +77,7 @@ function seoBlock({ fr, en, self, extra = "" }) {
     `  <link rel="alternate" hreflang="en" href="${url(en)}" />`,
     `  <link rel="alternate" hreflang="fr" href="${url(fr)}" />`,
     `  <link rel="alternate" hreflang="x-default" href="${url(en)}" />`,
-    `  <script src="assets/analytics.js?v=4" defer></script>`,
+    `  <script src="assets/analytics.js?v=5" defer></script>`,
     extra, `  ${END}`].filter(Boolean).join("\n");
 }
 
