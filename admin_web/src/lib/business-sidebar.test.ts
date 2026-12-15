@@ -319,3 +319,10 @@ describe("Fleet leads the console (docs/FLEET.md section 17)", () => {
     assert.deepEqual(overviewIds(["fleet"], ["fleet"]), ["fleet", "today"]);
   });
 });
+
+describe("a cars-only business", () => {
+  it("sees Requests in Shipping with only car transport and the containers permission", () => {
+    assert.ok(visibleStepIds(["carTransport"], ["containers"]).includes("requests"));
+    assert.ok(visibleStepIds(["carTransport"], "owner").includes("requests"));
+  });
+});

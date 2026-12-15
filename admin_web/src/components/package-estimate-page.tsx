@@ -255,7 +255,15 @@ export function PackageEstimatePage({ token }: { token: string }) {
       {(state === "declined" || state === "cancelled") && request.declineReason && (
         <p className="pkr-reason"><span>Reason:</span> <span data-no-translate>{request.declineReason}</span></p>
       )}
-      {state === "received" && request.trackingCode && (
+      {state === "received" && Array.isArray(request.lines) && request.lines.length > 1 && (
+        <div className="pkr-code">
+          <span>Tracking codes</span>
+          {request.lines.map((line) => (
+            <p key={line.trackingCode}><span data-no-translate>{line.label}</span> <a data-no-translate href={`/t/${line.trackingCode}`}>{line.trackingCode}</a></p>
+          ))}
+        </div>
+      )}
+      {state === "received" && request.trackingCode && !(Array.isArray(request.lines) && request.lines.length > 1) && (
         <p className="pkr-code"><span>Tracking code</span> <a data-no-translate href={`/t/${request.trackingCode}`}>{request.trackingCode}</a></p>
       )}
 
@@ -328,7 +336,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
             <strong data-no-translate>{location.label}</strong>
             <span data-no-translate>{location.address}</span>
             {location.hours && <span className="pkr-hours" data-no-translate>{hoursLines(location.hours, lang).join(" · ")}</span>}
-            {plan && <span><span>You planned</span> <strong data-no-translate>{plan}</strong></span>}
+            {plan && (request.handoffToArrange === true && request.handoff === "bring_in" ? <span><strong data-no-translate>{plan}</strong></span> : <span><span>You planned</span> <strong data-no-translate>{plan}</strong></span>)}
           </div>
         </div>
       )}

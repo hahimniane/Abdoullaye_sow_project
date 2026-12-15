@@ -422,18 +422,27 @@ function closePatch(request, nowMs, status = "") {
 /**
  * The payNow of a request at Received, when it was paid: it remembers the
  * line payment, and what the online payment is against the received price -
- * an overpayment is owed back (the refund prompt).
+ * an overpayment is owed back (the refund prompt). When Received made
+ * several lines (a package and cars), the online payment is spread over
+ * them: `linePayments` lists each one and `linePaymentId` / `receivedLineId`
+ * stay the first, as older readers know them.
  *
  * @param {object} payNow The stored payNow.
- * @param {object} args {linePaymentId, lineId, totalCents (the line's price,
- *   null when unpriced), nowMs}.
+ * @param {object} args {linePaymentId, lineId, totalCents (the price of
+ *   all the lines, null when unpriced), nowMs, linePayments? [{id, lineId,
+ *   amountCents}]}.
  * @return {object} The payNow to store.
  */
 function receivedPayNow(payNow, args) {
   const total = Number.isInteger(args.totalCents) ? args.totalCents : null;
+  const spread = (Array.isArray(args.linePayments) ? args.linePayments : [])
+      .map((p) => ({id: text(p?.id, 128), lineId: text(p?.lineId, 128),
+        amountCents: cents(p?.amountCents)}))
+      .filter((p) => p.id && p.lineId);
   return {...payNow,
     linePaymentId: text(args.linePaymentId, 128),
     receivedLineId: text(args.lineId, 128),
+    ...(spread.length > 1 ? {linePayments: spread} : {}),
     receivedTotalCents: total,
     balanceDueCents: 0,
     refundDueCents: total === null ? 0 :
@@ -471,6 +480,26 @@ function strayPaymentReason(request) {
  */
 function lineCreditAfterRefund(linePaymentCents, payNow) {
   return Math.min(cents(linePaymentCents), netPaidCents(payNow));
+}
+
+/**
+ * What each line payment keeps after a refund when the online payment was
+ * spread over several lines: the credit stays, in order, up to what the
+ * customer still has paid (the same rule as lineCreditAfterRefund, for all
+ * the payments together).
+ *
+ * @param {Array<{id: string, amountCents: number}>} linePayments The
+ *   payments, in the order they were spread.
+ * @param {object} payNow The payNow after the refund is applied.
+ * @return {Array<{id: string, amountCents: number}>} What each keeps.
+ */
+function lineCreditsAfterRefund(linePayments, payNow) {
+  let left = netPaidCents(payNow);
+  return (Array.isArray(linePayments) ? linePayments : []).map((p) => {
+    const keep = Math.min(cents(p.amountCents), left);
+    left -= keep;
+    return {id: p.id, amountCents: keep};
+  });
 }
 
 /**
@@ -1200,6 +1229,7 @@ module.exports = {
   strayPaymentReason,
   receivedPayNow,
   lineCreditAfterRefund,
+  lineCreditsAfterRefund,
   publicPayNow,
   refundDecision,
   applyRefund,

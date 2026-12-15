@@ -13,7 +13,6 @@ const rr = require("../request_receive");
 const asks = require("../package_asks");
 const offer = require("../car_offer");
 const priceList = require("../package_price_list");
-const lp = require("../line_pieces");
 
 const NY = "America/New_York";
 // Tuesday, October 20, 2026, 3:00 PM in New York.
@@ -384,25 +383,34 @@ describe("a car at Received", () => {
       pieces: [{id: "p1", cents: 15000}, {id: "p2", cents: 120000}]}};
   };
 
-  it("becomes an other piece named after the car, at its estimate", () => {
+  it("stays a car, apart from the package pieces, at its estimate", () => {
     const out = rr.cleanReceivePieces([], request());
+    // No VIN was given by the customer for the barrel's sake: this car has
+    // one, so nothing is missing.
     assert.deepEqual(out.errors, []);
     assert.deepEqual(out.pieces.map((p) => [p.kind, p.priceCents]),
-        [["barrel", 15000], ["other", 120000]]);
-    assert.equal(out.pieces[1].description,
-        "2019 Toyota Camry · VIN 1HGCM82633A004352 · not running");
-    assert.deepEqual(lp.pieceErrors(out.pieces), []);
+        [["barrel", 15000]]);
+    assert.equal(out.cars.length, 1);
+    assert.equal(out.cars[0].priceCents, 120000);
+    assert.equal(out.cars[0].vin, "1HGCM82633A004352");
+    assert.equal(out.cars[0].runs, false);
   });
 
-  it("builds a normal waiting line with the pieces' total", () => {
-    const line = rr.requestLineRecord(request(), {lineId: "L1",
-      requestId: "R1", staffUid: "s", receivedAt: "t"});
-    assert.equal(line.priceCents, 135000);
-    assert.equal(line.pieceCount, 2);
-    assert.equal(line.barrelPieces, 1);
-    assert.equal(line.packagePieces, 1);
-    assert.equal(line.source, "request");
-  });
+  it("the package line keeps its pieces' total; the car has its own line",
+      () => {
+        const plan = rr.receivedPlan(rr.cleanReceivePieces([], request()), 0);
+        assert.equal(plan.packageLine.priceCents, 15000);
+        assert.equal(plan.cars[0].priceCents, 120000);
+        assert.equal(plan.totalCents, 135000);
+        const line = rr.requestLineRecord(request(), {lineId: "L1",
+          requestId: "R1", staffUid: "s", receivedAt: "t",
+          pieces: plan.packageLine.pieces});
+        assert.equal(line.priceCents, 15000);
+        assert.equal(line.pieceCount, 1);
+        assert.equal(line.barrelPieces, 1);
+        assert.equal(line.carPieces, 0);
+        assert.equal(line.source, "request");
+      });
 
   it("an unpriced car still needs a price at the counter", () => {
     const unpriced = {...request(), estimate: null};
@@ -413,14 +421,13 @@ describe("a car at Received", () => {
     assert.deepEqual(typed.errors, []);
   });
 
-  it("staff asking for kind car at the counter get an other piece, not a " +
-      "refusal", () => {
-    const out = rr.cleanReceivePieces([{id: "p1", priceCents: 1},
-      {id: "p2", kind: "car", description: "Camry", priceCents: 5000}],
-    request());
+  it("a piece that is not a car cannot become one at the counter", () => {
+    const out = rr.cleanReceivePieces([
+      {id: "p1", kind: "car", description: "Thing", priceCents: 1},
+      {id: "p2", priceCents: 5000}], request());
     assert.deepEqual(out.errors, []);
-    assert.equal(out.pieces[1].kind, "other");
-    assert.equal(out.pieces[1].description, "Camry");
+    assert.equal(out.pieces[0].kind, "other");
+    assert.equal(out.cars[0].priceCents, 5000);
   });
 
   it("a request without cars is received exactly as before", () => {

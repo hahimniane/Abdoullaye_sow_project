@@ -21,12 +21,21 @@ import {
   newCarLine,
   readCarDetails,
   singleBusinessCarProblem,
+  singleBusinessPackagesProblem,
+  packagesLeftOut,
+  businessTakesBasket,
+  linesForOption,
+  CARS_ONLY_NOTICE,
   vinProblem,
   withCarsText,
   type CarLine,
 } from "./package-cars.ts";
 import {
   addCar,
+  arrangesHandover,
+  arrangeHandoverText,
+  requestPlanText,
+  whenProblems,
   compareRows,
   emptySendDraft,
   itemsProblems,
@@ -259,4 +268,70 @@ test("with a car in the basket, a business that leaves it behind is listed after
     const shown = visibleRows(rowsFor(lines, order), "best", { picksUp: false, coversLoss: false, rated: false }).shown;
     assert.deepEqual(shown.map((row) => row.businessId), ["cars", "pkg"]);
   }
+});
+
+// ---------------------------------------------------------------------------
+// A business that ships cars only (docs/ONE_DOOR.md section 9).
+// ---------------------------------------------------------------------------
+
+const CARS_ONLY = option({ businessId: "carsonly", businessName: "Company C", takesCars: true, carsOnly: true });
+const barrel = (): BasketLine => ({ key: "b1", type: "barrel", quantity: 1 }) as BasketLine;
+
+test("a cars-only business is listed only when the basket has a car", () => {
+  assert.equal(businessTakesBasket(CARS_ONLY, [barrel()]), false);
+  assert.equal(businessTakesBasket(CARS_ONLY, [car()]), true);
+  assert.equal(businessTakesBasket(CARS_ONLY, [car(), barrel()]), true);
+  assert.deepEqual(rowsFor([barrel()], [CARS_ONLY, PACKAGES]).map((row) => row.businessId), ["pkg"]);
+});
+
+test("a cars-only business is priced and sent the car alone, its card says so", () => {
+  const lines = [car(), barrel()];
+  assert.deepEqual(linesForOption(CARS_ONLY, lines).map((line) => line.type), ["car"]);
+  const [row] = rowsFor(lines, [CARS_ONLY]);
+  assert.equal(row.carsOnlyBusiness, true);
+  assert.equal(row.packagesLeftOut, 1);
+  assert.deepEqual(piecesFor(lines, CARS_ONLY, "sea").map((piece) => piece.kind), ["car"]);
+  // A car-only basket leaves nothing behind.
+  assert.equal(rowsFor([car()], [CARS_ONLY])[0].packagesLeftOut, 0);
+  assert.equal(packagesLeftOut(PACKAGES, lines), 0);
+});
+
+test("a business that leaves things behind comes after one that takes everything", () => {
+  const rows = rowsFor([car(), barrel()], [CARS_ONLY, CARS]);
+  const { shown } = visibleRows(rows, "best", { picksUp: false, coversLoss: false, rated: false });
+  assert.deepEqual(shown.map((row) => row.businessId), ["cars", "carsonly"]);
+});
+
+test("one pick of a cars-only business with packages in the basket is blocked with the one notice", () => {
+  assert.equal(singleBusinessPackagesProblem(CARS_ONLY, [car(), barrel()]), "packages_not_offered");
+  assert.equal(singleBusinessPackagesProblem(CARS_ONLY, [car()]), "");
+  assert.equal(singleBusinessPackagesProblem(CARS, [car(), barrel()]), "");
+  assert.equal(CARS_ONLY_NOTICE, REQUEST_ERROR_MESSAGES.packages_not_offered);
+  assert.equal(REQUEST_ERROR_STEP.packages_not_offered, "items");
+});
+
+test("the cars-only wording has French", () => {
+  assert.equal(translateValue("Ships cars only", "fr"), "Expédie des voitures uniquement");
+  assert.match(translateValue(CARS_ONLY_NOTICE, "fr"), /voitures uniquement/);
+  assert.match(translateValue("The business will contact you to arrange the hand-over", "fr"), /contactera/);
+  for (const message of [REQUEST_ERROR_MESSAGES.vin_required, REQUEST_ERROR_MESSAGES.vin_duplicate, REQUEST_ERROR_MESSAGES.vin_already_loaded, REQUEST_ERROR_MESSAGES.request_changed]) {
+    assert.notEqual(translateValue(message, "fr"), message, message);
+  }
+});
+
+test("a business with no hours: no day or time, the business arranges the hand-over", () => {
+  const arrange = option({ businessId: "arr", businessName: "Company D", takesCars: true, carsOnly: true, handoffToArrange: true, bringIn: { available: true, locations: [], mainLocation: { id: "main", label: "Main", address: "1 Main St" } } });
+  assert.equal(arrangesHandover(arrange, "bring_in"), true);
+  assert.equal(arrangesHandover(arrange, "collect"), false);
+  assert.equal(arrangesHandover(CARS, "bring_in"), false);
+  assert.deepEqual(whenProblems(draftWith([car()]), arrange), []);
+  assert.notDeepEqual(whenProblems(draftWith([car()]), CARS), []);
+  const payload = submitPayload(draftWith([car()]), arrange, { lang: "en", idempotencyKey: "k", viaBusiness: false });
+  assert.equal((payload as { locationId?: string }).locationId, "main");
+  assert.equal("plannedDate" in payload, false);
+  assert.equal(arrangeHandoverText("en"), "The business will contact you to arrange the hand-over");
+  assert.equal(
+    requestPlanText({ handoff: "bring_in", plannedDate: "", plannedWindow: null, pickup: null, handoffToArrange: true }, "en"),
+    "The business will contact you to arrange the hand-over",
+  );
 });

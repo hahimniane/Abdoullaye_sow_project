@@ -87,11 +87,15 @@ export type RequestOption = {
   country: { id: string; name: string };
   barrelPriceCents: number | null;
   cardBarrelBooking: boolean;
-  bringIn: { available: boolean; locations: RequestLocation[] };
+  bringIn: { available: boolean; locations: RequestLocation[]; mainLocation?: { id: string; label: string; address: string } | null };
   collect: { available: boolean; areas: string };
   timeZone: string;
   /** This business ships cars (one door); missing on an older server reads as false. */
   takesCars?: boolean;
+  /** Ships cars only (never turned on "Send a package"): takes the car of a basket, nothing else. Missing reads as false. */
+  carsOnly?: boolean;
+  /** No opening hours of its own: the request has no day or time, the business contacts the customer. */
+  handoffToArrange?: boolean;
   // The comparison fields (docs/PACKAGE_PRICE_LIST.md §4). Optional so an
   // option from a server that predates price lists still reads: no prices,
   // no ratings, "ask me" for every piece.
@@ -147,6 +151,8 @@ export type PublicRequest = {
   location: RequestLocation | null;
   plannedDate: string;
   plannedWindow: { from: string; to: string } | null;
+  /** A request with no day or time: the business contacts the customer to arrange the hand-over. */
+  handoffToArrange?: boolean;
   shipMode: "sea" | "air";
   pickup: { address: string; date: string; window: string; note: string; feeCents: number | null } | null;
   sender: { name: string };
@@ -186,6 +192,8 @@ export type PublicRequest = {
   expiresAt: string;
   payment: { timing: string; paidCents: number };
   trackingCode: string;
+  /** Each line Received made (a package and every car), with its own tracking code. Missing on an older server. */
+  lines?: { trackingCode: string; kind: "package" | "car"; label: string }[];
   receivedAt: string;
   timeZone: string;
 };
@@ -529,6 +537,7 @@ export const REQUEST_ERROR_STEP: Record<string, RequestFieldStep> = {
   car_invalid: "items",
   car_vin_invalid: "items",
   car_not_offered: "items",
+  packages_not_offered: "items",
   too_many_cars: "items",
   too_many_photos: "items",
   photo_invalid: "items",
@@ -613,6 +622,11 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   car_invalid: "Choose the make, model and year of each car.",
   car_vin_invalid: "A VIN has 17 letters and numbers (no I, O or Q).",
   car_not_offered: "This business does not ship cars. Remove the car or choose another business.",
+  packages_not_offered: "This business ships cars only. Remove the other items or choose another business.",
+  vin_required: "Enter the VIN of each car.",
+  vin_duplicate: "Two of the cars have the same VIN.",
+  vin_already_loaded: "This VIN is already waiting or on a container. Check the VIN, or leave the car out if it did not come.",
+  request_changed: "The request changed while you were receiving it. Open it again.",
   too_many_cars: "A request can hold at most 3 cars.",
   text_too_long: "One of the answers is too long.",
   size_invalid: "Sizes are inches, all three or none.",
@@ -1074,24 +1088,68 @@ export function receivePrefillPickupFeeCents(row: unknown): number {
   return receiveTakesPickupFee(row) ? pickupFeeOf(asRow(asRow(row).estimate).pickupFeeCents) : 0;
 }
 
-/** The Received editor opens on the request's pieces, ids kept, priced by receivePrefillCents. */
+/**
+ * The Received editor opens on the request's pieces, ids kept, priced by
+ * receivePrefillCents. A car is not here: it becomes its own car line, with
+ * its own VIN and price (`receiveCarDraftsFrom`).
+ */
 export function receiveDraftsFrom(row: unknown): LinePieceDraft[] {
   const prices = receivePrefillCents(row);
   const raw = Array.isArray(asRow(row).pieces) ? (asRow(row).pieces as unknown[]) : [];
-  return requestPieces(row).map((piece, i) => {
+  const drafts: LinePieceDraft[] = [];
+  requestPieces(row).forEach((piece, i) => {
+    if (piece.kind === "car") return;
     const size = pieceSizeOf(asRow(raw[i]).sizeIn);
     const cents = prices.get(piece.id) ?? null;
-    return {
-      // A car is counted at the counter as an "other" piece named after the car.
-      ...newPieceDraftOf(piece.kind === "car" ? "other" : piece.kind),
+    drafts.push({
+      ...newPieceDraftOf(piece.kind),
       id: piece.id,
       description: piece.description,
       lengthIn: size ? String(size.l) : "",
       widthIn: size ? String(size.w) : "",
       heightIn: size ? String(size.h) : "",
       price: cents === null ? "" : ledgerCentsToInput(cents),
-    };
+    });
   });
+  return drafts;
+}
+
+/** One car of the request at Received: it becomes its own car line (VIN and price typed by staff). */
+export type ReceiveCarDraft = { id: string; name: string; vin: string; price: string };
+
+/** The request's cars, as Received opens on them: the customer's VIN (blank when none) and the car's estimate. */
+export function receiveCarDraftsFrom(row: unknown): ReceiveCarDraft[] {
+  const prices = receivePrefillCents(row);
+  return requestPieces(row)
+    .filter((piece) => piece.kind === "car")
+    .map((piece) => {
+      const car = piece.car;
+      const cents = prices.get(piece.id) ?? null;
+      return {
+        id: piece.id,
+        name: car ? [car.year || "", car.make, car.model].filter(Boolean).join(" ") || piece.description : piece.description,
+        vin: car?.vin ?? "",
+        price: cents === null ? "" : ledgerCentsToInput(cents),
+      };
+    });
+}
+
+/** Each car needs a VIN of 6 to 17 characters (the server's `vin_required`) and a price over $0 (`price_required`). */
+export function receiveCarProblems(cars: readonly ReceiveCarDraft[]): string[] {
+  const codes: string[] = [];
+  const add = (code: string) => {
+    if (!codes.includes(code)) codes.push(code);
+  };
+  const seen = new Set<string>();
+  for (const car of cars) {
+    const vin = car.vin.trim().toUpperCase();
+    if (vin.length < 6 || vin.length > 17) add("vin_required");
+    else if (seen.has(vin)) add("vin_duplicate");
+    seen.add(vin);
+    const cents = readDollars(car.price);
+    if (cents === null || cents <= 0) add("price_required");
+  }
+  return codes;
 }
 
 /**
@@ -1107,15 +1165,26 @@ export function receivePayload(
   drafts: readonly LinePieceDraft[],
   pickupFee: string | null = null,
   pricing?: PiecePricing,
+  cars: readonly ReceiveCarDraft[] = [],
 ): { pieces: PiecePayload[]; pickupFeeCents?: number; error: string } {
+  const carProblem = receiveCarProblems(cars)[0] ?? "";
+  if (carProblem) return { pieces: [], error: carProblem };
+  // Cars only: nothing but the cars (each is a line of its own).
+  const carPieces = cars.map((car) => ({ id: car.id, kind: "car", vin: car.vin.trim().toUpperCase(), priceCents: readDollars(car.price) as number }));
+  if (drafts.length === 0 && cars.length > 0) {
+    if (pickupFee === null) return { pieces: carPieces as unknown as PiecePayload[], error: "" };
+    const only = readPickupFeeInput(pickupFee);
+    if (only.error) return { pieces: [], error: only.error };
+    return { pieces: carPieces as unknown as PiecePayload[], pickupFeeCents: only.cents, error: "" };
+  }
   const problems = pieceDraftProblems(drafts, { priceRequired: true, pricing });
   if (problems.codes.length > 0) {
     // The server names a piece with no price `price_required` on a receive.
     const first = problems.codes[0];
     return { pieces: [], error: first === "piece_price_required" ? "price_required" : first };
   }
-  if (piecesDraftCount(drafts) > REQUEST_LIMITS.pieces) return { pieces: [], error: "too_many_pieces" };
-  const pieces = piecesPayload(drafts, pricing);
+  if (piecesDraftCount(drafts) + cars.length > REQUEST_LIMITS.pieces) return { pieces: [], error: "too_many_pieces" };
+  const pieces = [...piecesPayload(drafts, pricing), ...(carPieces as unknown as PiecePayload[])];
   if (pickupFee === null) return { pieces, error: "" };
   const fee = readPickupFeeInput(pickupFee);
   if (fee.error) return { pieces: [], error: fee.error };
@@ -1142,6 +1211,37 @@ export function receivedLineStub(
   };
 }
 
+/**
+ * The lines Received made, as the labels dialog reads them: the package line
+ * (the pieces as they arrived) and one stub per car. An older server answers
+ * one line only (`lines` missing): the single stub as before.
+ */
+export function receivedLineStubs(
+  result: { lineId: string; trackingCode: string; lines?: { lineId: string; trackingCode: string; kind: string; label: string; pieceIds?: string[] }[] },
+  pieces: readonly PiecePayload[],
+  pickupFeeCents: number | null = null,
+): Record<string, unknown>[] {
+  const lines = Array.isArray(result.lines) ? result.lines : [];
+  if (lines.length <= 1 && !lines.some((line) => line.kind === "car")) return [receivedLineStub(result, pieces, pickupFeeCents)];
+  return lines.map((line) => {
+    if (line.kind === "car") {
+      return {
+        id: line.lineId,
+        trackingCode: line.trackingCode,
+        containerId: "",
+        containerStatus: "waiting",
+        kind: "car",
+        carMake: "",
+        carModel: line.label,
+        carYear: "",
+        pieceCount: 1,
+      };
+    }
+    const own = pieces.filter((piece) => !line.pieceIds || line.pieceIds.includes(String((piece as { id?: string }).id ?? "")) || !(piece as { id?: string }).id);
+    return receivedLineStub({ lineId: line.lineId, trackingCode: line.trackingCode }, own.filter((piece) => (piece as { kind?: string }).kind !== "car"), pickupFeeCents);
+  });
+}
+
 /** The Received total: the pieces plus the pickup fee (cents, 0 for none), as the line will hold it. */
 export function receiveTotalCents(drafts: readonly LinePieceDraft[], pickupFeeCents = 0, pricing?: PiecePricing): number | null {
   return piecesDraftTotalCents(drafts, pickupFeeCents, pricing);
@@ -1153,7 +1253,9 @@ export function receiveTotalCents(drafts: readonly LinePieceDraft[], pickupFeeCe
  * pickup fee left out, when every piece has one; else blank.
  */
 export function receivePrefillOnePrice(row: unknown): string {
-  const prices = [...receivePrefillCents(row).values()];
+  // A car has its own price (its own line): the one price is for the rest.
+  const cars = new Set(requestPieces(row).filter((piece) => piece.kind === "car").map((piece) => piece.id));
+  const prices = [...receivePrefillCents(row).entries()].filter(([id]) => !cars.has(id)).map(([, cents]) => cents);
   if (prices.length === 0 || prices.some((cents) => cents === null)) return "";
   return ledgerCentsToInput((prices as number[]).reduce((sum, cents) => sum + cents, 0));
 }
@@ -1400,7 +1502,13 @@ export function requestSettingsPayload(businessId: string, draft: RequestSetting
 }
 
 /** The flash after "Received", in the page's language (it carries the code). */
-export function receivedFlash(trackingCode: string, already: boolean, lang: Lang): string {
+export function receivedFlash(trackingCode: string, already: boolean, lang: Lang, codes: readonly string[] = []): string {
+  const all = codes.map((c) => text(c, 40)).filter(Boolean);
+  if (all.length > 1) {
+    const list = all.join(", ");
+    if (lang === "fr") return already ? `Déjà reçu : ${list}` : `Reçu : ${list}. Les colis sont dans la liste d’attente.`;
+    return already ? `Already received: ${list}` : `Received: ${list}. They are in the Waiting list.`;
+  }
   const code = text(trackingCode, 40);
   if (lang === "fr") {
     return already ? `Déjà reçu : ${code}` : `Reçu : ${code}. Le colis est dans la liste d’attente.`;

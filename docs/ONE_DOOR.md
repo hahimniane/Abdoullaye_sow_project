@@ -79,13 +79,13 @@ switched on (`packageRequestSettings.acceptRequests`), a request link
 (`requestSlug`), the destination active, and at least one of drop-off hours
 or pickup. An approved `carTransport` business that is missing any of those
 (for example one that only uses the old marketplace and never opened the
-"Send a package" settings) does **not** show as a car option. Not changed,
+"Send a package" settings) does **not** show as a *package* option. Cars-only access is now section 9. (Old reasoning:
 because making such a business reachable needs more than an eligibility
 tweak: a car-only request still has a hand-off (bring-in needs a location
 and hours, collect needs a pickup plan), the business needs a request link
 and its console Requests page opened, and the new-request ring goes to staff
 who may never have set it up. Those businesses stay reachable through the old
-transport flow. No existing eligibility rule for other pieces was weakened.
+transport flow.) No existing eligibility rule for other pieces was weakened.
 
 ## 3. Submitting
 
@@ -112,18 +112,51 @@ transport flow. No existing eligibility rule for other pieces was weakened.
   the whole package": the car takes part in the estimate like any piece (its
   share of one total, or its own price; `free` for $0).
 
-## 5. Received: a car becomes a waiting-package piece
+## 5. Received: every car becomes its own car line
 
-A container line is either one car (`kind: "car"`, VIN fields) or pieces
-(`kind` barrel/box/other); `line_pieces.js` never writes a car as a piece and
-Received writes one line. So a car on a received request becomes an `other`
-piece described `"<year> <make> <model> · VIN <vin> · not running"` (VIN and
-"not running" only when they apply), priced at its estimate, like any other
-piece. Staff may edit it at Received; asking for `kind: "car"` there is
-turned into `other` rather than refused. The line then travels like any
-waiting package (labels, containers, volume count it as a package piece).
-It is **not** a car line (no VIN field, not in the car "already on a
-container" VIN check, `carPieces` 0).
+Received (`request_receive.js` `receivedPlan`, `index.js`
+`receivePackageRequest`) splits the request into lines inside ONE
+transaction:
+
+- one **package line** for everything that is not a car (only when there is
+  at least one such piece), and
+- one **car line** per car piece: a normal waiting car line
+  (`containerLineRecord` kind `car`, `containerId: ""`, `containerStatus:
+  "waiting"`, shipMode sea) with `vinNumber`, `carYear` (string), `carMake`,
+  `carModel`, the request's customer / sender / receiver / destination, the
+  car's price (estimate, or what staff typed), `foundVia`, plus
+  `requestPieceId`, `carRuns` and `carTransport` (lines have no notes field).
+  A cars-only request makes only car lines. A collect fee on a cars-only
+  request is added to the first car's price and stored as `pickupFeeCents`.
+
+Rules:
+
+- **VIN.** Each car needs a VIN of 6 to 17 characters (the counter rule).
+  The customer's VIN prefills; staff type it when missing
+  (`vin_required`). Two cars of one request with the same VIN:
+  `vin_duplicate`. A VIN already waiting or on a container refuses the whole
+  Received with `vin_already_loaded` (`details.pieceId`, `details.vin`).
+- **Codes.** Every line gets its own tracking code and pickup code.
+  The request keeps `lineId` / `trackingCode` = the package line, else the
+  first car (older readers keep working) and adds `lineIds` and
+  `receivedLines: [{lineId, trackingCode, kind, label, pieceIds}]`.
+  The callable answers `lines` as well; the public request view has `lines`.
+- **Money.** Pay now, counter money and card money are spread over the lines
+  in order, each capped at its price (`payNow.linePayments` when more than
+  one line). A refund takes the last lines back first
+  (`lineCreditsAfterRefund`).
+- **WhatsApp.** One "received" message per line, each with its own code.
+  (Owner may prefer one combined message.)
+- **Photos.** Request photos are copied per line (a car's own photos to its
+  line); the photo wait in `runPackageRequestTimer` waits for all lines.
+- **Points / insights.** Each line earns points on its own; the funnel counts
+  a request delivered/paid only when ALL its lines are.
+- **Guard.** `request_changed` if the lines or prices move between the
+  pre-read and the transaction (retry opens it again).
+- **Web.** The Received dialog has a Cars section (VIN + price per car), the
+  pieces editor holds the other pieces and is hidden for a cars-only request;
+  the labels dialog opens on every new line; the flash lists every code; the
+  customer request page lists every code.
 
 ## 6. Words and alerts
 
@@ -138,13 +171,51 @@ container" VIN check, `carPieces` 0).
 and `transportRequests` are untouched in behaviour (only the three shared
 availability helpers moved from `index.js` to `car_offer.js`, same logic).
 
+## 9. Cars-only businesses (a business that never set up "Send a package")
+
+A business that is approved, has `carTransport` enabled and an active
+destination with car transport, but never turned on "Send a package", now
+appears as an option **for cars only**:
+
+- Option row (`package_requests.js` `carsOnlyOption`): `takesCars: true`,
+  `carsOnly: true`, `bringIn: {available: true, locations, mainLocation}`,
+  `collect: {available: false}`, no barrel price, sea only,
+  `handoffToArrange: true` when it has no saved hours, `slug: ""` when it has
+  no request link (a read never writes to a business document; links go by
+  request token only).
+- Who is listed: `listPackageRequestOptions` (all list and slug path) and
+  `loadPackageRequestOption` pass `allowCarsOnly: true`; the WhatsApp Flow and
+  the country waitlist do not (a cars-only row never reaches them). The scan
+  of approved businesses is cached 60 s outside the emulator.
+- Submitting: a non-car piece is refused with `packages_not_offered` ("This
+  business ships cars only. Remove the other items or choose another
+  business."). The `requests_off` precondition is skipped for these rows.
+- Hand-off: bring-in at the main address with saved hours. With none, the
+  request is created without day or time (`handoffToArrange: true`, also
+  shown on the public view): "The business will contact you to arrange the
+  hand-over".
+- Alerts: owner + staff with the `transport` permission as well as the usual
+  recipients (`requestAlertSections`); the ring follows the same rule.
+  Answering a request still needs the `containers` section (callables,
+  Firestore rules and the Requests step are unchanged), so a transport-only
+  staff member gets the alert but cannot open Requests: follow-up.
+- Website (`package-cars.ts`, `package-compare.ts`,
+  `package-request-form.tsx`): a cars-only row shows only when the basket has
+  a car; its card says "Ships cars only" when the basket also has packages
+  and it is priced and sent the car alone (`piecesByBusiness` omits the rest);
+  a single pick with packages in the basket is blocked with the one notice;
+  the day/time step is skipped for `handoffToArrange`. French entries are in
+  `french-dom.ts`.
+- Console: Shipping > Requests already shows for a business offering
+  `carTransport` with the `containers` permission; the "not taking requests"
+  banner says cars still arrive.
+
 ## 8. Open questions
 
-1. Should Received create a real car line (VIN, kind `car`) for a car piece,
-   splitting the request into several lines? Today it is a described piece.
-2. Make car-only businesses (no price list, requests off) reachable? See §2.
+1. (Resolved: section 5.) 2. (Resolved: section 9.)
+   Open: one combined WhatsApp "received" message instead of one per line?
 3. Should `transport` (open/enclosed) and `runs` be shown on the staff
    estimate form? They are stored on the piece.
 4. A car with a VIN already parked or loading: no duplicate check at request
-   time (only at Received into a container, as a piece it is not checked).
+   time; it is checked at Received (section 5).
 5. WhatsApp Flow: add "Car" when the new Flow version is republished.

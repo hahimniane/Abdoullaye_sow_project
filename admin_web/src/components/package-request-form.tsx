@@ -62,6 +62,8 @@ import {
   visibleRows,
   whenProblems,
   whenText,
+  arrangesHandover,
+  arrangeHandoverText,
   windowText,
   windowsForDay,
   type BasketLine,
@@ -107,6 +109,8 @@ import { carsOnly,
   carsGoOnlyToText,
   carsOffered,
   singleBusinessCarProblem,
+  singleBusinessPackagesProblem,
+  CARS_ONLY_NOTICE,
 } from "@/lib/package-cars";
 import { BOX_PHOTO_LIMIT, boxPricesOf, lowestBoxPrices, type BoxLine } from "@/lib/package-box";
 import { SIZE_PRESETS } from "@/lib/package-price-list";
@@ -147,6 +151,8 @@ type SentSnapshot = {
   weighs: boolean;
   /** One line per car sent (name, runs, VIN). */
   cars: string[];
+  /** A business with no hours of its own: no day or time, it contacts the customer. */
+  arrange: boolean;
 };
 
 type PackageRequestFormProps = {
@@ -354,6 +360,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // One business about to get the whole basket while a car is in it: it must take the car (never dropped silently).
   const soleRow: CompareRow | null = askMode ? (ticked.length === 1 ? ticked[0] : null) : (rows.find((row) => row.businessId === (draft.businessId || (viaBusiness ? onlyBusinessId : ""))) ?? null);
   const soleLacksCars = soleRow !== null && singleBusinessCarProblem(soleRow.option, draft.lines) !== "";
+  // One business that ships cars only about to get a basket with other things in it: never dropped silently.
+  const soleCarsOnlyBlocked = soleRow !== null && singleBusinessPackagesProblem(soleRow.option, draft.lines) !== "";
   // On a business's own link the business is the only one in the list.
   const chosenId = draft.businessId || (viaBusiness ? onlyBusinessId : "");
   const chosen: CompareRow | null = rows.find((row) => row.businessId === chosenId && !row.blocked) ?? null;
@@ -472,7 +480,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         setQuoting(false);
       }
     }
-    go(viaBusiness ? "when" : "compare");
+    go(viaBusiness ? whenStepFor(option) : "compare");
   }
 
   function changeTicks(next: Ticks) {
@@ -493,7 +501,23 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     }
   }
 
+  /** The day and time step, unless the business has no hours of its own (it contacts the customer: nothing to pick). */
+  function whenStepFor(target: RequestOption | null | undefined): Step {
+    return arrangesHandover(target, draft.handoff) ? "people" : "when";
+  }
+
+  /** Takes everything but the cars out of the basket (the customer chose a business that ships cars only). */
+  function removePackages() {
+    setLines((current) => current.filter((line) => line.type === "car"));
+    setError("");
+  }
+
   function continueFromCompare() {
+    if (soleCarsOnlyBlocked && (!askMode || ticked.length === 1)) {
+      // The notice with "Remove the other items" is already on screen; no second copy of it.
+      setError("");
+      return;
+    }
     if (soleLacksCars && (!askMode || ticked.length === 1)) {
       // The notice with "Remove the car" is already on screen; no second copy of it.
       setError("");
@@ -512,7 +536,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         // One business is today's single request (price in full: confirmed in the form).
         setAskSend([]);
         update({ businessId: ticked[0].businessId, locationId: "", plannedDate: "", plannedWindow: "" });
-        go("when");
+        go(whenStepFor(ticked[0].option));
         return;
       }
       setAskSend(ticked.map((row) => row.businessId));
@@ -524,7 +548,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setError(CHOOSE_BUSINESS);
       return;
     }
-    go("when");
+    go(whenStepFor(chosen.option));
   }
 
   function continueFromWhen() {
@@ -640,6 +664,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setStep(viaBusiness ? "items" : "compare");
       return;
     }
+    if (singleBusinessPackagesProblem(option, draft.lines)) {
+      setError(REQUEST_ERROR_MESSAGES.packages_not_offered);
+      setServerErrors(["packages_not_offered"]);
+      setStep(viaBusiness ? "items" : "compare");
+      return;
+    }
     if (peopleErrors.length > 0 || whenErrors.length > 0 || itemErrors.length > 0) {
       setTried("people");
       if (whenErrors.length > 0) setStep("when");
@@ -676,6 +706,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         place: draft.handoff === "collect" ? draft.pickupAddress.trim() : location?.address ?? "",
         weighs: chosen.weighsAtCounter,
         cars: carSummaryLines(draft.lines, lang),
+        arrange: arrangesHandover(option, draft.handoff),
       });
       reportAdRequest();
       setStep("sent");
@@ -776,7 +807,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
         <h2>Request sent</h2>
         <p className="pkr-sent-title" data-no-translate>{view.title}</p>
-        {view.plan && <p className="pkr-hint" data-no-translate>{view.plan}</p>}
+        {(sent.arrange || view.plan) && <p className="pkr-hint" data-no-translate>{sent.arrange ? arrangeHandoverText(lang) : view.plan}</p>}
         {sent.cars.length > 0 && <CarsList lines={sent.cars} />}
         {view.totalLine && <p className="pkr-sent-total" data-no-translate>{view.totalLine}</p>}
         <p className="pkr-hint" data-no-translate>{view.payNote}</p>
@@ -1164,6 +1195,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               {askMode && row.slow && <span className="pkr-tag pkr-tag-slow">Often slow to answer</span>}
             </span>
             {row.carsLeftOut > 0 && <small>Doesn&apos;t ship cars — packages only</small>}
+            {row.packagesLeftOut > 0 && <small>Ships cars only</small>}
           </span>
           <span className="pkr-compare-total">
             {row.blocked ? (
@@ -1234,6 +1266,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             )}
             <p className="pkr-hint">These are today&apos;s prices. Items that are weighed get their final price at the counter.</p>
             {askMode && <p className="pkr-hint" data-no-translate>{button.helper}</p>}
+            {soleCarsOnlyBlocked && (
+              <div className="pkr-notice" role="alert">
+                <p>{CARS_ONLY_NOTICE}</p>
+                <button className="secondary-button" onClick={removePackages} type="button"><Trash2 size={16} aria-hidden="true" /> Remove the other items</button>
+              </div>
+            )}
             {soleLacksCars && (
               <div className="pkr-notice" role="alert">
                 <p>This business does not ship cars. Remove the car or choose another business.</p>
@@ -1474,13 +1512,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // step === "people"
   return (
     <section className="pkr-card" ref={cardRef}>
-      <button className="text-button pkr-back" disabled={sending} onClick={() => go("when")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+      <button className="text-button pkr-back" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? (viaBusiness ? "handoff" : "compare") : "when")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
       {header}
       {summary}
       <p className="pkr-hint" data-no-translate>
-        {handoff === "collect"
-          ? whenText(draft.pickupDate, draft.pickupWindow, lang)
-          : whenText(draft.plannedDate, draft.plannedWindow, lang)}
+        {arrangesHandover(option, handoff)
+          ? arrangeHandoverText(lang)
+          : handoff === "collect"
+            ? whenText(draft.pickupDate, draft.pickupWindow, lang)
+            : whenText(draft.plannedDate, draft.plannedWindow, lang)}
       </p>
       {peopleFields}
       <FieldError codes={shownPeople} show={["text_too_long"]} />

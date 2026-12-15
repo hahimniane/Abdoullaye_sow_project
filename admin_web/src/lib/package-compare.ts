@@ -23,7 +23,9 @@ import {
   carPieceFor,
   businessTakesBasket,
   linesForOption,
+  optionCarsOnly,
   optionTakesCars,
+  packagesLeftOut,
   type CarLine,
   type CarPiece,
 } from "./package-cars.ts";
@@ -438,6 +440,12 @@ export type CompareRow = {
   takesCars: boolean;
   /** Cars in the basket this business does not take: its price covers the rest only. */
   carsLeftOut: number;
+  /** This business ships cars only (the server's `carsOnly`): it is priced and sent the car alone. */
+  carsOnlyBusiness: boolean;
+  /** Items of the basket that are not cars, which a cars-only business leaves behind. */
+  packagesLeftOut: number;
+  /** No opening hours of its own: the hand-over is arranged, there is no day or time to pick. */
+  handoffToArrange: boolean;
   /** The basket holds a car this business will price on request. */
   hasCar: boolean;
   /** Often slow to answer an ask (docs/ASK_BUSINESSES.md): last in "Best match", never ticked by "Select all". */
@@ -530,6 +538,9 @@ export function compareRows(
       departureKey: departure.dateKey,
       takesCars: optionTakesCars(option),
       carsLeftOut: carCount(input.lines) - carCount(lines),
+      carsOnlyBusiness: optionCarsOnly(option),
+      packagesLeftOut: packagesLeftOut(option, input.lines),
+      handoffToArrange: arrangesHandover(option, input.handoff),
       hasCar: carCount(lines) > 0,
       slow: option.ask?.slow === true,
       answerRate: typeof option.ask?.answerRate === "number" ? option.ask.answerRate : null,
@@ -549,7 +560,10 @@ export function visibleRows(rows: readonly CompareRow[], sort: SortKey, filters:
     (!filters.rated || (row.rating !== null && row.reviewCount > 0)));
   return {
     // A business that would leave the car behind comes after those that take everything.
-    shown: ((ranked) => [...ranked.filter((row) => row.carsLeftOut === 0), ...ranked.filter((row) => row.carsLeftOut > 0)])(
+    shown: ((ranked) => [
+      ...ranked.filter((row) => row.carsLeftOut === 0 && row.packagesLeftOut === 0),
+      ...ranked.filter((row) => row.carsLeftOut > 0 || row.packagesLeftOut > 0),
+    ])(
       rankOptions(kept.filter((row) => !row.blocked), sort)),
     blocked: kept.filter((row) => row.blocked).sort((a, b) => a.businessName.localeCompare(b.businessName)),
   };
@@ -850,6 +864,8 @@ export function handoffProblems(draft: Pick<SendDraft, "handoff" | "pickupAddres
 /** When the goods come: the day and window, as the server will check them. */
 export function whenProblems(draft: SendDraft, option: RequestOption | null, nowMs = Date.now()): string[] {
   const errors: string[] = [];
+  // A business with no hours of its own: nothing to pick, it contacts the customer.
+  if (arrangesHandover(option, draft.handoff)) return errors;
   const zone = option?.timeZone || DEFAULT_TIME_ZONE;
   const { min, max } = pickableDays(zone, nowMs);
   const inRange = (key: string) => dateKeyValid(key) && key >= min && key <= max;
@@ -867,6 +883,11 @@ export function whenProblems(draft: SendDraft, option: RequestOption | null, now
     errors.push("handoff_invalid");
   }
   return errors;
+}
+
+/** A bring-in to a business with no opening hours of its own: no day or time, the business arranges it. */
+export function arrangesHandover(option: Pick<RequestOption, "handoffToArrange"> | null | undefined, handoff: string): boolean {
+  return option?.handoffToArrange === true && handoff === "bring_in";
 }
 
 export function peopleProblems(draft: Pick<SendDraft, "senderName" | "senderPhone" | "receiverName" | "receiverPhone">): string[] {
@@ -912,7 +933,9 @@ export function submitPayload(
     shipMode: draft.shipMode,
     channel: "web" as const,
     foundVia: extra.viaBusiness ? ("business" as const) : ("laawol" as const),
-    ...(draft.handoff === "bring_in"
+    ...(arrangesHandover(option, draft.handoff)
+      ? { locationId: option.bringIn.mainLocation?.id ?? "" }
+      : draft.handoff === "bring_in"
       ? {
           locationId: location?.id ?? draft.locationId,
           plannedDate: draft.plannedDate,
@@ -1045,8 +1068,14 @@ export function reschedulePayload(token: string, plannedDate: string, plannedWin
   return { token, action: "reschedule" as const, plannedDate, plannedWindow: window ?? { from: "", to: "" } };
 }
 
+/** "The business will contact you to arrange the hand-over", in the page's language. */
+export function arrangeHandoverText(lang: Lang): string {
+  return lang === "fr" ? "L’entreprise vous contactera pour organiser la remise" : "The business will contact you to arrange the hand-over";
+}
+
 /** The plan a request page shows: "Thu, Nov 6, 2–4 PM" for a drop-off, the pickup day and window for a collection. */
-export function requestPlanText(request: Pick<PublicRequest, "handoff" | "plannedDate" | "plannedWindow" | "pickup">, lang: Lang): string {
+export function requestPlanText(request: Pick<PublicRequest, "handoff" | "plannedDate" | "plannedWindow" | "pickup"> & { handoffToArrange?: boolean }, lang: Lang): string {
+  if (request.handoff === "bring_in" && request.handoffToArrange === true) return arrangeHandoverText(lang);
   if (request.handoff === "collect") return request.pickup?.date ? whenText(request.pickup.date, request.pickup.window, lang) : "";
   return request.plannedDate ? whenText(request.plannedDate, request.plannedWindow, lang) : "";
 }

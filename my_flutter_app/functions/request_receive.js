@@ -25,6 +25,7 @@
 const {containerLineRecord, lineReceiptFields, LINE_STATUS_WAITING} =
   require("./container_manifest");
 const {
+  CAR_PIECE_KIND,
   lineTotalCents,
   normalizePieces,
   pickupFeeErrors,
@@ -45,6 +46,18 @@ const REQUEST_LINE_FIELDS = Object.freeze([
   "source", "requestId", "receivedAt", "rootLineId", "partIndex",
 ]);
 
+// What a car line made from a request piece carries on top of any car line
+// (docs/ONE_DOOR.md section 5): which request piece it is, whether it runs,
+// how the customer wants it moved.
+const REQUEST_CAR_LINE_FIELDS = Object.freeze([
+  "requestPieceId", "carRuns", "carTransport",
+]);
+
+// A VIN the counter accepts (container_manifest.js MIN_VIN / MAX_VIN: six to
+// seventeen characters; the same rule as a car staff add by hand).
+const MIN_CAR_VIN = 6;
+const MAX_CAR_VIN = 17;
+
 // The request's own cap (§4 "max 20 pieces per request"); the load that
 // arrives is held to it too.
 const MAX_RECEIVE_PIECES = 20;
@@ -62,28 +75,33 @@ const RECEIVE_ERROR_CODES = Object.freeze({
 });
 
 /**
- * A car piece of a request as the counter's line can hold it. A line is
- * either one car (kind "car", its own VIN fields) or pieces; line_pieces.js
- * never writes a car as a piece, and one request is one line. So a car that
- * arrives with a package request becomes an "other" piece named after the
- * car (year make model, VIN, "not running"), which staff can correct at
- * Received (docs/ONE_DOOR.md §6). Anything else is returned as it is.
- *
- * @param {object} piece A stored request piece.
- * @return {object} The piece as a line piece candidate.
+ * @param {*} piece A stored request piece.
+ * @return {boolean} Whether it is a car.
  */
-function carAsLinePiece(piece) {
-  const row = asRow(piece);
-  if (text(row.kind, 20) !== "car") return row;
-  const car = asRow(row.car);
-  const base = text(row.description, 90) || [car.year, car.make, car.model]
-      .filter(Boolean).join(" ");
-  let said = car.vin ? `${base} · VIN ${text(car.vin, 17)}` : base;
-  if (car.runs === false && `${said} · not running`.length <= 120) {
-    said = `${said} · not running`;
-  }
-  return {...row, kind: "other", description: said.slice(0, 120),
-    sizeIn: row.sizeIn || null};
+function isCarPiece(piece) {
+  return text(asRow(piece).kind, 20) === CAR_PIECE_KIND;
+}
+
+/**
+ * A car piece of a request as a line piece, only to be checked and priced
+ * with the others (a car line is its own line: see receivedPlan).
+ *
+ * @param {object} car The cleaned car (cleanReceivePieces).
+ * @return {object} {id, kind "other", description, sizeIn, priceCents}.
+ */
+function carAsCheckPiece(car) {
+  return {id: car.id, kind: "other", description: car.description.slice(0, 120),
+    sizeIn: null, priceCents: car.priceCents};
+}
+
+/**
+ * The words for a car: "2019 Toyota Camry".
+ *
+ * @param {object} car {year, make, model}.
+ * @return {string} The car's name.
+ */
+function carName(car) {
+  return [car.year, car.make, car.model].filter(Boolean).join(" ");
 }
 
 /**
@@ -153,21 +171,29 @@ function cleanReceivePickupFee(raw, request) {
  * (no id: `{kind, description, sizeIn?, priceCents}`), and the request's
  * pieces left out because they did not come.
  *
+ * A request's car stays a car: it becomes its own car line (docs/ONE_DOOR.md
+ * section 5). Staff confirm its price (`priceCents`) and may type or correct
+ * its VIN (`vin`); anything else sent for a car is ignored. A car cannot be
+ * added at Received, and a piece that is not a car cannot become one.
+ *
  * An absent or empty list keeps every piece of the request at its prefilled
  * price (the payload of a client that predates adding and removing).
  *
- * @param {*} raw [{id, priceCents?, kind?, description?, sizeIn?}] and
+ * @param {*} raw [{id, priceCents?, kind?, description?, sizeIn?, vin?}] and
  *   [{kind, description, sizeIn?, priceCents}].
  * @param {object} request The stored request.
- * @return {{pieces: object[], added: number, removed: number,
- *   errors: string[]}} The line's pieces in order, normalised by
- *   line_pieces.js (`{id, kind, description, sizeIn, priceCents}`; new ones
- *   get the next free ids after the request's), and every problem:
- *   `estimate_piece_unknown` (an id not on the request, or twice),
+ * @return {{pieces: object[], cars: object[], added: number, removed: number,
+ *   errors: string[]}} `pieces` the package line's pieces in order,
+ *   normalised by line_pieces.js (`{id, kind, description, sizeIn,
+ *   priceCents}`; new ones get the next free ids after the request's);
+ *   `cars` one entry per car that came (`{id, description, year, make,
+ *   model, runs, transport, vin, priceCents, photoPaths}`); and every
+ *   problem: `estimate_piece_unknown` (an id not on the request, or twice),
  *   `pieces_required`, `too_many_pieces`, `piece_kind_invalid`,
  *   `piece_description_required`, `text_too_long`, `size_invalid`,
  *   `price_invalid`, `price_required` (a piece has no price),
- *   `package_price_required` (every price is $0).
+ *   `package_price_required` (every price is $0), `vin_required` (a car has
+ *   no VIN), `vin_duplicate` (two cars of the request share one).
  */
 function cleanReceivePieces(raw, request) {
   const errors = [];
@@ -175,14 +201,40 @@ function cleanReceivePieces(raw, request) {
     if (!errors.includes(code)) errors.push(code);
   };
   const requested = Array.isArray(request?.pieces) ?
-    request.pieces.map(asRow).map(carAsLinePiece) : [];
+    request.pieces.map(asRow) : [];
   const byId = new Map(requested.map((p) => [text(p.id, 40), p]));
   const prefill = receivePrefillCents(request);
   const has = (row, key) => Object.prototype.hasOwnProperty.call(row, key);
   const list = Array.isArray(raw) ? raw : [];
   const typed = [];
+  const cars = [];
+  const carFrom = (base, row) => {
+    const car = asRow(base.car);
+    const id = text(base.id, 40);
+    const vin = has(row, "vin") && row.vin !== null ?
+      text(row.vin, MAX_CAR_VIN).toUpperCase() :
+      text(car.vin, MAX_CAR_VIN).toUpperCase();
+    return {
+      id,
+      description: text(base.description, 120) || carName(car),
+      year: Number.isInteger(car.year) ? car.year : text(car.year, 8),
+      make: text(car.make, 80),
+      model: text(car.model, 80),
+      runs: car.runs !== false,
+      transport: text(car.transport, 20),
+      vin,
+      priceCents: has(row, "priceCents") ? row.priceCents :
+        prefill.get(id) ?? null,
+      photoPaths: Array.isArray(base.photoPaths) ?
+        base.photoPaths.map((p) => String(p || "")).filter(Boolean) : [],
+    };
+  };
   if (list.length === 0) {
     for (const piece of requested) {
+      if (isCarPiece(piece)) {
+        cars.push(carFrom(piece, {}));
+        continue;
+      }
       typed.push({id: text(piece.id, 40), kind: piece.kind,
         description: piece.description, sizeIn: piece.sizeIn || null,
         priceCents: prefill.get(piece.id) ?? null});
@@ -201,10 +253,16 @@ function cleanReceivePieces(raw, request) {
         }
         seen.add(id);
         const base = byId.get(id);
+        if (isCarPiece(base)) {
+          cars.push(carFrom(base, row));
+          continue;
+        }
         typed.push({
           id,
+          // A piece cannot become a car at the counter.
           kind: has(row, "kind") ?
-            (text(row.kind, 20) === "car" ? "other" : row.kind) : base.kind,
+            (text(row.kind, 20) === CAR_PIECE_KIND ? "other" : row.kind) :
+            base.kind,
           description: has(row, "description") ? row.description :
             base.description,
           sizeIn: has(row, "sizeIn") ? row.sizeIn : base.sizeIn || null,
@@ -219,8 +277,11 @@ function cleanReceivePieces(raw, request) {
         priceCents: row.priceCents, added: true});
     }
   }
-  if (typed.length > 0 || errors.length === 0) {
-    for (const code of pieceErrors(typed, MAX_RECEIVE_PIECES)) {
+  // The cars are checked and priced with the other pieces (the cap of 20,
+  // a price on each, the package over $0), then taken back out.
+  const checked = [...typed, ...cars.map(carAsCheckPiece)];
+  if (checked.length > 0 || errors.length === 0) {
+    for (const code of pieceErrors(checked, MAX_RECEIVE_PIECES)) {
       add(RECEIVE_ERROR_CODES[code] || code);
     }
   }
@@ -228,14 +289,25 @@ function cleanReceivePieces(raw, request) {
   // (docs/PACKAGE_PRICE_REQUIRED.md): a request is always a customer's.
   // A price typed wrong already has its own error.
   if (!errors.includes("price_invalid")) {
-    for (const code of piecePriceRequiredErrors(typed)) {
+    for (const code of piecePriceRequiredErrors(checked)) {
       add(code === "piece_price_required" ? "price_required" : code);
     }
   }
-  const pieces = normalizePieces(typed);
-  const kept = new Set(pieces.map((p) => p.id));
+  // A car line carries its VIN (the counter's rule for any car), once.
+  const vins = new Set();
+  for (const car of cars) {
+    if (car.vin.length < MIN_CAR_VIN) add("vin_required");
+    else if (vins.has(car.vin)) add("vin_duplicate");
+    vins.add(car.vin);
+  }
+  const normalised = normalizePieces(checked);
+  const carIds = new Set(cars.map((c) => c.id));
+  const pieces = normalised.filter((p) => !carIds.has(p.id));
+  const priced = new Map(normalised.map((p) => [p.id, p.priceCents]));
+  const kept = new Set(normalised.map((p) => p.id));
   return {
     pieces,
+    cars: cars.map((car) => ({...car, priceCents: priced.get(car.id) ?? null})),
     added: typed.filter((p) => p.added === true).length,
     removed: requested.filter((p) => !kept.has(text(p.id, 40))).length,
     errors,
@@ -250,6 +322,29 @@ function cleanReceivePieces(raw, request) {
  */
 function receivedTotalCents(pieces, pickupFeeCents = 0) {
   return lineTotalCents(pieces, pickupFeeCents);
+}
+
+/**
+ * Who it is for and where it goes, as every line made from the request
+ * carries it (the package line and each car line).
+ *
+ * @param {object} request The stored request.
+ * @param {object} args {payOnArrival}.
+ * @return {object} Contact and destination fields for containerLineRecord.
+ */
+function requestLineContacts(request, args) {
+  return {
+    ownerKind: "customer",
+    customerName: request?.sender?.name,
+    customerPhone: request?.sender?.phoneE164,
+    receiverName: request?.receiver?.name,
+    receiverPhone: request?.receiver?.phoneE164,
+    notifyCustomer: true,
+    notifyReceiver: true,
+    destinationCountryId: request?.destinationCountryId,
+    destinationCountryName: request?.destinationCountryName,
+    payOnArrival: args?.payOnArrival === true,
+  };
 }
 
 /**
@@ -283,16 +378,7 @@ function requestLineRecord(request, args) {
     kind: "other",
     pieces,
     pickupFeeCents,
-    ownerKind: "customer",
-    customerName: request?.sender?.name,
-    customerPhone: request?.sender?.phoneE164,
-    receiverName: request?.receiver?.name,
-    receiverPhone: request?.receiver?.phoneE164,
-    notifyCustomer: true,
-    notifyReceiver: true,
-    destinationCountryId: request?.destinationCountryId,
-    destinationCountryName: request?.destinationCountryName,
-    payOnArrival: args.payOnArrival === true,
+    ...requestLineContacts(request, args),
     // Proof on the package (docs/AIR_PACKAGES.md §4.2): what staff typed
     // at the counter; the request's own photos are copied in by index.js.
     photoPaths: args.photoPaths,
@@ -321,10 +407,162 @@ function requestLineRecord(request, args) {
   };
 }
 
+/**
+ * What Received makes of the confirmed pieces: the package line (every
+ * piece that is not a car, as today) and one car line per car.
+ *
+ * A collected request's pickup fee rides on the package line. A request of
+ * cars only has no package line, so the fee is added to the first car line's
+ * price (and kept beside it as `pickupFeeCents`), so the total the customer
+ * was quoted is the total of the lines.
+ *
+ * @param {object} cleaned From cleanReceivePieces ({pieces, cars}).
+ * @param {number} [pickupFeeCents] From cleanReceivePickupFee.
+ * @return {{packageLine: ?{pieces: object[], pickupFeeCents: number,
+ *   priceCents: ?number}, cars: object[], totalCents: ?number,
+ *   lineCount: number}} The lines in the order they are written (the
+ *   package first); `cars` have the fee added to the first when there is no
+ *   package line; `totalCents` is null when nothing is priced.
+ */
+function receivedPlan(cleaned, pickupFeeCents = 0) {
+  const pieces = Array.isArray(cleaned?.pieces) ? cleaned.pieces : [];
+  const fee = Number.isInteger(pickupFeeCents) && pickupFeeCents > 0 ?
+    pickupFeeCents : 0;
+  const packageLine = pieces.length > 0 ? {
+    pieces, pickupFeeCents: fee,
+    priceCents: lineTotalCents(pieces, fee),
+  } : null;
+  const cars = (Array.isArray(cleaned?.cars) ? cleaned.cars : [])
+      .map((car, i) => !packageLine && i === 0 && fee > 0 ? {
+        ...car, pickupFeeCents: fee,
+        priceCents: (Number.isInteger(car.priceCents) ? car.priceCents : 0) +
+          fee} : car);
+  const prices = [packageLine ? packageLine.priceCents : null,
+    ...cars.map((c) => c.priceCents)]
+      .filter((c) => Number.isInteger(c));
+  return {
+    packageLine,
+    cars,
+    totalCents: prices.length ? prices.reduce((a, b) => a + b, 0) : null,
+    lineCount: (packageLine ? 1 : 0) + cars.length,
+  };
+}
+
+/**
+ * The line body for one car of a received request: the same document staff
+ * make when they add a waiting car at the counter (`containerLineRecord`,
+ * kind "car", VIN fields), with the request's customer, receiver and
+ * destination, the car's price, the receipt fields (source and requestId say
+ * where it came from) and which request piece it is. A car ships by sea.
+ *
+ * @param {object} request The stored request.
+ * @param {object} car One of cleanReceivePieces().cars (priceCents already
+ *   includes a pickup fee that rides on it).
+ * @param {object} args {lineId, requestId, payOnArrival, staffUid,
+ *   receivedAt, photoPaths (the car's own), proof (extra fields typed at the
+ *   counter: contents, weightLb, weightKg, declaredValueCents)}.
+ * @return {object} The line, ready to write (the caller adds trackingCode,
+ *   paidCents, createdAt, updatedAt and businessId).
+ */
+function requestCarLineRecord(request, car, args) {
+  const proof = asRow(args.proof);
+  const record = containerLineRecord({
+    kind: CAR_PIECE_KIND,
+    vinNumber: car.vin,
+    carMake: car.make,
+    carModel: car.model,
+    carYear: String(car.year ?? ""),
+    priceCents: car.priceCents,
+    ...requestLineContacts(request, args),
+    photoPaths: args.photoPaths,
+    contents: proof.contents,
+    weightLb: proof.weightLb,
+    weightKg: proof.weightKg,
+    declaredValueCents: proof.declaredValueCents,
+    shipMode: "sea",
+  }, {
+    containerId: "",
+    containerStatus: LINE_STATUS_WAITING,
+    addedByStaffId: args.staffUid,
+  });
+  return {
+    ...record,
+    ...lineReceiptFields({
+      lineId: args.lineId,
+      source: request?.payment?.timing === "card" ? "card_order" : "request",
+      requestId: args.requestId,
+      receivedAt: args.receivedAt,
+    }),
+    ...(["laawol", "business"].includes(request?.foundVia) ?
+      {foundVia: request.foundVia} : {}),
+    requestPieceId: text(car.id, 40),
+    carRuns: car.runs !== false,
+    carTransport: text(car.transport, 20),
+    ...(Number.isInteger(car.pickupFeeCents) && car.pickupFeeCents > 0 ?
+      {pickupFeeCents: car.pickupFeeCents} : {}),
+  };
+}
+
+/**
+ * The request's photos by the line they go to: the package line gets those
+ * of its (non-car) pieces, each car line its own car's. Every path once.
+ *
+ * @param {object} request The stored request.
+ * @param {number} [max] The most photos copied in all.
+ * @return {{packagePaths: string[], carPaths: Map<string, string[]>}} The
+ *   source paths.
+ */
+function requestPhotoSources(request, max = 5) {
+  const used = new Set();
+  const take = (piece) => (Array.isArray(piece?.photoPaths) ?
+    piece.photoPaths : [])
+      .map((path) => String(path || ""))
+      .filter((path) => {
+        if (!path || used.has(path)) return false;
+        used.add(path);
+        return true;
+      });
+  const pieces = Array.isArray(request?.pieces) ?
+    request.pieces.map(asRow) : [];
+  const packagePaths = pieces.filter((p) => !isCarPiece(p))
+      .flatMap(take).slice(0, max);
+  const carPaths = new Map(pieces.filter(isCarPiece)
+      .map((p) => [text(p.id, 40), take(p).slice(0, max)]));
+  return {packagePaths, carPaths};
+}
+
+/**
+ * Money spread over lines in order, each up to what it can still take.
+ * Used for the online payment and for money taken at the counter when one
+ * Received makes several lines; with one line it is that line's share.
+ *
+ * @param {number} cents What is paid (whole cents).
+ * @param {Array<?number>} capacities What each line can take (its price
+ *   less what was already credited); null/absent: no price, takes nothing.
+ * @return {number[]} The share of each line, same order; their sum is the
+ *   smaller of `cents` and the capacities' sum.
+ */
+function spreadCents(cents, capacities) {
+  let left = Number.isInteger(cents) && cents > 0 ? cents : 0;
+  return (Array.isArray(capacities) ? capacities : []).map((cap) => {
+    const room = Number.isInteger(cap) && cap > 0 ? cap : 0;
+    const take = Math.min(left, room);
+    left -= take;
+    return take;
+  });
+}
+
 module.exports = {
   REQUEST_LINE_FIELDS,
+  REQUEST_CAR_LINE_FIELDS,
+  MIN_CAR_VIN,
+  isCarPiece,
+  carName,
+  receivedPlan,
+  requestCarLineRecord,
+  requestPhotoSources,
+  spreadCents,
   MAX_RECEIVE_PIECES,
-  carAsLinePiece,
   receivePrefillCents,
   receivePrefillPickupFeeCents,
   cleanReceivePickupFee,

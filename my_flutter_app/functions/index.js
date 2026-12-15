@@ -51600,9 +51600,10 @@ async function loadPackageRequestOption(db, businessId, business,
     loadComparisonInputs(db, businessId),
   ]);
   if (!destinationDoc.exists) return null;
+  // A business that takes cars only is a valid target (a car request).
   const option = packageRequests.requestOption({businessId, business,
     destinationId, destination: destinationDoc.data() || {}, locations,
-    ...comparison, nowMs: Date.now()});
+    ...comparison, nowMs: Date.now(), allowCarsOnly: true});
   return option ? {...option, priceListDoc: comparison.priceListDoc} : null;
 }
 
@@ -51640,7 +51641,8 @@ async function loadComparisonInputs(db, businessId) {
  * @param {object} businessDoc The business snapshot.
  * @return {Promise<object[]>} requestOption rows.
  */
-async function packageRequestOptionsOf(db, businessDoc) {
+async function packageRequestOptionsOf(db, businessDoc,
+    {allowCarsOnly = false} = {}) {
   const business = businessDoc.data() || {};
   const [destinations, locations, comparison] = await Promise.all([
     businessDoc.ref.collection("destinationCountries")
@@ -51652,6 +51654,7 @@ async function packageRequestOptionsOf(db, businessDoc) {
   return destinations.docs.map((doc) => packageRequests.requestOption({
     businessId: businessDoc.id, business, destinationId: doc.id,
     destination: doc.data() || {}, locations, ...comparison, nowMs,
+    allowCarsOnly,
   })).filter(Boolean);
 }
 
@@ -51879,13 +51882,17 @@ async function deliverPackageRequestMessage(db, rowRef, row, claim) {
 
 /**
  * Who may answer package requests at a business right now: the owner and
- * the staff with the containers section, not blocked.
+ * the staff with the containers section, not blocked. For a request to a
+ * business that takes cars only (`carsOnly`), the staff with the transport
+ * section too (package_requests.requestAlertSections).
  *
  * @param {object} db Firestore.
  * @param {string} businessId The business.
+ * @param {?object} [request] The request, when it is about one.
  * @return {Promise<Map<string, object>>} uid => user.
  */
-async function packageRequestStaffOf(db, businessId) {
+async function packageRequestStaffOf(db, businessId, request = null) {
+  const sections = packageRequests.requestAlertSections(request);
   const [businessDoc, staffSnap] = await Promise.all([
     db.collection("businesses").doc(businessId).get(),
     db.collection("users").where("businessId", "==", businessId)
@@ -51895,7 +51902,9 @@ async function packageRequestStaffOf(db, businessId) {
   for (const doc of staffSnap.docs) {
     const user = {id: doc.id, ...doc.data()};
     if (accountAccessBlocked(user)) continue;
-    if (!hasBusinessPermission(user, CONTAINER_SECTION)) continue;
+    if (!sections.some((section) => hasBusinessPermission(user, section))) {
+      continue;
+    }
     people.set(doc.id, user);
   }
   const ownerUid = String(businessDoc.data()?.ownerUid || "").trim();
@@ -51920,7 +51929,7 @@ async function packageRequestStaffOf(db, businessId) {
 async function notifyPackageRequestStaff(db, {businessId, requestId, request,
   event, words: customWords}) {
   try {
-    const people = await packageRequestStaffOf(db, businessId);
+    const people = await packageRequestStaffOf(db, businessId, request);
     const rings = requestRing.eventRings(event);
     await Promise.all([...people.values()].map((user) => {
       const words = typeof customWords === "function" ?
@@ -52125,7 +52134,7 @@ exports.ringPackageRequestAgain = onDocumentCreated(
       // Re-check who may answer now: the first ring may be 30 s old and
       // somebody may have been removed since.
       const eligible = await packageRequestStaffOf(db,
-          claimed.ring.businessId).then((m) => [...m.keys()])
+          claimed.ring.businessId, claimed.row).then((m) => [...m.keys()])
           .catch(() => claimed.ring.uids);
       await ringPackageRequestAgain(db, {
         uids: requestRing.stillEligible(claimed.ring.uids, eligible),
@@ -52181,7 +52190,7 @@ function closeRequestPatch(request, status, entry, nowMs, reason = "") {
  * @param {object} db Firestore.
  * @return {Promise<object[]>} requestOption rows, by country then name.
  */
-async function allPackageRequestOptions(db) {
+async function allPackageRequestOptions(db, {allowCarsOnly = false} = {}) {
   const businesses = await db.collection("businesses")
       .where("packageRequestSettings.acceptRequests", "==", true)
       .limit(500)
@@ -52190,14 +52199,53 @@ async function allPackageRequestOptions(db) {
   for (const group of inGroups(businesses.docs.filter((doc) =>
     String(doc.data()?.status) === "approved"), 10)) {
     const lists = await Promise.all(group.map((doc) =>
-      packageRequestOptionsOf(db, doc)));
+      packageRequestOptionsOf(db, doc, {allowCarsOnly})));
     lists.forEach((list) => options.push(...list));
+  }
+  if (allowCarsOnly) {
+    options.push(...await carsOnlyPackageOptions(db,
+        new Set(businesses.docs.map((doc) => doc.id))));
   }
   options.sort((a, b) => a.country.name.localeCompare(b.country.name) ||
     a.businessName.localeCompare(b.businessName));
   // Each row says how often its business answers an ask (§5.1).
   await addAskFields(db, options);
   return options;
+}
+
+let carsOnlyOptionsCache = {atMs: 0, options: null};
+
+/**
+ * The rows of the businesses that take cars but are not switched on for
+ * package requests (docs/ONE_DOOR.md section 9): approved, carTransport on,
+ * a destination active with car transport. One scan of the approved
+ * businesses (the way the old car marketplace reads them), kept for a
+ * minute outside the emulator.
+ *
+ * @param {object} db Firestore.
+ * @param {Set<string>} skipIds Businesses already listed as taking requests.
+ * @return {Promise<object[]>} The carsOnly option rows.
+ */
+async function carsOnlyPackageOptions(db, skipIds) {
+  const nowMs = Date.now();
+  const cached = process.env.FUNCTIONS_EMULATOR === "true" ? null :
+    carsOnlyOptionsCache;
+  if (cached && cached.options && nowMs - cached.atMs < 60 * 1000) {
+    return cached.options.filter((row) => !skipIds.has(row.businessId));
+  }
+  const approved = await db.collection("businesses")
+      .where("status", "==", "approved").limit(2000).get();
+  const candidates = approved.docs.filter((doc) =>
+    businessHasCarService(doc.data()?.enabledServices));
+  const rows = [];
+  for (const group of inGroups(candidates, 10)) {
+    const lists = await Promise.all(group.map((doc) =>
+      packageRequestOptionsOf(db, doc, {allowCarsOnly: true})));
+    lists.forEach((list) => rows.push(...list.filter((row) =>
+      row.carsOnly === true)));
+  }
+  if (cached) carsOnlyOptionsCache = {atMs: nowMs, options: rows};
+  return rows.filter((row) => !skipIds.has(row.businessId));
 }
 
 /**
@@ -53346,6 +53394,8 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
         label: when.location.label, address: when.location.address} : null,
       plannedDate: when.plannedDate,
       plannedWindow: when.plannedWindow,
+      // A business with no hours of its own: no day, it contacts them.
+      ...(when.toArrange ? {handoffToArrange: true} : {}),
     };
     if (handoff === packageRequests.HANDOFF.COLLECT) {
       where = {pickup: {
@@ -53809,8 +53859,10 @@ exports.listPackageRequestOptions = onCall(
         }
         const business = businessDoc.data() || {};
         const settings = packageRequests.requestSettingsOf(business);
-        const options = settings.acceptRequests ?
-          await packageRequestOptionsOf(db, businessDoc) : [];
+        // A business not switched on for requests may still take cars: its
+        // rows (carsOnly) are the only ones it has.
+        const options = await packageRequestOptionsOf(db, businessDoc,
+            {allowCarsOnly: true});
         const askEnabled = await addAskFields(db, options);
         return {
           askEnabled,
@@ -53820,12 +53872,16 @@ exports.listPackageRequestOptions = onCall(
             phone: String(business.phone || ""),
             profileImageUrl: String(business.profileImageUrl || ""),
             slug,
-            acceptRequests: settings.acceptRequests,
+            // Cars only: a business that takes cars but is not switched on
+            // for requests still has a form page, with its car rows.
+            acceptRequests: settings.acceptRequests ||
+              options.some((row) => row.carsOnly === true),
           },
           options,
         };
       }
-      const options = await allPackageRequestOptions(db);
+      const options = await allPackageRequestOptions(db,
+          {allowCarsOnly: true});
       return {business: null, askEnabled: await packageAsksEnabled(db),
         options};
     },
@@ -54989,7 +55045,8 @@ exports.receivePackageRequest = onCall(
           first.lineId) {
         return {success: true, lineId: first.lineId,
           trackingCode: String(first.trackingCode || ""), paidCents: 0,
-          paymentId: "", alreadyReceived: true};
+          paymentId: "", alreadyReceived: true,
+          lines: receivedLinesResult(first)};
       }
       if (!packageRequests.isOpenStatus(first.status)) {
         throw requestError("failed-precondition", "request_closed",
@@ -54997,8 +55054,8 @@ exports.receivePackageRequest = onCall(
       }
       requireAskChosen(first);
       const card = packageRequests.isCardPaid(first);
-      const {pieces, errors} =
-        requestReceive.cleanReceivePieces(data.pieces, first);
+      const cleaned = requestReceive.cleanReceivePieces(data.pieces, first);
+      const errors = cleaned.errors;
       if (data.pieces !== undefined && data.pieces !== null &&
           !Array.isArray(data.pieces)) {
         errors.push("pieces_required");
@@ -55006,8 +55063,10 @@ exports.receivePackageRequest = onCall(
       const fee = requestReceive.cleanReceivePickupFee(
           data.pickupFeeCents, first);
       errors.push(...fee.errors);
-      const totalCents = requestReceive.receivedTotalCents(pieces,
-          fee.pickupFeeCents);
+      // One line for the pieces that are not cars, one line for each car
+      // (docs/ONE_DOOR.md section 5); the total is all of them.
+      const plan = requestReceive.receivedPlan(cleaned, fee.pickupFeeCents);
+      const totalCents = plan.totalCents;
       const payment = containerRegistrationPayment(data);
       // Paid online with Pay now: the counter does not charge it again
       // (paid - refunded, never more than the price).
@@ -55044,46 +55103,78 @@ exports.receivePackageRequest = onCall(
       // requirement never applies (the line's source is the request).
       await lineProofChecks(db, {businessId, uid,
         photoPaths: proof.fields.photoPaths, source: "request", shipMode});
-      const trackingCode = await generateTrackingCode(
-          CONTAINER_LINE_CODE_PREFIX, "containerLines");
-      const lineRef = db.collection("containerLines").doc();
+      // A code for each line, all different.
+      const codes = [];
+      for (let i = 0; i < plan.lineCount; i++) {
+        let code = "";
+        do {
+          code = await generateTrackingCode(
+              CONTAINER_LINE_CODE_PREFIX, "containerLines");
+        } while (codes.includes(code));
+        codes.push(code);
+      }
+      const lineRefs = codes.map(() => db.collection("containerLines").doc());
       const nowMs = Date.now();
       // The customer's own photos ride along: copied from the request's
       // folder into the line's, first, then what staff added (5 at most).
-      const copied = await copyRequestPhotos(businessId, ref.id, first);
-      const photoPaths = [...copied, ...proof.fields.photoPaths]
+      // A car's photos go to its car line, the rest to the package line.
+      const sources = requestReceive.requestPhotoSources(first);
+      const packageCopied = plan.packageLine ? await copyRequestPhotos(
+          businessId, ref.id, sources.packagePaths, "") : [];
+      const carCopied = new Map();
+      for (const car of plan.cars) {
+        carCopied.set(car.id, await copyRequestPhotos(businessId, ref.id,
+            sources.carPaths.get(car.id) || [], `_${car.id}`));
+      }
+      const uniquePhotos = (list) => list
           .filter((path, i, all) => all.indexOf(path) === i)
           .slice(0, packageProof.MAX_PHOTOS);
       const proofSettings = packageProof.proofSettingsOf(
           (await db.collection("businesses").doc(businessId).get()).data() ||
           {});
+      // What each line costs, in the order they are written, and how the
+      // money already paid is spread over them (first line first, each up
+      // to its price).
+      const prices = [...(plan.packageLine ? [plan.packageLine.priceCents] :
+        []), ...plan.cars.map((c) => c.priceCents)];
       const cardPaidCents = card ? Math.min(
           Number(first.payment?.paidCents) || 0,
           totalCents === null ? Infinity : totalCents) : 0;
-      const paymentRecord = payment ?
-        containerLinePaymentRecord(payment, uid) :
-        (card && cardPaidCents > 0 ? {
-          amountCents: cardPaidCents, method: "other",
-          note: "Paid online by card", receivedByStaffId: uid,
-          recordedByStaffId: uid, reverted: false,
-          source: "card_order"} : null);
-      const payRef = paymentRecord ?
-        db.collection("containerLinePayments").doc() : null;
-      // The online payment, recorded the way a card order's is (source
-      // "card_order": an online payment nobody holds in hand).
-      const payNowRecord = payNowCredit > 0 ? {
-        amountCents: payNowCredit, method: "card_online",
-        note: "Paid online by card (Pay now)", receivedByStaffId: uid,
-        recordedByStaffId: uid, reverted: false, source: "card_order",
-        payNow: true} : null;
-      const payNowRef = payNowRecord ?
-        db.collection("containerLinePayments").doc() : null;
+      const payNowSplit = requestReceive.spreadCents(payNowCredit, prices);
+      const roomAfterOnline = prices.map((price, i) =>
+        (Number.isInteger(price) ? price : 0) - payNowSplit[i]);
+      const counterSplit = payment ? requestReceive.spreadCents(
+          payment.amountCents, roomAfterOnline) : prices.map(() => 0);
+      const cardSplit = card ? requestReceive.spreadCents(
+          cardPaidCents, prices) : prices.map(() => 0);
+      const counterRecord = payment ? containerLinePaymentRecord(payment, uid) :
+        null;
+      const money = lineRefs.map((_, i) => ({
+        pay: counterRecord && counterSplit[i] > 0 ? {
+          ref: db.collection("containerLinePayments").doc(),
+          record: {...counterRecord, amountCents: counterSplit[i]}} :
+          (cardSplit[i] > 0 ? {
+            ref: db.collection("containerLinePayments").doc(),
+            record: {amountCents: cardSplit[i], method: "other",
+              note: "Paid online by card", receivedByStaffId: uid,
+              recordedByStaffId: uid, reverted: false,
+              source: "card_order"}} : null),
+        // The online payment, recorded the way a card order's is (source
+        // "card_order": an online payment nobody holds in hand).
+        payNow: payNowSplit[i] > 0 ? {
+          ref: db.collection("containerLinePayments").doc(),
+          record: {amountCents: payNowSplit[i], method: "card_online",
+            note: "Paid online by card (Pay now)", receivedByStaffId: uid,
+            recordedByStaffId: uid, reverted: false, source: "card_order",
+            payNow: true}} : null,
+      }));
       const name = requestStaffName(user);
-      const result = await db.runTransaction(async (tx) => {
+      const receive = () => db.runTransaction(async (tx) => {
         const row = await readBusinessRequestIn(tx, ref, businessId);
         if (row.status === packageRequests.STATUS.RECEIVED && row.lineId) {
           return {already: true, lineId: row.lineId,
-            trackingCode: String(row.trackingCode || "")};
+            trackingCode: String(row.trackingCode || ""),
+            lines: receivedLinesResult(row)};
         }
         if (!packageRequests.isOpenStatus(row.status)) {
           throw requestError("failed-precondition", "request_closed",
@@ -55107,52 +55198,138 @@ exports.receivePackageRequest = onCall(
                 "Check the pieces.",
               {reason: final.errors[0], reasons: final.errors});
         }
-        const line = requestReceive.requestLineRecord(row, {
-          lineId: lineRef.id,
-          requestId: ref.id,
-          pieces: final.pieces,
-          pickupFeeCents: requestReceive.cleanReceivePickupFee(
-              data.pickupFeeCents, row).pickupFeeCents,
-          payOnArrival: data.payOnArrival === true,
-          staffUid: uid,
-          receivedAt: FirestoreTimestamp.fromMillis(nowMs),
-          photoPaths,
-          contents: proof.fields.contents,
-          weightLb: proof.fields.weightLb,
-          weightKg: proof.fields.weightKg,
-          declaredValueCents: proof.fields.declaredValueCents,
-          shipMode: data.shipMode ? shipMode : shipModeOf(row.shipMode),
-        });
-        const paidCents = (paymentRecord ? paymentRecord.amountCents : 0) +
-          (payNowRecord ? payNowRecord.amountCents : 0);
-        tx.set(lineRef, {
-          businessId,
-          ...line,
-          ...mintPickupCode(proofSettings),
-          paidCents,
-          trackingCode,
-          createdAt: FirestoreFieldValue.serverTimestamp(),
-          updatedAt: FirestoreFieldValue.serverTimestamp(),
-        });
-        if (payRef) {
-          tx.set(payRef, {businessId, lineId: lineRef.id, ...paymentRecord,
-            createdAt: FirestoreFieldValue.serverTimestamp()});
+        const finalFee = requestReceive.cleanReceivePickupFee(
+            data.pickupFeeCents, row).pickupFeeCents;
+        const finalPlan = requestReceive.receivedPlan(final, finalFee);
+        // The money was spread over the lines read above: if the lines or
+        // their prices moved, nothing is written.
+        const finalPrices = [...(finalPlan.packageLine ?
+          [finalPlan.packageLine.priceCents] : []),
+        ...finalPlan.cars.map((c) => c.priceCents)];
+        if (finalPrices.length !== prices.length ||
+            finalPrices.some((price, i) => price !== prices[i])) {
+          throw new HttpsError("aborted",
+              "The request changed while you were receiving it. Open it " +
+              "again.", {reason: "request_changed"});
         }
-        if (payNowRef) {
-          tx.set(payNowRef, {businessId, lineId: lineRef.id,
-            ...payNowRecord,
-            createdAt: FirestoreFieldValue.serverTimestamp()});
+        // One line per group, written together or not at all.
+        const built = [];
+        let index = 0;
+        const extraPhotos = proof.fields.photoPaths;
+        if (finalPlan.packageLine) {
+          built.push({kind: "package", ref: lineRefs[index],
+            code: codes[index], pieceIds: finalPlan.packageLine.pieces
+                .map((p) => p.id),
+            label: finalPlan.packageLine.pieces
+                .map((p) => p.description || p.kind).join(", ").slice(0, 160),
+            line: requestReceive.requestLineRecord(row, {
+              lineId: lineRefs[index].id,
+              requestId: ref.id,
+              pieces: finalPlan.packageLine.pieces,
+              pickupFeeCents: finalPlan.packageLine.pickupFeeCents,
+              payOnArrival: data.payOnArrival === true,
+              staffUid: uid,
+              receivedAt: FirestoreTimestamp.fromMillis(nowMs),
+              photoPaths: uniquePhotos([...packageCopied, ...extraPhotos]),
+              contents: proof.fields.contents,
+              weightLb: proof.fields.weightLb,
+              weightKg: proof.fields.weightKg,
+              declaredValueCents: proof.fields.declaredValueCents,
+              shipMode: data.shipMode ? shipMode : shipModeOf(row.shipMode),
+            })});
+          index += 1;
         }
+        for (const car of finalPlan.cars) {
+          // Staff's proof fields ride on the first line made.
+          const isFirst = built.length === 0;
+          built.push({kind: "car", ref: lineRefs[index],
+            code: codes[index], pieceIds: [car.id],
+            label: requestReceive.carName(car).slice(0, 160),
+            lockRef: containerVinLockRef(db, businessId, car.vin),
+            vin: car.vin,
+            line: requestReceive.requestCarLineRecord(row, car, {
+              lineId: lineRefs[index].id,
+              requestId: ref.id,
+              payOnArrival: data.payOnArrival === true,
+              staffUid: uid,
+              receivedAt: FirestoreTimestamp.fromMillis(nowMs),
+              photoPaths: uniquePhotos([...(carCopied.get(car.id) || []),
+                ...(isFirst ? extraPhotos : [])]),
+              proof: isFirst ? proof.fields : {},
+            })});
+          index += 1;
+        }
+        // Each car takes its VIN lock like any car staff add: the same car
+        // cannot be waiting twice, nor waiting and on a container. Read
+        // before anything is written.
+        const locks = [];
+        for (const one of built.filter((b) => b.kind === "car")) {
+          try {
+            locks.push({one, doc: await takeVinLock(tx, db, {businessId,
+              lockRef: one.lockRef, vin: one.vin})});
+          } catch (error) {
+            // The same refusal, naming the car so the screen can say which.
+            if (error?.details?.reason === "vin_already_loaded") {
+              throw new HttpsError(error.code, error.message, {
+                ...error.details, pieceId: one.pieceIds[0], vin: one.vin});
+            }
+            throw error;
+          }
+        }
+        const paidOf = (i) =>
+          (money[i].pay ? money[i].pay.record.amountCents : 0) +
+          (money[i].payNow ? money[i].payNow.record.amountCents : 0);
+        for (const {one, doc} of locks) {
+          const lockBody = {
+            businessId, vinNumber: one.vin, containerId: "",
+            lineId: one.ref.id,
+            updatedAt: FirestoreFieldValue.serverTimestamp(),
+          };
+          if (doc.exists) tx.set(one.lockRef, lockBody);
+          else tx.create(one.lockRef, lockBody);
+        }
+        built.forEach((one, i) => {
+          tx.set(one.ref, {
+            businessId,
+            ...one.line,
+            ...mintPickupCode(proofSettings),
+            paidCents: paidOf(i),
+            trackingCode: one.code,
+            createdAt: FirestoreFieldValue.serverTimestamp(),
+            updatedAt: FirestoreFieldValue.serverTimestamp(),
+          });
+          for (const entry of [money[i].pay, money[i].payNow]) {
+            if (entry) {
+              tx.set(entry.ref, {businessId, lineId: one.ref.id,
+                ...entry.record,
+                createdAt: FirestoreFieldValue.serverTimestamp()});
+            }
+          }
+        });
+        const primary = built[0];
+        const onlinePayments = built.flatMap((one, i) => money[i].payNow ? [{
+          id: money[i].payNow.ref.id, lineId: one.ref.id,
+          amountCents: money[i].payNow.record.amountCents}] : []);
         tx.update(ref, requestPatch(row, {
           // A link nobody paid closes with the request (the counter takes
-          // the money); a paid one remembers which line payment it became.
-          ...(payNowRef ? {payNow: packagePayNow.receivedPayNow(row.payNow, {
-            linePaymentId: payNowRef.id, lineId: lineRef.id,
-            totalCents: line.priceCents, nowMs})} :
+          // the money); a paid one remembers which line payment(s) it
+          // became.
+          ...(onlinePayments.length > 0 ?
+            {payNow: packagePayNow.receivedPayNow(row.payNow, {
+              linePaymentId: onlinePayments[0].id,
+              lineId: onlinePayments[0].lineId,
+              linePayments: onlinePayments,
+              totalCents: finalPlan.totalCents, nowMs})} :
             packagePayNow.closePatch(row, nowMs)),
           status: packageRequests.STATUS.RECEIVED,
-          lineId: lineRef.id,
-          trackingCode,
+          // The first line is the request's line (the package, else the
+          // first car); every line is listed beside it.
+          lineId: primary.ref.id,
+          trackingCode: primary.code,
+          lineIds: built.map((one) => one.ref.id),
+          receivedLines: built.map((one) => ({lineId: one.ref.id,
+            trackingCode: one.code, kind: one.kind, label: one.label,
+            pieceIds: one.pieceIds})),
           receivedAt: FirestoreTimestamp.fromMillis(nowMs),
           receivedAtMs: nowMs,
           closedAt: FirestoreTimestamp.fromMillis(nowMs),
@@ -55165,38 +55342,80 @@ exports.receivePackageRequest = onCall(
                   byName: name, piecesAdded: final.added,
                   piecesRemoved: final.removed}) : row.history,
               {atMs: nowMs, action: "received", byUid: uid, byName: name,
-                ...(Number.isInteger(line.priceCents) ?
-                  {totalCents: line.priceCents} : {})}),
+                ...(Number.isInteger(finalPlan.totalCents) ?
+                  {totalCents: finalPlan.totalCents} : {})}),
         }));
-        return {already: false, lineId: lineRef.id, trackingCode, paidCents,
-          line};
+        const paidCents = built.reduce((sum, _, i) => sum + paidOf(i), 0);
+        const counterPay = money.find((m) => m.pay);
+        return {already: false, lineId: primary.ref.id,
+          trackingCode: primary.code, paidCents, built,
+          paymentId: counterPay ? counterPay.pay.ref.id : ""};
       });
+      let result;
+      try {
+        result = await receive();
+      } catch (error) {
+        // Lost the race to create a VIN lock: run again, and this time read
+        // the winner's lock and refuse with its holder.
+        if (error?.code !== 6 && error?.code !== "already-exists") throw error;
+        result = await receive();
+      }
       if (result.already) {
         return {success: true, lineId: result.lineId,
           trackingCode: result.trackingCode, paidCents: 0, paymentId: "",
-          alreadyReceived: true};
+          alreadyReceived: true, lines: result.lines};
       }
-      await queuePackageReceived(db, {lineRef, businessId, containerId: ""});
+      for (const one of result.built) {
+        await queuePackageReceived(db, {lineRef: one.ref, businessId,
+          containerId: ""});
+      }
       // The Checkout Session of an unpaid link, expired on Stripe.
       await packagePayNowHandlers.closeSessions(ref.id);
       await rememberLotCustomer(db, {
         businessId,
-        seen: lineLotCustomerSeen(result.line),
+        seen: lineLotCustomerSeen(result.built[0].line),
         source: "container",
         staffId: uid,
       });
-      await containerLineAudit(businessId, lineRef.id, result.line,
-          "line_added", uid,
-          `Received ${containerLineTitle(result.line)} from request ` +
-          `${String(first.code || "")}` +
-          (result.line.destinationCountryName ?
-            `, going to ${result.line.destinationCountryName}` : "") +
-          ", waiting for a container");
-      return {success: true, lineId: lineRef.id, trackingCode,
-        paidCents: result.paidCents, paymentId: payRef ? payRef.id : "",
-        alreadyReceived: false};
+      for (const one of result.built) {
+        await containerLineAudit(businessId, one.ref.id, one.line,
+            "line_added", uid,
+            `Received ${containerLineTitle(one.line)} from request ` +
+            `${String(first.code || "")}` +
+            (one.line.destinationCountryName ?
+              `, going to ${one.line.destinationCountryName}` : "") +
+            ", waiting for a container");
+      }
+      return {success: true, lineId: result.lineId,
+        trackingCode: result.trackingCode, paidCents: result.paidCents,
+        paymentId: result.paymentId, alreadyReceived: false,
+        lines: result.built.map((one) => ({lineId: one.ref.id,
+          trackingCode: one.code, kind: one.kind, label: one.label,
+          pieceIds: one.pieceIds}))};
     },
 );
+
+/**
+ * The lines a received request made, as the receive answer lists them:
+ * every one, or (a request received before cars had lines of their own)
+ * the single line it has.
+ *
+ * @param {object} row The stored request.
+ * @return {object[]} [{lineId, trackingCode, kind, label, pieceIds}].
+ */
+function receivedLinesResult(row) {
+  const stored = Array.isArray(row?.receivedLines) ? row.receivedLines : [];
+  if (stored.length > 0) {
+    return stored.map((one) => ({lineId: String(one.lineId || ""),
+      trackingCode: String(one.trackingCode || ""),
+      kind: one.kind === "car" ? "car" : "package",
+      label: String(one.label || ""),
+      pieceIds: Array.isArray(one.pieceIds) ? one.pieceIds : []}));
+  }
+  return row?.lineId ? [{lineId: String(row.lineId),
+    trackingCode: String(row.trackingCode || ""), kind: "package",
+    label: "", pieceIds: []}] : [];
+}
 
 /**
  * The counter's look-up of a request by the code the sender was given
@@ -55230,21 +55449,22 @@ async function lookupPackageRequestByCode(db, {uid, data}) {
 }
 
 /**
- * The customer's request photos, copied onto the line being received
+ * The customer's request photos, copied onto a line being received
  * (docs/AIR_PACKAGES.md §4.2): `packagePhotos/{businessId}/req/
- * {requestId}_{n}.{ext}`, the source's extension kept. A copy that fails
+ * {requestId}{tag}_{n}.{ext}`, the source's extension kept. A copy that fails
  * (the file gone, the emulator without it) is left out rather than
  * refusing the counter; at most MAX_PHOTOS are copied.
  *
  * @param {string} businessId The business.
  * @param {string} requestId The request.
- * @param {object} request The stored request (pieces[].photoPaths).
+ * @param {string[]} paths The request photos this line takes (the package
+ *   line those of its pieces, a car line its own car's).
+ * @param {string} [tag] Tells one line's copies from another's ("" for the
+ *   package, `_<pieceId>` for a car).
  * @return {Promise<string[]>} The copied paths.
  */
-async function copyRequestPhotos(businessId, requestId, request) {
-  const sources = (Array.isArray(request?.pieces) ? request.pieces : [])
-      .flatMap((piece) => Array.isArray(piece?.photoPaths) ?
-        piece.photoPaths : [])
+async function copyRequestPhotos(businessId, requestId, paths, tag = "") {
+  const sources = (Array.isArray(paths) ? paths : [])
       .map((path) => String(path || ""))
       .filter((path, i, all) => path && all.indexOf(path) === i)
       .slice(0, packageProof.MAX_PHOTOS);
@@ -55254,7 +55474,7 @@ async function copyRequestPhotos(businessId, requestId, request) {
     const found = source.match(/\.(jpg|jpeg|png|webp)$/i);
     const ext = (found ? found[1] : "jpg").toLowerCase();
     const target = packageProof.photoPath(businessId, "req",
-        `${requestId}_${index + 1}.${ext}`);
+        `${requestId}${tag}_${index + 1}.${ext}`);
     if (!target) continue;
     try {
       await bucket.file(source).copy(bucket.file(target));
@@ -55380,18 +55600,27 @@ async function cancelCardBarrelRequest(shipmentId, shipment) {
 async function runPackageRequestTimer(db, ref, nowMs) {
   const first = (await ref.get()).data();
   if (!first) return "";
-  // A received request's photos wait for its line to be ready for pickup.
+  // A received request's photos wait for its line(s) to be ready for pickup:
+  // every line a request made (a package and its cars), the last to arrive.
   let extra = {};
   if (first.status === packageRequests.STATUS.RECEIVED && first.lineId) {
-    const line = (await db.collection("containerLines")
-        .doc(String(first.lineId)).get()).data() || {};
+    const ids = Array.isArray(first.lineIds) && first.lineIds.length > 0 ?
+      first.lineIds.map(String) : [String(first.lineId)];
     let arrivedAtMs = 0;
-    if (String(line.containerStatus) === "arrived" && line.containerId) {
-      const box = (await db.collection("containers")
-          .doc(String(line.containerId)).get()).data() || {};
-      arrivedAtMs = packageRequests.toMillis(box.arrivedAt) || nowMs;
+    let allArrived = true;
+    for (const id of ids) {
+      const line = (await db.collection("containerLines").doc(id).get())
+          .data() || {};
+      if (String(line.containerStatus) === "arrived" && line.containerId) {
+        const box = (await db.collection("containers")
+            .doc(String(line.containerId)).get()).data() || {};
+        arrivedAtMs = Math.max(arrivedAtMs,
+            packageRequests.toMillis(box.arrivedAt) || nowMs);
+      } else {
+        allArrived = false;
+      }
     }
-    extra = arrivedAtMs ? {lineArrivedAtMs: arrivedAtMs} :
+    extra = allArrived && arrivedAtMs ? {lineArrivedAtMs: arrivedAtMs} :
       {checkedAtMs: nowMs};
   }
   // A waiting-request reminder due at night waits for the morning.

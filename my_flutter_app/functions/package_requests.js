@@ -161,6 +161,10 @@ const REQUEST_MESSAGES = Object.freeze({
   car_invalid: "Check the car: year, make, model and whether it runs.",
   car_not_offered: "This business does not take cars to that country.",
   too_many_cars: "A request can hold at most 3 cars.",
+  vin_required: "Enter the VIN of each car.",
+  vin_duplicate: "Two of the cars have the same VIN.",
+  packages_not_offered: "This business ships cars only. Remove the other " +
+    "items or choose another business.",
   piece_kind_invalid: "Choose what each piece is.",
   piece_description_required: "Say what each box or item is.",
   text_too_long: "One of the answers is too long.",
@@ -587,16 +591,24 @@ function bringInLocations(locations, settings) {
  * @return {object|null} The option, or null when this pair is not offered.
  */
 function requestOption({businessId, business, destinationId, destination,
-  locations, priceListDoc = null, planned = [], nowMs = 0}) {
+  locations, priceListDoc = null, planned = [], nowMs = 0,
+  allowCarsOnly = false}) {
   if (!business || text(business.status, 40) !== "approved") return null;
   const settings = requestSettingsOf(business);
-  if (!settings.acceptRequests || !text(business.requestSlug, 40)) return null;
-  if (!destination || destination.isActive !== true) return null;
+  const regular = settings.acceptRequests && text(business.requestSlug, 40) &&
+    destination && destination.isActive === true;
   const spots = bringInLocations(locations, settings);
   const bringIn = {available: spots.length > 0, locations: spots};
   const collect = {available: settings.pickup.enabled,
     areas: settings.pickup.enabled ? settings.pickup.areas : ""};
-  if (!bringIn.available && !collect.available) return null;
+  if (!regular || (!bringIn.available && !collect.available)) {
+    // A business that takes cars but never set up "Send a package" (or has
+    // no hand-off for packages) is offered for cars only
+    // (docs/ONE_DOOR.md section 9).
+    return allowCarsOnly ? carsOnlyOption({businessId, business,
+      destinationId, destination, locations, spots, settings, priceListDoc,
+      planned, nowMs}) : null;
+  }
   const price = Number(destination.barrelShippingPrice || 0);
   const option = {
     businessId,
@@ -623,6 +635,54 @@ function requestOption({businessId, business, destinationId, destination,
   // 2026-12-12: an air-only business showed under Sea).
   option.shipsBySea = shipsBySeaOf(option);
   return option;
+}
+
+/**
+ * The row of a business that takes cars to a country but does not take
+ * package requests: `takesCars: true`, `carsOnly: true`. It is offered only
+ * for a basket with a car, and takes the car alone (a piece that is not a
+ * car is refused `packages_not_offered`). The hand-off is bring-in at its
+ * main address with the opening hours it saved, or, with none,
+ * `handoffToArrange: true`: the request has no day or time and the business
+ * contacts the customer.
+ *
+ * @param {object} args {businessId, business, destinationId, destination,
+ *   locations, spots (bringInLocations), settings, priceListDoc, planned,
+ *   nowMs}.
+ * @return {object|null} The option, or null when the business does not take
+ *   cars there.
+ */
+function carsOnlyOption({businessId, business, destinationId, destination,
+  locations, spots, settings, priceListDoc, planned, nowMs}) {
+  if (!destination || !carOffer.takesCars(business, destination)) return null;
+  const main = (Array.isArray(locations) ? locations : [])[0];
+  const mainLocation = main ? {id: text(main.id, 120),
+    label: text(main.label, 120), address: text(main.address, 300)} : null;
+  const arrange = spots.length === 0;
+  return {
+    businessId,
+    businessName: text(business.name, 120) || businessId,
+    businessPhone: text(business.phone, 40),
+    profileImageUrl: text(business.profileImageUrl, 1000),
+    // The form link name, when the business has one; never made up here (a
+    // read must not write): without one the request is reached by its token.
+    slug: text(business.requestSlug, 40),
+    country: {id: destinationId,
+      name: text(destination.name, 120) || destinationId},
+    barrelPriceCents: null,
+    cardBarrelBooking: false,
+    takesCars: true,
+    carsOnly: true,
+    handoffToArrange: arrange,
+    bringIn: {available: true, locations: spots, mainLocation},
+    collect: {available: false, areas: ""},
+    timeZone: settings.timeZone,
+    ...comparisonFields({business, destinationId, destination,
+      priceListDoc, planned, nowMs, zone: settings.timeZone}),
+    // Cars go by sea (a car never rides on a flight).
+    shipsBySea: true,
+    shipsByAir: false,
+  };
 }
 
 /**
@@ -838,6 +898,11 @@ function cleanPieces(raw, ctx = {}) {
     item && typeof item === "object" && text(item.kind, 20) === "car").length;
   if (carCount > LIMIT.CARS) add("too_many_cars");
   if (carCount > 0 && ctx.takesCars !== true) add("car_not_offered");
+  // A business that takes cars only takes nothing else.
+  if (ctx.carsOnly === true && list.slice(0, LIMIT.PIECES).some((item) =>
+    !(item && typeof item === "object" && text(item.kind, 20) === "car"))) {
+    add("packages_not_offered");
+  }
   list.slice(0, LIMIT.PIECES).forEach((item, index) => {
     const piece = item && typeof item === "object" ? item : {};
     if (text(piece.kind, 20) === "car") {
@@ -1041,6 +1106,14 @@ function cleanWhen(input, {option, handoff, nowMs}) {
   let plannedDate = "";
   let plannedWindow = null;
   let pickup = null;
+  if (handoff === HANDOFF.BRING_IN && option.handoffToArrange === true) {
+    // A business with no opening hours of its own: no day, no time; it
+    // contacts the customer to arrange the hand-over.
+    const main = option.bringIn.mainLocation;
+    return {errors, plannedDate, plannedWindow, pickup, toArrange: true,
+      location: main && main.id ? {id: main.id, label: main.label,
+        address: main.address, hours: {}} : null};
+  }
   if (handoff === HANDOFF.BRING_IN) {
     const spots = option.bringIn.locations;
     const wanted = text(input.locationId, 120);
@@ -1125,11 +1198,13 @@ function validateSubmission(input, ctx) {
     return {precondition: "business_unavailable", errors: [], record: null,
       photoPaths: []};
   }
-  if (!requestSettingsOf(business).acceptRequests) {
+  const option = ctx.option;
+  // A business that takes cars only is not switched on for requests.
+  if (!requestSettingsOf(business).acceptRequests &&
+      !(option && option.carsOnly === true)) {
     return {precondition: "requests_off", errors: [], record: null,
       photoPaths: []};
   }
-  const option = ctx.option;
   if (!option) {
     return {precondition: "destination_unavailable", errors: [],
       record: null, photoPaths: []};
@@ -1167,6 +1242,7 @@ function validateSubmission(input, ctx) {
     cleanWhen(data, {option, handoff, nowMs: ctx.nowMs});
   when.errors.forEach(add);
   const {location, plannedDate, plannedWindow, pickup} = when;
+  const toArrange = when.toArrange === true;
   const zone = option.timeZone;
   const person = (raw, role) => {
     const value = raw && typeof raw === "object" ? raw : {};
@@ -1187,6 +1263,7 @@ function validateSubmission(input, ctx) {
     uid: ctx.uid,
     lang: text(data.language, 5),
     takesCars: option.takesCars === true,
+    carsOnly: option.carsOnly === true,
     nowMs: ctx.nowMs,
   });
   pieceErrors.forEach(add);
@@ -1212,6 +1289,10 @@ function validateSubmission(input, ctx) {
       plannedDate,
       plannedWindow,
       pickup,
+      ...(toArrange ? {handoffToArrange: true} : {}),
+      // Sent to a business that takes cars only: its alerts also reach the
+      // staff with the Transport section.
+      ...(option.carsOnly === true ? {carsOnly: true} : {}),
       shipMode,
       // Where the customer found the business (decision 4) and what they
       // sent it from; "" for clients from before price lists.
@@ -2082,6 +2163,8 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     plannedWindow: request.plannedWindow?.from ? {
       from: text(request.plannedWindow.from, 5),
       to: text(request.plannedWindow.to, 5)} : null,
+    // A business with no hours of its own: no day, it contacts the customer.
+    handoffToArrange: request.handoffToArrange === true,
     shipMode: request.shipMode === "air" ? "air" : "sea",
     pickup: request.pickup ? {
       address: text(request.pickup.address, LIMIT.ADDRESS),
@@ -2144,9 +2227,42 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       paidCents: Number(request.payment?.paidCents) || 0,
     },
     trackingCode: text(request.trackingCode, 40),
+    // One entry per line Received made (a package and each car): a car gets
+    // its own code (docs/ONE_DOOR.md section 5). Absent on older requests.
+    lines: receivedLinesView(request.receivedLines),
     receivedAt: iso(request.receivedAtMs || request.receivedAt),
     timeZone: businessTimeZone(request.timeZone),
   };
+}
+
+/**
+ * The staff sections whose holders are told about a request (and who ring
+ * for it): the Containers section, always. A request to a business that
+ * takes cars only (`carsOnly`) also goes to the staff with the Transport
+ * section - the people who work its cars (docs/ONE_DOOR.md section 9). The
+ * owner is always told.
+ *
+ * @param {object} request The stored request.
+ * @return {string[]} The sections: any one of them is enough.
+ */
+function requestAlertSections(request) {
+  return request && request.carsOnly === true ?
+    ["containers", "transport"] : ["containers"];
+}
+
+/**
+ * The lines a received request became, as the customer's page shows them.
+ *
+ * @param {*} raw The stored `receivedLines`.
+ * @return {Array<{trackingCode: string, kind: string, label: string}>}
+ *   Each line's code, "package" or "car", and what it holds.
+ */
+function receivedLinesView(raw) {
+  return (Array.isArray(raw) ? raw : []).slice(0, 25).map((entry) => ({
+    trackingCode: text(entry?.trackingCode, 40),
+    kind: entry?.kind === "car" ? "car" : "package",
+    label: text(entry?.label, 160),
+  })).filter((entry) => entry.trackingCode);
 }
 
 // ---------------------------------------------------------------------------
@@ -2309,6 +2425,8 @@ function requestNotificationText(event, request, language) {
 }
 
 module.exports = {
+  receivedLinesView,
+  requestAlertSections,
   shipsBySeaOf,
   normalizeRequestCode,
   staffReminderPlan,

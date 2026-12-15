@@ -90,7 +90,9 @@ import {
   readDollars,
   receiveDraftsFrom,
   receivePrefillOnePrice,
-  receivedLineStub,
+  receivedLineStubs,
+  receiveCarDraftsFrom,
+  type ReceiveCarDraft,
   receivePayload,
   receivePrefillPickupFeeCents,
   receiveTakesPickupFee,
@@ -365,7 +367,9 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
       )}
       <p className="panel-lede">Customers ask on your request link. Send each one an estimate on WhatsApp; confirmed requests wait in the Waiting list as Expected.</p>
       {business && !asRow(business.packageRequestSettings).acceptRequests && (
-        <p className="pkq-banner" role="status">You are not taking new requests. Turn them on in Request settings; open requests continue either way.</p>
+        (Array.isArray(business.enabledServices) ? business.enabledServices : []).includes("carTransport")
+          ? <p className="pkq-banner" role="status">You are not taking package requests. Customers can still send you cars here. Turn package requests on in Request settings; open requests continue either way.</p>
+          : <p className="pkq-banner" role="status">You are not taking new requests. Turn them on in Request settings; open requests continue either way.</p>
       )}
       {error && <div className="lst-form-error" role="alert">{error}</div>}
       {loading && rows.length === 0 ? (
@@ -1035,7 +1039,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
   const coming = useMemo(() => comingToday(expected, todayKey), [expected, todayKey]);
   const [receiving, setReceiving] = useState<Row | null>(null);
   const [cancelling, setCancelling] = useState("");
-  const [labels, setLabels] = useState<Row | null>(null);
+  const [labels, setLabels] = useState<Row[] | null>(null);
   const [detailId, setDetailId] = useState("");
   const detail = expected.find((row) => str(row.id) === detailId) ?? null;
   // The counter's lookup by the customer's code (docs/AIR_PACKAGES.md §4.10):
@@ -1109,7 +1113,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
       {detail && <RequestDetailDialog businessId={businessId} canRefund={canRefund} onClose={() => setDetailId("")} onFlash={onFlash} row={detail} />}
       {/* The labels dialog outlives the list: receiving the last expected
           request empties it, and the labels for that package must still print. */}
-      {labels && <ContainerLabelsDialog businessId={businessId} line={labels} lines={[labels]} onClose={() => setLabels(null)} />}
+      {labels && <ContainerLabelsDialog businessId={businessId} line={labels[0]} lines={labels} onClose={() => setLabels(null)} />}
     </>
   );
   if (expected.length === 0) {
@@ -1237,7 +1241,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
   row: Row;
   staffOptions: readonly { id: string; name: string }[];
   onClose: () => void;
-  onReceived: (line: Row) => void;
+  onReceived: (lines: Row[]) => void;
   onFlash: (message: string) => void;
   shipsByAir?: boolean;
   priceMode?: PriceMode;
@@ -1248,6 +1252,9 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
   // The load as it arrived: the request's pieces in phase 1's pieces editor
   // (the counter's), plus or minus what the customer actually brought.
   const [pieces, setPieces] = useState<PieceDraft[]>(() => receiveDraftsFrom(row));
+  // Each car of the request becomes a car line of its own: its VIN and price are typed here.
+  const [cars, setCars] = useState<ReceiveCarDraft[]>(() => receiveCarDraftsFrom(row));
+  const carsOnlyRequest = cars.length > 0 && pieces.length === 0;
   // One price for the whole package: opens on the estimate's total (pickup fee
   // left out) when every piece has an estimate (docs/PACKAGE_ONE_PRICE.md).
   const onePriceMode = priceMode === PRICE_MODE.PACKAGE;
@@ -1309,7 +1316,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
   const [pickupFee, setPickupFee] = useState(() => (receiveTakesPickupFee(row) ? ledgerCentsToInput(receivePrefillPickupFeeCents(row)) : ""));
 
   async function receive() {
-    const { pieces: payloadPieces, pickupFeeCents, error: problem } = receivePayload(pieces, receiveTakesPickupFee(row) ? pickupFee : null, pricing);
+    const { pieces: payloadPieces, pickupFeeCents, error: problem } = receivePayload(pieces, receiveTakesPickupFee(row) ? pickupFee : null, pricing, cars);
     if (problem) {
       setShowErrors(true);
       setError(REQUEST_ERROR_MESSAGES[problem] ?? CONTAINER_MESSAGES[problem as keyof typeof CONTAINER_MESSAGES] ?? REQUEST_ERROR_MESSAGES.price_invalid);
@@ -1337,7 +1344,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
     setBusy(true);
     setError("");
     try {
-      const result = await callRequest<{ lineId: string; trackingCode: string; alreadyReceived: boolean }>("receivePackageRequest", {
+      const result = await callRequest<{ lineId: string; trackingCode: string; alreadyReceived: boolean; lines?: { lineId: string; trackingCode: string; kind: string; label: string; pieceIds?: string[] }[] }>("receivePackageRequest", {
         businessId,
         requestId: str(row.id),
         pieces: payloadPieces,
@@ -1347,8 +1354,8 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
         ...proofPayloadFor(shipMode, proof),
         shipMode,
       });
-      onFlash(receivedFlash(result.trackingCode, result.alreadyReceived, l));
-      onReceived(receivedLineStub(result, payloadPieces, pickupFeeCents ?? null));
+      onFlash(receivedFlash(result.trackingCode, result.alreadyReceived, l, (result.lines ?? []).map((line) => line.trackingCode)));
+      onReceived(receivedLineStubs(result, payloadPieces, pickupFeeCents ?? null) as Row[]);
     } catch (err) {
       setError(requestFailure(err).message);
     } finally {
@@ -1396,7 +1403,37 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
               ))}
             </section>
           )}
-          <PiecesEditor
+          {cars.length > 0 && (
+            <section className="pkq-weigh" aria-label="Cars">
+              <h4>Cars</h4>
+              <small className="lst-hint">Each car becomes its own line with its own tracking code. Type the VIN (at least 6 characters) and the price.</small>
+              {cars.map((car, index) => (
+                <div className="pkq-weigh-row" key={car.id}>
+                  <span><strong data-no-translate>{car.name}</strong></span>
+                  <label className="lst-field">
+                    <span>VIN</span>
+                    <input
+                      autoCapitalize="characters"
+                      disabled={busy}
+                      maxLength={17}
+                      onChange={(event) => setCars((current) => current.map((entry, i) => (i === index ? { ...entry, vin: event.target.value.toUpperCase() } : entry)))}
+                      value={car.vin}
+                    />
+                  </label>
+                  <label className="lst-field">
+                    <span>Price ($)</span>
+                    <input
+                      disabled={busy}
+                      inputMode="decimal"
+                      onChange={(event) => setCars((current) => current.map((entry, i) => (i === index ? { ...entry, price: event.target.value } : entry)))}
+                      value={car.price}
+                    />
+                  </label>
+                </div>
+              ))}
+            </section>
+          )}
+          {!carsOnlyRequest && <PiecesEditor
             disabled={busy}
             id="pkq-receive-pieces"
             lang={l}
@@ -1408,7 +1445,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
             onOnePriceChange={setOnePrice}
             showErrors={showErrors}
             {...(collect ? { pickupFee, onPickupFeeChange: setPickupFee } : {})}
-          />
+          />}
           {proofSectionShown(shipMode) && (
             <ProofFields
               id="pkq-receive-proof"

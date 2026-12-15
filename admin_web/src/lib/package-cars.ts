@@ -128,6 +128,11 @@ export function optionTakesCars(option: { takesCars?: unknown } | null | undefin
   return option?.takesCars === true;
 }
 
+/** A business that ships cars only (never turned on "Send a package"): it takes the cars of a basket, nothing else. */
+export function optionCarsOnly(option: { carsOnly?: unknown } | null | undefined): boolean {
+  return option?.carsOnly === true;
+}
+
 /** Whether to offer the Car choice at all: at least one business here takes cars. */
 export function carsOffered(options: readonly { takesCars?: unknown }[]): boolean {
   return options.some(optionTakesCars);
@@ -135,19 +140,44 @@ export function carsOffered(options: readonly { takesCars?: unknown }[]): boolea
 
 /**
  * The basket a business is shown and priced on: a business that does not take
- * cars leaves them out (its card says so). Packages are never touched.
+ * cars leaves them out (its card says so); a business that ships cars only
+ * keeps just the cars (its card says so too). Nothing else is touched.
  */
-export function linesForOption<L extends { type: string }>(option: { takesCars?: unknown }, lines: readonly L[]): L[] {
+export function linesForOption<L extends { type: string }>(option: { takesCars?: unknown; carsOnly?: unknown }, lines: readonly L[]): L[] {
+  if (optionCarsOnly(option)) return lines.filter((line) => line.type === "car");
   return optionTakesCars(option) ? [...lines] : lines.filter((line) => line.type !== "car");
 }
 
 /**
  * Whether a business is listed at all for this basket: a cars-only request
- * hides every business that does not take cars (it would have nothing to price).
+ * hides every business that does not take cars (it would have nothing to
+ * price), and a business that ships cars only is listed only when the basket
+ * holds a car.
  */
-export function businessTakesBasket(option: { takesCars?: unknown }, lines: readonly { type: string }[]): boolean {
+export function businessTakesBasket(option: { takesCars?: unknown; carsOnly?: unknown }, lines: readonly { type: string }[]): boolean {
+  if (optionCarsOnly(option)) return carCount(lines) > 0;
   return !carsOnly(lines) || optionTakesCars(option);
 }
+
+/** How many items of the basket a business that ships cars only would leave behind (0 for any other business). */
+export function packagesLeftOut(option: { carsOnly?: unknown } | null | undefined, lines: readonly { type: string }[]): number {
+  return optionCarsOnly(option) ? lines.filter((line) => line.type !== "car").length : 0;
+}
+
+/**
+ * A request to ONE business that ships cars only while something else is in
+ * the basket: the customer must remove the other items or pick another
+ * business (never dropped silently). The server's code is `packages_not_offered`.
+ */
+export function singleBusinessPackagesProblem(option: { carsOnly?: unknown } | null | undefined, lines: readonly { type: string }[]): string {
+  return packagesLeftOut(option, lines) > 0 ? "packages_not_offered" : "";
+}
+
+/** The one notice for that case (English; french-dom.ts has the French). */
+export const CARS_ONLY_NOTICE = "This business ships cars only. Remove the other items or choose another business.";
+
+/** What a hand-over with no hours says (a business with no opening hours of its own). */
+export const ARRANGE_HANDOVER_TEXT = "The business will contact you to arrange the hand-over";
 
 /**
  * A request to ONE business that does not take cars while a car is in the
