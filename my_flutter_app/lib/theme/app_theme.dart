@@ -7,6 +7,15 @@ abstract final class AppTheme {
   static ThemeData get light => _build(Brightness.light);
   static ThemeData get dark => _build(Brightness.dark);
 
+  /// Filled buttons are full width by default (minimumSize infinity). A
+  /// button in a row's end slot (ListTile.trailing) has no width to fill and
+  /// fails to draw: in a store build the whole panel turns into a gray box
+  /// (admin home "Action queue", 2026-12-14). Use this style there.
+  static final ButtonStyle compactFilledButton = FilledButton.styleFrom(
+    minimumSize: const Size(0, 40),
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+  );
+
   static ThemeData _build(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final bg = isDark ? AppColors.darkBg : AppColors.lightBg;

@@ -19,6 +19,7 @@ import '../widgets/language_toggle.dart';
 import '../widgets/pay_now_payouts_panel.dart';
 import 'staff_car_management_screen.dart';
 import '../utils/service_catalog_localization.dart';
+import '../theme/app_theme.dart';
 
 class PlatformAdminDashboardScreen extends StatefulWidget {
   const PlatformAdminDashboardScreen({super.key});
@@ -1046,6 +1047,7 @@ class _BusinessReviewTile extends StatelessWidget {
         if ((business.email ?? '').isNotEmpty) business.email,
       ].whereType<String>().join(' • '),
       trailing: FilledButton(
+        style: AppTheme.compactFilledButton,
         onPressed: () => _showReviewSheet(context, business),
         child: Text(AppLocalizations.of(context)!.review),
       ),
