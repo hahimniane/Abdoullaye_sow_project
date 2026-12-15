@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../services/package_asks.dart';
+import '../services/package_cars.dart';
 import '../services/package_price_mode.dart';
 import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
@@ -848,8 +849,8 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           _TotalRow(
             controller: _total,
             enabled: editing && _busy.isEmpty,
-            error: _errors.contains('total_required') ||
-                    _missing.contains('total')
+            error:
+                _errors.contains('total_required') || _missing.contains('total')
                 ? l10n.pclErrTotalRequired
                 : _invalid.contains('total')
                 ? l10n.prqPriceInvalid
@@ -1454,6 +1455,15 @@ class _PiecePriceRow extends StatelessWidget {
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: AppColors.ink,
+                        ),
+                      ),
+                    if (piece.car case final car?)
+                      Text(
+                        carDetailLines(car, carWords(l10n)).join(' · '),
+                        key: Key('estimate-car:${piece.id}'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
                         ),
                       ),
                     if (piece.sizeIn != null)

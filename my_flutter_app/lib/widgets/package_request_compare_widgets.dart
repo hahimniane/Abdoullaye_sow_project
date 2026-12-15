@@ -37,7 +37,8 @@ String comparisonTotalText(AppLocalizations l10n, ComparisonRow row) {
       formatRequestCents(basket.totalCents ?? 0),
     ),
     RowPriceKind.partial => _partialText(l10n, row),
-    RowPriceKind.toQuote => l10n.spkRowToQuote,
+    RowPriceKind.toQuote =>
+      row.hasCar ? l10n.odrPriceOnRequest : l10n.spkRowToQuote,
   };
 }
 
@@ -463,6 +464,19 @@ class RequestComparisonCard extends StatelessWidget {
                   ],
                 ],
               ),
+              if (row.carsLeftOut > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    l10n.odrPackagesOnly,
+                    key: Key('request-row-no-cars:${option.businessId}'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.warn,
+                    ),
+                  ),
+                ),
               if (enabled && row.priceKind == RowPriceKind.partial)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),

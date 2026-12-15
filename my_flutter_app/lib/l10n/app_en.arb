@@ -15201,5 +15201,61 @@
   "cwlErrConsent": "Tick the box so we can message you on WhatsApp.",
   "cwlErrTooLong": "One of the answers is too long.",
   "cwlErrRate": "Too many tries. Please try again later.",
-  "cwlErrGeneric": "We couldn't send this. Please try again."
+  "cwlErrGeneric": "We couldn't send this. Please try again.",
+  "odrSendPackageOrCar": "Send a package or a car",
+  "odrSendCar": "Send a car",
+  "odrSendPackageSubtitle": "Barrels, boxes, suitcases, cars and more",
+  "odrCarTitle": "Car",
+  "odrCarHint": "Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.",
+  "odrAddCar": "Add a car",
+  "odrAddAnotherCar": "Add another car",
+  "odrRemoveThisCar": "Remove this car",
+  "odrRemoveTheCar": "Remove the car",
+  "odrPriceOnRequest": "Price on request",
+  "odrRunsQuestion": "Does it run and drive?",
+  "odrRunsYes": "Yes, it drives",
+  "odrRunsNo": "No, it does not drive",
+  "odrRunsYesShort": "Runs: Yes",
+  "odrRunsNoShort": "Runs: No",
+  "odrVinBad": "A VIN has 17 letters and digits (no I, O or Q).",
+  "odrTransportLabel": "Transport (optional)",
+  "odrTransportNone": "No preference",
+  "odrTransportOpen": "Open transport",
+  "odrTransportEnclosed": "Enclosed transport",
+  "odrCarInvalid": "Choose the make, model and year of each car.",
+  "odrTooManyCars": "A request can hold at most 3 cars.",
+  "odrNotOffered": "This business does not ship cars. Remove the car or choose another business.",
+  "odrPackagesOnly": "Doesn't ship cars — packages only",
+  "odrCarsOnlyNote": "Nothing is paid now. The business sends you its price for the car first.",
+  "odrCarListLoading": "Loading the car list...",
+  "odrCarListFailed": "The car list could not load.",
+  "odrCarsHeading": "Cars",
+  "odrVinLine": "VIN {vin}",
+  "@odrVinLine": {
+    "placeholders": {
+      "vin": {
+        "type": "String"
+      }
+    }
+  },
+  "odrCarsCount": "{count, plural, =1{1 car} other{{count} cars}}",
+  "@odrCarsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odrCarsGoOnlyTo": "{count, plural, =1{The car goes only to {names}.} other{The cars go only to {names}.}}",
+  "@odrCarsGoOnlyTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "odrAnd": "and"
 }

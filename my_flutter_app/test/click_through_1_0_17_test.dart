@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_flutter_app/services/package_cars.dart' show kOneDoorCars;
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/screens/business_requests_screen.dart';
 import 'package:my_flutter_app/screens/customer_home_screen.dart';
@@ -446,7 +447,12 @@ void main() {
         hub.indexOf('class CarsTab'),
       );
       final hubRoutes = [
-        for (final m in RegExp(r"'(/[a-z-]+)'").allMatches(tab)) m.group(1),
+        for (final m in RegExp(r"'(/[a-z-]+)'").allMatches(tab))
+          // One door: the hub writes both the new and the old car route
+          // in one line (kOneDoorCars ? ... : ...); only one is live.
+          if (m.group(1) !=
+              (kOneDoorCars ? '/request-transport' : '/package-request-car'))
+            m.group(1),
       ];
       expect(routes, hubRoutes);
       expect([

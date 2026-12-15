@@ -15191,5 +15191,61 @@
   "cwlErrConsent": "Cochez la case pour que nous puissions vous écrire sur WhatsApp.",
   "cwlErrTooLong": "Une des réponses est trop longue.",
   "cwlErrRate": "Trop d’essais. Réessayez plus tard.",
-  "cwlErrGeneric": "Envoi impossible. Veuillez réessayer."
+  "cwlErrGeneric": "Envoi impossible. Veuillez réessayer.",
+  "odrSendPackageOrCar": "Envoyer un colis ou une voiture",
+  "odrSendCar": "Envoyer une voiture",
+  "odrSendPackageSubtitle": "Barils, cartons, valises, voitures et plus",
+  "odrCarTitle": "Voiture",
+  "odrCarHint": "Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos cartons.",
+  "odrAddCar": "Ajouter une voiture à envoyer",
+  "odrAddAnotherCar": "Ajouter une autre voiture",
+  "odrRemoveThisCar": "Retirer cette voiture",
+  "odrRemoveTheCar": "Retirer la voiture",
+  "odrPriceOnRequest": "Prix sur demande",
+  "odrRunsQuestion": "Roule-t-elle ?",
+  "odrRunsYes": "Oui, elle roule",
+  "odrRunsNo": "Non, elle ne roule pas",
+  "odrRunsYesShort": "Roule : oui",
+  "odrRunsNoShort": "Roule : non",
+  "odrVinBad": "Un numéro VIN compte 17 lettres et chiffres (ni I, ni O, ni Q).",
+  "odrTransportLabel": "Transport (facultatif)",
+  "odrTransportNone": "Pas de préférence",
+  "odrTransportOpen": "Transport ouvert",
+  "odrTransportEnclosed": "Transport fermé",
+  "odrCarInvalid": "Choisissez la marque, le modèle et l’année de chaque voiture.",
+  "odrTooManyCars": "Une demande peut contenir au plus 3 voitures.",
+  "odrNotOffered": "Cette entreprise n’expédie pas de voitures. Retirez la voiture ou choisissez une autre entreprise.",
+  "odrPackagesOnly": "N’expédie pas de voitures — colis seulement",
+  "odrCarsOnlyNote": "Rien n’est payé maintenant. L’entreprise vous envoie d’abord son prix pour la voiture.",
+  "odrCarListLoading": "Chargement de la liste des voitures...",
+  "odrCarListFailed": "La liste des voitures n’a pas pu se charger.",
+  "odrCarsHeading": "Voitures",
+  "odrVinLine": "VIN {vin}",
+  "@odrVinLine": {
+    "placeholders": {
+      "vin": {
+        "type": "String"
+      }
+    }
+  },
+  "odrCarsCount": "{count, plural, =1{1 voiture} other{{count} voitures}}",
+  "@odrCarsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odrCarsGoOnlyTo": "{count, plural, =1{La voiture est envoyée seulement à {names}.} other{Les voitures sont envoyées seulement à {names}.}}",
+  "@odrCarsGoOnlyTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "odrAnd": "et"
 }

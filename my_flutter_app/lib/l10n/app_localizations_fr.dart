@@ -26531,4 +26531,124 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get cwlErrGeneric => 'Envoi impossible. Veuillez réessayer.';
+
+  @override
+  String get odrSendPackageOrCar => 'Envoyer un colis ou une voiture';
+
+  @override
+  String get odrSendCar => 'Envoyer une voiture';
+
+  @override
+  String get odrSendPackageSubtitle =>
+      'Barils, cartons, valises, voitures et plus';
+
+  @override
+  String get odrCarTitle => 'Voiture';
+
+  @override
+  String get odrCarHint =>
+      'Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos cartons.';
+
+  @override
+  String get odrAddCar => 'Ajouter une voiture à envoyer';
+
+  @override
+  String get odrAddAnotherCar => 'Ajouter une autre voiture';
+
+  @override
+  String get odrRemoveThisCar => 'Retirer cette voiture';
+
+  @override
+  String get odrRemoveTheCar => 'Retirer la voiture';
+
+  @override
+  String get odrPriceOnRequest => 'Prix sur demande';
+
+  @override
+  String get odrRunsQuestion => 'Roule-t-elle ?';
+
+  @override
+  String get odrRunsYes => 'Oui, elle roule';
+
+  @override
+  String get odrRunsNo => 'Non, elle ne roule pas';
+
+  @override
+  String get odrRunsYesShort => 'Roule : oui';
+
+  @override
+  String get odrRunsNoShort => 'Roule : non';
+
+  @override
+  String get odrVinBad =>
+      'Un numéro VIN compte 17 lettres et chiffres (ni I, ni O, ni Q).';
+
+  @override
+  String get odrTransportLabel => 'Transport (facultatif)';
+
+  @override
+  String get odrTransportNone => 'Pas de préférence';
+
+  @override
+  String get odrTransportOpen => 'Transport ouvert';
+
+  @override
+  String get odrTransportEnclosed => 'Transport fermé';
+
+  @override
+  String get odrCarInvalid =>
+      'Choisissez la marque, le modèle et l’année de chaque voiture.';
+
+  @override
+  String get odrTooManyCars => 'Une demande peut contenir au plus 3 voitures.';
+
+  @override
+  String get odrNotOffered =>
+      'Cette entreprise n’expédie pas de voitures. Retirez la voiture ou choisissez une autre entreprise.';
+
+  @override
+  String get odrPackagesOnly => 'N’expédie pas de voitures — colis seulement';
+
+  @override
+  String get odrCarsOnlyNote =>
+      'Rien n’est payé maintenant. L’entreprise vous envoie d’abord son prix pour la voiture.';
+
+  @override
+  String get odrCarListLoading => 'Chargement de la liste des voitures...';
+
+  @override
+  String get odrCarListFailed => 'La liste des voitures n’a pas pu se charger.';
+
+  @override
+  String get odrCarsHeading => 'Voitures';
+
+  @override
+  String odrVinLine(String vin) {
+    return 'VIN $vin';
+  }
+
+  @override
+  String odrCarsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count voitures',
+      one: '1 voiture',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String odrCarsGoOnlyTo(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Les voitures sont envoyées seulement à $names.',
+      one: 'La voiture est envoyée seulement à $names.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get odrAnd => 'et';
 }

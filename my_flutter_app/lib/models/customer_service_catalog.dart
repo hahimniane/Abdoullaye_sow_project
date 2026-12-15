@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/package_cars.dart' show kOneDoorCars;
+
 /// A customer-facing service that can be opened from the hub and pinned to the
 /// bottom navbar.
 class CustomerService {
@@ -45,7 +47,9 @@ const customerServiceCatalog = <CustomerService>[
     id: 'transport',
     label: 'Transport',
     icon: Icons.car_rental_outlined,
-    route: '/request-transport',
+    // One door: a car is part of Send a package; the old transport form
+    // stays reachable for requests that already exist.
+    route: kOneDoorCars ? '/package-request-car' : '/request-transport',
   ),
   CustomerService(
     id: 'purchases',

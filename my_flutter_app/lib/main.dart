@@ -300,6 +300,9 @@ class MyApp extends StatelessWidget {
               '/customize-navbar': (context) => const CustomizeNavbarScreen(),
               '/transport': (context) => const TransportCarScreen(),
               '/request-transport': (context) => const RequestTransportScreen(),
+              // One door: Send a package with a car already added.
+              '/package-request-car': (context) =>
+                  const PackageRequestFormScreen(startWithCar: true),
               '/sell': (context) => const SellCarsScreen(showBackButton: true),
               '/tracking': (context) {
                 final rawArgs = ModalRoute.of(context)!.settings.arguments;

@@ -23,6 +23,7 @@ import '../utils/money_input.dart' show parseMoneyCents;
 import 'eastern_clock.dart';
 import 'line_pieces.dart' as lp;
 import 'lot_ledger.dart' show formatLotCents;
+import 'package_cars.dart';
 import 'package_codes.dart' show packageLinkHost;
 import 'package_price_mode.dart' show packagePriceModeOf, packagePriceModePiece;
 import 'package_price_list.dart'
@@ -68,6 +69,7 @@ const requestPieceKinds = <String>[
   requestPieceBarrel,
   requestPieceBox,
   requestPieceOther,
+  requestPieceCar,
 ];
 
 /// Server limits (§8.5 `submitPackageRequest`).
@@ -476,6 +478,7 @@ class RequestPiece {
     this.sizePreset = '',
     this.boxSize = '',
     this.dimsIn,
+    this.car,
   });
 
   factory RequestPiece.fromMap(Object? value) {
@@ -505,6 +508,7 @@ class RequestPiece {
           ? _text(m['boxSize'])
           : _text(_map(m['price'])['boxSize']),
       dimsIn: RequestSize.fromMap(m['dimsIn']),
+      car: _text(m['kind']) == requestPieceCar ? readCarDetails(m) : null,
     );
   }
 
@@ -540,7 +544,13 @@ class RequestPiece {
   final String boxSize;
   final RequestSize? dimsIn;
 
+  /// The car's details (`kind: "car"` pieces only).
+  final CarDetails? car;
+
   bool get isBarrel => kind == requestPieceBarrel;
+
+  /// A car (one door, docs/ONE_DOOR.md): always priced on request.
+  bool get isCar => kind == requestPieceCar;
 
   /// A box with a size: shown as a picture, a size and its inches.
   bool get isSizedBox => kind == requestPieceBox && boxSize.isNotEmpty;
@@ -1261,6 +1271,7 @@ class RequestOption {
     this.shipsBySea = true,
     this.askAnswerRate,
     this.askSlow = false,
+    this.takesCars = false,
   });
 
   factory RequestOption.fromMap(Object? value) {
@@ -1309,6 +1320,8 @@ class RequestOption {
           ? (_map(m['ask'])['answerRate'] as num).toDouble()
           : null,
       askSlow: _bool(_map(m['ask'])['slow']),
+      // Missing reads as no: an older server never offers a car.
+      takesCars: m['takesCars'] == true,
     );
   }
 
@@ -1356,6 +1369,10 @@ class RequestOption {
   /// "Often slow to answer": "Select all" skips it, "Best match" ranks it
   /// last.
   final bool askSlow;
+
+  /// This business takes cars to this country (`takesCars`, docs/
+  /// ONE_DOOR.md §2). A multi-business ask sends the car only to those.
+  final bool takesCars;
 
   bool get anyHandoff => bringInAvailable || collectAvailable;
 
@@ -1517,7 +1534,24 @@ class RequestPieceDraft {
     this.sizePreset = '',
     this.boxSize = '',
     this.dimsIn,
+    this.car,
   });
+
+  /// A car: `{kind: "car", car: {year, make, model, runs, vin?, transport?}}`
+  /// (docs/ONE_DOOR.md §1). Always priced on request.
+  const RequestPieceDraft.car(BasketCar this.car)
+    : kind = requestPieceCar,
+      description = '',
+      photoPaths = const [],
+      priceItemId = '',
+      label = '',
+      quantity = null,
+      categoryId = '',
+      weightLb = null,
+      weightUnit = 'lb',
+      sizePreset = '',
+      boxSize = '',
+      dimsIn = null;
 
   /// A box of a size (or typed inches, which decide the size), [quantity]
   /// of it: `{kind: "box", boxSize, dimsIn?, quantity, photoPaths?}`
@@ -1534,7 +1568,8 @@ class RequestPieceDraft {
        categoryId = '',
        weightLb = null,
        weightUnit = 'lb',
-       sizePreset = '';
+       sizePreset = '',
+       car = null;
 
   /// An item from the business's price list, [quantity] of it.
   const RequestPieceDraft.item({
@@ -1551,7 +1586,8 @@ class RequestPieceDraft {
        weightUnit = 'lb',
        sizePreset = '',
        boxSize = '',
-       dimsIn = null;
+       dimsIn = null,
+       car = null;
 
   /// A category priced by the weight: [weightLb] is the number typed, in
   /// [weightUnit] ("lb" or "kg"; the name is legacy), which always travels
@@ -1568,7 +1604,8 @@ class RequestPieceDraft {
        label = '',
        quantity = null,
        boxSize = '',
-       dimsIn = null;
+       dimsIn = null,
+       car = null;
 
   final String kind;
   final String description;
@@ -1592,6 +1629,11 @@ class RequestPieceDraft {
   /// A box piece: its size id and/or the inches typed.
   final String boxSize;
   final RequestSize? dimsIn;
+
+  /// The car, for a `kind: "car"` piece.
+  final BasketCar? car;
+
+  bool get isCar => kind == requestPieceCar && car != null;
 
   /// A sized box line (the old described box has no quantity).
   bool get isBox => kind == requestPieceBox && quantity != null;
@@ -1618,6 +1660,7 @@ class RequestPieceDraft {
     sizePreset: sizePreset,
     boxSize: boxSize,
     dimsIn: dimsIn,
+    car: car,
   );
 }
 
@@ -1781,9 +1824,22 @@ List<String> validateRequestDraft(
   if (draft.channel.isNotEmpty && !requestChannels.contains(draft.channel)) {
     add('channel_invalid');
   }
+  final cars = [
+    for (final piece in draft.pieces)
+      if (piece.kind == requestPieceCar) piece.car ?? const BasketCar(),
+  ];
+  if (cars.isNotEmpty) {
+    // A car to a business that does not take cars is refused, never dropped.
+    if (!option.takesCars) add('car_not_offered');
+    carsProblems(cars).forEach(add);
+  }
   for (final piece in draft.pieces) {
     if (!requestPieceKinds.contains(piece.kind)) add('piece_kind_invalid');
     final description = piece.description.trim();
+    if (piece.kind == requestPieceCar) {
+      // Checked above: a car has no description, weight or photos.
+      continue;
+    }
     if (piece.isBox) {
       final quantity = piece.quantity ?? 0;
       if (quantity < 1 || quantity > requestMaxQuantity) {
@@ -1882,6 +1938,9 @@ Map<String, Object?> submitRequestPayload(RequestDraft draft) {
 /// `{kind: "barrel"}`, `{kind: "box", boxSize, dimsIn?, quantity,
 /// photoPaths?}`, or `{kind, description, photoPaths}`.
 Map<String, Object?> requestPiecePayload(RequestPieceDraft p) {
+  if (p.kind == requestPieceCar) {
+    return carPiecePayload(p.car ?? const BasketCar());
+  }
   if (p.isBox) {
     return {
       'kind': requestPieceBox,
@@ -1948,28 +2007,41 @@ class RequestSubmitted {
 // ---------------------------------------------------------------------------
 
 class PieceCounts {
-  const PieceCounts({this.barrels = 0, this.boxes = 0, this.others = 0});
+  const PieceCounts({
+    this.barrels = 0,
+    this.boxes = 0,
+    this.others = 0,
+    this.cars = 0,
+  });
 
   final int barrels;
   final int boxes;
   final int others;
+  final int cars;
 
-  int get total => barrels + boxes + others;
+  int get total => barrels + boxes + others + cars;
 }
 
 PieceCounts countPieceKinds(Iterable<String> kinds) {
-  var barrels = 0, boxes = 0, others = 0;
+  var barrels = 0, boxes = 0, others = 0, cars = 0;
   for (final kind in kinds) {
     switch (kind) {
       case requestPieceBarrel:
         barrels++;
       case requestPieceBox:
         boxes++;
+      case requestPieceCar:
+        cars++;
       default:
         others++;
     }
   }
-  return PieceCounts(barrels: barrels, boxes: boxes, others: others);
+  return PieceCounts(
+    barrels: barrels,
+    boxes: boxes,
+    others: others,
+    cars: cars,
+  );
 }
 
 PieceCounts countRequestPieces(PackageRequest request) =>

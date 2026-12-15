@@ -16,6 +16,7 @@ import '../services/country_waitlist.dart';
 import '../services/business_price_list.dart' show priceLbText;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
+import '../services/package_cars.dart';
 import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
@@ -34,6 +35,7 @@ import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/request_car_card.dart';
 import '../widgets/structured_address_fields.dart';
 import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
@@ -156,6 +158,14 @@ class _BoxLine {
   );
 }
 
+/// A car being added (docs/ONE_DOOR.md): what was picked and typed.
+class _CarLine {
+  _CarLine();
+
+  BasketCar value = const BasketCar();
+  final vin = TextEditingController();
+}
+
 /// "Something else": described in words, with photos.
 class _ElsePiece {
   final description = TextEditingController();
@@ -185,7 +195,12 @@ class PackageRequestFormScreen extends StatefulWidget {
     this.clock = DateTime.now,
     this.addressSuggestions,
     this.waitlistJoiner = joinCountryWaitlist,
+    this.startWithCar = false,
   });
+
+  /// "Send a car" (one door): opens with one car already added, once a
+  /// country with a business that takes cars is chosen.
+  final bool startWithCar;
 
   /// A business chosen by its `/r/<slug>` link.
   final String slug;
@@ -232,6 +247,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   int _barrels = 0;
   final _boxes = <_BoxLine>[];
   final _others = <_ElsePiece>[];
+  final _cars = <_CarLine>[];
+
+  /// The "Send a car" entry adds its first car once, never again.
+  bool _startCarDone = false;
 
   // How it gets to the business.
   String _handoff = '';
@@ -312,6 +331,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     }
     for (final o in _others) {
       o.description.dispose();
+    }
+    for (final c in _cars) {
+      c.vin.dispose();
     }
     super.dispose();
   }
@@ -418,7 +440,65 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     barrels: _barrels,
     boxes: [for (final b in _boxes) b.value],
     others: [for (final o in _others) o.value],
+    cars: [for (final c in _cars) c.value],
   );
+
+  /// The Car group exists only where a business takes cars (never a dead
+  /// end), for the country and mode chosen.
+  bool get _carsOk =>
+      kOneDoorCars && carsOffered<RequestOption>(_offered, (o) => o.takesCars);
+
+  /// Some business anywhere takes cars: the form's title says so.
+  bool get _carsAnywhere =>
+      kOneDoorCars &&
+      carsOffered<RequestOption>(
+        _options?.options ?? const [],
+        (o) => o.takesCars,
+      );
+
+  void _clearCars() {
+    for (final c in _cars) {
+      c.vin.dispose();
+    }
+    _cars.clear();
+  }
+
+  /// "Send a car": one car is added once the items step can hold it.
+  void _addStartCar() {
+    if (!widget.startWithCar || _startCarDone) return;
+    if (_mode.isEmpty || !_carsOk) return;
+    _startCarDone = true;
+    if (_cars.isEmpty) _cars.add(_CarLine());
+  }
+
+  /// The row about to get the whole basket while a car is in it: it must
+  /// take the car (never dropped silently). With several businesses ticked,
+  /// at least one must.
+  bool _carBlocked(List<ComparisonRow> rows) {
+    if (_cars.isEmpty) return false;
+    final shown = _shownRows(rows);
+    final picked = _askActive(shown)
+        ? _askPickedRows()
+        : const <ComparisonRow>[];
+    if (picked.length >= askMinBusinesses) {
+      return picked.every((r) => !r.option.takesCars);
+    }
+    final sole = picked.length == 1 ? picked.single : _chosenRow(rows);
+    return sole != null &&
+        singleBusinessLacksCars(
+          takesCars: sole.option.takesCars,
+          cars: _cars.length,
+        );
+  }
+
+  /// Takes every car out of the basket (the customer chose a business that
+  /// does not ship cars).
+  void _removeCars() => setState(() {
+    _clearCars();
+    _errors = {};
+    _banner = '';
+    _reconcileBusiness();
+  });
 
   String get _composedAddress => _pickupAddressValue
       .withStreetLine(_pickupAddress.text)
@@ -526,6 +606,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     }
     _weights.clear();
     _barrels = 0;
+    _clearCars();
     // Air is a choice only where some business ships by air.
     _mode = anyOfferedForMode(_countryOptions, 'air') ? '' : 'sea';
     _quotes = null;
@@ -535,6 +616,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     _errors = {};
     _banner = '';
     _reconcileBusiness();
+    _addStartCar();
   }
 
   void _pickMode(String mode) {
@@ -551,11 +633,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     if (!catalog.barrel) _barrels = 0;
     // Box sizes are Sea only.
     if (mode == 'air') _boxes.clear();
+    // Cars stay only where some business at this mode still takes them.
+    if (!_carsOk) _clearCars();
     _businessId = '';
     _askTicks = null;
     _errors = {};
     _banner = '';
     _reconcileBusiness();
+    _addStartCar();
   }
 
   bool get _canAddPiece => _basket.pieceCount < requestMaxPieces;
@@ -808,7 +893,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   // Send.
   // -------------------------------------------------------------------------
 
-  RequestDraft _draft(RequestOption option) {
+  RequestDraft _draft(RequestOption option, {bool asking = false}) {
     final windowParts = _plannedWindow.split('-');
     final bring = _handoff == requestHandoffBringIn;
     return RequestDraft(
@@ -825,7 +910,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       senderPhone: _senderPhone.text,
       receiverName: _receiverName.text,
       receiverPhone: _receiverPhone.text,
-      pieces: basketDrafts(_basket, _theCatalog, option, _mode),
+      pieces: basketDrafts(
+        _basket,
+        _theCatalog,
+        option,
+        _mode,
+        omitCarsForNonTakers: asking,
+      ),
       language: _language,
       idempotencyKey: _idempotencyKey,
       shipMode: _mode,
@@ -853,6 +944,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     'category_invalid',
     'box_size_invalid',
     'dims_invalid',
+    'too_many_cars',
+    'car_not_offered',
   };
 
   /// No piece yet: scroll back up to "What are you sending?".
@@ -880,6 +973,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final l10n = AppLocalizations.of(context)!;
     final row = _chosenRow(_rows);
     if (_busy || row == null) return;
+    // The notice with "Remove the car" is already on screen.
+    if (_carBlocked(_rows)) {
+      AppHaptics.refuse();
+      return;
+    }
     final option = row.option;
     final draft = _draft(option);
     final reasons = validateRequestDraft(
@@ -940,6 +1038,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
                 ? _location!.address
                 : (_location?.title ?? ''),
             weighs: row.basket.weighsAtCounter,
+            cars: carSummaryLines([
+              for (final c in _cars) c.value,
+            ], carWords(l10n)),
           ),
         ),
       );
@@ -1011,7 +1112,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       body: Column(
         children: [
           RequestPageHeader(
-            title: l10n.prqSendPackage,
+            title: _carsAnywhere
+                ? l10n.odrSendPackageOrCar
+                : l10n.prqSendPackage,
             subtitle: business?.name,
           ),
           Expanded(child: body),
@@ -1190,6 +1293,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         ),
       if (_mode != 'air') ..._boxesStep(l10n),
       if (catalog.perLbCategoryIds.isNotEmpty) ..._byWeight(l10n, catalog),
+      if (_carsOk) ..._carsStep(l10n),
       ..._elsePieces(l10n),
     ];
   }
@@ -1574,6 +1678,72 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // Cars (one door): priced on request, up to 3, with the barrels and boxes.
+  // -------------------------------------------------------------------------
+
+  List<Widget> _carsStep(AppLocalizations l10n) {
+    return [
+      RequestSectionTitle(l10n.odrCarTitle),
+      Text(
+        l10n.odrCarHint,
+        key: const Key('request-cars-hint'),
+        style: const TextStyle(
+          fontSize: 13,
+          height: 1.4,
+          color: AppColors.muted,
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      for (var i = 0; i < _cars.length; i++)
+        RequestCarCard(
+          key: ObjectKey(_cars[i]),
+          index: i,
+          car: _cars[i].value,
+          vinController: _cars[i].vin,
+          enabled: !_busy,
+          errors: [
+            if (_errors.contains('car_invalid') &&
+                !carLineComplete(_cars[i].value))
+              'car_invalid',
+          ],
+          onChanged: (next) => setState(() {
+            _cars[i].value = next;
+            _clear(const ['car_invalid', 'car_vin_invalid', 'car_not_offered']);
+            _reconcileBusiness();
+          }),
+          onRemove: () => setState(() {
+            _cars.removeAt(i).vin.dispose();
+            _clear(const ['car_invalid', 'car_vin_invalid', 'too_many_cars']);
+            _reconcileBusiness();
+          }),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          key: const Key('request-add-car'),
+          icon: const Icon(Icons.add, size: 18),
+          onPressed: _canAddPiece && _cars.length < maxRequestCars && !_busy
+              ? () => setState(() {
+                  _cars.add(_CarLine());
+                  _clear(const ['pieces_required']);
+                  _reconcileBusiness();
+                })
+              : null,
+          label: Text(_cars.isEmpty ? l10n.odrAddCar : l10n.odrAddAnotherCar),
+        ),
+      ),
+      if (_errorFor(l10n, const ['too_many_cars']) case final String e)
+        Padding(
+          padding: const EdgeInsets.only(top: 5, left: 4),
+          child: Text(
+            e,
+            style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+          ),
+        ),
+    ];
+  }
+
   List<Widget> _elsePieces(AppLocalizations l10n) {
     return [
       RequestSectionTitle(l10n.spkElseTitle),
@@ -1860,6 +2030,30 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
                 }
               });
             },
+          ),
+        if (_carBlocked(rows))
+          RequestCard(
+            key: const Key('request-car-blocked'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.odrNotOffered,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    height: 1.4,
+                    color: AppColors.errorRed,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                OutlinedButton.icon(
+                  key: const Key('request-remove-cars'),
+                  onPressed: _removeCars,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: Text(l10n.odrRemoveTheCar),
+                ),
+              ],
+            ),
           ),
         if (asking)
           ..._askHelper(l10n, shown, picked)
@@ -2221,8 +2415,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final collect = _handoff == requestHandoffCollect;
     final basket = chosen.basket;
     final ready = basket.allPriced && !chosen.feePending;
+    final carsOnly = _basket.carsOnly;
     return [
       if (asking) ..._askSummary(l10n, askRows),
+      if (!asking && _cars.isNotEmpty) ...[
+        RequestSectionTitle(l10n.odrCarsHeading),
+        RequestCarsList(lines: carSummaryLines(_basket.cars, carWords(l10n))),
+      ],
       RequestSectionTitle(l10n.prqSender),
       TextField(
         key: const Key('request-sender-name'),
@@ -2293,6 +2492,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
                     : l10n.spkSendReadyBring(
                         formatRequestCents(basket.totalCents ?? 0),
                       ))
+              : carsOnly
+              ? l10n.odrCarsOnlyNote
               : l10n.spkSendQuote(option.businessName),
           key: const Key('request-estimate-note'),
           style: const TextStyle(
@@ -2411,8 +2612,18 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
               basket.items.length +
               basket.weights.length +
               basket.others.length,
+          cars: basket.cars.length,
         ),
       ),
+      ...carSummaryLines(basket.cars, carWords(l10n)),
+      if (basket.cars.isNotEmpty && picked.any((r) => r.carsLeftOut > 0))
+        l10n.odrCarsGoOnlyTo(
+          basket.cars.length,
+          joinNames([
+            for (final r in picked)
+              if (r.option.takesCars) r.option.businessName,
+          ], l10n.odrAnd),
+        ),
       l10n.askSeeRoute(
         option.countryName.isEmpty ? option.countryId : option.countryName,
         _mode == 'air' ? l10n.askModeAir : l10n.askModeSea,
@@ -2464,11 +2675,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final l10n = AppLocalizations.of(context)!;
     final picked = _askPickedRows();
     if (_busy || picked.length < askMinBusinesses) return;
+    if (_carBlocked(_rows)) {
+      AppHaptics.refuse();
+      return;
+    }
     final reasons = <String>{};
     for (final row in picked) {
       reasons.addAll(
         validateRequestDraft(
-          _draft(row.option),
+          _draft(row.option, asking: true),
           option: row.option,
           today: _today,
           skipWhen: true,
@@ -2504,7 +2719,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       }
       final sent = await _service.submitAsk(
         submitAskPayload([
-          for (final row in picked) _draft(row.option),
+          for (final row in picked) _draft(row.option, asking: true),
         ], photoBusinessId: photoBusinessId),
       );
       if (!mounted) return;
@@ -2695,7 +2910,11 @@ class PackageRequestSentScreen extends StatelessWidget {
     this.when = '',
     this.where = '',
     this.weighs = false,
+    this.cars = const [],
   });
+
+  /// One line per car sent ("2015 Toyota Camry · Runs: Yes").
+  final List<String> cars;
 
   final RequestSubmitted submitted;
   final String businessName;
@@ -2770,6 +2989,10 @@ class PackageRequestSentScreen extends StatelessWidget {
                   ),
                 ),
               ),
+            if (cars.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
+            ],
             const SizedBox(height: AppSpacing.lg),
             RequestCard(
               child: Column(

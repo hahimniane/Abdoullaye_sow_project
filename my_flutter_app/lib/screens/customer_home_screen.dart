@@ -49,6 +49,7 @@ import 'transport_request_details_screen.dart';
 import 'support_inbox_screen.dart';
 import 'support_thread_screen.dart';
 import '../services/notification_routing.dart';
+import '../services/package_cars.dart' show kOneDoorCars;
 
 /// What "Start a shipment" (the centre truck) offers: every service the
 /// Shipping hub lists, in its order (test/ship_sheet_options_test.dart).
@@ -57,33 +58,35 @@ List<ShipOption> shipSheetOptions(
   AppLocalizations l10n, {
   required bool sharedBarrels,
 }) => [
-    if (sharedBarrels)
-      ShipOption(
-        route: '/open-barrels',
-        icon: Icons.group_add_outlined,
-        title: l10n.hubSharedBarrels,
-        subtitle: l10n.hubSharedBarrelsSubtitle,
-        tint: AppColors.cobaltMid,
-      ),
-    // The tints have to be told apart at a glance, so the options step
-    // through distinct colours rather than shades of one. (Freight is not
-    // here: it is part of Send a package, below.)
+  if (sharedBarrels)
     ShipOption(
-      route: '/request-transport',
-      icon: Icons.car_rental_outlined,
-      title: l10n.hubTransportCar,
-      subtitle: l10n.hubShipCarHome,
-      tint: AppColors.ink,
+      route: '/open-barrels',
+      icon: Icons.group_add_outlined,
+      title: l10n.hubSharedBarrels,
+      subtitle: l10n.hubSharedBarrelsSubtitle,
+      tint: AppColors.cobaltMid,
     ),
-    // A package request (docs/PACKAGE_REQUESTS.md §2): the same entry
-    // as the Shipping hub's, so Start a shipment offers every service.
-    ShipOption(
-      route: '/package-request',
-      icon: Icons.markunread_mailbox_outlined,
-      title: l10n.prqSendPackage,
-      subtitle: l10n.prqSendPackageSubtitle,
-      tint: AppColors.sage,
-    ),
+  // The tints have to be told apart at a glance, so the options step
+  // through distinct colours rather than shades of one. (Freight is not
+  // here: it is part of Send a package, below.)
+  ShipOption(
+    route: kOneDoorCars ? '/package-request-car' : '/request-transport',
+    icon: Icons.car_rental_outlined,
+    title: kOneDoorCars ? l10n.odrSendCar : l10n.hubTransportCar,
+    subtitle: l10n.hubShipCarHome,
+    tint: AppColors.ink,
+  ),
+  // A package request (docs/PACKAGE_REQUESTS.md §2): the same entry
+  // as the Shipping hub's, so Start a shipment offers every service.
+  ShipOption(
+    route: '/package-request',
+    icon: Icons.markunread_mailbox_outlined,
+    title: l10n.prqSendPackage,
+    subtitle: kOneDoorCars
+        ? l10n.odrSendPackageSubtitle
+        : l10n.prqSendPackageSubtitle,
+    tint: AppColors.sage,
+  ),
 ];
 
 /// Builds the customer-area screens for the *nested* tab navigators. Keeping
@@ -114,6 +117,10 @@ Route<dynamic>? _customerTabRoute(RouteSettings settings) {
       break;
     case '/request-transport':
       page = const RequestTransportScreen();
+      break;
+    // One door: "Send a car" is Send a package with a car already added.
+    case '/package-request-car':
+      page = const PackageRequestFormScreen(startWithCar: true);
       break;
     case '/tracking':
       final args = settings.arguments is TrackingScreenArguments

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
+import '../services/package_cars.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
@@ -19,6 +20,7 @@ import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/price_clarity.dart';
+import '../widgets/request_car_card.dart' show RequestCarsList;
 import 'package_request_detail_screen.dart';
 import 'package_request_form_screen.dart';
 
@@ -69,7 +71,11 @@ class PackageAskSentScreen extends StatelessWidget {
     required this.asked,
     this.service,
     this.clock = DateTime.now,
+    this.cars = const [],
   });
+
+  /// One line per car sent ("2015 Toyota Camry · Runs: Yes").
+  final List<String> cars;
 
   final AskSubmitted submitted;
   final List<AskSentBusiness> asked;
@@ -122,6 +128,10 @@ class PackageAskSentScreen extends StatelessWidget {
                 color: AppColors.muted,
               ),
             ),
+            if (cars.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
+            ],
             RequestSectionTitle(l10n.askSentPricesSoFar),
             RequestCard(
               child: Column(
@@ -651,6 +661,13 @@ class _PackageAskScreenState extends State<PackageAskScreen>
         key: const Key('ask-summary'),
         style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
       ),
+      for (final piece in ask.pieces)
+        if (piece.car case final car?)
+          Text(
+            carSummaryLine(car, carWords(l10n)),
+            key: Key('ask-car:${piece.id}'),
+            style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
+          ),
       if (ask.endsAt != null)
         Text(
           l10n.askHeldUntil(askMomentText(ask.endsAt!, locale)),

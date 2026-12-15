@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_flutter_app/services/package_cars.dart' show kOneDoorCars;
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/models/customer_service_catalog.dart';
 import 'package:my_flutter_app/screens/customer_home_screen.dart';
@@ -97,10 +98,12 @@ void main() {
     test('Start a shipment and the Shipping tab have no separate barrel', () {
       final l10n = lookupAppLocalizations(const Locale('en'));
       final options = shipSheetOptions(l10n, sharedBarrels: false);
+      // One door: "Send a car" opens Send a package with a car added.
       expect([for (final o in options) o.route], [
-        '/request-transport',
+        kOneDoorCars ? '/package-request-car' : '/request-transport',
         '/package-request',
       ]);
+      expect(options.last.subtitle, contains('cars'));
       expect(l10n.prqSendPackageSubtitle, contains('Barrels'));
       expect(
         lookupAppLocalizations(const Locale('fr')).prqSendPackageSubtitle,

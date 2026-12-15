@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../screens/containers_screen.dart' show containerErrorText;
 import '../services/container_manifest.dart' show containerRefusalCodes;
 import '../services/business_price_list.dart' show priceLbText;
+import '../services/package_cars.dart';
 import '../services/package_price_list.dart' show unitOf;
 import '../services/package_coming_today.dart' show requestWindowTextOf;
 import '../services/package_price_list.dart' show priceCategoryOf;
@@ -32,14 +33,26 @@ String requestPieceKindLabel(AppLocalizations l10n, String kind) =>
     switch (kind) {
       requestPieceBarrel => l10n.prqKindBarrel,
       requestPieceBox => l10n.prqKindBox,
+      requestPieceCar => l10n.odrCarTitle,
       _ => l10n.prqKindOther,
     };
 
 IconData requestPieceKindIcon(String kind) => switch (kind) {
   requestPieceBarrel => Icons.propane_tank_outlined,
   requestPieceBox => Icons.inventory_2_outlined,
+  requestPieceCar => Icons.directions_car_outlined,
   _ => Icons.category_outlined,
 };
+
+/// The fixed words of a car summary, in the reader's language.
+CarWords carWords(AppLocalizations l10n) => CarWords(
+  car: l10n.odrCarTitle,
+  runsYes: l10n.odrRunsYesShort,
+  runsNo: l10n.odrRunsNoShort,
+  vin: l10n.odrVinLine('{vin}'),
+  open: l10n.odrTransportOpen,
+  enclosed: l10n.odrTransportEnclosed,
+);
 
 /// What a piece is, in a word or the customer's own.
 String requestPieceTitle(AppLocalizations l10n, RequestPiece piece) =>
@@ -101,7 +114,10 @@ String? requestPieceNote(AppLocalizations l10n, RequestPiece piece) {
   // A box says its inches too (the size is in its title).
   final inches = piece.isSizedBox ? piece.dimsIn?.text : null;
   final note = _pricingNote(l10n, piece);
-  final parts = [?inches, if (note != null && note.isNotEmpty) note];
+  final car = piece.car == null
+      ? null
+      : carDetailLines(piece.car!, carWords(l10n)).join(' · ');
+  final parts = [?car, ?inches, if (note != null && note.isNotEmpty) note];
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
@@ -155,6 +171,7 @@ String? _pricingNote(AppLocalizations l10n, RequestPiece piece) {
 /// "2 barrels · 1 box" - only the kinds there are.
 String requestPiecesSummary(AppLocalizations l10n, PieceCounts counts) {
   final parts = [
+    if (counts.cars > 0) l10n.odrCarsCount(counts.cars),
     if (counts.barrels > 0) l10n.prqBarrelsCount(counts.barrels),
     if (counts.boxes > 0) l10n.prqBoxesCount(counts.boxes),
     if (counts.others > 0) l10n.prqOthersCount(counts.others),
@@ -260,6 +277,10 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'receiver_phone_invalid' => l10n.prqErrReceiverPhone,
       'pieces_required' => l10n.prqErrPiecesRequired,
       'too_many_pieces' => l10n.prqErrTooManyPieces,
+      'car_invalid' => l10n.odrCarInvalid,
+      'car_vin_invalid' => l10n.odrVinBad,
+      'car_not_offered' => l10n.odrNotOffered,
+      'too_many_cars' => l10n.odrTooManyCars,
       'piece_kind_invalid' => l10n.prqErrPieceKind,
       'piece_description_required' => l10n.prqErrPieceDescription,
       'text_too_long' => l10n.prqErrTextTooLong,

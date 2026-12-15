@@ -43739,6 +43739,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We couldn\'t send this. Please try again.'**
   String get cwlErrGeneric;
+
+  /// No description provided for @odrSendPackageOrCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a package or a car'**
+  String get odrSendPackageOrCar;
+
+  /// No description provided for @odrSendCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a car'**
+  String get odrSendCar;
+
+  /// No description provided for @odrSendPackageSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Barrels, boxes, suitcases, cars and more'**
+  String get odrSendPackageSubtitle;
+
+  /// No description provided for @odrCarTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Car'**
+  String get odrCarTitle;
+
+  /// No description provided for @odrCarHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.'**
+  String get odrCarHint;
+
+  /// No description provided for @odrAddCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a car'**
+  String get odrAddCar;
+
+  /// No description provided for @odrAddAnotherCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another car'**
+  String get odrAddAnotherCar;
+
+  /// No description provided for @odrRemoveThisCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this car'**
+  String get odrRemoveThisCar;
+
+  /// No description provided for @odrRemoveTheCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the car'**
+  String get odrRemoveTheCar;
+
+  /// No description provided for @odrPriceOnRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Price on request'**
+  String get odrPriceOnRequest;
+
+  /// No description provided for @odrRunsQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Does it run and drive?'**
+  String get odrRunsQuestion;
+
+  /// No description provided for @odrRunsYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, it drives'**
+  String get odrRunsYes;
+
+  /// No description provided for @odrRunsNo.
+  ///
+  /// In en, this message translates to:
+  /// **'No, it does not drive'**
+  String get odrRunsNo;
+
+  /// No description provided for @odrRunsYesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs: Yes'**
+  String get odrRunsYesShort;
+
+  /// No description provided for @odrRunsNoShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs: No'**
+  String get odrRunsNoShort;
+
+  /// No description provided for @odrVinBad.
+  ///
+  /// In en, this message translates to:
+  /// **'A VIN has 17 letters and digits (no I, O or Q).'**
+  String get odrVinBad;
+
+  /// No description provided for @odrTransportLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport (optional)'**
+  String get odrTransportLabel;
+
+  /// No description provided for @odrTransportNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No preference'**
+  String get odrTransportNone;
+
+  /// No description provided for @odrTransportOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open transport'**
+  String get odrTransportOpen;
+
+  /// No description provided for @odrTransportEnclosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Enclosed transport'**
+  String get odrTransportEnclosed;
+
+  /// No description provided for @odrCarInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the make, model and year of each car.'**
+  String get odrCarInvalid;
+
+  /// No description provided for @odrTooManyCars.
+  ///
+  /// In en, this message translates to:
+  /// **'A request can hold at most 3 cars.'**
+  String get odrTooManyCars;
+
+  /// No description provided for @odrNotOffered.
+  ///
+  /// In en, this message translates to:
+  /// **'This business does not ship cars. Remove the car or choose another business.'**
+  String get odrNotOffered;
+
+  /// No description provided for @odrPackagesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Doesn\'t ship cars — packages only'**
+  String get odrPackagesOnly;
+
+  /// No description provided for @odrCarsOnlyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is paid now. The business sends you its price for the car first.'**
+  String get odrCarsOnlyNote;
+
+  /// No description provided for @odrCarListLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the car list...'**
+  String get odrCarListLoading;
+
+  /// No description provided for @odrCarListFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The car list could not load.'**
+  String get odrCarListFailed;
+
+  /// No description provided for @odrCarsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Cars'**
+  String get odrCarsHeading;
+
+  /// No description provided for @odrVinLine.
+  ///
+  /// In en, this message translates to:
+  /// **'VIN {vin}'**
+  String odrVinLine(String vin);
+
+  /// No description provided for @odrCarsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 car} other{{count} cars}}'**
+  String odrCarsCount(int count);
+
+  /// No description provided for @odrCarsGoOnlyTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{The car goes only to {names}.} other{The cars go only to {names}.}}'**
+  String odrCarsGoOnlyTo(int count, String names);
+
+  /// No description provided for @odrAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'and'**
+  String get odrAnd;
 }
 
 class _AppLocalizationsDelegate

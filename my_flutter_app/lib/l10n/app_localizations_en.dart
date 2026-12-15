@@ -26143,4 +26143,122 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cwlErrGeneric => 'We couldn\'t send this. Please try again.';
+
+  @override
+  String get odrSendPackageOrCar => 'Send a package or a car';
+
+  @override
+  String get odrSendCar => 'Send a car';
+
+  @override
+  String get odrSendPackageSubtitle =>
+      'Barrels, boxes, suitcases, cars and more';
+
+  @override
+  String get odrCarTitle => 'Car';
+
+  @override
+  String get odrCarHint =>
+      'Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.';
+
+  @override
+  String get odrAddCar => 'Add a car';
+
+  @override
+  String get odrAddAnotherCar => 'Add another car';
+
+  @override
+  String get odrRemoveThisCar => 'Remove this car';
+
+  @override
+  String get odrRemoveTheCar => 'Remove the car';
+
+  @override
+  String get odrPriceOnRequest => 'Price on request';
+
+  @override
+  String get odrRunsQuestion => 'Does it run and drive?';
+
+  @override
+  String get odrRunsYes => 'Yes, it drives';
+
+  @override
+  String get odrRunsNo => 'No, it does not drive';
+
+  @override
+  String get odrRunsYesShort => 'Runs: Yes';
+
+  @override
+  String get odrRunsNoShort => 'Runs: No';
+
+  @override
+  String get odrVinBad => 'A VIN has 17 letters and digits (no I, O or Q).';
+
+  @override
+  String get odrTransportLabel => 'Transport (optional)';
+
+  @override
+  String get odrTransportNone => 'No preference';
+
+  @override
+  String get odrTransportOpen => 'Open transport';
+
+  @override
+  String get odrTransportEnclosed => 'Enclosed transport';
+
+  @override
+  String get odrCarInvalid => 'Choose the make, model and year of each car.';
+
+  @override
+  String get odrTooManyCars => 'A request can hold at most 3 cars.';
+
+  @override
+  String get odrNotOffered =>
+      'This business does not ship cars. Remove the car or choose another business.';
+
+  @override
+  String get odrPackagesOnly => 'Doesn\'t ship cars — packages only';
+
+  @override
+  String get odrCarsOnlyNote =>
+      'Nothing is paid now. The business sends you its price for the car first.';
+
+  @override
+  String get odrCarListLoading => 'Loading the car list...';
+
+  @override
+  String get odrCarListFailed => 'The car list could not load.';
+
+  @override
+  String get odrCarsHeading => 'Cars';
+
+  @override
+  String odrVinLine(String vin) {
+    return 'VIN $vin';
+  }
+
+  @override
+  String odrCarsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count cars',
+      one: '1 car',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String odrCarsGoOnlyTo(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'The cars go only to $names.',
+      one: 'The car goes only to $names.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get odrAnd => 'and';
 }
