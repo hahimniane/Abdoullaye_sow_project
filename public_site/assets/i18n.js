@@ -27,6 +27,8 @@
     "Track your order from departure to arrival": "Suivez votre commande du départ à l’arrivée",
     "As soon as your package, barrel, or car is on the way, Laawol gives you a tracking number and status updates, right alongside your order.": "Dès que votre colis, votre baril ou votre voiture est en route, Laawol vous donne un numéro de suivi et les mises à jour de statut, au même endroit que votre commande.",
     "Track my order": "Suivre ma commande",
+    "Nothing on the way yet?": "Pas encore de colis en route ?",
+    "Send a package and see prices": "Envoyer un colis et voir les prix",
     "From shipment to tracked delivery": "De l’expédition à la livraison suivie",
     "Get your tracking number": "Recevez votre numéro de suivi",
     "As soon as your order is confirmed, Laawol gives you a unique tracking number — for packages, barrels, or car transport.": "Dès que votre commande est confirmée, Laawol vous donne un numéro de suivi unique — pour les colis, les barils ou le transport de voiture.",

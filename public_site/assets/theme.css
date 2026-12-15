@@ -68,7 +68,8 @@ body.lw .nav-cta .h-btn-amber{order:1}
 .h-btn-amber{display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:0 18px; border-radius:22px; background:var(--brand); color:#fff; font-size:14px; font-weight:600; white-space:nowrap; transition:background .15s ease}
 .h-btn-amber:hover{background:var(--brand-hover); color:#fff}
 body.lw .mobile-menu{background:#fff}
-body.lw .mobile-menu a.h-btn-amber{border:0; margin-top:10px; color:#fff}
+/* First in the phone menu: a visitor looking to ship tapped Order tracking, then About (12/15). */
+body.lw .mobile-menu a.h-btn-amber{order:-1; border:0; margin:4px 0 10px; min-height:52px; font-size:16px; color:#fff}
 @media (min-width:1400px) and (max-width:1500px){
   body.lw .nav-links,body.lw .nav-cta{display:flex}
   body.lw .nav-toggle{display:none}
@@ -507,3 +508,7 @@ body.lw .legal-copy a{color:var(--text)}
   .wa-send-text{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 }
 @media print{.wa-send{display:none}}
+
+/* Tracking page: a way out for people who came to ship, not to track. */
+body.lw .track-ship{margin:16px 0 0; font-size:16px; color:var(--text-2)}
+body.lw .track-ship a{color:var(--text); font-weight:600; text-decoration:underline; text-underline-offset:3px}

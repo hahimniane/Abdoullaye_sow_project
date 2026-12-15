@@ -603,11 +603,7 @@ html.js-anim .reveal.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: no-preference) {
   /* Hero + page-head entrance */
   .hero-copy > *,
-  .hero-card,
-  .page-head .kicker,
-  .page-head h1,
-  .page-head p,
-  .page-head .hero-actions {
+  .hero-card {
     animation: rise .8s cubic-bezier(.16, .84, .44, 1) backwards;
   }
   .hero-copy > *:nth-child(1) { animation-delay: .04s; }
@@ -617,9 +613,6 @@ html.js-anim .reveal.in { opacity: 1; transform: none; }
   .hero-copy > *:nth-child(5) { animation-delay: .28s; }
   .hero-copy > *:nth-child(6) { animation-delay: .34s; }
   .hero-card { animation-delay: .30s; }
-  .page-head h1 { animation-delay: .08s; }
-  .page-head p { animation-delay: .16s; }
-  .page-head .hero-actions { animation-delay: .24s; }
 
   .hero-system .signal-beam {
     stroke-dasharray:260;
