@@ -766,6 +766,9 @@ const CUSTOMER_SHIPPING_TRANSLATIONS: Record<string, string> = {
     "Ces renseignements aident les entreprises à préparer un devis précis.",
   "Can the vehicle be driven?": "Le véhicule peut-il rouler ?",
   "Yes, it runs": "Oui, il roule",
+  "Yes, it drives": "Oui, elle roule",
+  "No, it does not drive": "Non, elle ne roule pas",
+  "Nothing is paid now. The business sends you its price for the car first.": "Rien n’est payé maintenant. L’entreprise vous envoie d’abord son prix pour la voiture.",
   "No, it needs assistance": "Non, il nécessite une assistance",
   "Preferences and contact": "Préférences et coordonnées",
   "Tell businesses when and how you would like to move it.":

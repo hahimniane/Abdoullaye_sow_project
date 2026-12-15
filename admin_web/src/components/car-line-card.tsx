@@ -97,7 +97,7 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
         {([true, false] as const).map((runs) => (
           <label className={line.runs === runs ? "active" : ""} key={String(runs)}>
             <input checked={line.runs === runs} disabled={disabled} name={`pkr-car-runs-${line.key}`} onChange={() => onChange({ ...line, runs })} type="radio" />
-            <span>{runs ? "Yes, it runs" : "No, it needs assistance"}</span>
+            <span>{runs ? "Yes, it drives" : "No, it does not drive"}</span>
           </label>
         ))}
       </fieldset>

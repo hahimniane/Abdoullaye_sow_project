@@ -97,7 +97,7 @@ import {
   type Ticks,
 } from "@/lib/package-ask-form";
 import { askDeadlineText } from "@/lib/package-ask";
-import {
+import { carsOnly,
   MAX_CARS,
   ONE_DOOR_CARS,
   type CarLine,
@@ -1455,9 +1455,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               </label>
             )}
             <p className="pkr-hint">
-              {handoff === "collect"
-                ? "You pay when the business collects. The final price is set then, once items are weighed."
-                : "You pay at drop-off. The final price is set at the counter, once items are weighed."}
+              {carsOnly(draft.lines)
+                ? "Nothing is paid now. The business sends you its price for the car first."
+                : handoff === "collect"
+                  ? "You pay when the business collects. The final price is set then, once items are weighed."
+                  : "You pay at drop-off. The final price is set at the counter, once items are weighed."}
             </p>
           </div>
         )}
