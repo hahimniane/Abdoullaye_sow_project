@@ -19237,3 +19237,22 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .pkr-waitlist-consent { align-items: flex-start; display: flex; gap: 10px; font-size: 14px; }
 .pkr-waitlist-consent input { margin-top: 3px; }
 .pkr-waitlist-done { align-items: center; display: grid; gap: 12px; }
+
+/* "Ask for a photo": the block at the top of the customer's /e/ page, and the console's box. */
+.pkr-photo-ask { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; display: grid; gap: 12px; padding: 16px; }
+.pkr-photo-ask-title { align-items: center; display: flex; gap: 8px; margin: 0; overflow-wrap: anywhere; }
+.pkr-photo-ask-note { margin: 0; overflow-wrap: anywhere; }
+.pkr-photo-ask-row { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
+.pkr-photo-ask-name { font-weight: 700; }
+.pkr-photo-ask-thumb { border-radius: 8px; object-fit: cover; }
+.pkr-photo-ask-sent { align-items: center; color: #047857; display: inline-flex; gap: 4px; }
+.pkr-photo-ask-add { cursor: pointer; position: relative; }
+.pkr-photo-ask-add input { cursor: pointer; inset: 0; opacity: 0; position: absolute; width: 100%; }
+.pkr-photo-ask-add.busy { opacity: 0.7; }
+.pkq-photo-ask { border: 1px solid var(--rule); border-radius: 8px; display: grid; gap: 10px; margin: 12px 0; padding: 16px; }
+.pkq-photo-ask.waiting { background: #fffbeb; border-color: #fcd34d; }
+.pkq-photo-ask ul { margin: 0; padding-left: 18px; }
+.pkq-photo-ask .lst-field { max-width: 460px; }
+.pkq-photo-ask-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pkq-photo-ask-link { background: var(--paper-soft); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; padding: 8px 10px; }
+.pkq-photo-badge { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 999px; color: #92400e !important; font-weight: 700; padding: 2px 8px; width: fit-content; }

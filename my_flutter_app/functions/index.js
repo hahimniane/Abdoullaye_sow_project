@@ -54910,6 +54910,186 @@ exports.sendPackageEstimate = onCall(
     },
 );
 
+// ---------------------------------------------------------------------------
+// "Ask for a photo" (docs/PACKAGE_REQUESTS.md, "Ask for a photo").
+// ---------------------------------------------------------------------------
+
+/**
+ * The gate of the approved template: appConfig/packagePhotoAsk
+ * {templateEnabled: true}. Off by default: until Meta approves
+ * `package_photo_request` the customer is reached inside their 24-hour
+ * window or by the business itself (a link and a wa.me button).
+ *
+ * @param {object} db Firestore.
+ * @return {Promise<boolean>} Whether the template may be sent.
+ */
+async function packagePhotoAskTemplateEnabled(db) {
+  try {
+    const snap = await db.collection("appConfig").doc("packagePhotoAsk").get();
+    return snap.data()?.templateEnabled === true;
+  } catch (error) {
+    logger.warn("Photo ask gate not read",
+        {error: String(error?.message || error)});
+    return false;
+  }
+}
+
+/**
+ * Tells the customer the business asked for a photo: a session message
+ * inside their 24 hours, else the template when its gate is on, else
+ * nothing (the console shows the business the link).
+ *
+ * @param {object} db Firestore.
+ * @param {string} requestId The request.
+ * @param {object} request The request as written.
+ * @return {Promise<{whatsapp: string, reason: string}>} sent | not_sent.
+ */
+async function sendPackagePhotoAsk(db, requestId, request) {
+  const phone = packageRequests.e164(request.sender?.phoneE164);
+  if (!phone) return {whatsapp: "not_sent", reason: "no_phone"};
+  if (!containerWhatsAppConfigured()) {
+    return {whatsapp: "not_sent", reason: "whatsapp_not_configured"};
+  }
+  const url = `https://customer.laawoldigital.com/e/${request.token}`;
+  try {
+    const contact = await db.collection("whatsappContacts")
+        .doc(phone.replace(/\D/g, "")).get();
+    if (whatsappInbox.withinWindow(
+        Number(contact.data()?.lastInboundAtMs) || 0, Date.now())) {
+      const words = packageRequests.photoAskSessionText(request, url);
+      const sent = await sendWhatsAppMessage({
+        messaging_product: "whatsapp",
+        to: phone.replace(/\D/g, ""),
+        type: "interactive",
+        interactive: {
+          type: "cta_url",
+          body: {text: words.body},
+          action: {name: "cta_url", parameters: {
+            display_text: words.button, url: words.url}},
+        },
+      });
+      if (sent.ok) return {whatsapp: "sent", reason: "session"};
+    }
+    if (!(await packagePhotoAskTemplateEnabled(db))) {
+      return {whatsapp: "not_sent", reason: "template_off"};
+    }
+    const asked = packageRequests.photoAskTemplateTexts(request);
+    const message = requestTemplateMessage({
+      phone, update: "photo_ask",
+      values: {...packageRequests.requestMessageValues(request, {}),
+        photoAskEn: asked.en, photoAskFr: asked.fr},
+    });
+    const sent = await sendWhatsAppMessage(message);
+    return sent.ok ? {whatsapp: "sent", reason: "template"} :
+      {whatsapp: "not_sent", reason: "template_failed"};
+  } catch (error) {
+    logger.warn("Photo ask message failed",
+        {requestId, error: String(error?.message || error)});
+    return {whatsapp: "not_sent", reason: "send_failed"};
+  }
+}
+
+exports.askPackageRequestPhoto = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      secrets: [whatsappAccessToken, whatsappPhoneNumberId],
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const db = admin.firestore();
+      const data = request.data || {};
+      const {ref, user, businessId} =
+        await loadStaffPackageRequest(db, uid, data);
+      const name = requestStaffName(user);
+      const nowMs = Date.now();
+      const after = await db.runTransaction(async (tx) => {
+        const row = await readBusinessRequestIn(tx, ref, businessId);
+        const decision = packageRequests.photoAskDecision(row, data,
+            {nowMs, uid, name});
+        if (decision.code) {
+          if (decision.code === "photo_ask_note_too_long") {
+            throw requestInvalid([decision.code]);
+          }
+          throw requestError("failed-precondition", decision.code,
+              decision.details);
+        }
+        tx.update(ref, requestPatch(row, decision.patch));
+        return {...row, ...decision.patch};
+      });
+      const sent = await sendPackagePhotoAsk(db, ref.id, after);
+      return {success: true, whatsapp: sent.whatsapp, reason: sent.reason,
+        pieceIds: after.photoAsk.pieceIds,
+        askedAtMs: after.photoAsk.askedAtMs,
+        retryAtMs: after.photoAsk.askedAtMs +
+          packageRequests.PHOTO_ASK.COOLDOWN_MS};
+    },
+);
+
+exports.addPackageRequestPhotoByToken = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+    },
+    async (request) => {
+      await enforceCallableRateLimit(request, {
+        name: "addPackageRequestPhotoByToken",
+        limit: 20,
+        windowSeconds: 60 * 60,
+      });
+      const db = admin.firestore();
+      const data = request.data || {};
+      const doc = await requestByToken(db, data.token);
+      const first = doc.data() || {};
+      const upload = packageRequests.cleanPhotoUpload(data.imageBase64);
+      if (upload.code) throw requestInvalid([upload.code]);
+      // Where the business console already reads: the business's folder.
+      // "link" stands for the uploader (no account).
+      const fileId = crypto.randomBytes(12).toString("hex");
+      const path = `${packageRequests.PHOTO_ROOT}/` +
+        `${String(first.businessId)}/link/${fileId}.${upload.ext}`;
+      const nowMs = Date.now();
+      // Refuse before storing anything when the decision is already no.
+      const early = packageRequests.addPhotoDecision(first, data,
+          {nowMs, path});
+      if (early.code) {
+        throw requestError("failed-precondition", early.code, early.details);
+      }
+      const file = requestPhotoBucket().file(path);
+      await file.save(upload.bytes, {contentType: upload.type,
+        resumable: false});
+      let outcome;
+      try {
+        outcome = await db.runTransaction(async (tx) => {
+          const snap = await tx.get(doc.ref);
+          const row = snap.data() || {};
+          const decision = packageRequests.addPhotoDecision(row, data,
+              {nowMs, path});
+          if (decision.code) {
+            throw requestError("failed-precondition", decision.code,
+                decision.details);
+          }
+          tx.update(doc.ref, requestPatch(row, decision.patch));
+          return {...decision, row: {...row, ...decision.patch}};
+        });
+      } catch (error) {
+        await file.delete().catch(() => null);
+        throw error;
+      }
+      if (outcome.firstForPiece) {
+        await notifyPackageRequestStaff(db, {
+          businessId: String(outcome.row.businessId), requestId: doc.id,
+          request: outcome.row, event: "photo_added"});
+      }
+      return {success: true, pieceId: String(data.pieceId),
+        done: Boolean(outcome.row.photoAsk?.doneAtMs),
+        photoCount: (outcome.row.pieces.find((p) =>
+          p.id === String(data.pieceId))?.photoPaths || []).length};
+    },
+);
+
 exports.confirmPackageRequestByPhone = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
       secrets: [whatsappAccessToken, whatsappPhoneNumberId, stripeSecretKey]},

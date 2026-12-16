@@ -192,6 +192,8 @@ export type PublicRequest = {
   expiresAt: string;
   payment: { timing: string; paidCents: number };
   trackingCode: string;
+  /** The photo the business asked for (absent on an older server, null when nothing was asked). */
+  photoAsk?: { note: string; pieceIds: string[]; done: boolean; askedAt: string } | null;
   /** Each line Received made (a package and every car), with its own tracking code. Missing on an older server. */
   lines?: { trackingCode: string; kind: "package" | "car"; label: string }[];
   receivedAt: string;
@@ -705,6 +707,14 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   ask_question_limit: "You already asked this customer two questions.",
   question_required: "Write your question.",
   ask_not_chosen: "The customer has not chosen you yet.",
+  photo_ask_not_new: "A photo can only be asked for while the request waits for your price.",
+  photo_ask_too_soon: "You asked a moment ago. You can ask again in a little while.",
+  photo_ask_nothing_missing: "Every piece already has a photo.",
+  photo_ask_note_too_long: "Keep the note to 200 characters.",
+  photo_ask_piece_unknown: "That piece is not on the request.",
+  photo_not_asked: "The business did not ask for a photo of that piece.",
+  photo_piece_unknown: "That piece is not on the request.",
+  photo_bytes_invalid: "Use a JPEG, PNG or WebP photo.",
 };
 
 export const REQUEST_GENERIC_ERROR = "Something went wrong. Try again.";
@@ -1281,6 +1291,8 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
   lock_taken_over: "Took over the estimate",
   pieces_changed: "Pieces changed at Received",
   reminder_sent: "Reminder sent",
+  photo_asked: "Asked the customer for a photo",
+  photo_added_by_customer: "Customer added a photo",
 };
 
 export type HistoryRow = { atMs: number; label: string; byName: string; version: number | null; totalCents: number | null; reason: string; change: string };
@@ -1297,7 +1309,7 @@ export function requestHistory(row: unknown): HistoryRow[] {
         byName: text(entry.byName, 120),
         version: Number.isInteger(entry.version) ? Number(entry.version) : null,
         totalCents: Number.isInteger(entry.totalCents) ? Number(entry.totalCents) : null,
-        reason: action === "reminder_sent" || action === "lock_taken_over" ? "" : text(entry.reason, REQUEST_LIMITS.reason),
+        reason: action === "reminder_sent" || action === "lock_taken_over" || action === "photo_asked" || action === "photo_added_by_customer" ? "" : text(entry.reason, REQUEST_LIMITS.reason),
         // "+1 / −1": pieces added and left out at Received.
         change: action === "pieces_changed" ? `+${Number(entry.piecesAdded) || 0} / −${Number(entry.piecesRemoved) || 0}` : "",
       };

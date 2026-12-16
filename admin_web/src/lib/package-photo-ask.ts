@@ -1,0 +1,162 @@
+/**
+ * "Ask for a photo" (docs/PACKAGE_REQUESTS.md, "Ask for a photo"), the pure
+ * side: what the business console and the customer's /e/ page show about it.
+ * No Firebase here, so it is unit-tested on its own.
+ *
+ * The request keeps its status. `photoAsk` on the request is the only trace:
+ * {askedAtMs, askedByUid, askedByName, note, pieceIds, count, doneAtMs}.
+ * "Waiting for photo" = asked, not answered, still waiting for the price.
+ */
+
+import { pieceKindLabel, type Lang, type RequestPieceKind } from "./package-requests.ts";
+
+export const PHOTO_ASK_NOTE_MAX = 200;
+export const PHOTO_ASK_COOLDOWN_MS = 30 * 60 * 1000;
+/** The customer link base: the same page the estimate button opens. */
+export const CUSTOMER_REQUEST_BASE = "https://customer.laawoldigital.com/e/";
+
+type Row = Record<string, unknown>;
+
+function asRow(value: unknown): Row {
+  return value && typeof value === "object" ? (value as Row) : {};
+}
+
+function text(value: unknown, max = 200): string {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+export type PhotoAsk = {
+  askedAtMs: number;
+  askedByName: string;
+  note: string;
+  pieceIds: string[];
+  count: number;
+  doneAtMs: number | null;
+};
+
+/** The ask stored on a request document (the business's own read), or null. */
+export function photoAskOf(row: unknown): PhotoAsk | null {
+  const ask = asRow(asRow(row).photoAsk);
+  if (!Number(ask.askedAtMs)) return null;
+  return {
+    askedAtMs: Number(ask.askedAtMs),
+    askedByName: text(ask.askedByName, 120),
+    note: text(ask.note, PHOTO_ASK_NOTE_MAX),
+    pieceIds: Array.isArray(ask.pieceIds) ? ask.pieceIds.map((id) => text(id, 10)).filter(Boolean) : [],
+    count: Number(ask.count) || 1,
+    doneAtMs: Number(ask.doneAtMs) || null,
+  };
+}
+
+/** Asked, not answered, and still waiting for the price. Never stored. */
+export function waitingForPhoto(row: unknown): boolean {
+  const ask = photoAskOf(row);
+  return Boolean(ask && !ask.doneAtMs && text(asRow(row).status, 40) === "new");
+}
+
+type PieceLike = { id: string; kind: RequestPieceKind; description: string; photoPaths?: string[] };
+
+/** What to call a piece: its description, else its kind; numbered when two share a name. */
+export function pieceTitles(pieces: readonly { id: string; kind: RequestPieceKind; description: string }[], lang: Lang): Map<string, string> {
+  const base = pieces.map((piece) => piece.description.trim() || pieceKindLabel(piece.kind, lang));
+  const titles = new Map<string, string>();
+  pieces.forEach((piece, index) => {
+    const same = base.filter((title) => title === base[index]).length;
+    const nth = base.slice(0, index + 1).filter((title) => title === base[index]).length;
+    titles.set(piece.id, same > 1 ? `${base[index]} ${nth}` : base[index]);
+  });
+  return titles;
+}
+
+/** The pieces of a request that have no photo, with their titles. */
+export function piecesLackingPhoto(pieces: readonly PieceLike[], lang: Lang): { id: string; title: string }[] {
+  const titles = pieceTitles(pieces, lang);
+  return pieces.filter((piece) => !(piece.photoPaths && piece.photoPaths.length > 0)).map((piece) => ({ id: piece.id, title: titles.get(piece.id) ?? "" }));
+}
+
+/** Milliseconds before the business may ask again (0 = now). The server enforces the same 30 minutes. */
+export function photoAskWaitMs(row: unknown, nowMs: number): number {
+  const ask = photoAskOf(row);
+  if (!ask) return 0;
+  return Math.max(0, ask.askedAtMs + PHOTO_ASK_COOLDOWN_MS - nowMs);
+}
+
+/** "Asked Dec 15, 2026, 3:05 PM": month first, 12-hour, in the business's time zone. */
+export function askedAtText(ms: number, zone?: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
+    ...(zone ? { timeZone: zone } : {}),
+  }).format(new Date(ms));
+}
+
+/** "Asked Dec 15, 2026, 3:05 PM" / "Demandée le Dec 15, 2026, 3:05 PM": the date stays month first, 12-hour. */
+export function askedAtLabel(ms: number, lang: Lang, zone?: string): string {
+  return `${lang === "fr" ? "Demandée le" : "Asked"} ${askedAtText(ms, zone)}`;
+}
+
+export function customerRequestLink(token: string): string {
+  return `${CUSTOMER_REQUEST_BASE}${encodeURIComponent(text(token, 80))}`;
+}
+
+/** The message the business can send itself when WhatsApp could not (no approved template yet). */
+export function photoAskMessageText(args: { name: string; business: string; titles: string[]; note: string; link: string; lang: Lang }): string {
+  const what = args.titles.length > 0 ? args.titles.join(", ") : args.lang === "fr" ? "votre colis" : "your package";
+  const note = args.note.trim() ? ` ${args.note.trim()}` : "";
+  if (args.lang === "fr") {
+    return `Bonjour ${args.name}, ${args.business} a besoin d'une photo de ${what} pour préparer votre devis.${note} Ajoutez-la ici : ${args.link}`;
+  }
+  return `Hi ${args.name}, ${args.business} needs a photo of ${what} to prepare your estimate.${note} Add it here: ${args.link}`;
+}
+
+/** wa.me link that opens WhatsApp to the customer's number with the message filled in. */
+export function waMeLink(phoneE164: string, message: string): string {
+  const digits = String(phoneE164 ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+/** The body of `askPackageRequestPhoto`. */
+export function askPhotoPayload(businessId: string, requestId: string, pieceIds: readonly string[], note: string) {
+  return { businessId, requestId, pieceIds: [...pieceIds], note: note.trim().slice(0, PHOTO_ASK_NOTE_MAX) };
+}
+
+export type AskPhotoResult = { whatsapp: "sent" | "not_sent"; reason: string; askedAtMs?: number };
+
+/** What the console says after asking. */
+export function askResultText(result: AskPhotoResult): string {
+  if (result.whatsapp === "sent") return "Asked. The customer got a WhatsApp message.";
+  return "Asked, but WhatsApp could not send it. Copy the link or open WhatsApp to send it yourself.";
+}
+
+// ---------------------------------------------------------------------------
+// The customer's /e/ page.
+// ---------------------------------------------------------------------------
+
+export type PublicPhotoAsk = { note: string; pieceIds: string[]; done: boolean; askedAt: string };
+
+/** The ask the page shows, or null. Tolerates an older server that sends nothing. */
+export function publicPhotoAskOf(request: { pieces: readonly { id: string; kind: RequestPieceKind; description: string; photoCount: number }[]; photoAsk?: unknown }): { ask: PublicPhotoAsk; pieces: { id: string; kind: RequestPieceKind; description: string; photoCount: number }[] } | null {
+  const raw = asRow(request.photoAsk);
+  const ids = Array.isArray(raw.pieceIds) ? raw.pieceIds.map((id) => text(id, 10)).filter(Boolean) : [];
+  if (ids.length === 0) return null;
+  const pieces = request.pieces.filter((piece) => ids.includes(piece.id));
+  if (pieces.length === 0) return null;
+  return {
+    ask: { note: text(raw.note, PHOTO_ASK_NOTE_MAX), pieceIds: ids, done: raw.done === true, askedAt: text(raw.askedAt, 40) },
+    pieces: pieces.map((piece) => ({ id: piece.id, kind: piece.kind, description: piece.description, photoCount: piece.photoCount })),
+  };
+}
+
+/** "Dala Shipping asked for a photo of: Barrel, Clothes" */
+export function askedLine(business: string, titles: string[], lang: Lang): string {
+  return lang === "fr" ? `${business} vous demande une photo de : ${titles.join(", ")}` : `${business} asked for a photo of: ${titles.join(", ")}`;
+}
+
+/** The photo's bytes without the data-URL prefix. */
+export function base64Of(dataUrl: string): string {
+  return String(dataUrl ?? "").replace(/^data:[^,]*,/, "");
+}
+
+export function addPhotoPayload(token: string, pieceId: string, dataUrl: string) {
+  return { token, pieceId, imageBase64: base64Of(dataUrl) };
+}

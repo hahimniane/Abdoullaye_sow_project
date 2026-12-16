@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {before, describe, it} = require("node:test");
+const {after, before, describe, it} = require("node:test");
 const admin = require("firebase-admin");
 
 // The package request callables, the WhatsApp queue for their messages,
@@ -1582,5 +1582,183 @@ describe("price lists (docs/PACKAGE_PRICE_LIST.md)", () => {
   it("new freight work is refused", async () => {
     assert.equal(await reasonOf(call("createFreightQuoteRequest", {},
         CUSTOMER)), "freight_moved");
+  });
+});
+
+describe("ask for a photo", () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    Buffer.alloc(300, 7)]).toString("base64");
+  const bellsFor = async (uid, requestId) => (await db.collection("users")
+      .doc(uid).collection("notifications")
+      .where("data.requestId", "==", requestId).get()).docs
+      .map((d) => d.data());
+  const addPhoto = (token, pieceId, imageBase64 = JPEG) =>
+    functions.addPackageRequestPhotoByToken.run({auth: null,
+      data: {token, pieceId, imageBase64}, rawRequest: {}});
+  const gate = (value) => db.collection("appConfig").doc("packagePhotoAsk")
+      .set({templateEnabled: value});
+
+  after(async () => {
+    disconnectWhatsApp();
+    await db.collection("appConfig").doc("packagePhotoAsk").delete();
+  });
+
+  it("asks, keeps the status, and answers 'not sent' with no WhatsApp",
+      async () => {
+        const {requestId} = await submit();
+        const asked = await staff("askPackageRequestPhoto",
+            {requestId, note: "Show the label"}, MARIAMA);
+        assert.equal(asked.success, true);
+        assert.equal(asked.whatsapp, "not_sent");
+        assert.deepEqual(asked.pieceIds, ["p1", "p2"]);
+        const stored = await requestDoc(requestId);
+        assert.equal(stored.status, "new", "no new status");
+        assert.equal(stored.photoAsk.askedByName, "Mariama");
+        assert.equal(stored.photoAsk.note, "Show the label");
+        assert.equal(stored.photoAsk.doneAtMs, null);
+        assert.equal(stored.history.at(-1).action, "photo_asked");
+        // At most once in 30 minutes, enforced by the server.
+        assert.equal(await reasonOf(staff("askPackageRequestPhoto",
+            {requestId}, MARIAMA)), "photo_ask_too_soon");
+        await db.collection("packageRequests").doc(requestId).update({
+          "photoAsk.askedAtMs": Date.now() - 31 * 60 * 1000});
+        const again = await staff("askPackageRequestPhoto", {requestId},
+            AWA);
+        assert.equal(again.success, true);
+        assert.equal((await requestDoc(requestId)).photoAsk.count, 2);
+      });
+
+  it("needs the containers permission and the business's own request",
+      async () => {
+        const {requestId} = await submit();
+        await assert.rejects(staff("askPackageRequestPhoto", {requestId},
+            NO_CONTAINERS), {code: "permission-denied"});
+        assert.equal(await reasonOf(call("askPackageRequestPhoto",
+            {businessId: OTHER_BIZ, requestId}, OTHER_OWNER)),
+        "request_not_found");
+        assert.equal(await reasonOf(staff("askPackageRequestPhoto",
+            {requestId, note: "x".repeat(201)}, MARIAMA)),
+        "photo_ask_note_too_long");
+      });
+
+  it("is refused once the estimate is sent", async () => {
+    const {requestId} = await submit();
+    await staff("startPackageEstimate", {requestId}, MARIAMA);
+    await staff("sendPackageEstimate", {requestId, baseVersion: 0,
+      pieces: [{id: "p1", cents: 15000}, {id: "p2", cents: 4000}]},
+    MARIAMA);
+    assert.equal(await reasonOf(staff("askPackageRequestPhoto",
+        {requestId}, MARIAMA)), "photo_ask_not_new");
+  });
+
+  it("sends the session message inside the 24 hours, never the template",
+      async () => {
+        connectWhatsApp();
+        fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.1"}]}});
+        const phone = freshPhone();
+        const {requestId} = await submit({sender: {name: "Fatou Diallo",
+          phoneE164: phone}});
+        await db.collection("whatsappContacts")
+            .doc(phone.replace(/\D/g, "")).set({lastInboundAtMs: Date.now()});
+        const asked = await staff("askPackageRequestPhoto", {requestId},
+            MARIAMA);
+        assert.deepEqual([asked.whatsapp, asked.reason], ["sent", "session"]);
+        assert.equal(whatsappCalls.length, 1);
+        assert.equal(whatsappCalls[0].type, "interactive");
+        assert.match(whatsappCalls[0].interactive.action.parameters.url,
+            /^https:\/\/customer\.laawoldigital\.com\/e\/.{43}$/);
+        disconnectWhatsApp();
+      });
+
+  it("sends the template outside the 24 hours only when the gate is on",
+      async () => {
+        connectWhatsApp();
+        fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.2"}]}});
+        const off = await submit();
+        await gate(false);
+        const closed = await staff("askPackageRequestPhoto",
+            {requestId: off.requestId}, MARIAMA);
+        assert.deepEqual([closed.whatsapp, closed.reason],
+            ["not_sent", "template_off"]);
+        assert.equal(whatsappCalls.length, 0);
+        const on = await submit();
+        await gate(true);
+        const sent = await staff("askPackageRequestPhoto",
+            {requestId: on.requestId}, MARIAMA);
+        assert.deepEqual([sent.whatsapp, sent.reason], ["sent", "template"]);
+        assert.equal(whatsappCalls[0].template.name,
+            "package_photo_request_2lang");
+        await gate(false);
+        disconnectWhatsApp();
+      });
+
+  it("shows the customer the ask, takes the photo, and tells the business",
+      async () => {
+        const {requestId, token} = await submit();
+        await staff("askPackageRequestPhoto",
+            {requestId, note: "Label please"}, MARIAMA);
+        const page = await call("getPackageRequestByToken", {token});
+        assert.equal(page.request.photoAsk.note, "Label please");
+        assert.deepEqual(page.request.photoAsk.pieceIds, ["p1", "p2"]);
+        assert.equal(page.request.photoAsk.done, false);
+        assert.equal(JSON.stringify(page).includes("askedByUid"), false);
+
+        const first = await addPhoto(token, "p1");
+        assert.deepEqual(first, {success: true, pieceId: "p1", done: false,
+          photoCount: 1});
+        const mid = await requestDoc(requestId);
+        const path = mid.pieces[0].photoPaths[0];
+        assert.match(path, new RegExp(
+            `^packageRequestPhotos/${BIZ}/link/[0-9a-f]{24}\\.jpg$`));
+        const [exists] = await admin.storage().bucket(
+            `${process.env.GCLOUD_PROJECT}.firebasestorage.app`)
+            .file(path).exists();
+        assert.equal(exists, true);
+        assert.equal(mid.photoAsk.doneAtMs, null);
+
+        const second = await addPhoto(token, "p2");
+        assert.equal(second.done, true);
+        const done = await requestDoc(requestId);
+        assert.ok(done.photoAsk.doneAtMs > 0);
+        assert.equal(done.status, "new");
+        assert.deepEqual(done.history.slice(-2).map((h) => h.action),
+            ["photo_added_by_customer", "photo_added_by_customer"]);
+        const bell = await bellsFor(OWNER, requestId);
+        assert.equal(bell.some((n) => n.data.event === "photo_added"), true);
+        const french = await bellsFor(AWA, requestId);
+        assert.equal(french.some((n) => /photo demandée/.test(n.body)), true);
+      });
+
+  it("refuses what is not a photo, an unasked piece, and a sixth photo",
+      async () => {
+        const {requestId, token} = await submit();
+        assert.equal(await reasonOf(addPhoto(token, "p1")), "photo_not_asked");
+        await staff("askPackageRequestPhoto", {requestId, pieceIds: ["p1"]},
+            MARIAMA);
+        assert.equal(await reasonOf(addPhoto(token, "p2")), "photo_not_asked");
+        assert.equal(await reasonOf(addPhoto(token, "p9")),
+            "photo_piece_unknown");
+        assert.equal(await reasonOf(addPhoto(token, "p1",
+            Buffer.from("this is text, not an image").toString("base64"))),
+        "photo_bytes_invalid");
+        const huge = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+          Buffer.alloc(1.6 * 1024 * 1024, 1)]).toString("base64");
+        assert.equal(await reasonOf(addPhoto(token, "p1", huge)),
+            "photo_bytes_invalid");
+        assert.equal(await reasonOf(addPhoto("not-a-token", "p1")),
+            "request_not_found");
+        for (let i = 0; i < 5; i += 1) await addPhoto(token, "p1");
+        assert.equal(await reasonOf(addPhoto(token, "p1")),
+            "too_many_photos");
+        assert.equal((await requestDoc(requestId)).pieces[0].photoPaths.length,
+            5);
+      });
+
+  it("takes no photo for a closed request", async () => {
+    const {requestId, token} = await submit();
+    await staff("askPackageRequestPhoto", {requestId}, MARIAMA);
+    await db.collection("packageRequests").doc(requestId)
+        .update({status: "cancelled"});
+    assert.equal(await reasonOf(addPhoto(token, "p1")), "request_closed");
   });
 });

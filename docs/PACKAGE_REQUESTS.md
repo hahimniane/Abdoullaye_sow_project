@@ -823,3 +823,79 @@ every client read and write.
 - Business console → Volume (owner + `containers` staff, shipping services):
   three tiles and the containers shipped that month.
 - App → Containers: a "This month" card (pieces received, containers shipped).
+
+## 10. Ask for a photo
+
+The business can ask the customer for a photo of the pieces that have none,
+while the request waits for its price. Server + website only (the Flutter
+app does not show it yet; an old app keeps working because no status is
+added).
+
+**Data.** No new status. The request gets
+`photoAsk: {askedAtMs, askedByUid, askedByName, note, pieceIds, count,
+doneAtMs | null}`. "Waiting for photo" is derived, never stored: `photoAsk`
+exists, `doneAtMs` is empty, status is `new`. History gets `photo_asked` and,
+per photo, `photo_added_by_customer`. `publicRequestView` exposes only
+`photoAsk: {note, pieceIds, done, askedAt}` (open requests). All writes are
+server-side (admin SDK); `firestore.rules` and `storage.rules` are untouched
+(request writes are `allow write: if false`; staff already read
+`packageRequestPhotos/{businessId}/**` through `canReadBusinessContainers`).
+
+**Callables** (pure rules in `package_requests.js`: `photoAskDecision`,
+`addPhotoDecision`, `cleanPhotoUpload`):
+
+- `askPackageRequestPhoto` (staff, containers section, same checks as
+  `startPackageEstimate`): `{businessId, requestId, pieceIds?, note?}`.
+  Status must be `new`; note at most 200 characters; at most one ask per 30
+  minutes per request (server enforced, `photo_ask_too_soon` with
+  `retryAtMs`); default pieces = every piece with no photo. Writes `photoAsk`
+  and history in a transaction, then tells the customer. Returns
+  `{success, whatsapp: "sent" | "not_sent", reason, pieceIds, askedAtMs,
+  retryAtMs}`.
+- `addPackageRequestPhotoByToken` (public, by the /e/ token, 20 an hour):
+  `{token, pieceId, imageBase64}`. The bytes must be a real JPEG, PNG or WebP
+  (magic bytes), at most 1.5 MB decoded; the request must be `new` or
+  `estimate_sent`; the piece must be one that was asked for and hold fewer
+  than 5 photos. The file is stored at
+  `packageRequestPhotos/{businessId}/link/{fileId}.{ext}`, its path is added to
+  the piece, `doneAtMs` is set when every asked piece has a photo, history is
+  appended, and the first photo of a piece alerts the staff (push + bell,
+  event `photo_added`, "<customer> added the photo you asked for — request
+  <code>", English or French by recipient).
+
+**Telling the customer.** Inside the customer's 24-hour WhatsApp window
+(`whatsappContacts/{phone}.lastInboundAtMs`): a session message with an "Add a
+photo" button to `https://customer.laawoldigital.com/e/<token>`. Otherwise the
+approved template, only while the gate is on:
+
+- Gate: Firestore `appConfig/packagePhotoAsk` `{templateEnabled: true}`
+  (default off; read on each ask). Turn it on once Meta approves the template.
+- When nothing could be sent the answer is `whatsapp: "not_sent"` and the
+  console shows the customer link with "Copy link" and an "Open WhatsApp"
+  (wa.me) button with the message filled in.
+
+**Template** `package_photo_request_2lang` (language `en`, category UTILITY,
+one bilingual body, one URL button "Add photo · Ajouter photo" to
+`https://customer.laawoldigital.com/e/{{1}}`, the request token):
+
+```
+Hello / Bonjour {{1}},
+
+{{2}} needs a photo of your package to prepare your estimate: {{3}}
+
+{{4}} a besoin d'une photo de votre colis pour préparer votre devis : {{5}}
+
+Tap below to add it. / Touchez ci-dessous pour l'ajouter.
+```
+
+Variables: 1 customer name, 2 business, 3 asked pieces (titles joined with
+", ") and, when there is a note, ". " + the note, 4 business, 5 the same in
+French. Whitespace is collapsed, each of 3 and 5 is capped at 300 characters,
+and "your package" / "votre colis" fills in when no title exists.
+
+**Pages.** Console: the "Photo asked for" box in the estimate window (pieces
+with no photo, optional note, Ask / Ask again, "Asked <date>"), and a
+"Waiting for photo" tag on the request card. Customer: a block at the top of
+the /e/ page, "<Business> asked for a photo of: ...", the note, and an "Add a
+photo" control per asked piece; after the upload it shows the thumbnail and
+"Sent. The business will send your price."

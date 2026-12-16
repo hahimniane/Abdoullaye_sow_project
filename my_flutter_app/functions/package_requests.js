@@ -212,6 +212,16 @@ const REQUEST_MESSAGES = Object.freeze({
   pickup_origin_missing: "This business has not set where pickups start.",
   channel_invalid: "Refresh the page and send again.",
   freight_moved: "Freight is now part of Send a package.",
+  photo_ask_not_new: "A photo can only be asked for while the request " +
+    "waits for your price.",
+  photo_ask_too_soon: "You asked a moment ago. You can ask again in a " +
+    "little while.",
+  photo_ask_nothing_missing: "Every piece already has a photo.",
+  photo_ask_note_too_long: "Keep the note to 200 characters.",
+  photo_ask_piece_unknown: "That piece is not on the request.",
+  photo_not_asked: "The business did not ask for a photo of that piece.",
+  photo_piece_unknown: "That piece is not on the request.",
+  photo_bytes_invalid: "Use a JPEG, PNG or WebP photo under 1.5 MB.",
 });
 
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
@@ -1670,6 +1680,269 @@ function appendHistory(history, entry) {
 }
 
 // ---------------------------------------------------------------------------
+// "Ask for a photo" (docs/PACKAGE_REQUESTS.md, "Ask for a photo"). The
+// business asks the customer for a photo of the pieces that have none; the
+// request keeps its status. `photoAsk` is the only trace.
+// ---------------------------------------------------------------------------
+
+const PHOTO_ASK = Object.freeze({
+  NOTE_MAX: 200,
+  COOLDOWN_MS: 30 * 60 * 1000,
+  // What the customer's own upload may weigh once decoded.
+  UPLOAD_MAX_BYTES: 1.5 * 1024 * 1024,
+  ASKED: "photo_asked",
+  ADDED: "photo_added_by_customer",
+});
+
+/**
+ * @param {object} request A stored request.
+ * @return {boolean} Whether the business is waiting for a photo: asked, not
+ *   answered, and still waiting for its price (derived, never stored).
+ */
+function waitingForPhoto(request) {
+  const ask = request?.photoAsk;
+  return Boolean(ask && typeof ask === "object" && !ask.doneAtMs &&
+    request.status === STATUS.NEW);
+}
+
+/**
+ * @param {object} piece A stored piece.
+ * @return {boolean} Whether it has at least one photo.
+ */
+function pieceHasPhoto(piece) {
+  return Array.isArray(piece?.photoPaths) && piece.photoPaths.length > 0;
+}
+
+/**
+ * Whether the business may ask for a photo now, and what the ask writes.
+ *
+ * @param {object} request The stored request.
+ * @param {object} data {pieceIds?: string[], note?: string}.
+ * @param {object} args {nowMs, uid, name}.
+ * @return {object} {code, details?} (a REQUEST_MESSAGES code), or {patch,
+ *   pieceIds}.
+ */
+function photoAskDecision(request, data, args) {
+  const nowMs = Number(args?.nowMs) || 0;
+  if (!request || !isOpenStatus(request.status)) {
+    return {code: "request_closed", details: {status: request?.status}};
+  }
+  if (request.status !== STATUS.NEW) return {code: "photo_ask_not_new"};
+  const note = String(data?.note ?? "").trim();
+  if (note.length > PHOTO_ASK.NOTE_MAX) {
+    return {code: "photo_ask_note_too_long"};
+  }
+  const previous = request.photoAsk && typeof request.photoAsk === "object" ?
+    request.photoAsk : null;
+  const askedAtMs = Number(previous?.askedAtMs) || 0;
+  if (askedAtMs && nowMs - askedAtMs < PHOTO_ASK.COOLDOWN_MS) {
+    return {code: "photo_ask_too_soon",
+      details: {retryAtMs: askedAtMs + PHOTO_ASK.COOLDOWN_MS}};
+  }
+  const pieces = Array.isArray(request.pieces) ? request.pieces : [];
+  const lacking = pieces.filter((p) => !pieceHasPhoto(p)).map((p) =>
+    text(p.id, 10));
+  let pieceIds = lacking;
+  if (Array.isArray(data?.pieceIds) && data.pieceIds.length > 0) {
+    const wanted = data.pieceIds.map((id) => text(id, 10));
+    if (wanted.some((id) => !pieces.some((p) => text(p.id, 10) === id))) {
+      return {code: "photo_ask_piece_unknown"};
+    }
+    pieceIds = lacking.filter((id) => wanted.includes(id));
+  }
+  if (pieceIds.length === 0) return {code: "photo_ask_nothing_missing"};
+  const photoAsk = {
+    askedAtMs: nowMs,
+    askedByUid: text(args?.uid, 128),
+    askedByName: text(args?.name, 120),
+    note,
+    pieceIds,
+    count: (Number(previous?.count) || 0) + 1,
+    doneAtMs: null,
+  };
+  return {
+    pieceIds,
+    patch: {
+      photoAsk,
+      history: appendHistory(request.history, {
+        atMs: nowMs, action: PHOTO_ASK.ASKED, byUid: photoAsk.askedByUid,
+        byName: photoAsk.askedByName, reason: pieceIds.join(", ")}),
+    },
+  };
+}
+
+/**
+ * Whether the customer's photo may be added, and what the add writes.
+ *
+ * @param {object} request The stored request.
+ * @param {object} data {pieceId}.
+ * @param {object} args {nowMs, path} the stored file's path.
+ * @return {{code: string}|{patch: object, firstForPiece: boolean,
+ *   doneNow: boolean}} A refusal code, or the patch.
+ */
+function addPhotoDecision(request, data, args) {
+  const nowMs = Number(args?.nowMs) || 0;
+  if (!request || ![STATUS.NEW, STATUS.ESTIMATE_SENT].includes(
+      request.status)) {
+    return {code: "request_closed", details: {status: request?.status}};
+  }
+  const pieceId = text(data?.pieceId, 10);
+  const pieces = Array.isArray(request.pieces) ? request.pieces : [];
+  const piece = pieces.find((p) => text(p.id, 10) === pieceId);
+  if (!pieceId || !piece) return {code: "photo_piece_unknown"};
+  const ask = request.photoAsk && typeof request.photoAsk === "object" ?
+    request.photoAsk : null;
+  const asked = Array.isArray(ask?.pieceIds) ? ask.pieceIds : [];
+  if (!ask || !asked.includes(pieceId)) return {code: "photo_not_asked"};
+  const existing = Array.isArray(piece.photoPaths) ? piece.photoPaths : [];
+  if (existing.length >= LIMIT.PHOTOS_PER_PIECE) {
+    return {code: "too_many_photos"};
+  }
+  const nextPieces = pieces.map((p) => text(p.id, 10) === pieceId ?
+    {...p, photoPaths: [...existing, String(args.path)]} : p);
+  const everyAskedHasPhoto = asked.every((id) => pieceHasPhoto(
+      nextPieces.find((p) => text(p.id, 10) === id)));
+  const doneNow = !ask.doneAtMs && everyAskedHasPhoto;
+  const patch = {
+    pieces: nextPieces,
+    history: appendHistory(request.history, {
+      atMs: nowMs, action: PHOTO_ASK.ADDED, byUid: "",
+      byName: text(request.sender?.name, 120), reason: pieceId}),
+  };
+  if (doneNow) patch.photoAsk = {...ask, doneAtMs: nowMs};
+  return {patch, firstForPiece: existing.length === 0, doneNow};
+}
+
+/**
+ * Reads the real type of an image from its first bytes.
+ *
+ * @param {Buffer|Uint8Array} bytes The decoded upload.
+ * @return {{type: string, ext: string}|null} JPEG, PNG or WebP; else null.
+ */
+function imageTypeOfBytes(bytes) {
+  const b = bytes || [];
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
+    return {type: "image/jpeg", ext: "jpg"};
+  }
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e &&
+      b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a &&
+      b[7] === 0x0a) {
+    return {type: "image/png", ext: "png"};
+  }
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 &&
+      b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 &&
+      b[11] === 0x50) {
+    return {type: "image/webp", ext: "webp"};
+  }
+  return null;
+}
+
+/**
+ * Checks a base64 upload from the customer's page.
+ *
+ * @param {*} raw The base64 string (a data URL prefix is tolerated).
+ * @return {{bytes: Buffer, type: string, ext: string}|{code: string}}
+ */
+function cleanPhotoUpload(raw) {
+  const value = String(raw ?? "").replace(/^data:[^,]*,/, "");
+  // Reject before decoding what cannot fit (base64 is 4/3 the size).
+  if (!value || value.length > Math.ceil(PHOTO_ASK.UPLOAD_MAX_BYTES * 4 / 3) +
+      8) {
+    return {code: "photo_bytes_invalid"};
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    return {code: "photo_bytes_invalid"};
+  }
+  const bytes = Buffer.from(value, "base64");
+  const kind = imageTypeOfBytes(bytes);
+  if (!kind || bytes.length === 0 ||
+      bytes.length > PHOTO_ASK.UPLOAD_MAX_BYTES) {
+    return {code: "photo_bytes_invalid"};
+  }
+  return {bytes, ...kind};
+}
+
+/**
+ * The note the customer's page shows: only what it needs.
+ *
+ * @param {object} request The stored request.
+ * @return {?{note: string, pieceIds: string[], done: boolean,
+ *   askedAt: string}} Null when nothing was asked or the request is closed.
+ */
+function publicPhotoAsk(request) {
+  const ask = request?.photoAsk;
+  if (!ask || typeof ask !== "object" || !isOpenStatus(request.status)) {
+    return null;
+  }
+  const ms = Number(ask.askedAtMs) || 0;
+  return {
+    note: text(ask.note, PHOTO_ASK.NOTE_MAX),
+    pieceIds: (Array.isArray(ask.pieceIds) ? ask.pieceIds : []).map((id) =>
+      text(id, 10)),
+    done: Boolean(ask.doneAtMs),
+    askedAt: ms ? new Date(ms).toISOString() : "",
+  };
+}
+
+/**
+ * @param {object} piece A stored piece.
+ * @param {"en"|"fr"} language The language.
+ * @return {string} What to call it: its description, else its kind.
+ */
+function pieceTitle(piece, language) {
+  const description = text(piece?.description, LIMIT.DESCRIPTION)
+      .replace(/\s+/g, " ");
+  if (description) return description;
+  const words = KIND_WORDS[language === "fr" ? "fr" : "en"];
+  return (words[piece?.kind] || words.other)[0];
+}
+
+/**
+ * {{3}} and {{5}} of the photo template: the asked pieces' titles joined
+ * with ", ", then ". " and the staff's note when there is one. One line, at
+ * most 300 characters; "your package" / "votre colis" when nothing names it.
+ *
+ * @param {object} request The stored request (with photoAsk).
+ * @return {{en: string, fr: string}} The two texts.
+ */
+function photoAskTemplateTexts(request) {
+  const ask = request?.photoAsk || {};
+  const ids = Array.isArray(ask.pieceIds) ? ask.pieceIds : [];
+  const pieces = (Array.isArray(request?.pieces) ? request.pieces : [])
+      .filter((p) => ids.includes(text(p.id, 10)));
+  const note = text(ask.note, PHOTO_ASK.NOTE_MAX).replace(/\s+/g, " ");
+  const build = (language, fallback) => {
+    const titles = pieces.map((p) => pieceTitle(p, language)).join(", ");
+    const head = titles || fallback;
+    return (note ? `${head}. ${note}` : head).replace(/\s+/g, " ")
+        .slice(0, 300);
+  };
+  return {en: build("en", "your package"), fr: build("fr", "votre colis")};
+}
+
+/**
+ * The words of the "add a photo" message to the customer, inside their
+ * WhatsApp window.
+ *
+ * @param {object} request The stored request.
+ * @param {string} url The customer's link.
+ * @return {{body: string, button: string}} In the request's language.
+ */
+function photoAskSessionText(request, url) {
+  const fr = request?.language === "fr";
+  const name = text(request?.sender?.name, 60);
+  const business = text(request?.businessName, 80);
+  const code = text(request?.code, 20);
+  const body = fr ?
+    `Bonjour ${name}, ${business} vous demande une photo pour votre ` +
+      `demande ${code}. Ajoutez-la ici et vous recevrez votre prix.` :
+    `Hi ${name}, ${business} asked for a photo for your request ${code}. ` +
+      "Add it here and you will get your price.";
+  return {body: body.slice(0, 1000), button: fr ? "Ajouter une photo" :
+    "Add a photo", url: text(url, 500)};
+}
+
+// ---------------------------------------------------------------------------
 // Timers. Every write recomputes `nextAction`/`nextActionAt`; the hourly
 // sweep reads what is due.
 // ---------------------------------------------------------------------------
@@ -2227,6 +2500,8 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       paidCents: Number(request.payment?.paidCents) || 0,
     },
     trackingCode: text(request.trackingCode, 40),
+    // The photo the business asked for ("Ask for a photo").
+    photoAsk: publicPhotoAsk(request),
     // One entry per line Received made (a package and each car): a car gets
     // its own code (docs/ONE_DOOR.md section 5). Absent on older requests.
     lines: receivedLinesView(request.receivedLines),
@@ -2418,6 +2693,11 @@ function requestNotificationText(event, request, language) {
     case "card_paid":
       return {title: fr ? "Barils payés en ligne" : "Barrels paid online",
         body: `${who} · ${tail}`};
+    case "photo_added":
+      return {title: fr ? "Photo ajoutée par le client" :
+        "Customer added the photo", body: fr ?
+        `${who} a ajouté la photo demandée — demande ${code}` :
+        `${who} added the photo you asked for — request ${code}`};
     default:
       return {title: fr ? "Nouvelle demande d'envoi" : "New package request",
         body: `${who} · ${tail}`};
@@ -2512,4 +2792,14 @@ module.exports = {
   shipmentEndsCardRequest,
   cardRequestFromShipment,
   requestNotificationText,
+  PHOTO_ASK,
+  waitingForPhoto,
+  photoAskDecision,
+  addPhotoDecision,
+  imageTypeOfBytes,
+  cleanPhotoUpload,
+  publicPhotoAsk,
+  photoAskSessionText,
+  pieceTitle,
+  photoAskTemplateTexts,
 };

@@ -7618,9 +7618,39 @@ Object.assign(TEXT_TRANSLATIONS, {
   "You can add a reason. It is optional.": "Vous pouvez ajouter un motif. C’est facultatif.",
   "Marked as not for you.": "Marqué comme pas pour vous.",
   "The customer chose you": "Le client vous a choisi",
+  // Ask for a photo (docs/PACKAGE_REQUESTS.md, "Ask for a photo").
+  "Photo asked for": "Photo demandée",
+  "Sent. The business will send your price.": "Envoyée. L’entreprise vous enverra votre prix.",
+  "Add a photo": "Ajouter une photo",
+  "Add another photo": "Ajouter une autre photo",
+  "Choose a photo (an image file).": "Choisissez une photo (un fichier image).",
+  "That photo could not be read. Try another one.": "Cette photo n’a pas pu être lue. Essayez-en une autre.",
+  "That photo is too large. Try another one.": "Cette photo est trop lourde. Essayez-en une autre.",
+  "No photo yet": "Pas encore de photo",
+  "Still without a photo:": "Toujours sans photo :",
+  "These pieces have no photo:": "Ces articles n’ont pas de photo :",
+  "Waiting for photo": "En attente de photo",
+  "The customer sent the photo.": "Le client a envoyé la photo.",
+  "Ask for a photo": "Demander une photo",
+  "Or send the customer this link yourself:": "Ou envoyez vous-même ce lien au client :",
+  "Open WhatsApp": "Ouvrir WhatsApp",
+  "You can still send the estimate without the photo.": "Vous pouvez quand même envoyer l’estimation sans la photo.",
+  "Could not copy. Select the link and copy it.": "Copie impossible. Sélectionnez le lien et copiez-le.",
+  "Asked. The customer got a WhatsApp message.": "Demande envoyée. Le client a reçu un message WhatsApp.",
+  "Asked, but WhatsApp could not send it. Copy the link or open WhatsApp to send it yourself.": "Demande enregistrée, mais WhatsApp n’a pas pu l’envoyer. Copiez le lien ou ouvrez WhatsApp pour l’envoyer vous-même.",
+  "A photo can only be asked for while the request waits for your price.": "Une photo ne peut être demandée que tant que la demande attend votre prix.",
+  "You asked a moment ago. You can ask again in a little while.": "Vous avez demandé il y a un instant. Vous pourrez redemander dans un moment.",
+  "Every piece already has a photo.": "Chaque article a déjà une photo.",
+  "Keep the note to 200 characters.": "Gardez la note à 200 caractères.",
+  "The business did not ask for a photo of that piece.": "L’entreprise n’a pas demandé de photo de cet article.",
+  "Use a JPEG, PNG or WebP photo.": "Utilisez une photo JPEG, PNG ou WebP.",
+  "Asked the customer for a photo": "Photo demandée au client",
+  "Customer added a photo": "Le client a ajouté une photo",
 });
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
+  "Example: show the label": "Exemple : montrez l’étiquette",
+  "Your photo": "Votre photo",
   "Invite code": "Code d’invitation",
   // Laawol bills (billing-views.tsx).
   "Open this business's bill": "Ouvrir le montant dû de cette entreprise",
@@ -7728,6 +7758,7 @@ export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
 // than one English source must name its English here; french-dom.test.ts fails
 // on any new ambiguous pair that is not resolved in this table.
 export const REVERSE_PREFERENCES: Record<string, string> = {
+  "Ajouter une photo": "Add a photo",
   // "I paid everything" (docs/TEAM_SETTLE.md) shares these with older copy.
   "Annuler": "Cancel",
   "Remboursé": "Refunded",

@@ -161,6 +161,9 @@ const VARIABLE = Object.freeze({
   HOURS_FR: "hoursFr",
   REQUEST_CODE: "requestCode",
   TOKEN: "token",
+  // "Ask for a photo": the asked pieces' titles + the staff note.
+  PHOTO_ASK_EN: "photoAskEn",
+  PHOTO_ASK_FR: "photoAskFr",
   // Asking several businesses (docs/ASK_BUSINESSES.md §7): "2 prices are
   // ready", how many answered, the lowest price, when the prices end, and a
   // business's question.
@@ -480,6 +483,8 @@ const FALLBACK = Object.freeze({
   [VARIABLE.HOURS_FR]: {fr: "aux heures d'ouverture"},
   [VARIABLE.REQUEST_CODE]: {en: "-", fr: "-", both: "-"},
   [VARIABLE.TOKEN]: {en: "-", fr: "-", both: "-"},
+  [VARIABLE.PHOTO_ASK_EN]: {en: "your package"},
+  [VARIABLE.PHOTO_ASK_FR]: {fr: "votre colis"},
   // Never reached in practice: an ask message always has them. These keep a
   // blank from being refused.
   [VARIABLE.PRICES_EN]: {en: "Your prices are ready"},
@@ -557,6 +562,8 @@ const MAX_PARAMETER = {
   [VARIABLE.HOURS_FR]: 200,
   [VARIABLE.REQUEST_CODE]: 20,
   [VARIABLE.TOKEN]: 80,
+  [VARIABLE.PHOTO_ASK_EN]: 300,
+  [VARIABLE.PHOTO_ASK_FR]: 300,
   [VARIABLE.PRICES_EN]: 60,
   [VARIABLE.PRICES_FR]: 60,
   [VARIABLE.COUNT_EN]: 60,
@@ -818,6 +825,11 @@ const REQUEST_TEMPLATE = Object.freeze({
   // will send the price / next step soon (a request created without an
   // automatic estimate).
   PACKAGE_REQUEST_RECEIVED_2LANG: "package_request_received_2lang",
+  // "<Business> asked for a photo" (docs/PACKAGE_REQUESTS.md, "Ask for a
+  // photo"): sent only while appConfig/packagePhotoAsk.templateEnabled is
+  // true, i.e. once Meta has approved it. Its URL button is the same /e/{{1}}
+  // (the request's token).
+  PACKAGE_PHOTO_REQUEST_2LANG: "package_photo_request_2lang",
 });
 
 const REQUEST_TEMPLATE_VARIABLES = Object.freeze({
@@ -855,6 +867,13 @@ const REQUEST_TEMPLATE_VARIABLES = Object.freeze({
     VARIABLE.BUSINESS, VARIABLE.PIECES_FR, VARIABLE.DESTINATION_FR,
     VARIABLE.REQUEST_CODE,
   ]),
+  // 1 customer name, 2 business, 3 what + note (English), 4 business,
+  // 5 what + note (French).
+  [REQUEST_TEMPLATE.PACKAGE_PHOTO_REQUEST_2LANG]: Object.freeze([
+    VARIABLE.NAME,
+    VARIABLE.BUSINESS, VARIABLE.PHOTO_ASK_EN,
+    VARIABLE.BUSINESS, VARIABLE.PHOTO_ASK_FR,
+  ]),
 });
 
 /**
@@ -876,6 +895,9 @@ function requestTemplateForUpdate(update) {
   }
   if (value === "request_received") {
     return REQUEST_TEMPLATE.PACKAGE_REQUEST_RECEIVED_2LANG;
+  }
+  if (value === "photo_ask") {
+    return REQUEST_TEMPLATE.PACKAGE_PHOTO_REQUEST_2LANG;
   }
   return null;
 }

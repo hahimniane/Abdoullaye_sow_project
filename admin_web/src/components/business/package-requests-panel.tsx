@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
+import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-ask-box";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
 import { RequestCarDetail } from "@/components/request-car-detail";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
@@ -401,6 +402,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                 <PersonLines row={row} />
                 <WhenLine row={row} />
                 <RequestPhotos linked={false} paths={requestPhotoPaths(requestPieces(row))} />
+                <WaitingForPhotoBadge row={row} />
                 {estimate && (
                   <small><span>Estimate</span> <span data-no-translate>{`v${estimate.version} · ${moneyText(estimate.totalCents, lang())}`}</span></small>
                 )}
@@ -803,6 +805,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
             <WhenLine row={row} />
             {!isAsk && <WhatsAppLine row={row} />}
           </div>
+          {!isAsk && <PhotoAskBox businessId={businessId} onFlash={onFlash} row={row} />}
           {pieces.length > 1 && (
             <label className="pkq-one-total">
               <input checked={draft.oneTotal} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, oneTotal: event.target.checked }))} type="checkbox" />

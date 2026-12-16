@@ -5,6 +5,7 @@ import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, CreditCard, MapPin, Phone, Plane, RefreshCw, Ship, Truck, XCircle } from "lucide-react";
 
 import { BoxDesigner } from "@/components/box-designer/box-designer";
+import { PhotoAskBlock } from "@/components/photo-ask-block";
 import { RequestCarDetail } from "@/components/request-car-detail";
 
 import { functions } from "@/lib/firebase";
@@ -235,6 +236,9 @@ export function PackageEstimatePage({ token }: { token: string }) {
         </div>
       </header>
 
+      {request.photoAsk && (
+        <PhotoAskBlock lang={lang} onAdded={() => void load()} request={request} token={token} />
+      )}
       {changed && <p className="pkr-banner warn" role="status">This estimate changed — see the new one.</p>}
       {state === "confirmed" && (
         <p className="pkr-banner ok" role="status"><CheckCircle2 aria-hidden="true" size={18} /> {confirmedBannerText(request)}</p>
