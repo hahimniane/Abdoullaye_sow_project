@@ -568,6 +568,7 @@ class RequestPhotoAsk {
     this.note = '',
     this.pieceIds = const [],
     this.done = false,
+    this.doneAtMs = 0,
     this.retryAtMs = 0,
     this.source = '',
   });
@@ -589,6 +590,7 @@ class RequestPhotoAsk {
       note: _text(m['note']),
       pieceIds: ids,
       done: doneMs != null || m['done'] == true,
+      doneAtMs: doneMs?.millisecondsSinceEpoch ?? 0,
       retryAtMs: _int(m['retryAtMs']),
       // An older server sends none: the business asked.
       source: _text(m['source']),
@@ -609,6 +611,9 @@ class RequestPhotoAsk {
   final String note;
   final List<String> pieceIds;
   final bool done;
+
+  /// When every asked photo had come (0: not yet, or not told).
+  final int doneAtMs;
 
   DateTime? get askedAt =>
       askedAtMs > 0 ? DateTime.fromMillisecondsSinceEpoch(askedAtMs) : null;

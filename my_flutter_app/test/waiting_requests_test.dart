@@ -27,6 +27,7 @@ PackageRequest _req(
     {'id': 'p1', 'kind': 'barrel'},
   ],
   Map<String, dynamic>? ask,
+  Map<String, dynamic>? photoAsk,
 }) => PackageRequest.fromMap(id, {
   'businessId': 'b1',
   'code': 'R-${id.toUpperCase()}',
@@ -35,6 +36,7 @@ PackageRequest _req(
   'status': status,
   'createdAt': _now.subtract(ago),
   'ask': ?ask,
+  'photoAsk': ?photoAsk,
 });
 
 final _old = _req(
@@ -57,6 +59,43 @@ final _ask = _req(
   },
 );
 final _customerDeciding = _req('c', 'estimate_sent', ago: _hour * 9);
+
+/// Owner, 2026-12-16: Nensona asked a customer for a photo at 1:45 PM and was
+/// still told "1 customer is waiting for your price" at 2:57 PM.
+final _photoAsked = _req(
+  'p',
+  'new',
+  ago: _hour * 18,
+  sender: 'Ousman',
+  photoAsk: {
+    'askedAtMs': _now.subtract(_hour).millisecondsSinceEpoch,
+    'source': 'business',
+    'pieceIds': ['p1'],
+    'doneAtMs': null,
+  },
+);
+final _photoCame = _req(
+  'q',
+  'new',
+  ago: _hour * 18,
+  photoAsk: {
+    'askedAtMs': _now.subtract(_hour * 3).millisecondsSinceEpoch,
+    'source': 'business',
+    'pieceIds': ['p1'],
+    'doneAtMs': _now.subtract(_hour * 2).millisecondsSinceEpoch,
+  },
+);
+final _photoLater = _req(
+  'l',
+  'new',
+  ago: _hour * 3,
+  photoAsk: {
+    'askedAtMs': _now.subtract(_hour * 3).millisecondsSinceEpoch,
+    'source': 'customer',
+    'pieceIds': ['p1'],
+    'doneAtMs': null,
+  },
+);
 
 Future<FakePackageRequests> _pump(
   WidgetTester tester, {
@@ -99,6 +138,40 @@ void main() {
       );
     });
 
+    test('waiting for a photo the business asked for is not waiting for '
+        'its price', () {
+      expect(businessWaitsForPhoto(_photoAsked), isTrue);
+      expect(waitingForBusiness([_photoAsked]), isEmpty);
+      expect(waitingForBusiness([_photoAsked, _ask]).map((r) => r.id), ['b']);
+      // An ask stored before `source` existed is the business's.
+      final old = _req(
+        'o',
+        'new',
+        ago: _hour * 5,
+        photoAsk: {
+          'askedAtMs': _now.subtract(_hour).millisecondsSinceEpoch,
+          'pieceIds': ['p1'],
+        },
+      );
+      expect(waitingForBusiness([old]), isEmpty);
+    });
+
+    test('the customer\'s own "photo later" still waits for the business', () {
+      expect(businessWaitsForPhoto(_photoLater), isFalse);
+      expect(waitingForBusiness([_photoLater]).map((r) => r.id), ['l']);
+      expect(waitedFor(_photoLater, _now), _hour * 3);
+    });
+
+    test('once the photo comes, the wait counts from its arrival', () {
+      expect(businessWaitsForPhoto(_photoCame), isFalse);
+      expect(waitedFor(_photoCame, _now), _hour * 2);
+      // It sorts by that wait: one that arrived 3 h ago has waited longer.
+      expect(waitingForBusiness([_photoCame, _photoLater]).map((r) => r.id), [
+        'l',
+        'q',
+      ]);
+    });
+
     test('Later hides the pop-up until a new request arrives', () {
       expect(waitingPopupShouldShow([], null), isFalse);
       expect(waitingPopupShouldShow(['a'], null), isTrue);
@@ -127,8 +200,9 @@ void main() {
     expect(find.byKey(const Key('waiting-requests-popup')), findsNothing);
   });
 
-  testWidgets('pop-up on open; Later keeps the bar; a new one brings it back',
-      (tester) async {
+  testWidgets('pop-up on open; Later keeps the bar; a new one brings it back', (
+    tester,
+  ) async {
     final opened = <String>[];
     final service = await _pump(
       tester,
@@ -197,5 +271,22 @@ void main() {
     expect(find.text('Plus tard'), findsOneWidget);
     expect(find.text('Répondre maintenant'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no bar and no pop-up while the business waits for a photo', (
+    tester,
+  ) async {
+    await _pump(tester, open: [_photoAsked, _customerDeciding]);
+    expect(find.byKey(const Key('waiting-requests-bar')), findsNothing);
+    expect(find.byKey(const Key('waiting-requests-popup')), findsNothing);
+  });
+
+  testWidgets('the photo came: the bar is back, counted from the photo', (
+    tester,
+  ) async {
+    await _pump(tester, open: [_photoCame]);
+    expect(find.byKey(const Key('waiting-requests-popup')), findsOneWidget);
+    expect(find.textContaining('18 h'), findsNothing);
+    expect(find.textContaining('2 h'), findsWidgets);
   });
 }
