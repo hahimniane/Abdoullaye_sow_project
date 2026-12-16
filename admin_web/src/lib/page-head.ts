@@ -26,23 +26,60 @@ export function customerHead(lang: SupportedLanguage): { title: string; descript
 }
 
 type MetaLike = { getAttribute(name: string): string | null; setAttribute(name: string, value: string): void };
-type HeadDocument = { title: string; querySelector(selector: string): MetaLike | null };
+type TitleLike = { firstChild: { nodeType: number; nodeValue: string | null } | null; textContent: string | null };
+type HeadDocument = {
+  title: string;
+  querySelectorAll(selector: string): ArrayLike<MetaLike>;
+  querySelector(selector: string): TitleLike | null;
+  createElement(tag: string): MetaLike;
+  head: { appendChild(node: MetaLike): unknown };
+};
 
-const META_SELECTORS = ['meta[name="description"]', 'meta[property="og:title"]', 'meta[property="og:description"]', 'meta[name="twitter:title"]', 'meta[name="twitter:description"]'];
+/** [selector, attribute that names it, its name, which text it carries]. */
+const META_TAGS: { selector: string; key: "name" | "property"; name: string; field: "title" | "description" }[] = [
+  { selector: 'meta[name="description"]', key: "name", name: "description", field: "description" },
+  { selector: 'meta[property="og:title"]', key: "property", name: "og:title", field: "title" },
+  { selector: 'meta[property="og:description"]', key: "property", name: "og:description", field: "description" },
+  { selector: 'meta[name="twitter:title"]', key: "name", name: "twitter:title", field: "title" },
+  { selector: 'meta[name="twitter:description"]', key: "name", name: "twitter:description", field: "description" },
+];
 
 /**
- * Sets the title and the description / og / twitter tags for the language, only where they differ (a write that
- * changes nothing is skipped, so nothing re-triggers an observer). Does nothing when the page title is a
- * console's own. Returns whether it handled the title.
+ * Writes the tab title WITHOUT replacing the node React rendered: `document.title = x` swaps the <title>'s
+ * text node, and React then fails to remove the one it still holds ("removeChild ... not a child"). Changing
+ * the existing text node's value keeps it in place.
+ */
+export function setTabTitle(doc: Pick<HeadDocument, "title" | "querySelector">, value: string): void {
+  if (doc.title === value) return;
+  const element = doc.querySelector("title");
+  const text = element?.firstChild;
+  if (element && text && text.nodeType === 3) text.nodeValue = value;
+  else doc.title = value;
+}
+
+/**
+ * Sets the title and the description / og / twitter tags for the language: `content` on EVERY existing tag
+ * in place (a head can hold more than one), and a new tag only when there is none. Nothing is removed or
+ * replaced, and a write that changes nothing is skipped (so no observer is re-triggered). Does nothing when the
+ * page title is a console's own. Returns whether it handled the title.
  */
 export function applyCustomerHead(doc: HeadDocument, lang: SupportedLanguage): boolean {
   if (!isCustomerTitle(doc.title)) return false;
   const head = customerHead(lang);
-  if (doc.title !== head.title) doc.title = head.title;
-  const values = [head.description, head.title, head.description, head.title, head.description];
-  META_SELECTORS.forEach((selector, index) => {
-    const meta = doc.querySelector(selector);
-    if (meta && meta.getAttribute("content") !== values[index]) meta.setAttribute("content", values[index]);
-  });
+  setTabTitle(doc, head.title);
+  for (const tag of META_TAGS) {
+    const value = head[tag.field];
+    const found = Array.from(doc.querySelectorAll(tag.selector));
+    if (found.length === 0) {
+      const created = doc.createElement("meta");
+      created.setAttribute(tag.key, tag.name);
+      created.setAttribute("content", value);
+      doc.head.appendChild(created);
+      continue;
+    }
+    for (const meta of found) {
+      if (meta.getAttribute("content") !== value) meta.setAttribute("content", value);
+    }
+  }
   return true;
 }

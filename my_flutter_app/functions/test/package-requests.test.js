@@ -1781,6 +1781,17 @@ describe("ask for a photo", () => {
           const t = pr.photoAskTargetForPhone([older, newer], NOW, PHONE);
           assert.deepEqual([t.requestId, t.pieceId], ["r-new", "p3"]);
         });
+    it("an ask's requests (no phone given) name one request and piece to " +
+        "upload to; a finished ask names none", () => {
+      const a = open("child-a", NOW - 1, ["p1"], {askId: "ask1"});
+      const b = open("child-b", NOW - 1, ["p1"], {askId: "ask1"});
+      const t = pr.photoAskTargetForPhone([a, b], NOW);
+      assert.ok(["child-a", "child-b"].includes(t.requestId));
+      assert.equal(t.pieceId, "p1");
+      a.photoAsk.doneAtMs = NOW;
+      b.photoAsk.doneAtMs = NOW;
+      assert.equal(pr.photoAskTargetForPhone([a, b], NOW), null);
+    });
     it("skips asked pieces that already have a photo", () => {
       // p2 has a photo; asked order p2, p3, p1 -> p3 first.
       const t = pr.photoAskTargetForPhone([open("r", NOW - 1, ["p2", "p3",

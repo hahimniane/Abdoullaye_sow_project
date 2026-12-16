@@ -131,3 +131,10 @@ export function photoLaterCopy(lang: Lang): PhotoLaterCopy {
 export function photoLaterLines(lines: readonly BasketLine[], options: readonly RequestOption[], mode: ShipMode, chosen: boolean): PhotoLine[] {
   return chosen ? linesNeedingPhoto(lines, options, mode) : [];
 }
+
+/** The words of the ask photo upload (sent screen and /a/ page). */
+export function askPhotoCopy(lang: Lang): { add: string; another: string; sent: string; nothingMore: string; failed: string } {
+  return lang === "fr"
+    ? { add: "Ajouter une photo", another: "Ajouter une autre photo", sent: "Photo envoyée à toutes les entreprises sollicitées.", nothingMore: "Plus aucune photo n’est demandée.", failed: "La photo n’a pas pu être envoyée. Essayez-en une autre." }
+    : { add: "Add a photo", another: "Add another photo", sent: "Photo sent to every business you asked.", nothingMore: "No more photos are needed.", failed: "That photo could not be sent. Try another one." };
+}

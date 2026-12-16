@@ -17,7 +17,7 @@ import {
   namesText,
   readAskSent,
   selectAllIds,
-  selectedCountText,
+  allSelectedText,
   sentHeading,
   sentPricesText,
   skippedNames,
@@ -140,12 +140,10 @@ test("a blocked row is never ticked", () => {
   assert.ok(!tickedRows(blocked, ["a", "b"]).some((r) => r.businessId === "a"));
 });
 
-test("the count text, in both languages", () => {
-  assert.equal(selectedCountText(2, "en"), "2 selected");
-  assert.equal(selectedCountText(1, "fr"), "1 sélectionnée");
-  assert.equal(selectedCountText(3, "fr"), "3 sélectionnées");
-  // Never "of N": nobody learns how many businesses there are.
-  for (const lang of ["en", "fr"] as const) assert.doesNotMatch(selectedCountText(3, lang), /\b(of|sur)\b/);
+test("the state line carries no number, in both languages", () => {
+  assert.equal(allSelectedText("en"), "All selected");
+  assert.equal(allSelectedText("fr"), "Toutes sélectionnées");
+  for (const lang of ["en", "fr"] as const) assert.doesNotMatch(allSelectedText(lang), /\d/);
 });
 
 test("the compare button follows contract 8.1", () => {

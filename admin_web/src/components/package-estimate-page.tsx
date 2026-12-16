@@ -12,7 +12,7 @@ import { PhotoAskBlock } from "@/components/photo-ask-block";
 import { RequestCarDetail } from "@/components/request-car-detail";
 
 import { functions } from "@/lib/firebase";
-import { boxPicture, requestBoxOf, requestBoxText, type BoxSizeId } from "@/lib/package-box";
+import { boxPicture, pieceDescriptionAddsToBox, requestBoxOf, requestBoxText, type BoxSizeId } from "@/lib/package-box";
 import { currentWebLanguage } from "@/lib/language";
 import {
   canReschedule,
@@ -289,7 +289,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
             <div className="pkr-estimate-line" key={row.id}>
               <span>
                 <strong data-no-translate>{pieceKindLabel(row.kind, lang)}</strong>
-                {row.description && <small data-no-translate>{row.description}</small>}
+                {row.description && pieceDescriptionAddsToBox(piecesById.get(row.id), row.description, lang) && <small data-no-translate>{row.description}</small>}
                 {explanation && <small data-no-translate>{explanation}</small>}
                 <RequestCarDetail lang={lang} piece={piecesById.get(row.id)} />
                 <RequestBox lang={lang} piece={piecesById.get(row.id)} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { AskPhotoUpload } from "@/components/ask-photo-upload";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
@@ -35,7 +36,8 @@ import {
   chosenPlanText,
   chosenSteps,
   endedText,
-  heldUntilText,
+  answerByText,
+  chooseUntilText,
   isoMs,
   loadPayload,
   mayChoose,
@@ -323,7 +325,8 @@ export function PackageAskPage({ token }: { token: string }) {
         <h1 className="pkr-ask-title" data-no-translate ref={headingRef} tabIndex={-1}>{whenHeadingText(view.handoff, choosing.businessName, lang)}</h1>
         <p className="pkr-sent-total" data-no-translate>{offerPriceText(choosing, lang)}</p>
         <SavingNote clarity={choosing.clarity} lang={lang} totalCents={choosing.totalCents} />
-        {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
+        {view.photoAskOpen && <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} />}
+      {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
         {!collect && choosing.when.locations.length > 1 && (
           <label className="pkr-field">
             <span>Drop-off location</span>
@@ -504,7 +507,8 @@ export function PackageAskPage({ token }: { token: string }) {
       <header className="pkr-ask-head">
         <h1 className="pkr-ask-title" ref={headingRef} tabIndex={-1}>Your prices</h1>
         <p className="pkr-lede" data-no-translate>{answeredText(view, lang)}</p>
-        <p className="pkr-hint" data-no-translate>{[itemsText(view, lang), country, heldUntilText(endsMs, lang)].filter(Boolean).join(" · ")}</p>
+        <p className="pkr-hint" data-no-translate>{[itemsText(view, lang), country].filter(Boolean).join(" · ")}</p>
+        <p className="pkr-hint" data-no-translate>{[answerByText(isoMs(view.answerBy), lang), chooseUntilText(endsMs, lang)].filter(Boolean).join(" ")}</p>
         {left && (
           <p className="pkr-ask-left"><Clock3 aria-hidden="true" size={16} /> <span data-no-translate>{left}</span></p>
         )}

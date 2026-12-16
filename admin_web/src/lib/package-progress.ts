@@ -31,3 +31,19 @@ export function progressOf(step: string, path: ProgressPath): Progress | null {
 export function progressText(progress: Progress, lang: Lang): string {
   return lang === "fr" ? `Étape ${progress.index} sur ${progress.total}` : `Step ${progress.index} of ${progress.total}`;
 }
+
+/** The path a screen was first shown with: kept while the customer stays on that screen. */
+export type ProgressMemo = { step: string; path: ProgressPath } | null;
+
+/**
+ * The step line for the screen being shown. Two rules keep it honest:
+ *  - the day-and-time screen is always counted when the customer is on it (they are there, so it is a step
+ *    of their path), so it never goes without a line;
+ *  - the total is frozen for the screen being shown: what changes the path while the customer stays on a
+ *    screen (ticking businesses, picking pickup) only takes effect on the next screen.
+ * Returns the progress and the memo to keep for the next render.
+ */
+export function stableProgress(step: string, path: ProgressPath, memo: ProgressMemo): { progress: Progress | null; memo: ProgressMemo } {
+  const next = memo && memo.step === step ? memo : { step, path: step === "when" ? { ...path, skipsWhen: false } : path };
+  return { progress: progressOf(step, next.path), memo: next };
+}

@@ -179,7 +179,7 @@ export function CustomerServiceEntry({
   return (
     <div className="customer-entry-shell">
       <header className="customer-entry-header">
-        <a className="customer-entry-brand" href="https://laawoldigital.com">
+        <a aria-label="Laawol Digital" className="customer-entry-brand" href="https://laawoldigital.com">
           <span className="brand-badge">Laawol Digital</span>
           <span>
             <strong>Prepare your service request</strong>
@@ -285,6 +285,9 @@ export function CustomerServiceEntry({
             offerApp={!staffCandidate}
           />
         )}
+        <nav className="customer-other-services">
+          <a className="text-button" href="https://laawoldigital.com/services.html">Other services</a>
+        </nav>
       </main>
 
       {authOpen && (

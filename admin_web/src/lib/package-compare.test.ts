@@ -8,6 +8,8 @@ import {
   addOtherLine,
   addWeightLine,
   airOffered,
+  pickupLeavesOutBusinesses,
+  pickupLeftOutText,
   priceBreakdown,
   seaOffered,
   startMode,
@@ -834,4 +836,14 @@ test("sort and filters: none under 3 rows, none that no row has data for", async
   assert.deepEqual(rich.sorts, ["best", "price", "rating", "soonest"]);
   assert.deepEqual(rich.filters, ["picksUp", "coversLoss", "rated"]);
   assert.equal(compareTools(make(3, { picksUp: true }), "collect").filters.includes("picksUp"), false);
+});
+
+test("pickup: the left-out line shows only when a business was left out for not picking up (no counts)", () => {
+  const input = { countryId: "guinea", mode: "sea" as const, lines: [BASKET[0]] };
+  const picks = option({ businessId: "p", businessName: "Picks Up", collect: { available: true, areas: "Bronx" }, routes: { sea: { items: [PHONE_A], perLbCents: {} }, air: null } });
+  assert.equal(pickupLeavesOutBusinesses([DALA, BRONX], { ...input, handoff: "collect" }), true, "Bronx Cargo does not pick up");
+  assert.equal(pickupLeavesOutBusinesses([picks], { ...input, handoff: "collect" }), false);
+  assert.equal(pickupLeavesOutBusinesses([DALA, BRONX], { ...input, handoff: "bring_in" }), false);
+  for (const lang of ["en", "fr"] as const) assert.doesNotMatch(pickupLeftOutText(lang).line + pickupLeftOutText(lang).action, /\d/);
+  assert.equal(pickupLeftOutText("fr").action, "« Je le dépose sur place ».");
 });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { Camera, MessageCircle } from "lucide-react";
 
+import { AskPhotoUpload } from "@/components/ask-photo-upload";
 import { PhotoAskBlock } from "@/components/photo-ask-block";
 import { functions } from "@/lib/firebase";
 import { photoWhatsAppLink, publicPhotoAskOf } from "@/lib/package-photo-ask";
@@ -21,7 +22,7 @@ const LOAD_TIMEOUT_MS = 8_000;
  * whose reply the server hands to every business of the ask. Both get the
  * "Send the photo on WhatsApp" button (Laawol's number, the request's code).
  */
-export function PhotoLaterBlock({ token, code, lang }: { token: string | null; code: string; lang: Lang }) {
+export function PhotoLaterBlock({ token, code, lang, askToken }: { token: string | null; code: string; lang: Lang; askToken?: string }) {
   const copy = photoLaterCopy(lang);
   const [request, setRequest] = useState<PublicRequest | null>(null);
   const [failed, setFailed] = useState(false);
@@ -50,6 +51,7 @@ export function PhotoLaterBlock({ token, code, lang }: { token: string | null; c
     <section aria-labelledby="pkr-photo-later-title" className="pkr-photo-later" role="region">
       <h3 data-no-translate id="pkr-photo-later-title"><Camera aria-hidden="true" size={18} /> {copy.heading}</h3>
       {upload}
+      {!token && askToken && <AskPhotoUpload askToken={askToken} lang={lang} />}
       {token && !upload && (failed || (request && !publicPhotoAskOf(request))) && (
         <a className="text-button" data-no-translate href={`/e/${token}`}>{copy.requestPage}</a>
       )}

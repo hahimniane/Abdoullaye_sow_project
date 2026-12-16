@@ -702,6 +702,10 @@ function askView(ask, children, extras, nowMs) {
         label: plain(chosenChild.location.label).slice(0, 120),
         address: plain(chosenChild.location.address).slice(0, 300)} : null,
     } : null,
+    // The customer said "add the photo later" and no photo has been given
+    // yet for some business of the ask: the page offers the upload.
+    photoAskOpen: phase === ASK_STATUS.OPEN && list.some((c) =>
+      c.photoAsk && !c.photoAsk.doneAtMs && c.photoAsk.source === "customer"),
     canChoose: phase === ASK_STATUS.OPEN && offers.some((o) => o.choosable),
     canSwitch,
     canAskAgain: (phase === ASK_STATUS.ENDED ||

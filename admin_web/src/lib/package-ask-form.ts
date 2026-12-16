@@ -116,9 +116,9 @@ export function tickedRows<R extends Pick<CompareRow, "blocked" | "businessId">>
   return rows.filter((row) => !row.blocked && set.has(row.businessId));
 }
 
-/** "3 selected" / "3 sélectionnées": only the customer's own count, never "of N" (nobody learns how many businesses there are). */
-export function selectedCountText(selected: number, lang: Lang): string {
-  return lang === "fr" ? `${selected} sélectionnée${selected > 1 ? "s" : ""}` : `${selected} selected`;
+/** "All selected" / "Toutes sélectionnées": a state line with no number (nobody learns how many businesses there are). */
+export function allSelectedText(lang: Lang): string {
+  return lang === "fr" ? "Toutes sélectionnées" : "All selected";
 }
 
 /** "Answers 80% of asks" / "Répond à 80 % des demandes", "" without history. */

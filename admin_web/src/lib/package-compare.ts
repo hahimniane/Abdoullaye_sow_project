@@ -1198,3 +1198,21 @@ export function requestPlanText(request: Pick<PublicRequest, "handoff" | "planne
   if (request.handoff === "collect") return request.pickup?.date ? whenText(request.pickup.date, request.pickup.window, lang) : "";
   return request.plannedDate ? whenText(request.plannedDate, request.plannedWindow, lang) : "";
 }
+
+/**
+ * Whether the pickup comparison silently leaves out a business only because it does not pick up: one that ships
+ * there and takes these goods, but offers no collection. No count is ever shown, only the fact.
+ */
+export function pickupLeavesOutBusinesses(
+  options: readonly RequestOption[],
+  input: { countryId: string; mode: ShipMode; lines: readonly BasketLine[]; handoff: Handoff },
+): boolean {
+  if (input.handoff !== "collect") return false;
+  return modeOptions(options, input.countryId, input.mode).some((option) => businessTakesBasket(option, input.lines) && option.bringIn.available && !option.collect.available);
+}
+
+export function pickupLeftOutText(lang: Lang): { line: string; action: string } {
+  return lang === "fr"
+    ? { line: "Les entreprises qui ne font pas de collecte ne sont pas affichées. Pour les voir, choisissez ", action: "« Je le dépose sur place »." }
+    : { line: "Businesses that don’t pick up are not shown. To see them, choose ", action: "“Bring it in”." };
+}

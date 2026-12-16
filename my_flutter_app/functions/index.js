@@ -55216,6 +55216,28 @@ exports.addPackageRequestPhotoByToken = onCall(
       });
       const db = admin.firestore();
       const data = request.data || {};
+      // The customer's own photo for an ask to several businesses (the ask
+      // link /a/<token>): the first asked piece still without a photo, in
+      // the open request; the photo is handed to every other business of
+      // the ask the same way the WhatsApp reply is.
+      if (data.askToken) {
+        const askDoc = await packageAskByToken(db, data.askToken);
+        const askUpload = packageRequests.cleanPhotoUpload(data.imageBase64);
+        if (askUpload.code) throw requestInvalid([askUpload.code]);
+        const children = await packageAskChildren(db, askDoc.id);
+        const target = packageRequests.photoAskTargetForPhone(children,
+            Date.now());
+        if (!target) {
+          throw requestError("failed-precondition", "photo_not_asked");
+        }
+        const stored = await storePackageRequestPhoto(db, {
+          ref: db.collection(PACKAGE_REQUESTS).doc(target.requestId),
+          row: target.request, pieceId: target.pieceId, upload: askUpload,
+          uploader: "link", fileId: crypto.randomBytes(12).toString("hex"),
+          nowMs: Date.now()});
+        return {success: true, pieceId: stored.pieceId, done: stored.done,
+          photoCount: stored.photoCount};
+      }
       const doc = await requestByToken(db, data.token);
       const upload = packageRequests.cleanPhotoUpload(data.imageBase64);
       if (upload.code) throw requestInvalid([upload.code]);

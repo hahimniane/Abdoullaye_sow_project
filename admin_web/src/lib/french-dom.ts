@@ -2,7 +2,7 @@
 // so nothing imports it statically: `french-dom-runtime.ts` (the hook every
 // console mounts) loads it only when the page is in French.
 
-import { applyCustomerHead } from "./page-head.ts";
+import { applyCustomerHead, setTabTitle } from "./page-head.ts";
 import { translateAuditSummary } from "./audit-summaries.ts";
 import { currentWebLanguage } from "./language.ts";
 
@@ -1027,7 +1027,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Has a rating": "A une note",
   "Getting pickup prices...": "Calcul des frais de collecte...",
   "When will you bring it?": "Quand l’apporterez-vous ?",
-  "When should they come?": "Quand doivent-ils venir ?",
+  "When should they come?": "Quand l’entreprise doit-elle venir ?",
   "You pay when the business collects. The final price is set then, once items are weighed.": "Vous payez quand l’entreprise vient chercher. Le prix final est fixé à ce moment, une fois les articles pesés.",
   "Uploading photos...": "Envoi des photos...",
   "Remove one": "Retirer un",
@@ -1036,7 +1036,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "No time left that day. Pick another day.": "Plus de créneau ce jour-là. Choisissez un autre jour.",
   "No business matches these filters.": "Aucune entreprise ne correspond à ces filtres.",
   "Save new time": "Enregistrer le nouvel horaire",
-  "Sent by sea": "Envoyé par mer",
+  "Sent by sea": "Envoyé par bateau",
   "Sent by air": "Envoyé par avion",
   "Your new time is saved.": "Votre nouvel horaire est enregistré.",
   "Pick a new time": "Choisir un nouvel horaire",
@@ -6556,7 +6556,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "How customers ask you to take a package.": "Comment les clients vous demandent de prendre un envoi.",
   "How will the business get it?": "Comment l’entreprise le récupère-t-elle ?",
   "How would you like to pay?": "Comment souhaitez-vous payer ?",
-  "I drop it off at the business": "Je le dépose chez l’entreprise",
+  "I drop it off at the business": "Je le dépose sur place",
   "I no longer need this": "Je n’en ai plus besoin",
   "In the shop": "En boutique",
   "Let customers pay barrels by card when they book": "Permettre aux clients de payer les barils par carte à la réservation",
@@ -6710,7 +6710,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "You bring it in": "Vous l’apportez",
   "You confirm the estimate": "Vous confirmez l’estimation",
   "You confirmed this estimate. The business is expecting you.": "Vous avez confirmé cette estimation. L’entreprise vous attend.",
-  "You get it on WhatsApp, with a link to confirm it.": "Vous la recevez sur WhatsApp, avec un lien pour la confirmer.",
+  "You get it on WhatsApp, with a link to confirm it.": "Vous le recevez sur WhatsApp, avec un lien pour le confirmer.",
   "You planned": "Vous avez prévu",
   "You said no thanks to this estimate.": "Vous avez dit non merci à cette estimation.",
   "Your WhatsApp number": "Votre numéro WhatsApp",
@@ -7526,7 +7526,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "What they will see": "Ce qu’elles verront",
   "By sea": "Par mer",
   "Pickup: they see the area only, never your street": "Collecte : elles voient seulement le quartier, jamais votre rue",
-  "You drop it off at the business": "Vous le déposez chez l’entreprise",
+  "You drop it off at the business": "Vous le déposez sur place",
   "Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.": "Votre nom, votre numéro et votre adresse restent cachés jusqu’à ce que vous choisissiez une entreprise. Personne ne vous appelle pour vendre.",
   "Loading your prices...": "Chargement de vos prix...",
   "Back to prices": "Retour aux prix",
@@ -7664,6 +7664,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Other (type it)": "Autre (à saisir)",
   "Use the code on your receipt or WhatsApp message, such as CL-K7M4P2 or BS-K7M4P2.": "Utilisez le code de votre reçu ou de votre message WhatsApp, par exemple CL-K7M4P2 ou BS-K7M4P2.",
   "Example: CL-K7M4P2": "Exemple : CL-K7M4P2",
+  "Other services": "Autres services",
   "Sending from another country?": "Vous envoyez depuis un autre pays ?",
   // Boîte everywhere in the customer form (the shared box-designer and request strings).
   "Boxes": "Boîtes",
@@ -7809,6 +7810,7 @@ export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
 // than one English source must name its English here; french-dom.test.ts fails
 // on any new ambiguous pair that is not resolved in this table.
 export const REVERSE_PREFERENCES: Record<string, string> = {
+  "Je le dépose sur place": "I drop it off at the business",
   "Ajouter une photo": "Add a photo",
   // "I paid everything" (docs/TEAM_SETTLE.md) shares these with older copy.
   "Annuler": "Cancel",
@@ -9933,7 +9935,7 @@ export function startDomTranslation(): () => void {
       work(lang);
       // The customer site's own title and description are exact strings set by code (lib/page-head.ts).
       if (!applyCustomerHead(document as unknown as Parameters<typeof applyCustomerHead>[0], lang === "fr" ? "fr" : "en")) {
-        document.title = translateValue(document.title, lang);
+        setTabTitle(document as unknown as Parameters<typeof setTabTitle>[0], translateValue(document.title, lang));
       }
     } finally {
       // Discard the mutation records our own writes just generated so they

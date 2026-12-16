@@ -26,3 +26,32 @@ test("the sent screen has no progress; the text is in both languages", () => {
   assert.equal(progressText(two, "en"), "Step 2 of 6");
   assert.equal(progressText(two, "fr"), "Étape 2 sur 6");
 });
+
+import { stableProgress } from "./package-progress.ts";
+
+test("the day-and-time screen always shows its step line, even on a path that skips it", () => {
+  const { progress } = stableProgress("when", { viaBusiness: false, skipsWhen: true }, null);
+  assert.deepEqual([progress?.index, progress?.total], [5, 6]);
+});
+
+test("the total stays the same while the customer stays on a screen, and changes only on the next one", () => {
+  let memo = null as ReturnType<typeof stableProgress>["memo"];
+  const a = stableProgress("compare", { viaBusiness: false, skipsWhen: false }, memo);
+  memo = a.memo;
+  const b = stableProgress("compare", { viaBusiness: false, skipsWhen: true }, memo);
+  assert.equal(b.progress?.total, a.progress?.total);
+  assert.equal(b.progress?.index, a.progress?.index);
+  const c = stableProgress("people", { viaBusiness: false, skipsWhen: true }, b.memo);
+  assert.deepEqual([c.progress?.index, c.progress?.total], [5, 5]);
+});
+
+test("the pickup path counts country, items, how, compare, day and time, details", () => {
+  const steps = ["where", "items", "handoff", "compare", "when", "people"] as const;
+  let memo = null as ReturnType<typeof stableProgress>["memo"];
+  const seen = steps.map((step) => {
+    const r = stableProgress(step, { viaBusiness: false, skipsWhen: false }, memo);
+    memo = r.memo;
+    return `${r.progress?.index}/${r.progress?.total}`;
+  });
+  assert.deepEqual(seen, ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]);
+});

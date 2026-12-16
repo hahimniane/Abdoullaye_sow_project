@@ -106,6 +106,8 @@ export type AskView = {
   now: string;
   offers: AskOffer[];
   chosen: AskChosen | null;
+  /** The customer asked to add the photo later and it is still wanted: the page offers the upload. */
+  photoAskOpen: boolean;
   canChoose: boolean;
   canSwitch: boolean;
   canAskAgain: boolean;
@@ -228,6 +230,7 @@ export function readAskView(value: unknown): AskView | null {
     now: str(v.now, 40),
     offers: list(v.offers).map(readOffer).filter((offer) => offer.requestId),
     chosen: readChosen(v.chosen),
+    photoAskOpen: v.photoAskOpen === true,
     canChoose: v.canChoose === true,
     canSwitch: v.canSwitch === true,
     canAskAgain: v.canAskAgain === true,
@@ -653,4 +656,18 @@ export function chosenSteps(name: string, lang: Lang): { title: string; text: st
       text: fr ? `Dès que ${name} a vos marchandises.` : `Once ${name} has your goods.`,
     },
   ];
+}
+
+/** "Businesses answer by Thu, Dec 17, 12:47 AM." / "Les entreprises répondent avant le jeu. 17 déc., 00:47." */
+export function answerByText(answerByMs: number, lang: Lang): string {
+  const when = askDeadlineText(answerByMs, "", lang);
+  if (!when) return "";
+  return lang === "fr" ? `Les entreprises répondent avant le ${when}.` : `Businesses answer by ${when}.`;
+}
+
+/** "You can choose until Fri, Dec 18." / "Vous pouvez choisir jusqu’au ven. 18 déc." */
+export function chooseUntilText(endsAtMs: number, lang: Lang): string {
+  const day = askDayText(endsAtMs, "", lang);
+  if (!day) return "";
+  return lang === "fr" ? `Vous pouvez choisir jusqu’au ${day}.` : `You can choose until ${day}.`;
 }
