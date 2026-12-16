@@ -113,3 +113,110 @@ test("handler: tells super admins once, keeps the window", async () => {
   assert.equal(await handlers.sendNewAccountsSummary(), "not_due");
   assert.equal(sent.length, 1);
 });
+
+// 2026-12-15 and 12-16: the owner's phone was signed out of the super admin
+// account; two mornings' messages were pushed to no phone and lost.
+test("handler: a message no phone took is held, then sent when one is back",
+    async () => {
+      const docs = {};
+      const told = [];
+      const pushed = [];
+      const phones = {boss: 0, patron: 0};
+      let clock = NINE_TEN;
+      const handlers = createAppDownloads({
+        db: fakeDb(docs, [{id: "c", data: {}}, {id: "d", data: {}}]),
+        admins: async () => [
+          {id: "boss", role: "admin", adminRole: "superAdmin"},
+          {id: "patron", role: "admin", adminRole: "superAdmin",
+            preferredLanguage: "fr", language: "fr"},
+          {id: "helper", role: "admin", adminRole: "support"}],
+        isBlocked: () => false,
+        logger: {info() {}, warn() {}},
+        notify: async (message) => told.push(message),
+        phoneCount: async (uid) => phones[uid] || 0,
+        pushToPhones: async (message) => {
+          if (!phones[message.uid]) return 0;
+          pushed.push(message);
+          return phones[message.uid];
+        },
+        now: () => clock,
+      });
+      // Nothing held: nothing to do.
+      assert.equal(await handlers.sendHeldAlerts(), "none");
+      // No phone anywhere: the bell still gets it, and it is held.
+      assert.equal(await handlers.sendNewAccountsSummary(), "sent");
+      assert.equal(told.length, 2);
+      const held = docs["appDownloadState/held"].items;
+      assert.equal(held.length, 1);
+      assert.equal(held[0].type, "new_accounts");
+      assert.equal(held[0].en.title, "Laawol: 2 new accounts");
+      assert.match(held[0].fr.title, /nouveaux comptes/);
+      // Still no phone: it waits, and nothing is pushed.
+      assert.equal(await handlers.sendHeldAlerts(), "waiting");
+      assert.equal(pushed.length, 0);
+      assert.equal(docs["appDownloadState/held"].items.length, 1);
+      // The next morning, still away: a second one is held behind it.
+      clock = NINE_TEN + 24 * 60 * 60 * 1000;
+      assert.equal(await handlers.sendNewAccountsSummary(), "sent");
+      assert.equal(docs["appDownloadState/held"].items.length, 2);
+      // The French admin's phone is back: both go out, in French, push
+      // only (the bell is not written twice), and the list empties.
+      phones.patron = 1;
+      assert.equal(await handlers.sendHeldAlerts(), "sent");
+      assert.equal(told.length, 4);
+      assert.equal(pushed.length, 2);
+      assert.deepEqual(pushed.map((one) => one.uid), ["patron", "patron"]);
+      assert.match(pushed[0].title, /nouveaux comptes/);
+      assert.equal(pushed[0].data.type, "new_accounts");
+      assert.deepEqual(docs["appDownloadState/held"].items, []);
+      assert.equal(await handlers.sendHeldAlerts(), "none");
+    });
+
+test("handler: with a phone signed in nothing is held", async () => {
+  const docs = {};
+  const handlers = createAppDownloads({
+    db: fakeDb(docs, [{id: "c", data: {}}]),
+    admins: async () => [
+      {id: "boss", role: "admin", adminRole: "superAdmin"}],
+    isBlocked: () => false,
+    logger: {info() {}, warn() {}},
+    notify: async () => null,
+    phoneCount: async () => 1,
+    pushToPhones: async () => 1,
+    now: () => NINE_TEN,
+  });
+  assert.equal(await handlers.sendNewAccountsSummary(), "sent");
+  assert.equal(docs["appDownloadState/held"], undefined);
+  assert.equal(await handlers.sendHeldAlerts(), "none");
+});
+
+test("handler: a phone count that fails holds nothing", async () => {
+  const docs = {};
+  const handlers = createAppDownloads({
+    db: fakeDb(docs, [{id: "c", data: {}}]),
+    admins: async () => [
+      {id: "boss", role: "admin", adminRole: "superAdmin"}],
+    isBlocked: () => false,
+    logger: {info() {}, warn() {}},
+    notify: async () => null,
+    phoneCount: async () => {
+      throw new Error("offline");
+    },
+    pushToPhones: async () => 0,
+    now: () => NINE_TEN,
+  });
+  assert.equal(await handlers.sendNewAccountsSummary(), "sent");
+  assert.equal(docs["appDownloadState/held"], undefined);
+});
+
+test("heldAfter keeps the newest six, oldest first", () => {
+  const item = (n) => ({type: "t", atMs: n, en: {title: `T${n}`, body: ""}});
+  const {heldAfter, MAX_HELD} = require("../app_downloads");
+  let list = [];
+  for (let n = 1; n <= 8; n++) list = heldAfter(list, item(n));
+  assert.equal(list.length, MAX_HELD);
+  assert.deepEqual(list.map((one) => one.atMs), [3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(heldAfter("junk", item(1)).map((one) => one.atMs), [1]);
+  assert.deepEqual(heldAfter([null, {en: {}}], item(2))
+      .map((one) => one.atMs), [2]);
+});

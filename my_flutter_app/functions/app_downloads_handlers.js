@@ -16,13 +16,18 @@ const APPLE_TIMEOUT_MS = 20 * 1000;
 const APPLE_AT_ONCE = 6;
 /** The flush has two minutes: the stores get most of one. */
 const BUDGET_MS = 75 * 1000;
+/** appDownloadState/held: the morning messages no phone took. */
+const HELD_DOC = "held";
 
 /**
  * @param {object} deps {db, admins(db), notify({uid, title, body, data}),
  *   isBlocked, logger, fetch, readPlayFile(path) -> Buffer or null, now(),
  *   waitlistCounts(fromMs, toMs) (optional: the country waiting list's new
- *   entries by country)}.
- * @return {object} {sendMorningSummary}.
+ *   entries by country), phoneCount(uid) -> how many phones take pushes
+ *   for the account and pushToPhones({uid, title, body, data}) -> how many
+ *   took it (both optional: without them nothing is held)}.
+ * @return {object} {sendMorningSummary, sendNewAccountsSummary,
+ *   sendHeldAlerts, countNewAccounts}.
  */
 function createAppDownloads(deps) {
   const {db, logger} = deps;
@@ -36,13 +41,100 @@ function createAppDownloads(deps) {
    * @return {Promise<number>} How many were told.
    */
   async function tellSuperAdmins(words, type = downloads.APP_DOWNLOADS_TYPE) {
-    const people = planPlatformRecipients({admins: await deps.admins(db),
-      isBlocked: deps.isBlocked})
-        .filter(({user}) => user.adminRole === "superAdmin");
+    const people = await superAdmins();
     await Promise.all(people.map(({uid, user}) => deps.notify({uid,
       ...words(recipientLanguage(user)),
       data: {type}})));
+    // The message is in the console's bell either way. When no super admin
+    // has a phone signed in, the push went nowhere (2026-12-15 and 12-16:
+    // two mornings lost in silence): it is held and sent when a phone is
+    // back (sendHeldAlerts).
+    if (people.length && await phonesOf(people) === 0) {
+      await hold({type, atMs: now(), en: words("en"), fr: words("fr")});
+    }
     return people.length;
+  }
+
+  /**
+   * @return {Promise<object[]>} The super admins who take these messages.
+   */
+  async function superAdmins() {
+    return planPlatformRecipients({admins: await deps.admins(db),
+      isBlocked: deps.isBlocked})
+        .filter(({user}) => user.adminRole === "superAdmin");
+  }
+
+  /**
+   * How many phones take pushes for these people. Not known (no way to
+   * count, or the count failed) reads as "some": nothing is held on a guess.
+   *
+   * @param {object[]} people superAdmins' answer.
+   * @return {Promise<number>} Phones, or -1 when not known.
+   */
+  async function phonesOf(people) {
+    if (typeof deps.phoneCount !== "function") return -1;
+    try {
+      const counts = await Promise.all(
+          people.map(({uid}) => deps.phoneCount(uid)));
+      return counts.reduce((sum, count) => sum + Number(count || 0), 0);
+    } catch (error) {
+      logger.warn("Owner phones not counted",
+          {error: String(error?.message || error).slice(0, 200)});
+      return -1;
+    }
+  }
+
+  /**
+   * Keeps a morning message no phone took.
+   *
+   * @param {object} item heldAfter's item.
+   * @return {Promise<void>}
+   */
+  async function hold(item) {
+    const ref = db.collection(downloads.APP_DOWNLOAD_STATE).doc(HELD_DOC);
+    await db.runTransaction(async (tx) => {
+      const doc = await tx.get(ref);
+      tx.set(ref, {items: downloads.heldAfter(
+          doc.exists ? doc.data()?.items : [], item)}, {merge: true});
+    });
+    logger.warn("Owner alert reached no phone: held", {type: item.type});
+  }
+
+  /**
+   * Every run: the morning messages that reached no phone, pushed as soon
+   * as a super admin's phone is signed in again. Push only: the console's
+   * bell already has them.
+   *
+   * @return {Promise<string>} off | none | waiting | sent.
+   */
+  async function sendHeldAlerts() {
+    if (typeof deps.pushToPhones !== "function") return "off";
+    const ref = db.collection(downloads.APP_DOWNLOAD_STATE).doc(HELD_DOC);
+    const doc = await ref.get();
+    const items = (doc.exists && Array.isArray(doc.data()?.items) ?
+      doc.data().items : []).filter((one) => one && one.en && one.en.title);
+    if (!items.length) return "none";
+    const people = await superAdmins();
+    if (!people.length || await phonesOf(people) <= 0) return "waiting";
+    let taken = 0;
+    for (const item of items) {
+      for (const {uid, user} of people) {
+        const text = item[recipientLanguage(user)] || item.en;
+        taken += Number(await deps.pushToPhones({uid, title: text.title,
+          body: text.body, data: {type: item.type}}) || 0);
+      }
+    }
+    if (!taken) return "waiting";
+    // Only what was pushed leaves: a message held meanwhile stays.
+    const sent = new Set(items.map((item) => item.atMs));
+    await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(ref);
+      const left = (fresh.exists ? fresh.data()?.items || [] : [])
+          .filter((item) => item && !sent.has(item.atMs));
+      tx.set(ref, {items: left}, {merge: true});
+    });
+    logger.info("Held owner alerts sent", {count: items.length, taken});
+    return "sent";
   }
 
   /**
@@ -147,6 +239,13 @@ function createAppDownloads(deps) {
     ]);
     const failed = [apple, play].some((store) => store?.error);
     if (failed && claim.tries < downloads.MAX_TRIES) return "retry";
+    // What each store answered: a store that reads as "nothing new" every
+    // day (a file that is never there) shows here.
+    logger.info("Store figures", Object.fromEntries(
+        [["apple", apple], ["play", play]].map(([name, store]) => [name,
+          !store ? "off" : store.error ? "error" :
+            {through: store.through || "", fresh: store.fresh || 0,
+              days: (store.added || []).length}])));
     const [iphone, android] = [apple, play].map((store) =>
       store && !store.error ? store : null);
     // The days and the totals are kept first: a message that cannot go out
@@ -233,7 +332,8 @@ function createAppDownloads(deps) {
     return "sent";
   }
 
-  return {sendMorningSummary, sendNewAccountsSummary, countNewAccounts};
+  return {sendMorningSummary, sendNewAccountsSummary, sendHeldAlerts,
+    countNewAccounts};
 }
 
 module.exports = {createAppDownloads};

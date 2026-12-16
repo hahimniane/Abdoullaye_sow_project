@@ -287,7 +287,26 @@ function summaryMessage(language, {apple, play}) {
   };
 }
 
+/** The most morning messages kept for a phone that is away. */
+const MAX_HELD = 6;
+
+/**
+ * The held messages once [item] joins them: the newest MAX_HELD, oldest
+ * first. A morning message that reached no phone waits here until a super
+ * admin's phone is back (owner, 2026-12-16).
+ *
+ * @param {*} items What is held now.
+ * @param {object} item {type, atMs, en: {title, body}, fr: {title, body}}.
+ * @return {object[]} What is held next.
+ */
+function heldAfter(items, item) {
+  const list = (Array.isArray(items) ? items : [])
+      .filter((one) => one && one.en && one.en.title);
+  return [...list, item].slice(-MAX_HELD);
+}
+
 module.exports = {
+  MAX_HELD, heldAfter,
   APPLE_APP_ID, PLAY_PACKAGE, FIRST_DAY, MAX_APPLE_DAYS, MAX_TRIES,
   APP_DOWNLOADS_TYPE, APP_DOWNLOAD_DAYS, APP_DOWNLOAD_STATE,
   newYorkTime, addDays, dayText, appleKeyOf, appleToken, appleReportUrl,

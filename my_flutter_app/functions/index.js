@@ -7014,6 +7014,20 @@ exports.retryNotificationDelivery = onCall(
 );
 
 /**
+ * The push tokens of the phones signed in to an account with notifications
+ * on.
+ *
+ * @param {string} uid The account.
+ * @return {Promise<string[]>} Tokens.
+ */
+async function enabledPushTokens(uid) {
+  const snap = await admin.firestore().collection("users").doc(uid)
+      .collection("fcmTokens").where("enabled", "==", true).get();
+  return snap.docs.map((doc) => String(doc.data()?.token || doc.id).trim())
+      .filter(Boolean);
+}
+
+/**
  * Sends a test push to every enabled phone of one account and says how many
  * phones took it. Dead tokens are switched off, as for any other push.
  *
@@ -56961,6 +56975,13 @@ function appDownloads() {
       title, body, data, pushOnly: true}),
     waitlistCounts: (fromMs, toMs) =>
       countryWaitlistService().newEntryCounts(fromMs, toMs),
+    phoneCount: async (uid) => (await enabledPushTokens(uid)).length,
+    pushToPhones: async ({uid, title, body, data}) => {
+      const tokens = await enabledPushTokens(uid);
+      if (!tokens.length) return 0;
+      const result = await sendPushToTokens({tokens, title, body, data});
+      return (result?.responses || []).filter((one) => one?.success).length;
+    },
     readPlayFile: async (path) => {
       const file = admin.storage().bucket(playReportsBucket()).file(path);
       try {
@@ -57014,6 +57035,15 @@ exports.flushStaffActivityAlerts = onSchedule(
         }
       } catch (error) {
         logger.warn("New accounts summary failed",
+            {error: String(error?.message || error).slice(0, 300)});
+      }
+      // A morning message that reached no phone goes out when a super
+      // admin's phone is back. Its own try, like the others.
+      try {
+        const outcome = await appDownloads().sendHeldAlerts();
+        if (outcome === "sent") logger.info("Held owner alerts", {outcome});
+      } catch (error) {
+        logger.warn("Held owner alerts failed",
             {error: String(error?.message || error).slice(0, 300)});
       }
       // People waiting for a country somebody now ships to

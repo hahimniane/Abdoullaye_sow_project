@@ -31,6 +31,17 @@ a push and an inbox entry to the **super admins** (preference
   `appDownloadState/summary`. The history since September 2026 (the
   stores' first recorded downloads) is kept silently.
 - Nothing connected: nothing is read, nothing is sent.
+- **A message no phone took is held** (2026-12-16; the owner's phone was
+  signed out of the super admin account and two mornings were pushed to
+  nobody). The push goes only to phones signed in to a super admin account.
+  When there is none, the message is still written to the console's bell and
+  is kept in `appDownloadState/held` (`items`, the newest 6, each
+  `{type, atMs, en, fr}`); every run of `flushStaffActivityAlerts` sends what
+  is held, push only, as soon as a super admin's phone is signed in again
+  (`sendHeldAlerts`). The same for the new-accounts message. The log says
+  `Owner alert reached no phone: held`, then `Held owner alerts sent`.
+- Each morning the log line `Store figures` says what each store answered
+  (`through`, `fresh`, `days`), so a store that is silently never read shows.
 
 ## Before it goes live
 
