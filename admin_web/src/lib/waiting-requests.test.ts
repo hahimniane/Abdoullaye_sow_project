@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   durationText,
+  isWaitingForBusiness,
   itemLabel,
   oldestText,
   parseSnooze,
@@ -81,4 +82,34 @@ test("a stored snooze reads back, and junk reads as none", () => {
 
 test("Laawol's list: waiting more than 4 hours", () => {
   assert.deepEqual(waitingTooLong(rows, NOW, "en").map((i) => i.id), ["a"]);
+});
+
+// Owner, 12/16/2026: Nensona asked a customer for a photo at 1:45 PM and was still told
+// "1 customer is waiting for your price" at 2:57 PM.
+test("waiting for a photo the business asked for is not waiting for its price", () => {
+  const asked = { id: "p", status: "new", code: "R-P", createdAtMs: NOW - 18 * HOUR, photoAsk: { askedAtMs: NOW - HOUR, source: "business", pieceIds: ["p1"], doneAtMs: null } };
+  assert.equal(isWaitingForBusiness(asked), false);
+  assert.deepEqual(waitingItems([asked], "en"), []);
+  assert.deepEqual(waitingTooLong([asked], NOW, "en"), []);
+  assert.equal(waitingTitle(waitingItems([asked, rows[0]], "en").length, "en"), "1 customer is waiting for your price");
+  // An ask stored before `source` existed is the business's.
+  assert.equal(isWaitingForBusiness({ ...asked, photoAsk: { askedAtMs: NOW - HOUR, pieceIds: ["p1"] } }), false);
+});
+
+test("the customer's own \"photo later\" still waits for the business", () => {
+  const later = { id: "l", status: "new", createdAtMs: NOW - 2 * HOUR, photoAsk: { askedAtMs: NOW - 2 * HOUR, source: "customer", pieceIds: ["p1"], doneAtMs: null } };
+  assert.equal(isWaitingForBusiness(later), true);
+  assert.equal(waitingItems([later], "en")[0].sinceMs, NOW - 2 * HOUR);
+});
+
+test("once the photo comes, the wait counts from its arrival", () => {
+  const came = { id: "p", status: "new", createdAtMs: NOW - 18 * HOUR, photoAsk: { askedAtMs: NOW - 3 * HOUR, source: "business", pieceIds: ["p1"], doneAtMs: NOW - 2 * HOUR } };
+  const [item] = waitingItems([came], "en");
+  assert.equal(item.sinceMs, NOW - 2 * HOUR);
+  assert.equal(waitingForText(item, NOW, "en"), "Waiting 2 h");
+  assert.equal(waitingForText(item, NOW, "fr"), "En attente depuis 2 h");
+  // Not yet 4 hours since the photo: not on Laawol's "Waiting too long".
+  assert.deepEqual(waitingTooLong([came], NOW, "en"), []);
+  // It sorts by that wait: a request that arrived 3 h ago is older.
+  assert.deepEqual(waitingItems([came, { id: "n", status: "new", createdAtMs: NOW - 3 * HOUR }], "en").map((i) => i.id), ["n", "p"]);
 });

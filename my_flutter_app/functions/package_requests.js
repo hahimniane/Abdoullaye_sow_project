@@ -1763,6 +1763,36 @@ function waitingForPhoto(request) {
 }
 
 /**
+ * Owner, 2026-12-16 ("why offices get this even though the company is
+ * waiting for the customer to send a photo"): once the business has asked
+ * for a photo, the request waits on the customer, not on the business. The
+ * customer's own "photo later" is not that: nothing holds the business back.
+ *
+ * @param {object} request A stored request.
+ * @return {boolean} Whether the business asked for a photo that has not come.
+ */
+function businessWaitsForPhoto(request) {
+  return waitingForPhoto(request) &&
+    request.photoAsk.source !== PHOTO_ASK.SOURCE_CUSTOMER;
+}
+
+/**
+ * When the business's wait began: when the request arrived, or later, when
+ * the photo it asked for came in.
+ *
+ * @param {object} request A stored request.
+ * @return {number} Milliseconds; 0 when the request has no arrival time.
+ */
+function waitingSinceMs(request) {
+  const created = msOf(request, "createdAt");
+  if (!created) return 0;
+  const ask = request?.photoAsk;
+  const asked = ask && typeof ask === "object" &&
+    ask.source !== PHOTO_ASK.SOURCE_CUSTOMER;
+  return Math.max(created, asked ? Number(ask.doneAtMs) || 0 : 0);
+}
+
+/**
  * @param {object} piece A stored piece.
  * @return {boolean} Whether it has at least one photo.
  */
@@ -2420,6 +2450,11 @@ function quietAdjustedMs(atMs, zone, deadlineMs = 0, notBeforeMs = 0) {
  * The waiting-request reminders still to send to the business, earliest
  * first (docs/WAITING_REQUESTS.md). Only a request with no price yet.
  *
+ * While the business waits for a photo it asked for, the 1 h and 4 h
+ * reminders stop; they start again, counted from the photo's arrival, once
+ * it comes (one sent before the ask does not use up the one after). The
+ * comparison's end is a real deadline either way.
+ *
  * @param {object} request A stored request.
  * @param {number} [nowMs] Now, when known: a reminder already due while it
  *   is night there waits for the morning too (one overdue since the
@@ -2438,9 +2473,19 @@ function staffReminderPlan(request, nowMs = 0) {
     Number(request.ask?.answerByMs) || 0 : 0;
   const plan = [];
   const nightNow = nowMs > 0 && quietAdjustedMs(nowMs, zone) !== nowMs;
-  const add = (key, at) => {
+  const since = waitingSinceMs(request);
+  const onCustomer = businessWaitsForPhoto(request);
+  // Sent for this wait: once the photo has restarted the wait, a stamp from
+  // before it came does not count.
+  const wasSent = (key, restarts) => {
+    if (!sent[key]) return false;
+    if (!restarts || since <= created) return true;
+    const stamp = toMillis(sent[key]);
+    return !(stamp > 0 && stamp < since);
+  };
+  const add = (key, at, restarts = false) => {
     let atMs = at;
-    if (sent[key] || atMs === null) return;
+    if (wasSent(key, restarts) || atMs === null) return;
     if (nightNow && atMs <= nowMs) {
       atMs = quietAdjustedMs(nowMs, zone, answerBy, created);
       if (atMs === null || atMs <= nowMs) return;
@@ -2449,8 +2494,12 @@ function staffReminderPlan(request, nowMs = 0) {
     plan.push({key, atMs});
   };
   // 1 h and 4 h wait for the morning; past the comparison's end they drop.
-  add("staff1hAt", quietAdjustedMs(created + TIMER.STAFF_REMIND_1H_MS, zone));
-  add("staff4hAt", quietAdjustedMs(created + TIMER.STAFF_REMIND_4H_MS, zone));
+  if (!onCustomer) {
+    add("staff1hAt",
+        quietAdjustedMs(since + TIMER.STAFF_REMIND_1H_MS, zone), true);
+    add("staff4hAt",
+        quietAdjustedMs(since + TIMER.STAFF_REMIND_4H_MS, zone), true);
+  }
   if (answerBy && answerBy - TIMER.STAFF_ASK_ENDING_MS > created) {
     add("staffAskEndingAt", quietAdjustedMs(
         answerBy - TIMER.STAFF_ASK_ENDING_MS, zone, answerBy, created));
@@ -3190,6 +3239,8 @@ module.exports = {
   requestNotificationText,
   PHOTO_ASK,
   waitingForPhoto,
+  businessWaitsForPhoto,
+  waitingSinceMs,
   photoAskDecision,
   photoLaterAsk,
   photoLaterHistory,

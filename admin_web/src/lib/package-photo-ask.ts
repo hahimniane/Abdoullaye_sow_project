@@ -65,6 +65,20 @@ export function waitingForPhoto(row: unknown): boolean {
   return Boolean(ask && !ask.doneAtMs && text(asRow(row).status, 40) === "new");
 }
 
+/**
+ * The business asked for a photo and it has not come: the request waits on the customer, not on the business
+ * (owner 2026-12-16). The customer's own "photo later" is not that: nothing holds the business back.
+ */
+export function businessWaitsForPhoto(row: unknown): boolean {
+  return waitingForPhoto(row) && photoAskOf(row)?.source !== "customer";
+}
+
+/** When the photo the business asked for came in (0: never asked, or not here yet): its wait starts again then. */
+export function askedPhotoCameMs(row: unknown): number {
+  const ask = photoAskOf(row);
+  return ask && ask.source !== "customer" ? ask.doneAtMs ?? 0 : 0;
+}
+
 type PieceLike = { id: string; kind: RequestPieceKind; description: string; photoPaths?: string[] };
 
 /** A stored box-size name ("Large box" / "Grande boîte") in the reader's language; anything else as typed. */

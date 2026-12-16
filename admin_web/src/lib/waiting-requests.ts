@@ -1,11 +1,13 @@
 /**
  * Waiting requests (docs/WAITING_REQUESTS.md, owner 2026-12-06): what the
  * business console's pop-up and red bar say about requests still waiting for
- * the business's price. Requests waiting on the customer never count.
+ * the business's price. Requests waiting on the customer never count: a price
+ * already sent, or a photo the business asked for that has not come.
  *
  * Pure: no Firebase, no React.
  */
 import { pieceSummaryText } from "./line-pieces.ts";
+import { askedPhotoCameMs, businessWaitsForPhoto } from "./package-photo-ask.ts";
 
 type Lang = "en" | "fr";
 type Row = Record<string, unknown>;
@@ -26,7 +28,8 @@ export type WaitingItem = {
   code: string;
   who: string;
   what: string;
-  createdMs: number;
+  /** When the business's wait began: the request's arrival, or the arrival of the photo it asked for. */
+  sinceMs: number;
   /** A price comparison's end (0 for an ordinary request). */
   answerByMs: number;
   isAsk: boolean;
@@ -34,9 +37,12 @@ export type WaitingItem = {
   businessName: string;
 };
 
-/** A request still waiting for the business: status "new" (no price sent yet). */
+/**
+ * A request still waiting for the business: status "new" (no price sent yet) and not waiting for a photo the
+ * business asked for (Nensona, 12/16/2026: asked at 1:45 PM, still told "1 customer is waiting for your price").
+ */
 export function isWaitingForBusiness(row: unknown): boolean {
-  return str(asRow(row).status, 40) === "new";
+  return str(asRow(row).status, 40) === "new" && !businessWaitsForPhoto(row);
 }
 
 /** The waiting requests, oldest first (the one to answer first). */
@@ -52,7 +58,7 @@ export function waitingItems(rows: readonly unknown[], lang: Lang): WaitingItem[
         code: str(row.code, 20),
         who: str(asRow(row.sender).name, 60),
         what: pieceSummaryText(row.pieces, lang),
-        createdMs: millis(row.createdAtMs) || millis(row.createdAt),
+        sinceMs: Math.max(millis(row.createdAtMs) || millis(row.createdAt), askedPhotoCameMs(row)),
         answerByMs: isAsk ? millis(ask.answerByMs) : 0,
         isAsk,
         businessId: str(row.businessId, 120),
@@ -60,7 +66,7 @@ export function waitingItems(rows: readonly unknown[], lang: Lang): WaitingItem[
       };
     })
     .filter((item) => item.id)
-    .sort((a, b) => a.createdMs - b.createdMs || a.id.localeCompare(b.id));
+    .sort((a, b) => a.sinceMs - b.sinceMs || a.id.localeCompare(b.id));
 }
 
 /** "5 min", "3 h", "2 days" / "5 min", "3 h", "2 jours". */
@@ -74,9 +80,9 @@ export function durationText(ms: number, lang: Lang): string {
 }
 
 /** "Waiting 3 h" / "En attente depuis 3 h". */
-export function waitingForText(item: Pick<WaitingItem, "createdMs">, nowMs: number, lang: Lang): string {
-  if (!item.createdMs) return "";
-  const span = durationText(nowMs - item.createdMs, lang);
+export function waitingForText(item: Pick<WaitingItem, "sinceMs">, nowMs: number, lang: Lang): string {
+  if (!item.sinceMs) return "";
+  const span = durationText(nowMs - item.sinceMs, lang);
   return lang === "fr" ? `En attente depuis ${span}` : `Waiting ${span}`;
 }
 
@@ -98,8 +104,8 @@ export function waitingTitle(count: number, lang: Lang): string {
 /** "Oldest: 3 h ago" / "Le plus ancien : il y a 3 h". */
 export function oldestText(items: readonly WaitingItem[], nowMs: number, lang: Lang): string {
   const oldest = items[0];
-  if (!oldest?.createdMs) return "";
-  const span = durationText(nowMs - oldest.createdMs, lang);
+  if (!oldest?.sinceMs) return "";
+  const span = durationText(nowMs - oldest.sinceMs, lang);
   return lang === "fr" ? `Le plus ancien : il y a ${span}` : `Oldest: ${span} ago`;
 }
 
@@ -145,5 +151,5 @@ export const TOO_LONG_MS = 4 * 60 * 60 * 1000;
 
 /** The requests waiting more than 4 hours, across businesses, oldest first. */
 export function waitingTooLong(rows: readonly unknown[], nowMs: number, lang: Lang): WaitingItem[] {
-  return waitingItems(rows, lang).filter((item) => item.createdMs > 0 && nowMs - item.createdMs >= TOO_LONG_MS);
+  return waitingItems(rows, lang).filter((item) => item.sinceMs > 0 && nowMs - item.sinceMs >= TOO_LONG_MS);
 }
