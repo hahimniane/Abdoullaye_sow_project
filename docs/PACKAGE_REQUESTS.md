@@ -865,13 +865,19 @@ server-side (admin SDK); `firestore.rules` and `storage.rules` are untouched
   appended, and the first photo of a piece alerts the staff (push + bell,
   event `photo_added`, "<customer> added the photo you asked for — request
   <code>", English or French by recipient).
-- `addPackageRequestPhoto` (signed in, 20 an hour): `{requestId, pieceId,
-  imageBase64}`, same answer `{success, pieceId, done, photoCount}`. Only the
-  customer who owns the request: `packageRequestOwnerUid` (the signed-in
-  sender `sender.uid`, else the account of the sender's verified phone; the
-  server twin of the `packageRequests` read rule). Anyone else, and an
-  unknown id, get `request_not_found`. The file is stored at
-  `packageRequestPhotos/{businessId}/{uid}/{fileId}.{ext}`.
+- `addPackageRequestPhoto` (the app's request page, 20 an hour):
+  `{requestId, pieceId, imageBase64}`, same answer `{success, pieceId, done,
+  photoCount}`. No sign-in is needed (changed 2026-12-16): the app opens the
+  WhatsApp button `/e/<token>`, reads the request through the token and sends
+  back only the id it was given there, and that customer is usually not
+  signed in. The id is handed out only by `getPackageRequestByToken` and to
+  the business, so holding it is holding the link. The customer who owns the
+  request (`packageRequestOwnerUid`: the signed-in sender `sender.uid`, else
+  the account of the sender's verified phone) has the file stored at
+  `packageRequestPhotos/{businessId}/{uid}/{fileId}.{ext}`; anyone else
+  holding the id has it stored as the link does, under `link/`. An unknown
+  id gets `request_not_found`. Every other rule is the link's (only asked
+  pieces, only while the request is open, 5 photos a piece).
 
 **App push.** When the business asks, the customer's account (owner above)
 gets a push + bell through `sendPreferenceNotification` (category

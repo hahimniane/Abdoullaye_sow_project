@@ -1733,14 +1733,9 @@ describe("ask for a photo", () => {
     assert.equal(await reasonOf(addMine(CUSTOMER, requestId, "p1")),
         "photo_not_asked");
     await staff("askPackageRequestPhoto", {requestId}, MARIAMA);
-    // Not the owner, no sign-in, an unknown request: all "not found".
-    assert.equal(await reasonOf(addMine(OTHER_OWNER, requestId, "p1")),
-        "request_not_found");
+    // An unknown request: "not found".
     assert.equal(await reasonOf(addMine(CUSTOMER, "nope", "p1")),
         "request_not_found");
-    await assert.rejects(functions.addPackageRequestPhoto.run({auth: null,
-      data: {requestId, pieceId: "p1", imageBase64: JPEG}, rawRequest: {}}),
-    {code: "unauthenticated"});
     assert.equal(await reasonOf(addMine(CUSTOMER, requestId, "p1",
         Buffer.from("text").toString("base64"))), "photo_bytes_invalid");
     const first = await addMine(CUSTOMER, requestId, "p1");
@@ -1752,6 +1747,45 @@ describe("ask for a photo", () => {
     const second = await addMine(CUSTOMER, requestId, "p2");
     assert.equal(second.done, true);
     assert.ok((await requestDoc(requestId)).photoAsk.doneAtMs > 0);
+    assert.equal((await bellsFor(OWNER, requestId)).some((n) =>
+      n.data.event === "photo_added"), true);
+  });
+
+  // 2026-12-16, the first real ask: the WhatsApp button opens the app, the
+  // app reads the request through the link's token and sends only the id it
+  // was given; the customer is not signed in. It was refused
+  // ("unauthenticated", shown as "This app couldn't be verified").
+  it("the app's request page adds the photo without a sign-in", async () => {
+    const addById = (auth, requestId, pieceId, imageBase64 = JPEG) =>
+      functions.addPackageRequestPhoto.run({auth,
+        data: {requestId, pieceId, imageBase64}, rawRequest: {}});
+    const {requestId} = await submit();
+    // Nothing asked yet, an unknown request, a file that is no picture.
+    assert.equal(await reasonOf(addById(null, requestId, "p1")),
+        "photo_not_asked");
+    await staff("askPackageRequestPhoto", {requestId}, MARIAMA);
+    assert.equal(await reasonOf(addById(null, "nope", "p1")),
+        "request_not_found");
+    assert.equal(await reasonOf(addById(null, "a/b", "p1")),
+        "request_not_found");
+    assert.equal(await reasonOf(addById(null, requestId, "p1",
+        Buffer.from("text").toString("base64"))), "photo_bytes_invalid");
+    assert.equal(await reasonOf(addById(null, requestId, "zz")),
+        "photo_piece_unknown");
+    // Not signed in: stored the way the link stores it.
+    const first = await addById(null, requestId, "p1");
+    assert.deepEqual(first, {success: true, pieceId: "p1", done: false,
+      photoCount: 1});
+    assert.match((await requestDoc(requestId)).pieces[0].photoPaths[0],
+        new RegExp(`^packageRequestPhotos/${BIZ}/link/[0-9a-f]{24}\\.jpg$`));
+    // Signed in with another account than the sender's: the same.
+    const second = await addById({uid: OTHER_OWNER, token: {}}, requestId,
+        "p2");
+    assert.equal(second.done, true);
+    const stored = await requestDoc(requestId);
+    assert.match(stored.pieces[1].photoPaths[0],
+        new RegExp(`^packageRequestPhotos/${BIZ}/link/[0-9a-f]{24}\\.jpg$`));
+    assert.ok(stored.photoAsk.doneAtMs > 0);
     assert.equal((await bellsFor(OWNER, requestId)).some((n) =>
       n.data.event === "photo_added"), true);
   });

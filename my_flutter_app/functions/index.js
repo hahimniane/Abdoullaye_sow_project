@@ -55251,7 +55251,16 @@ exports.addPackageRequestPhotoByToken = onCall(
     },
 );
 
-// The signed-in customer's own photo (the app): the same rules as the link.
+// The customer's own photo from the app's request page: the same rules as
+// the link. Signed in as the sender, it is stored under their account.
+// Anyone else holding the request's id is the holder of the link: the app
+// opens the WhatsApp button /e/<token>, reads the request through the token
+// and sends back only the id it was given there, and that customer is
+// usually not signed in. The id is handed out only by
+// getPackageRequestByToken (and to the business), so it proves what the
+// token proves, and the photo is stored the way the link stores it. Before
+// 2026-12-16 this call needed a sign-in: the first real ask ended on "This
+// app couldn't be verified" on a signed-out phone (app 1.0.41).
 exports.addPackageRequestPhoto = onCall(
     {
       enforceAppCheck: ENFORCE_APP_CHECK,
@@ -55259,7 +55268,7 @@ exports.addPackageRequestPhoto = onCall(
       invoker: "public",
     },
     async (request) => {
-      const uid = requireAuth(request);
+      const uid = String(request.auth?.uid || "");
       await enforceCallableRateLimit(request, {
         name: "addPackageRequestPhoto",
         limit: 20,
@@ -55273,15 +55282,15 @@ exports.addPackageRequestPhoto = onCall(
       }
       const ref = db.collection(PACKAGE_REQUESTS).doc(requestId);
       const snap = await ref.get();
-      // Not the customer's own request answers like a missing one.
-      if (!snap.exists || (await packageRequestOwnerUid(db, snap.data())) !==
-          uid) {
+      if (!snap.exists) {
         throw requestError("not-found", "request_not_found");
       }
+      const own = Boolean(uid) &&
+        (await packageRequestOwnerUid(db, snap.data())) === uid;
       const upload = packageRequests.cleanPhotoUpload(data.imageBase64);
       if (upload.code) throw requestInvalid([upload.code]);
       const done = await storePackageRequestPhoto(db, {ref, row: snap.data(),
-        pieceId: String(data.pieceId), upload, uploader: uid,
+        pieceId: String(data.pieceId), upload, uploader: own ? uid : "link",
         fileId: crypto.randomBytes(12).toString("hex"), nowMs: Date.now()});
       return {success: true, pieceId: done.pieceId, done: done.done,
         photoCount: done.photoCount};
