@@ -1667,6 +1667,119 @@ describe("ask for a photo", () => {
             .body, /a ajouté la photo demandée/);
       });
 
+  it("adds the reply line to the session message, never the template", () => {
+    const en = pr.photoAskSessionText(request(), "u");
+    assert.match(en.body,
+        /\n\nYou can also reply to this message with the photo\.$/);
+    const fr = pr.photoAskSessionText(request({language: "fr"}), "u");
+    assert.match(fr.body,
+        /\n\nVous pouvez aussi répondre à ce message avec la photo\.$/);
+    assert.ok(en.body.length <= 1000);
+  });
+
+  it("words the app push without the note, in both languages", () => {
+    const row = request({photoAsk: {pieceIds: ["p1", "p3"],
+      note: "Show the label"}});
+    assert.deepEqual(pr.photoAskPushText(row, "en"), {
+      title: "Dala Shipping asked for a photo",
+      body: "Add a photo of barrel, Shoes so they can send your price."});
+    assert.deepEqual(pr.photoAskPushText(row, "fr"), {
+      title: "Dala Shipping demande une photo",
+      body: "Ajoutez une photo de baril, Shoes pour recevoir votre prix."});
+    assert.match(pr.photoAskPushText(request({photoAsk: {pieceIds: []}}),
+        "en").body, /Add a photo of your package so/);
+    assert.equal(pr.photoAskPiecesText(row, "fr"), "baril, Shoes");
+  });
+
+  it("checks photo bytes like the page's upload", () => {
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.alloc(100)]);
+    assert.equal(pr.cleanPhotoBytes(jpeg).ext, "jpg");
+    assert.equal(pr.cleanPhotoBytes(Buffer.from("not an image")).code,
+        "photo_bytes_invalid");
+    assert.equal(pr.cleanPhotoBytes(Buffer.alloc(0)).code,
+        "photo_bytes_invalid");
+    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.alloc(2 * 1024 * 1024)]);
+    assert.equal(pr.cleanPhotoBytes(big).code, "photo_too_large");
+    // A big file that is not an image is invalid, not "too large".
+    assert.equal(pr.cleanPhotoBytes(Buffer.alloc(3 * 1024 * 1024)).code,
+        "photo_bytes_invalid");
+  });
+
+  it("refuses the same stored file twice", () => {
+    const first = pr.addPhotoDecision(asked(), {pieceId: "p1"},
+        {nowMs: NOW, path});
+    const again = pr.addPhotoDecision({...asked(), ...first.patch},
+        {pieceId: "p1"}, {nowMs: NOW, path});
+    assert.equal(again.code, "photo_duplicate");
+  });
+
+  describe("which open ask a WhatsApp photo answers", () => {
+    const PHONE = "+16465550101";
+    const open = (id, askedAtMs, pieceIds, over = {}) => ({
+      ...request({photoAsk: {askedAtMs, pieceIds, doneAtMs: null}, ...over}),
+      id});
+    it("picks the most recently asked request, first piece without photo",
+        () => {
+          const older = open("r-old", NOW - 5000, ["p1"]);
+          const newer = open("r-new", NOW - 1000, ["p3", "p1"]);
+          const t = pr.photoAskTargetForPhone([older, newer], NOW, PHONE);
+          assert.deepEqual([t.requestId, t.pieceId], ["r-new", "p3"]);
+        });
+    it("skips asked pieces that already have a photo", () => {
+      // p2 has a photo; asked order p2, p3, p1 -> p3 first.
+      const t = pr.photoAskTargetForPhone([open("r", NOW - 1, ["p2", "p3",
+        "p1"])], NOW);
+      assert.equal(t.pieceId, "p3");
+    });
+    it("when every asked piece has one, the first under the limit", () => {
+      const row = open("r", NOW - 1, ["p2", "p1"]);
+      row.pieces[0].photoPaths = ["a"];
+      row.pieces[1].photoPaths = ["a", "b", "c", "d", "e"];
+      assert.equal(pr.photoAskTargetForPhone([row], NOW).pieceId, "p1");
+      row.pieces[0].photoPaths = ["a", "b", "c", "d", "e"];
+      assert.equal(pr.photoAskTargetForPhone([row], NOW), null);
+    });
+    it("ignores done asks, closed requests and other phones", () => {
+      const done = open("a", NOW - 1, ["p1"]);
+      done.photoAsk.doneAtMs = NOW;
+      const closed = open("b", NOW - 1, ["p1"], {status: "confirmed"});
+      const noAsk = {...request(), id: "c"};
+      const other = open("d", NOW - 1, ["p1"],
+          {sender: {name: "X", phoneE164: "+16465559999"}});
+      assert.equal(pr.photoAskTargetForPhone([done, closed, noAsk, other],
+          NOW, PHONE), null);
+      assert.equal(pr.photoAskTargetForPhone([], NOW), null);
+      assert.equal(pr.photoAskTargetForPhone(null, NOW), null);
+      // An estimate that was already sent still takes the photo.
+      const sent = open("e", NOW - 1, ["p1"], {status: "estimate_sent"});
+      assert.equal(pr.photoAskTargetForPhone([sent], NOW, PHONE).requestId,
+          "e");
+    });
+  });
+
+  it("words the WhatsApp answer to a photo, in both languages", () => {
+    const say = (over) => pr.photoAskReplyText({business: "Dala Shipping",
+      ...over});
+    assert.equal(say({kind: "more", language: "en", pieceTitle: "barrel",
+      remaining: ["Shoes", "Box"]}),
+    "Got your photo of barrel. Please also send a photo of: Shoes, Box.");
+    assert.equal(say({kind: "more", language: "fr", pieceTitle: "baril",
+      remaining: ["Shoes"]}),
+    "Merci ! Photo reçue : baril. Envoyez aussi une photo de : Shoes.");
+    assert.equal(say({kind: "done", language: "en"}),
+        "Got your photo. Dala Shipping will send your price.");
+    assert.equal(say({kind: "done", language: "fr"}),
+        "Merci ! Photo reçue. Dala Shipping vous enverra votre prix.");
+    assert.match(say({kind: "too_large", language: "en"}),
+        /too big.*2 MB.*Add a photo/);
+    assert.match(say({kind: "too_large", language: "fr"}),
+        /trop lourde.*2 Mo/);
+    assert.match(say({kind: "unreadable", language: "en"}), /JPEG, PNG/);
+    assert.match(say({kind: "unreadable", language: "fr"}), /JPEG, PNG/);
+  });
+
   it("has the bilingual template: name, business, what + note, token",
       () => {
         assert.equal(requestTemplateForUpdate("photo_ask"),

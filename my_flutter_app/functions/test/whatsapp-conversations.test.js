@@ -59,10 +59,17 @@ globalThis.fetch = async (url, init = {}) => {
     return new Response(JSON.stringify({messages: [{id: `wamid.out.${sent.length}`}]}), {status: 200});
   }
   if (href.includes("graph.facebook.com/v21.0/media-")) {
-    return new Response(JSON.stringify({url: "https://lookaside.example/media-file", mime_type: "image/jpeg"}), {status: 200});
+    const mediaId = href.split("/v21.0/")[1].split("?")[0];
+    return new Response(JSON.stringify({url: `https://lookaside.example/media-file?m=${mediaId}`, mime_type: "image/jpeg"}), {status: 200});
   }
-  if (href === "https://lookaside.example/media-file") {
-    return new Response(Buffer.from("fake-jpeg-bytes"), {status: 200, headers: {"content-type": "image/jpeg"}});
+  if (href.startsWith("https://lookaside.example/media-file")) {
+    // media-photo* is a real (tiny) JPEG, media-big* one over 2 MB, the rest stand-in bytes.
+    const mediaId = new URL(href).searchParams.get("m") || "";
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+    const bytes = mediaId.startsWith("media-photo") ? Buffer.concat([jpeg, Buffer.alloc(300, 7)]) :
+      mediaId.startsWith("media-big") ? Buffer.concat([jpeg, Buffer.alloc(2.5 * 1024 * 1024, 7)]) :
+        Buffer.from("fake-jpeg-bytes");
+    return new Response(bytes, {status: 200, headers: {"content-type": "image/jpeg"}});
   }
   return realFetch(url, init);
 };
@@ -1076,5 +1083,100 @@ describe("a text when a delivery report says WhatsApp failed (docs/WHATSAPP_SMS_
       "https://laawoldigital\\.com/d/Receipt-CL-[A-Z0-9]+\\.pdf\\?view=packageReceiptPdf&t=.+ Reply STOP to opt out, HELP for help\\.$"));
     assert.equal((await rowOf(made.rowId)).smsFallback.status, "sent");
     assert.deepEqual((await db.collection("containerLines").doc(made.lineId).get()).data().lastCustomerUpdate, before);
+  });
+});
+
+describe("a photo sent on WhatsApp answers a photo ask (docs/PACKAGE_REQUESTS.md section 10)", () => {
+  const ASK_PHONE = "+16465550142";
+  const bucket = () => admin.storage().bucket(`${process.env.GCLOUD_PROJECT}.firebasestorage.app`);
+  const image = (id) => ({message: {type: "image", image: {id, mime_type: "image/jpeg"}}});
+  const seedRequest = async (id, over = {}) => {
+    await db.collection("packageRequests").doc(id).set({
+      businessId: BIZ, businessName: "Nensona", status: "new", language: "en", code: `R-${id}`,
+      token: `tok-${id}`.padEnd(43, "x"),
+      sender: {name: "Fatou Diallo", phoneE164: ASK_PHONE},
+      pieces: [{id: "p1", kind: "barrel"}, {id: "p2", kind: "box", description: "Clothes"}],
+      history: [],
+      photoAsk: {askedAtMs: Date.now() - 1000, askedByUid: OWNER, askedByName: "Ousmane", note: "",
+        pieceIds: ["p1", "p2"], count: 1, doneAtMs: null},
+      createdAt: admin.firestore.Timestamp.now(),
+      ...over});
+  };
+  const requestOf = async (id) => (await db.collection("packageRequests").doc(id).get()).data();
+  const autoTexts = async () => (await messagesOf(caseRef(BIZ, ASK_PHONE))).filter((m) => m.senderRole === "system" && m.metadata?.auto)
+      .map((m) => m.content);
+
+  beforeEach(async () => {
+    await db.collection("whatsappContacts").doc(ASK_PHONE).set({phone: ASK_PHONE, businesses: {
+      [BIZ]: {businessName: "Nensona", lastSentAtMs: Date.now()}}});
+  });
+
+  it("attaches the picture to the first asked piece, answers, and keeps the message in the inbox", async () => {
+    await seedRequest("ask1");
+    await inbound(ASK_PHONE, "", image("media-photo-1"));
+    const row = await requestOf("ask1");
+    assert.equal(row.pieces[0].photoPaths.length, 1);
+    assert.match(row.pieces[0].photoPaths[0], /^packageRequestPhotos\/wa-test-biz\/whatsapp\/[0-9a-f]{24}\.jpg$/);
+    assert.equal(row.photoAsk.doneAtMs, null);
+    assert.equal(row.history.at(-1).action, "photo_added_by_customer");
+    const [exists] = await bucket().file(row.pieces[0].photoPaths[0]).exists();
+    assert.equal(exists, true);
+    // Still a message in the inbox, plus one answer naming what is left.
+    const messages = await messagesOf(caseRef(BIZ, ASK_PHONE));
+    assert.equal(messages.filter((m) => m.senderRole === "customer" && m.messageType === "image").length, 1);
+    assert.deepEqual(await autoTexts(), ["Got your photo of barrel. Please also send a photo of: Clothes."]);
+    assert.equal(lastSentText(), "Got your photo of barrel. Please also send a photo of: Clothes.");
+    // The second picture goes to the next piece and closes the ask.
+    await inbound(ASK_PHONE, "", image("media-photo-2"));
+    const done = await requestOf("ask1");
+    assert.equal(done.pieces[1].photoPaths.length, 1);
+    assert.ok(done.photoAsk.doneAtMs > 0);
+    assert.equal(lastSentText(), "Got your photo. Nensona will send your price.");
+    // Staff were told about the first photo of a piece.
+    assert.ok((await db.collection("users").doc(OWNER).collection("notifications").get()).docs
+        .some((d) => d.data().data?.event === "photo_added"));
+  });
+
+  it("does nothing different when the phone has no open ask", async () => {
+    await seedRequest("ask2", {photoAsk: {askedAtMs: Date.now() - 1000, pieceIds: ["p1"], doneAtMs: Date.now()}});
+    await seedRequest("ask3", {sender: {name: "Other", phoneE164: "+16465550999"}});
+    await inbound(ASK_PHONE, "", image("media-photo-3"));
+    assert.equal((await requestOf("ask2")).pieces[0].photoPaths, undefined);
+    assert.equal((await requestOf("ask3")).pieces[0].photoPaths, undefined);
+    const messages = await messagesOf(caseRef(BIZ, ASK_PHONE));
+    assert.equal(messages.filter((m) => m.senderRole === "customer").length, 1);
+    assert.ok(!sent.some((m) => /photo/i.test(m.text?.body || "")), "no photo answer");
+    // Text from a phone with an open ask is an ordinary message too.
+    await seedRequest("ask4");
+    await inbound(ASK_PHONE, "Hello");
+    assert.equal((await requestOf("ask4")).pieces[0].photoPaths, undefined);
+  });
+
+  it("a message delivered twice attaches one photo", async () => {
+    await seedRequest("ask5");
+    const id = await inbound(ASK_PHONE, "", {...image("media-photo-4"), id: "wamid.photo.dup"});
+    await inbound(ASK_PHONE, "", {...image("media-photo-4"), id});
+    const row = await requestOf("ask5");
+    assert.equal(row.pieces[0].photoPaths.length, 1);
+    assert.equal(row.pieces[1].photoPaths, undefined);
+    assert.equal(row.history.filter((h) => h.action === "photo_added_by_customer").length, 1);
+    assert.equal((await messagesOf(caseRef(BIZ, ASK_PHONE))).filter((m) => m.senderRole === "customer").length, 1);
+  });
+
+  it("asks for the button when the picture is over 2 MB and attaches nothing", async () => {
+    await seedRequest("ask6");
+    await inbound(ASK_PHONE, "", image("media-big-1"));
+    const row = await requestOf("ask6");
+    assert.equal(row.pieces[0].photoPaths, undefined);
+    assert.equal(row.photoAsk.doneAtMs, null);
+    assert.match(lastSentText(), /too big to send here \(2 MB at most\).*Add a photo/);
+    // The big picture is still in the inbox.
+    assert.equal((await messagesOf(caseRef(BIZ, ASK_PHONE))).filter((m) => m.messageType === "image").length, 1);
+  });
+
+  it("answers in French for a French request", async () => {
+    await seedRequest("ask7", {language: "fr"});
+    await inbound(ASK_PHONE, "", image("media-photo-5"));
+    assert.match(lastSentText(), /^Merci ! Photo reçue : baril\. Envoyez aussi une photo de : Clothes\.$/);
   });
 });

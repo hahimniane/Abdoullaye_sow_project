@@ -220,6 +220,7 @@ const REQUEST_MESSAGES = Object.freeze({
   photo_ask_note_too_long: "Keep the note to 200 characters.",
   photo_ask_piece_unknown: "That piece is not on the request.",
   photo_not_asked: "The business did not ask for a photo of that piece.",
+  photo_duplicate: "That photo is already on the request.",
   photo_piece_unknown: "That piece is not on the request.",
   photo_bytes_invalid: "Use a JPEG, PNG or WebP photo under 2 MB.",
 });
@@ -1797,6 +1798,11 @@ function addPhotoDecision(request, data, args) {
   const asked = Array.isArray(ask?.pieceIds) ? ask.pieceIds : [];
   if (!ask || !asked.includes(pieceId)) return {code: "photo_not_asked"};
   const existing = Array.isArray(piece.photoPaths) ? piece.photoPaths : [];
+  // The same stored file twice (a WhatsApp message delivered again): once.
+  if (args?.path && pieces.some((p) => Array.isArray(p.photoPaths) &&
+      p.photoPaths.includes(String(args.path)))) {
+    return {code: "photo_duplicate"};
+  }
   if (existing.length >= LIMIT.PHOTOS_PER_PIECE) {
     return {code: "too_many_photos"};
   }
@@ -1865,6 +1871,109 @@ function cleanPhotoUpload(raw) {
 }
 
 /**
+ * Checks a photo that is already bytes (one a customer sent on WhatsApp):
+ * the same rules as the upload from the page.
+ *
+ * @param {Buffer|Uint8Array} bytes The file.
+ * @return {{bytes: Buffer, type: string, ext: string}|{code: string}}
+ *   code is photo_too_large (a real image over the ceiling) or
+ *   photo_bytes_invalid (empty, or not a JPEG, PNG or WebP).
+ */
+function cleanPhotoBytes(bytes) {
+  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || []);
+  const kind = imageTypeOfBytes(buffer);
+  if (!kind || buffer.length === 0) return {code: "photo_bytes_invalid"};
+  if (buffer.length > PHOTO_ASK.UPLOAD_MAX_BYTES) {
+    return {code: "photo_too_large"};
+  }
+  return {bytes: buffer, ...kind};
+}
+
+/**
+ * Which open ask a photo sent on WhatsApp answers. `requests` are the
+ * requests of one sender phone ({id, ...data}). Among those still waiting
+ * (status new or estimate_sent, photoAsk present, not done) the most
+ * recently asked wins; inside it the first asked piece with no photo; when
+ * every asked piece has one, the first asked piece under the per-piece
+ * limit.
+ *
+ * @param {object[]} requests Requests ({id} plus their data).
+ * @param {number} [nowMs] Now (an ask dated in the future is not open yet).
+ * @param {string} [phone] When given, only requests of this sender phone.
+ * @return {?{requestId: string, pieceId: string, request: object}} Null when
+ *   nothing is open.
+ */
+function photoAskTargetForPhone(requests, nowMs = 0, phone = "") {
+  const wanted = phone ? e164(phone) : "";
+  const open = (Array.isArray(requests) ? requests : []).filter((r) => {
+    const ask = r?.photoAsk;
+    if (!ask || typeof ask !== "object" || ask.doneAtMs) return false;
+    if (![STATUS.NEW, STATUS.ESTIMATE_SENT].includes(r.status)) return false;
+    if (wanted && e164(r.sender?.phoneE164) !== wanted) return false;
+    if (nowMs && Number(ask.askedAtMs) > nowMs) return false;
+    return Array.isArray(ask.pieceIds) && ask.pieceIds.length > 0;
+  }).sort((a, b) => (Number(b.photoAsk.askedAtMs) || 0) -
+    (Number(a.photoAsk.askedAtMs) || 0));
+  for (const request of open) {
+    const pieces = Array.isArray(request.pieces) ? request.pieces : [];
+    const asked = request.photoAsk.pieceIds.map((id) => text(id, 10))
+        .map((id) => pieces.find((p) => text(p.id, 10) === id))
+        .filter(Boolean);
+    const pick = asked.find((p) => !pieceHasPhoto(p)) ||
+      asked.find((p) => (p.photoPaths || []).length <
+        LIMIT.PHOTOS_PER_PIECE);
+    if (pick) {
+      return {requestId: String(request.id || ""),
+        pieceId: text(pick.id, 10), request};
+    }
+  }
+  return null;
+}
+
+/**
+ * What the customer is told on WhatsApp after sending a photo (inside the
+ * session window they just opened).
+ *
+ * @param {object} args {kind: "more"|"done"|"too_large"|"unreadable",
+ *   language, business, pieceTitle, remaining: string[]}.
+ * @return {string} One short message.
+ */
+function photoAskReplyText({kind, language, business, pieceTitle,
+  remaining} = {}) {
+  const fr = language === "fr";
+  const name = text(business, 80) || (fr ? "L'entreprise" : "The business");
+  const piece = text(pieceTitle, 80);
+  const left = (Array.isArray(remaining) ? remaining : [])
+      .map((t) => text(t, 80)).filter(Boolean).join(", ");
+  switch (kind) {
+    case "more":
+      return fr ?
+        `Merci ! Photo reçue${piece ? ` : ${piece}` : ""}. Envoyez aussi ` +
+          `une photo de : ${left}.` :
+        `Got your photo${piece ? ` of ${piece}` : ""}. Please also send a ` +
+          `photo of: ${left}.`;
+    case "done":
+      return fr ?
+        `Merci ! Photo reçue. ${name} vous enverra votre prix.` :
+        `Got your photo. ${name} will send your price.`;
+    case "too_large":
+      return fr ?
+        "Cette photo est trop lourde pour être envoyée ici (2 Mo au " +
+          "maximum). Utilisez le bouton « Ajouter une photo » du message " +
+          "précédent, ou envoyez une photo plus légère." :
+        "That photo is too big to send here (2 MB at most). Please use the " +
+          "\"Add a photo\" button in the earlier message, or send a " +
+          "smaller photo.";
+    default:
+      return fr ?
+        "Nous n'avons pas pu lire cette photo. Envoyez une image JPEG, " +
+          "PNG ou WebP, ou utilisez le bouton « Ajouter une photo »." :
+        "We could not read that photo. Please send a JPEG, PNG or WebP " +
+          "image, or use the \"Add a photo\" button.";
+  }
+}
+
+/**
  * The note the customer's page shows: only what it needs.
  *
  * @param {object} request The stored request.
@@ -1909,17 +2018,50 @@ function pieceTitle(piece, language) {
  */
 function photoAskTemplateTexts(request) {
   const ask = request?.photoAsk || {};
-  const ids = Array.isArray(ask.pieceIds) ? ask.pieceIds : [];
-  const pieces = (Array.isArray(request?.pieces) ? request.pieces : [])
-      .filter((p) => ids.includes(text(p.id, 10)));
   const note = text(ask.note, PHOTO_ASK.NOTE_MAX).replace(/\s+/g, " ");
-  const build = (language, fallback) => {
-    const titles = pieces.map((p) => pieceTitle(p, language)).join(", ");
-    const head = titles || fallback;
+  const build = (language) => {
+    const head = photoAskPiecesText(request, language);
     return (note ? `${head}. ${note}` : head).replace(/\s+/g, " ")
         .slice(0, 300);
   };
-  return {en: build("en", "your package"), fr: build("fr", "votre colis")};
+  return {en: build("en"), fr: build("fr")};
+}
+
+/**
+ * The asked pieces' titles joined with ", " (no note); "your package" /
+ * "votre colis" when nothing names them.
+ *
+ * @param {object} request The stored request (with photoAsk).
+ * @param {"en"|"fr"} language The language.
+ * @return {string} The text.
+ */
+function photoAskPiecesText(request, language) {
+  const ask = request?.photoAsk || {};
+  const ids = Array.isArray(ask.pieceIds) ? ask.pieceIds : [];
+  const titles = (Array.isArray(request?.pieces) ? request.pieces : [])
+      .filter((p) => ids.includes(text(p.id, 10)))
+      .map((p) => pieceTitle(p, language)).join(", ");
+  return titles || (language === "fr" ? "votre colis" : "your package");
+}
+
+/**
+ * The app notification to the customer when the business asks for a photo.
+ *
+ * @param {object} request The stored request (with photoAsk).
+ * @param {"en"|"fr"} language The customer's language.
+ * @return {{title: string, body: string}} The words.
+ */
+function photoAskPushText(request, language) {
+  const fr = language === "fr";
+  const business = text(request?.businessName, 80) ||
+    (fr ? "L'entreprise" : "The business");
+  const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
+      .replace(/\s+/g, " ").slice(0, 200);
+  return fr ?
+    {title: `${business} demande une photo`,
+      body: `Ajoutez une photo de ${pieces} pour recevoir votre prix.`} :
+    {title: `${business} asked for a photo`,
+      body: `Add a photo of ${pieces} so they can send your price.`};
 }
 
 /**
@@ -1940,8 +2082,11 @@ function photoAskSessionText(request, url) {
       `demande ${code}. Ajoutez-la ici et vous recevrez votre prix.` :
     `Hi ${name}, ${business} asked for a photo for your request ${code}. ` +
       "Add it here and you will get your price.";
-  return {body: body.slice(0, 1000), button: fr ? "Ajouter une photo" :
-    "Add a photo", url: text(url, 500)};
+  const reply = fr ?
+    "Vous pouvez aussi répondre à ce message avec la photo." :
+    "You can also reply to this message with the photo.";
+  return {body: `${body}\n\n${reply}`.slice(0, 1000),
+    button: fr ? "Ajouter une photo" : "Add a photo", url: text(url, 500)};
 }
 
 // ---------------------------------------------------------------------------
@@ -2800,6 +2945,11 @@ module.exports = {
   addPhotoDecision,
   imageTypeOfBytes,
   cleanPhotoUpload,
+  cleanPhotoBytes,
+  photoAskTargetForPhone,
+  photoAskReplyText,
+  photoAskPiecesText,
+  photoAskPushText,
   publicPhotoAsk,
   photoAskSessionText,
   pieceTitle,

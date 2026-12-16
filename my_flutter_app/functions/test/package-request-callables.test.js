@@ -1670,6 +1670,92 @@ describe("ask for a photo", () => {
         disconnectWhatsApp();
       });
 
+  it("finds the 24-hour window under the key the webhook writes (+digits)",
+      async () => {
+        connectWhatsApp();
+        fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.3"}]}});
+        const phone = freshPhone();
+        const {requestId} = await submit({sender: {name: "Fatou Diallo",
+          phoneE164: phone}});
+        await db.collection("whatsappContacts").doc(phone)
+            .set({lastInboundAtMs: Date.now()});
+        const asked = await staff("askPackageRequestPhoto", {requestId},
+            MARIAMA);
+        assert.deepEqual([asked.whatsapp, asked.reason], ["sent", "session"]);
+        assert.match(whatsappCalls[0].interactive.body.text,
+            /reply to this message with the photo/);
+        disconnectWhatsApp();
+      });
+
+  it("pushes the ask to the customer's app, in their language", async () => {
+    const mine = async (uid) => (await db.collection("users").doc(uid)
+        .collection("notifications").get()).docs.map((d) => d.data());
+    // Signed in: the request carries the customer's uid.
+    const {requestId} = await call("submitPackageRequest", submission(),
+        CUSTOMER);
+    const asked = await staff("askPackageRequestPhoto", {requestId},
+        MARIAMA);
+    assert.equal(asked.push, "sent");
+    const bell = (await mine(CUSTOMER)).find((n) =>
+      n.data.requestId === requestId);
+    assert.deepEqual([bell.data.type, bell.data.businessId,
+      bell.data.requestId, bell.data.event],
+    ["package_photo_ask", BIZ, requestId, "photo_ask"]);
+    assert.match(bell.title, / asked for a photo$/);
+    assert.equal(bell.body,
+        "Add a photo of barrel, Clothes so they can send your price.");
+    // The language saved on the account wins over the request's.
+    await db.collection("users").doc(CUSTOMER).update({
+      preferredLanguage: "fr"});
+    await db.collection("packageRequests").doc(requestId).update({
+      "photoAsk.askedAtMs": Date.now() - 31 * 60 * 1000});
+    await staff("askPackageRequestPhoto", {requestId}, MARIAMA);
+    const french = (await mine(CUSTOMER)).filter((n) =>
+      n.data.requestId === requestId).find((n) => / demande une photo$/
+        .test(n.title));
+    assert.ok(french);
+    assert.match(french.body, /^Ajoutez une photo de baril, Clothes pour/);
+    await db.collection("users").doc(CUSTOMER).update({
+      preferredLanguage: admin.firestore.FieldValue.delete()});
+    // No account for an anonymous sender: nothing pushed, the ask works.
+    const anon = await submit();
+    const answer = await staff("askPackageRequestPhoto",
+        {requestId: anon.requestId}, MARIAMA);
+    assert.deepEqual([answer.success, answer.push], [true, "not_sent"]);
+  });
+
+  it("the signed-in customer adds a photo to their own request", async () => {
+    const addMine = (uid, requestId, pieceId, imageBase64 = JPEG) =>
+      functions.addPackageRequestPhoto.run({auth: {uid, token: {}},
+        data: {requestId, pieceId, imageBase64}, rawRequest: {}});
+    const {requestId} = await call("submitPackageRequest", submission(),
+        CUSTOMER);
+    assert.equal(await reasonOf(addMine(CUSTOMER, requestId, "p1")),
+        "photo_not_asked");
+    await staff("askPackageRequestPhoto", {requestId}, MARIAMA);
+    // Not the owner, no sign-in, an unknown request: all "not found".
+    assert.equal(await reasonOf(addMine(OTHER_OWNER, requestId, "p1")),
+        "request_not_found");
+    assert.equal(await reasonOf(addMine(CUSTOMER, "nope", "p1")),
+        "request_not_found");
+    await assert.rejects(functions.addPackageRequestPhoto.run({auth: null,
+      data: {requestId, pieceId: "p1", imageBase64: JPEG}, rawRequest: {}}),
+    {code: "unauthenticated"});
+    assert.equal(await reasonOf(addMine(CUSTOMER, requestId, "p1",
+        Buffer.from("text").toString("base64"))), "photo_bytes_invalid");
+    const first = await addMine(CUSTOMER, requestId, "p1");
+    assert.deepEqual(first, {success: true, pieceId: "p1", done: false,
+      photoCount: 1});
+    const stored = await requestDoc(requestId);
+    assert.match(stored.pieces[0].photoPaths[0], new RegExp(
+        `^packageRequestPhotos/${BIZ}/${CUSTOMER}/[0-9a-f]{24}\\.jpg$`));
+    const second = await addMine(CUSTOMER, requestId, "p2");
+    assert.equal(second.done, true);
+    assert.ok((await requestDoc(requestId)).photoAsk.doneAtMs > 0);
+    assert.equal((await bellsFor(OWNER, requestId)).some((n) =>
+      n.data.event === "photo_added"), true);
+  });
+
   it("sends the template outside the 24 hours only when the gate is on",
       async () => {
         connectWhatsApp();

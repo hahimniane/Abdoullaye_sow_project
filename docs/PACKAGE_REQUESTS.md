@@ -850,10 +850,13 @@ server-side (admin SDK); `firestore.rules` and `storage.rules` are untouched
   minutes per request (server enforced, `photo_ask_too_soon` with
   `retryAtMs`); default pieces = every piece with no photo. Writes `photoAsk`
   and history in a transaction, then tells the customer. Returns
-  `{success, whatsapp: "sent" | "not_sent", reason, pieceIds, askedAtMs,
-  retryAtMs}`.
+  `{success, whatsapp: "sent" | "not_sent", reason, push: "sent" |
+  "not_sent", pieceIds, askedAtMs, retryAtMs}`. The push never fails the ask
+  (see "App push" below).
 - `addPackageRequestPhotoByToken` (public, by the /e/ token, 20 an hour):
-  `{token, pieceId, imageBase64}`. The bytes must be a real JPEG, PNG or WebP
+  `{token, pieceId, imageBase64}`. The link, the app and WhatsApp all end in
+  one internal body, `storePackageRequestPhoto` (index.js), so the rules
+  below are the same on all three. The bytes must be a real JPEG, PNG or WebP
   (magic bytes), under 2 MB decoded (the ceiling of every request photo); the request must be `new` or
   `estimate_sent`; the piece must be one that was asked for and hold fewer
   than 5 photos. The file is stored at
@@ -862,6 +865,58 @@ server-side (admin SDK); `firestore.rules` and `storage.rules` are untouched
   appended, and the first photo of a piece alerts the staff (push + bell,
   event `photo_added`, "<customer> added the photo you asked for — request
   <code>", English or French by recipient).
+- `addPackageRequestPhoto` (signed in, 20 an hour): `{requestId, pieceId,
+  imageBase64}`, same answer `{success, pieceId, done, photoCount}`. Only the
+  customer who owns the request: `packageRequestOwnerUid` (the signed-in
+  sender `sender.uid`, else the account of the sender's verified phone; the
+  server twin of the `packageRequests` read rule). Anyone else, and an
+  unknown id, get `request_not_found`. The file is stored at
+  `packageRequestPhotos/{businessId}/{uid}/{fileId}.{ext}`.
+
+**App push.** When the business asks, the customer's account (owner above)
+gets a push + bell through `sendPreferenceNotification` (category
+`shipmentActivity`), in the language saved on the account (else the
+request's): "<Business> asked for a photo" / "Add a photo of <pieces> so they
+can send your price." (French: "<Business> demande une photo" / "Ajoutez une
+photo de <pièces> pour recevoir votre prix."; pieces = the template's text
+without the note, `photoAskPushText`). Data (all strings): `type:
+"package_photo_ask"`, `event: "photo_ask"`, `requestId`, `businessId`,
+`code`, `relatedCollection: "packageRequests"`, `relatedId`. `push` is
+"not_sent" when the sender has no account (anonymous web sender) or the
+person switched the category off. The app opens the request and its photo
+picker from `requestId`, then calls `addPackageRequestPhoto`.
+
+**By WhatsApp.** A customer who answers the ask by replying with a picture
+(`whatsapp_conversations.js`, `photoAskStep`, after the message is stored in
+the inbox): an `image` message (not a sticker or a file) from a phone that has
+an open ask is attached, through the same body, with uploader folder
+`whatsapp`. Matching (`photoAskTargetForPhone`): requests whose sender phone
+is the inbound phone, status `new` or `estimate_sent`, `photoAsk` present and
+not done; the most recently asked wins; inside it the first asked piece (in
+`photoAsk.pieceIds` order) with no photo, else the first asked piece under 5
+photos; none means no target. No target: nothing changes (the message goes to
+the two-way inbox exactly as before, with its usual automatic reply). With a
+target the message still appears in the inbox, a system note "Photo filed on
+request <code>" is added, and the customer gets one free-form answer (it
+replaces the usual automatic reply, `photoAskReplyText`): "Got your photo of
+<piece>. Please also send a photo of: <remaining>." or "Got your photo.
+<Business> will send your price." (French "Merci ! Photo reçue ..."), in the
+request's language. A picture over 2 MB is never attached and never dropped
+silently: the answer asks the customer to use the "Add a photo" button or a
+smaller picture (no resize library is installed); a file that is not a
+JPEG, PNG or WebP (by magic bytes) gets the same kind of answer. The picture
+stays in the inbox either way. Redelivery: the webhook's
+`whatsappInbound/{wamid}` claim stops a repeated message first, and the stored
+file's name is the hash of the message id, so `addPhotoDecision` refuses the
+same path twice (`photo_duplicate`). The session message gains one line,
+"You can also reply to this message with the photo." / "Vous pouvez aussi
+répondre à ce message avec la photo."; the approved template body is
+untouched.
+
+**Redeploy** (functions): `askPackageRequestPhoto`,
+`addPackageRequestPhotoByToken`, `addPackageRequestPhoto` (new),
+`whatsappWebhook`. `getPackageRequestByToken` is unchanged by this part.
+Emulator suites: `test:requests`, `test:whatsapp`.
 
 **Telling the customer.** Inside the customer's 24-hour WhatsApp window
 (`whatsappContacts/{phone}.lastInboundAtMs`): a session message with an "Add a

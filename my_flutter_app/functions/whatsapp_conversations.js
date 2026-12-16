@@ -518,6 +518,36 @@ function createWhatsAppConversations(deps) {
   }
 
   /**
+   * A picture sent while the business waits for a photo of that customer's
+   * package (docs/PACKAGE_REQUESTS.md §10): attached to the request, the
+   * customer told what is left. The picture stays in the conversation as it
+   * always did. Nothing happens (null) for any other message or phone, and
+   * a failure here never stops the normal handling.
+   *
+   * @param {object} event The received message.
+   * @param {object} added appendInbound's result (the stored copy).
+   * @return {Promise<?{text: string, status: string, code: string,
+   *   requestId: string}>} What was done, or null.
+   */
+  async function photoAskStep(event, added) {
+    if (!deps.photoAsk?.attach || event.type !== "image" || !event.media) {
+      return null;
+    }
+    try {
+      let buffer = null;
+      if (added.media?.filePath && deps.bucket) {
+        [buffer] = await deps.bucket.file(added.media.filePath).download();
+      }
+      return await deps.photoAsk.attach({phone: event.from, buffer,
+        wamid: event.wamid, nowMs: now()});
+    } catch (error) {
+      logger?.warn?.("WhatsApp photo not attached to the ask", {
+        wamid: event.wamid, error: String(error).slice(0, 300)});
+      return null;
+    }
+  }
+
+  /**
    * Sends the staff messages that waited for the customer to write.
    *
    * @param {object} caseRef The conversation.
@@ -728,7 +758,16 @@ function createWhatsAppConversations(deps) {
     const inboxName = await businessName(inboxId);
     const added = await appendInbound({inboxId, inboxName, suggested, event,
       lang});
-    if (request) {
+    const photo = request || problem ? null : await photoAskStep(event, added);
+    if (photo) {
+      if (photo.status === "more" || photo.status === "done") {
+        await addSystemNote(added.caseRef,
+            `Photo filed on request ${photo.code}.`,
+            {requestId: photo.requestId});
+      }
+      // The answer to the picture is the only automatic reply.
+      if (photo.text) await sendAuto(added.caseRef, added.conv, photo.text);
+    } else if (request) {
       await sendAuto(added.caseRef, added.conv, wa.autoReplyText({
         kind: request === "stop" ? "stopped" : "started", lang}));
     } else if (problem) {

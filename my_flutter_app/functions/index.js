@@ -7306,9 +7306,9 @@ async function sendPreferenceNotification({
   });
   // Emulator workflows must never reach real FCM/OAuth endpoints. Keep the
   // local delivery ledger above so notification behavior remains testable.
-  if (process.env.FUNCTIONS_EMULATOR === "true") return;
+  if (process.env.FUNCTIONS_EMULATOR === "true") return true;
   if (settings.pushEnabled === false || prefs.pushNotifications === false) {
-    return;
+    return true;
   }
 
   const tokensSnap = await db.collection("users")
@@ -7332,7 +7332,7 @@ async function sendPreferenceNotification({
       uid,
       preferenceKey,
     });
-    return;
+    return true;
   }
 
   const response = await sendPushToTokens({tokens, tokenDocs, title, body,
@@ -7358,6 +7358,9 @@ async function sendPreferenceNotification({
     logger.warn("Push notification send failed", {uid, code});
     return Promise.resolve();
   }));
+  // True once the notification was recorded for the person (the bell);
+  // undefined when their settings or the platform's switched it off.
+  return true;
 }
 
 async function notifyAdminsForPlatformEvent({
@@ -26198,6 +26201,9 @@ function whatsappConversations() {
     // Fleet payment reports (docs/FLEET_PAYMENT_PROOF.md): offered every
     // message first; it handles only drivers Fleet takes part for.
     fleetClaims: {handleInbound: (ctx) => fleet.handleClaimInbound(ctx)},
+    // A picture sent while the business waits for a photo of a package
+    // (docs/PACKAGE_REQUESTS.md §10).
+    photoAsk: {attach: attachWhatsAppPhotoToAsk},
     packageFlow: {
       openRequest: packageFlow.openRequest,
       open: openPackageFlow,
@@ -54952,10 +54958,13 @@ async function sendPackagePhotoAsk(db, requestId, request) {
   }
   const url = `https://customer.laawoldigital.com/e/${request.token}`;
   try {
-    const contact = await db.collection("whatsappContacts")
-        .doc(phone.replace(/\D/g, "")).get();
-    if (whatsappInbox.withinWindow(
-        Number(contact.data()?.lastInboundAtMs) || 0, Date.now())) {
+    // The contact is keyed "+digits" (what the webhook writes); the digits
+    // alone are kept as a fallback for older records.
+    const contacts = await Promise.all([phone, phone.replace(/\D/g, "")]
+        .map((key) => db.collection("whatsappContacts").doc(key).get()));
+    const lastInboundAtMs = Math.max(...contacts.map((c) =>
+      Number(c.data()?.lastInboundAtMs) || 0));
+    if (whatsappInbox.withinWindow(lastInboundAtMs, Date.now())) {
       const words = packageRequests.photoAskSessionText(request, url);
       const sent = await sendWhatsAppMessage({
         messaging_product: "whatsapp",
@@ -55019,13 +55028,118 @@ exports.askPackageRequestPhoto = onCall(
         return {...row, ...decision.patch};
       });
       const sent = await sendPackagePhotoAsk(db, ref.id, after);
+      const push = await pushPackagePhotoAsk(db, ref.id, after);
       return {success: true, whatsapp: sent.whatsapp, reason: sent.reason,
-        pieceIds: after.photoAsk.pieceIds,
+        push, pieceIds: after.photoAsk.pieceIds,
         askedAtMs: after.photoAsk.askedAtMs,
         retryAtMs: after.photoAsk.askedAtMs +
           packageRequests.PHOTO_ASK.COOLDOWN_MS};
     },
 );
+
+/**
+ * The app notification to the customer when the business asks for a photo:
+ * a push + bell to the sender's account (the signed-in sender, else the
+ * account of their verified phone), in the language saved on that account.
+ * The data lets the app open the request and its photo picker. Never fails
+ * the ask.
+ *
+ * @param {object} db Firestore.
+ * @param {string} requestId The request.
+ * @param {object} request The request as written (with photoAsk).
+ * @return {Promise<"sent"|"not_sent">} Whether the customer was notified.
+ */
+async function pushPackagePhotoAsk(db, requestId, request) {
+  try {
+    const uid = await packageRequestOwnerUid(db, request);
+    if (!uid) return "not_sent";
+    const user = (await db.collection("users").doc(uid).get()).data() || {};
+    const saved = ["preferredLanguage", "language", "locale"]
+        .some((key) => String(user[key] || "").trim());
+    const language = saved ? recipientLanguage(user) :
+      (request.language === "fr" ? "fr" : "en");
+    const words = packageRequests.photoAskPushText(request, language);
+    const stored = await sendPreferenceNotification({
+      uid,
+      preferenceKey: "shipmentActivity",
+      title: words.title,
+      body: words.body,
+      data: {
+        type: "package_photo_ask",
+        event: "photo_ask",
+        requestId,
+        businessId: String(request.businessId || ""),
+        code: String(request.code || ""),
+        ...relatedRecordFields(PACKAGE_REQUESTS, requestId),
+      },
+    });
+    return stored ? "sent" : "not_sent";
+  } catch (error) {
+    logger.warn("Photo ask push failed",
+        {requestId, error: String(error?.message || error)});
+    return "not_sent";
+  }
+}
+
+/**
+ * Adds one photo the customer sent to a request (the page's link, the signed
+ * in app and the WhatsApp reply all end here): stores the file, puts its
+ * path on the asked piece, closes the ask when every asked piece has a
+ * photo, writes history and tells the staff about the first photo of a piece.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {ref, row (the request as read), pieceId, upload
+ *   ({bytes, type, ext}), uploader ("link" | uid | "whatsapp"), fileId,
+ *   nowMs}.
+ * @return {Promise<object>} {success, pieceId, done, photoCount}.
+ */
+async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
+  uploader, fileId, nowMs}) {
+  const first = row || {};
+  // Where the business console already reads: the business's folder.
+  const path = `${packageRequests.PHOTO_ROOT}/` +
+    `${String(first.businessId)}/${uploader}/${fileId}.${upload.ext}`;
+  const data = {pieceId};
+  // Refuse before storing anything when the decision is already no.
+  const early = packageRequests.addPhotoDecision(first, data, {nowMs, path});
+  if (early.code) {
+    throw requestError("failed-precondition", early.code, early.details);
+  }
+  const file = requestPhotoBucket().file(path);
+  await file.save(upload.bytes, {contentType: upload.type,
+    resumable: false});
+  let outcome;
+  try {
+    outcome = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const current = snap.data() || {};
+      const decision = packageRequests.addPhotoDecision(current, data,
+          {nowMs, path});
+      if (decision.code) {
+        throw requestError("failed-precondition", decision.code,
+            decision.details);
+      }
+      tx.update(ref, requestPatch(current, decision.patch));
+      return {...decision, row: {...current, ...decision.patch}};
+    });
+  } catch (error) {
+    // A duplicate means the file is the one already attached: keep it.
+    if (error?.details?.reason !== "photo_duplicate") {
+      await file.delete().catch(() => null);
+    }
+    throw error;
+  }
+  if (outcome.firstForPiece) {
+    await notifyPackageRequestStaff(db, {
+      businessId: String(outcome.row.businessId), requestId: ref.id,
+      request: outcome.row, event: "photo_added"});
+  }
+  return {success: true, pieceId,
+    done: Boolean(outcome.row.photoAsk?.doneAtMs),
+    photoCount: (outcome.row.pieces.find((p) =>
+      p.id === pieceId)?.photoPaths || []).length,
+    row: outcome.row};
+}
 
 exports.addPackageRequestPhotoByToken = onCall(
     {
@@ -55042,53 +55156,113 @@ exports.addPackageRequestPhotoByToken = onCall(
       const db = admin.firestore();
       const data = request.data || {};
       const doc = await requestByToken(db, data.token);
-      const first = doc.data() || {};
       const upload = packageRequests.cleanPhotoUpload(data.imageBase64);
       if (upload.code) throw requestInvalid([upload.code]);
-      // Where the business console already reads: the business's folder.
       // "link" stands for the uploader (no account).
-      const fileId = crypto.randomBytes(12).toString("hex");
-      const path = `${packageRequests.PHOTO_ROOT}/` +
-        `${String(first.businessId)}/link/${fileId}.${upload.ext}`;
-      const nowMs = Date.now();
-      // Refuse before storing anything when the decision is already no.
-      const early = packageRequests.addPhotoDecision(first, data,
-          {nowMs, path});
-      if (early.code) {
-        throw requestError("failed-precondition", early.code, early.details);
-      }
-      const file = requestPhotoBucket().file(path);
-      await file.save(upload.bytes, {contentType: upload.type,
-        resumable: false});
-      let outcome;
-      try {
-        outcome = await db.runTransaction(async (tx) => {
-          const snap = await tx.get(doc.ref);
-          const row = snap.data() || {};
-          const decision = packageRequests.addPhotoDecision(row, data,
-              {nowMs, path});
-          if (decision.code) {
-            throw requestError("failed-precondition", decision.code,
-                decision.details);
-          }
-          tx.update(doc.ref, requestPatch(row, decision.patch));
-          return {...decision, row: {...row, ...decision.patch}};
-        });
-      } catch (error) {
-        await file.delete().catch(() => null);
-        throw error;
-      }
-      if (outcome.firstForPiece) {
-        await notifyPackageRequestStaff(db, {
-          businessId: String(outcome.row.businessId), requestId: doc.id,
-          request: outcome.row, event: "photo_added"});
-      }
-      return {success: true, pieceId: String(data.pieceId),
-        done: Boolean(outcome.row.photoAsk?.doneAtMs),
-        photoCount: (outcome.row.pieces.find((p) =>
-          p.id === String(data.pieceId))?.photoPaths || []).length};
+      const done = await storePackageRequestPhoto(db, {ref: doc.ref,
+        row: doc.data(), pieceId: String(data.pieceId), upload,
+        uploader: "link", fileId: crypto.randomBytes(12).toString("hex"),
+        nowMs: Date.now()});
+      return {success: true, pieceId: done.pieceId, done: done.done,
+        photoCount: done.photoCount};
     },
 );
+
+// The signed-in customer's own photo (the app): the same rules as the link.
+exports.addPackageRequestPhoto = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      await enforceCallableRateLimit(request, {
+        name: "addPackageRequestPhoto",
+        limit: 20,
+        windowSeconds: 60 * 60,
+      });
+      const db = admin.firestore();
+      const data = request.data || {};
+      const requestId = String(data.requestId || "").trim();
+      if (!requestId || requestId.includes("/")) {
+        throw requestError("not-found", "request_not_found");
+      }
+      const ref = db.collection(PACKAGE_REQUESTS).doc(requestId);
+      const snap = await ref.get();
+      // Not the customer's own request answers like a missing one.
+      if (!snap.exists || (await packageRequestOwnerUid(db, snap.data())) !==
+          uid) {
+        throw requestError("not-found", "request_not_found");
+      }
+      const upload = packageRequests.cleanPhotoUpload(data.imageBase64);
+      if (upload.code) throw requestInvalid([upload.code]);
+      const done = await storePackageRequestPhoto(db, {ref, row: snap.data(),
+        pieceId: String(data.pieceId), upload, uploader: uid,
+        fileId: crypto.randomBytes(12).toString("hex"), nowMs: Date.now()});
+      return {success: true, pieceId: done.pieceId, done: done.done,
+        photoCount: done.photoCount};
+    },
+);
+
+/**
+ * A photo the customer sent on WhatsApp (whatsapp_conversations.js calls
+ * this when a picture arrives): finds the open ask of that phone and
+ * attaches the picture through the same body as the link and the app.
+ *
+ * @param {object} args {phone, buffer, wamid, nowMs, size}: size is the
+ *   byte size of the file as downloaded (buffer may be null when it could
+ *   not be read).
+ * @return {Promise<?{text: string, status: string, requestId: string,
+ *   code: string}>} Null when this phone has no open ask; else what to say.
+ */
+async function attachWhatsAppPhotoToAsk({phone, buffer, wamid, nowMs}) {
+  const db = admin.firestore();
+  const e164 = packageRequests.e164(phone);
+  if (!e164) return null;
+  const snap = await db.collection(PACKAGE_REQUESTS)
+      .where("sender.phoneE164", "==", e164).limit(50).get();
+  const target = packageRequests.photoAskTargetForPhone(
+      snap.docs.map((d) => ({id: d.id, ...d.data()})), nowMs, e164);
+  if (!target) return null;
+  const row = target.request;
+  const language = row.language === "fr" ? "fr" : "en";
+  const base = {requestId: target.requestId, code: String(row.code || "")};
+  const say = (kind, extra = {}) => packageRequests.photoAskReplyText({
+    kind, language, business: row.businessName, ...extra});
+  const upload = buffer ? packageRequests.cleanPhotoBytes(buffer) :
+    {code: "photo_bytes_invalid"};
+  if (upload.code) {
+    const status = upload.code === "photo_too_large" ? "too_large" :
+      "unreadable";
+    return {...base, status, text: say(status)};
+  }
+  const fileId = crypto.createHash("sha1").update(String(wamid))
+      .digest("hex").slice(0, 24);
+  let stored;
+  try {
+    stored = await storePackageRequestPhoto(db, {
+      ref: db.collection(PACKAGE_REQUESTS).doc(target.requestId),
+      row, pieceId: target.pieceId, upload,
+      uploader: "whatsapp", fileId, nowMs});
+  } catch (error) {
+    // The same message again: already attached, nothing more to say.
+    if (error?.details?.reason === "photo_duplicate") {
+      return {...base, status: "duplicate", text: ""};
+    }
+    throw error;
+  }
+  const after = stored.row;
+  const missing = (after.photoAsk?.pieceIds || []).map((id) =>
+    (after.pieces || []).find((p) => p.id === id))
+      .filter((p) => p && !(p.photoPaths || []).length);
+  const piece = (after.pieces || []).find((p) => p.id === target.pieceId);
+  const title = (p) => packageRequests.pieceTitle(p, language);
+  return missing.length > 0 ?
+    {...base, status: "more", text: say("more", {
+      pieceTitle: title(piece), remaining: missing.map(title)})} :
+    {...base, status: "done", text: say("done")};
+}
 
 exports.confirmPackageRequestByPhone = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
@@ -56803,17 +56977,31 @@ async function pointsOwnerOf(db, requestId) {
   const snap = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
   if (!snap.exists) return {uid: "", request: null};
   const request = snap.data() || {};
-  const direct = String(request.sender?.uid || "").trim();
-  if (direct) return {uid: direct, request};
-  const digits = String(request.sender?.phoneE164 || "").replace(/\D/g, "");
-  if (!digits) return {uid: "", request};
+  return {uid: await packageRequestOwnerUid(db, request), request};
+}
+
+/**
+ * The customer account that owns a package request: the signed-in sender,
+ * else the verified account of the sender's phone (phone accounts). The
+ * server's twin of the firestore rule `sender.uid == request.auth.uid`.
+ *
+ * @param {object} db Firestore.
+ * @param {object} request The stored request.
+ * @return {Promise<string>} The uid, or "" when no account owns it.
+ */
+async function packageRequestOwnerUid(db, request) {
+  const direct = String(request?.sender?.uid || "").trim();
+  if (direct) return direct;
+  const digits = String(request?.sender?.phoneE164 || "")
+      .replace(/\D/g, "");
+  if (!digits) return "";
   // Only the account that proved this number with a code: anyone can type
   // a number into a profile (audit 2026-12-12).
   const users = await db.collection("users")
       .where("normalizedPhone", "==", digits).limit(10).get();
   const owner = users.docs.find((d) => d.data()?.phoneVerified === true &&
     d.data()?.isGuest !== true);
-  return {uid: owner ? owner.id : "", request};
+  return owner ? owner.id : "";
 }
 
 /**
