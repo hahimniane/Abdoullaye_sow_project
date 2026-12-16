@@ -76,6 +76,15 @@ export function draftIsEmpty(draft: Pick<SendDraft, "countryId" | "lines">): boo
   return !draft.countryId && draft.lines.length === 0;
 }
 
+/**
+ * A kept draft that is only the first screen (a country, nothing in the
+ * basket): the customer did no work yet, so asking "Continue where you left
+ * off?" would be noise. It is put back without a banner.
+ */
+export function draftIsOnlyFirstStep(loaded: { step: string; draft: Pick<SendDraft, "lines"> }): boolean {
+  return loaded.step === "where" && loaded.draft.lines.length === 0;
+}
+
 /** A line as stored: its photos are dropped (they are files on this tab only). */
 function lineForStorage(line: BasketLine): BasketLine {
   return line.type === "other" || line.type === "box" ? { ...line, photos: [] } : line;

@@ -5,6 +5,7 @@ import { prefetchPackageOptions, type PackageOptionsAnswer } from "@/lib/package
 import { requestSlugFromLocation } from "@/lib/package-requests";
 import { effectiveProfile } from "@/lib/full-access";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { CONSOLE_TITLES } from "@/lib/document-title";
 import dynamic from "next/dynamic";
 import {
   User,
@@ -896,6 +897,15 @@ function RoleSignInCard({
     if (host !== "customer") {
       setMode((current) => (current === "sign-up" ? "sign-in" : current));
     }
+    // The shared static page carries the customer site's title ("Send a
+    // barrel..."): the business and admin sign-in tabs say what they are.
+    if (host === "customer") return undefined;
+    const apply = () => {
+      document.title = CONSOLE_TITLES[host];
+    };
+    apply();
+    const frame = requestAnimationFrame(apply);
+    return () => cancelAnimationFrame(frame);
   }, []);
   const customerSignUp = consoleHost === "customer";
   const phoneSignInOffered = offersPhoneSignIn(consoleHost);

@@ -117,6 +117,7 @@ import {
   draftConflictsWithUrl,
   draftStorage,
   LANG_SWITCH_EVENT,
+  draftIsOnlyFirstStep,
   loadDraft,
   markLangSwitch,
   restoreDraft,
@@ -508,7 +509,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const linked = typeof window === "undefined" ? "" : linkedCountryId(window.location.search, options);
     if (!switched && draftConflictsWithUrl(saved, { linkedCountryId: linked, startWithCar })) return;
     // Silent after a language switch (no banner): the form comes back exactly where the customer was.
-    if (switched) {
+    if (switched || draftIsOnlyFirstStep(saved)) {
       applyDraft(saved);
       return;
     }

@@ -7,6 +7,7 @@ import {
   clearDraft,
   draftConflictsWithUrl,
   draftIsEmpty,
+  draftIsOnlyFirstStep,
   draftKey,
   loadDraft,
   parseDraft,
@@ -90,6 +91,17 @@ test("an empty form is never kept", () => {
   const storage = new MemoryStorage();
   assert.equal(saveDraft(storage, emptySendDraft(), "where", "all", NOW), false);
   assert.equal(storage.data.size, 0);
+});
+
+test("a draft that is only a country on the first screen comes back without a banner", () => {
+  const onlyCountry = parseDraft(serializeDraft(draftWith({ lines: [] }), "where", "all", NOW), "all", NOW);
+  assert.ok(onlyCountry);
+  assert.equal(draftIsOnlyFirstStep(onlyCountry), true);
+  // Anything in the basket, or a later step, is real work: the banner asks.
+  const withItems = parseDraft(serializeDraft(draftWith(), "where", "all", NOW), "all", NOW);
+  assert.equal(draftIsOnlyFirstStep(withItems!), false);
+  const later = parseDraft(serializeDraft(draftWith({ lines: [] }), "items", "all", NOW), "all", NOW);
+  assert.equal(draftIsOnlyFirstStep(later!), false);
 });
 
 test("the key is versioned and scoped by the business link", () => {

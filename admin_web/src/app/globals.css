@@ -19435,7 +19435,14 @@ body:has([data-lang-header]) .console-lang-toggle { display: none; }
     padding: 0;
     width: 40px;
   }
-  .customer-entry-brand .brand-badge::before { content: "L"; font-size: 20px; }
+  /* The real Laawol mark, not a letter tile. */
+  .customer-entry-brand .brand-badge {
+    background: url("/apple-touch-icon.png") center / cover no-repeat;
+    border: 0;
+    border-radius: 10px;
+  }
+  .customer-entry-brand { flex: 0 0 auto; }
+  .customer-entry-header { justify-content: space-between; }
   .customer-entry-header-actions { flex: 0 0 auto; gap: 8px; width: auto; }
   .customer-entry-header-actions .text-button { display: none !important; }
   .customer-entry-header-actions .secondary-button {
@@ -19481,3 +19488,12 @@ body:has(.pkr-link-dead) .console-lang-toggle {
   top: 12px;
 }
 body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
+
+/* The "link doesn't work" card: never edge to edge, 20px inside, centred on wide screens. */
+.pkr-link-dead {
+  box-sizing: border-box;
+  margin: 0 auto;
+  max-width: 560px;
+  padding: 20px;
+  width: calc(100% - 32px);
+}
