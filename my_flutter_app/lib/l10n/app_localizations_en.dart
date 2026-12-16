@@ -17824,11 +17824,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqMyRequestsSubtitle => 'Estimates and answers from businesses';
 
   @override
-  String get prqSignInTitle => 'Sign in to send a request';
+  String get prqSignInTitle => 'Sign in to see your requests';
 
   @override
   String get prqSignInHint =>
-      'Your requests and estimates are kept in your account.';
+      'Requests sent with your account are kept here. For a request sent without signing in, use the link we sent you on WhatsApp.';
 
   @override
   String get prqSignIn => 'Sign in';

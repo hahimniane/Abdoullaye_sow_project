@@ -18095,11 +18095,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqMyRequestsSubtitle => 'Estimations et réponses des entreprises';
 
   @override
-  String get prqSignInTitle => 'Connectez-vous pour envoyer une demande';
+  String get prqSignInTitle => 'Connectez-vous pour voir vos demandes';
 
   @override
   String get prqSignInHint =>
-      'Vos demandes et estimations sont gardées dans votre compte.';
+      'Les demandes envoyées avec votre compte sont gardées ici. Pour une demande envoyée sans connexion, utilisez le lien reçu sur WhatsApp.';
 
   @override
   String get prqSignIn => 'Se connecter';

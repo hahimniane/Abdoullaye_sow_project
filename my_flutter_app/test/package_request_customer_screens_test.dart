@@ -70,14 +70,17 @@ Map<String, Object?> _optionMap({
   'coversLoss': covers,
 };
 
-Map<String, Object?> _priceItem(String label, int cents, {int includedLb = 0}) =>
-    {
-      'id': 'i_${label.toLowerCase()}',
-      'categoryId': 'electronics',
-      'label': label,
-      'priceCents': cents,
-      'includedLb': includedLb,
-    };
+Map<String, Object?> _priceItem(
+  String label,
+  int cents, {
+  int includedLb = 0,
+}) => {
+  'id': 'i_${label.toLowerCase()}',
+  'categoryId': 'electronics',
+  'label': label,
+  'priceCents': cents,
+  'includedLb': includedLb,
+};
 
 /// Conakry Express: phones $40 (up to 2 lb each) by sea, $60 by air; clothes
 /// $6/lb by sea; barrels $120; picks up; rated 4.5; pays back if lost.
@@ -156,42 +159,44 @@ RequestOptions _options({
   {..._conakry(bring: bring, collect: collect), 'barrelPriceCents': price},
 ]);
 
-PackageRequest _request(String status, [Map<String, dynamic> extra = const {}]) =>
-    PackageRequest.fromMap('r1', {
-      'id': 'r1',
-      'code': 'R-K7M4P',
-      'status': status,
-      'handoff': 'bring_in',
-      'business': {'id': 'b1', 'name': 'Conakry Express', 'phone': '+17185550000'},
-      'destination': {'id': 'guinea', 'name': 'Guinea'},
-      'location': {
-        'id': 'loc1',
-        'label': 'Bronx shop',
-        'address': '1 Main St',
-        'hours': RequestWeekHours.standard().toMap(),
-      },
-      'plannedDate': '2026-10-24',
-      'sender': {'name': 'Fatou Diallo'},
-      'receiver': {'name': 'Mariama Bah'},
-      'pieces': [
-        {'id': 'p1', 'kind': 'barrel', 'description': ''},
-        {'id': 'p2', 'kind': 'other', 'description': 'Flat-screen TV'},
-      ],
-      'estimate': status == 'new'
-          ? null
-          : {
-              'version': 2,
-              'totalCents': 16500,
-              'pieces': [
-                {'id': 'p1', 'cents': 12000},
-                {'id': 'p2', 'cents': 4500},
-              ],
-              'note': 'Wrap the TV well',
-            },
-      'expiresAt': '2026-11-05T15:00:00.000Z',
-      'payment': {'timing': 'at_handoff', 'paidCents': 0},
-      ...extra,
-    });
+PackageRequest _request(
+  String status, [
+  Map<String, dynamic> extra = const {},
+]) => PackageRequest.fromMap('r1', {
+  'id': 'r1',
+  'code': 'R-K7M4P',
+  'status': status,
+  'handoff': 'bring_in',
+  'business': {'id': 'b1', 'name': 'Conakry Express', 'phone': '+17185550000'},
+  'destination': {'id': 'guinea', 'name': 'Guinea'},
+  'location': {
+    'id': 'loc1',
+    'label': 'Bronx shop',
+    'address': '1 Main St',
+    'hours': RequestWeekHours.standard().toMap(),
+  },
+  'plannedDate': '2026-10-24',
+  'sender': {'name': 'Fatou Diallo'},
+  'receiver': {'name': 'Mariama Bah'},
+  'pieces': [
+    {'id': 'p1', 'kind': 'barrel', 'description': ''},
+    {'id': 'p2', 'kind': 'other', 'description': 'Flat-screen TV'},
+  ],
+  'estimate': status == 'new'
+      ? null
+      : {
+          'version': 2,
+          'totalCents': 16500,
+          'pieces': [
+            {'id': 'p1', 'cents': 12000},
+            {'id': 'p2', 'cents': 4500},
+          ],
+          'note': 'Wrap the TV well',
+        },
+  'expiresAt': '2026-11-05T15:00:00.000Z',
+  'payment': {'timing': 'at_handoff', 'paidCents': 0},
+  ...extra,
+});
 
 Future<void> _pump(
   WidgetTester tester,
@@ -272,9 +277,8 @@ Future<void> _addPhones(WidgetTester tester, int count) async {
 double _top(WidgetTester tester, String businessId) =>
     tester.getTopLeft(find.byKey(ValueKey('request-business:$businessId'))).dy;
 
-String _totalOf(WidgetTester tester, String businessId) => tester
-    .widget<Text>(find.byKey(Key('request-row-total:$businessId')))
-    .data!;
+String _totalOf(WidgetTester tester, String businessId) =>
+    tester.widget<Text>(find.byKey(Key('request-row-total:$businessId'))).data!;
 
 /// A bring-in request to Conakry Express for [phones] phones, up to (not
 /// including) the receiver.
@@ -310,14 +314,20 @@ void main() {
       expect(find.byKey(const Key('request-mode:sea')), findsOneWidget);
       expect(find.byKey(const Key('request-mode:air')), findsOneWidget);
       expect(find.byKey(const Key('request-bring-in')), findsNothing);
-      expect(find.byKey(const ValueKey('request-item:phone|electronics')),
-          findsNothing);
+      expect(
+        find.byKey(const ValueKey('request-item:phone|electronics')),
+        findsNothing,
+      );
 
       await _tap(tester, 'request-mode:sea');
-      expect(find.byKey(const ValueKey('request-item:phone|electronics')),
-          findsOneWidget);
-      expect(find.byKey(const ValueKey('request-item:tv|fragile')),
-          findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('request-item:phone|electronics')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('request-item:tv|fragile')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('request-barrels')), findsOneWidget);
       expect(find.byKey(const Key('request-bring-in')), findsOneWidget);
       // How it gets there is asked, but no business is compared before it is
@@ -360,13 +370,14 @@ void main() {
     testWidgets('a country where nobody ships by air skips Sea or Air', (
       tester,
     ) async {
-      final fake = FakePackageRequests()
-        ..options = _response([_baobab()]);
+      final fake = FakePackageRequests()..options = _response([_baobab()]);
       await _pump(tester, _form(fake));
       expect(find.byKey(const Key('request-mode:air')), findsNothing);
       // Straight to what is being sent, priced by sea.
-      expect(find.byKey(const ValueKey('request-item:phone|electronics')),
-          findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('request-item:phone|electronics')),
+        findsOneWidget,
+      );
     });
   });
 
@@ -427,34 +438,47 @@ void main() {
       // Only Conakry Express picks up, pays back if lost, and has a rating.
       for (final filter in ['picksUp', 'paysBack', 'rated']) {
         await _tap(tester, 'request-filter:$filter');
-        expect(find.byKey(const ValueKey('request-business:b1')),
-            findsOneWidget, reason: filter);
-        expect(find.byKey(const ValueKey('request-business:b2')), findsNothing,
-            reason: filter);
+        expect(
+          find.byKey(const ValueKey('request-business:b1')),
+          findsOneWidget,
+          reason: filter,
+        );
+        expect(
+          find.byKey(const ValueKey('request-business:b2')),
+          findsNothing,
+          reason: filter,
+        );
         await _tap(tester, 'request-filter:$filter');
-        expect(find.byKey(const ValueKey('request-business:b2')),
-            findsOneWidget, reason: 'off again: $filter');
+        expect(
+          find.byKey(const ValueKey('request-business:b2')),
+          findsOneWidget,
+          reason: 'off again: $filter',
+        );
       }
     });
 
     testWidgets('filters that match nobody say so', (tester) async {
       final fake = FakePackageRequests()
-        ..options = _response([_baobab(), _optionMap(
-          id: 'b3',
-          name: 'Dakar Cargo',
-          covers: true,
-          sea: {
-            'items': [_priceItem('Phone', 3800)],
-          },
-        ), _optionMap(
-          id: 'b4',
-          name: 'Lome Cargo',
-          rating: 4.0,
-          reviews: 3,
-          sea: {
-            'items': [_priceItem('Phone', 3900)],
-          },
-        )]);
+        ..options = _response([
+          _baobab(),
+          _optionMap(
+            id: 'b3',
+            name: 'Dakar Cargo',
+            covers: true,
+            sea: {
+              'items': [_priceItem('Phone', 3800)],
+            },
+          ),
+          _optionMap(
+            id: 'b4',
+            name: 'Lome Cargo',
+            rating: 4.0,
+            reviews: 3,
+            sea: {
+              'items': [_priceItem('Phone', 3900)],
+            },
+          ),
+        ]);
       await _pump(tester, _form(fake));
       // Nobody here ships by air: no Sea or Air question.
       await _addPhones(tester, 1);
@@ -553,8 +577,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('request-business:b3')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('request-planned-day')), findsOneWidget);
-      expect(_top(tester, _atlanticId),
-          lessThan(_top(tester, 'b3')));
+      expect(_top(tester, _atlanticId), lessThan(_top(tester, 'b3')));
     });
 
     testWidgets('a business\'s own link shows that business only', (
@@ -596,8 +619,7 @@ void main() {
     testWidgets('Send with no piece brings the item section back into view', (
       tester,
     ) async {
-      final fake = FakePackageRequests()
-        ..options = _response([_conakry()]);
+      final fake = FakePackageRequests()..options = _response([_conakry()]);
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-mode:sea');
       await _tap(tester, 'request-bring-in');
@@ -613,8 +635,11 @@ void main() {
       expect(title, findsOneWidget);
       final view = tester.getRect(find.byKey(const Key('request-form')));
       final at = tester.getRect(title);
-      expect(at.top >= view.top && at.bottom <= view.bottom, isTrue,
-          reason: 'the item section is on screen after the refused Send');
+      expect(
+        at.top >= view.top && at.bottom <= view.bottom,
+        isTrue,
+        reason: 'the item section is on screen after the refused Send',
+      );
       expect(find.byKey(const Key('request-add-else')), findsOneWidget);
     });
 
@@ -658,8 +683,7 @@ void main() {
     testWidgets('a weight that is not a number is refused at Send', (
       tester,
     ) async {
-      final fake = FakePackageRequests()
-        ..options = _response([_conakry()]);
+      final fake = FakePackageRequests()..options = _response([_conakry()]);
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-mode:sea');
       await _tap(tester, 'request-bring-in');
@@ -670,8 +694,10 @@ void main() {
       await _type(tester, 'request-sender-name', 'Awa Camara');
       await _type(tester, 'request-sender-phone', '9175550188');
       await _tap(tester, 'request-send');
-      expect(find.text('Enter the weight in pounds (0.1 to 2,000).'),
-          findsOneWidget);
+      expect(
+        find.text('Enter the weight in pounds (0.1 to 2,000).'),
+        findsOneWidget,
+      );
       expect(fake.of('submitPackageRequest'), isEmpty);
     });
 
@@ -704,10 +730,13 @@ void main() {
 
       await _type(tester, 'request-else-description:0', 'Flat-screen TV');
       await _tap(tester, 'request-send');
-      expect(fake.of('uploadPhoto').single,
-          {'businessId': 'b1', 'type': 'image/jpeg'});
-      final piece = (fake.of('submitPackageRequest').single['pieces'] as List)
-          .single as Map;
+      expect(fake.of('uploadPhoto').single, {
+        'businessId': 'b1',
+        'type': 'image/jpeg',
+      });
+      final piece =
+          (fake.of('submitPackageRequest').single['pieces'] as List).single
+              as Map;
       expect(piece['kind'], 'other');
       expect(piece['description'], 'Flat-screen TV');
       expect(piece['photoPaths'], hasLength(1));
@@ -748,10 +777,14 @@ void main() {
       );
       // Every hour from 9 to 4 starts a 2-hour window inside 9-6.
       for (final from in [9, 10, 11, 12, 13, 14, 15, 16]) {
-        final key = '${from.toString().padLeft(2, '0')}:00-'
+        final key =
+            '${from.toString().padLeft(2, '0')}:00-'
             '${(from + 2).toString().padLeft(2, '0')}:00';
-        expect(find.byKey(Key('request-window:$key')), findsOneWidget,
-            reason: key);
+        expect(
+          find.byKey(Key('request-window:$key')),
+          findsOneWidget,
+          reason: key,
+        );
       }
       expect(find.byKey(const Key('request-window:17:00-19:00')), findsNothing);
       expect(find.text('9–11 AM'), findsOneWidget);
@@ -785,8 +818,14 @@ void main() {
       await _pickDay(tester, 'request-planned-day', '22');
       expect(find.byKey(const Key('request-window:11:00-13:00')), findsNothing);
       expect(find.byKey(const Key('request-window:12:00-14:00')), findsNothing);
-      expect(find.byKey(const Key('request-window:13:00-15:00')), findsOneWidget);
-      expect(find.byKey(const Key('request-window:16:00-18:00')), findsOneWidget);
+      expect(
+        find.byKey(const Key('request-window:13:00-15:00')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('request-window:16:00-18:00')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a closed day cannot be chosen', (tester) async {
@@ -815,76 +854,79 @@ void main() {
       expect(find.byKey(const Key('request-window-error')), findsNothing);
     });
 
-    testWidgets('the whole request goes to the server as priced, then the sent page', (
-      tester,
-    ) async {
-      final fake = await _toBusiness(tester);
-      fake.submitted = const RequestSubmitted(
-        requestId: 'r1',
-        code: 'R-K7M4P',
-        token: _token,
-        status: 'confirmed',
-        totalCents: 8000,
-      );
-      await _pickDay(tester, 'request-planned-day', '24');
-      await _tap(tester, 'request-window:14:00-16:00');
-      // The sender comes from the profile.
-      expect(find.text('Fatou Diallo'), findsOneWidget);
-      await _fillPeople(tester);
-      // Every piece is priced: no card, you pay when you drop it off.
-      expect(
-        find.text('Total \$80.00.'),
-        findsOneWidget,
-      );
-      // "Up to 2 lb each" is weighed at the counter: said before Send.
-      expect(find.byKey(const Key('request-weighed-note')), findsOneWidget);
-      await _tap(tester, 'request-send');
+    testWidgets(
+      'the whole request goes to the server as priced, then the sent page',
+      (tester) async {
+        final fake = await _toBusiness(tester);
+        fake.submitted = const RequestSubmitted(
+          requestId: 'r1',
+          code: 'R-K7M4P',
+          token: _token,
+          status: 'confirmed',
+          totalCents: 8000,
+        );
+        await _pickDay(tester, 'request-planned-day', '24');
+        await _tap(tester, 'request-window:14:00-16:00');
+        // The sender comes from the profile.
+        expect(find.text('Fatou Diallo'), findsOneWidget);
+        await _fillPeople(tester);
+        // Every piece is priced: no card, you pay when you drop it off.
+        expect(find.text('Total \$80.00.'), findsOneWidget);
+        // "Up to 2 lb each" is weighed at the counter: said before Send.
+        expect(find.byKey(const Key('request-weighed-note')), findsOneWidget);
+        await _tap(tester, 'request-send');
 
-      final sent = fake.of('submitPackageRequest').single;
-      expect(sent['businessId'], 'b1');
-      expect(sent['destinationCountryId'], 'guinea');
-      expect(sent['handoff'], 'bring_in');
-      expect(sent['shipMode'], 'sea');
-      expect(sent['channel'], 'app');
-      expect(sent['foundVia'], 'laawol');
-      expect(sent['locationId'], 'loc1');
-      expect(sent['plannedDate'], '2026-10-24');
-      expect(sent['plannedWindow'], {'from': '14:00', 'to': '16:00'});
-      expect(sent.containsKey('pickup'), isFalse);
-      expect(sent['sender'],
-          {'name': 'Fatou Diallo', 'phoneE164': '+19175551234'});
-      expect(sent['receiver'],
-          {'name': 'Mariama Bah', 'phoneE164': '+224621234567'});
-      // A priced item goes by its id and count, never by an amount.
-      expect(sent['pieces'], [
-        {'priceItemId': 'i_phone', 'quantity': 2, 'label': 'Phone'},
-      ]);
-      expect(sent['language'], 'en');
-      expect(
-        RegExp(r'^[A-Za-z0-9_-]{8,80}$')
-            .hasMatch(sent['idempotencyKey'] as String),
-        isTrue,
-      );
+        final sent = fake.of('submitPackageRequest').single;
+        expect(sent['businessId'], 'b1');
+        expect(sent['destinationCountryId'], 'guinea');
+        expect(sent['handoff'], 'bring_in');
+        expect(sent['shipMode'], 'sea');
+        expect(sent['channel'], 'app');
+        expect(sent['foundVia'], 'laawol');
+        expect(sent['locationId'], 'loc1');
+        expect(sent['plannedDate'], '2026-10-24');
+        expect(sent['plannedWindow'], {'from': '14:00', 'to': '16:00'});
+        expect(sent.containsKey('pickup'), isFalse);
+        expect(sent['sender'], {
+          'name': 'Fatou Diallo',
+          'phoneE164': '+19175551234',
+        });
+        expect(sent['receiver'], {
+          'name': 'Mariama Bah',
+          'phoneE164': '+224621234567',
+        });
+        // A priced item goes by its id and count, never by an amount.
+        expect(sent['pieces'], [
+          {'priceItemId': 'i_phone', 'quantity': 2, 'label': 'Phone'},
+        ]);
+        expect(sent['language'], 'en');
+        expect(
+          RegExp(
+            r'^[A-Za-z0-9_-]{8,80}$',
+          ).hasMatch(sent['idempotencyKey'] as String),
+          isTrue,
+        );
 
-      // The sent page: all set, when and where, the total, the code.
-      expect(find.byKey(const Key('request-sent-code')), findsOneWidget);
-      expect(find.text('R-K7M4P'), findsOneWidget);
-      expect(find.text('Sent to Conakry Express'), findsOneWidget);
-      expect(
-        find.text(
-          'You’re all set — bring it Sat, Oct 24, 2–4 PM to 1 Main St, Bronx.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text(r'Total: $80.00'), findsOneWidget);
-      expect(
-        find.text(
-          'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('request-sent-weighed')), findsOneWidget);
-    });
+        // The sent page: all set, when and where, the total, the code.
+        expect(find.byKey(const Key('request-sent-code')), findsOneWidget);
+        expect(find.text('R-K7M4P'), findsOneWidget);
+        expect(find.text('Sent to Conakry Express'), findsOneWidget);
+        expect(
+          find.text(
+            'You’re all set — bring it Sat, Oct 24, 2–4 PM to 1 Main St, Bronx.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(r'Total: $80.00'), findsOneWidget);
+        expect(
+          find.text(
+            'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('request-sent-weighed')), findsOneWidget);
+      },
+    );
 
     testWidgets('a barrel is priced by the business and sent as a barrel', (
       tester,
@@ -912,9 +954,7 @@ void main() {
       await _tap(tester, 'request-item-tv|fragile:plus');
       await _tap(tester, 'request-business:$_atlanticId');
       expect(
-        find.text(
-          'Conakry Express will send your price on WhatsApp.',
-        ),
+        find.text('Conakry Express will send your price on WhatsApp.'),
         findsOneWidget,
       );
       await _pickDay(tester, 'request-planned-day', '24');
@@ -967,7 +1007,8 @@ void main() {
       final fake = await toAddress(tester);
       await _type(tester, 'request-pickup-address', '9 Elm St');
       await _tap(tester, 'request-see-prices');
-      final ask = fake.of('listPackageRequestOptions')
+      final ask = fake
+          .of('listPackageRequestOptions')
           .singleWhere((c) => c['action'] == 'pickup_quote');
       expect(ask['address'], contains('9 Elm St'));
       // Only businesses that pick up are asked.
@@ -991,7 +1032,10 @@ void main() {
       };
       await _type(tester, 'request-pickup-address', '9 Elm St');
       await _tap(tester, 'request-see-prices');
-      expect(find.text('Pickup fee: the business will confirm it'), findsOneWidget);
+      expect(
+        find.text('Pickup fee: the business will confirm it'),
+        findsOneWidget,
+      );
       // The total leaves the unknown fee out.
       expect(_totalOf(tester, _atlanticId), r'about $80.00');
     });
@@ -1017,8 +1061,9 @@ void main() {
       tester,
     ) async {
       final fake = await toAddress(tester);
-      fake.refuse['listPackageRequestOptions'] =
-          FakePackageRequests.failure('unavailable');
+      fake.refuse['listPackageRequestOptions'] = FakePackageRequests.failure(
+        'unavailable',
+      );
       await _type(tester, 'request-pickup-address', '9 Elm St');
       await _tap(tester, 'request-see-prices');
       expect(find.byKey(const Key('request-quote-error')), findsOneWidget);
@@ -1043,17 +1088,23 @@ void main() {
       // Pickup days are not limited to opening hours: Sunday is fine.
       await _pickDay(tester, 'request-pickup-day', '25');
       // 7 AM to 9 PM in seven back-to-back 2-hour windows.
-      expect(find.byKey(const Key('request-window:07:00-09:00')), findsOneWidget);
-      expect(find.byKey(const Key('request-window:19:00-21:00')), findsOneWidget);
-      expect(find.byKey(const Key('request-window:09:00-11:00')), findsOneWidget);
+      expect(
+        find.byKey(const Key('request-window:07:00-09:00')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('request-window:19:00-21:00')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('request-window:09:00-11:00')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('request-window:10:00-12:00')), findsNothing);
       await _tap(tester, 'request-window:09:00-11:00');
       await _type(tester, 'request-pickup-note', 'Ring twice');
       await _fillPeople(tester);
-      expect(
-        find.text('Total \$95.00.'),
-        findsOneWidget,
-      );
+      expect(find.text('Total \$95.00.'), findsOneWidget);
       await _tap(tester, 'request-send');
       final sent = fake.of('submitPackageRequest').single;
       expect(sent['handoff'], 'collect');
@@ -1112,7 +1163,10 @@ void main() {
       await _fillPeople(tester);
       await _tap(tester, 'request-send');
       final sent = fake.of('submitPackageRequest').single;
-      expect(sent['sender'], {'name': 'Awa Camara', 'phoneE164': '+19175550188'});
+      expect(sent['sender'], {
+        'name': 'Awa Camara',
+        'phoneE164': '+19175550188',
+      });
       expect(find.byKey(const Key('request-sent-code')), findsOneWidget);
     });
 
@@ -1201,8 +1255,10 @@ void main() {
       );
       // Still on the form, nothing lost.
       expect(find.byKey(const Key('request-form')), findsOneWidget);
-      expect(find.byKey(const Key('request-item-phone|electronics:qty')),
-          findsOneWidget);
+      expect(
+        find.byKey(const Key('request-item-phone|electronics:qty')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('Send cannot go twice while it is on its way', (tester) async {
@@ -1223,35 +1279,39 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('fits a narrow French phone, comparison and pickup, with errors', (
-      tester,
-    ) async {
-      final fake = FakePackageRequests()..options = _bothBusinesses();
-      await _pump(
-        tester,
-        _form(fake, customer: const RequestCustomer(uid: 'u1')),
-        locale: const Locale('fr'),
-        width: 320,
-      );
-      expect(find.text('Mer'), findsOneWidget);
-      expect(find.text('Avion'), findsOneWidget);
-      await _tap(tester, 'request-mode:sea');
-      await _addPhones(tester, 2);
-      await _tap(tester, 'request-add-weight:clothing');
-      await _tap(tester, 'request-size:0:suitcase');
-      await _tap(tester, 'request-add-else');
-      await _tap(tester, 'request-bring-in');
-      expect(find.byKey(const ValueKey('request-business:b1')), findsOneWidget);
-      await _tap(tester, 'request-business:$_atlanticId');
-      await _tap(tester, 'request-send');
-      expect(find.text('Dites-nous ce que c’est.'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      // Pickup, French, same width.
-      await _tap(tester, 'request-collect');
-      await _tap(tester, 'request-see-prices');
-      expect(find.text('Indiquez l’adresse de collecte.'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'fits a narrow French phone, comparison and pickup, with errors',
+      (tester) async {
+        final fake = FakePackageRequests()..options = _bothBusinesses();
+        await _pump(
+          tester,
+          _form(fake, customer: const RequestCustomer(uid: 'u1')),
+          locale: const Locale('fr'),
+          width: 320,
+        );
+        expect(find.text('Mer'), findsOneWidget);
+        expect(find.text('Avion'), findsOneWidget);
+        await _tap(tester, 'request-mode:sea');
+        await _addPhones(tester, 2);
+        await _tap(tester, 'request-add-weight:clothing');
+        await _tap(tester, 'request-size:0:suitcase');
+        await _tap(tester, 'request-add-else');
+        await _tap(tester, 'request-bring-in');
+        expect(
+          find.byKey(const ValueKey('request-business:b1')),
+          findsOneWidget,
+        );
+        await _tap(tester, 'request-business:$_atlanticId');
+        await _tap(tester, 'request-send');
+        expect(find.text('Dites-nous ce que c’est.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        // Pickup, French, same width.
+        await _tap(tester, 'request-collect');
+        await _tap(tester, 'request-see-prices');
+        expect(find.text('Indiquez l’adresse de collecte.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('the estimate page', () {
@@ -1279,14 +1339,21 @@ void main() {
 
     testWidgets('waiting for the estimate', (tester) async {
       await open(tester, _request('new'));
-      expect(find.byKey(const Key('request-state:waitingForEstimate')), findsOneWidget);
-      expect(find.text('Conakry Express is preparing your estimate.'), findsOneWidget);
+      expect(
+        find.byKey(const Key('request-state:waitingForEstimate')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Conakry Express is preparing your estimate.'),
+        findsOneWidget,
+      );
       expect(find.text('Price to come'), findsWidgets);
       expect(find.byKey(const Key('request-confirm')), findsNothing);
     });
 
-    testWidgets('an estimate to confirm: pieces, prices, total, where, phone',
-        (tester) async {
+    testWidgets('an estimate to confirm: pieces, prices, total, where, phone', (
+      tester,
+    ) async {
       final fake = await open(tester, _request('estimate_sent'));
       expect(find.text('Your estimate is ready'), findsOneWidget);
       expect(find.text(r'$120.00'), findsOneWidget);
@@ -1298,15 +1365,16 @@ void main() {
       expect(find.text('Call Conakry Express'), findsOneWidget);
       expect(find.textContaining('Answer by'), findsOneWidget);
       await _tap(tester, 'request-confirm');
-      expect(
-        fake.of('confirmPackageEstimate').single,
-        {'token': _token, 'version': 2},
-      );
+      expect(fake.of('confirmPackageEstimate').single, {
+        'token': _token,
+        'version': 2,
+      });
       expect(find.text('Estimate confirmed.'), findsOneWidget);
     });
 
-    testWidgets('confirming a version that just changed shows the new one',
-        (tester) async {
+    testWidgets('confirming a version that just changed shows the new one', (
+      tester,
+    ) async {
       final fake = await open(tester, _request('estimate_sent'));
       fake
         ..refuse['confirmPackageEstimate'] = FakePackageRequests.failure(
@@ -1331,17 +1399,21 @@ void main() {
       expect(fake.of('confirmPackageEstimate').last['version'], 3);
     });
 
-    testWidgets('No thanks asks why (optional) and tells the business',
-        (tester) async {
+    testWidgets('No thanks asks why (optional) and tells the business', (
+      tester,
+    ) async {
       final fake = await open(tester, _request('estimate_sent'));
       await _tap(tester, 'request-no-thanks');
       expect(find.text('Say no to this estimate?'), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('request-reason')), 'Too much');
-      await _tap(tester, 'request-reason-confirm');
-      expect(
-        fake.of('declinePackageEstimate').single,
-        {'token': _token, 'reason': 'Too much'},
+      await tester.enterText(
+        find.byKey(const Key('request-reason')),
+        'Too much',
       );
+      await _tap(tester, 'request-reason-confirm');
+      expect(fake.of('declinePackageEstimate').single, {
+        'token': _token,
+        'reason': 'Too much',
+      });
       expect(find.text('Done. The business is told.'), findsOneWidget);
     });
 
@@ -1349,26 +1421,46 @@ void main() {
       await open(tester, _request('confirmed', {'priceDropped': true}));
       expect(find.text('You confirmed this estimate'), findsOneWidget);
       expect(
-        find.text('The price went down since you confirmed. Nothing else to do.'),
+        find.text(
+          'The price went down since you confirmed. Nothing else to do.',
+        ),
         findsOneWidget,
       );
       expect(find.byKey(const Key('request-confirm')), findsNothing);
     });
 
     testWidgets('confirmed by phone', (tester) async {
-      await open(tester, _request('confirmed', {'confirmedVia': 'staff_phone'}));
-      expect(find.text('Confirmed by phone with Conakry Express'), findsOneWidget);
+      await open(
+        tester,
+        _request('confirmed', {'confirmedVia': 'staff_phone'}),
+      );
+      expect(
+        find.text('Confirmed by phone with Conakry Express'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('declined and cancelled show the reason', (tester) async {
-      await open(tester, _request('declined', {'declineReason': 'We no longer ship TVs'}));
-      expect(find.text('Conakry Express declined this request'), findsOneWidget);
+      await open(
+        tester,
+        _request('declined', {'declineReason': 'We no longer ship TVs'}),
+      );
+      expect(
+        find.text('Conakry Express declined this request'),
+        findsOneWidget,
+      );
       expect(find.text('Reason: We no longer ship TVs'), findsOneWidget);
     });
 
     testWidgets('cancelled', (tester) async {
-      await open(tester, _request('cancelled', {'declineReason': 'Never came'}));
-      expect(find.text('Conakry Express cancelled this request'), findsOneWidget);
+      await open(
+        tester,
+        _request('cancelled', {'declineReason': 'Never came'}),
+      );
+      expect(
+        find.text('Conakry Express cancelled this request'),
+        findsOneWidget,
+      );
       expect(find.text('Reason: Never came'), findsOneWidget);
     });
 
@@ -1401,12 +1493,16 @@ void main() {
 
     testWidgets('an unknown link says it cannot be found', (tester) async {
       final fake = FakePackageRequests();
-      await _pump(tester, PackageRequestDetailScreen(token: _token, service: fake));
+      await _pump(
+        tester,
+        PackageRequestDetailScreen(token: _token, service: fake),
+      );
       expect(find.text('This request can’t be found.'), findsOneWidget);
     });
 
-    testWidgets('a sender\'s own request stays live from its document',
-        (tester) async {
+    testWidgets('a sender\'s own request stays live from its document', (
+      tester,
+    ) async {
       final fake = FakePackageRequests()
         ..byToken = _request('new')
         ..initialDocs['r1'] = PackageRequest.fromMap('r1', {
@@ -1418,16 +1514,26 @@ void main() {
         tester,
         PackageRequestDetailScreen(requestId: 'r1', service: fake),
       );
-      expect(find.text('Conakry Express is preparing your estimate.'), findsOneWidget);
+      expect(
+        find.text('Conakry Express is preparing your estimate.'),
+        findsOneWidget,
+      );
       fake.byToken = _request('estimate_sent');
-      fake.doc('r1').add(PackageRequest.fromMap('r1', {
-        'status': 'estimate_sent',
-        'token': _token,
-        'estimate': {'version': 2, 'totalCents': 16500},
-      }));
+      fake
+          .doc('r1')
+          .add(
+            PackageRequest.fromMap('r1', {
+              'status': 'estimate_sent',
+              'token': _token,
+              'estimate': {'version': 2, 'totalCents': 16500},
+            }),
+          );
       await tester.pumpAndSettle();
       expect(find.text('Your estimate is ready'), findsOneWidget);
-      expect(fake.of('getPackageRequestByToken').length, greaterThanOrEqualTo(2));
+      expect(
+        fake.of('getPackageRequestByToken').length,
+        greaterThanOrEqualTo(2),
+      );
     });
 
     testWidgets('fits a narrow French phone', (tester) async {
@@ -1446,20 +1552,23 @@ void main() {
   });
 
   group('My requests', () {
-    PackageRequest mine(String id, String status) => PackageRequest.fromMap(id, {
-      'businessName': 'Conakry Express',
-      'code': 'R-$id',
-      'status': status,
-      'token': _token,
-      'destinationCountryName': 'Guinea',
-      'pieces': [
-        {'id': 'p1', 'kind': 'barrel'},
-        {'id': 'p2', 'kind': 'barrel'},
-        {'id': 'p3', 'kind': 'box', 'description': 'Clothes'},
-      ],
-      'estimate': status == 'new' ? null : {'version': 1, 'totalCents': 25000},
-      'createdAt': DateTime(2026, 10, 20),
-    });
+    PackageRequest mine(String id, String status) =>
+        PackageRequest.fromMap(id, {
+          'businessName': 'Conakry Express',
+          'code': 'R-$id',
+          'status': status,
+          'token': _token,
+          'destinationCountryName': 'Guinea',
+          'pieces': [
+            {'id': 'p1', 'kind': 'barrel'},
+            {'id': 'p2', 'kind': 'barrel'},
+            {'id': 'p3', 'kind': 'box', 'description': 'Clothes'},
+          ],
+          'estimate': status == 'new'
+              ? null
+              : {'version': 1, 'totalCents': 25000},
+          'createdAt': DateTime(2026, 10, 20),
+        });
 
     testWidgets('lists them with status, pieces and total', (tester) async {
       final fake = FakePackageRequests()
@@ -1471,7 +1580,10 @@ void main() {
       expect(find.text('Estimate ready'), findsOneWidget);
       expect(find.text('Waiting for estimate'), findsOneWidget);
       expect(find.text('R-AAAAA · 2 barrels · 1 box · Guinea'), findsOneWidget);
-      expect(find.text(r'Estimate $250.00 · Sent Oct 20, 2026'), findsOneWidget);
+      expect(
+        find.text(r'Estimate $250.00 · Sent Oct 20, 2026'),
+        findsOneWidget,
+      );
       expect(fake.calls.first.$1, 'watchMine');
       expect(fake.calls.first.$2, {'uid': 'u1'});
     });
@@ -1487,8 +1599,19 @@ void main() {
     });
 
     testWidgets('signed out asks to sign in', (tester) async {
-      await _pump(tester, MyPackageRequestsScreen(service: FakePackageRequests()));
+      await _pump(
+        tester,
+        MyPackageRequestsScreen(service: FakePackageRequests()),
+      );
       expect(find.byKey(const Key('my-requests-sign-in')), findsOneWidget);
+      // Sending needs no sign-in, so the page must not say it does; it says
+      // where a request sent without an account is found.
+      expect(find.text('Sign in to send a request'), findsNothing);
+      expect(find.text('Sign in to see your requests'), findsOneWidget);
+      expect(
+        find.textContaining('link we sent you on WhatsApp'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('fits a narrow French phone', (tester) async {
@@ -1501,7 +1624,10 @@ void main() {
         width: 320,
       );
       expect(find.text('Vous avez refusé'), findsOneWidget);
-      expect(find.text('R-AAAAA · 2 barils · 1 boîte · Guinea'), findsOneWidget);
+      expect(
+        find.text('R-AAAAA · 2 barils · 1 boîte · Guinea'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });
@@ -1535,46 +1661,48 @@ void main() {
       return fake;
     }
 
-    testWidgets('on its own link: kilos, with kilo size buttons and a kilo price', (
-      tester,
-    ) async {
-      await ownLink(tester);
-      expect(find.text('Up to 2 kg each'), findsOneWidget);
-      await _tap(tester, 'request-add-weight:clothing');
-      expect(find.text('Weight (kg)'), findsOneWidget);
-      expect(find.text('Suitcase · 23 kg'), findsOneWidget);
-      await _tap(tester, 'request-size:0:suitcase');
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const Key('request-weight:0')))
-            .controller!
-            .text,
-        '23',
-      );
-      // 23 kg at $7 a kilo, weighed at the counter.
-      expect(_totalOf(tester, 'k1'), r'about $161.00');
-    });
+    testWidgets(
+      'on its own link: kilos, with kilo size buttons and a kilo price',
+      (tester) async {
+        await ownLink(tester);
+        expect(find.text('Up to 2 kg each'), findsOneWidget);
+        await _tap(tester, 'request-add-weight:clothing');
+        expect(find.text('Weight (kg)'), findsOneWidget);
+        expect(find.text('Suitcase · 23 kg'), findsOneWidget);
+        await _tap(tester, 'request-size:0:suitcase');
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('request-weight:0')))
+              .controller!
+              .text,
+          '23',
+        );
+        // 23 kg at $7 a kilo, weighed at the counter.
+        expect(_totalOf(tester, 'k1'), r'about $161.00');
+      },
+    );
 
-    testWidgets('the unit can be switched; the number is converted, not the price', (
-      tester,
-    ) async {
-      await ownLink(tester);
-      await _tap(tester, 'request-add-weight:clothing');
-      await _type(tester, 'request-weight:0', '10');
-      expect(_totalOf(tester, 'k1'), r'about $70.00');
-      await _tap(tester, 'request-unit:0:lb');
-      expect(find.text('Weight (lb)'), findsOneWidget);
-      // 10 kg is 22 lb (22.0462, to a tenth).
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const Key('request-weight:0')))
-            .controller!
-            .text,
-        '22',
-      );
-      // 22 lb is 10 kg on the business's list, to a tenth: $70.
-      expect(_totalOf(tester, 'k1'), r'about $70.00');
-    });
+    testWidgets(
+      'the unit can be switched; the number is converted, not the price',
+      (tester) async {
+        await ownLink(tester);
+        await _tap(tester, 'request-add-weight:clothing');
+        await _type(tester, 'request-weight:0', '10');
+        expect(_totalOf(tester, 'k1'), r'about $70.00');
+        await _tap(tester, 'request-unit:0:lb');
+        expect(find.text('Weight (lb)'), findsOneWidget);
+        // 10 kg is 22 lb (22.0462, to a tenth).
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('request-weight:0')))
+              .controller!
+              .text,
+          '22',
+        );
+        // 22 lb is 10 kg on the business's list, to a tenth: $70.
+        expect(_totalOf(tester, 'k1'), r'about $70.00');
+      },
+    );
 
     testWidgets('what is sent names the unit it was typed in', (tester) async {
       final fake = await ownLink(tester);
@@ -1584,8 +1712,9 @@ void main() {
       await _tap(tester, 'request-window:10:00-12:00');
       await _fillPeople(tester);
       await _tap(tester, 'request-send');
-      final piece = (fake.of('submitPackageRequest').single['pieces'] as List)
-          .single as Map;
+      final piece =
+          (fake.of('submitPackageRequest').single['pieces'] as List).single
+              as Map;
       expect(piece['categoryId'], 'clothing');
       expect(piece['weightLb'], 23);
       expect(piece['weightUnit'], 'kg');
@@ -1607,21 +1736,22 @@ void main() {
       expect(fake.of('submitPackageRequest'), isEmpty);
     });
 
-    testWidgets('comparing asks pounds, and each business prices its own unit', (
-      tester,
-    ) async {
-      final fake = FakePackageRequests()
-        ..options = _response([_baobab(), kiloBusiness()]);
-      await _pump(tester, _form(fake));
-      await _tap(tester, 'request-bring-in');
-      await _tap(tester, 'request-add-weight:clothing');
-      expect(find.text('Weight (lb)'), findsOneWidget);
-      expect(find.text('Suitcase · 50 lb'), findsOneWidget);
-      await _tap(tester, 'request-size:0:suitcase');
-      // 50 lb: $6.50 a pound at Baobab; 22.7 kg at $7 a kilo at Kilo Cargo.
-      expect(_totalOf(tester, _baobabId), r'about $325.00');
-      expect(_totalOf(tester, 'k1'), r'about $158.90');
-    });
+    testWidgets(
+      'comparing asks pounds, and each business prices its own unit',
+      (tester) async {
+        final fake = FakePackageRequests()
+          ..options = _response([_baobab(), kiloBusiness()]);
+        await _pump(tester, _form(fake));
+        await _tap(tester, 'request-bring-in');
+        await _tap(tester, 'request-add-weight:clothing');
+        expect(find.text('Weight (lb)'), findsOneWidget);
+        expect(find.text('Suitcase · 50 lb'), findsOneWidget);
+        await _tap(tester, 'request-size:0:suitcase');
+        // 50 lb: $6.50 a pound at Baobab; 22.7 kg at $7 a kilo at Kilo Cargo.
+        expect(_totalOf(tester, _baobabId), r'about $325.00');
+        expect(_totalOf(tester, 'k1'), r'about $158.90');
+      },
+    );
 
     testWidgets('a pounds business is asked pounds on its own link', (
       tester,

@@ -30522,13 +30522,13 @@ abstract class AppLocalizations {
   /// No description provided for @prqSignInTitle.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to send a request'**
+  /// **'Sign in to see your requests'**
   String get prqSignInTitle;
 
   /// No description provided for @prqSignInHint.
   ///
   /// In en, this message translates to:
-  /// **'Your requests and estimates are kept in your account.'**
+  /// **'Requests sent with your account are kept here. For a request sent without signing in, use the link we sent you on WhatsApp.'**
   String get prqSignInHint;
 
   /// No description provided for @prqSignIn.
