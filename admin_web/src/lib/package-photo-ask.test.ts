@@ -56,7 +56,8 @@ test("the ask-again wait is 30 minutes from the last ask", () => {
 test("dates are month first and 12-hour", () => {
   assert.equal(askedAtText(NOW, "America/New_York"), "Dec 15, 2026, 3:05 PM");
   assert.equal(askedAtLabel(NOW, "en", "America/New_York"), "Asked Dec 15, 2026, 3:05 PM");
-  assert.match(askedAtLabel(NOW, "fr", "America/New_York"), /^Demandée le Dec 15, 2026, 3:05 PM$/);
+  // French reads like every other French date in the console (was "Demandée le Dec 15, 2026, 3:05 PM").
+  assert.match(askedAtLabel(NOW, "fr", "America/New_York"), /^Demandée le 15 déc\. 2026(,| à) 15:05$/);
 });
 
 test("the link, the message and the wa.me button", () => {
@@ -124,4 +125,23 @@ test("every new string has a French translation", () => {
     const french = translateValue(text, "fr");
     assert.notEqual(french, text, `no French for: ${text}`);
   }
+});
+
+test("a stored box-size name is shown in the reader's language", () => {
+  const pieces = [
+    { id: "p1", kind: "box" as const, description: "Large box" },
+    { id: "p2", kind: "box" as const, description: "Petite boîte" },
+    { id: "p3", kind: "other" as const, description: "Clothes" },
+  ];
+  assert.equal(pieceTitles(pieces, "fr").get("p1"), "Grande boîte");
+  assert.equal(pieceTitles(pieces, "en").get("p2"), "Small box");
+  assert.equal(pieceTitles(pieces, "fr").get("p3"), "Clothes");
+});
+
+test("a note without a final period never runs into the link", () => {
+  const link = "https://customer.laawoldigital.com/e/abc";
+  const en = photoAskMessageText({ name: "Fatou", business: "Dala", titles: ["Box"], note: "Show the label", link, lang: "en" });
+  assert.match(en, /estimate\. Show the label\. Add it here: /);
+  const done = photoAskMessageText({ name: "Fatou", business: "Dala", titles: ["Box"], note: "Show the label!", link, lang: "fr" });
+  assert.match(done, /devis\. Show the label! Ajoutez-la ici : /);
 });
