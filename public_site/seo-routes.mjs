@@ -43,7 +43,7 @@ export const ROUTES = [
         ["Packages, by air", "The company sends you its price", "The company confirms the date"],
         ["Cars, in a container", "Ask for a quote", "The company confirms the date"],
       ],
-      priceNote: "Barrel prices published by 3 companies on Laawol, {asOf}. Each company sets its own price and can change it. You always see today’s price before you choose.",
+      priceNote: "Barrel prices published on Laawol, {asOf}. Each company sets its own price and can change it. You always see today’s price before you choose.",
       handover: "Drop off your barrel in the Bronx or Queens. These companies also pick up in New York City. A pickup fee can apply, and it depends on your address.",
       faq: [
         ["How much does it cost to ship a barrel from New York to Guinea?", "On Laawol, barrels to Guinea by sea cost from $100 to $150, depending on the company ({asOf}). You see each company’s price side by side."],
@@ -66,7 +66,7 @@ export const ROUTES = [
         ["Colis, par avion", "L’entreprise vous envoie son prix", "L’entreprise confirme la date"],
         ["Voitures, en conteneur", "Demandez un devis", "L’entreprise confirme la date"],
       ],
-      priceNote: "Prix des barils publiés par 3 entreprises sur Laawol, {asOf}. Chaque entreprise fixe son prix et peut le changer. Vous voyez toujours le prix du jour avant de choisir.",
+      priceNote: "Prix des barils publiés sur Laawol, {asOf}. Chaque entreprise fixe son prix et peut le changer. Vous voyez toujours le prix du jour avant de choisir.",
       handover: "Déposez votre baril dans le Bronx ou le Queens. Ces entreprises viennent aussi chercher les envois à New York. Des frais peuvent s’appliquer, selon votre adresse.",
       faq: [
         ["Combien coûte l’envoi d’un baril de New York en Guinée ?", "Sur Laawol, un baril pour la Guinée par mer coûte de 100 $ à 150 $, selon l’entreprise ({asOf}). Vous voyez les prix côte à côte."],
@@ -103,7 +103,7 @@ export const ROUTES = [
         ["Boxes, by sea", "The company sends you its price", "The company confirms the date"],
         ["Anything else", "Describe it and get a price", "The company confirms the date"],
       ],
-      priceNote: "Barrel price published by the company shipping to Sierra Leone on Laawol, {asOf}. The company can change it. You always see today’s price before you send your request.",
+      priceNote: "Barrel price published on Laawol, {asOf}. The company can change it. You always see today’s price before you send your request.",
       handover: "Drop off your barrel in the Bronx, or ask for a pickup in any of New York City’s five boroughs. A pickup fee can apply, and it depends on your address.",
       faq: [
         ["How much does it cost to ship a barrel from New York to Sierra Leone?", "On Laawol, a barrel to Sierra Leone by sea costs $180 ({asOf}). You see the price before you send your request."],
@@ -125,7 +125,7 @@ export const ROUTES = [
         ["Cartons, par mer", "L’entreprise vous envoie son prix", "L’entreprise confirme la date"],
         ["Autre chose", "Décrivez-le et recevez un prix", "L’entreprise confirme la date"],
       ],
-      priceNote: "Prix du baril publié par l’entreprise qui envoie en Sierra Leone sur Laawol, {asOf}. L’entreprise peut le changer. Vous voyez toujours le prix du jour avant d’envoyer votre demande.",
+      priceNote: "Prix du baril publié sur Laawol, {asOf}. L’entreprise peut le changer. Vous voyez toujours le prix du jour avant d’envoyer votre demande.",
       handover: "Déposez votre baril dans le Bronx, ou demandez une collecte dans l’un des cinq arrondissements de New York. Des frais peuvent s’appliquer, selon votre adresse.",
       faq: [
         ["Combien coûte l’envoi d’un baril de New York en Sierra Leone ?", "Sur Laawol, un baril pour la Sierra Leone par mer coûte 180 $ ({asOf}). Vous voyez le prix avant d’envoyer votre demande."],
@@ -165,7 +165,7 @@ export const ROUTES = [
         ["Packages, by air", "The company sends you its price", "The company confirms the date"],
         ["Cars, in a container", "Ask for a quote", "The company confirms the date"],
       ],
-      priceNote: "Barrel prices published by 3 companies on Laawol, {asOf}. Each company sets its own price and can change it. You always see today’s price before you choose.",
+      priceNote: "Barrel prices published on Laawol, {asOf}. Each company sets its own price and can change it. You always see today’s price before you choose.",
       handover: "Shipping to Guinea starts in New York City. Drop off your shipment in the Bronx or Queens. These companies also pick up in New York City. A pickup fee can apply, and it depends on your address.",
       faq: [
         ["How do I send a package to Guinea from the USA?", "Tell Laawol what you are sending and that it goes to Guinea. You compare the companies and send one request. The company you choose answers on WhatsApp with its price. Nothing is paid when you send the request. Then you hand your shipment over in New York."],
@@ -190,7 +190,7 @@ export const ROUTES = [
         ["Colis, par avion", "L’entreprise vous envoie son prix", "L’entreprise confirme la date"],
         ["Voitures, en conteneur", "Demandez un devis", "L’entreprise confirme la date"],
       ],
-      priceNote: "Prix des barils publiés par 3 entreprises sur Laawol, {asOf}. Chaque entreprise fixe son prix et peut le changer. Vous voyez toujours le prix du jour avant de choisir.",
+      priceNote: "Prix des barils publiés sur Laawol, {asOf}. Chaque entreprise fixe son prix et peut le changer. Vous voyez toujours le prix du jour avant de choisir.",
       handover: "L’expédition vers la Guinée commence à New York. Déposez votre envoi dans le Bronx ou le Queens. Ces entreprises viennent aussi chercher les envois à New York. Des frais peuvent s’appliquer, selon votre adresse.",
       faq: [
         ["Comment envoyer un colis en Guinée depuis les États-Unis ?", "Dites à Laawol ce que vous envoyez et que cela part en Guinée. Vous comparez les entreprises et vous envoyez une seule demande. L’entreprise choisie vous répond sur WhatsApp avec son prix. Vous ne payez rien en envoyant la demande. Ensuite, vous remettez votre envoi à New York."],
@@ -229,7 +229,7 @@ export const ROUTES = [
         ["Boxes, by sea", "Priced by size, the company sends you its price", "The company confirms the date"],
         ["Anything else", "Describe it and get a price", "The company confirms the date"],
       ],
-      priceNote: "Barrel price published by the company shipping to Sierra Leone on Laawol, {asOf}. The company can change it. You always see today’s price before you send your request.",
+      priceNote: "Barrel price published on Laawol, {asOf}. The company can change it. You always see today’s price before you send your request.",
       handover: "Shipping to Sierra Leone starts in New York City. Drop off your shipment in the Bronx, or ask for a pickup in any of the five boroughs. A pickup fee can apply, and it depends on your address.",
       faq: [
         ["How do I send a package to Sierra Leone from the USA?", "Tell Laawol what you are sending and that it goes to Sierra Leone. See the price, send your request, and confirm with the company on WhatsApp. Nothing is paid when you send the request. Then you hand your shipment over in New York."],
@@ -252,7 +252,7 @@ export const ROUTES = [
         ["Cartons, par mer", "Prix selon la taille, l’entreprise vous envoie son prix", "L’entreprise confirme la date"],
         ["Autre chose", "Décrivez-le et recevez un prix", "L’entreprise confirme la date"],
       ],
-      priceNote: "Prix du baril publié par l’entreprise qui envoie en Sierra Leone sur Laawol, {asOf}. L’entreprise peut le changer. Vous voyez toujours le prix du jour avant d’envoyer votre demande.",
+      priceNote: "Prix du baril publié sur Laawol, {asOf}. L’entreprise peut le changer. Vous voyez toujours le prix du jour avant d’envoyer votre demande.",
       handover: "L’expédition vers la Sierra Leone commence à New York. Déposez votre envoi dans le Bronx, ou demandez une collecte dans l’un des cinq arrondissements. Des frais peuvent s’appliquer, selon votre adresse.",
       faq: [
         ["Comment envoyer un colis en Sierra Leone depuis les États-Unis ?", "Dites à Laawol ce que vous envoyez et que cela part en Sierra Leone. Voyez le prix, envoyez votre demande et confirmez avec l’entreprise sur WhatsApp. Vous ne payez rien en envoyant la demande. Ensuite, vous remettez votre envoi à New York."],
@@ -292,7 +292,7 @@ export const ROUTES = [
         ["Barrel, by sea, in the same request", "{range:GN}", "About 21 to 28 days"],
         ["Boxes, by sea, in the same request", "The company sends you its price", "About 21 to 28 days"],
       ],
-      priceNote: "The company sets the price of a car and sends it to you after your request. Barrel prices published by 3 companies on Laawol, {asOf}.",
+      priceNote: "The company sets the price of a car and sends it to you after your request. Barrel prices published on Laawol, {asOf}.",
       handover: "Shipping to Guinea starts in New York City. The company tells you how to hand the car over, and you can follow each step on WhatsApp.",
       words: {
         steps: [
@@ -331,7 +331,7 @@ export const ROUTES = [
         ["Baril, par mer, dans la même demande", "{range:GN}", "Environ 21 à 28 jours"],
         ["Cartons, par mer, dans la même demande", "L’entreprise vous envoie son prix", "Environ 21 à 28 jours"],
       ],
-      priceNote: "L’entreprise fixe le prix d’une voiture et vous l’envoie après votre demande. Prix des barils publiés par 3 entreprises sur Laawol, {asOf}.",
+      priceNote: "L’entreprise fixe le prix d’une voiture et vous l’envoie après votre demande. Prix des barils publiés sur Laawol, {asOf}.",
       handover: "L’expédition vers la Guinée commence à New York. L’entreprise vous dit comment lui remettre la voiture, et vous suivez chaque étape sur WhatsApp.",
       words: {
         steps: [

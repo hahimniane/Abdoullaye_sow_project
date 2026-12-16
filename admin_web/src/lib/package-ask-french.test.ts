@@ -72,7 +72,7 @@ const ASK_STRINGS = [
   "Cancelling...",
   "Asking several businesses is not available right now. Choose one business.",
   "Fewer than two of these businesses can take this request. Choose one business.",
-  "You can ask up to 20 businesses at once.",
+  "Too many businesses are selected. Select fewer and try again.",
   "You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.",
   "We could not find that request for prices.",
   "This request for prices is closed.",

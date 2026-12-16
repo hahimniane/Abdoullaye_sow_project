@@ -576,6 +576,44 @@ function requestSettingsOf(business) {
   };
 }
 
+const US_STATE_CODES = Object.freeze({alabama: "AL", alaska: "AK",
+  arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO",
+  connecticut: "CT", delaware: "DE", "district of columbia": "DC",
+  florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL",
+  indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA",
+  maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI",
+  minnesota: "MN", mississippi: "MS", missouri: "MO", montana: "MT",
+  nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ",
+  "new mexico": "NM", "new york": "NY", "north carolina": "NC",
+  "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR",
+  pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC",
+  "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT",
+  vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV",
+  wisconsin: "WI", wyoming: "WY"});
+
+/**
+ * Where a business is, for the customer's comparison list: its city and its
+ * 2-letter state, never a street (people should understand where "Dala
+ * Shipping" is once businesses join from Atlanta or Dallas). The main
+ * drop-off location's own structured `city` / `state` when it has them, else
+ * the business document's `city` / `state` (its headquarters).
+ *
+ * @param {object} business The business document.
+ * @param {object} [location] The main drop-off location {city, state}.
+ * @return {{city: string, state: string}} Empty strings when unknown.
+ */
+function areaOf(business, location = null) {
+  const stateCode = (value) => {
+    const raw = text(value, 40);
+    if (/^[A-Za-z]{2}$/.test(raw)) return raw.toUpperCase();
+    return US_STATE_CODES[raw.toLowerCase()] || "";
+  };
+  const own = location && typeof location === "object" ? location : {};
+  const ownCity = text(own.city, 80);
+  if (ownCity) return {city: ownCity, state: stateCode(own.state)};
+  return {city: text(business?.city, 80), state: stateCode(business?.state)};
+}
+
 /**
  * The drop-off locations a customer may choose: those with opening hours.
  *
@@ -632,6 +670,7 @@ function requestOption({businessId, business, destinationId, destination,
     barrelPriceCents: Number.isFinite(price) && price > 0 ?
       Math.round(price * 100) : null,
     cardBarrelBooking: settings.cardBarrelBooking,
+    area: areaOf(business, (Array.isArray(locations) ? locations : [])[0]),
     // Whether this business takes cars to this country (car_offer.js): the
     // form offers "Car" as a thing to send only where it is true.
     takesCars: carOffer.takesCars(business, destination),
@@ -682,6 +721,7 @@ function carsOnlyOption({businessId, business, destinationId, destination,
       name: text(destination.name, 120) || destinationId},
     barrelPriceCents: null,
     cardBarrelBooking: false,
+    area: areaOf(business, main),
     takesCars: true,
     carsOnly: true,
     handoffToArrange: arrange,
@@ -2899,6 +2939,7 @@ module.exports = {
   weekHasHours,
   validateRequestSettings,
   requestSettingsOf,
+  areaOf,
   bringInLocations,
   requestOption,
   photoPathValid,

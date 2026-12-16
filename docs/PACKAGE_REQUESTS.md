@@ -954,3 +954,86 @@ with no photo, optional note, Ask / Ask again, "Asked <date>"), and a
 the /e/ page, "<Business> asked for a photo of: ...", the note, and an "Add a
 photo" control per asked piece; after the upload it shows the thumbnail and
 "Sent. The business will send your price."
+
+## 11. Form clarity (2026-12-15)
+
+The customer's "Send a package or a car" form (`package-request-form.tsx`).
+Website only; the Flutter app is untouched.
+
+**No counts, ever.** Nothing a customer reads may say or imply how many
+shipping businesses Laawol has (owner: "people shouldn't be able to tell how
+many shipping businesses we have"). Rules, all pure in `lib/` and tested:
+
+- The compare step names who is taking requests, never how many:
+  `acceptingText` ("<Name> is accepting requests for <Country> right now." for
+  one row; "These businesses are accepting requests for <Country> right now."
+  for several). With exactly one row the heading is `acceptingHeading`
+  ("Accepting requests for <Country>"), the sort / "Show only" tools and
+  "Select all" are hidden, and that business is the chosen one (derived, so
+  Continue just works) unless it is blocked.
+- No digit about businesses in any heading, button, helper or status:
+  `askHeading` "Ask these businesses", `askSendLabel` "Send my request",
+  `sentHeading` "Request sent", `selectedCountText` "3 selected" (the
+  customer's own count, never "of N"), `compareButton` ("Ask these businesses
+  for their price" / "Ask the selected businesses for their price"),
+  `sentPricesText` "2 have a price", the ask page's `answeredText`
+  ("3 businesses have answered") and `othersToldText` ("The other businesses
+  are told for you"). `ask_too_many` no longer states the cap of 20.
+- More than 5 businesses (non-blocked rows): the first 5 in the current sort,
+  then a "Show more" button with no count (`limitedRows`, `showMoreText`).
+  A business that is chosen or ticked is never hidden. In ask mode "Select
+  all" (and the default ticks) cover only what is on screen until expanded
+  (`scope` argument of `selectAllIds` / `effectiveTicks` / `toggleAllTicks`).
+- Public site: the barrel pages said "published by 3 companies" and, for
+  Sierra Leone, "published by the company shipping to Sierra Leone" (a
+  one-company statement). Both now read "Barrel price(s) published on Laawol"
+  (`public_site/seo-routes.mjs`; regenerate with `node public_site/build-seo.mjs`).
+- The business console and admin console may count; this rule is for what
+  customers see.
+
+**Where each business is.** `listPackageRequestOptions` rows carry
+`area: {city, state}` (`areaOf` in `package_requests.js`): the main drop-off
+location's own structured `city`/`state` when it has them, else the business
+document's `city`/`state`; `state` is the 2-letter code (a full US state name
+is mapped, anything else is ""); never a street or postal code. The web shows
+it under the business name (`areaText` -> "Bronx, NY", "Atlanta" when only a
+city is known, nothing when unknown), on compare rows, the header of the
+when / people steps and the sent screen. An older server sends no `area`: no
+place shows.
+
+**Photo reminder (only when a photo changes the price).** A piece needs a photo
+for its price when it is a `box` or `other` line with no photo AND the chosen
+business (in an ask: at least one ticked business) has no listed price for it:
+`lineWaitsForPrice` (the rule behind each row's "waiting for a price" list and
+`piecesToQuote`) in `package-compare.ts`, applied by `linesNeedingPhoto` in
+`package-photo-reminder.ts`. Barrels, weighed lines and cars never count. Where
+no business is known (items step) any box / other line with no photo counts.
+- Items step: those lines show "Add a photo. The business can price it right
+  away when it can see it." above the strip, "Only the business sees them."
+  below; the photo stays optional (no validation error).
+- On Send (single or ask) with any such piece, a dialog (`photo-reminder-dialog.tsx`,
+  in the look of the confirmation dialog: focus trapped and returned, Escape
+  closes, `aria-modal`, page scroll locked) asks "Add a photo first?". "Add a
+  photo" returns to the items step on the first such piece with its button
+  focused (one piece: its picker opens); "Send without a photo" sends as today
+  and the request never blocks again. A third action slot (`tertiary`) is left
+  in the dialog, not rendered, for a future "Save and add it later".
+
+**The form survives a reload (device only).** `lib/package-draft-store.ts`
+keeps the draft in `localStorage` under `laawol.pkr.draft.v1.<business id | all>`:
+everything but photos, the step, `savedAtMs`. Saved ~500 ms after a change and
+when the tab is hidden; never when the form is empty (no country, no lines);
+cleared on a successful send and on "Start over". Ignored and deleted when
+older than 7 days, of another version or scope, or when any field fails
+validation; every storage call is in try/catch. On load, a kept draft is
+offered, never restored silently: "Continue where you left off?" with
+"Continue" / "Start over"; not offered when the URL carries another intent (a
+different `to=` country, or the car link when the draft has no car). The
+customer's own new work while the offer shows replaces the kept draft.
+"Continue" re-validates against what is offered now (`restoreDraft`): a
+country no longer offered starts over; lines no longer priced are dropped;
+a business that no longer takes it and days already past are cleared; the step
+is the saved one or the earliest step before it that needs an answer (a pickup
+comes back at the hand-off step to fetch its fees again). When the draft had
+photos, "Add your photos again." shows. An ask's ticks are not kept: a draft
+saved on the ask's last step comes back at "compare".

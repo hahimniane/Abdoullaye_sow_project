@@ -414,7 +414,7 @@ export function PackageAskPage({ token }: { token: string }) {
         </div>
         <h2>What happens next</h2>
         <ol className="pkr-steps">
-          {chosenSteps(chosen.businessName, view.count, lang).map((step) => (
+          {chosenSteps(chosen.businessName, lang).map((step) => (
             <li key={step.title}>
               <strong data-no-translate>{step.title}</strong>
               <span data-no-translate>{step.text}</span>

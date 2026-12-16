@@ -87,6 +87,8 @@ export type RequestOption = {
   country: { id: string; name: string };
   barrelPriceCents: number | null;
   cardBarrelBooking: boolean;
+  /** Where the business is (city and 2-letter state, never a street); missing on an older server. */
+  area?: { city: string; state: string };
   bringIn: { available: boolean; locations: RequestLocation[]; mainLocation?: { id: string; label: string; address: string } | null };
   collect: { available: boolean; areas: string };
   timeZone: string;
@@ -483,6 +485,19 @@ export function requestCountries(options: readonly RequestOption[], lang: Lang):
 
 let frenchRegions: Intl.DisplayNames | null = null;
 
+/**
+ * Where a business is, for its row and summary: "Bronx, NY"; "Atlanta" when
+ * only the city is known; "" when nothing is (render nothing). Never a street.
+ * Typed data: render it `data-no-translate`.
+ */
+export function areaText(option: { area?: { city?: unknown; state?: unknown } | null } | null | undefined): string {
+  const city = typeof option?.area?.city === "string" ? option.area.city.trim() : "";
+  const rawState = typeof option?.area?.state === "string" ? option.area.state.trim() : "";
+  const state = /^[A-Za-z]{2}$/.test(rawState) ? rawState.toUpperCase() : "";
+  if (!city) return "";
+  return state ? `${city}, ${state}` : city;
+}
+
 /** A destination's name in the page's language ("Guinée" in French), else its stored name. */
 export function countryName(country: { id: string; name: string }, lang: Lang): string {
   const known = destinationCountryOptionForRow({ id: country.id, name: country.name });
@@ -694,7 +709,7 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   // Asking several businesses (docs/ASK_BUSINESSES.md §9).
   ask_unavailable: "Asking several businesses is not available right now. Choose one business.",
   ask_too_few: "Fewer than two of these businesses can take this request. Choose one business.",
-  ask_too_many: "You can ask up to 20 businesses at once.",
+  ask_too_many: "Too many businesses are selected. Select fewer and try again.",
   ask_open: "You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.",
   ask_not_found: "We could not find that request for prices.",
   ask_closed: "This request for prices is closed.",

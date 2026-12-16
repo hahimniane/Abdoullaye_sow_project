@@ -472,6 +472,16 @@ function lineName(line: BasketLine): { en: string; fr: string; quantity: number 
   }
 }
 
+/**
+ * Whether one business has no listed price for a basket line (the piece waits
+ * for its price): the same rule that fills a row's "waiting for a price"
+ * list (`priceNotes`) and `piecesToQuote`. The photo reminder reads it
+ * (package-photo-reminder.ts).
+ */
+export function lineWaitsForPrice(option: RequestOption, line: BasketLine, mode: ShipMode): boolean {
+  return !basketFor(option, [line], mode).allPriced;
+}
+
 /** Splits the basket, line by line, into what this business prices and what waits for its price. */
 export function priceNotes(
   option: RequestOption,
@@ -578,10 +588,56 @@ export function piecesCountText(count: number, lang: Lang): string {
   return lang === "fr" ? `${count} colis` : `${count} ${count === 1 ? "piece" : "pieces"}`;
 }
 
-/** "3 businesses ship there" / "3 entreprises expédient vers cette destination". */
-export function businessesCountText(count: number, lang: Lang): string {
-  if (lang === "fr") return `${count} ${count === 1 ? "entreprise expédie" : "entreprises expédient"} vers cette destination`;
-  return `${count} ${count === 1 ? "business ships" : "businesses ship"} there`;
+/**
+ * Says who is taking requests for the country, never how many businesses
+ * there are (owner, 2026-12-15: "people shouldn't be able to tell how many
+ * shipping businesses we have"). One row: "<Name> is accepting requests for
+ * <Country> right now."; several: "These businesses are accepting requests
+ * for <Country> right now." Never a number.
+ */
+export function acceptingText(rows: readonly Pick<CompareRow, "businessName">[], country: string, lang: Lang): string {
+  const fr = lang === "fr";
+  if (rows.length === 1) {
+    const name = rows[0].businessName;
+    return fr ? `${name} accepte les demandes pour ${country} en ce moment.` : `${name} is accepting requests for ${country} right now.`;
+  }
+  return fr ? `Ces entreprises acceptent les demandes pour ${country} en ce moment.` : `These businesses are accepting requests for ${country} right now.`;
+}
+
+/** The compare step's heading when exactly one business is on it: "Accepting requests for Sierra Leone". */
+export function acceptingHeading(country: string, lang: Lang): string {
+  return lang === "fr" ? `Demandes acceptées pour ${country}` : `Accepting requests for ${country}`;
+}
+
+/** The button that reveals the rest of a long list: no count on it. */
+export function showMoreText(lang: Lang): string {
+  return lang === "fr" ? "Voir plus" : "Show more";
+}
+
+/** How many businesses the compare step shows before "Show more" (the rest are one tap away, never counted). */
+export const COMPARE_ROWS_LIMIT = 5;
+
+/**
+ * The rows the compare step renders. With more than `COMPARE_ROWS_LIMIT`
+ * businesses that can be chosen, only the first ones (in the current sort)
+ * show until the customer taps "Show more"; the blocked ones go with the
+ * rest. A business that is already chosen (or ticked) is never hidden. No
+ * number of hidden businesses is ever reported.
+ */
+export function limitedRows(
+  visible: { shown: CompareRow[]; blocked: CompareRow[] },
+  expanded: boolean,
+  keepIds: readonly string[] = [],
+  limit: number = COMPARE_ROWS_LIMIT,
+): { shown: CompareRow[]; blocked: CompareRow[]; hasMore: boolean; visibleIds: string[] } {
+  const hasMore = visible.shown.length > limit;
+  const keep = new Set(keepIds);
+  const open = expanded || (hasMore && visible.shown.slice(limit).some((row) => keep.has(row.businessId)));
+  if (!hasMore || open) {
+    return { shown: visible.shown, blocked: visible.blocked, hasMore: false, visibleIds: visible.shown.map((row) => row.businessId) };
+  }
+  const shown = visible.shown.slice(0, limit);
+  return { shown, blocked: [], hasMore: true, visibleIds: shown.map((row) => row.businessId) };
 }
 
 /** "$140.00", "about $140.00" when everything is priced; the known part ("$100.00") when only some is; "" when nothing is. */

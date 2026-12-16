@@ -104,6 +104,59 @@ describe("an ask defers the day and time", () => {
       });
 });
 
+describe("where a business is (the option's area)", () => {
+  it("is the main location's own city and state when it has them", () => {
+    const locations = [{id: "bronx", label: "Bronx office",
+      address: "410 E 138th St, Bronx", city: "Bronx", state: "NY"}];
+    const opt = pr.requestOption({businessId: "dala",
+      business: business({city: "Dallas", state: "TX"}),
+      destinationId: "gn", destination: guinea(), locations});
+    assert.deepEqual(opt.area, {city: "Bronx", state: "NY"});
+  });
+
+  it("falls back to the business's own city and state", () => {
+    const opt = pr.requestOption({businessId: "dala",
+      business: business({city: "Atlanta", state: "GA"}),
+      destinationId: "gn", destination: guinea(), locations: LOCATIONS});
+    assert.deepEqual(opt.area, {city: "Atlanta", state: "GA"});
+  });
+
+  it("reads a full US state name as its 2-letter code", () => {
+    assert.deepEqual(pr.areaOf({city: "Dallas", state: "Texas"}),
+        {city: "Dallas", state: "TX"});
+    assert.deepEqual(pr.areaOf({city: "Albany", state: "new york"}),
+        {city: "Albany", state: "NY"});
+  });
+
+  it("never carries a street or a postal code", () => {
+    const opt = pr.requestOption({businessId: "dala",
+      business: business({city: "Bronx", state: "NY",
+        addressLine1: "410 E 138th St", postalCode: "10454"}),
+      destinationId: "gn", destination: guinea(), locations: LOCATIONS});
+    assert.deepEqual(Object.keys(opt.area).sort(), ["city", "state"]);
+    assert.ok(!JSON.stringify(opt.area).includes("138th"));
+    assert.ok(!JSON.stringify(opt.area).includes("10454"));
+  });
+
+  it("is empty strings when nothing is known (never undefined)", () => {
+    assert.deepEqual(pr.areaOf({}), {city: "", state: ""});
+    assert.deepEqual(pr.areaOf({city: "Bronx", state: "Narnia"}),
+        {city: "Bronx", state: ""});
+    assert.deepEqual(option().area, {city: "", state: ""});
+  });
+
+  it("is on a cars-only row too", () => {
+    const opt = pr.requestOption({businessId: "a",
+      business: {name: "Company A", status: "approved",
+        enabledServices: ["carTransport"], city: "Houston", state: "TX"},
+      destinationId: "x", destination: {name: "X", isActive: true,
+        carTransportAvailable: true},
+      locations: LOCATIONS, nowMs: NOW, allowCarsOnly: true});
+    assert.equal(opt.carsOnly, true);
+    assert.deepEqual(opt.area, {city: "Houston", state: "TX"});
+  });
+});
+
 describe("request link slug", () => {
   it("comes from the business name and stays valid", () => {
     assert.equal(pr.slugFromName("Dala Shipping & Co."), "dala-shipping-co");

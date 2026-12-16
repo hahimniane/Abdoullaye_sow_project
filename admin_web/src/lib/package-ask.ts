@@ -333,11 +333,11 @@ export function timeLeftText(endMs: number, nowMs: number, lang: Lang): string {
 // Words for the page.
 // ---------------------------------------------------------------------------
 
-/** "3 of 4 businesses answered". */
-export function answeredText(view: Pick<AskView, "answeredCount" | "count">, lang: Lang): string {
-  return lang === "fr"
-    ? `${view.answeredCount} entreprise${view.answeredCount > 1 ? "s" : ""} sur ${view.count} ${view.answeredCount > 1 ? "ont répondu" : "a répondu"}`
-    : `${view.answeredCount} of ${view.count} businesses answered`;
+/** "3 have answered" / "No answer yet": only how many answered, never out of how many (nobody learns how many businesses there are). */
+export function answeredText(view: Pick<AskView, "answeredCount">, lang: Lang): string {
+  const n = view.answeredCount;
+  if (lang === "fr") return n <= 0 ? "Aucune réponse pour l’instant" : n === 1 ? "1 entreprise a répondu" : `${n} entreprises ont répondu`;
+  return n <= 0 ? "No answer yet" : n === 1 ? "1 business has answered" : `${n} businesses have answered`;
 }
 
 /** "Pickup included" / "With $20.00 pickup" / "" for a drop-off. */
@@ -585,10 +585,9 @@ export function chosenPlanText(
   return fr ? `Vous l’apportez ${when}${to}` : `You bring it ${when}${to}`;
 }
 
-/** "The other 3 are told for you". */
-export function othersToldText(count: number, lang: Lang): string {
-  const others = Math.max(0, count - 1);
-  return lang === "fr" ? `Les ${others} autres sont prévenues à votre place` : `The other ${others} are told for you`;
+/** "The other businesses are told for you" (never "The other 3"). */
+export function othersToldText(lang: Lang): string {
+  return lang === "fr" ? "Les autres entreprises sont prévenues à votre place" : "The other businesses are told for you";
 }
 
 /** "You chose Company C". */
@@ -638,7 +637,7 @@ export function questionFromText(name: string, lang: Lang): string {
 }
 
 /** "<name> gets your details" / "Only they see your name, number and address." (the "what happens next" list). */
-export function chosenSteps(name: string, count: number, lang: Lang): { title: string; text: string }[] {
+export function chosenSteps(name: string, lang: Lang): { title: string; text: string }[] {
   const fr = lang === "fr";
   return [
     {
@@ -646,7 +645,7 @@ export function chosenSteps(name: string, count: number, lang: Lang): { title: s
       text: fr ? "Seule cette entreprise voit votre nom, votre numéro et votre adresse." : "Only they see your name, number and address.",
     },
     {
-      title: othersToldText(count, lang),
+      title: othersToldText(lang),
       text: fr ? "Vous n’avez rien à appeler ni à annuler." : "You don't have to call or cancel anything.",
     },
     {

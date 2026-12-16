@@ -150,8 +150,11 @@ test("dates are US month-first and 12-hour in English", () => {
 });
 
 test("answered, pickup, and name sentences", () => {
-  assert.equal(answeredText({ answeredCount: 3, count: 4 }, "en"), "3 of 4 businesses answered");
-  assert.equal(answeredText({ answeredCount: 1, count: 4 }, "fr"), "1 entreprise sur 4 a répondu");
+  assert.equal(answeredText({ answeredCount: 3 }, "en"), "3 businesses have answered");
+  assert.equal(answeredText({ answeredCount: 1 }, "fr"), "1 entreprise a répondu");
+  assert.equal(answeredText({ answeredCount: 0 }, "en"), "No answer yet");
+  // Never "of N".
+  for (const lang of ["en", "fr"] as const) assert.doesNotMatch(answeredText({ answeredCount: 3 }, lang), /\b(of|sur)\b/);
   assert.equal(offerPickupText({ pickupFeeCents: 2000 }, "collect", "en"), "With $20.00 pickup");
   assert.equal(offerPickupText({ pickupFeeCents: 0 }, "collect", "en"), "Pickup included");
   assert.equal(offerPickupText({ pickupFeeCents: 2000 }, "bring_in", "en"), "");
@@ -160,7 +163,7 @@ test("answered, pickup, and name sentences", () => {
   assert.equal(chooseButtonText("Company C", true, "fr"), "Passer à Company C");
   assert.equal(whenHeadingText("collect", "Company C", "en"), "When should Company C come?");
   assert.equal(whenHeadingText("bring_in", "Company C", "en"), "When will you bring it to Company C?");
-  assert.equal(chosenSteps("Company C", 4, "en")[1].title, "The other 3 are told for you");
+  assert.equal(chosenSteps("Company C", "en")[1].title, "The other businesses are told for you");
 });
 
 test("offers sort: prices first, then waiting, then the rest", () => {

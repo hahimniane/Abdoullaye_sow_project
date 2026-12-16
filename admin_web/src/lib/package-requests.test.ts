@@ -6,6 +6,7 @@ import test from "node:test";
 import { customerServiceFromLocation } from "./customer-service-intent.ts";
 import { serviceEntryApplies } from "./console-routing.ts";
 import { translateValue } from "./french-dom.ts";
+import { areaText } from "./package-requests.ts";
 import { businessTargetForNotification } from "./notification-routing.ts";
 import { containerLineTitle } from "./container-manifest.ts";
 import { newPieceDraft as newLinePieceDraft } from "./piece-drafts.ts";
@@ -591,4 +592,22 @@ test("Received answers several lines: a stub for each and every code in the flas
   // An older server: one line, today's wording.
   assert.equal(receivedFlash("LAA-1", false, "en"), "Received: LAA-1. It is in the Waiting list.");
   assert.equal(receivedLineStubs({ lineId: "l1", trackingCode: "LAA-1" }, [], null).length, 1);
+});
+
+test("where a business is: city and 2-letter state, nothing when unknown, never a street", () => {
+  assert.equal(areaText({ area: { city: "Bronx", state: "NY" } }), "Bronx, NY");
+  assert.equal(areaText({ area: { city: " Atlanta ", state: "ga" } }), "Atlanta, GA");
+  assert.equal(areaText({ area: { city: "Dallas", state: "" } }), "Dallas");
+  assert.equal(areaText({ area: { city: "Dallas", state: "Texas" } }), "Dallas");
+  assert.equal(areaText({ area: { city: "", state: "TX" } }), "");
+  assert.equal(areaText({ area: { city: "", state: "" } }), "");
+  assert.equal(areaText({}), "");
+  assert.equal(areaText(null), "");
+  assert.equal(areaText(undefined), "");
+  assert.equal(areaText({ area: { city: 7, state: null } }), "");
+});
+
+test("an older server's option (no area) still reads: the row shows no place", () => {
+  const stored = JSON.parse(JSON.stringify({ businessId: "a", businessName: "A", country: { id: "gn", name: "Guinea" } }));
+  assert.equal(areaText(stored), "");
 });

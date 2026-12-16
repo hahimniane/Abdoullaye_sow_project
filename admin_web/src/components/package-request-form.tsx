@@ -1,9 +1,9 @@
 "use client";
 
 import { deviceStorage, loadPackageOptions, readCachedPackageOptions } from "@/lib/package-request-options";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, Box, CheckCircle2, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck } from "lucide-react";
+import { ArrowLeft, Box, CheckCircle2, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, X } from "lucide-react";
 
 import { CarLineCard } from "@/components/car-line-card";
 import { CountryWaitlistForm } from "@/components/country-waitlist-form";
@@ -11,6 +11,7 @@ import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { catalogCountryForLink, countryChoices, needsWaitlist } from "@/lib/country-waitlist";
 import { BoxLineCard } from "@/components/box-designer/box-line-card";
 import { QuantityStepper } from "@/components/quantity-stepper";
+import { PhotoReminderDialog } from "@/components/photo-reminder-dialog";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { functions } from "@/lib/firebase";
@@ -30,7 +31,8 @@ import {
   applySizePreset,
   barrelQuantity,
   buildCatalog,
-  businessesCountText,
+  acceptingHeading,
+  acceptingText,
   catalogWeightUnit,
   categoryLabel,
   chooseCountry,
@@ -44,6 +46,7 @@ import {
   includedLbText,
   itemQuantity,
   itemsProblems,
+  limitedRows,
   modeOptions,
   peopleProblems,
   pickupFeeText,
@@ -55,6 +58,7 @@ import {
   setItemQuantity,
   setWeightUnit,
   sentView,
+  showMoreText,
   submitPayload,
   priceBreakdown,
   totalText,
@@ -99,6 +103,16 @@ import {
   type Ticks,
 } from "@/lib/package-ask-form";
 import { askDeadlineText } from "@/lib/package-ask";
+import {
+  clearDraft,
+  draftConflictsWithUrl,
+  draftStorage,
+  loadDraft,
+  restoreDraft,
+  saveDraft,
+  type LoadedDraft,
+} from "@/lib/package-draft-store";
+import { photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
 import { carsOnly,
   MAX_CARS,
   ONE_DOOR_CARS,
@@ -118,6 +132,7 @@ import {
   REQUEST_ERROR_MESSAGES,
   REQUEST_ERROR_STEP,
   REQUEST_LIMITS,
+  areaText,
   countryName,
   hoursLines,
   linkedCountryId,
@@ -146,6 +161,8 @@ type SentSnapshot = {
   result: SentRequest;
   handoff: Handoff;
   businessName: string;
+  /** "Bronx, NY" (city and state only), "" when unknown. */
+  area: string;
   when: string;
   place: string;
   weighs: boolean;
@@ -243,6 +260,21 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const [ticks, setTicks] = useState<Ticks | null>(null);
   const [askSend, setAskSend] = useState<string[]>([]);
   const [askSent, setAskSent] = useState<AskSnapshot | null>(null);
+  // "Show more" on a long list of businesses (never says how many are hidden).
+  const [expanded, setExpanded] = useState(false);
+  // "Add a photo first?" (docs/PACKAGE_REQUESTS.md "Photo reminder"): which send is waiting, which pieces, and
+  // whether the customer already chose "Send without a photo" (then it never blocks this request again).
+  const [photoReminder, setPhotoReminder] = useState<{ kind: "single" | "ask"; keys: string[]; titles: string[] } | null>(null);
+  const skipPhotoReminder = useRef(false);
+  // After "Add a photo": the piece to scroll to, focus, and (when it is the only one) open the picker of.
+  const [photoFocus, setPhotoFocus] = useState<{ key: string; open: boolean } | null>(null);
+  // The form on this device (lib/package-draft-store.ts): a kept draft waiting for "Continue" or "Start over",
+  // the screen it was kept at (to tell the customer's own new work from the form as it was offered), and the
+  // "Add your photos again" note after a restore.
+  const [resume, setResume] = useState<LoadedDraft | null>(null);
+  const resumeBase = useRef<{ draft: SendDraft; step: Step } | null>(null);
+  const resumeChecked = useRef(false);
+  const [photosAgain, setPhotosAgain] = useState(false);
   // One key per filled-in form: a double tap or a retry after a timeout is
   // the same request (the server answers the first one again).
   const idempotencyKey = useRef(newIdempotencyKey());
@@ -350,20 +382,29 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // businesses or more to choose from. Otherwise the radio list is today's.
   const askMode = askModeApplies({ askEnabled, viaBusiness, rows });
   const shown = useMemo(() => visibleRows(rows, sort, askMode ? NO_FILTERS : filters), [rows, sort, filters, askMode]);
+  // Exactly one business takes it: it is the answer (nothing to sort, select or compare).
+  const soleRowId = !askMode && rows.length === 1 && !rows[0].blocked ? rows[0].businessId : "";
+  // A long list shows its first rows until "Show more"; a business already chosen or ticked stays in view.
+  const limited = useMemo(
+    () => limitedRows(shown, expanded, askMode ? (ticks?.ids ?? []) : draft.businessId ? [draft.businessId] : []),
+    [shown, expanded, askMode, ticks, draft.businessId],
+  );
+  // "Select all" ticks only what is on screen until the list is expanded.
+  const tickScope = askMode && limited.hasMore ? limited.visibleIds : null;
   const pickable = useMemo(() => selectableRows(rows), [rows]);
-  const tickedIds = useMemo(() => (askMode ? effectiveTicks(rows, ticks) : []), [askMode, rows, ticks]);
+  const tickedIds = useMemo(() => (askMode ? effectiveTicks(rows, ticks, tickScope) : []), [askMode, rows, ticks, tickScope]);
   const tickedSet = useMemo(() => new Set(tickedIds), [tickedIds]);
   const ticked = useMemo(() => tickedRows(shown.shown, tickedIds), [shown, tickedIds]);
   const askRows = useMemo(() => tickedRows(shown.shown, askSend), [shown, askSend]);
   const asking = step === "people" && askMode && askRows.length >= 2;
   const button = useMemo(() => compareButton(ticked, pickable.length, lang), [ticked, pickable.length, lang]);
   // One business about to get the whole basket while a car is in it: it must take the car (never dropped silently).
-  const soleRow: CompareRow | null = askMode ? (ticked.length === 1 ? ticked[0] : null) : (rows.find((row) => row.businessId === (draft.businessId || (viaBusiness ? onlyBusinessId : ""))) ?? null);
+  const soleRow: CompareRow | null = askMode ? (ticked.length === 1 ? ticked[0] : null) : (rows.find((row) => row.businessId === (draft.businessId || (viaBusiness ? onlyBusinessId : "") || soleRowId)) ?? null);
   const soleLacksCars = soleRow !== null && singleBusinessCarProblem(soleRow.option, draft.lines) !== "";
   // One business that ships cars only about to get a basket with other things in it: never dropped silently.
   const soleCarsOnlyBlocked = soleRow !== null && singleBusinessPackagesProblem(soleRow.option, draft.lines) !== "";
   // On a business's own link the business is the only one in the list.
-  const chosenId = draft.businessId || (viaBusiness ? onlyBusinessId : "");
+  const chosenId = draft.businessId || (viaBusiness ? onlyBusinessId : "") || soleRowId;
   const chosen: CompareRow | null = rows.find((row) => row.businessId === chosenId && !row.blocked) ?? null;
   const option = chosen?.option ?? null;
   const location = selectedLocation(option, draft);
@@ -397,6 +438,109 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setWantCar(false);
     if (carsOk && carCount(draft.lines) === 0) setDraft((d) => ({ ...d, lines: addCar(d.lines), businessId: viaBusiness ? d.businessId : "" }));
   }, [wantCar, step, carsOk, modeOpts.length, draft.lines, viaBusiness]);
+
+  // The form on this device. A kept draft is offered once, after the businesses have loaded (never restored
+  // silently); the customer's own new work replaces it; it is cleared when the request is sent.
+  const draftScope = business?.businessId || "all";
+  useEffect(() => {
+    if (loading || loadError || resumeChecked.current || options.length === 0) return;
+    resumeChecked.current = true;
+    const saved = loadDraft(draftStorage(), draftScope, Date.now());
+    if (!saved) return;
+    const linked = typeof window === "undefined" ? "" : linkedCountryId(window.location.search, options);
+    if (draftConflictsWithUrl(saved, { linkedCountryId: linked, startWithCar })) return;
+    resumeBase.current = { draft, step };
+    setResume(saved);
+  }, [loading, loadError, options, draftScope, startWithCar, draft, step]);
+
+  // Saves ~500 ms after the last change, and at once when the tab is hidden. Only writes to the device: no state, no loop.
+  const autosave = useRef({ off: true, draft, step, scope: draftScope });
+  useEffect(() => {
+    // "Untouched": still the form as it was offered (a refreshed answer from the server re-sets the draft object, not its content).
+    const base = resumeBase.current;
+    const untouched = resume !== null && base !== null && step === base.step && draft.countryId === base.draft.countryId && draft.shipMode === base.draft.shipMode
+      && draft.handoff === base.draft.handoff && draft.businessId === base.draft.businessId && draft.lines.length === base.draft.lines.length;
+    autosave.current = { off: loading || step === "sent" || untouched, draft, step, scope: draftScope };
+    if (loading || step === "sent" || untouched) return undefined;
+    // The customer started something new while the offer was showing: it replaces the kept draft.
+    if (resume) setResume(null);
+    const timer = setTimeout(() => saveDraft(draftStorage(), draft, step, draftScope, Date.now()), 500);
+    return () => clearTimeout(timer);
+  }, [draft, step, draftScope, loading, resume]);
+  useEffect(() => {
+    function flush() {
+      const kept = autosave.current;
+      if (!kept.off && document.visibilityState === "hidden") saveDraft(draftStorage(), kept.draft, kept.step, kept.scope, Date.now());
+    }
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
+
+  function continueDraft() {
+    if (!resume) return;
+    const restored = restoreDraft(resume, { options, onlyBusinessId, sender: { name: senderName, phone: senderPhone }, nowMs: Date.now() });
+    setQuotes([]);
+    setQuotedKey("");
+    setServerErrors([]);
+    setError("");
+    setTried("");
+    setDraft(restored.draft);
+    setStep(restored.step);
+    setPhotosAgain(resume.hadPhotos);
+    setResume(null);
+  }
+
+  function startOver() {
+    clearDraft(draftStorage(), draftScope);
+    skipPhotoReminder.current = false;
+    setPhotosAgain(false);
+    setResume(null);
+  }
+
+  /** "Add a photo first?": the pieces and their names, then the dialog. */
+  function remindPhoto(kind: "single" | "ask", lacking: PhotoLine[]) {
+    const named = photoLineTitles(lacking, lang);
+    setPhotoReminder({ kind, keys: named.map((n) => n.key), titles: named.map((n) => n.title) });
+  }
+
+  function addPhotoFirst() {
+    if (!photoReminder) return;
+    setPhotoFocus({ key: photoReminder.keys[0], open: photoReminder.keys.length === 1 });
+    setPhotoReminder(null);
+    go("items");
+  }
+
+  function sendWithoutPhoto() {
+    if (!photoReminder) return;
+    const kind = photoReminder.kind;
+    skipPhotoReminder.current = true;
+    setPhotoReminder(null);
+    void (kind === "ask" ? sendAsk() : send());
+  }
+
+  // On the items step after "Add a photo": the first such piece scrolls into view with its photo button focused;
+  // with exactly one, its picker (the camera chooser on a phone) opens.
+  useEffect(() => {
+    if (!photoFocus || step !== "items") return;
+    const focus = photoFocus;
+    setPhotoFocus(null);
+    const root = cardRef.current;
+    const lineKey = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(focus.key) : focus.key;
+    const button = root?.querySelector<HTMLElement>(`[data-photo-add="${lineKey}"]`) ?? null;
+    const input = root?.querySelector<HTMLInputElement>(`[data-photo-input="${lineKey}"]`) ?? null;
+    try {
+      (button ?? root?.querySelector<HTMLElement>(`[data-photo-strip="${lineKey}"]`))?.scrollIntoView({ block: "center", behavior: "smooth" });
+      button?.focus({ preventScroll: true });
+      // The picker needs the tap that chose "Add a photo": still fresh now, so the browser lets it open.
+      if (focus.open) input?.click();
+    } catch {
+      // The button is focused; the customer taps it.
+    }
+  }, [photoFocus, step]);
 
   function update(patch: Partial<SendDraft>) {
     setServerErrors([]);
@@ -611,6 +755,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setTried("people");
       return;
     }
+    // At least one ticked business has no listed price for a piece with no photo: remind once.
+    const lacking = photoReminderFor(draft.lines, askRows.map((row) => row.option), draft.shipMode, skipPhotoReminder.current);
+    if (lacking.length > 0) {
+      remindPhoto("ask", lacking);
+      return;
+    }
     setSending(true);
     setError("");
     try {
@@ -640,6 +790,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       }
       setSent(null);
       setAskSent({ sent: result, asked: askedNames(askRows, result), notAsked: skippedNames(askRows, result), cars: carSummaryLines(draft.lines, lang) });
+      clearDraft(draftStorage(), draftScope);
+      setPhotosAgain(false);
       reportAdRequest();
       setStep("sent");
     } catch (err) {
@@ -675,6 +827,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       if (whenErrors.length > 0) setStep("when");
       return;
     }
+    // A box or "something else" with no photo, for a price this business has not listed: remind once.
+    const lacking = photoReminderFor(draft.lines, [option], draft.shipMode, skipPhotoReminder.current);
+    if (lacking.length > 0) {
+      remindPhoto("single", lacking);
+      return;
+    }
     setSending(true);
     setError("");
     try {
@@ -702,12 +860,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         result,
         handoff: draft.handoff === "collect" ? "collect" : "bring_in",
         businessName: option.businessName,
+        area: areaText(option),
         when: draft.handoff === "collect" ? whenText(draft.pickupDate, draft.pickupWindow, lang) : whenText(draft.plannedDate, draft.plannedWindow, lang),
         place: draft.handoff === "collect" ? draft.pickupAddress.trim() : location?.address ?? "",
         weighs: chosen.weighsAtCounter,
         cars: carSummaryLines(draft.lines, lang),
         arrange: arrangesHandover(option, draft.handoff),
       });
+      clearDraft(draftStorage(), draftScope);
+      setPhotosAgain(false);
       reportAdRequest();
       setStep("sent");
     } catch (err) {
@@ -724,6 +885,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   // -------------------------------------------------------------------------
 
+  // The screens below return early; the offer to continue a kept draft, its photo note and the photo
+  // reminder dialog sit around whichever one shows (the body is left at its old indent to keep the diff small).
+  const screen = (): ReactNode => {
   if (loading) {
     return (
       <div className="customer-service-loading" role="status">
@@ -744,11 +908,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     );
   }
 
+  const headerOption = option ?? (business ? (options.find((o) => o.businessId === business.businessId) ?? null) : null);
+  const headerArea = areaText(headerOption);
   const header = business || option ? (
     <header className="pkr-business">
       <span className="pkr-business-badge" aria-hidden="true"><Store size={20} /></span>
       <div>
         <strong data-no-translate>{option?.businessName ?? business?.name}</strong>
+        {headerArea && <small data-no-translate>{headerArea}</small>}
         {draft.countryId && modeOpts[0] && <small data-no-translate>{countryName(modeOpts[0].country, lang)}</small>}
       </div>
     </header>
@@ -759,7 +926,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card pkr-sent" ref={cardRef}>
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
-        <h2 data-no-translate>{sentHeading(ask.count - notAsked.length, lang)}</h2>
+        <h2 data-no-translate>{sentHeading(lang)}</h2>
         {sentCars.length > 0 && <CarsList lines={sentCars} />}
         <p className="pkr-hint">We message you on WhatsApp when a new price arrives.</p>
         <div className="pkr-ask-list">
@@ -807,6 +974,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
         <h2>Request sent</h2>
         <p className="pkr-sent-title" data-no-translate>{view.title}</p>
+        {sent.area && <p className="pkr-hint" data-no-translate>{sent.area}</p>}
         {(sent.arrange || view.plan) && <p className="pkr-hint" data-no-translate>{sent.arrange ? arrangeHandoverText(lang) : view.plan}</p>}
         {sent.cars.length > 0 && <CarsList lines={sent.cars} />}
         {view.totalLine && <p className="pkr-sent-total" data-no-translate>{view.totalLine}</p>}
@@ -1085,6 +1253,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 disabled={sending}
                 hint="Optional, up to 5 photos. Only the business sees them."
                 limit={REQUEST_LIMITS.photosPerPiece}
+                lineKey={line.key}
+                remind
                 onAdd={(files) => addPhotos(line, files)}
                 onRemove={(photoKey) => removePhoto(line.key, photoKey)}
                 photos={line.photos}
@@ -1157,6 +1327,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   if (step === "compare") {
     const none = rows.length === 0;
+    // Exactly one business: "Accepting requests for <Country>", nothing to sort or select.
+    const single = rows.length === 1;
+    const compareCountry = modeOpts[0] ? countryName(modeOpts[0].country, lang) : "";
     const filtered = shown.shown.length === 0 && shown.blocked.length === 0;
     const filtering = filters.picksUp || filters.coversLoss || filters.rated;
     const filterDefs: { key: keyof RowFilters; label: string; hidden?: boolean }[] = [
@@ -1169,11 +1342,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const renderRow = (row: CompareRow) => {
       const rating = ratingText(row.rating, row.reviewCount);
       const departure = departureText(row.departure, draft.shipMode, lang);
-      const selected = askMode ? tickedSet.has(row.businessId) : draft.businessId === row.businessId;
+      const selected = askMode ? tickedSet.has(row.businessId) : chosenId === row.businessId;
+      const area = areaText(row.option);
       return (
         <label className={`pkr-compare-row ${askMode ? "ask" : ""} ${selected ? "active" : ""} ${row.blocked ? "blocked" : ""}`} key={row.businessId}>
           {askMode ? (
-            <input checked={selected} disabled={row.blocked} onChange={() => changeTicks(toggleTick(rows, ticks, row.businessId))} type="checkbox" />
+            <input checked={selected} disabled={row.blocked} onChange={() => changeTicks(toggleTick(rows, ticks, row.businessId, tickScope))} type="checkbox" />
           ) : (
             <input checked={selected} disabled={row.blocked} name="pkr-business" onChange={() => update({ businessId: row.businessId, locationId: "", plannedDate: "", plannedWindow: "" })} type="radio" />
           )}
@@ -1187,6 +1361,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </span>
           <span className="pkr-compare-body">
             <strong data-no-translate>{row.businessName}</strong>
+            {area && <small data-no-translate>{area}</small>}
             {rating && <small data-no-translate>{rating}</small>}
             {departure && <small data-no-translate>{departure}</small>}
             <span className="pkr-tags">
@@ -1218,12 +1393,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card" ref={cardRef}>
         <button className="text-button pkr-back" onClick={() => go("handoff")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
-        <h2>Compare businesses</h2>
+        {single ? <h2 data-no-translate>{acceptingHeading(compareCountry, lang)}</h2> : <h2>Compare businesses</h2>}
         {none ? (
           <p className="pkr-notice" role="status">No business takes it that way. Go back and change how it gets there.</p>
         ) : (
           <>
-            <p className="pkr-lede" data-no-translate>{businessesCountText(rows.length, lang)}</p>
+            <p className="pkr-lede" data-no-translate>{acceptingText(rows, compareCountry, lang)}</p>
+            {!single && (
             <div className="pkr-compare-tools">
               <label className="pkr-field">
                 <span>Sort by</span>
@@ -1245,19 +1421,23 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               </fieldset>
               )}
             </div>
-            {askMode && (
+            )}
+            {askMode && !single && (
               <div className="pkr-select-all">
                 <label className="pkr-select-all-box">
-                  <input checked={allTicked(rows, ticks)} onChange={() => changeTicks(toggleAllTicks(rows, ticks))} type="checkbox" />
+                  <input checked={allTicked(rows, ticks, tickScope)} onChange={() => changeTicks(toggleAllTicks(rows, ticks, tickScope))} type="checkbox" />
                   <span>Select all</span>
                 </label>
-                <span aria-live="polite" data-no-translate>{selectedCountText(tickedIds.length, pickable.length, lang)}</span>
+                <span aria-live="polite" data-no-translate>{selectedCountText(tickedIds.length, lang)}</span>
               </div>
             )}
             <div className="pkr-compare" role={askMode ? "group" : "radiogroup"} aria-label="Businesses">
-              {shown.shown.map(renderRow)}
-              {shown.blocked.map(renderRow)}
+              {limited.shown.map(renderRow)}
+              {limited.blocked.map(renderRow)}
             </div>
+            {limited.hasMore && (
+              <button aria-expanded="false" className="secondary-button pkr-show-more" data-no-translate onClick={() => setExpanded(true)} type="button">{showMoreText(lang)}</button>
+            )}
             {filtered && filtering && (
               <p className="pkr-notice" role="status">
                 No business matches these filters.{" "}
@@ -1344,7 +1524,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card pkr-ask-people" ref={cardRef}>
         <button className="text-button pkr-back" disabled={sending} onClick={() => go("compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
-        <h2 data-no-translate>{askHeading(askRows.length, lang)}</h2>
+        <h2 data-no-translate>{askHeading(lang)}</h2>
         <p className="pkr-lede">One request. Each business sends you its price. You pick one.</p>
         <div className="pkr-ask-box">
           <div>
@@ -1375,7 +1555,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <div className="pkr-actions">
           <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void sendAsk()} type="button">
-            {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(askRows.length, lang)}</span>}
+            {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(lang)}</span>}
           </button>
           <p className="pkr-hint">Nothing is paid now.</p>
         </div>
@@ -1531,6 +1711,38 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         </button>
       </div>
     </section>
+  );
+  };
+
+  const photoCopy = photoReminder ? photoReminderCopy(photoReminder.titles, lang) : null;
+  const anyPhoto = draft.lines.some((line) => (line.type === "other" || line.type === "box") && line.photos.length > 0);
+  return (
+    <>
+      {resume && step !== "sent" && (
+        <section aria-labelledby="pkr-resume-title" className="pkr-resume" role="region">
+          <p className="pkr-resume-title" id="pkr-resume-title"><strong>Continue where you left off?</strong></p>
+          <div className="pkr-resume-actions">
+            <button className="primary-button" onClick={continueDraft} type="button">Continue</button>
+            <button className="secondary-button" onClick={startOver} type="button">Start over</button>
+          </div>
+        </section>
+      )}
+      {photosAgain && !anyPhoto && step !== "sent" && !resume && (
+        <p className="pkr-resume pkr-resume-note" role="status">
+          <span>Add your photos again.</span>
+          <button aria-label="Close" className="icon-button" onClick={() => setPhotosAgain(false)} type="button"><X size={16} aria-hidden="true" /></button>
+        </p>
+      )}
+      {screen()}
+      {photoReminder && photoCopy && (
+        <PhotoReminderDialog
+          copy={photoCopy}
+          onAddPhoto={addPhotoFirst}
+          onDismiss={() => setPhotoReminder(null)}
+          onSendWithout={sendWithoutPhoto}
+        />
+      )}
+    </>
   );
 }
 

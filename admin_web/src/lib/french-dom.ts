@@ -7573,7 +7573,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Cancel this request? The businesses are told and your prices end.": "Annuler cette demande ? Les entreprises sont prévenues et vos prix prennent fin.",
   "Asking several businesses is not available right now. Choose one business.": "Demander à plusieurs entreprises n’est pas disponible pour le moment. Choisissez une seule entreprise.",
   "Fewer than two of these businesses can take this request. Choose one business.": "Moins de deux de ces entreprises peuvent prendre cette demande. Choisissez une seule entreprise.",
-  "You can ask up to 20 businesses at once.": "Vous pouvez demander à 20 entreprises au maximum à la fois.",
+  "Too many businesses are selected. Select fewer and try again.": "Trop d’entreprises sont sélectionnées. Sélectionnez-en moins et réessayez.",
   "You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.": "Vous avez déjà demandé un prix à des entreprises pour ce pays. Vos prix et le lien pour choisir arrivent sur WhatsApp.",
   "We could not find that request for prices.": "Nous n’avons pas trouvé cette demande de prix.",
   "This request for prices is closed.": "Cette demande de prix est clôturée.",
@@ -7646,6 +7646,18 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Use a JPEG, PNG or WebP photo.": "Utilisez une photo JPEG, PNG ou WebP.",
   "Asked the customer for a photo": "Photo demandée au client",
   "Customer added a photo": "Le client a ajouté une photo",
+});
+
+// The send form: photo reminder on a piece, and the kept draft on this device
+// (docs/PACKAGE_REQUESTS.md "Form clarity"). The dialog, "Show more" and the
+// business sentences are built in code with both languages
+// (package-photo-reminder.ts, package-compare.ts) and are not here.
+Object.assign(TEXT_TRANSLATIONS, {
+  "Add a photo. The business can price it right away when it can see it.": "Ajoutez une photo. L’entreprise peut donner son prix tout de suite quand elle le voit.",
+  "Only the business sees them.": "Seule l’entreprise les voit.",
+  "Continue where you left off?": "Reprendre où vous en étiez ?",
+  "Start over": "Recommencer",
+  "Add your photos again.": "Ajoutez de nouveau vos photos.",
 });
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {

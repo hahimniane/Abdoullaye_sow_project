@@ -91,6 +91,8 @@ export function BoxLineCard({ line, lang, prices, comparing, disabled = false, o
         disabled={disabled}
         hint="Optional, up to 3 photos. Only the business sees them."
         limit={BOX_PHOTO_LIMIT}
+        lineKey={line.key}
+        remind
         onAdd={onAddPhotos}
         onRemove={onRemovePhoto}
         photos={line.photos}

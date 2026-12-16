@@ -15,7 +15,11 @@ import {
   barrelQuantity,
   basketFor,
   buildCatalog,
-  businessesCountText,
+  acceptingHeading,
+  acceptingText,
+  limitedRows,
+  lineWaitsForPrice,
+  showMoreText,
   canReschedule,
   catalogWeightUnit,
   chooseCountry,
@@ -61,6 +65,7 @@ import {
   windowText,
   windowsForDay,
   type BasketLine,
+  type CompareRow,
   type PickupQuote,
   type SendDraft,
 } from "./package-compare.ts";
@@ -329,9 +334,22 @@ test("rows are worded: rating, departure and counts, in both languages", () => {
   assert.equal(departureText({ dateKey: "", source: "unconfirmed", approximate: false }, "air", "fr"), "Date de départ non confirmée");
   assert.equal(piecesCountText(1, "en"), "1 piece");
   assert.equal(piecesCountText(4, "en"), "4 pieces");
-  assert.equal(businessesCountText(1, "en"), "1 business ships there");
-  assert.equal(businessesCountText(3, "en"), "3 businesses ship there");
-  assert.equal(businessesCountText(3, "fr"), "3 entreprises expédient vers cette destination");
+});
+
+test("who is accepting requests is named, and never counted", () => {
+  const one = [{ businessName: "Dala Shipping" }];
+  const many = [{ businessName: "A" }, { businessName: "B" }, { businessName: "C" }];
+  assert.equal(acceptingText(one, "Sierra Leone", "en"), "Dala Shipping is accepting requests for Sierra Leone right now.");
+  assert.equal(acceptingText(one, "Sierra Leone", "fr"), "Dala Shipping accepte les demandes pour Sierra Leone en ce moment.");
+  assert.equal(acceptingText(many, "Guinea", "en"), "These businesses are accepting requests for Guinea right now.");
+  assert.equal(acceptingText(many, "Guinée", "fr"), "Ces entreprises acceptent les demandes pour Guinée en ce moment.");
+  assert.equal(acceptingHeading("Sierra Leone", "en"), "Accepting requests for Sierra Leone");
+  assert.equal(acceptingHeading("Sierra Leone", "fr"), "Demandes acceptées pour Sierra Leone");
+  // Two, five or fifty businesses read the same: no digit, in either language.
+  for (const n of [2, 5, 50]) {
+    const rows = Array.from({ length: n }, (_, i) => ({ businessName: `Company ${String.fromCharCode(65 + (i % 26))}` }));
+    for (const lang of ["en", "fr"] as const) assert.doesNotMatch(acceptingText(rows, "Guinea", lang), /\d/);
+  }
 });
 
 test("two-hour windows: hourly from opening to closing minus two hours", () => {
@@ -727,4 +745,46 @@ test("sent screen: with no day chosen the business arranges the hand-over, and n
   assert.equal(fr.plan, "L’entreprise vous contactera pour organiser la remise.");
   assert.equal(fr.payNote, "Vous payez à la remise.");
   assert.equal(sentView({ ...base, when: "Wed, Dec 16" }, "en").payNote, "Pay when you drop it off.");
+});
+
+test("a long list shows its first rows, then everything on Show more", () => {
+  const make = (id: string, blocked = false) => ({ businessId: id, blocked }) as unknown as CompareRow;
+  const eight = Array.from({ length: 8 }, (_, i) => make(`b${i + 1}`));
+  const visible = { shown: eight, blocked: [make("x", true)] };
+  const collapsed = limitedRows(visible, false);
+  assert.deepEqual(collapsed.shown.map((r) => r.businessId), ["b1", "b2", "b3", "b4", "b5"]);
+  assert.deepEqual(collapsed.blocked, []);
+  assert.equal(collapsed.hasMore, true);
+  assert.deepEqual(collapsed.visibleIds, ["b1", "b2", "b3", "b4", "b5"]);
+  const expanded = limitedRows(visible, true);
+  assert.equal(expanded.shown.length, 8);
+  assert.equal(expanded.blocked.length, 1);
+  assert.equal(expanded.hasMore, false);
+  // Five or fewer: no button at all, blocked rows stay.
+  const five = limitedRows({ shown: eight.slice(0, 5), blocked: visible.blocked }, false);
+  assert.equal(five.hasMore, false);
+  assert.equal(five.shown.length, 5);
+  assert.equal(five.blocked.length, 1);
+  // A chosen business past the fifth is never hidden.
+  const kept = limitedRows(visible, false, ["b7"]);
+  assert.equal(kept.shown.length, 8);
+  assert.equal(kept.hasMore, false);
+});
+
+test("the Show more button carries no count", () => {
+  assert.equal(showMoreText("en"), "Show more");
+  assert.equal(showMoreText("fr"), "Voir plus");
+});
+
+test("a piece waits for a price by the same rule as a row's waiting list", () => {
+  const sea = option({ businessId: "a", businessName: "Company A", routes: { sea: { items: [], perLbCents: {}, boxPricesCents: { small: 3000 } }, air: null } });
+  const small = { key: "k1", type: "box", boxSize: "small", dims: null, quantity: 1, photos: [] } as BasketLine;
+  const large = { key: "k2", type: "box", boxSize: "large", dims: null, quantity: 1, photos: [] } as BasketLine;
+  const other = { key: "k3", type: "other", kind: "other", description: "TV", photos: [] } as BasketLine;
+  assert.equal(lineWaitsForPrice(sea, small, "sea"), false);
+  assert.equal(lineWaitsForPrice(sea, large, "sea"), true);
+  assert.equal(lineWaitsForPrice(sea, other, "sea"), true);
+  const row = compareRows([sea], { countryId: sea.country.id, mode: "sea", lines: [small, large, other], handoff: "bring_in", quotes: [] })[0];
+  assert.deepEqual(row.waitingItems.length, 2);
+  assert.equal(row.piecesToQuote, 2);
 });
