@@ -252,7 +252,7 @@
     setHref("[data-cms-contact-href='whatsapp']", contact.whatsapp ? "https://wa.me/" + String(contact.whatsapp).replace(/[^0-9]/g, "") : "");
     setMailtoAction("[data-cms-contact-form='supportEmail']", contact.supportEmail);
     // No phone number, no row: never a dead link.
-    document.querySelectorAll("[data-cms-contact-row='supportPhone']").forEach(function (row) {
+    document.querySelectorAll("[data-cms-contact-item='supportPhone']").forEach(function (row) {
       row.hidden = !contact.supportPhone;
     });
   }
