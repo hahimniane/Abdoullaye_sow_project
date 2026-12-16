@@ -5,7 +5,7 @@ import { httpsCallable } from "firebase/functions";
 import { Camera, CheckCircle2, RefreshCw } from "lucide-react";
 
 import { functions } from "@/lib/firebase";
-import { addPhotoPayload, askedLine, pieceTitles, publicPhotoAskOf } from "@/lib/package-photo-ask";
+import { addPhotoPayload, askedLine, ownPhotoHeading, ownPhotoLine, pieceTitles, publicPhotoAskOf } from "@/lib/package-photo-ask";
 import { REQUEST_ERROR_MESSAGES, requestFailure, type Lang, type PublicRequest } from "@/lib/package-requests";
 import { compressRequestPhoto } from "@/lib/request-photo";
 
@@ -68,7 +68,14 @@ export function PhotoAskBlock({ request, token, lang, onAdded }: { request: Publ
 
   return (
     <div className="pkr-photo-ask" role="region" aria-label="Photo asked for">
-      <p className="pkr-photo-ask-title"><Camera aria-hidden="true" size={18} /> <strong data-no-translate>{askedLine(request.business.name, asked, lang)}</strong></p>
+      {view.ask.source === "customer" ? (
+        <>
+          <p className="pkr-photo-ask-title"><Camera aria-hidden="true" size={18} /> <strong data-no-translate>{ownPhotoHeading(lang)}</strong></p>
+          <p className="pkr-photo-ask-note" data-no-translate>{ownPhotoLine(request.business.name, lang)}</p>
+        </>
+      ) : (
+        <p className="pkr-photo-ask-title"><Camera aria-hidden="true" size={18} /> <strong data-no-translate>{askedLine(request.business.name, asked, lang)}</strong></p>
+      )}
       {view.ask.note && <p className="pkr-photo-ask-note" data-no-translate>{view.ask.note}</p>}
       {view.pieces.map((piece) => {
         const sent = Boolean(previews[piece.id]) || piece.photoCount > 0;

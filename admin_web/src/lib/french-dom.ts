@@ -7658,6 +7658,11 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Continue where you left off?": "Reprendre où vous en étiez ?",
   "Start over": "Recommencer",
   "Add your photos again.": "Ajoutez de nouveau vos photos.",
+  // "Send now, add the photo later": the business console (the customer's words are built in code).
+  "Photo coming": "Photo à venir",
+  "The customer said they will add a photo.": "Le client a dit qu’il ajoutera une photo.",
+  "Sent without a photo, the customer will add it": "Envoyée sans photo, le client l’ajoutera",
+  "Reminded the customer to add a photo": "Rappel envoyé au client pour ajouter une photo",
 });
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {

@@ -1015,9 +1015,13 @@ no business is known (items step) any box / other line with no photo counts.
   in the look of the confirmation dialog: focus trapped and returned, Escape
   closes, `aria-modal`, page scroll locked) asks "Add a photo first?". "Add a
   photo" returns to the items step on the first such piece with its button
-  focused (one piece: its picker opens); "Send without a photo" sends as today
-  and the request never blocks again. A third action slot (`tertiary`) is left
-  in the dialog, not rendered, for a future "Save and add it later".
+  focused (one piece: its picker opens from that very tap, see below); "Send
+  without a photo" sends as today and the request never blocks again; the third,
+  tertiary action is "Send now, add the photo later" (below).
+- One piece: the dialog's primary button itself calls `click()` on one hidden
+  file input that lives at the form root (not in the dialog, not in an effect:
+  iOS Safari opens a picker only from the tap itself); the chosen file is added
+  to that piece. Several pieces: back to the items step on the first one.
 
 **The form survives a reload (device only).** `lib/package-draft-store.ts`
 keeps the draft in `localStorage` under `laawol.pkr.draft.v1.<business id | all>`:
@@ -1037,3 +1041,72 @@ is the saved one or the earliest step before it that needs an answer (a pickup
 comes back at the hand-off step to fetch its fees again). When the draft had
 photos, "Add your photos again." shows. An ask's ticks are not kept: a draft
 saved on the ask's last step comes back at "compare".
+
+### 11.1 Send now, add the photo later (owner, 2026-12-15)
+
+"When a customer has no photo yet, the request goes to the business right
+away, marked Photo coming." It reuses section 10 (no parallel machinery).
+
+- **Dialog.** Under "Add a photo" (primary) and "Send without a photo"
+  (secondary): "Send now, add the photo later" / "Envoyer maintenant, ajouter la
+  photo plus tard". Sends with `photoLater: true` (single and ask). The flag
+  counts only while a piece still needs a photo (`photoLaterLines`).
+- **Server** (`createPackageRequest`, `createPackageAsk`; pure
+  `photoLaterAsk(pieces, nowMs)`). The pieces asked for are the `box` / `other`
+  pieces with no photo and no price of their own (`estimateCents`). With none,
+  the flag is ignored. Each created request (each child of an ask) gets
+  `photoAsk = {askedAtMs: now, askedByUid: "", askedByName: "", note: "",
+  pieceIds, count: 0, doneAtMs: null, source: "customer", reminders: 0,
+  nextReminderAtMs: now + 3 h}` and a history line `photo_later`. Nothing is
+  pushed or messaged at creation. `source` is "customer" here and "business"
+  for a business's ask (or absent on older asks = business).
+- **The 30-minute wait** (`photoAskDecision`) applies only after a business's
+  own ask. A business may ask at once over a customer's "later"; its ask
+  overwrites `source` with "business" and counts from 1.
+- **Business console.** A waiting request with `source: "customer"` wears the
+  tag "Photo coming" / "Photo à venir" instead of "Waiting for photo"; its
+  photo box says "The customer said they will add a photo." and "Ask for a
+  photo" stays (a normal ask, no "You can ask again in").
+- **Customer.** The sent screen (single and ask) shows "Add the photo when you
+  have it": for a single request the same upload control as /e/ (`PhotoAskBlock`
+  after `getPackageRequestByToken`; if that cannot load, "Add it from your
+  request page" -> /e/<token>), and for both "Send the photo on WhatsApp" ->
+  `wa.me/<Laawol number>?text=Photo for my request R-XXXXX` (no code for an
+  ask). The number is `LAAWOL_WHATSAPP_DIGITS` in `package-photo-ask.ts`, the
+  one the public site's "Send a package on WhatsApp" button opens. /e/ for a
+  customer ask: "Add your photo" and "<Business> can send your price as soon as
+  it sees it." instead of "<Business> asked for a photo of...".
+- **WhatsApp.** `photoAskTargetForPhone` already matches any open ask, so a
+  picture from the customer's phone lands on the right piece. The session text
+  for a customer ask reads "<Business> can send your price ... as soon as it
+  sees your photo", never "asked".
+- **An ask (several businesses).** The photo added to one request is stored
+  for every sibling request of the same ask that waits for it, the same piece
+  by position and kind (`sharePhotoWithAskSiblings`, `siblingPieceId`), each
+  in its own business's folder. It never fails the photo just stored.
+
+**Reminders (both sources).** `photoReminderDecision(request, nowMs)` is pure;
+the hourly `sweepPackageRequests` runs `sweepPhotoReminders`: a bounded query
+(50 a run) on `photoAsk.nextReminderAtMs <= now` (a single-field index, no
+composite). Each due request is decided and bumped in a transaction BEFORE
+anything is sent, so a re-run never sends twice. At most 2: #1 at ask + 3 h,
+#2 the next day at 10:00 in the business's time zone (`timeZone`, default
+America/New_York), and at least 12 h after #1. Never between 9 PM and 9 AM
+local (moved to 9 AM). Stops (`nextReminderAtMs = null`) when the photo is
+done, when the request leaves new / estimate_sent, and after #2. Channels: an
+app push ("Add your photo to get your price" / "Ajoutez votre photo pour
+recevoir votre prix", data type `package_photo_ask`) and, only inside the
+customer's open 24-hour window, the free WhatsApp session message; never a
+template. History: `photo_reminder` "#1" / "#2". Asks made before this shipped
+have no `nextReminderAtMs` and get no reminders.
+
+**WhatsApp flow wording.** `whatsapp_package_flow.js` no longer says how many:
+"Ask these businesses for a price" (the 35-character footer limit; "Demander
+un prix à ces entreprises"), "Your request was sent" and "Not enough of these
+businesses can take it right now."
+
+Redeploy: `submitPackageRequest`, `listPackageRequestOptions`,
+`addPackageRequestPhotoByToken`, `addPackageRequestPhoto`,
+`askPackageRequestPhoto`, `sweepPackageRequests`, `whatsappWebhook` (it also serves the
+WhatsApp form). Emulator suites: `test:requests`, `test:asks`,
+`test:whatsapp`, `test:pay-now`.

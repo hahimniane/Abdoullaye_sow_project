@@ -498,6 +498,8 @@ test("the payload carries the mode, channel, source, window and priced pieces", 
     pickupNote: "stale",
   };
   const payload = submitPayload(bring, DALA, { lang: "fr", idempotencyKey: "web-key-123456", viaBusiness: false });
+  assert.equal("photoLater" in payload, false);
+  assert.equal(submitPayload(bring, DALA, { lang: "fr", idempotencyKey: "web-key-123456", viaBusiness: false, photoLater: true }).photoLater, true);
   assert.deepEqual(payload, {
     businessId: "dala",
     destinationCountryId: "guinea",

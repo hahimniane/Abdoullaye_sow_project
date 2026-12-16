@@ -195,7 +195,7 @@ export type PublicRequest = {
   payment: { timing: string; paidCents: number };
   trackingCode: string;
   /** The photo the business asked for (absent on an older server, null when nothing was asked). */
-  photoAsk?: { note: string; pieceIds: string[]; done: boolean; askedAt: string } | null;
+  photoAsk?: { note: string; pieceIds: string[]; done: boolean; askedAt: string; source?: "customer" | "business" } | null;
   /** Each line Received made (a package and every car), with its own tracking code. Missing on an older server. */
   lines?: { trackingCode: string; kind: "package" | "car"; label: string }[];
   receivedAt: string;
@@ -1308,6 +1308,8 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
   reminder_sent: "Reminder sent",
   photo_asked: "Asked the customer for a photo",
   photo_added_by_customer: "Customer added a photo",
+  photo_later: "Sent without a photo, the customer will add it",
+  photo_reminder: "Reminded the customer to add a photo",
 };
 
 export type HistoryRow = { atMs: number; label: string; byName: string; version: number | null; totalCents: number | null; reason: string; change: string };
@@ -1324,7 +1326,7 @@ export function requestHistory(row: unknown): HistoryRow[] {
         byName: text(entry.byName, 120),
         version: Number.isInteger(entry.version) ? Number(entry.version) : null,
         totalCents: Number.isInteger(entry.totalCents) ? Number(entry.totalCents) : null,
-        reason: action === "reminder_sent" || action === "lock_taken_over" || action === "photo_asked" || action === "photo_added_by_customer" ? "" : text(entry.reason, REQUEST_LIMITS.reason),
+        reason: action === "reminder_sent" || action === "lock_taken_over" || action === "photo_asked" || action === "photo_added_by_customer" || action === "photo_later" || action === "photo_reminder" ? "" : text(entry.reason, REQUEST_LIMITS.reason),
         // "+1 / −1": pieces added and left out at Received.
         change: action === "pieces_changed" ? `+${Number(entry.piecesAdded) || 0} / −${Number(entry.piecesRemoved) || 0}` : "",
       };

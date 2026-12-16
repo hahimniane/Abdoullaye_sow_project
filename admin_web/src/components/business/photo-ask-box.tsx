@@ -15,6 +15,7 @@ import {
   photoAskMessageText,
   photoAskOf,
   photoAskWaitMs,
+  photoComing,
   piecesLackingPhoto,
   waMeLink,
   waitingForPhoto,
@@ -31,7 +32,9 @@ function asRow(value: unknown): Row {
 /** The small amber tag a request card wears while the business waits for a photo. */
 export function WaitingForPhotoBadge({ row }: { row: Row }) {
   if (!waitingForPhoto(row)) return null;
-  return <small className="pkq-photo-badge"><Camera aria-hidden="true" size={12} /> <span>Waiting for photo</span></small>;
+  // Sent without a photo, the customer said it is coming: the request is already here.
+  const coming = photoComing(row);
+  return <small className="pkq-photo-badge"><Camera aria-hidden="true" size={12} /> <span>{coming ? "Photo coming" : "Waiting for photo"}</span></small>;
 }
 
 /**
@@ -76,7 +79,7 @@ export function PhotoAskBox({ businessId, row, onFlash }: { businessId: string; 
   }) : "";
   const wa = message ? waMeLink(String(sender.phoneE164 ?? ""), message) : "";
   // The link is offered when the message did not go, and after a reload (nothing says whether it did).
-  const showLink = Boolean(ask) && link !== "" && (result === null || result.whatsapp === "not_sent");
+  const showLink = Boolean(ask) && (!photoComing(row) || result !== null) && link !== "" && (result === null || result.whatsapp === "not_sent");
 
   async function submit() {
     setBusy(true);
@@ -106,16 +109,20 @@ export function PhotoAskBox({ businessId, row, onFlash }: { businessId: string; 
   }
 
   const canAsk = lacking.length > 0 && waitMs === 0 && !busy;
+  // The customer said they will add it: no "ask again" wording, a first ask is a normal one.
+  const coming = photoComing(row);
+  const businessAsked = Boolean(ask) && !coming;
   return (
     <div className={`pkq-photo-ask${waiting ? " waiting" : ""}`}>
-      <strong>{ask ? "Photo asked for" : "No photo yet"}</strong>
+      <strong>{coming ? "Photo coming" : ask ? "Photo asked for" : "No photo yet"}</strong>
+      {coming && <small>The customer said they will add a photo.</small>}
       {lacking.length > 0 && (
         <>
           <small>{ask ? "Still without a photo:" : "These pieces have no photo:"}</small>
           <ul data-no-translate>{lacking.map((piece) => <li key={piece.id}>{piece.title}</li>)}</ul>
         </>
       )}
-      {waiting && ask && <small className="pkq-muted"><span>Waiting for photo</span> <span data-no-translate>{`· ${askedAtLabel(ask.askedAtMs, l, String(row.timeZone || "") || undefined)}`}</span></small>}
+      {waiting && ask && !coming && <small className="pkq-muted"><span>Waiting for photo</span> <span data-no-translate>{`· ${askedAtLabel(ask.askedAtMs, l, String(row.timeZone || "") || undefined)}`}</span></small>}
       {ask && !waiting && <small className="pkq-muted" data-no-translate>{askedAtLabel(ask.askedAtMs, l, String(row.timeZone || "") || undefined)}</small>}
       {ask && ask.doneAtMs && <small><Check aria-hidden="true" size={13} /> <span>The customer sent the photo.</span></small>}
       {lacking.length > 0 && (
@@ -128,11 +135,11 @@ export function PhotoAskBox({ businessId, row, onFlash }: { businessId: string; 
         <div className="pkq-photo-ask-actions">
           <button className="secondary-button" disabled={!canAsk} onClick={() => void submit()} type="button">
             {busy ? <RefreshCw aria-hidden="true" className="spin" size={15} /> : <Camera aria-hidden="true" size={15} />}
-            <span>{ask ? "Ask again" : "Ask for a photo"}</span>
+            <span>{businessAsked ? "Ask again" : "Ask for a photo"}</span>
           </button>
         </div>
       )}
-      {ask && waitMs > 0 && lacking.length > 0 && <small className="pkq-muted"><span>You can ask again in</span> <span data-no-translate>{`${Math.ceil(waitMs / 60_000)} min`}</span></small>}
+      {businessAsked && waitMs > 0 && lacking.length > 0 && <small className="pkq-muted"><span>You can ask again in</span> <span data-no-translate>{`${Math.ceil(waitMs / 60_000)} min`}</span></small>}
       {result && <small>{askResultText(result)}</small>}
       {showLink && (
         <>

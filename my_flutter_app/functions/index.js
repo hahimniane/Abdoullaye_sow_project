@@ -26302,7 +26302,6 @@ async function packageFlowCompleted({phone, lang, reply}) {
         .get()).data() || {} : {};
     await sendWhatsAppMessage(whatsappInbox.freeFormBody({phone,
       text: packageFlow.askDoneText({
-        count: Number(session.askCount) || 0,
         pricedCount: Number(session.askPricedCount) || 0,
         lowestCents: session.askLowestCents ?? null,
         lang,
@@ -53082,12 +53081,14 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     const estimate = automatic && pickupPriced ? {...automatic,
       pickupFeeCents: feeCents,
       totalCents: automatic.totalCents + feeCents} : null;
+    const photoLater = data.photoLater === true ?
+      packageRequests.photoLaterAsk(pieces, nowMs) : null;
     const area = collect ? (packageAsks.areaLabel(pickupAddress, null) ||
       String(fee?.borough || "")) : "";
     return {
       ref: db.collection(PACKAGE_REQUESTS).doc(),
       token: crypto.randomBytes(32).toString("base64url"),
-      entry, pieces, estimate, area,
+      entry, pieces, estimate, area, photoLater,
       pickup: collect ? {address: area, date: "", window: "", note: "",
         hidden: true,
         ...(fee ? {feeCents, quote: {model: fee.model,
@@ -53210,11 +53211,13 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
             declineReason: "",
             whatsapp: null,
             whatsappUnreachable: false,
-            history: packageRequests.appendHistory([], {
-              atMs: nowMs, action: "submitted", byUid: "", byName: "",
-              ...(child.estimate ? {version: 1,
-                totalCents: child.estimate.totalCents} : {}),
-            }),
+            ...(child.photoLater ? {photoAsk: child.photoLater} : {}),
+            history: packageRequests.photoLaterHistory(
+                packageRequests.appendHistory([], {
+                  atMs: nowMs, action: "submitted", byUid: "", byName: "",
+                  ...(child.estimate ? {version: 1,
+                    totalCents: child.estimate.totalCents} : {}),
+                }), child.photoLater, ""),
             closedAt: null,
             closedAtMs: 0,
             photosDeletedAt: null,
@@ -54050,6 +54053,9 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
       totalCents: automatic.totalCents + pickupFeeCents} : null) :
     automatic;
   const confirmedByForm = Boolean(estimate && fromPriceList);
+  // "Send now, add the photo later": no ask when nothing needs a photo.
+  const photoLater = data.photoLater === true ?
+    packageRequests.photoLaterAsk(checked.record.pieces, nowMs) : null;
   const requestRef = db.collection(PACKAGE_REQUESTS).doc();
   const token = crypto.randomBytes(32).toString("base64url");
   let code = "";
@@ -54098,12 +54104,14 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
           declineReason: "",
           whatsapp: null,
           whatsappUnreachable: false,
-          history: packageRequests.appendHistory([], {
-            atMs: nowMs, action: "submitted", byUid: "",
-            byName: checked.record.sender.name,
-            ...(estimate ? {version: 1,
-              totalCents: estimate.totalCents} : {}),
-          }),
+          ...(photoLater ? {photoAsk: photoLater} : {}),
+          history: packageRequests.photoLaterHistory(
+              packageRequests.appendHistory([], {
+                atMs: nowMs, action: "submitted", byUid: "",
+                byName: checked.record.sender.name,
+                ...(estimate ? {version: 1,
+                  totalCents: estimate.totalCents} : {}),
+              }), photoLater, checked.record.sender.name),
           closedAt: null,
           closedAtMs: 0,
           photosDeletedAt: null,
@@ -54950,7 +54958,8 @@ async function packagePhotoAskTemplateEnabled(db) {
  * @param {object} request The request as written.
  * @return {Promise<{whatsapp: string, reason: string}>} sent | not_sent.
  */
-async function sendPackagePhotoAsk(db, requestId, request) {
+async function sendPackagePhotoAsk(db, requestId, request,
+    {sessionOnly = false} = {}) {
   const phone = packageRequests.e164(request.sender?.phoneE164);
   if (!phone) return {whatsapp: "not_sent", reason: "no_phone"};
   if (!containerWhatsAppConfigured()) {
@@ -54979,6 +54988,8 @@ async function sendPackagePhotoAsk(db, requestId, request) {
       });
       if (sent.ok) return {whatsapp: "sent", reason: "session"};
     }
+    // A reminder never costs money: no template, only the free session.
+    if (sessionOnly) return {whatsapp: "not_sent", reason: "no_session"};
     if (!(await packagePhotoAskTemplateEnabled(db))) {
       return {whatsapp: "not_sent", reason: "template_off"};
     }
@@ -55047,9 +55058,12 @@ exports.askPackageRequestPhoto = onCall(
  * @param {object} db Firestore.
  * @param {string} requestId The request.
  * @param {object} request The request as written (with photoAsk).
+ * @param {function(object, string): {title: string, body: string}} [wordsOf]
+ *   The words (a reminder uses its own).
  * @return {Promise<"sent"|"not_sent">} Whether the customer was notified.
  */
-async function pushPackagePhotoAsk(db, requestId, request) {
+async function pushPackagePhotoAsk(db, requestId, request,
+    wordsOf = packageRequests.photoAskPushText) {
   try {
     const uid = await packageRequestOwnerUid(db, request);
     if (!uid) return "not_sent";
@@ -55058,7 +55072,7 @@ async function pushPackagePhotoAsk(db, requestId, request) {
         .some((key) => String(user[key] || "").trim());
     const language = saved ? recipientLanguage(user) :
       (request.language === "fr" ? "fr" : "en");
-    const words = packageRequests.photoAskPushText(request, language);
+    const words = wordsOf(request, language);
     const stored = await sendPreferenceNotification({
       uid,
       preferenceKey: "shipmentActivity",
@@ -55082,6 +55096,49 @@ async function pushPackagePhotoAsk(db, requestId, request) {
 }
 
 /**
+ * "Send now, add the photo later" in an ask: the customer's one photo goes to
+ * every other business of the same ask that is waiting for it (the same
+ * piece, by position and kind). Never fails the photo that was just stored.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {ref, row (the request after the photo), pieceId,
+ *   upload, uploader, fileId, nowMs}.
+ * @return {Promise<void>} Resolves when done.
+ */
+async function sharePhotoWithAskSiblings(db, {ref, row, pieceId, upload,
+  uploader, fileId, nowMs}) {
+  const ask = row.photoAsk;
+  if (!row.askId || ask?.source !== packageRequests.PHOTO_ASK.SOURCE_CUSTOMER) {
+    return;
+  }
+  try {
+    const siblings = await db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", row.askId).get();
+    for (const doc of siblings.docs) {
+      if (doc.id === ref.id) continue;
+      const sibling = doc.data() || {};
+      const open = sibling.photoAsk && !sibling.photoAsk.doneAtMs &&
+        sibling.photoAsk.source === packageRequests.PHOTO_ASK.SOURCE_CUSTOMER;
+      const target = open ? packageRequests.siblingPieceId(row.pieces,
+          pieceId, sibling.pieces) : "";
+      if (!target) continue;
+      try {
+        await storePackageRequestPhoto(db, {ref: doc.ref, row: sibling,
+          pieceId: target, upload, uploader,
+          fileId: `${fileId}-${doc.id.slice(0, 8)}`, nowMs,
+          propagate: false});
+      } catch (error) {
+        logger.warn("Photo not shared with a sibling request",
+            {requestId: doc.id, error: String(error?.message || error)});
+      }
+    }
+  } catch (error) {
+    logger.warn("Photo not shared with the ask",
+        {requestId: ref.id, error: String(error?.message || error)});
+  }
+}
+
+/**
  * Adds one photo the customer sent to a request (the page's link, the signed
  * in app and the WhatsApp reply all end here): stores the file, puts its
  * path on the asked piece, closes the ask when every asked piece has a
@@ -55094,7 +55151,7 @@ async function pushPackagePhotoAsk(db, requestId, request) {
  * @return {Promise<object>} {success, pieceId, done, photoCount}.
  */
 async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
-  uploader, fileId, nowMs}) {
+  uploader, fileId, nowMs, propagate = true}) {
   const first = row || {};
   // Where the business console already reads: the business's folder.
   const path = `${packageRequests.PHOTO_ROOT}/` +
@@ -55133,6 +55190,10 @@ async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
     await notifyPackageRequestStaff(db, {
       businessId: String(outcome.row.businessId), requestId: ref.id,
       request: outcome.row, event: "photo_added"});
+  }
+  if (propagate) {
+    await sharePhotoWithAskSiblings(db, {ref, row: outcome.row, pieceId,
+      upload, uploader, fileId, nowMs});
   }
   return {success: true, pieceId,
     done: Boolean(outcome.row.photoAsk?.doneAtMs),
@@ -56146,6 +56207,58 @@ async function sweepPackagePhotos(db, nowMs) {
   return {visited: snap.size, cleaned};
 }
 
+const PHOTO_REMINDER_PAGE = 50;
+
+/**
+ * Photo reminders (docs/PACKAGE_REQUESTS.md section 11): requests whose
+ * photo ask has a reminder due. A bounded query on
+ * photoAsk.nextReminderAtMs (a single-field index, no composite). Each one
+ * is decided and bumped in a transaction BEFORE anything is sent, so a
+ * re-run never sends twice; the push and the free WhatsApp session message
+ * (never a template) follow.
+ *
+ * @param {object} db Firestore.
+ * @param {number} startedMs When the sweep started.
+ * @param {number} deadlineMs Stop starting new ones after this.
+ * @return {Promise<object>} {due, sent, deferred, stopped}.
+ */
+async function sweepPhotoReminders(db, startedMs, deadlineMs) {
+  const tally = {due: 0, sent: 0, deferred: 0, stopped: 0};
+  const snap = await db.collection(PACKAGE_REQUESTS)
+      .where("photoAsk.nextReminderAtMs", "<=", startedMs)
+      .orderBy("photoAsk.nextReminderAtMs")
+      .limit(PHOTO_REMINDER_PAGE).get();
+  for (const doc of snap.docs) {
+    if (Date.now() >= deadlineMs) break;
+    tally.due += 1;
+    try {
+      const nowMs = Date.now();
+      const outcome = await db.runTransaction(async (tx) => {
+        const current = (await tx.get(doc.ref)).data() || {};
+        const decision = packageRequests.photoReminderDecision(current,
+            nowMs);
+        if (decision.patch) {
+          tx.update(doc.ref, requestPatch(current, decision.patch));
+        }
+        return {decision, after: {...current, ...(decision.patch || {})}};
+      });
+      const action = outcome.decision.action;
+      if (action === "defer") tally.deferred += 1;
+      if (action === "stop") tally.stopped += 1;
+      if (action !== "send") continue;
+      tally.sent += 1;
+      await sendPackagePhotoAsk(db, doc.id, outcome.after,
+          {sessionOnly: true});
+      await pushPackagePhotoAsk(db, doc.id, outcome.after,
+          packageRequests.photoReminderPushText);
+    } catch (error) {
+      logger.warn("Photo reminder failed", {
+        requestId: doc.id, error: String(error?.message || error)});
+    }
+  }
+  return tally;
+}
+
 // Hourly: every request whose timer is due, oldest first, a page at a time,
 // under a deadline; whatever is left is picked up next hour.
 exports.sweepPackageRequests = onSchedule(
@@ -56230,6 +56343,14 @@ exports.sweepPackageRequests = onSchedule(
         if (snap.size < PACKAGE_REQUEST_SWEEP_PAGE) break;
       }
       logger.info("Package requests swept", tally);
+      try {
+        const reminders = await sweepPhotoReminders(db, startedMs,
+            deadlineMs);
+        if (reminders.due > 0) logger.info("Photo reminders", reminders);
+      } catch (error) {
+        logger.warn("Photo reminder sweep failed",
+            {error: String(error?.message || error)});
+      }
       // Asks whose next step is due (docs/ASK_BUSINESSES.md §6).
       try {
         const asks = await sweepPackageAsks(db, startedMs, deadlineMs);

@@ -10,6 +10,7 @@ import {
   askPayload,
   askSendLabel,
   askedNames,
+  askedPlaces,
   compareButton,
   effectiveTicks,
   namesText,
@@ -193,6 +194,9 @@ test("the ask payload: a basket per business, no day or time, the address only f
   assert.deepEqual(Object.keys(payload.piecesByBusiness).sort(), ["a", "b"]);
   assert.deepEqual(payload.piecesByBusiness.a, [{ kind: "barrel" }]);
   assert.equal(payload.photoBusinessId, "b");
+  assert.equal("photoLater" in payload, false, "only when the customer chose it");
+  const later = askPayload(draft, ticked, { lang: "en", idempotencyKey: "web-key", photoLater: true });
+  assert.equal(later.photoLater, true);
   assert.equal(payload.channel, "web");
   assert.equal(payload.idempotencyKey, "web-key");
   assert.deepEqual(payload.sender, { name: "Aminata", phoneE164: "+17185550199" });
@@ -263,4 +267,14 @@ test("Select all ticks only what is on screen until the list is expanded", () =>
   assert.equal(allTicked(all, null, visible), true);
   // Expanded (no scope): everything again.
   assert.deepEqual(selectAllIds(all, null).sort(), open.sort());
+});
+
+test("the businesses asked come with where they are, never a count", () => {
+  const ticked = [
+    { businessId: "a", businessName: "Atlantic", option: { area: { city: "Bronx", state: "NY" } } },
+    { businessId: "b", businessName: "Cedar", option: { area: { city: "Dallas", state: "TX" } } },
+    { businessId: "c", businessName: "Delta", option: { area: null } },
+  ];
+  const places = askedPlaces(ticked, { skipped: [{ businessId: "b", reason: "x" }] } as never);
+  assert.deepEqual(places, [{ name: "Atlantic", area: "Bronx, NY" }, { name: "Delta", area: "" }]);
 });

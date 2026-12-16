@@ -11,6 +11,7 @@ import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { catalogCountryForLink, countryChoices, needsWaitlist } from "@/lib/country-waitlist";
 import { BoxLineCard } from "@/components/box-designer/box-line-card";
 import { QuantityStepper } from "@/components/quantity-stepper";
+import { PhotoLaterBlock } from "@/components/photo-later-block";
 import { PhotoReminderDialog } from "@/components/photo-reminder-dialog";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { reportAdRequest } from "@/lib/ad-conversion";
@@ -87,6 +88,7 @@ import {
   askPayload,
   askSendLabel,
   askedNames,
+  askedPlaces,
   compareButton,
   effectiveTicks,
   namesText,
@@ -112,7 +114,7 @@ import {
   saveDraft,
   type LoadedDraft,
 } from "@/lib/package-draft-store";
-import { photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
+import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
 import { carsOnly,
   MAX_CARS,
   ONE_DOOR_CARS,
@@ -155,7 +157,7 @@ type Step = RequestFieldStep | "compare" | "sent";
 type SentRequest = { requestId: string; code: string; token: string; status: string; totalCents: number | null };
 
 /** What an ask's "sent" screen shows (docs/ASK_BUSINESSES.md §8.3). */
-type AskSnapshot = { sent: AskSent; asked: string[]; notAsked: string[]; cars: string[] };
+type AskSnapshot = { sent: AskSent; asked: string[]; places: { name: string; area: string }[]; notAsked: string[]; cars: string[]; photoLater: boolean };
 
 type SentSnapshot = {
   result: SentRequest;
@@ -170,6 +172,8 @@ type SentSnapshot = {
   cars: string[];
   /** A business with no hours of its own: no day or time, it contacts the customer. */
   arrange: boolean;
+  /** Sent with "add the photo later": the sent screen offers the photo upload. */
+  photoLater: boolean;
 };
 
 type PackageRequestFormProps = {
@@ -266,8 +270,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // whether the customer already chose "Send without a photo" (then it never blocks this request again).
   const [photoReminder, setPhotoReminder] = useState<{ kind: "single" | "ask"; keys: string[]; titles: string[] } | null>(null);
   const skipPhotoReminder = useRef(false);
-  // After "Add a photo": the piece to scroll to, focus, and (when it is the only one) open the picker of.
-  const [photoFocus, setPhotoFocus] = useState<{ key: string; open: boolean } | null>(null);
+  // "Send now, add the photo later": chosen in the dialog; the request goes with `photoLater: true`.
+  const photoLater = useRef(false);
+  // After "Add a photo": the piece to scroll to and focus (the picker itself opens from the dialog's own tap).
+  const [photoFocus, setPhotoFocus] = useState<{ key: string } | null>(null);
+  // The one file input behind "Add a photo" in the dialog. It lives at the form's root, never inside the dialog
+  // or an effect: iOS Safari only opens a picker from the tap itself.
+  const dialogPhotoInput = useRef<HTMLInputElement | null>(null);
+  const dialogPhotoKey = useRef("");
   // The form on this device (lib/package-draft-store.ts): a kept draft waiting for "Continue" or "Start over",
   // the screen it was kept at (to tell the customer's own new work from the form as it was offered), and the
   // "Add your photos again" note after a restore.
@@ -497,6 +507,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   function startOver() {
     clearDraft(draftStorage(), draftScope);
     skipPhotoReminder.current = false;
+    photoLater.current = false;
     setPhotosAgain(false);
     setResume(null);
   }
@@ -507,23 +518,46 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setPhotoReminder({ kind, keys: named.map((n) => n.key), titles: named.map((n) => n.title) });
   }
 
+  /** "Add a photo": with one piece, this very tap opens the picker (camera chooser on a phone); with several, back to the items. */
   function addPhotoFirst() {
     if (!photoReminder) return;
-    setPhotoFocus({ key: photoReminder.keys[0], open: photoReminder.keys.length === 1 });
+    const key = photoReminder.keys[0];
+    if (photoReminder.keys.length === 1) {
+      dialogPhotoKey.current = key;
+      dialogPhotoInput.current?.click();
+    }
+    setPhotoFocus({ key });
     setPhotoReminder(null);
     go("items");
+  }
+
+  /** The file chosen in the picker above goes to the piece the dialog named. */
+  function dialogPhotoChosen(files: FileList | null) {
+    const line = draft.lines.find((row) => row.key === dialogPhotoKey.current);
+    dialogPhotoKey.current = "";
+    if (line && (line.type === "box" || line.type === "other")) addPhotos(line, files);
   }
 
   function sendWithoutPhoto() {
     if (!photoReminder) return;
     const kind = photoReminder.kind;
     skipPhotoReminder.current = true;
+    photoLater.current = false;
     setPhotoReminder(null);
     void (kind === "ask" ? sendAsk() : send());
   }
 
-  // On the items step after "Add a photo": the first such piece scrolls into view with its photo button focused;
-  // with exactly one, its picker (the camera chooser on a phone) opens.
+  /** "Send now, add the photo later": the request goes at once, marked "Photo coming" for the business. */
+  function sendPhotoLater() {
+    if (!photoReminder) return;
+    const kind = photoReminder.kind;
+    skipPhotoReminder.current = true;
+    photoLater.current = true;
+    setPhotoReminder(null);
+    void (kind === "ask" ? sendAsk() : send());
+  }
+
+  // On the items step after "Add a photo": the first such piece scrolls into view with its photo button focused.
   useEffect(() => {
     if (!photoFocus || step !== "items") return;
     const focus = photoFocus;
@@ -531,14 +565,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const root = cardRef.current;
     const lineKey = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(focus.key) : focus.key;
     const button = root?.querySelector<HTMLElement>(`[data-photo-add="${lineKey}"]`) ?? null;
-    const input = root?.querySelector<HTMLInputElement>(`[data-photo-input="${lineKey}"]`) ?? null;
     try {
       (button ?? root?.querySelector<HTMLElement>(`[data-photo-strip="${lineKey}"]`))?.scrollIntoView({ block: "center", behavior: "smooth" });
       button?.focus({ preventScroll: true });
-      // The picker needs the tap that chose "Add a photo": still fresh now, so the browser lets it open.
-      if (focus.open) input?.click();
     } catch {
-      // The button is focused; the customer taps it.
+      // The customer taps the button.
     }
   }, [photoFocus, step]);
 
@@ -761,6 +792,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       remindPhoto("ask", lacking);
       return;
     }
+    // "Send now, add the photo later" only counts while a piece still has no photo.
+    const later = photoLaterLines(draft.lines, askRows.map((row) => row.option), draft.shipMode, photoLater.current).length > 0;
     setSending(true);
     setError("");
     try {
@@ -782,14 +815,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         }
       }
       const result = readAskSent(
-        await call<unknown>("submitPackageRequest", askPayload({ ...draft, lines }, askRows, { lang, idempotencyKey: idempotencyKey.current, photoBusinessId })),
+        await call<unknown>("submitPackageRequest", askPayload({ ...draft, lines }, askRows, { lang, idempotencyKey: idempotencyKey.current, photoBusinessId, photoLater: later })),
       );
       if (!result) {
         setError(REQUEST_ERROR_MESSAGES.ask_unavailable);
         return;
       }
       setSent(null);
-      setAskSent({ sent: result, asked: askedNames(askRows, result), notAsked: skippedNames(askRows, result), cars: carSummaryLines(draft.lines, lang) });
+      setAskSent({ sent: result, asked: askedNames(askRows, result), places: askedPlaces(askRows, result), notAsked: skippedNames(askRows, result), cars: carSummaryLines(draft.lines, lang), photoLater: later });
       clearDraft(draftStorage(), draftScope);
       setPhotosAgain(false);
       reportAdRequest();
@@ -833,6 +866,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       remindPhoto("single", lacking);
       return;
     }
+    const later = photoLaterLines(draft.lines, [option], draft.shipMode, photoLater.current).length > 0;
     setSending(true);
     setError("");
     try {
@@ -853,7 +887,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       }
       const result = await call<SentRequest>(
         "submitPackageRequest",
-        submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness }),
+        submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness, photoLater: later }),
       );
       setAskSent(null);
       setSent({
@@ -866,6 +900,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         weighs: chosen.weighsAtCounter,
         cars: carSummaryLines(draft.lines, lang),
         arrange: arrangesHandover(option, draft.handoff),
+        photoLater: later,
       });
       clearDraft(draftStorage(), draftScope);
       setPhotosAgain(false);
@@ -922,7 +957,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   ) : null;
 
   if (step === "sent" && askSent) {
-    const { sent: ask, asked, notAsked, cars: sentCars } = askSent;
+    const { sent: ask, places, notAsked, cars: sentCars, photoLater: laterSent } = askSent;
     return (
       <section className="pkr-card pkr-sent" ref={cardRef}>
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
@@ -934,7 +969,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             <h3>Prices so far</h3>
             <span data-no-translate>{sentPricesText(ask, lang)}</span>
           </div>
-          <p className="pkr-ask-names" data-no-translate>{namesText(asked, lang)}</p>
+          <ul className="pkr-ask-places" data-no-translate>
+            {places.map((place) => (
+              <li key={place.name}>
+                <strong>{place.name}</strong>
+                {place.area && <small>{place.area}</small>}
+              </li>
+            ))}
+          </ul>
           {notAsked.length > 0 && (
             <p className="pkr-notice" role="status">
               <span>These could not take your request, so they were not asked:</span>{" "}
@@ -949,6 +991,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             </p>
           )}
         </div>
+        {laterSent && <PhotoLaterBlock code="" lang={lang} token={null} />}
         <a className="primary-button" href={`/a/${ask.token}`}>See your prices</a>
         <p className="pkr-hint">You can close this page. The link is in your WhatsApp.</p>
       </section>
@@ -993,6 +1036,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             <span>You get a tracking code once the business has your goods.</span>
           </li>
         </ol>
+        {sent.photoLater && <PhotoLaterBlock code={sent.result.code} lang={lang} token={sent.result.token} />}
         <a className="primary-button" href={`/e/${sent.result.token}`}>See your request</a>
       </section>
     );
@@ -1740,8 +1784,21 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           onAddPhoto={addPhotoFirst}
           onDismiss={() => setPhotoReminder(null)}
           onSendWithout={sendWithoutPhoto}
+          tertiary={<button className="pkr-photo-dialog-later" data-no-translate onClick={sendPhotoLater} type="button">{photoLaterCopy(lang).sendLater}</button>}
         />
       )}
+      <input
+        accept="image/*"
+        aria-hidden="true"
+        className="sr-only"
+        onChange={(event) => {
+          dialogPhotoChosen(event.target.files);
+          event.target.value = "";
+        }}
+        ref={dialogPhotoInput}
+        tabIndex={-1}
+        type="file"
+      />
     </>
   );
 }

@@ -14,7 +14,7 @@ import {
   type SendDraft,
   type SendPiece,
 } from "./package-compare.ts";
-import { e164, moneyText, type Lang } from "./package-requests.ts";
+import { areaText, e164, moneyText, type Lang } from "./package-requests.ts";
 
 /** An ask is for 2 to 20 businesses (the server's MIN/MAX_BUSINESSES). */
 export const ASK_MIN_BUSINESSES = 2;
@@ -212,6 +212,7 @@ export type AskPayload = {
   receiver: { name: string; phoneE164: string };
   piecesByBusiness: Record<string, SendPiece[]>;
   photoBusinessId: string;
+  photoLater?: true;
   language: Lang;
   idempotencyKey: string;
 };
@@ -225,7 +226,7 @@ export type AskPayload = {
 export function askPayload(
   draft: SendDraft,
   ticked: readonly Pick<CompareRow, "businessId" | "option">[],
-  extra: { lang: Lang; idempotencyKey: string; photoBusinessId?: string },
+  extra: { lang: Lang; idempotencyKey: string; photoBusinessId?: string; photoLater?: boolean },
 ): AskPayload {
   const businessIds = ticked.map((row) => row.businessId);
   const piecesByBusiness: Record<string, SendPiece[]> = {};
@@ -242,6 +243,7 @@ export function askPayload(
     receiver: { name: draft.receiverName.trim(), phoneE164: e164(draft.receiverPhone) },
     piecesByBusiness,
     photoBusinessId: extra.photoBusinessId || businessIds[0] || "",
+    ...(extra.photoLater ? { photoLater: true as const } : {}),
     language: extra.lang,
     idempotencyKey: extra.idempotencyKey,
   };
@@ -290,6 +292,15 @@ export function readAskSent(value: unknown): AskSent | null {
 export function askedNames(ticked: readonly Pick<CompareRow, "businessId" | "businessName">[], sent: Pick<AskSent, "skipped">): string[] {
   const skipped = new Set(sent.skipped.map((row) => row.businessId));
   return ticked.filter((row) => !skipped.has(row.businessId)).map((row) => row.businessName);
+}
+
+/** The businesses that were asked, each with where it is ("Bronx, NY", "" when unknown). */
+export function askedPlaces(
+  ticked: readonly (Pick<CompareRow, "businessId" | "businessName"> & { option?: { area?: { city?: unknown; state?: unknown } | null } })[],
+  sent: Pick<AskSent, "skipped">,
+): { name: string; area: string }[] {
+  const skipped = new Set(sent.skipped.map((row) => row.businessId));
+  return ticked.filter((row) => !skipped.has(row.businessId)).map((row) => ({ name: row.businessName, area: areaText(row.option) }));
 }
 
 /** The businesses that could not be asked, by name. */

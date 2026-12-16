@@ -95,3 +95,39 @@ export function photoReminderFor(
 ): PhotoLine[] {
   return skipped ? [] : linesNeedingPhoto(lines, options, mode);
 }
+
+export type PhotoLaterCopy = {
+  /** The dialog's third action. */
+  sendLater: string;
+  /** The block on the sent screen. */
+  heading: string;
+  whatsapp: string;
+  requestPage: string;
+  /** Under the WhatsApp button of an ask (the reply reaches every business asked). */
+  askHint: string;
+};
+
+/** "Send now, add the photo later" (owner, 2026-12-15): the words of the dialog's third action and the sent screen's block. */
+export function photoLaterCopy(lang: Lang): PhotoLaterCopy {
+  if (lang === "fr") {
+    return {
+      sendLater: "Envoyer maintenant, ajouter la photo plus tard",
+      heading: "Ajoutez la photo quand vous l’avez",
+      whatsapp: "Envoyer la photo sur WhatsApp",
+      requestPage: "Ajoutez-la depuis la page de votre demande",
+      askHint: "Envoyez la photo sur WhatsApp : elle arrive chez toutes les entreprises que vous avez sollicitées.",
+    };
+  }
+  return {
+    sendLater: "Send now, add the photo later",
+    heading: "Add the photo when you have it",
+    whatsapp: "Send the photo on WhatsApp",
+    requestPage: "Add it from your request page",
+    askHint: "Send the photo on WhatsApp: it reaches every business you asked.",
+  };
+}
+
+/** The photo lines "Send now, add the photo later" is about: those the reminder would have named. Empty = nothing to add later. */
+export function photoLaterLines(lines: readonly BasketLine[], options: readonly RequestOption[], mode: ShipMode, chosen: boolean): PhotoLine[] {
+  return chosen ? linesNeedingPhoto(lines, options, mode) : [];
+}

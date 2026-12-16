@@ -1289,7 +1289,7 @@ describe("the WhatsApp form's finish", () => {
       assert.equal(whatsappCalls.length, 1);
       assert.equal(whatsappCalls[0].type, "text");
       const text = whatsappCalls[0].text.body;
-      assert.match(text, /went to 3 businesses/);
+      assert.match(text, /Your request was sent/);
       assert.match(text, /2 prices already in, lowest \$70/);
       assert.ok(text.includes(`https://customer.laawoldigital.com/a/${
         "T".repeat(43)}`));

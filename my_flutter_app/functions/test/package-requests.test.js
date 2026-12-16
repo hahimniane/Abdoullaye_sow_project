@@ -1561,7 +1561,8 @@ describe("ask for a photo", () => {
     assert.deepEqual(d.pieceIds, ["p1", "p3"]);
     assert.deepEqual(d.patch.photoAsk, {askedAtMs: NOW, askedByUid: "staff1",
       askedByName: "Mariama", note: "Show the label",
-      pieceIds: ["p1", "p3"], count: 1, doneAtMs: null});
+      pieceIds: ["p1", "p3"], count: 1, doneAtMs: null,
+      source: "business", reminders: 0, nextReminderAtMs: NOW + 3 * HOUR});
     assert.equal(d.patch.history.at(-1).action, "photo_asked");
   });
 
@@ -1698,7 +1699,7 @@ describe("ask for a photo", () => {
     const view = pr.publicPhotoAsk({...asked(), photoAsk: {...asked().photoAsk,
       note: "The label please"}});
     assert.deepEqual(Object.keys(view).sort(),
-        ["askedAt", "done", "note", "pieceIds"]);
+        ["askedAt", "done", "note", "pieceIds", "source"]);
     assert.equal(view.done, false);
     assert.equal(pr.publicPhotoAsk({...asked(), status: "cancelled"}), null);
     const page = pr.publicRequestView("r1", asked(), {name: "Dala Shipping"});
@@ -1862,5 +1863,217 @@ describe("ask for a photo", () => {
     const long = pr.photoAskTemplateTexts(request({photoAsk: {
       pieceIds: ["p1"], note: "x".repeat(200)}}));
     assert.ok(long.en.length <= 300);
+  });
+});
+
+describe("send now, add the photo later", () => {
+  const pieces = [
+    {id: "p1", kind: "barrel"},
+    {id: "p2", kind: "box", description: "Clothes", photoPaths: ["a.jpg"]},
+    {id: "p3", kind: "box", description: "Shoes", photoPaths: []},
+    {id: "p4", kind: "other", description: "Sofa"},
+    {id: "p5", kind: "box", estimateCents: 5000},
+  ];
+  const later = () => pr.photoLaterAsk(pieces, NOW);
+
+  it("asks for the box / other pieces with no photo and no price", () => {
+    assert.deepEqual(later(), {askedAtMs: NOW, askedByUid: "",
+      askedByName: "", note: "", pieceIds: ["p3", "p4"], count: 0,
+      doneAtMs: null, source: "customer", reminders: 0,
+      nextReminderAtMs: NOW + 3 * HOUR});
+  });
+
+  it("is ignored when no piece needs a photo", () => {
+    assert.equal(pr.photoLaterAsk([pieces[0], pieces[1], pieces[4]], NOW),
+        null);
+    assert.equal(pr.photoLaterAsk([], NOW), null);
+    assert.equal(pr.photoLaterAsk(undefined, NOW), null);
+  });
+
+  it("writes one history line, and none when there is no ask", () => {
+    const h = pr.photoLaterHistory([], later(), "Fatou");
+    assert.equal(h.at(-1).action, "photo_later");
+    assert.equal(h.at(-1).reason, "p3, p4");
+    assert.deepEqual(pr.photoLaterHistory([], null, "Fatou"), []);
+  });
+
+  it("does not start the business's 30-minute wait", () => {
+    const request = {status: "new", pieces, history: [], photoAsk: later()};
+    const who = {nowMs: NOW + 60 * 1000, uid: "s1", name: "Mariama"};
+    const d = pr.photoAskDecision(request, {}, who);
+    assert.equal(d.code, undefined);
+    assert.equal(d.patch.photoAsk.source, "business");
+    assert.equal(d.patch.photoAsk.count, 1);
+    // Now the business's own ask holds for 30 minutes.
+    const again = pr.photoAskDecision({...request,
+      photoAsk: d.patch.photoAsk}, {}, {...who, nowMs: who.nowMs + 60000});
+    assert.equal(again.code, "photo_ask_too_soon");
+  });
+
+  it("is matched by a WhatsApp picture like any open ask", () => {
+    const target = pr.photoAskTargetForPhone([{id: "r1", status: "new",
+      sender: {phoneE164: "+16465550101"}, pieces, photoAsk: later()}], NOW,
+    "+16465550101");
+    assert.equal(target.requestId, "r1");
+    assert.equal(target.pieceId, "p3");
+  });
+
+  it("tells the customer's page who asked", () => {
+    const view = pr.publicPhotoAsk({status: "new", photoAsk: later()});
+    assert.equal(view.source, "customer");
+    assert.equal(pr.publicPhotoAsk({status: "new", photoAsk: {
+      ...later(), source: undefined}}).source, "business");
+  });
+
+  it("says it in its own words on WhatsApp", () => {
+    const request = {businessName: "Dala", code: "R-1", language: "en",
+      sender: {name: "Fatou"}, photoAsk: later()};
+    const own = pr.photoAskSessionText(request, "https://x/e/t");
+    assert.match(own.body, /as soon as it sees your photo/);
+    assert.doesNotMatch(own.body, /asked for a photo/);
+    const theirs = pr.photoAskSessionText({...request,
+      photoAsk: {...later(), source: "business"}}, "https://x/e/t");
+    assert.match(theirs.body, /asked for a photo/);
+  });
+
+  it("matches the same piece of another business by place and kind", () => {
+    const a = [{id: "p1", kind: "box"}, {id: "p2", kind: "other"}];
+    const b = [{id: "q1", kind: "box"}, {id: "q2", kind: "other"}];
+    assert.equal(pr.siblingPieceId(a, "p2", b), "q2");
+    assert.equal(pr.siblingPieceId(a, "p1", [{id: "q1", kind: "other"}]), "");
+    assert.equal(pr.siblingPieceId(a, "p9", b), "");
+    assert.equal(pr.siblingPieceId(a, "p2", [b[0]]), "");
+  });
+
+  it("closing the ask clears its reminder timer", () => {
+    const request = {status: "new", pieces: [{id: "p3", kind: "box"}],
+      history: [], photoAsk: {...later(), pieceIds: ["p3"]}};
+    const d = pr.addPhotoDecision(request, {pieceId: "p3"},
+        {nowMs: NOW, path: "x.jpg"});
+    assert.equal(d.doneNow, true);
+    assert.equal(d.patch.photoAsk.nextReminderAtMs, null);
+  });
+});
+
+describe("photo reminders", () => {
+  // Tuesday 3 PM NY. The ask was made at 12:00 PM, so #1 is due at 3 PM.
+  const ask = (extra = {}) => ({status: "new", timeZone: NY,
+    businessName: "Dala", history: [],
+    pieces: [{id: "p1", kind: "box"}],
+    photoAsk: {askedAtMs: NOW - 3 * HOUR, pieceIds: ["p1"], count: 0,
+      doneAtMs: null, source: "customer", reminders: 0,
+      nextReminderAtMs: NOW, ...extra}});
+
+  it("does nothing before it is due, or when there is no timer", () => {
+    assert.equal(pr.photoReminderDecision(ask({nextReminderAtMs: NOW + 1}),
+        NOW).action, "none");
+    assert.equal(pr.photoReminderDecision({status: "new"}, NOW).action,
+        "none");
+    assert.equal(pr.photoReminderDecision(ask({nextReminderAtMs: null}),
+        NOW).action, "none");
+  });
+
+  it("sends #1 and plans #2 for 10 AM the next day", () => {
+    const d = pr.photoReminderDecision(ask(), NOW);
+    assert.equal(d.action, "send");
+    assert.equal(d.number, 1);
+    assert.equal(d.patch.photoAsk.reminders, 1);
+    // Wednesday, October 21, 10:00 AM in New York.
+    assert.equal(d.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 9, 21, 14, 0, 0));
+    assert.equal(d.patch.history.at(-1).action, "photo_reminder");
+    assert.equal(d.patch.history.at(-1).reason, "#1");
+  });
+
+  it("keeps #2 at least 12 hours after #1", () => {
+    // #1 goes out at 8 PM: the next 10 AM is 14 h later, fine.
+    const at8pm = Date.UTC(2026, 9, 21, 0, 0, 0);
+    const d = pr.photoReminderDecision(ask({nextReminderAtMs: at8pm}), at8pm);
+    assert.equal(d.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 9, 21, 14, 0, 0));
+    // #1 at 9:30 AM would be 24.5 h; and one just before 10 AM the day
+    // before's rule never lands under 12 h.
+    const at930 = Date.UTC(2026, 9, 21, 13, 30, 0);
+    const e = pr.photoReminderDecision(ask({nextReminderAtMs: at930}), at930);
+    assert.ok(e.patch.photoAsk.nextReminderAtMs - at930 >= 12 * HOUR);
+  });
+
+  it("sends #2 and then stops for good", () => {
+    const d = pr.photoReminderDecision(ask({reminders: 1}), NOW);
+    assert.equal(d.action, "send");
+    assert.equal(d.number, 2);
+    assert.equal(d.patch.photoAsk.nextReminderAtMs, null);
+    const after = pr.photoReminderDecision(ask({reminders: 2}), NOW);
+    assert.equal(after.action, "stop");
+    assert.equal(after.patch.photoAsk.nextReminderAtMs, null);
+  });
+
+  it("never between 9 PM and 9 AM: waits for 9 AM", () => {
+    const night = Date.UTC(2026, 9, 21, 2, 0, 0); // 10 PM Tuesday
+    const d = pr.photoReminderDecision(ask({nextReminderAtMs: night}), night);
+    assert.equal(d.action, "defer");
+    assert.equal(d.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 9, 21, 13, 0, 0));
+    assert.equal(d.patch.photoAsk.reminders, 0);
+    const early = Date.UTC(2026, 9, 21, 10, 0, 0); // 6 AM Wednesday
+    const e = pr.photoReminderDecision(ask({nextReminderAtMs: early}), early);
+    assert.equal(e.action, "defer");
+    assert.equal(e.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 9, 21, 13, 0, 0));
+    // 9:00 AM sharp is allowed.
+    const nine = Date.UTC(2026, 9, 21, 13, 0, 0);
+    assert.equal(pr.photoReminderDecision(ask({nextReminderAtMs: nine}),
+        nine).action, "send");
+  });
+
+  it("uses the business's own zone", () => {
+    // 3 PM NY is noon in Los Angeles: allowed; 9 PM NY is 6 PM there.
+    const la = {...ask(), timeZone: "America/Los_Angeles"};
+    const nineNy = Date.UTC(2026, 9, 21, 1, 0, 0);
+    la.photoAsk.nextReminderAtMs = nineNy;
+    assert.equal(pr.photoReminderDecision(la, nineNy).action, "send");
+  });
+
+  it("stops when answered or when the request moved on", () => {
+    assert.equal(pr.photoReminderDecision(ask({doneAtMs: NOW - 1}), NOW)
+        .action, "stop");
+    for (const status of ["confirmed", "cancelled", "declined"]) {
+      assert.equal(pr.photoReminderDecision({...ask(), status}, NOW).action,
+          "stop");
+    }
+    assert.equal(pr.photoReminderDecision({...ask(), status: "estimate_sent"},
+        NOW).action, "send");
+  });
+
+  it("counts business asks the same way", () => {
+    const d = pr.photoReminderDecision(ask({source: "business"}), NOW);
+    assert.equal(d.action, "send");
+  });
+
+  it("writes the same number only once (a re-run sees the bump)", () => {
+    const first = pr.photoReminderDecision(ask(), NOW);
+    const written = {...ask(), ...first.patch};
+    assert.equal(pr.photoReminderDecision(written, NOW).action, "none");
+  });
+
+  it("words the push for both languages", () => {
+    const request = {businessName: "Dala", pieces: [
+      {id: "p1", kind: "box", description: "Shoes"}], photoAsk: {
+      pieceIds: ["p1"]}};
+    const en = pr.photoReminderPushText(request, "en");
+    assert.equal(en.title, "Add your photo to get your price");
+    assert.match(en.body, /Dala needs a photo of Shoes/);
+    const fr = pr.photoReminderPushText(request, "fr");
+    assert.equal(fr.title, "Ajoutez votre photo pour recevoir votre prix");
+    assert.match(fr.body, /Dala a besoin d'une photo/);
+  });
+
+  it("DST: 10 AM stays 10 AM local across the clock change", () => {
+    // Saturday, Oct 31, 2026 4 PM EDT; the next 10 AM is Sunday Nov 1,
+    // after the clocks went back at 2 AM (UTC-5).
+    const sat = Date.UTC(2026, 9, 31, 20, 0, 0);
+    const d = pr.photoReminderDecision(ask({nextReminderAtMs: sat}), sat);
+    assert.equal(d.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 10, 1, 15, 0, 0));
   });
 });

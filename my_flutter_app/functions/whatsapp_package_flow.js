@@ -170,8 +170,8 @@ const T = Object.freeze({
       "one, then pick the day and time.",
     errAskOpen: "You already asked businesses for a price for this " +
       "country. Check your WhatsApp messages for the prices.",
-    errAskFew: "Fewer than 2 of these businesses can take it now. Go back " +
-      "and choose again.",
+    errAskFew: "Not enough of these businesses can take it right now. Go " +
+      "back and choose again.",
     errAskMany: "Too many businesses. Go back and tick 20 at most.",
     errAskOff: "Asking several businesses is not available now. Go back " +
       "and choose one business.",
@@ -276,8 +276,8 @@ const T = Object.freeze({
       "Vous en choisissez une, puis le jour et l'heure.",
     errAskOpen: "Vous avez déjà demandé un prix pour ce pays. Regardez " +
       "vos messages WhatsApp pour les prix.",
-    errAskFew: "Moins de 2 de ces entreprises peuvent le prendre " +
-      "maintenant. Revenez en arrière et choisissez à nouveau.",
+    errAskFew: "Pas assez de ces entreprises peuvent le prendre en ce " +
+      "moment. Revenez en arrière et choisissez à nouveau.",
     errAskMany: "Trop d'entreprises. Revenez en arrière : 20 au plus.",
     errAskOff: "Demander à plusieurs entreprises n'est pas disponible " +
       "maintenant. Revenez en arrière et choisissez une entreprise.",
@@ -308,25 +308,24 @@ function words(lang) {
 }
 
 /**
- * The send button of an ask (Meta's Footer limit is 35 characters; 20
- * businesses is the most).
+ * The send button of an ask (Meta's Footer limit is 35 characters). It
+ * never says how many businesses (owner, 2026-12-15).
  *
- * @param {number} count How many businesses.
  * @param {string} lang "en" | "fr".
- * @return {string} "Ask 3 businesses for their price".
+ * @return {string} "Ask these businesses for a price".
  */
-function askSendLabel(count, lang) {
-  return lang === "fr" ? `Demander leur prix à ${count} entreprises` :
-    `Ask ${count} businesses for their price`;
+function askSendLabel(lang) {
+  return lang === "fr" ? "Demander un prix à ces entreprises" :
+    "Ask these businesses for a price";
 }
 
 /**
  * The chat message after an ask was sent (WhatsApp, both languages apart).
  *
- * @param {object} args {count, pricedCount, lowestCents, lang, link}.
+ * @param {object} args {pricedCount, lowestCents, lang, link}.
  * @return {string} The text.
  */
-function askDoneText({count, pricedCount, lowestCents, lang, link}) {
+function askDoneText({pricedCount, lowestCents, lang, link}) {
   const fr = lang === "fr";
   const priced = Number(pricedCount) || 0;
   const first = priced > 0 && Number.isFinite(Number(lowestCents)) ?
@@ -334,10 +333,10 @@ function askDoneText({count, pricedCount, lowestCents, lang, link}) {
       `: ${money(lowestCents, lang)}.` : ` ${priced} price${priced > 1 ?
       "s" : ""} already in, lowest ${money(lowestCents, lang)}.`) : "";
   return fr ?
-    `Votre demande est partie chez ${count} entreprises ✅ Leurs prix ` +
-      `arrivent ici sur WhatsApp.${first}${link ? ` Détails : ${link}` : ""}` :
-    `Your request went to ${count} businesses ✅ Their prices will arrive ` +
-      `here on WhatsApp.${first}${link ? ` Details: ${link}` : ""}`;
+    "Votre demande est envoyée ✅ Les prix arrivent ici sur WhatsApp." +
+      `${first}${link ? ` Détails : ${link}` : ""}` :
+    "Your request was sent ✅ The prices will arrive here on WhatsApp." +
+      `${first}${link ? ` Details: ${link}` : ""}`;
 }
 
 const clip = (value, max) => {
@@ -1734,7 +1733,7 @@ function createPackageFlow(deps) {
         if (session.other) lineTexts.push(session.other);
         const photoCount = (session.boxPhotos || []).length;
         const summary = [
-          askSendLabel(asked.length, lang),
+          askSendLabel(lang),
           asked.map((o) => o.businessName).join(", "),
           `${session.countryName || ""} · ${session.mode === "air" ?
             w.air : w.sea}`,
@@ -1747,8 +1746,7 @@ function createPackageFlow(deps) {
         await deps.saveSession(token, {senderName: sender,
           receiverName: receiver, receiverPhone: phone});
         return screenOut(token, session, "REVIEW", {summary: clip(summary,
-            4000), l_pay: w.askPay, l_next: askSendLabel(asked.length,
-            lang)});
+            4000), l_pay: w.askPay, l_next: askSendLabel(lang)});
       }
       const option = countryOptions(session, options)
           .find((o) => o.businessId === session.businessId);

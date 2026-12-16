@@ -1735,6 +1735,20 @@ const PHOTO_ASK = Object.freeze({
   UPLOAD_MAX_BYTES: PHOTO_MAX_BYTES - 1,
   ASKED: "photo_asked",
   ADDED: "photo_added_by_customer",
+  // "Send now, add the photo later" (docs section 11): the ask is made by
+  // the customer, never by staff.
+  SOURCE_CUSTOMER: "customer",
+  SOURCE_BUSINESS: "business",
+  LATER: "photo_later",
+  REMINDED: "photo_reminder",
+  // Reminders: at most two, the first 3 h after the ask, the second the
+  // next day at 10:00 (and at least 12 h later); never 9 PM - 9 AM.
+  REMINDER_FIRST_MS: 3 * 60 * 60 * 1000,
+  REMINDER_GAP_MS: 12 * 60 * 60 * 1000,
+  REMINDER_MAX: 2,
+  QUIET_FROM_HOUR: 21,
+  QUIET_TO_HOUR: 9,
+  REMINDER_SECOND_HOUR: 10,
 });
 
 /**
@@ -1778,7 +1792,10 @@ function photoAskDecision(request, data, args) {
   const previous = request.photoAsk && typeof request.photoAsk === "object" ?
     request.photoAsk : null;
   const askedAtMs = Number(previous?.askedAtMs) || 0;
-  if (askedAtMs && nowMs - askedAtMs < PHOTO_ASK.COOLDOWN_MS) {
+  // The customer's own "photo later" never holds the business back.
+  const fromCustomer = previous?.source === PHOTO_ASK.SOURCE_CUSTOMER;
+  if (!fromCustomer && askedAtMs &&
+      nowMs - askedAtMs < PHOTO_ASK.COOLDOWN_MS) {
     return {code: "photo_ask_too_soon",
       details: {retryAtMs: askedAtMs + PHOTO_ASK.COOLDOWN_MS}};
   }
@@ -1802,6 +1819,9 @@ function photoAskDecision(request, data, args) {
     pieceIds,
     count: (Number(previous?.count) || 0) + 1,
     doneAtMs: null,
+    source: PHOTO_ASK.SOURCE_BUSINESS,
+    reminders: 0,
+    nextReminderAtMs: nowMs + PHOTO_ASK.REMINDER_FIRST_MS,
   };
   return {
     pieceIds,
@@ -1812,6 +1832,184 @@ function photoAskDecision(request, data, args) {
         byName: photoAsk.askedByName, reason: pieceIds.join(", ")}),
     },
   };
+}
+
+/**
+ * "Send now, add the photo later": the ask the customer makes themselves
+ * when they send without a photo. The pieces are the box / other pieces with
+ * no photo and no price yet (what a business can only quote once it sees
+ * them). count 0 and source "customer" keep the business's 30-minute rule
+ * from applying; nothing is pushed or messaged at creation.
+ *
+ * @param {object[]} pieces The stored pieces.
+ * @param {number} nowMs Now.
+ * @return {?object} The photoAsk to store, null when no piece needs one.
+ */
+function photoLaterAsk(pieces, nowMs) {
+  const ids = (Array.isArray(pieces) ? pieces : []).filter((p) =>
+    ["box", "other"].includes(p?.kind) && !pieceHasPhoto(p) &&
+    !Number.isInteger(p.estimateCents)).map((p) => text(p.id, 10));
+  if (ids.length === 0) return null;
+  return {
+    askedAtMs: nowMs,
+    askedByUid: "",
+    askedByName: "",
+    note: "",
+    pieceIds: ids,
+    count: 0,
+    doneAtMs: null,
+    source: PHOTO_ASK.SOURCE_CUSTOMER,
+    reminders: 0,
+    nextReminderAtMs: nowMs + PHOTO_ASK.REMINDER_FIRST_MS,
+  };
+}
+
+/**
+ * @param {object[]} history The stored history.
+ * @param {?object} photoAsk What photoLaterAsk returned.
+ * @param {string} name The customer's name.
+ * @return {object[]} The history, with "photo_later" added when it applies.
+ */
+function photoLaterHistory(history, photoAsk, name) {
+  if (!photoAsk) return history;
+  return appendHistory(history, {atMs: photoAsk.askedAtMs,
+    action: PHOTO_ASK.LATER, byUid: "", byName: name,
+    reason: photoAsk.pieceIds.join(", ")});
+}
+
+/**
+ * The piece of another request of the same ask that stands for this one:
+ * the same position and kind (each business gets the customer's lines in the
+ * same order).
+ *
+ * @param {object[]} fromPieces The pieces the photo was added to.
+ * @param {string} pieceId The piece that got it.
+ * @param {object[]} toPieces The sibling's pieces.
+ * @return {string} The sibling's piece id, "" when none matches.
+ */
+function siblingPieceId(fromPieces, pieceId, toPieces) {
+  const from = Array.isArray(fromPieces) ? fromPieces : [];
+  const to = Array.isArray(toPieces) ? toPieces : [];
+  const index = from.findIndex((p) => text(p?.id, 10) === pieceId);
+  if (index < 0 || !to[index] || to[index].kind !== from[index].kind) {
+    return "";
+  }
+  return text(to[index].id, 10);
+}
+
+/**
+ * @param {string} key "YYYY-MM-DD".
+ * @param {number} hour The local hour, 0-23.
+ * @param {string} zone A zone.
+ * @return {number} That local wall-clock time as epoch ms (DST-safe: a
+ *   25-hour day still gives 10:00 on the clock).
+ */
+function localHourMs(key, hour, zone) {
+  const tz = businessTimeZone(zone);
+  const [y, m, d] = key.split("-").map(Number);
+  const wall = Date.UTC(y, m - 1, d, hour);
+  let ms = wall - zoneOffsetMs(wall, tz);
+  ms = wall - zoneOffsetMs(ms, tz);
+  return ms;
+}
+
+/**
+ * The next 09:00 local at or after an instant when it falls in the quiet
+ * hours (21:00 - 09:00), else the instant itself.
+ *
+ * @param {number} ms An instant.
+ * @param {string} zone The business's zone.
+ * @return {number} Epoch ms.
+ */
+function outsideQuietHours(ms, zone) {
+  const tz = businessTimeZone(zone);
+  const local = new Date(ms + zoneOffsetMs(ms, tz));
+  const hour = local.getUTCHours();
+  if (hour >= PHOTO_ASK.QUIET_FROM_HOUR) {
+    const next = addDays(dateKeyIn(ms, tz), 1);
+    return localHourMs(next, PHOTO_ASK.QUIET_TO_HOUR, tz);
+  }
+  if (hour < PHOTO_ASK.QUIET_TO_HOUR) {
+    return localHourMs(dateKeyIn(ms, tz), PHOTO_ASK.QUIET_TO_HOUR, tz);
+  }
+  return ms;
+}
+
+/**
+ * What the sweep does with a photo ask whose reminder is due. Pure: the
+ * caller writes `patch` in a transaction BEFORE sending, so a re-run of the
+ * sweep never sends twice.
+ *
+ * - "none": not due (or nothing to do).
+ * - "stop": answered, or the request left new / estimate_sent; the timer is
+ *   cleared.
+ * - "defer": inside 9 PM - 9 AM local; moved to 9 AM.
+ * - "send": reminder number `number` goes now; the next one (the next day at
+ *   10:00 local, at least 12 h later) is set, none after the second.
+ *
+ * @param {object} request The stored request.
+ * @param {number} nowMs Now.
+ * @return {object} {action, patch, number}: patch and number when they apply.
+ */
+function photoReminderDecision(request, nowMs) {
+  const ask = request?.photoAsk;
+  if (!ask || typeof ask !== "object") return {action: "none"};
+  const due = Number(ask.nextReminderAtMs) || 0;
+  if (!due) return {action: "none"};
+  const sent = Number(ask.reminders) || 0;
+  const open = [STATUS.NEW, STATUS.ESTIMATE_SENT].includes(request.status);
+  if (ask.doneAtMs || !open || sent >= PHOTO_ASK.REMINDER_MAX) {
+    return {action: "stop",
+      patch: {photoAsk: {...ask, nextReminderAtMs: null}}};
+  }
+  if (due > nowMs) return {action: "none"};
+  const zone = businessTimeZone(request.timeZone);
+  const allowed = outsideQuietHours(nowMs, zone);
+  if (allowed > nowMs) {
+    return {action: "defer",
+      patch: {photoAsk: {...ask, nextReminderAtMs: allowed}}};
+  }
+  const number = sent + 1;
+  let next = null;
+  if (number < PHOTO_ASK.REMINDER_MAX) {
+    let day = addDays(dateKeyIn(nowMs, zone), 1);
+    next = localHourMs(day, PHOTO_ASK.REMINDER_SECOND_HOUR, zone);
+    while (next < nowMs + PHOTO_ASK.REMINDER_GAP_MS) {
+      day = addDays(day, 1);
+      next = localHourMs(day, PHOTO_ASK.REMINDER_SECOND_HOUR, zone);
+    }
+  }
+  return {
+    action: "send",
+    number,
+    patch: {
+      photoAsk: {...ask, reminders: number, nextReminderAtMs: next},
+      history: appendHistory(request.history, {
+        atMs: nowMs, action: PHOTO_ASK.REMINDED, byUid: "", byName: "",
+        reason: `#${number}`}),
+    },
+  };
+}
+
+/**
+ * The reminder push to the customer.
+ *
+ * @param {object} request The stored request (with photoAsk).
+ * @param {"en"|"fr"} language The customer's language.
+ * @return {{title: string, body: string}} The words.
+ */
+function photoReminderPushText(request, language) {
+  const fr = language === "fr";
+  const business = text(request?.businessName, 80) ||
+    (fr ? "L'entreprise" : "The business");
+  const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
+      .replace(/\s+/g, " ").slice(0, 200);
+  return fr ?
+    {title: "Ajoutez votre photo pour recevoir votre prix",
+      body: `${business} a besoin d'une photo de ${pieces} pour vous ` +
+        "envoyer son prix."} :
+    {title: "Add your photo to get your price",
+      body: `${business} needs a photo of ${pieces} to send your price.`};
 }
 
 /**
@@ -1857,7 +2055,9 @@ function addPhotoDecision(request, data, args) {
       atMs: nowMs, action: PHOTO_ASK.ADDED, byUid: "",
       byName: text(request.sender?.name, 120), reason: pieceId}),
   };
-  if (doneNow) patch.photoAsk = {...ask, doneAtMs: nowMs};
+  if (doneNow) {
+    patch.photoAsk = {...ask, doneAtMs: nowMs, nextReminderAtMs: null};
+  }
   return {patch, firstForPiece: existing.length === 0, doneNow};
 }
 
@@ -2018,7 +2218,8 @@ function photoAskReplyText({kind, language, business, pieceTitle,
  *
  * @param {object} request The stored request.
  * @return {?{note: string, pieceIds: string[], done: boolean,
- *   askedAt: string}} Null when nothing was asked or the request is closed.
+ *   askedAt: string, source: string}} Null when nothing was asked or the
+ *   request is closed.
  */
 function publicPhotoAsk(request) {
   const ask = request?.photoAsk;
@@ -2032,6 +2233,8 @@ function publicPhotoAsk(request) {
       text(id, 10)),
     done: Boolean(ask.doneAtMs),
     askedAt: ms ? new Date(ms).toISOString() : "",
+    source: ask.source === PHOTO_ASK.SOURCE_CUSTOMER ?
+      PHOTO_ASK.SOURCE_CUSTOMER : PHOTO_ASK.SOURCE_BUSINESS,
   };
 }
 
@@ -2117,11 +2320,16 @@ function photoAskSessionText(request, url) {
   const name = text(request?.sender?.name, 60);
   const business = text(request?.businessName, 80);
   const code = text(request?.code, 20);
-  const body = fr ?
+  const own = request?.photoAsk?.source === PHOTO_ASK.SOURCE_CUSTOMER;
+  const body = own ? (fr ?
+    `Bonjour ${name}, ${business} peut vous envoyer son prix pour votre ` +
+      `demande ${code} dès qu'elle voit votre photo. Ajoutez-la ici.` :
+    `Hi ${name}, ${business} can send your price for your request ${code} ` +
+      "as soon as it sees your photo. Add it here.") : (fr ?
     `Bonjour ${name}, ${business} vous demande une photo pour votre ` +
       `demande ${code}. Ajoutez-la ici et vous recevrez votre prix.` :
     `Hi ${name}, ${business} asked for a photo for your request ${code}. ` +
-      "Add it here and you will get your price.";
+      "Add it here and you will get your price.");
   const reply = fr ?
     "Vous pouvez aussi répondre à ce message avec la photo." :
     "You can also reply to this message with the photo.";
@@ -2983,6 +3191,12 @@ module.exports = {
   PHOTO_ASK,
   waitingForPhoto,
   photoAskDecision,
+  photoLaterAsk,
+  photoLaterHistory,
+  photoReminderDecision,
+  photoReminderPushText,
+  siblingPieceId,
+  outsideQuietHours,
   addPhotoDecision,
   imageTypeOfBytes,
   cleanPhotoUpload,

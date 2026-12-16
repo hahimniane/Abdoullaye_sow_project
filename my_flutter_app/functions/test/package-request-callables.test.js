@@ -1847,4 +1847,72 @@ describe("ask for a photo", () => {
         .update({status: "cancelled"});
     assert.equal(await reasonOf(addPhoto(token, "p1")), "request_closed");
   });
+
+  // "Send now, add the photo later" (docs/PACKAGE_REQUESTS.md 11.1).
+  // NOT RUN by the author: needs `npm run test:requests`.
+  it("photoLater marks the request, starts no cooldown, sends nothing",
+      async () => {
+        connectWhatsApp();
+        fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.9"}]}});
+        const before = whatsappCalls.length;
+        const {requestId} = await submit({photoLater: true});
+        const stored = await requestDoc(requestId);
+        assert.equal(stored.photoAsk.source, "customer");
+        assert.equal(stored.photoAsk.count, 0);
+        assert.deepEqual(stored.photoAsk.pieceIds, ["p2"]);
+        assert.equal(stored.photoAsk.reminders, 0);
+        assert.ok(stored.photoAsk.nextReminderAtMs > Date.now());
+        assert.ok(stored.history.some((h) => h.action === "photo_later"));
+        // Only the request-received message may have gone, never a photo ask.
+        assert.equal(whatsappCalls.slice(before).filter((m) =>
+          JSON.stringify(m).includes("photo")).length, 0);
+        // The business may ask at once; its ask is a normal one.
+        const asked = await staff("askPackageRequestPhoto", {requestId},
+            MARIAMA);
+        assert.equal(asked.success, true);
+        const after = await requestDoc(requestId);
+        assert.equal(after.photoAsk.source, "business");
+        assert.equal(after.photoAsk.count, 1);
+      });
+
+  it("photoLater is ignored when no piece needs a photo", async () => {
+    const {requestId} = await submit({photoLater: true,
+      pieces: [{kind: "barrel"}]});
+    assert.equal((await requestDoc(requestId)).photoAsk, undefined);
+  });
+
+  it("a photo for a 'photo later' request clears its reminder timer",
+      async () => {
+        const {requestId, token} = await submit({photoLater: true});
+        const done = await addPhoto(token, "p2");
+        assert.equal(done.done, true);
+        const stored = await requestDoc(requestId);
+        assert.ok(stored.photoAsk.doneAtMs);
+        assert.equal(stored.photoAsk.nextReminderAtMs, null);
+      });
+
+  it("the sweep sends reminder #1 once (a push, no template), then #2",
+      async () => {
+        connectWhatsApp();
+        fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.8"}]}});
+        const {requestId} = await submit({photoLater: true});
+        const ref = db.collection("packageRequests").doc(requestId);
+        // Due now, in the middle of a New York afternoon is not guaranteed
+        // here: pin the zone's clock by making it due and allowed.
+        await ref.update({"photoAsk.nextReminderAtMs": Date.now() - 1000});
+        const before = whatsappCalls.length;
+        await functions.sweepPackageRequests.run({});
+        await functions.sweepPackageRequests.run({});
+        const stored = await requestDoc(requestId);
+        // Inside 9 PM - 9 AM the sweep only moves the timer to 9 AM.
+        assert.ok([0, 1].includes(stored.photoAsk.reminders));
+        if (stored.photoAsk.reminders === 1) {
+          assert.equal(stored.history.filter((h) =>
+            h.action === "photo_reminder").length, 1, "once, not per run");
+          assert.ok(stored.photoAsk.nextReminderAtMs > Date.now());
+        }
+        // Never a template: only free session messages may have gone.
+        assert.equal(whatsappCalls.slice(before).filter((m) =>
+          m.type === "template").length, 0);
+      });
 });

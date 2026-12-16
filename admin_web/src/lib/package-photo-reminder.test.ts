@@ -5,6 +5,8 @@ import type { BasketLine } from "./package-compare.ts";
 import {
   isPhotoLine,
   linesNeedingPhoto,
+  photoLaterCopy,
+  photoLaterLines,
   photoLineTitles,
   photoReminderCopy,
   photoReminderFor,
@@ -97,4 +99,24 @@ test("the dialog says what the owner wrote, in both languages", () => {
   assert.equal(fr.addPhoto, "Ajouter une photo");
   assert.equal(fr.sendWithout, "Envoyer sans photo");
   assert.match(fr.body, /^Pas de photo de : Grande boîte\./);
+});
+
+test("send now, add the photo later: the words, in both languages, with no numbers", () => {
+  const en = photoLaterCopy("en");
+  assert.equal(en.sendLater, "Send now, add the photo later");
+  assert.equal(en.heading, "Add the photo when you have it");
+  assert.equal(en.whatsapp, "Send the photo on WhatsApp");
+  assert.equal(en.requestPage, "Add it from your request page");
+  const fr = photoLaterCopy("fr");
+  assert.equal(fr.sendLater, "Envoyer maintenant, ajouter la photo plus tard");
+  assert.equal(fr.heading, "Ajoutez la photo quand vous l’avez");
+  assert.equal(fr.whatsapp, "Envoyer la photo sur WhatsApp");
+  for (const copy of [en, fr]) for (const text of Object.values(copy)) assert.doesNotMatch(text, /\d/);
+});
+
+test("the photo-later flag only counts while a piece still needs a photo", () => {
+  const lines = [box("large", "large"), other("k2", "TV", true)];
+  assert.deepEqual(photoLaterLines(lines, [PRICES_SMALL], "sea", true).map((l) => l.key), ["large"]);
+  assert.deepEqual(photoLaterLines(lines, [PRICES_SMALL], "sea", false), []);
+  assert.deepEqual(photoLaterLines([barrel, other("k3", "TV", true)], [PRICES_SMALL], "sea", true), []);
 });

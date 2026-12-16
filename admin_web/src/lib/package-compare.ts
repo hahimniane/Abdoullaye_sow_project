@@ -978,7 +978,7 @@ export function pickupQuotePayloads(address: string, options: readonly RequestOp
 export function submitPayload(
   draft: SendDraft,
   option: RequestOption,
-  extra: { lang: Lang; idempotencyKey: string; viaBusiness: boolean },
+  extra: { lang: Lang; idempotencyKey: string; viaBusiness: boolean; photoLater?: boolean },
 ) {
   const location = selectedLocation(option, draft);
   const window = parseWindow(draft.plannedWindow);
@@ -1008,6 +1008,8 @@ export function submitPayload(
     sender: { name: draft.senderName.trim(), phoneE164: e164(draft.senderPhone) },
     receiver: { name: draft.receiverName.trim(), phoneE164: e164(draft.receiverPhone) },
     pieces: piecesFor(draft.lines, option, draft.shipMode),
+    // "Send now, add the photo later": the server ignores it when no piece needs a photo.
+    ...(extra.photoLater ? { photoLater: true as const } : {}),
     language: extra.lang,
     idempotencyKey: extra.idempotencyKey,
   };

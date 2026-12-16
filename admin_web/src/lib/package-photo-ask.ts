@@ -33,7 +33,11 @@ export type PhotoAsk = {
   pieceIds: string[];
   count: number;
   doneAtMs: number | null;
+  /** "customer": the customer sent without a photo and said they will add it; anything else is the business asking. */
+  source: PhotoAskSource;
 };
+
+export type PhotoAskSource = "customer" | "business";
 
 /** The ask stored on a request document (the business's own read), or null. */
 export function photoAskOf(row: unknown): PhotoAsk | null {
@@ -46,7 +50,13 @@ export function photoAskOf(row: unknown): PhotoAsk | null {
     pieceIds: Array.isArray(ask.pieceIds) ? ask.pieceIds.map((id) => text(id, 10)).filter(Boolean) : [],
     count: Number(ask.count) || 1,
     doneAtMs: Number(ask.doneAtMs) || null,
+    source: ask.source === "customer" ? "customer" : "business",
   };
+}
+
+/** Sent without a photo, the customer said it is coming: the request is already with the business ("Photo coming"). */
+export function photoComing(row: unknown): boolean {
+  return waitingForPhoto(row) && photoAskOf(row)?.source === "customer";
 }
 
 /** Asked, not answered, and still waiting for the price. Never stored. */
@@ -85,7 +95,8 @@ export function piecesLackingPhoto(pieces: readonly PieceLike[], lang: Lang): { 
 /** Milliseconds before the business may ask again (0 = now). The server enforces the same 30 minutes. */
 export function photoAskWaitMs(row: unknown, nowMs: number): number {
   const ask = photoAskOf(row);
-  if (!ask) return 0;
+  // The customer's own "photo later" never holds the business back (the server agrees).
+  if (!ask || ask.source === "customer") return 0;
   return Math.max(0, ask.askedAtMs + PHOTO_ASK_COOLDOWN_MS - nowMs);
 }
 
@@ -143,7 +154,7 @@ export function askResultText(result: AskPhotoResult): string {
 // The customer's /e/ page.
 // ---------------------------------------------------------------------------
 
-export type PublicPhotoAsk = { note: string; pieceIds: string[]; done: boolean; askedAt: string };
+export type PublicPhotoAsk = { note: string; pieceIds: string[]; done: boolean; askedAt: string; source: PhotoAskSource };
 
 /** The ask the page shows, or null. Tolerates an older server that sends nothing. */
 export function publicPhotoAskOf(request: { pieces: readonly { id: string; kind: RequestPieceKind; description: string; photoCount: number }[]; photoAsk?: unknown }): { ask: PublicPhotoAsk; pieces: { id: string; kind: RequestPieceKind; description: string; photoCount: number }[] } | null {
@@ -153,7 +164,7 @@ export function publicPhotoAskOf(request: { pieces: readonly { id: string; kind:
   const pieces = request.pieces.filter((piece) => ids.includes(piece.id));
   if (pieces.length === 0) return null;
   return {
-    ask: { note: text(raw.note, PHOTO_ASK_NOTE_MAX), pieceIds: ids, done: raw.done === true, askedAt: text(raw.askedAt, 40) },
+    ask: { note: text(raw.note, PHOTO_ASK_NOTE_MAX), pieceIds: ids, done: raw.done === true, askedAt: text(raw.askedAt, 40), source: raw.source === "customer" ? "customer" : "business" },
     pieces: pieces.map((piece) => ({ id: piece.id, kind: piece.kind, description: piece.description, photoCount: piece.photoCount })),
   };
 }
@@ -161,6 +172,31 @@ export function publicPhotoAskOf(request: { pieces: readonly { id: string; kind:
 /** "Dala Shipping asked for a photo of: Barrel, Clothes" */
 export function askedLine(business: string, titles: string[], lang: Lang): string {
   return lang === "fr" ? `${business} vous demande une photo de : ${titles.join(", ")}` : `${business} asked for a photo of: ${titles.join(", ")}`;
+}
+
+/** The heading of /e/ when the customer said they would add the photo themselves. */
+export function ownPhotoHeading(lang: Lang): string {
+  return lang === "fr" ? "Ajoutez votre photo" : "Add your photo";
+}
+
+/** "<Business> can send your price as soon as it sees it." */
+export function ownPhotoLine(business: string, lang: Lang): string {
+  return lang === "fr" ? `${business} peut vous envoyer votre prix dès qu’elle la voit.` : `${business} can send your price as soon as it sees it.`;
+}
+
+/** The Laawol WhatsApp number as digits: the same number the public site's "Send a package on WhatsApp" button opens (public_site/assets/site.js). */
+export const LAAWOL_WHATSAPP_DIGITS = "13475596214";
+
+/** "Photo for my request R-48KQ2" / "Photo pour ma demande R-48KQ2" (no code to give for an ask: just "Photo for my request"). */
+export function photoWhatsAppText(code: string, lang: Lang): string {
+  const clean = text(code, 20);
+  const words = lang === "fr" ? "Photo pour ma demande" : "Photo for my request";
+  return clean ? `${words} ${clean}` : words;
+}
+
+/** wa.me link to Laawol's WhatsApp with the request's code (when it has one) filled in. */
+export function photoWhatsAppLink(code: string, lang: Lang): string {
+  return `https://wa.me/${LAAWOL_WHATSAPP_DIGITS}?text=${encodeURIComponent(photoWhatsAppText(code, lang))}`;
 }
 
 /** The photo's bytes without the data-URL prefix. */

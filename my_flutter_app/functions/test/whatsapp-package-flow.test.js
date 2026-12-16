@@ -1208,7 +1208,7 @@ describe("whatsapp package flow, kilos", () => {
           const review = await step(f, "PEOPLE", people);
           assert.equal(review.screen, "REVIEW");
           assert.equal(review.data.l_next,
-              "Ask 2 businesses for their price");
+              "Ask these businesses for a price");
           assert.match(review.data.summary, /Atlantic, Cedar/,
               "in the order shown");
           assert.match(review.data.l_pay, /on WhatsApp/);
@@ -1286,7 +1286,8 @@ describe("whatsapp package flow, kilos", () => {
     it("maps createAsk refusals to a readable error, both languages",
         async () => {
           const cases = {
-            ask_open: /already asked/, ask_too_few: /Fewer than 2/,
+            ask_open: /already asked/,
+            ask_too_few: /Not enough of these businesses/,
             ask_too_many: /20 at most/, ask_unavailable: /not available/,
             rate_limited: /Too many tries/, sender_name_required:
               /both names/, receiver_phone_invalid: /receiver's phone/,
@@ -1348,26 +1349,27 @@ describe("whatsapp package flow, kilos", () => {
       await step(f, "PICK", {businesses: ["a", "b", "c"]});
       const review = await step(f, "PEOPLE", people);
       assert.equal(review.data.l_next,
-          "Demander leur prix à 3 entreprises");
+          "Demander un prix à ces entreprises");
       assert.match(review.data.l_pay, /sur WhatsApp/);
       for (const lang of ["en", "fr"]) {
-        assert.ok(flow.askSendLabel(20, lang).length <= 35, lang);
+        assert.ok(flow.askSendLabel(lang).length <= 35, lang);
         const w = flow.words(lang);
         assert.ok(w.pickBusinesses.length <= 30);
       }
-      assert.match(flow.askDoneText({count: 3, pricedCount: 1,
-        lowestCents: 12000, lang: "fr"}), /3 entreprises.*\$|3 entreprises/);
+      assert.match(flow.askDoneText({pricedCount: 1,
+        lowestCents: 12000, lang: "fr"}), /Votre demande est envoyée/);
     });
 
-    it("the done text says how many businesses and where prices come",
+    it("the done text says it was sent and where prices come",
         () => {
-          const text = flow.askDoneText({count: 4, pricedCount: 2,
+          const text = flow.askDoneText({pricedCount: 2,
             lowestCents: 9500, lang: "en", link: "https://x/a/T"});
-          assert.match(text, /went to 4 businesses/);
+          assert.match(text, /Your request was sent/);
+          assert.doesNotMatch(text, /\d businesses|\d entreprises/);
           assert.match(text, /arrive here on WhatsApp/);
           assert.match(text, /2 prices already in, lowest \$95/);
           assert.match(text, /Details: https:\/\/x\/a\/T/);
-          assert.doesNotMatch(flow.askDoneText({count: 2, pricedCount: 0,
+          assert.doesNotMatch(flow.askDoneText({pricedCount: 0,
             lowestCents: null, lang: "en"}), /already in/);
         });
 

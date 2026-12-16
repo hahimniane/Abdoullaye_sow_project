@@ -14,10 +14,9 @@ type Props = {
   /** Escape or a tap outside: close with nothing sent (the same as going back to the form). */
   onDismiss: () => void;
   /**
-   * EXTENSION POINT, not rendered yet: a third, tertiary action for a future
-   * "Save and add it later" (its behaviour is being decided with the owner).
-   * Pass a button here and it sits under the two actions; nothing passes one
-   * today, so nothing shows.
+   * A third, tertiary action under the two buttons: "Send now, add the photo
+   * later" (the form passes it). It sits last in the tab order and carries the
+   * least emphasis: Add a photo > Send without a photo > this one.
    */
   tertiary?: ReactNode;
 };

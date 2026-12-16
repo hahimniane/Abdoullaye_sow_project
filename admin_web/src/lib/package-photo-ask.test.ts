@@ -13,7 +13,13 @@ import {
   base64Of,
   customerRequestLink,
   photoAskMessageText,
+  LAAWOL_WHATSAPP_DIGITS,
+  ownPhotoHeading,
+  ownPhotoLine,
   photoAskOf,
+  photoComing,
+  photoWhatsAppLink,
+  photoWhatsAppText,
   photoAskWaitMs,
   pieceTitles,
   piecesLackingPhoto,
@@ -116,6 +122,8 @@ test("every new string has a French translation", () => {
     "Note for the customer (optional)", "Example: show the label", "Ask again", "Ask for a photo", "You can ask again in",
     "Or send the customer this link yourself:", "Copy link", "Open WhatsApp", "You can still send the estimate without the photo.",
     "Link copied", "Could not copy. Select the link and copy it.", "Your photo",
+    "Photo coming", "The customer said they will add a photo.",
+    HISTORY_ACTION_LABELS.photo_later, HISTORY_ACTION_LABELS.photo_reminder,
     askResultText({ whatsapp: "sent", reason: "" }), askResultText({ whatsapp: "not_sent", reason: "" }),
     HISTORY_ACTION_LABELS.photo_asked, HISTORY_ACTION_LABELS.photo_added_by_customer,
     REQUEST_ERROR_MESSAGES.photo_ask_not_new, REQUEST_ERROR_MESSAGES.photo_ask_too_soon, REQUEST_ERROR_MESSAGES.photo_ask_nothing_missing,
@@ -144,4 +152,38 @@ test("a note without a final period never runs into the link", () => {
   assert.match(en, /estimate\. Show the label\. Add it here: /);
   const done = photoAskMessageText({ name: "Fatou", business: "Dala", titles: ["Box"], note: "Show the label!", link, lang: "fr" });
   assert.match(done, /devis\. Show the label! Ajoutez-la ici : /);
+});
+
+const LATER = { status: "new", photoAsk: { askedAtMs: NOW, pieceIds: ["p1"], doneAtMs: null, source: "customer" } };
+
+test("a photo the customer will add is marked, and never holds the business back", () => {
+  assert.equal(photoAskOf(LATER)?.source, "customer");
+  assert.equal(photoComing(LATER), true);
+  // The business's own ask (or an older one with no source) is not "coming".
+  assert.equal(photoComing({ ...LATER, photoAsk: { ...LATER.photoAsk, source: "business" } }), false);
+  assert.equal(photoComing({ status: "new", photoAsk: { askedAtMs: NOW, pieceIds: ["p1"], doneAtMs: null } }), false);
+  // Answered, or no longer waiting for a price: nothing is coming.
+  assert.equal(photoComing({ ...LATER, photoAsk: { ...LATER.photoAsk, doneAtMs: NOW } }), false);
+  assert.equal(photoComing({ ...LATER, status: "estimate_sent" }), false);
+  // The 30 minutes apply to the business's ask only.
+  assert.equal(photoAskWaitMs(LATER, NOW + 60_000), 0);
+  assert.ok(photoAskWaitMs({ status: "new", photoAsk: { ...LATER.photoAsk, source: "business" } }, NOW + 60_000) > 0);
+});
+
+test("the /e/ page asks for the customer's own photo in their words", () => {
+  assert.equal(ownPhotoHeading("en"), "Add your photo");
+  assert.equal(ownPhotoHeading("fr"), "Ajoutez votre photo");
+  assert.equal(ownPhotoLine("Dala", "en"), "Dala can send your price as soon as it sees it.");
+  assert.match(ownPhotoLine("Dala", "fr"), /^Dala peut vous envoyer votre prix/);
+  const view = publicPhotoAskOf({ pieces: [{ id: "p1", kind: "box", description: "", photoCount: 0 }], photoAsk: { pieceIds: ["p1"], source: "customer" } });
+  assert.equal(view?.ask.source, "customer");
+  assert.equal(publicPhotoAskOf({ pieces: [{ id: "p1", kind: "box", description: "", photoCount: 0 }], photoAsk: { pieceIds: ["p1"] } })?.ask.source, "business");
+});
+
+test("the WhatsApp button opens Laawol's number with the request's code", () => {
+  assert.equal(photoWhatsAppText("R-48KQ2", "en"), "Photo for my request R-48KQ2");
+  assert.equal(photoWhatsAppText("R-48KQ2", "fr"), "Photo pour ma demande R-48KQ2");
+  assert.equal(photoWhatsAppText("", "en"), "Photo for my request");
+  assert.equal(photoWhatsAppLink("R-48KQ2", "en"), `https://wa.me/${LAAWOL_WHATSAPP_DIGITS}?text=Photo%20for%20my%20request%20R-48KQ2`);
+  assert.match(LAAWOL_WHATSAPP_DIGITS, /^\d{10,15}$/);
 });
