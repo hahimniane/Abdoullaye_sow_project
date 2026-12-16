@@ -1089,6 +1089,7 @@ class AskSummary {
     required this.token,
     this.status = AskStatus.open,
     this.destinationName = '',
+    this.destinationId = '',
     this.count = 0,
     this.createdAtMs,
     this.endsAtMs,
@@ -1103,6 +1104,7 @@ class AskSummary {
       token: _text(d['token']),
       status: AskStatus.of(_text(d['status'])),
       destinationName: _text(d['destinationCountryName']),
+      destinationId: _text(d['destinationCountryId']),
       count: _int(d['count']),
       createdAtMs: _intOrNull(d['createdAtMs']),
       endsAtMs: _intOrNull(d['endsAtMs']),
@@ -1116,6 +1118,7 @@ class AskSummary {
   final String token;
   final AskStatus status;
   final String destinationName;
+  final String destinationId;
   final int count;
   final int? createdAtMs;
   final int? endsAtMs;

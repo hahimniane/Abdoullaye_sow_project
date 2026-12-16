@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
 import '../services/package_cars.dart';
@@ -647,7 +648,11 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           RequestPageHeader(
             title: l10n.askPageTitle,
             subtitle: ask != null && ask.destinationName.isNotEmpty
-                ? ask.destinationName
+                ? localizedCountryNameById(
+                    ask.destinationId,
+                    ask.destinationName,
+                    Localizations.localeOf(context),
+                  )
                 : null,
           ),
           Expanded(child: body),
@@ -689,7 +694,14 @@ class _PackageAskScreenState extends State<PackageAskScreen>
       ),
       const SizedBox(height: 2),
       Text(
-        l10n.askPageSummary(_piecesText(l10n, ask), ask.destinationName),
+        l10n.askPageSummary(
+          _piecesText(l10n, ask),
+          localizedCountryNameById(
+            ask.destinationId,
+            ask.destinationName,
+            Localizations.localeOf(context),
+          ),
+        ),
         key: const Key('ask-summary'),
         style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
       ),
@@ -1062,7 +1074,11 @@ class _PackageAskScreenState extends State<PackageAskScreen>
             Text(
               [
                 l10n.askSeeRoute(
-                  ask.destinationName,
+                  localizedCountryNameById(
+                    ask.destinationId,
+                    ask.destinationName,
+                    Localizations.localeOf(context),
+                  ),
                   ask.shipMode == 'air' ? l10n.askModeAir : l10n.askModeSea,
                 ),
               ].join(' · '),

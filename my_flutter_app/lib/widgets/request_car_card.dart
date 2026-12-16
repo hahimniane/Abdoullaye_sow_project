@@ -131,9 +131,7 @@ class _RequestCarCardState extends State<RequestCarCard> {
     final car = widget.car;
     final i = widget.index;
     final catalog = CarCatalog.instance;
-    final makes = _ready
-        ? formCarMakes(catalog.getMakes())
-        : const <String>[];
+    final makes = _ready ? formCarMakes(catalog.getMakes()) : const <String>[];
     final listedMake = _ready ? canonicalListed(car.make, makes) : '';
     final make = _otherMake ? '' : listedMake;
     final models = _ready && listedMake.isNotEmpty && !_otherMake
@@ -235,14 +233,18 @@ class _RequestCarCardState extends State<RequestCarCard> {
             ),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<String>(
-            key: ValueKey('request-car-make:$i:$make${_otherMake ? ':other' : ''}'),
+            key: ValueKey(
+              'request-car-make:$i:$make${_otherMake ? ':other' : ''}',
+            ),
             initialValue: _otherMake
                 ? carOtherValue
                 : (make.isEmpty ? null : make),
             isExpanded: true,
             decoration: InputDecoration(
               labelText: l10n.make,
-              errorText: showEmpty && empty.make ? l10n.pfcErrCarMake : null,
+              errorText: showEmpty && empty.make && !_otherMake
+                  ? l10n.pfcErrCarMake
+                  : null,
             ),
             items: [
               for (final m in makes) DropdownMenuItem(value: m, child: Text(m)),
@@ -284,13 +286,17 @@ class _RequestCarCardState extends State<RequestCarCard> {
               decoration: InputDecoration(
                 labelText: l10n.pfcCarTypeMake,
                 counterText: '',
-                errorText: showEmpty && empty.make ? l10n.pfcErrCarMake : null,
+                errorText: showEmpty && empty.make
+                    ? l10n.pfcErrCarMakeTyped
+                    : null,
               ),
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<String>(
-            key: ValueKey('request-car-model:$i:$make:$model${_otherModel ? ':other' : ''}'),
+            key: ValueKey(
+              'request-car-model:$i:$make:$model${_otherModel ? ':other' : ''}',
+            ),
             initialValue: _otherModel
                 ? carOtherValue
                 : (model.isEmpty ? null : model),
@@ -298,7 +304,7 @@ class _RequestCarCardState extends State<RequestCarCard> {
             decoration: InputDecoration(
               labelText: l10n.model,
               helperText: hasMake ? null : l10n.pfcChooseMakeFirst,
-              errorText: showEmpty && hasMake && empty.model
+              errorText: showEmpty && hasMake && empty.model && !_otherModel
                   ? l10n.pfcErrCarModel
                   : null,
             ),
@@ -318,10 +324,7 @@ class _RequestCarCardState extends State<RequestCarCard> {
                       _modelText.clear();
                     });
                     widget.onChanged(
-                      car.copyWith(
-                        model: other ? '' : (value ?? ''),
-                        year: '',
-                      ),
+                      car.copyWith(model: other ? '' : (value ?? ''), year: ''),
                     );
                   }
                 : null,
@@ -340,8 +343,8 @@ class _RequestCarCardState extends State<RequestCarCard> {
               decoration: InputDecoration(
                 labelText: l10n.pfcCarTypeModel,
                 counterText: '',
-                errorText: showEmpty && hasMake && empty.model
-                    ? l10n.pfcErrCarModel
+                errorText: showEmpty && empty.model
+                    ? l10n.pfcErrCarModelTyped
                     : null,
               ),
             ),

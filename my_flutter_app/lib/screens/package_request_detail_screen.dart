@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/business_price_list.dart' show priceSnapshotWeighs;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_request_compare.dart';
@@ -672,7 +673,11 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
             child: Text(
               l10n.prqToReceiver(
                 request.receiverName,
-                request.destinationCountryName,
+                localizedCountryNameById(
+                  request.destinationCountryId,
+                  request.destinationCountryName,
+                  Localizations.localeOf(context),
+                ),
               ),
               style: const TextStyle(fontSize: 13, color: AppColors.muted),
             ),

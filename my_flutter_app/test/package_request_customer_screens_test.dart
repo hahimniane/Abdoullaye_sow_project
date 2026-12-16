@@ -575,7 +575,7 @@ void main() {
       await _addPhones(tester, 1);
       await _tap(tester, 'request-bring-in');
       // "Your price", not a comparison: no sorts, no filters.
-      expect(find.text('Your price'), findsOneWidget);
+      expect(find.text('Your shipping business'), findsOneWidget);
       expect(find.text('Compare prices'), findsNothing);
       expect(find.byKey(const Key('request-sort:best')), findsNothing);
       expect(find.byKey(const Key('request-filter:picksUp')), findsNothing);
@@ -913,8 +913,7 @@ void main() {
       await _tap(tester, 'request-business:$_atlanticId');
       expect(
         find.text(
-          'Conakry Express will send you the price of the items to quote on '
-          'WhatsApp.',
+          'Conakry Express will send your price on WhatsApp.',
         ),
         findsOneWidget,
       );

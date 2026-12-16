@@ -126,7 +126,6 @@ Future<void> _fillAll(WidgetTester tester) async {
   await _tap(tester, 'waitlist-kind');
   await tester.tap(find.text('Barrel').last);
   await tester.pumpAndSettle();
-  await _tap(tester, 'waitlist-consent');
 }
 
 void main() {
@@ -217,10 +216,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Choose what you are sending.'), findsOneWidget);
-      expect(
-        find.text('Tick the box so we can message you on WhatsApp.'),
-        findsOneWidget,
-      );
+      // No checkbox: pressing the button is the consent.
+      expect(find.byKey(const Key('waitlist-consent')), findsNothing);
       expect(joiner.calls, isEmpty);
     });
 
@@ -242,7 +239,7 @@ void main() {
       expect(payload['source'], 'app');
       expect(
         find.text(
-          "Thanks. We'll message you on WhatsApp as soon as a company ships to Mali.",
+          'Thanks. We’ll message you on WhatsApp as soon as shipping to Mali opens.',
         ),
         findsOneWidget,
       );
@@ -344,7 +341,7 @@ void main() {
       await _toMali(tester, locale: const Locale('fr'), width: 320);
       expect(find.text('Autres pays'), findsNothing); // sheet closed
       expect(
-        find.textContaining('Nous vérifions des entreprises'),
+        find.textContaining('nous vérifions des entreprises'),
         findsOneWidget,
       );
       expect(find.text('Votre nom'), findsOneWidget);

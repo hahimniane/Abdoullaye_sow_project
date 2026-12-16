@@ -22,6 +22,7 @@ class CountryWaitlistForm extends StatefulWidget {
     required this.language,
     required this.joiner,
     required this.onServed,
+    this.onChooseAnother,
     this.seedName = '',
     this.seedPhone = '',
   });
@@ -35,6 +36,9 @@ class CountryWaitlistForm extends StatefulWidget {
 
   /// "Continue" after "Good news": the screen reloads its options.
   final VoidCallback onServed;
+
+  /// "Choose another country": opens the country picker again.
+  final VoidCallback? onChooseAnother;
   final String seedName;
   final String seedPhone;
 
@@ -47,7 +51,6 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
   late final _phone = TextEditingController(text: widget.seedPhone);
   String _from = waitlistDefaultFrom;
   String _kind = '';
-  bool _consent = false;
   bool _sending = false;
   bool _done = false;
   bool _served = false;
@@ -66,7 +69,8 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
     phone: _phone.text,
     fromText: _from,
     itemKind: _kind,
-    consent: _consent,
+    // Pressing the button is the consent (the sentence under it says so).
+    consent: true,
   );
 
   List<String> get _problems => _tried ? waitlistProblems(_form) : const [];
@@ -91,6 +95,7 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
 
   Future<void> _chooseFrom() async {
     final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context);
     final picked = await pickLotSearchableOption<String>(
       context,
       title: l10n.cwlFrom,
@@ -98,7 +103,12 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
       selected: _from,
       sections: [
         LotOptionSection(l10n.cwlFrom, [
-          for (final c in CountryCatalog.all) LotOption(c.name, c.name),
+          for (final c in CountryCatalog.all)
+            LotOption(
+              c.name,
+              localizedCountryName(c.displayCode, c.name, locale),
+              searchText: c.name,
+            ),
         ]),
       ],
     );
@@ -150,14 +160,6 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
       if (mounted) setState(() => _sending = false);
     }
   }
-
-  Widget _fieldError(String text) => Padding(
-    padding: const EdgeInsets.only(top: 5, left: 4),
-    child: Text(
-      text,
-      style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
-    ),
-  );
 
   Widget _notice(String text, {Key? key, IconData? icon}) => Container(
     key: key,
@@ -212,6 +214,7 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
             const SizedBox(height: AppSpacing.md),
             FilledButton(
               key: const Key('waitlist-continue'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: widget.onServed,
               child: Text(l10n.cwlContinue),
             ),
@@ -258,7 +261,14 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
           LotPickerField(
             key: const Key('waitlist-from'),
             label: l10n.cwlFrom,
-            value: _from,
+            value: localizedCountryName(
+              CountryCatalog.all
+                  .where((c) => c.name == _from)
+                  .firstOrNull
+                  ?.displayCode,
+              _from,
+              Localizations.localeOf(context),
+            ),
             placeholder: l10n.cwlFrom,
             onTap: _chooseFrom,
           ),
@@ -271,20 +281,6 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
             error: error('item_kind_invalid', l10n.cwlErrKind),
             onTap: _chooseKind,
           ),
-          const SizedBox(height: AppSpacing.sm),
-          CheckboxListTile(
-            key: const Key('waitlist-consent'),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _consent,
-            onChanged: (value) => setState(() => _consent = value == true),
-            title: Text(
-              l10n.cwlConsent,
-              style: const TextStyle(fontSize: 14, color: AppColors.ink),
-            ),
-          ),
-          if (problems.contains('consent_required'))
-            _fieldError(l10n.cwlErrConsent),
           if (_error.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -297,6 +293,7 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
           const SizedBox(height: AppSpacing.lg),
           FilledButton(
             key: const Key('waitlist-submit'),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
             onPressed: _sending ? null : _submit,
             child: _sending
                 ? const SizedBox(
@@ -306,6 +303,26 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
                   )
                 : Text(l10n.cwlSubmit),
           ),
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(
+              l10n.cwlConsentNote,
+              key: const Key('waitlist-consent-note'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+          if (widget.onChooseAnother != null)
+            TextButton(
+              key: const Key('waitlist-choose-another'),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: widget.onChooseAnother,
+              child: Text(l10n.cwlChooseAnother),
+            ),
         ],
       ),
     );

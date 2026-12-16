@@ -10,6 +10,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
+import '../data/country_catalog.dart' show foldForSearch;
 import '../l10n/app_localizations.dart';
 import '../services/audit_summaries.dart';
 import '../services/lot_ledger.dart';
@@ -423,11 +424,14 @@ class LotPickerField extends StatelessWidget {
 }
 
 class LotOption<T> {
-  const LotOption(this.value, this.label, {this.detail});
+  const LotOption(this.value, this.label, {this.detail, this.searchText});
 
   final T value;
   final String label;
   final String? detail;
+
+  /// Extra words the search also matches (a country's other-language name).
+  final String? searchText;
 }
 
 /// A titled run of options in [pickLotSearchableOption].
@@ -454,11 +458,12 @@ Future<T?> pickLotSearchableOption<T>(
     context,
     StatefulBuilder(
       builder: (context, setSheetState) {
-        final q = query.trim().toLowerCase();
+        final q = foldForSearch(query.trim());
         bool matches(LotOption<T> o) =>
             q.isEmpty ||
-            o.label.toLowerCase().contains(q) ||
-            (o.detail ?? '').toLowerCase().contains(q);
+            foldForSearch(o.label).contains(q) ||
+            foldForSearch(o.detail ?? '').contains(q) ||
+            foldForSearch(o.searchText ?? '').contains(q);
         return LotSheetShell(
           title: title,
           body: Column(

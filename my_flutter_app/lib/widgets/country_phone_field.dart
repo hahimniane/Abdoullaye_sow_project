@@ -23,6 +23,7 @@ class CountryPhoneField extends StatefulWidget {
     this.autofillHints = const [AutofillHints.telephoneNumber],
     this.initialCountryCode = 'US',
     this.showClearButton = false,
+    this.separateLines = false,
   });
 
   final TextEditingController controller;
@@ -39,6 +40,10 @@ class CountryPhoneField extends StatefulWidget {
   final Iterable<String>? autofillHints;
   final String initialCountryCode;
   final bool showClearButton;
+
+  /// The helper and the "International number: +…" line sit under the field
+  /// as their own lines, so the error never replaces them.
+  final bool separateLines;
 
   @override
   State<CountryPhoneField> createState() => _CountryPhoneFieldState();
@@ -232,7 +237,7 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
             tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
           )
         : baseDecoration.suffixIcon;
-    return TextFormField(
+    final field = TextFormField(
       key: widget.fieldKey,
       controller: _visibleController,
       enabled: widget.enabled,
@@ -245,7 +250,9 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
       decoration: baseDecoration.copyWith(
         labelText: baseDecoration.labelText ?? widget.labelText,
         hintText: baseDecoration.hintText ?? widget.hintText,
-        helperText: baseDecoration.helperText ?? widget.helperText,
+        helperText: widget.separateLines
+            ? null
+            : baseDecoration.helperText ?? widget.helperText,
         errorText: widget.errorText ?? baseDecoration.errorText,
         suffixIcon: suffixIcon,
         prefixIcon: _CountryCodeButton(
@@ -258,6 +265,31 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
           maxWidth: 132,
         ),
       ),
+    );
+    if (!widget.separateLines) return field;
+    final l10n = AppLocalizations.of(context)!;
+    const style = TextStyle(fontSize: 14, height: 1.4, color: AppColors.muted);
+    final international = widget.controller.text.trim();
+    final helper = widget.helperText ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        field,
+        if (helper.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Text(helper, style: style),
+          ),
+        if (international.startsWith('+'))
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 4),
+            child: Text(
+              l10n.pfcPhoneInternational(international),
+              key: const Key('phone-international-line'),
+              style: style,
+            ),
+          ),
+      ],
     );
   }
 }

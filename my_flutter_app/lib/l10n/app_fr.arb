@@ -8771,7 +8771,7 @@
   },
   "prqBarrelOnEstimate": "Barils sur estimation",
   "prqStepHandoff": "Comment le leur remettre ?",
-  "prqBringIn": "Je l’apporte",
+  "prqBringIn": "Je le dépose sur place",
   "prqBringInNote": "Je le dépose chez l’entreprise",
   "prqCollect": "Venez le chercher",
   "prqCollectNote": "L’entreprise vient le récupérer",
@@ -8850,8 +8850,8 @@
   "prqRemovePhoto": "Retirer la photo",
   "prqRemovePiece": "Retirer ce colis",
   "prqAddPiece": "+ Ajouter un autre colis",
-  "prqEstimateNoteBring": "L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez au dépôt.",
-  "prqEstimateNoteCollect": "L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez à la collecte.",
+  "prqEstimateNoteBring": "L’entreprise vous envoie une estimation sur WhatsApp avant toute décision.",
+  "prqEstimateNoteCollect": "L’entreprise vous envoie une estimation sur WhatsApp avant toute décision.",
   "prqSendRequest": "Envoyer la demande",
   "prqSending": "Envoi…",
   "prqWaitPhotos": "Attendez la fin de l’envoi des photos.",
@@ -8877,10 +8877,10 @@
   },
   "prqNext1Ready": "Votre estimation est déjà prête : ouvrez-la pour voir les prix.",
   "prqNext2": "Ouvrez l’estimation et touchez Confirmer si elle vous convient.",
-  "prqNext3Bring": "Apportez vos colis le jour prévu et payez sur place.",
-  "prqNext3Collect": "L’entreprise récupère vos colis et vous payez à ce moment-là.",
+  "prqNext3Bring": "Apportez vos articles le jour prévu.",
+  "prqNext3Collect": "L’entreprise vient chercher vos articles.",
   "prqPayAtHandover": "Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.",
-  "prqNext3Arrange": "L’entreprise vous contactera pour organiser la remise, et vous payez à la remise.",
+  "prqNext3Arrange": "L’entreprise vous contactera pour organiser la remise.",
   "prqSentPlanArrange": "L’entreprise vous contactera pour organiser la remise.",
   "prqSentPiecesHeading": "Vos colis",
   "prqSentPlanBring": "Vous l’apportez {when} à {where}.",
@@ -9387,7 +9387,7 @@
   "prqErrDestinationUnavailable": "Cette entreprise n’expédie plus vers ce pays.",
   "prqErrBringInUnavailable": "Cette entreprise ne propose plus le dépôt.",
   "prqErrCollectUnavailable": "Cette entreprise ne propose plus la collecte.",
-  "prqErrHandoff": "Choisissez Je l’apporte ou Venez le chercher.",
+  "prqErrHandoff": "Choisissez Je le dépose sur place ou Collecte chez moi.",
   "prqErrLocation": "Choisissez un lieu de dépôt.",
   "prqErrPlannedDate": "Choisissez un jour entre aujourd’hui et dans 60 jours.",
   "prqErrPlannedDayClosed": "L’entreprise est fermée ce jour-là.",
@@ -12571,7 +12571,7 @@
   "@spkShippingLabel": {
     "description": "Small label above a request's shipping mode (by sea / by air)."
   },
-  "spkItemsIntro": "Ajoutez ce que vous envoyez. Les prix viennent des entreprises qui expédient vers {country}.",
+  "spkItemsIntro": "Destination : {country}. Ajoutez ce que vous envoyez ; les prix viennent des entreprises qui y expédient.",
   "@spkItemsIntro": {
     "description": "Under the items title on the send-a-package form.",
     "placeholders": {
@@ -12809,7 +12809,7 @@
   "@spkPickupFeePending": {
     "description": "A business that picks up but sets the fee itself."
   },
-  "spkNoBusinessSea": "Aucune entreprise ne prend de colis vers {country} par mer pour l’instant.",
+  "spkNoBusinessSea": "{country} : aucune entreprise ne prend de colis par mer pour l’instant.",
   "@spkNoBusinessSea": {
     "description": "Empty comparison by sea.",
     "placeholders": {
@@ -12818,7 +12818,7 @@
       }
     }
   },
-  "spkNoBusinessAir": "Aucune entreprise ne prend de colis vers {country} par avion pour l’instant.",
+  "spkNoBusinessAir": "{country} : aucune entreprise ne prend de colis par avion pour l’instant.",
   "@spkNoBusinessAir": {
     "description": "Empty comparison by air.",
     "placeholders": {
@@ -12894,7 +12894,7 @@
   "@spkSendWeighed": {
     "description": "Under Send and on the sent page when something is priced by weight."
   },
-  "spkSendQuote": "{business} vous enverra sur WhatsApp le prix des articles à chiffrer.",
+  "spkSendQuote": "{business} vous enverra votre prix sur WhatsApp.",
   "@spkSendQuote": {
     "description": "Under Send when some pieces have no price yet.",
     "placeholders": {
@@ -12936,7 +12936,7 @@
       }
     }
   },
-  "spkSentToQuote": "{business} enverra le prix des articles à chiffrer.",
+  "spkSentToQuote": "{business} vous enverra votre prix sur WhatsApp.",
   "@spkSentToQuote": {
     "description": "Sent page when some pieces have no price yet.",
     "placeholders": {
@@ -14372,7 +14372,7 @@
   "askSeePrices": "Voir vos prix",
   "askSentClose": "Vous pouvez fermer cette page. Le lien est dans votre WhatsApp.",
   "askPageTitle": "Vos prix",
-  "askPageSummary": "{pieces} vers {country}",
+  "askPageSummary": "{pieces} · destination : {country}",
   "@askPageSummary": {
     "placeholders": {
       "pieces": {"type": "String"},
@@ -15139,7 +15139,7 @@
   "stayContainerArrived": "Ce conteneur est arrivé. On ne peut marquer des colis restés que pendant le chargement ou après le départ.",
   "stayCarRefused": "Une voiture ne peut pas être divisée.",
   "cwlOtherCountries": "Autres pays",
-  "cwlNotice": "Nous vérifions des entreprises d’expédition de confiance pour {country}. Laissez votre numéro WhatsApp et nous vous préviendrons dès qu’une est disponible.",
+  "cwlNotice": "{country} : nous vérifions des entreprises d’expédition de confiance. Laissez votre numéro WhatsApp et nous vous préviendrons dès qu’une est disponible.",
   "@cwlNotice": {"placeholders": {"country": {"type": "String"}}},
   "cwlName": "Votre nom",
   "cwlPhone": "Votre numéro WhatsApp",
@@ -15152,7 +15152,7 @@
   "cwlKindOther": "Autre chose",
   "cwlConsent": "Écrivez-moi sur WhatsApp quand c’est disponible",
   "cwlSubmit": "Prévenez-moi quand c’est disponible",
-  "cwlThanks": "Merci. Nous vous écrirons sur WhatsApp dès qu’une entreprise expédie vers {country}.",
+  "cwlThanks": "Merci. Nous vous écrirons sur WhatsApp dès que l’envoi vers ce pays ouvre.",
   "@cwlThanks": {"placeholders": {"country": {"type": "String"}}},
   "cwlServed": "Bonne nouvelle, des entreprises expédient déjà là-bas.",
   "cwlContinue": "Continuer",
@@ -15278,9 +15278,9 @@
   "prqErrPhotoAskNotNew": "On ne peut demander une photo que sur une nouvelle demande.",
   "prqErrPhotoAskNoteLong": "Ce message est trop long (200 caractères au maximum).",
   "pfcPaymentNote": "Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.",
-  "pfcAcceptingOne": "{name} accepte les demandes pour {country} en ce moment.",
+  "pfcAcceptingOne": "{country} : {name} accepte les demandes en ce moment.",
   "@pfcAcceptingOne": {"placeholders": {"name": {"type": "String"}, "country": {"type": "String"}}},
-  "pfcAcceptingMany": "Entreprises qui acceptent les demandes pour {country}",
+  "pfcAcceptingMany": "{country} : entreprises qui acceptent les demandes",
   "@pfcAcceptingMany": {"placeholders": {"country": {"type": "String"}}},
   "pfcAskThese": "Demander à ces entreprises",
   "pfcSendMyRequest": "Envoyer ma demande",
@@ -15324,5 +15324,15 @@
   "askAnswered": "{answered, plural, =0{Aucune réponse pour l’instant} =1{1 entreprise a répondu} other{{answered} entreprises ont répondu}}",
   "@askAnswered": {"placeholders": {"answered": {"type": "int"}}},
   "pfcClosedDay": "Fermé ce jour-là. Choisissez un autre jour.",
-  "pfcFieldRequired": "Obligatoire"
+  "pfcFieldRequired": "Obligatoire",
+  "pfcYourBusiness": "Votre entreprise d’expédition",
+  "spkSentRest": "{business} vous enverra le reste de votre prix sur WhatsApp.",
+  "@spkSentRest": {"placeholders": {"business": {"type": "String"}}},
+  "pfcErrCarMakeTyped": "Saisissez la marque.",
+  "pfcErrCarModelTyped": "Saisissez le modèle.",
+  "cwlConsentNote": "En appuyant sur le bouton, vous acceptez que nous vous écrivions sur WhatsApp quand l’envoi vers ce pays ouvrira.",
+  "cwlChooseAnother": "Choisir un autre pays",
+  "pfcWindowHint": "Choisissez un créneau de 2 heures pendant les heures d’ouverture.",
+  "pfcPhoneInternational": "Numéro international : {number}",
+  "@pfcPhoneInternational": {"placeholders": {"number": {"type": "String"}}}
 }

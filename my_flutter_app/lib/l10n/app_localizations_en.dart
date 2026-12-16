@@ -18022,11 +18022,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get prqEstimateNoteBring =>
-      'The business sends you an estimate on WhatsApp before anything is decided. You pay when you drop it off.';
+      'The business sends you an estimate on WhatsApp before anything is decided.';
 
   @override
   String get prqEstimateNoteCollect =>
-      'The business sends you an estimate on WhatsApp before anything is decided. You pay when it is collected.';
+      'The business sends you an estimate on WhatsApp before anything is decided.';
 
   @override
   String get prqSendRequest => 'Send request';
@@ -18067,12 +18067,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqNext2 => 'Open the estimate and tap Confirm if it suits you.';
 
   @override
-  String get prqNext3Bring =>
-      'Bring your pieces on the day you planned and pay there.';
+  String get prqNext3Bring => 'Bring your items on the day you planned.';
 
   @override
-  String get prqNext3Collect =>
-      'The business collects your pieces and you pay then.';
+  String get prqNext3Collect => 'The business collects your items.';
 
   @override
   String get prqPayAtHandover =>
@@ -18080,7 +18078,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get prqNext3Arrange =>
-      'The business contacts you to arrange the hand-over, and you pay when you hand it over.';
+      'The business contacts you to arrange the hand-over.';
 
   @override
   String get prqSentPlanArrange =>
@@ -22992,7 +22990,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSendQuote(String business) {
-    return '$business will send you the price of the items to quote on WhatsApp.';
+    return '$business will send your price on WhatsApp.';
   }
 
   @override
@@ -23012,7 +23010,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSentToQuote(String business) {
-    return '$business will send the price for the items to quote.';
+    return '$business will send your price on WhatsApp.';
   }
 
   @override
@@ -26087,7 +26085,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String cwlThanks(String country) {
-    return 'Thanks. We\'ll message you on WhatsApp as soon as a company ships to $country.';
+    return 'Thanks. We’ll message you on WhatsApp as soon as shipping to $country opens.';
   }
 
   @override
@@ -26565,4 +26563,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pfcFieldRequired => 'Required';
+
+  @override
+  String get pfcYourBusiness => 'Your shipping business';
+
+  @override
+  String spkSentRest(String business) {
+    return '$business will send the rest of your price on WhatsApp.';
+  }
+
+  @override
+  String get pfcErrCarMakeTyped => 'Type the make.';
+
+  @override
+  String get pfcErrCarModelTyped => 'Type the model.';
+
+  @override
+  String get cwlConsentNote =>
+      'By pressing the button, you agree that we message you on WhatsApp when shipping to this country opens.';
+
+  @override
+  String get cwlChooseAnother => 'Choose another country';
+
+  @override
+  String get pfcWindowHint => 'Pick a 2-hour window during opening hours.';
+
+  @override
+  String pfcPhoneInternational(String number) {
+    return 'International number: $number';
+  }
 }

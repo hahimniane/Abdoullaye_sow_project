@@ -18148,7 +18148,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqStepHandoff => 'Comment le leur remettre ?';
 
   @override
-  String get prqBringIn => 'Je l’apporte';
+  String get prqBringIn => 'Je le dépose sur place';
 
   @override
   String get prqBringInNote => 'Je le dépose chez l’entreprise';
@@ -18295,11 +18295,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get prqEstimateNoteBring =>
-      'L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez au dépôt.';
+      'L’entreprise vous envoie une estimation sur WhatsApp avant toute décision.';
 
   @override
   String get prqEstimateNoteCollect =>
-      'L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez à la collecte.';
+      'L’entreprise vous envoie une estimation sur WhatsApp avant toute décision.';
 
   @override
   String get prqSendRequest => 'Envoyer la demande';
@@ -18341,12 +18341,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ouvrez l’estimation et touchez Confirmer si elle vous convient.';
 
   @override
-  String get prqNext3Bring =>
-      'Apportez vos colis le jour prévu et payez sur place.';
+  String get prqNext3Bring => 'Apportez vos articles le jour prévu.';
 
   @override
-  String get prqNext3Collect =>
-      'L’entreprise récupère vos colis et vous payez à ce moment-là.';
+  String get prqNext3Collect => 'L’entreprise vient chercher vos articles.';
 
   @override
   String get prqPayAtHandover =>
@@ -18354,7 +18352,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get prqNext3Arrange =>
-      'L’entreprise vous contactera pour organiser la remise, et vous payez à la remise.';
+      'L’entreprise vous contactera pour organiser la remise.';
 
   @override
   String get prqSentPlanArrange =>
@@ -19018,7 +19016,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cette entreprise ne propose plus la collecte.';
 
   @override
-  String get prqErrHandoff => 'Choisissez Je l’apporte ou Venez le chercher.';
+  String get prqErrHandoff =>
+      'Choisissez Je le dépose sur place ou Collecte chez moi.';
 
   @override
   String get prqErrLocation => 'Choisissez un lieu de dépôt.';
@@ -23129,7 +23128,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkItemsIntro(String country) {
-    return 'Ajoutez ce que vous envoyez. Les prix viennent des entreprises qui expédient vers $country.';
+    return 'Destination : $country. Ajoutez ce que vous envoyez ; les prix viennent des entreprises qui y expédient.';
   }
 
   @override
@@ -23286,12 +23285,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkNoBusinessSea(String country) {
-    return 'Aucune entreprise ne prend de colis vers $country par mer pour l’instant.';
+    return '$country : aucune entreprise ne prend de colis par mer pour l’instant.';
   }
 
   @override
   String spkNoBusinessAir(String country) {
-    return 'Aucune entreprise ne prend de colis vers $country par avion pour l’instant.';
+    return '$country : aucune entreprise ne prend de colis par avion pour l’instant.';
   }
 
   @override
@@ -23346,7 +23345,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkSendQuote(String business) {
-    return '$business vous enverra sur WhatsApp le prix des articles à chiffrer.';
+    return '$business vous enverra votre prix sur WhatsApp.';
   }
 
   @override
@@ -23366,7 +23365,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkSentToQuote(String business) {
-    return '$business enverra le prix des articles à chiffrer.';
+    return '$business vous enverra votre prix sur WhatsApp.';
   }
 
   @override
@@ -24994,7 +24993,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String askPageSummary(String pieces, String country) {
-    return '$pieces vers $country';
+    return '$pieces · destination : $country';
   }
 
   @override
@@ -26433,7 +26432,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String cwlNotice(String country) {
-    return 'Nous vérifions des entreprises d’expédition de confiance pour $country. Laissez votre numéro WhatsApp et nous vous préviendrons dès qu’une est disponible.';
+    return '$country : nous vérifions des entreprises d’expédition de confiance. Laissez votre numéro WhatsApp et nous vous préviendrons dès qu’une est disponible.';
   }
 
   @override
@@ -26471,7 +26470,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String cwlThanks(String country) {
-    return 'Merci. Nous vous écrirons sur WhatsApp dès qu’une entreprise expédie vers $country.';
+    return 'Merci. Nous vous écrirons sur WhatsApp dès que l’envoi vers ce pays ouvre.';
   }
 
   @override
@@ -26806,12 +26805,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String pfcAcceptingOne(String name, String country) {
-    return '$name accepte les demandes pour $country en ce moment.';
+    return '$country : $name accepte les demandes en ce moment.';
   }
 
   @override
   String pfcAcceptingMany(String country) {
-    return 'Entreprises qui acceptent les demandes pour $country';
+    return '$country : entreprises qui acceptent les demandes';
   }
 
   @override
@@ -26958,4 +26957,34 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pfcFieldRequired => 'Obligatoire';
+
+  @override
+  String get pfcYourBusiness => 'Votre entreprise d’expédition';
+
+  @override
+  String spkSentRest(String business) {
+    return '$business vous enverra le reste de votre prix sur WhatsApp.';
+  }
+
+  @override
+  String get pfcErrCarMakeTyped => 'Saisissez la marque.';
+
+  @override
+  String get pfcErrCarModelTyped => 'Saisissez le modèle.';
+
+  @override
+  String get cwlConsentNote =>
+      'En appuyant sur le bouton, vous acceptez que nous vous écrivions sur WhatsApp quand l’envoi vers ce pays ouvrira.';
+
+  @override
+  String get cwlChooseAnother => 'Choisir un autre pays';
+
+  @override
+  String get pfcWindowHint =>
+      'Choisissez un créneau de 2 heures pendant les heures d’ouverture.';
+
+  @override
+  String pfcPhoneInternational(String number) {
+    return 'Numéro international : $number';
+  }
 }

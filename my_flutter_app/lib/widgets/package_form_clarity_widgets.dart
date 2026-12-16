@@ -35,7 +35,7 @@ class RequestProgressBar extends StatelessWidget {
               label,
               key: const Key('request-progress-text'),
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppColors.muted,
               ),
@@ -102,7 +102,7 @@ class RequestDraftBanner extends StatelessWidget {
                 ? '${l10n.pfcDraftBody} ${l10n.pfcDraftPhotos}'
                 : l10n.pfcDraftBody,
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               height: 1.35,
               color: AppColors.muted,
             ),
@@ -223,10 +223,7 @@ class _PhotoReminderSheet extends StatelessWidget {
               key: const Key('photo-reminder-later'),
               style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: () => pick(PhotoReminderChoice.sendLater),
-              child: Text(
-                l10n.pfcPhotoFirstLater,
-                textAlign: TextAlign.center,
-              ),
+              child: Text(l10n.pfcPhotoFirstLater, textAlign: TextAlign.center),
             ),
           ],
         ),
@@ -246,7 +243,7 @@ class RequestPaymentNote extends StatelessWidget {
     return Text(
       AppLocalizations.of(context)!.pfcPaymentNote,
       key: Key(keyName),
-      style: const TextStyle(fontSize: 13, height: 1.4, color: AppColors.muted),
+      style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.muted),
     );
   }
 }
@@ -268,11 +265,42 @@ class RequestTrustLine extends StatelessWidget {
         key: const Key('request-trust-line'),
         textAlign: TextAlign.center,
         style: const TextStyle(
-          fontSize: 12.5,
+          fontSize: 14,
           height: 1.35,
           color: AppColors.muted,
         ),
       ),
+    );
+  }
+}
+
+/// Every button under it is at least 44 logical px tall (text, outlined,
+/// filled and icon buttons), so nothing in the request flow is a small target.
+class RequestTapTargets extends StatelessWidget {
+  const RequestTapTargets({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const minimum = Size(44, 44);
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(minimumSize: minimum),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(minimumSize: minimum),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(minimumSize: minimum),
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(minimumSize: minimum),
+        ),
+      ),
+      child: child,
     );
   }
 }

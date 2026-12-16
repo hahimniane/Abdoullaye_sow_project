@@ -20,8 +20,9 @@ const bool kOneDoorCars = true;
 /// The server's cap on cars in one request.
 const int maxRequestCars = 3;
 
-/// The oldest model year a car may have (the server's own bound).
-const int oldestCarYear = 1950;
+/// The oldest model year the form offers and accepts (the server takes back
+/// to 1950; the list and the check agree on 1960).
+const int oldestCarYear = 1960;
 
 /// The piece kind a car travels as.
 const String requestPieceCar = 'car';

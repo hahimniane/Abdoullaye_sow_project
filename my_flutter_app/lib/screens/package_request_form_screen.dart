@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../data/calling_code_catalog.dart';
+import '../data/country_catalog.dart'
+    show foldForSearch, localizedCountryNameById;
 import '../l10n/app_localizations.dart';
 import '../models/structured_address.dart';
 import '../providers/auth_provider.dart';
@@ -336,6 +338,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// Where the customer is on the form ("Step 2 of 6"), set while it builds.
   RequestProgress _progress = const RequestProgress(1, 6);
 
+  /// No progress line on the "tell me when" form: it is not part of the path.
+  bool _showProgress = true;
+
   @override
   void initState() {
     super.initState();
@@ -632,7 +637,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         if (_handoff == requestHandoffBringIn &&
             _businessId.isEmpty &&
             d.businessId.isNotEmpty &&
-            _rows.any((r) => r.option.businessId == d.businessId && r.available)) {
+            _rows.any(
+              (r) => r.option.businessId == d.businessId && r.available,
+            )) {
           _setBusiness(d.businessId);
         }
         final option = _optionOf(_businessId);
@@ -973,6 +980,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   Future<void> _chooseCountry() async {
     final l10n = AppLocalizations.of(context)!;
     final countries = _options?.countries ?? const [];
+    final locale = Localizations.localeOf(context);
+    String shown(String id, String name) =>
+        localizedCountryNameById(id, name, locale);
+    final served = [...countries]
+      ..sort(
+        (a, b) => foldForSearch(
+          shown(a.id, a.name),
+        ).compareTo(foldForSearch(shown(b.id, b.name))),
+      );
     final picked = await pickLotSearchableOption<String>(
       context,
       title: l10n.prqPickCountry,
@@ -980,13 +996,18 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       selected: _countryId,
       sections: [
         LotOptionSection(l10n.prqStepCountry, [
-          for (final c in countries) LotOption(c.id, c.name),
+          for (final c in served)
+            LotOption(c.id, shown(c.id, c.name), searchText: c.name),
         ]),
         // Every other country, to be told when a company ships there. Not on
         // one business's own link: it ships where it ships.
         if (!_fromBusinessLink && _options != null)
           LotOptionSection(l10n.cwlOtherCountries, [
-            for (final c in otherCountries(_options!)) LotOption(c.id, c.name),
+            for (final c in otherCountries(
+              _options!,
+              nameOf: (c) => foldForSearch(shown(c.id, c.name)),
+            ))
+              LotOption(c.id, shown(c.id, c.name), searchText: c.name),
           ]),
       ],
     );
@@ -1443,6 +1464,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           builder: (_) => PackageRequestSentScreen(
             submitted: sent,
             businessName: option.businessName,
+            businessArea: option.area.text,
             collect: collect,
             service: _service,
             when: windowText == null
@@ -1540,35 +1562,43 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _queueDraftSave();
     }
 
-    return Scaffold(
-      backgroundColor: AppColors.cream,
-      body: Column(
-        children: [
-          RequestPageHeader(
-            title: _carsAnywhere
-                ? l10n.odrSendPackageOrCar
-                : l10n.prqSendPackage,
-            subtitle: business?.name,
-            bottom: formShown
-                ? Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.xs),
-                    child: RequestProgressBar(progress: _progress),
-                  )
-                : null,
-          ),
-          Expanded(child: body),
-        ],
+    return RequestTapTargets(
+      child: Scaffold(
+        backgroundColor: AppColors.cream,
+        body: Column(
+          children: [
+            RequestPageHeader(
+              title: _carsAnywhere
+                  ? l10n.odrSendPackageOrCar
+                  : l10n.prqSendPackage,
+              subtitle: business?.name,
+              bottom: formShown && _showProgress
+                  ? Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.xs),
+                      child: RequestProgressBar(progress: _progress),
+                    )
+                  : null,
+            ),
+            Expanded(child: body),
+          ],
+        ),
       ),
     );
   }
 
   Widget _form(AppLocalizations l10n) {
     final options = _options!;
-    final countryName =
+    final englishCountryName =
         options.countries.where((c) => c.id == _countryId).firstOrNull?.name ??
         catalogCountryById(_countryId)?.name ??
         '';
+    final countryName = localizedCountryNameById(
+      _countryId,
+      englishCountryName,
+      Localizations.localeOf(context),
+    );
     final waitlist = !_fromBusinessLink && needsWaitlist(options, _countryId);
+    _showProgress = !waitlist;
     final countryOptions = _countryOptions;
     final airAvailable = anyOfferedForMode(countryOptions, 'air');
     _step = RequestStep.where;
@@ -1608,6 +1638,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             key: ValueKey('waitlist:$_countryId'),
             countryId: _countryId,
             countryName: countryName,
+            onChooseAnother: _chooseCountry,
             language: _language,
             joiner: widget.waitlistJoiner,
             seedName: _senderName.text.trim(),
@@ -1649,7 +1680,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         padding: const EdgeInsets.only(top: 5, left: 4),
         child: Text(
           e,
-          style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+          style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
         ),
       ),
   ];
@@ -1744,7 +1775,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       Text(
         l10n.spkItemsIntro(countryName),
         style: const TextStyle(
-          fontSize: 13,
+          fontSize: 14,
           height: 1.4,
           color: AppColors.muted,
         ),
@@ -1846,7 +1877,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       Text(
         l10n.boxFormHint,
         style: const TextStyle(
-          fontSize: 13,
+          fontSize: 14,
           height: 1.4,
           color: AppColors.muted,
         ),
@@ -1927,7 +1958,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               child: Text(
                 l10n.boxFormErrSize,
                 key: Key('request-box-error:$index'),
-                style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+                style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
               ),
             ),
           const SizedBox(height: AppSpacing.sm),
@@ -2037,7 +2068,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             ? l10n.spkByWeightHintKg
             : l10n.spkByWeightHint,
         style: const TextStyle(
-          fontSize: 13,
+          fontSize: 14,
           height: 1.4,
           color: AppColors.muted,
         ),
@@ -2199,7 +2230,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         l10n.odrCarHint,
         key: const Key('request-cars-hint'),
         style: const TextStyle(
-          fontSize: 13,
+          fontSize: 14,
           height: 1.4,
           color: AppColors.muted,
         ),
@@ -2252,7 +2283,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           padding: const EdgeInsets.only(top: 5, left: 4),
           child: Text(
             e,
-            style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+            style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
           ),
         ),
     ];
@@ -2264,7 +2295,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       Text(
         l10n.spkElseNote,
         style: const TextStyle(
-          fontSize: 13,
+          fontSize: 14,
           height: 1.4,
           color: AppColors.muted,
         ),
@@ -2448,7 +2479,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             child: Text(
               e,
               key: const Key('request-pickup-address-error'),
-              style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+              style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
             ),
           ),
         if (_quoteError != null)
@@ -2457,7 +2488,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             child: Text(
               requestErrorText(l10n, _quoteError!),
               key: const Key('request-quote-error'),
-              style: const TextStyle(fontSize: 12.5, color: AppColors.errorRed),
+              style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
             ),
           ),
         const SizedBox(height: AppSpacing.md),
@@ -2510,7 +2541,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       KeyedSubtree(
         key: _compareKey,
         child: RequestSectionTitle(
-          oneRow ? l10n.spkStepYourPrice : l10n.pfcAcceptingMany(countryName),
+          oneRow ? l10n.pfcYourBusiness : l10n.pfcAcceptingMany(countryName),
         ),
       ),
       if (oneRow)
@@ -2520,7 +2551,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             l10n.pfcAcceptingOne(rows.first.option.businessName, countryName),
             key: const Key('request-accepting'),
             style: const TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               color: AppColors.muted,
             ),
@@ -2530,7 +2561,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         Text(
           l10n.spkAddItemsHint,
           key: const Key('request-add-items-hint'),
-          style: const TextStyle(fontSize: 13, color: AppColors.muted),
+          style: const TextStyle(fontSize: 14, color: AppColors.muted),
         )
       else ...[
         if (!single && tools.show)
@@ -2601,7 +2632,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 Text(
                   l10n.odrNotOffered,
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.4,
                     color: AppColors.errorRed,
                   ),
@@ -2625,7 +2656,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 Text(
                   l10n.odrCarsOnlyNotice,
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.4,
                     color: AppColors.errorRed,
                   ),
@@ -2642,10 +2673,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           ),
         if (asking)
           ..._askHelper(l10n, shown, picked)
-        else if (!single && !oneRow && shown.where((r) => r.available).length > 1)
+        else if (!single &&
+            !oneRow &&
+            shown.where((r) => r.available).length > 1)
           Text(
             l10n.spkChooseHint,
-            style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+            style: const TextStyle(fontSize: 14, color: AppColors.muted),
           ),
       ],
     ];
@@ -2737,7 +2770,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         text,
         key: const Key('ask-helper'),
         style: const TextStyle(
-          fontSize: 12.5,
+          fontSize: 14,
           height: 1.35,
           color: AppColors.muted,
         ),
@@ -2805,25 +2838,35 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         Text(
           l10n.spkWindowTitle,
           style: const TextStyle(
-            fontSize: 12,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
             color: AppColors.muted,
           ),
         ),
         const SizedBox(height: 6),
-        if (closed)
-          const SizedBox.shrink()
-        else if (windows == null)
+        // The hint, in hint colour, from the start (never an error until a
+        // send is refused).
+        Text(
+          l10n.pfcWindowHint,
+          key: const Key('request-window-note'),
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.35,
+            color: AppColors.muted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (windows == null)
           Text(
             l10n.spkPickDayFirst,
             key: const Key('request-windows-hint'),
-            style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            style: const TextStyle(fontSize: 14, color: AppColors.muted),
           )
         else if (windows.isEmpty)
           Text(
             l10n.spkNoWindowsLeft,
             key: const Key('request-windows-none'),
-            style: const TextStyle(fontSize: 13, color: AppColors.errorRed),
+            style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
           )
         else
           RequestWindowChips(
@@ -2839,18 +2882,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             child: Text(
               error,
               key: const Key('request-window-error'),
-              style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+              style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
             ),
           ),
-        const SizedBox(height: 6),
-        Text(
-          l10n.spkWindowNote,
-          style: const TextStyle(
-            fontSize: 12.5,
-            height: 1.35,
-            color: AppColors.muted,
-          ),
-        ),
       ],
     );
   }
@@ -2925,7 +2959,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 : l10n.pfcClosedDay,
             key: const Key('request-hours-note'),
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 14,
               height: 1.35,
               color: !hours.open ? AppColors.errorRed : AppColors.muted,
             ),
@@ -3037,6 +3071,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       const SizedBox(height: AppSpacing.md),
       CountryPhoneField(
         key: const Key('request-sender-phone'),
+        separateLines: true,
         controller: _senderPhone,
         labelText: l10n.prqSenderPhone,
         // Several businesses answer an ask: prices, not one estimate.
@@ -3064,6 +3099,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       const SizedBox(height: AppSpacing.md),
       CountryPhoneField(
         key: const Key('request-receiver-phone'),
+        separateLines: true,
         controller: _receiverPhone,
         labelText: l10n.prqReceiverPhone,
         initialCountryCode: receiverCountry,
@@ -3078,7 +3114,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           l10n.askHiddenNote,
           key: const Key('ask-hidden-note'),
           style: const TextStyle(
-            fontSize: 13,
+            fontSize: 14,
             height: 1.4,
             color: AppColors.muted,
           ),
@@ -3102,7 +3138,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               : l10n.spkSendQuote(option.businessName),
           key: const Key('request-estimate-note'),
           style: const TextStyle(
-            fontSize: 13,
+            fontSize: 14,
             height: 1.4,
             color: AppColors.muted,
           ),
@@ -3141,7 +3177,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 l10n.pclNotFullPrice,
                 key: const Key('request-not-full-price'),
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 14,
                   height: 1.3,
                   color: AppColors.muted,
                 ),
@@ -3156,7 +3192,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             l10n.spkSendWeighed,
             key: const Key('request-weighed-note'),
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               height: 1.4,
               color: AppColors.muted,
             ),
@@ -3221,7 +3257,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           ], l10n.odrAnd),
         ),
       l10n.askSeeRoute(
-        option.countryName.isEmpty ? option.countryId : option.countryName,
+        localizedCountryNameById(
+          option.countryId,
+          option.countryName.isEmpty ? option.countryId : option.countryName,
+          Localizations.localeOf(context),
+        ),
         _mode == 'air' ? l10n.askModeAir : l10n.askModeSea,
       ),
       if (collect)
@@ -3319,9 +3359,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         return;
       }
       final sent = await _service.submitAsk(
-        submitAskPayload([
-          for (final row in picked) _draft(row.option, asking: true),
-        ], photoBusinessId: photoBusinessId, photoLater: photoLater),
+        submitAskPayload(
+          [for (final row in picked) _draft(row.option, asking: true)],
+          photoBusinessId: photoBusinessId,
+          photoLater: photoLater,
+        ),
       );
       if (!mounted) return;
       _finishDraft();
@@ -3490,7 +3532,7 @@ class _PhotoTile extends StatelessWidget {
             right: -6,
             child: IconButton(
               tooltip: l10n.prqRemovePhoto,
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               onPressed: onRemove,
               icon: const Icon(Icons.cancel, size: 18, color: Colors.white),
             ),
@@ -3510,6 +3552,7 @@ class PackageRequestSentScreen extends StatelessWidget {
     required this.submitted,
     required this.businessName,
     required this.collect,
+    this.businessArea = '',
     this.service,
     this.when = '',
     this.where = '',
@@ -3537,6 +3580,9 @@ class PackageRequestSentScreen extends StatelessWidget {
 
   final RequestSubmitted submitted;
   final String businessName;
+
+  /// "Bronx, NY" under the business name; empty when unknown.
+  final String businessArea;
   final bool collect;
   final PackageRequestService? service;
 
@@ -3577,223 +3623,235 @@ class PackageRequestSentScreen extends StatelessWidget {
               ? l10n.prqSentPlanPickup(businessName, when, where)
               : l10n.prqSentPlanBring(when, where))
         : '';
-    return Scaffold(
-      backgroundColor: AppColors.cream,
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            const SizedBox(height: AppSpacing.xl),
-            const Icon(
-              Icons.check_circle_outline,
-              size: 48,
-              color: AppColors.sage,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              allSet
-                  ? (collect
-                        ? l10n.spkSentAllSetPickup(when, where)
-                        : l10n.spkSentAllSetBring(when, where))
-                  : l10n.prqSentTitle,
-              key: const Key('request-sent-title'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: allSet ? 18 : 22,
-                height: 1.3,
-                fontWeight: FontWeight.w700,
-                color: AppColors.ink,
+    return RequestTapTargets(
+      child: Scaffold(
+        backgroundColor: AppColors.cream,
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            children: [
+              const SizedBox(height: AppSpacing.xl),
+              const Icon(
+                Icons.check_circle_outline,
+                size: 48,
+                color: AppColors.sage,
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l10n.prqSentTo(businessName),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 14, color: AppColors.muted),
-            ),
-            if (!confirmed && !ready)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: Text(
-                  l10n.spkSentToQuote(businessName),
-                  key: const Key('request-sent-quote'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: AppColors.ink,
-                  ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                allSet
+                    ? (collect
+                          ? l10n.spkSentAllSetPickup(when, where)
+                          : l10n.spkSentAllSetBring(when, where))
+                    : l10n.prqSentTitle,
+                key: const Key('request-sent-title'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: allSet ? 18 : 22,
+                  height: 1.3,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
                 ),
               ),
-            if (plan.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: Text(
-                  plan,
-                  key: Key(
-                    arranging ? 'request-sent-arrange' : 'request-sent-plan',
-                  ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.prqSentTo(businessName),
+                key: const Key('request-sent-to'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, color: AppColors.muted),
+              ),
+              if (businessArea.isNotEmpty)
+                Text(
+                  businessArea,
+                  key: const Key('request-sent-area'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: AppColors.ink,
+                  style: const TextStyle(fontSize: 14, color: AppColors.muted),
+                ),
+              if (!confirmed && !ready)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Text(
+                    (total ?? 0) > 0
+                        ? l10n.spkSentRest(businessName)
+                        : l10n.spkSentToQuote(businessName),
+                    key: const Key('request-sent-quote'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.4,
+                      color: AppColors.ink,
+                    ),
                   ),
                 ),
+              if (plan.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Text(
+                    plan,
+                    key: Key(
+                      arranging ? 'request-sent-arrange' : 'request-sent-plan',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.4,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+              if (pieces.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                RequestCarsList(
+                  lines: pieces,
+                  title: l10n.prqSentPiecesHeading,
+                  icon: Icons.inventory_2_outlined,
+                  keyPrefix: 'request-piece-line',
+                ),
+              ],
+              if (cars.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
+              ],
+              if (photoLater) ...[
+                const SizedBox(height: AppSpacing.md),
+                _PhotoLaterCard(
+                  businessName: businessName,
+                  onAdd: () => Navigator.of(context).pushReplacement(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PackageRequestDetailScreen(
+                        requestId: submitted.requestId,
+                        token: submitted.token,
+                        service: service,
+                        focusPhoto: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              RequestCard(
+                child: Column(
+                  children: [
+                    Text(
+                      l10n.prqSentCode,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      submitted.code,
+                      key: const Key('request-sent-code'),
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.5,
+                        color: AppColors.cobaltDeep,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            if (pieces.isNotEmpty) ...[
+              if (confirmed) ...[
+                if (total != null)
+                  Text(
+                    l10n.spkSentTotal(formatRequestCents(total)),
+                    key: const Key('request-sent-total'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                Text(
+                  collect
+                      ? l10n.prqPayAtPickup
+                      : arranging
+                      ? l10n.prqPayAtHandover
+                      : l10n.prqPayAtDropOff,
+                  key: const Key('request-sent-pay'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 14, color: AppColors.muted),
+                ),
+                if (weighs)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      l10n.spkSendWeighed,
+                      key: const Key('request-sent-weighed'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ),
+              ] else ...[
+                RequestSectionTitle(l10n.prqNextSteps),
+                for (var i = 0; i < steps.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(
+                            color: AppColors.mist,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '${i + 1}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.cobaltDeep,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Text(
+                            steps[i],
+                            key: Key('request-next-step:$i'),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.4,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
               const SizedBox(height: AppSpacing.md),
-              RequestCarsList(
-                lines: pieces,
-                title: l10n.prqSentPiecesHeading,
-                icon: Icons.inventory_2_outlined,
-                keyPrefix: 'request-piece-line',
-              ),
-            ],
-            if (cars.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
-            ],
-            if (photoLater) ...[
-              const SizedBox(height: AppSpacing.md),
-              _PhotoLaterCard(
-                businessName: businessName,
-                onAdd: () => Navigator.of(context).pushReplacement(
+              RequestPrimaryButton(
+                key: const Key('request-see-request'),
+                label: l10n.prqSeeRequest,
+                onTap: () => Navigator.of(context).pushReplacement(
                   MaterialPageRoute<void>(
                     builder: (_) => PackageRequestDetailScreen(
                       requestId: submitted.requestId,
                       token: submitted.token,
                       service: service,
-                      focusPhoto: true,
                     ),
                   ),
                 ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextButton(
+                key: const Key('request-sent-done'),
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: Text(l10n.done),
               ),
             ],
-            const SizedBox(height: AppSpacing.lg),
-            RequestCard(
-              child: Column(
-                children: [
-                  Text(
-                    l10n.prqSentCode,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    submitted.code,
-                    key: const Key('request-sent-code'),
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.5,
-                      color: AppColors.cobaltDeep,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (confirmed) ...[
-              if (total != null)
-                Text(
-                  l10n.spkSentTotal(formatRequestCents(total)),
-                  key: const Key('request-sent-total'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
-                  ),
-                ),
-              const SizedBox(height: 4),
-              Text(
-                collect
-                    ? l10n.prqPayAtPickup
-                    : arranging
-                    ? l10n.prqPayAtHandover
-                    : l10n.prqPayAtDropOff,
-                key: const Key('request-sent-pay'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: AppColors.muted),
-              ),
-              if (weighs)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    l10n.spkSendWeighed,
-                    key: const Key('request-sent-weighed'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      height: 1.4,
-                      color: AppColors.muted,
-                    ),
-                  ),
-                ),
-            ] else ...[
-              RequestSectionTitle(l10n.prqNextSteps),
-              for (var i = 0; i < steps.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 24,
-                        height: 24,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(
-                          color: AppColors.mist,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Text(
-                          '${i + 1}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.cobaltDeep,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Text(
-                          steps[i],
-                          key: Key('request-next-step:$i'),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            height: 1.4,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            RequestPrimaryButton(
-              key: const Key('request-see-request'),
-              label: l10n.prqSeeRequest,
-              onTap: () => Navigator.of(context).pushReplacement(
-                MaterialPageRoute<void>(
-                  builder: (_) => PackageRequestDetailScreen(
-                    requestId: submitted.requestId,
-                    token: submitted.token,
-                    service: service,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextButton(
-              key: const Key('request-sent-done'),
-              onPressed: () => Navigator.of(context).maybePop(),
-              child: Text(l10n.done),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -3840,7 +3898,7 @@ class _PhotoLaterCard extends StatelessWidget {
           Text(
             l10n.pfcPhotoLaterBody(businessName),
             style: const TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               color: AppColors.muted,
             ),

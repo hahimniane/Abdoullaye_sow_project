@@ -1,4 +1,7 @@
+import 'package:flutter/widgets.dart' show Locale;
+
 import '../models/destination_country.dart';
+import 'country_names_fr.dart';
 
 class CountryCatalog {
   const CountryCatalog._();
@@ -1260,4 +1263,43 @@ DestinationCountry? countryByCode(String? code) {
     if (country.displayCode == wanted) return country;
   }
   return null;
+}
+
+/// The name to show for a country: French from [countryNamesFr] when the
+/// locale is French and [code] (ISO alpha-2, any case) is known, else
+/// [fallbackName] (the English name the server and catalog use). Display
+/// only: ids, codes and English names are what is sent.
+String localizedCountryName(String? code, String fallbackName, Locale locale) {
+  if (locale.languageCode != 'fr') return fallbackName;
+  final french = countryNamesFr[(code ?? '').trim().toUpperCase()];
+  return french == null || french.isEmpty ? fallbackName : french;
+}
+
+/// [localizedCountryName] for a catalog id ("guinea") or, failing that, an
+/// English [fallbackName] the catalog knows by slug.
+String localizedCountryNameById(String id, String fallbackName, Locale locale) {
+  if (locale.languageCode != 'fr') return fallbackName;
+  var country = CountryCatalog.all.where((c) => c.id == id).firstOrNull;
+  if (country == null) {
+    final slug = fallbackName
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    country = CountryCatalog.all.where((c) => c.id == slug).firstOrNull;
+  }
+  return localizedCountryName(country?.displayCode, fallbackName, locale);
+}
+
+/// Lower case with the common French accents folded, so "cote" finds
+/// "Côte d’Ivoire" and "etats" finds "États-Unis".
+String foldForSearch(String text) {
+  const from = 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿœæ’';
+  const to = 'aaaaaaceeeeiiiinooooouuuuyyoa\'';
+  final out = StringBuffer();
+  for (final rune in text.toLowerCase().runes) {
+    final ch = String.fromCharCode(rune);
+    final i = from.indexOf(ch);
+    out.write(i < 0 ? ch : to[i]);
+  }
+  return out.toString();
 }

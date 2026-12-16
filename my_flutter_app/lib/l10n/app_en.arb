@@ -8851,8 +8851,8 @@
   "prqRemovePhoto": "Remove photo",
   "prqRemovePiece": "Remove piece",
   "prqAddPiece": "+ Add another piece",
-  "prqEstimateNoteBring": "The business sends you an estimate on WhatsApp before anything is decided. You pay when you drop it off.",
-  "prqEstimateNoteCollect": "The business sends you an estimate on WhatsApp before anything is decided. You pay when it is collected.",
+  "prqEstimateNoteBring": "The business sends you an estimate on WhatsApp before anything is decided.",
+  "prqEstimateNoteCollect": "The business sends you an estimate on WhatsApp before anything is decided.",
   "prqSendRequest": "Send request",
   "prqSending": "Sending…",
   "prqWaitPhotos": "Wait for the photos to finish uploading.",
@@ -8878,10 +8878,10 @@
   },
   "prqNext1Ready": "Your estimate is ready already: open it to see the prices.",
   "prqNext2": "Open the estimate and tap Confirm if it suits you.",
-  "prqNext3Bring": "Bring your pieces on the day you planned and pay there.",
-  "prqNext3Collect": "The business collects your pieces and you pay then.",
+  "prqNext3Bring": "Bring your items on the day you planned.",
+  "prqNext3Collect": "The business collects your items.",
   "prqPayAtHandover": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
-  "prqNext3Arrange": "The business contacts you to arrange the hand-over, and you pay when you hand it over.",
+  "prqNext3Arrange": "The business contacts you to arrange the hand-over.",
   "prqSentPlanArrange": "The business will contact you to arrange the hand-over.",
   "prqSentPiecesHeading": "Your packages",
   "prqSentPlanBring": "You bring it {when} to {where}.",
@@ -12895,7 +12895,7 @@
   "@spkSendWeighed": {
     "description": "Under Send and on the sent page when something is priced by weight."
   },
-  "spkSendQuote": "{business} will send you the price of the items to quote on WhatsApp.",
+  "spkSendQuote": "{business} will send your price on WhatsApp.",
   "@spkSendQuote": {
     "description": "Under Send when some pieces have no price yet.",
     "placeholders": {
@@ -12937,7 +12937,7 @@
       }
     }
   },
-  "spkSentToQuote": "{business} will send the price for the items to quote.",
+  "spkSentToQuote": "{business} will send your price on WhatsApp.",
   "@spkSentToQuote": {
     "description": "Sent page when some pieces have no price yet.",
     "placeholders": {
@@ -15162,7 +15162,7 @@
   "cwlKindOther": "Something else",
   "cwlConsent": "Message me on WhatsApp when it's available",
   "cwlSubmit": "Tell me when it's available",
-  "cwlThanks": "Thanks. We'll message you on WhatsApp as soon as a company ships to {country}.",
+  "cwlThanks": "Thanks. We’ll message you on WhatsApp as soon as shipping to {country} opens.",
   "@cwlThanks": {"placeholders": {"country": {"type": "String"}}},
   "cwlServed": "Good news, companies already ship there.",
   "cwlContinue": "Continue",
@@ -15373,5 +15373,15 @@
   "askAnswered": "{answered, plural, =0{No answer yet} =1{1 business has answered} other{{answered} businesses have answered}}",
   "@askAnswered": {"placeholders": {"answered": {"type": "int"}}},
   "pfcClosedDay": "Closed that day. Pick another day.",
-  "pfcFieldRequired": "Required"
+  "pfcFieldRequired": "Required",
+  "pfcYourBusiness": "Your shipping business",
+  "spkSentRest": "{business} will send the rest of your price on WhatsApp.",
+  "@spkSentRest": {"placeholders": {"business": {"type": "String"}}},
+  "pfcErrCarMakeTyped": "Type the make.",
+  "pfcErrCarModelTyped": "Type the model.",
+  "cwlConsentNote": "By pressing the button, you agree that we message you on WhatsApp when shipping to this country opens.",
+  "cwlChooseAnother": "Choose another country",
+  "pfcWindowHint": "Pick a 2-hour window during opening hours.",
+  "pfcPhoneInternational": "International number: {number}",
+  "@pfcPhoneInternational": {"placeholders": {"number": {"type": "String"}}}
 }

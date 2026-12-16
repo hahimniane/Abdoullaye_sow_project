@@ -30882,13 +30882,13 @@ abstract class AppLocalizations {
   /// No description provided for @prqEstimateNoteBring.
   ///
   /// In en, this message translates to:
-  /// **'The business sends you an estimate on WhatsApp before anything is decided. You pay when you drop it off.'**
+  /// **'The business sends you an estimate on WhatsApp before anything is decided.'**
   String get prqEstimateNoteBring;
 
   /// No description provided for @prqEstimateNoteCollect.
   ///
   /// In en, this message translates to:
-  /// **'The business sends you an estimate on WhatsApp before anything is decided. You pay when it is collected.'**
+  /// **'The business sends you an estimate on WhatsApp before anything is decided.'**
   String get prqEstimateNoteCollect;
 
   /// No description provided for @prqSendRequest.
@@ -30960,13 +30960,13 @@ abstract class AppLocalizations {
   /// No description provided for @prqNext3Bring.
   ///
   /// In en, this message translates to:
-  /// **'Bring your pieces on the day you planned and pay there.'**
+  /// **'Bring your items on the day you planned.'**
   String get prqNext3Bring;
 
   /// No description provided for @prqNext3Collect.
   ///
   /// In en, this message translates to:
-  /// **'The business collects your pieces and you pay then.'**
+  /// **'The business collects your items.'**
   String get prqNext3Collect;
 
   /// No description provided for @prqPayAtHandover.
@@ -30978,7 +30978,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqNext3Arrange.
   ///
   /// In en, this message translates to:
-  /// **'The business contacts you to arrange the hand-over, and you pay when you hand it over.'**
+  /// **'The business contacts you to arrange the hand-over.'**
   String get prqNext3Arrange;
 
   /// No description provided for @prqSentPlanArrange.
@@ -38823,7 +38823,7 @@ abstract class AppLocalizations {
   /// Under Send when some pieces have no price yet.
   ///
   /// In en, this message translates to:
-  /// **'{business} will send you the price of the items to quote on WhatsApp.'**
+  /// **'{business} will send your price on WhatsApp.'**
   String spkSendQuote(String business);
 
   /// Headline of the sent page for a priced drop-off.
@@ -38847,7 +38847,7 @@ abstract class AppLocalizations {
   /// Sent page when some pieces have no price yet.
   ///
   /// In en, this message translates to:
-  /// **'{business} will send the price for the items to quote.'**
+  /// **'{business} will send your price on WhatsApp.'**
   String spkSentToQuote(String business);
 
   /// State card of a request confirmed in the form.
@@ -43683,7 +43683,7 @@ abstract class AppLocalizations {
   /// No description provided for @cwlThanks.
   ///
   /// In en, this message translates to:
-  /// **'Thanks. We\'ll message you on WhatsApp as soon as a company ships to {country}.'**
+  /// **'Thanks. We’ll message you on WhatsApp as soon as shipping to {country} opens.'**
   String cwlThanks(String country);
 
   /// No description provided for @cwlServed.
@@ -44459,6 +44459,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Required'**
   String get pfcFieldRequired;
+
+  /// No description provided for @pfcYourBusiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Your shipping business'**
+  String get pfcYourBusiness;
+
+  /// No description provided for @spkSentRest.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} will send the rest of your price on WhatsApp.'**
+  String spkSentRest(String business);
+
+  /// No description provided for @pfcErrCarMakeTyped.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the make.'**
+  String get pfcErrCarMakeTyped;
+
+  /// No description provided for @pfcErrCarModelTyped.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the model.'**
+  String get pfcErrCarModelTyped;
+
+  /// No description provided for @cwlConsentNote.
+  ///
+  /// In en, this message translates to:
+  /// **'By pressing the button, you agree that we message you on WhatsApp when shipping to this country opens.'**
+  String get cwlConsentNote;
+
+  /// No description provided for @cwlChooseAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another country'**
+  String get cwlChooseAnother;
+
+  /// No description provided for @pfcWindowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a 2-hour window during opening hours.'**
+  String get pfcWindowHint;
+
+  /// No description provided for @pfcPhoneInternational.
+  ///
+  /// In en, this message translates to:
+  /// **'International number: {number}'**
+  String pfcPhoneInternational(String number);
 }
 
 class _AppLocalizationsDelegate

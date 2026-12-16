@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/package_asks.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
@@ -291,7 +292,11 @@ class MyAskCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  ask.destinationName,
+                  localizedCountryNameById(
+                    ask.destinationId,
+                    ask.destinationName,
+                    Localizations.localeOf(context),
+                  ),
                   style: const TextStyle(fontSize: 13, color: AppColors.muted),
                 ),
               ),

@@ -77,8 +77,7 @@ Future<void> _form(
         clock: () => DateTime.utc(2026, 10, 22, 16),
         photoPicker: (_) async => null,
         addressSuggestions: (_) async => const [],
-        draftStore:
-            store ?? RequestDraftStore(storage: _Memory()),
+        draftStore: store ?? RequestDraftStore(storage: _Memory()),
       ),
     ),
   );
@@ -301,6 +300,58 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Continue where you left off?'), findsNothing);
       expect(storage.data, isEmpty);
+    });
+  });
+
+  group('French country names and the waiting list', () {
+    FakePackageRequests two() =>
+        FakePackageRequests()
+          ..options = RequestOptions.fromResponse({
+            'options': [
+              _option('b1', 'Dala Shipping'),
+              {
+                ..._option('b2', 'Freetown Cargo'),
+                'country': {'id': 'sierra-leone', 'name': 'Sierra Leone'},
+              },
+            ],
+          });
+
+    testWidgets('French picker shows and finds French names', (tester) async {
+      await _form(tester, two(), locale: const Locale('fr'));
+      await _tap(tester, 'request-country');
+      expect(find.text('Guinée'), findsWidgets);
+      expect(find.text('Sierra Leone'), findsWidgets);
+      // English search still finds it, accents do not matter in French.
+      await tester.enterText(
+        find.byKey(const Key('lot-option-search')),
+        'guinea',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Guinée'), findsWidgets);
+      await tester.enterText(
+        find.byKey(const Key('lot-option-search')),
+        'etats',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('États-Unis'), findsWidgets);
+    });
+
+    testWidgets('uncovered country: no progress, no checkbox, consent note', (
+      tester,
+    ) async {
+      await _form(tester, two());
+      await _tap(tester, 'request-country');
+      await tester.enterText(
+        find.byKey(const Key('lot-option-search')),
+        'Mali',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mali').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('request-progress-text')), findsNothing);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(find.byKey(const Key('waitlist-consent-note')), findsOneWidget);
+      expect(find.byKey(const Key('waitlist-choose-another')), findsOneWidget);
     });
   });
 }

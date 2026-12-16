@@ -64,14 +64,14 @@ void main() {
       expect(const BasketCar().description, '');
     });
 
-    test('complete needs make, model and a year from 1950 to next year', () {
+    test('complete needs make, model and a year from 1960 to next year', () {
       expect(carLineComplete(_camry, nowYear: 2026), isTrue);
       expect(
-        carLineComplete(_camry.copyWith(year: '1949'), nowYear: 2026),
+        carLineComplete(_camry.copyWith(year: '1959'), nowYear: 2026),
         isFalse,
       );
       expect(
-        carLineComplete(_camry.copyWith(year: '1950'), nowYear: 2026),
+        carLineComplete(_camry.copyWith(year: '1960'), nowYear: 2026),
         isTrue,
       );
       expect(

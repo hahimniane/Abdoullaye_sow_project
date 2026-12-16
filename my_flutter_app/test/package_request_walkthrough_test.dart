@@ -358,10 +358,7 @@ void main() {
       expect(find.textContaining('day you planned'), findsNothing);
       expect(find.byKey(const Key('request-sent-plan')), findsNothing);
       expect(
-        find.text(
-          'The business contacts you to arrange the hand-over, and you pay '
-          'when you hand it over.',
-        ),
+        find.text('The business contacts you to arrange the hand-over.'),
         findsOneWidget,
       );
     });
@@ -393,7 +390,7 @@ void main() {
     ) async {
       await _pump(tester, sent(status: 'new'));
       expect(
-        find.text('Bring your pieces on the day you planned and pay there.'),
+        find.text('Bring your items on the day you planned.'),
         findsOneWidget,
       );
     });
