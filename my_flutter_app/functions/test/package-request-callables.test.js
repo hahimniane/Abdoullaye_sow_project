@@ -1828,7 +1828,7 @@ describe("ask for a photo", () => {
             Buffer.from("this is text, not an image").toString("base64"))),
         "photo_bytes_invalid");
         const huge = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
-          Buffer.alloc(1.6 * 1024 * 1024, 1)]).toString("base64");
+          Buffer.alloc(2.1 * 1024 * 1024, 1)]).toString("base64");
         assert.equal(await reasonOf(addPhoto(token, "p1", huge)),
             "photo_bytes_invalid");
         assert.equal(await reasonOf(addPhoto("not-a-token", "p1")),
