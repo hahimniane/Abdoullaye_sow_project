@@ -279,7 +279,7 @@ test("the contact page: WhatsApp first, no dead links, no paused service", () =>
   assert.ok(en.includes("Send on WhatsApp") && en.includes("Send by email") && en.includes("you@email.com"));
   assert.ok(fr.includes("vous@email.com") && !fr.includes("you@email.com"));
   assert.ok(!/partiel|partial/i.test(fr + en));
-  assert.ok(/<li hidden data-cms-contact-row="supportPhone">/.test(fr));
+  assert.ok(/<li hidden data-cms-contact-item="supportPhone">/.test(fr));
   assert.ok(!/href="contact\.html" data-cms-contact="whatsapp"/.test(fr));
 });
 

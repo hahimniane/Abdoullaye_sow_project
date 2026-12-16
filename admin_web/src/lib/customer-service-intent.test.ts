@@ -123,9 +123,10 @@ test("public CTAs deep-link to every guest customer journey", () => {
     "barrel",
     "car-transport",
     "parking",
-    "shared-barrels",
     "cars",
   ]) {
+    // Shared barrels are paused: their card only lived on in an HTML comment
+    // and was removed with it (2026-12-16).
     const expected = `https://customer.laawoldigital.com/?service=${service}`;
     assert.ok(home.includes(expected), `homepage ${service} CTA`);
     assert.ok(services.includes(expected), `services page ${service} CTA`);
@@ -156,7 +157,8 @@ test("the public tracking page sends guests to the lookup, not sign-in", () => {
   assert.match(tracking, /name="code"/);
   assert.match(
     tracking,
-    /href="https:\/\/customer\.laawoldigital\.com\/\?service=tracking"/,
+    // Every customer link now carries the page's language.
+    /href="https:\/\/customer\.laawoldigital\.com\/\?service=tracking&amp;lang=fr"/,
     "the closing CTA must still deep-link to guest tracking",
   );
   // A bare console link anywhere on this page is the regression: it looks
