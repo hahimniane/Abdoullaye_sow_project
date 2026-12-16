@@ -26827,11 +26827,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pfcTrustOne =>
-      'Seule l’entreprise choisie voit votre numéro. Elle répond sur WhatsApp. Rien n’est payé maintenant.';
+      'Seule l’entreprise choisie voit votre numéro. Elle répond sur WhatsApp.';
 
   @override
   String get pfcTrustMany =>
-      'Seules les entreprises choisies voient votre numéro. Elles répondent sur WhatsApp. Rien n’est payé maintenant.';
+      'Les entreprises voient ce que vous envoyez, pas votre nom ni votre numéro, tant que vous n’en avez pas choisi une. Elles répondent sur WhatsApp.';
 
   @override
   String pfcStepOf(int step, int total) {
@@ -26883,8 +26883,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pfcPhotoLaterButton => 'Ajoutez votre photo';
 
   @override
-  String get pfcPhotoLaterAskHint =>
-      'Ajoutez-la depuis la page de votre demande.';
+  String get pfcAskPhotoLaterBody =>
+      'Ajoutez-la ici : elle arrive chez toutes les entreprises que vous avez sollicitées.';
+
+  @override
+  String get pfcAskPhotoSent =>
+      'Photo envoyée à toutes les entreprises sollicitées.';
 
   @override
   String get pfcPhotoCustomerTitle => 'Ajoutez votre photo';

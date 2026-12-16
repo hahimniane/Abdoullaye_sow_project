@@ -3109,17 +3109,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         }),
       ),
       const SizedBox(height: AppSpacing.lg),
-      if (asking)
-        Text(
-          l10n.askHiddenNote,
-          key: const Key('ask-hidden-note'),
-          style: const TextStyle(
-            fontSize: 14,
-            height: 1.4,
-            color: AppColors.muted,
-          ),
-        )
-      else
+      // Asking several: who sees what is said once, in the trust line above
+      // Send.
+      if (!asking)
         Text(
           ready
               ? (collect

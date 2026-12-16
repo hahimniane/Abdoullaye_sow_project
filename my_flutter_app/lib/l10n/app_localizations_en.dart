@@ -26436,11 +26436,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pfcTrustOne =>
-      'Only the business you chose sees your number. It answers on WhatsApp. Nothing is paid now.';
+      'Only the business you chose sees your number. It answers on WhatsApp.';
 
   @override
   String get pfcTrustMany =>
-      'Only the businesses you chose see your number. They answer on WhatsApp. Nothing is paid now.';
+      'Businesses see what you’re sending, not your name or number, until you choose one. They answer on WhatsApp.';
 
   @override
   String pfcStepOf(int step, int total) {
@@ -26490,7 +26490,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pfcPhotoLaterButton => 'Add your photo';
 
   @override
-  String get pfcPhotoLaterAskHint => 'Add it from your request page.';
+  String get pfcAskPhotoLaterBody =>
+      'Add it here: it reaches every business you asked.';
+
+  @override
+  String get pfcAskPhotoSent => 'Photo sent to every business you asked.';
 
   @override
   String get pfcPhotoCustomerTitle => 'Add your photo';

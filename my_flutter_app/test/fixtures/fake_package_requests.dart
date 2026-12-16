@@ -178,6 +178,15 @@ class FakePackageRequests implements PackageRequestService {
   @override
   Future<String> photoUrl(String path) async => '';
 
+  @override
+  Future<void> addAskPhoto({
+    required String askToken,
+    required Uint8List bytes,
+  }) => _record('addPackageRequestPhotoByToken', {
+    'askToken': askToken,
+    'bytes': bytes.length,
+  });
+
   /// What `addPackageRequestPhoto` answers.
   RequestPhotoAdded photoAdded = const RequestPhotoAdded(
     pieceId: '',

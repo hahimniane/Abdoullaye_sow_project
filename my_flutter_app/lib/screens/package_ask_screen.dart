@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 
 import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
@@ -74,10 +75,14 @@ class PackageAskSentScreen extends StatelessWidget {
     this.clock = DateTime.now,
     this.cars = const [],
     this.photoLater = false,
+    this.photoPicker = pickRequestPhoto,
   });
 
-  /// "Send now, add the photo later" was chosen: say where to add it.
+  /// "Send now, add the photo later" was chosen: offer to add it here.
   final bool photoLater;
+
+  /// The camera or the library; tests set it.
+  final RequestPhotoPicker photoPicker;
 
   /// One line per car sent ("2015 Toyota Camry · Runs: Yes").
   final List<String> cars;
@@ -138,31 +143,10 @@ class PackageAskSentScreen extends StatelessWidget {
             ],
             if (photoLater) ...[
               const SizedBox(height: AppSpacing.md),
-              RequestCard(
-                key: const Key('ask-photo-later'),
-                color: AppColors.mist,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.pfcPhotoLaterTitle,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.pfcPhotoLaterAskHint,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        height: 1.4,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
+              AskPhotoLaterCard(
+                token: submitted.token,
+                service: service,
+                photoPicker: photoPicker,
               ),
             ],
             RequestSectionTitle(l10n.askSentPricesSoFar),
@@ -262,6 +246,7 @@ class PackageAskSentScreen extends StatelessWidget {
                     token: submitted.token,
                     service: service,
                     clock: clock,
+                    photoPicker: photoPicker,
                   ),
                 ),
               ),
@@ -284,6 +269,171 @@ class PackageAskSentScreen extends StatelessWidget {
   }
 }
 
+/// After "Send now, add the photo later" on a request sent to several
+/// businesses: the customer adds the photo here, once, and every business
+/// asked gets it (`addPackageRequestPhotoByToken {askToken}`). The link
+/// token is the capability, so no sign-in is needed.
+class AskPhotoLaterCard extends StatefulWidget {
+  const AskPhotoLaterCard({
+    super.key,
+    required this.token,
+    this.service,
+    this.photoPicker = pickRequestPhoto,
+    this.onSent,
+  });
+
+  final String token;
+  final PackageRequestService? service;
+  final RequestPhotoPicker photoPicker;
+
+  /// The photo arrived: the page reads the ask again.
+  final VoidCallback? onSent;
+
+  @override
+  State<AskPhotoLaterCard> createState() => _AskPhotoLaterCardState();
+}
+
+class _AskPhotoLaterCardState extends State<AskPhotoLaterCard> {
+  late final PackageRequestService _service =
+      widget.service ?? FirebasePackageRequestService();
+
+  bool _busy = false;
+  bool _sent = false;
+  String _error = '';
+
+  Future<void> _add() async {
+    if (_busy) return;
+    final l10n = AppLocalizations.of(context)!;
+    final source = await pickLotOption<ImageSource>(
+      context,
+      title: l10n.pfcPhotoLaterButton,
+      options: [
+        LotOption(ImageSource.camera, l10n.prqTakePhoto),
+        LotOption(ImageSource.gallery, l10n.prqChoosePhoto),
+      ],
+    );
+    if (source == null || !mounted) return;
+    PickedRequestPhoto? picked;
+    try {
+      picked = await widget.photoPicker(source);
+    } catch (_) {
+      picked = null;
+    }
+    if (picked == null || !mounted) return;
+    final problem = requestPhotoProblem(picked.bytes);
+    if (problem != null) {
+      AppHaptics.refuse();
+      setState(
+        () => _error = problem == 'photo_too_large'
+            ? l10n.prqPhotoTooLarge
+            : l10n.prqPhotoNotImage,
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    // Never leaves a spinner behind: a call that does not answer is a
+    // failure the customer can try again.
+    try {
+      await _service
+          .addAskPhoto(askToken: widget.token, bytes: picked.bytes)
+          .timeout(
+            const Duration(seconds: 75),
+            onTimeout: () => throw const RequestFailure(
+              RequestRefusal(code: 'deadline-exceeded'),
+            ),
+          );
+      if (!mounted) return;
+      AppHaptics.commit();
+      setState(() => _sent = true);
+      widget.onSent?.call();
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      setState(() => _error = requestRefusalText(l10n, failure.refusal));
+    } catch (_) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      setState(() => _error = l10n.prqErrGeneric);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return RequestCard(
+      key: const Key('ask-photo-later'),
+      color: AppColors.mist,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                _sent
+                    ? Icons.check_circle_outline
+                    : Icons.photo_camera_outlined,
+                size: 22,
+                color: _sent ? AppColors.sage : AppColors.cobaltDeep,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  _sent ? l10n.pfcAskPhotoSent : l10n.pfcPhotoLaterTitle,
+                  key: Key(
+                    _sent ? 'ask-photo-later-sent' : 'ask-photo-later-title',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!_sent) ...[
+            const SizedBox(height: 4),
+            Text(
+              l10n.pfcAskPhotoLaterBody,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: AppColors.muted,
+              ),
+            ),
+            if (_error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  _error,
+                  key: const Key('ask-photo-later-error'),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: AppColors.errorRed,
+                  ),
+                ),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            RequestPrimaryButton(
+              key: const Key('ask-photo-later-add'),
+              label: l10n.pfcPhotoLaterButton,
+              busy: _busy,
+              busyLabel: l10n.prqPhotoSending,
+              onTap: _busy ? null : _add,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The ask page.
 // ---------------------------------------------------------------------------
@@ -300,6 +450,7 @@ class PackageAskScreen extends StatefulWidget {
     required this.token,
     this.service,
     this.clock = DateTime.now,
+    this.photoPicker = pickRequestPhoto,
   });
 
   final String token;
@@ -307,6 +458,9 @@ class PackageAskScreen extends StatefulWidget {
 
   /// Now; tests set it.
   final DateTime Function() clock;
+
+  /// The camera or the library; tests set it.
+  final RequestPhotoPicker photoPicker;
 
   @override
   State<PackageAskScreen> createState() => _PackageAskScreenState();
@@ -327,6 +481,10 @@ class _PackageAskScreenState extends State<PackageAskScreen>
 
   /// "Choose another business" was tapped on a chosen ask.
   bool _switching = false;
+
+  /// The photo promised "later" was added on this page: its "sent" line
+  /// stays after the ask is read again.
+  bool _photoSent = false;
   int _ticket = 0;
   Timer? _refresh;
   Timer? _safety;
@@ -728,6 +886,18 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           color: left == Duration.zero ? AppColors.errorRed : AppColors.warn,
         ),
       ),
+      if (ask.photoAskOpen || _photoSent) ...[
+        const SizedBox(height: AppSpacing.md),
+        AskPhotoLaterCard(
+          token: widget.token,
+          service: _service,
+          photoPicker: widget.photoPicker,
+          onSent: () {
+            setState(() => _photoSent = true);
+            unawaited(_fetch());
+          },
+        ),
+      ],
       if (ask.priced.length > 1) ..._sortChips(l10n),
       const SizedBox(height: AppSpacing.md),
       for (final offer in offers)

@@ -229,7 +229,8 @@ void main() {
       // Two ticked: the ask flow, no day step.
       expect(find.byKey(const Key('request-planned-day')), findsNothing);
       expect(find.byKey(const Key('ask-send')), findsOneWidget);
-      expect(find.byKey(const Key('ask-hidden-note')), findsOneWidget);
+      // Who sees what is said once: the trust line above Send.
+      expect(find.byKey(const Key('ask-hidden-note')), findsNothing);
       expect(find.byKey(const Key('request-trust-line')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

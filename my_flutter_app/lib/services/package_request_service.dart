@@ -181,6 +181,15 @@ abstract interface class PackageRequestService {
     required Uint8List bytes,
   });
 
+  /// "Send now, add the photo later" on a request sent to several
+  /// businesses (`addPackageRequestPhotoByToken {askToken, imageBase64}`):
+  /// one photo, shared with every business asked. The link token is the
+  /// capability, so no sign-in is needed.
+  Future<void> addAskPhoto({
+    required String askToken,
+    required Uint8List bytes,
+  });
+
   /// The business asks the customer for a photo
   /// (`askPackageRequestPhoto {businessId, requestId, note}`).
   Future<RequestPhotoAsked> askForPhoto({
@@ -563,6 +572,17 @@ class FirebasePackageRequestService implements PackageRequestService {
     }),
     pieceId,
   );
+
+  @override
+  Future<void> addAskPhoto({
+    required String askToken,
+    required Uint8List bytes,
+  }) async {
+    await _call('addPackageRequestPhotoByToken', {
+      'askToken': askToken,
+      'imageBase64': base64Encode(bytes),
+    });
+  }
 
   @override
   Future<RequestPhotoAsked> askForPhoto({

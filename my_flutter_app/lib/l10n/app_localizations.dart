@@ -44259,13 +44259,13 @@ abstract class AppLocalizations {
   /// No description provided for @pfcTrustOne.
   ///
   /// In en, this message translates to:
-  /// **'Only the business you chose sees your number. It answers on WhatsApp. Nothing is paid now.'**
+  /// **'Only the business you chose sees your number. It answers on WhatsApp.'**
   String get pfcTrustOne;
 
   /// No description provided for @pfcTrustMany.
   ///
   /// In en, this message translates to:
-  /// **'Only the businesses you chose see your number. They answer on WhatsApp. Nothing is paid now.'**
+  /// **'Businesses see what you’re sending, not your name or number, until you choose one. They answer on WhatsApp.'**
   String get pfcTrustMany;
 
   /// No description provided for @pfcStepOf.
@@ -44352,11 +44352,17 @@ abstract class AppLocalizations {
   /// **'Add your photo'**
   String get pfcPhotoLaterButton;
 
-  /// No description provided for @pfcPhotoLaterAskHint.
+  /// No description provided for @pfcAskPhotoLaterBody.
   ///
   /// In en, this message translates to:
-  /// **'Add it from your request page.'**
-  String get pfcPhotoLaterAskHint;
+  /// **'Add it here: it reaches every business you asked.'**
+  String get pfcAskPhotoLaterBody;
+
+  /// No description provided for @pfcAskPhotoSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo sent to every business you asked.'**
+  String get pfcAskPhotoSent;
 
   /// No description provided for @pfcPhotoCustomerTitle.
   ///

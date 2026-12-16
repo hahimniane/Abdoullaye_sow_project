@@ -416,6 +416,7 @@ class PackageAsk {
     this.canAskAgain = false,
     this.canCancel = false,
     this.nextAskToken = '',
+    this.photoAskOpen = false,
     this.skew = Duration.zero,
   });
 
@@ -458,6 +459,7 @@ class PackageAsk {
       canAskAgain: _bool(m['canAskAgain']),
       canCancel: _bool(m['canCancel']),
       nextAskToken: _text(m['nextAskToken']),
+      photoAskOpen: _bool(m['photoAskOpen']),
       skew: serverNow == null || deviceNow == null
           ? Duration.zero
           : serverNow.difference(deviceNow),
@@ -498,6 +500,10 @@ class PackageAsk {
 
   /// The ask this one was replaced by ("Ask again" was pressed).
   final String nextAskToken;
+
+  /// The customer sent "now, photo later" and no photo has arrived yet:
+  /// the page offers to add it (`addPackageRequestPhotoByToken {askToken}`).
+  final bool photoAskOpen;
 
   /// Server time minus the phone's at the moment it answered.
   final Duration skew;
