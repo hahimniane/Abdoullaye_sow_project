@@ -380,6 +380,32 @@ void main() {
       expect(find.byKey(const Key('photo-ask-done-thumb:0')), findsOneWidget);
     });
 
+    // 2026-12-16, the first real ask: opened from the WhatsApp button on a
+    // signed-out phone, the photo went through the call that needs an
+    // account and was refused ("This app couldn't be verified").
+    testWidgets('opened from the link, the photo goes with the link code', (
+      tester,
+    ) async {
+      const token = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
+      final fake = FakePackageRequests()
+        ..byToken = _req('new', photoAsk: _ask());
+      await _pump(
+        tester,
+        PackageRequestDetailScreen(
+          token: token,
+          service: fake,
+          photoPicker: (_) async => PickedRequestPhoto(_png),
+        ),
+      );
+      await addPhoto(tester, 'p1');
+      expect(fake.of('addPackageRequestPhoto'), isEmpty);
+      final call = fake.of('addPackageRequestPhotoByToken').single;
+      expect(call['token'], token);
+      expect(call['pieceId'], 'p1');
+      expect(call.containsKey('requestId'), isFalse);
+      expect(find.byKey(const Key('photo-ask-sent:p1:0')), findsOneWidget);
+    });
+
     testWidgets('shows progress while it goes up, never a stuck spinner', (
       tester,
     ) async {

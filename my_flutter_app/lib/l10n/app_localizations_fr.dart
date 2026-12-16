@@ -3271,6 +3271,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get trackingLinkInvalid => 'Ce lien de suivi n\'est pas valide.';
 
   @override
+  String get requestLinkInvalid =>
+      'Ce lien ne fonctionne pas. Ouvrez le dernier message que nous vous avons envoyé sur WhatsApp.';
+
+  @override
   String get guestTrackingSubmit => 'Suivre';
 
   @override

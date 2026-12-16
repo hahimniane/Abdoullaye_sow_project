@@ -770,6 +770,29 @@ void main() {
 
   group('links', () {
     const token = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
+    // 2026-12-16: a request link with a short code opened the app on nothing.
+    test('a request or ask link whose code cannot be read is still one', () {
+      Uri at(String rest) =>
+          Uri.parse('https://customer.laawoldigital.com$rest');
+      expect(packageRequestLinkFromUri(at('/e/test-photo-ask')), isNull);
+      for (final rest in [
+        '/e/test-photo-ask',
+        '/a/short',
+        '/e/',
+        '/?service=package-estimate&t=x',
+        '/?service=package-ask',
+      ]) {
+        expect(isRequestLinkAttempt(at(rest)), isTrue, reason: rest);
+      }
+      for (final rest in ['/t/CL-ABC234', '/r/conakry', '/', '/i/IT-ABC234']) {
+        expect(isRequestLinkAttempt(at(rest)), isFalse, reason: rest);
+      }
+      expect(
+        isRequestLinkAttempt(Uri.parse('https://example.com/e/whatever')),
+        isFalse,
+      );
+      expect(isRequestLinkAttempt(null), isFalse);
+    });
     test('the estimate page and the request form', () {
       expect(
         packageRequestLinkFromUri(

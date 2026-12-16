@@ -443,6 +443,11 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
             requestId: _requestIdFor(request),
             pieceId: pieceId,
             bytes: bytes,
+            // Opened from the WhatsApp button: the link's own code, which
+            // needs no account (2026-12-16: a signed-out phone was refused).
+            // The sender's own request, opened from their list, keeps the
+            // signed-in call.
+            token: widget.token,
           )
           .timeout(
             const Duration(seconds: 75),

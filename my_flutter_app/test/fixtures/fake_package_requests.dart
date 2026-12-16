@@ -199,12 +199,18 @@ class FakePackageRequests implements PackageRequestService {
     required String requestId,
     required String pieceId,
     required Uint8List bytes,
+    String token = '',
   }) async {
-    await _record('addPackageRequestPhoto', {
-      'requestId': requestId,
-      'pieceId': pieceId,
-      'bytes': bytes.length,
-    });
+    await _record(
+      token.isNotEmpty
+          ? 'addPackageRequestPhotoByToken'
+          : 'addPackageRequestPhoto',
+      {
+        if (token.isNotEmpty) 'token': token else 'requestId': requestId,
+        'pieceId': pieceId,
+        'bytes': bytes.length,
+      },
+    );
     return RequestPhotoAdded(
       pieceId: pieceId,
       done: photoAdded.done,

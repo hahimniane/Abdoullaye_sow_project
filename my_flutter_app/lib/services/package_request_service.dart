@@ -172,13 +172,17 @@ abstract interface class PackageRequestService {
   /// A download URL for a photo path (staff, or its uploader).
   Future<String> photoUrl(String path);
 
-  /// The customer sends the photo a business asked for
-  /// (`addPackageRequestPhoto {requestId, pieceId, imageBase64}`): one
-  /// compressed JPEG / PNG / WebP, under 2 MB.
+  /// The customer sends the photo a business asked for: one compressed
+  /// JPEG / PNG / WebP, under 2 MB. With the link's [token] (the page was
+  /// opened from the WhatsApp button) it goes through
+  /// `addPackageRequestPhotoByToken {token, pieceId, imageBase64}`, which
+  /// needs no account; without one, through `addPackageRequestPhoto
+  /// {requestId, pieceId, imageBase64}`.
   Future<RequestPhotoAdded> addRequestPhoto({
     required String requestId,
     required String pieceId,
     required Uint8List bytes,
+    String token = '',
   });
 
   /// "Send now, add the photo later" on a request sent to several
@@ -564,12 +568,19 @@ class FirebasePackageRequestService implements PackageRequestService {
     required String requestId,
     required String pieceId,
     required Uint8List bytes,
+    String token = '',
   }) async => RequestPhotoAdded.fromResponse(
-    await _call('addPackageRequestPhoto', {
-      'requestId': requestId,
-      'pieceId': pieceId,
-      'imageBase64': base64Encode(bytes),
-    }),
+    token.isNotEmpty
+        ? await _call('addPackageRequestPhotoByToken', {
+            'token': token,
+            'pieceId': pieceId,
+            'imageBase64': base64Encode(bytes),
+          })
+        : await _call('addPackageRequestPhoto', {
+            'requestId': requestId,
+            'pieceId': pieceId,
+            'imageBase64': base64Encode(bytes),
+          }),
     pieceId,
   );
 

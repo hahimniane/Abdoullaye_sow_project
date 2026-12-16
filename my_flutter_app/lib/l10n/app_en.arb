@@ -1353,6 +1353,10 @@
   "@trackingLinkInvalid": {
     "description": "Shown when a tapped tracking link opens the app but its tracking code cannot be read."
   },
+  "requestLinkInvalid": "This link doesn't work. Open the newest message we sent you on WhatsApp.",
+  "@requestLinkInvalid": {
+    "description": "Shown when a tapped request or price link opens the app but its code cannot be read."
+  },
   "guestTrackingSubmit": "Track",
   "guestTrackingLoading": "Checking status…",
   "guestTrackingSuccessTitle": "Tracking found",

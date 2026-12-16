@@ -3523,6 +3523,24 @@ PackageRequestLink? packageRequestLinkFromUri(Uri? uri) {
   return null;
 }
 
+/// Whether [uri] is shaped like a link to a request or an ask (`/e/...`,
+/// `/a/...` on the customer site, or their `?service=` forms) even when its
+/// code cannot be read: the app then says so instead of opening on nothing
+/// (2026-12-16: a link with a short code opened the app and showed nothing).
+bool isRequestLinkAttempt(Uri? uri) {
+  if (uri == null) return false;
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme != 'https' && scheme != 'http') return false;
+  if (uri.host.toLowerCase() != packageLinkHost) return false;
+  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segments.isNotEmpty) {
+    final head = segments.first.toLowerCase();
+    return head == 'e' || head == 'a';
+  }
+  final service = (uri.queryParameters['service'] ?? '').toLowerCase();
+  return service == 'package-estimate' || service == 'package-ask';
+}
+
 // ---------------------------------------------------------------------------
 // Photos (§8.4).
 // ---------------------------------------------------------------------------

@@ -216,6 +216,40 @@ void main() {
     expect(service.pendingInvalidTracking, isFalse);
   });
 
+  // 2026-12-16: a request link with a short code opened the app on nothing.
+  testWidgets('a request link the app cannot read says so, warm and cold', (
+    tester,
+  ) async {
+    service.handleLink(_link('/e/test-photo-ask'));
+    expect(service.pendingInvalidRequest, isTrue);
+    await _pumpApp(tester);
+    service.markAppReady();
+    await tester.pump();
+    expect(
+      find.text(
+        "This link doesn't work. Open the newest message we sent you on "
+        'WhatsApp.',
+      ),
+      findsOneWidget,
+    );
+    expect(service.pendingInvalidRequest, isFalse);
+    expect(service.pendingInvalidTracking, isFalse);
+  });
+
+  testWidgets('the request link message is French in French', (tester) async {
+    await _pumpApp(tester, language: 'fr');
+    service.markAppReady();
+    service.handleLink(_link('/a/court'));
+    await tester.pump();
+    expect(
+      find.text(
+        'Ce lien ne fonctionne pas. Ouvrez le dernier message que nous vous '
+        'avons envoyé sur WhatsApp.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the message is French in French', (tester) async {
     await _pumpApp(tester, language: 'fr');
     service.markAppReady();

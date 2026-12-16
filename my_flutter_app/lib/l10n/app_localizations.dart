@@ -5816,6 +5816,12 @@ abstract class AppLocalizations {
   /// **'This tracking link isn\'t valid.'**
   String get trackingLinkInvalid;
 
+  /// Shown when a tapped request or price link opens the app but its code cannot be read.
+  ///
+  /// In en, this message translates to:
+  /// **'This link doesn\'t work. Open the newest message we sent you on WhatsApp.'**
+  String get requestLinkInvalid;
+
   /// No description provided for @guestTrackingSubmit.
   ///
   /// In en, this message translates to:
