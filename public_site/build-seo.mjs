@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { ROUTES, WORDS, PRICES_AS_OF } from "./seo-routes.mjs";
+import { ROUTES, WORDS, PRICES_AS_OF, priceRange } from "./seo-routes.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const SITE = "https://laawoldigital.com";
@@ -121,16 +121,22 @@ function withBlock(html, block) {
 const money = (n, lang) => (lang === "en" ? `$${n}` : `${n} $`);
 
 function routePage(route, lang, shell) {
-  const t = route[lang]; const w = { ...WORDS[lang], ...(route.barrelUsd.length === 1 ? WORDS[lang].single : {}) };
+  const t = route[lang];
+  const priced = route.barrelUsd.length > 0;
+  const w = { ...WORDS[lang], ...(priced && route.barrelUsd.length === 1 ? WORDS[lang].single : {}), ...(t.words || {}) };
   const low = Math.min(...route.barrelUsd); const high = Math.max(...route.barrelUsd);
-  const range = low === high ? money(low, lang)
-    : lang === "en" ? `${money(low, lang)} to ${money(high, lang)}` : `${money(low, lang)} à ${money(high, lang)}`;
-  const fill = (s) => s.replace("{range}", range).replace("{asOf}", PRICES_AS_OF[lang]);
+  const fill = (s) => s
+    .replace(/\{range(?::([\w-]+))?\}/g, (_, id) => priceRange(id ? ROUTES.find((r) => r.id === id) : route, lang))
+    .replace("{asOf}", PRICES_AS_OF[lang]);
   const e = (s) => escText(fill(s));
   const file = route.files[lang];
-  const book = `https://customer.laawoldigital.com/?service=barrel&amp;to=${route.id}`;
-  const other = ROUTES.find((r) => r.id === route.other);
-  const price = low === high ? money(low, lang) : w.from.replace("{price}", money(low, lang));
+  const bookUrl = route.book || `https://customer.laawoldigital.com/?service=barrel&to=${route.to ?? route.id}`;
+  const book = bookUrl.replace(/&/g, "&amp;");
+  const compare = t.compare || w.compare;
+  const price = t.panelPrice ? t.panelPrice[0] : low === high ? money(low, lang) : w.from.replace("{price}", money(low, lang));
+  const priceNoun = t.panelPrice ? t.panelPrice[1] : w.each;
+  const others = ROUTES.filter((r) => r.id !== route.id);
+  const areas = (route.areas || []).map((id) => ROUTES.find((r) => r.id === id).country[lang]);
   const main = `
   <main>
   <section class="a-hero r-hero" id="top"><div class="a-wrap">
@@ -142,8 +148,8 @@ function routePage(route, lang, shell) {
       <div class="a-book">
         <div class="a-book-head">${e(t.panel)}</div>
         <div class="a-book-pane">
-          <p class="r-price"><strong>${e(price)}</strong> <span>${e(w.each)}</span></p>
-          <a class="a-book-btn" href="${book}">${e(w.compare)}</a>
+          <p class="r-price"><strong>${e(price)}</strong>${priceNoun ? ` <span>${e(priceNoun)}</span>` : ""}</p>
+          <a class="a-book-btn" href="${book}">${e(compare)}</a>
           <p class="a-book-note">${e(t.panelNote)}</p>
         </div>
       </div>
@@ -192,19 +198,19 @@ ${t.faq.map(([q, a], i) => `      <details${i === 0 ? " open" : ""}><summary>${e
     <div class="a-closing">
       <h2>${e(w.closing)}</h2>
       <p>${e(w.closingText)}</p>
-      <a class="a-btn a-btn-light" href="${book}">${e(w.compare)}</a>
+      <a class="a-btn a-btn-light" href="${book}">${e(compare)}</a>
     </div>
-    <p class="r-other"><strong>${e(w.otherTitle)}</strong> <a href="${other.files[lang]}">${e(w.otherLink.replace("{country}", other.country[lang]))}</a> <a href="https://customer.laawoldigital.com/?service=car-transport">${e(w.cars)}</a></p>
+    <p class="r-other"><strong>${e(w.otherTitle)}</strong> ${others.map((r) => `<a href="${r.files[lang]}">${e(r.label[lang])}</a>`).join(" ")}${route.kind === "car" ? "" : ` <a href="https://customer.laawoldigital.com/?service=car-transport">${e(w.cars)}</a>`}</p>
   </div></section>
   </main>
 
   `;
   const service = jsonLd({
     "@context": "https://schema.org", "@type": "Service", name: t.h1, url: url(file),
-    serviceType: lang === "en" ? "Barrel shipping" : "Expédition de barils",
+    serviceType: t.serviceType || (lang === "en" ? "Barrel shipping" : "Expédition de barils"),
     provider: { "@type": "Organization", name: "Laawol", url: `${SITE}/` },
-    areaServed: { "@type": "Country", name: route.country[lang] },
-    offers: { "@type": "AggregateOffer", priceCurrency: "USD", lowPrice: low, highPrice: high, offerCount: route.barrelUsd.length, url: book.replace("&amp;", "&") },
+    areaServed: areas.length ? areas.map((name) => ({ "@type": "Country", name })) : { "@type": "Country", name: route.country[lang] },
+    ...(priced ? { offers: { "@type": "AggregateOffer", priceCurrency: "USD", lowPrice: low, highPrice: high, offerCount: route.barrelUsd.length, url: bookUrl } } : {}),
   });
   let html = shell
     .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escText(t.title)}</title>`)
