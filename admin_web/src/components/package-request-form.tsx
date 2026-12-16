@@ -180,6 +180,8 @@ type SentSnapshot = {
   when: string;
   place: string;
   weighs: boolean;
+  /** Part of the price is known, the rest waits for the business. */
+  partPriced: boolean;
   /** One line per car sent (name, runs, VIN). */
   cars: string[];
   /** A business with no hours of its own: no day or time, it contacts the customer. */
@@ -987,6 +989,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         when: draft.handoff === "collect" ? whenText(draft.pickupDate, draft.pickupWindow, lang) : whenText(draft.plannedDate, draft.plannedWindow, lang),
         place: draft.handoff === "collect" ? draft.pickupAddress.trim() : location?.address ?? "",
         weighs: chosen.weighsAtCounter,
+        partPriced: !chosen.allPriced && chosen.pricedCents > 0,
         cars: carSummaryLines(draft.lines, lang),
         arrange: arrangesHandover(option, draft.handoff),
         photoLater: later,
@@ -1034,7 +1037,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const headerOption = option ?? (business ? (options.find((o) => o.businessId === business.businessId) ?? null) : null);
   const headerArea = areaText(headerOption);
-  const progress = progressOf(step, { viaBusiness, skipsWhen: askMode || arrangesHandover(option, draft.handoff) });
+  const progress = waiting && step === "where" ? null : progressOf(step, { viaBusiness, skipsWhen: askMode || arrangesHandover(option, draft.handoff) });
   const progressBar = progress ? (
     <div className="pkr-progress" data-no-translate>
       <span>{progressText(progress, lang)}</span>
@@ -1043,7 +1046,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       </div>
     </div>
   ) : null;
-  const header = business || option ? (
+  // The business card belongs to a business's own link, or to the steps after the customer chose one. A draft
+  // restored at the first steps keeps its business id: the card must not appear there.
+  const showHeader = Boolean(business) || (Boolean(option) && (step === "when" || step === "people" || step === "sent"));
+  const header = showHeader ? (
     <header className="pkr-business">
       <span className="pkr-business-badge" aria-hidden="true"><Store size={20} /></span>
       <div>
@@ -1106,6 +1112,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         place: sent.place,
         totalCents: sent.result.totalCents,
         weighs: sent.weighs,
+        partPriced: sent.partPriced,
       },
       lang,
     );
@@ -1115,6 +1122,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
         <h2>Request sent</h2>
         <p className="pkr-sent-title" data-no-translate>{view.title}</p>
+        <p className="pkr-sent-business" data-no-translate><strong>{sent.businessName}</strong></p>
         {sent.area && <p className="pkr-hint" data-no-translate>{sent.area}</p>}
         {(sent.arrange || view.plan) && <p className="pkr-hint" data-no-translate>{sent.arrange ? arrangeHandoverText(lang) : view.plan}</p>}
         {sent.cars.length > 0 && <CarsList lines={sent.cars} />}
@@ -1839,8 +1847,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 })}
               </fieldset>
             )}
+            {dateKey && windows.length > 0 && whenErrors.some((code) => code === "window_invalid" || code === "pickup_window_invalid") && (
+              <p className="pkr-hint" data-no-translate>{lang === "fr" ? "Choisissez un créneau de 2 heures pendant les heures d’ouverture." : "Pick a 2-hour window during opening hours."}</p>
+            )}
             {emptyToday && <p className="pkr-hint" role="status">No time left that day. Pick another day.</p>}
-            <FieldError codes={shownWhen} id="pkr-window-error" show={["window_invalid", "pickup_window_invalid"]} />
+            {/* The error only after "Continue" with no valid window, and gone the moment one is chosen. */}
+            <FieldError codes={shownWhen.filter((code) => whenErrors.includes(code))} id="pkr-window-error" show={["window_invalid", "pickup_window_invalid"]} />
             {handoff === "collect" && (
               <label className="pkr-field">
                 <span>Note for the driver (optional)</span>
@@ -1878,7 +1890,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       <p className="pkr-hint pkr-trust" data-no-translate>{trustLine(false, lang)}</p>
       <div className="pkr-actions">
         <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void send()} type="button">
-          {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : "Send request"}
+          {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{lang === "fr" ? "Envoyer ma demande" : "Send my request"}</span>}
         </button>
       </div>
     </section>

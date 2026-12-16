@@ -19382,3 +19382,27 @@ body:has([data-lang-header]) .console-lang-toggle { display: none; }
 .pkr-waitlist-from { border: 1px solid var(--rule); border-radius: 8px; padding: 12px 16px; }
 .pkr-waitlist-from > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .pkr-waitlist-from[open] > summary { margin-bottom: 8px; }
+
+/* Phone field: the wrapper is outlined red when the number is in error, and the international-number line,
+   the helper and the error are each their own line (the error last). */
+.customer-phone-control:has(input[aria-invalid="true"]) { border-color: #b91c1c; box-shadow: 0 0 0 1px #b91c1c; }
+.customer-phone-label > small { display: block; font-size: 14px; margin-top: 4px; }
+
+/* Batch 4: every tappable control on the customer pages is at least 44px high, and no text is under 14px. */
+.customer-entry-header-actions :is(.secondary-button, .primary-button, .text-button),
+.pkr-resume :is(.primary-button, .secondary-button, .text-button, .icon-button),
+.pkr-photo-dialog :is(.primary-button, .secondary-button, .text-button),
+.pkr-photo-later :is(.primary-button, .secondary-button, .text-button),
+.guest-tracking-upsell-actions a,
+.get-app-banner a,
+.pkr-sent :is(.primary-button, .secondary-button, .text-button, .pkr-photo-add),
+.pkr-photo-add,
+.pkr-link-dead :is(.primary-button, .secondary-button, .text-button) {
+  align-items: center;
+  box-sizing: border-box;
+  display: inline-flex;
+  min-height: 44px;
+}
+.customer-lang-switch { font-size: 14px; }
+.pkr-photo-add, .pkr-photo-add span { font-size: 14px; }
+.pkr-hours, .pkr-place span, .pkr-place small { font-size: 14px; }

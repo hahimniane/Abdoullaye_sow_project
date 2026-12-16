@@ -782,7 +782,7 @@ function BarrelRequestEntry({
           onClick={() => setCard(null)}
           type="button"
         >
-          Back to pay at drop-off or pickup
+          Back to the request form
         </button>
         <BarrelOrderForm
           authenticated={authenticated}

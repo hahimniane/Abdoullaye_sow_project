@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
 import { SavingNote } from "@/components/price-clarity";
@@ -392,7 +393,7 @@ export function PackageAskPage({ token }: { token: string }) {
             )}
           </div>
         )}
-        <p className="pkr-hint">You pay when the business takes your goods. Nothing is paid now.</p>
+        <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
         {errorLine}
         <div className="pkr-actions">
           <button className="primary-button" data-loading={busy === "choose"} disabled={busy !== "" || !ready} onClick={() => void choose()} type="button">
@@ -418,7 +419,7 @@ export function PackageAskPage({ token }: { token: string }) {
             <p><span>Total</span> <strong data-no-translate>{moneyText(chosen.totalCents, lang)}</strong></p>
           )}
           <p><span>Request code</span> <strong data-no-translate>{chosen.code}</strong></p>
-          <p className="pkr-hint">{view.handoff === "collect" ? "Pay when it is picked up." : "Pay when you drop it off."}</p>
+          <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
         </div>
         <h2>What happens next</h2>
         <ol className="pkr-steps">
@@ -601,7 +602,8 @@ export function PackageAskPage({ token }: { token: string }) {
           );
         })}
       </ul>
-      <p className="pkr-hint">Nothing is paid now. When you choose, the other businesses are told for you.</p>
+      <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
+      <p className="pkr-hint">When you choose, the other businesses are told for you.</p>
       {errorLine}
       {view.canCancel && !cancelling && (
         <div className="pkr-actions">

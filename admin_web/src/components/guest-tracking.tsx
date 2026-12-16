@@ -70,8 +70,8 @@ type GuestTrackingError =
 
 /** An unknown (or malformed) number: the same answer, in the visitor's language, instantly for a malformed one. */
 const NOT_FOUND_COPY = {
-  en: "We couldn’t find that number. It starts with CL- and is on your receipt or WhatsApp message.",
-  fr: "Nous n’avons pas trouvé ce numéro. Il commence par CL- et figure sur votre reçu ou votre message WhatsApp.",
+  en: "We couldn’t find that number. Check it on your receipt or WhatsApp message.",
+  fr: "Nous n’avons pas trouvé ce numéro. Vérifiez-le sur votre reçu ou votre message WhatsApp.",
 };
 
 const ERROR_COPY: Record<Exclude<GuestTrackingError, "">, string> = {
@@ -335,7 +335,7 @@ export function GuestTracking({
             <Search aria-hidden="true" size={18} />
             <h2>Booking lookup</h2>
           </div>
-          <p>Use a Laawol code such as BS-K7M4P2.</p>
+          <p>Use the code on your receipt or WhatsApp message, such as CL-K7M4P2 or BS-K7M4P2.</p>
         </div>
         <form className="guest-tracking-form" onSubmit={lookup}>
           <label htmlFor="guest-tracking-identifier">
@@ -350,7 +350,7 @@ export function GuestTracking({
               disabled={loading}
               id="guest-tracking-identifier"
               onChange={(event) => setIdentifier(event.target.value.toUpperCase())}
-              placeholder="Example: BS-K7M4P2"
+              placeholder="Example: CL-K7M4P2"
               ref={inputRef}
               spellCheck={false}
               type="text"

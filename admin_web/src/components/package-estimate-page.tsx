@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -330,11 +331,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
         </div>
       )}
       {estimate && state !== "received" && (
-        <p className="pkr-hint">
-          {request.handoff === "collect"
-            ? "The final price is set when the business takes your goods. You pay when the business collects."
-            : "The final price is set when the business takes your goods. You pay at drop-off."}
-        </p>
+        <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
       )}
 
       {open && request.handoff === "bring_in" && location && (

@@ -261,3 +261,13 @@ test("a language switch flag is good once, for the same form, for 60 seconds", a
   assert.equal(langSwitchFresh("not json", "", 0), false);
   assert.equal(takeLangSwitch(null, "", 0), false);
 });
+
+test("restoring at an early step still brings back the items and the chosen day", () => {
+  const draft = draftWith({ lines: [LINES[0]], handoff: "bring_in", businessId: "a", locationId: "bronx", plannedDate: "2026-11-05", plannedWindow: "10:00-12:00" });
+  const out = restoreDraft(load(draft, "where"), ctx([option("a"), option("b")]));
+  assert.equal(out.step, "where");
+  assert.deepEqual(out.draft.lines.map((line) => line.key), [LINES[0].key]);
+  assert.equal(out.draft.plannedDate, "2026-11-05");
+  assert.equal(out.draft.plannedWindow, "10:00-12:00");
+  assert.equal(out.draft.handoff, "bring_in");
+});

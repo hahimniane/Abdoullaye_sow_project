@@ -271,3 +271,17 @@ export function requestBoxText(box: RequestBox, lang: Lang): string {
   const name = box.quantity > 1 ? `${box.quantity} × ${label}` : label;
   return box.dims ? `${name} · ${dimsText(box.dims, lang)}` : name;
 }
+
+/**
+ * Whether a piece's own description line adds anything beside its box line. A box piece's description is just
+ * its size name ("Small box"), which the box line already says once, so the description is hidden then.
+ */
+export function pieceDescriptionAddsToBox(piece: unknown, description: string, lang: Lang): boolean {
+  const box = requestBoxOf(piece, lang);
+  const text = String(description ?? "").trim();
+  if (!text) return false;
+  if (!box) return true;
+  const said = [requestBoxText(box, lang), requestBoxText(box, lang === "fr" ? "en" : "fr"), boxSizeLabel(box.size, "en"), boxSizeLabel(box.size, "fr")].map((value) => value.toLowerCase());
+  const lower = text.toLowerCase();
+  return !said.some((value) => lower === value || lower.startsWith(value));
+}

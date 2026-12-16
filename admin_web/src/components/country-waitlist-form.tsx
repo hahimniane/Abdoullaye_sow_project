@@ -81,10 +81,17 @@ export function CountryWaitlistForm({ countryId, countryLabel, lang, seedName = 
     return (
       <div className="pkr-notice pkr-waitlist-done" role="status">
         <CheckCircle2 aria-hidden="true" size={20} />
-        <p>
-          <span>Thanks. We'll message you on WhatsApp as soon as a company ships to</span> <span data-no-translate>{countryLabel}</span>
-          <span>.</span>
+        <p data-no-translate>
+          {lang === "fr"
+            ? "Merci. Nous vous écrirons sur WhatsApp dès que l’envoi vers ce pays ouvre."
+            : `Thanks. We’ll message you on WhatsApp as soon as shipping to ${countryLabel} opens.`}
         </p>
+        <div className="pkr-actions" data-no-translate>
+          {onChooseOther && (
+            <button className="secondary-button" onClick={onChooseOther} type="button">{lang === "fr" ? "Choisir un autre pays" : "Choose another country"}</button>
+          )}
+          <a className="secondary-button" href="/?service=tracking">{lang === "fr" ? "Suivre un envoi" : "Track a shipment"}</a>
+        </div>
       </div>
     );
   }

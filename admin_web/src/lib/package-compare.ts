@@ -14,6 +14,7 @@
  * strings live in the components and french-dom.ts.
  */
 
+import { paymentNote } from "./package-form-copy.ts";
 import {
   MAX_CARS,
   addCarLine,
@@ -621,14 +622,15 @@ export function acceptingText(rows: readonly Pick<CompareRow, "businessName">[],
   const fr = lang === "fr";
   if (rows.length === 1) {
     const name = rows[0].businessName;
-    return fr ? `${name} accepte les demandes pour ${country} en ce moment.` : `${name} is accepting requests for ${country} right now.`;
+    // French puts the country first: its article differs per country, so "pour <pays>" is never built.
+    return fr ? `${country} : ${name} accepte les demandes en ce moment.` : `${name} is accepting requests for ${country} right now.`;
   }
-  return fr ? `Ces entreprises acceptent les demandes pour ${country} en ce moment.` : `These businesses are accepting requests for ${country} right now.`;
+  return fr ? `${country} : ces entreprises acceptent les demandes en ce moment.` : `These businesses are accepting requests for ${country} right now.`;
 }
 
-/** The compare step's heading when exactly one business is on it: "Accepting requests for Sierra Leone". */
-export function acceptingHeading(country: string, lang: Lang): string {
-  return lang === "fr" ? `Demandes acceptées pour ${country}` : `Accepting requests for ${country}`;
+/** The compare step's heading when exactly one business is on it (the sentence under it names the country and the business). */
+export function acceptingHeading(_country: string, lang: Lang): string {
+  return lang === "fr" ? "Votre entreprise d’expédition" : "Your shipping business";
 }
 
 /** The button that reveals the rest of a long list: no count on it. */
@@ -1098,6 +1100,8 @@ export function sentView(
     place: string;
     totalCents: number | null;
     weighs: boolean;
+    /** Part of the request is priced, the rest waits for the business ("the rest of your price"). */
+    partPriced?: boolean;
   },
   lang: Lang,
 ): SentView {
@@ -1117,14 +1121,14 @@ export function sentView(
     ? bring
       ? fr ? `Tout est prêt — apportez-le ${input.when}${place}` : `You’re all set — bring it ${input.when}${place}`
       : fr ? `Tout est prêt — ${input.businessName} vient le chercher ${input.when}${at}` : `You’re all set — ${input.businessName} will pick it up ${input.when}${at}`
-    : fr ? `${input.businessName} vous enverra sur WhatsApp le prix des articles à estimer` : `${input.businessName} will send the price for the items to quote on WhatsApp`;
+    : input.partPriced
+      ? fr ? `${input.businessName} vous enverra le reste de votre prix sur WhatsApp.` : `${input.businessName} will send the rest of your price on WhatsApp.`
+      : fr ? `${input.businessName} vous enverra votre prix sur WhatsApp.` : `${input.businessName} will send your price on WhatsApp.`;
   const totalLine = confirmed && input.totalCents !== null
     ? (input.weighs ? (fr ? `Total : environ ${moneyText(input.totalCents, lang)}` : `Total: about ${moneyText(input.totalCents, lang)}`) : fr ? `Total : ${moneyText(input.totalCents, lang)}` : `Total: ${moneyText(input.totalCents, lang)}`)
     : "";
-  const moment = arrange ? (fr ? "à la remise" : "when you hand it over") : bring ? (fr ? "au dépôt" : "when you drop it off") : fr ? "à la collecte" : "when it is picked up";
-  const payNote = fr
-    ? `Vous payez ${moment}${input.weighs ? " ; le prix final est fixé au comptoir (articles pesés)." : "."}`
-    : `Pay ${moment}${input.weighs ? "; the final price is set at the counter (weighed items)." : "."}`;
+  // One payment sentence everywhere in the customer form (package-form-copy.ts), drop-off or pickup.
+  const payNote = paymentNote(lang);
   return { title, plan: confirmed ? "" : plan, totalLine, payNote };
 }
 

@@ -48,7 +48,11 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
   const years = formYears(new Date().getFullYear());
   const hasMake = line.make.trim() !== "" || otherMake;
   const hasModel = line.model.trim() !== "" || otherModel;
-  const bad = errors.includes("car_invalid") ? emptyCarFields(line) : { make: false, model: false, year: false };
+  const missing = errors.includes("car_invalid") ? emptyCarFields(line) : { make: false, model: false, year: false };
+  // With "Other (type it)" chosen, the empty field is the text box: the message and the outline go there.
+  const bad = { make: missing.make && !otherMake, model: missing.model && !otherModel, year: missing.year };
+  const badTypedMake = missing.make && otherMake;
+  const badTypedModel = missing.model && otherModel;
   const name = carDescription(line);
   const vinBad = vinProblem(line.vin);
   return (
@@ -96,16 +100,17 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
         <label className="pkr-field">
           <span>Type the make</span>
           <input
-            aria-describedby={bad.make ? `${uid}-make-error` : undefined}
-            aria-invalid={bad.make || undefined}
+            aria-describedby={badTypedMake ? `${uid}-make-typed-error` : undefined}
+            aria-invalid={badTypedMake || undefined}
             autoComplete="off"
-            className={bad.make ? "pkr-invalid" : undefined}
+            className={badTypedMake ? "pkr-invalid" : undefined}
             disabled={disabled}
             maxLength={CAR_TEXT_MAX}
             onChange={(event) => onChange({ ...line, make: typingOther(event.target.value), model: line.model, year: line.year })}
             onBlur={() => onChange({ ...line, make: cleanOther(line.make) })}
             value={line.make}
           />
+          {badTypedMake && <small className="customer-field-error" id={`${uid}-make-typed-error`} role="alert">Type the make.</small>}
         </label>
       )}
       <label className="pkr-field">
@@ -135,16 +140,17 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
         <label className="pkr-field">
           <span>Type the model</span>
           <input
-            aria-describedby={bad.model ? `${uid}-model-error` : undefined}
-            aria-invalid={bad.model || undefined}
+            aria-describedby={badTypedModel ? `${uid}-model-typed-error` : undefined}
+            aria-invalid={badTypedModel || undefined}
             autoComplete="off"
-            className={bad.model ? "pkr-invalid" : undefined}
+            className={badTypedModel ? "pkr-invalid" : undefined}
             disabled={disabled}
             maxLength={CAR_TEXT_MAX}
             onChange={(event) => onChange({ ...line, model: typingOther(event.target.value) })}
             onBlur={() => onChange({ ...line, model: cleanOther(line.model) })}
             value={line.model}
           />
+          {badTypedModel && <small className="customer-field-error" id={`${uid}-model-typed-error`} role="alert">Type the model.</small>}
         </label>
       )}
       <label className="pkr-field">

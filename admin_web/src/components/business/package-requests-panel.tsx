@@ -24,6 +24,7 @@ import {
 
 import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
 import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-ask-box";
+import { pieceDescriptionAddsToBox } from "@/lib/package-box";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
 import { RequestCarDetail } from "@/components/request-car-detail";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
@@ -627,7 +628,7 @@ function HistoryList({ row }: { row: Row }) {
   if (entries.length === 0) return null;
   return (
     <details className="pkq-history">
-      <summary><History size={14} aria-hidden="true" /> History</summary>
+      <summary><History size={14} aria-hidden="true" /> <span>History</span> <span data-no-translate>{`(${entries.length})`}</span></summary>
       <ul>
         {entries.map((entry, index) => (
           <li key={index}>
@@ -830,7 +831,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                     ) : (
                       <small className="pkq-tag quote">Needs your price</small>
                     )}
-                    {piece.description && <small data-no-translate>{piece.description}</small>}
+                    {piece.description && pieceDescriptionAddsToBox(rawPieces[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
                     <RequestCarDetail lang={l} piece={rawPieces[index]} />
                     <RequestBoxDetail lang={l} piece={rawPieces[index]} />
                     <RequestPhotos paths={piece.photoPaths} />
@@ -1219,7 +1220,7 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
               <div className="pkq-piece" key={piece.id}>
                 <span>
                   <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, l)}</span></strong>
-                  {piece.description && <small data-no-translate>{piece.description}</small>}
+                  {piece.description && pieceDescriptionAddsToBox(raw[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
                   <RequestCarDetail lang={l} piece={raw[index]} />
                   <RequestBoxDetail lang={l} piece={raw[index]} />
                   <RequestPhotos paths={piece.photoPaths} />

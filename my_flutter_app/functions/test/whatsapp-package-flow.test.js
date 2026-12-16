@@ -448,7 +448,7 @@ describe("whatsapp package flow", () => {
     assert.equal(french.data.items[0].description,
         "Environ une boîte à chaussures · 25 $");
     assert.equal(french.data.items[3].description,
-        "Plus grande que Grande · L'entreprise donne son prix");
+        "Plus grande que la grande boîte · L'entreprise donne son prix");
 
     // Air: the single Box (the business quotes it), no pictures.
     const air = harness();

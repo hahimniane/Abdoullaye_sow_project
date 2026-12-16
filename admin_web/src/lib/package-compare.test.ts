@@ -340,11 +340,11 @@ test("who is accepting requests is named, and never counted", () => {
   const one = [{ businessName: "Dala Shipping" }];
   const many = [{ businessName: "A" }, { businessName: "B" }, { businessName: "C" }];
   assert.equal(acceptingText(one, "Sierra Leone", "en"), "Dala Shipping is accepting requests for Sierra Leone right now.");
-  assert.equal(acceptingText(one, "Sierra Leone", "fr"), "Dala Shipping accepte les demandes pour Sierra Leone en ce moment.");
+  assert.equal(acceptingText(one, "Sierra Leone", "fr"), "Sierra Leone : Dala Shipping accepte les demandes en ce moment.");
   assert.equal(acceptingText(many, "Guinea", "en"), "These businesses are accepting requests for Guinea right now.");
-  assert.equal(acceptingText(many, "Guinée", "fr"), "Ces entreprises acceptent les demandes pour Guinée en ce moment.");
-  assert.equal(acceptingHeading("Sierra Leone", "en"), "Accepting requests for Sierra Leone");
-  assert.equal(acceptingHeading("Sierra Leone", "fr"), "Demandes acceptées pour Sierra Leone");
+  assert.equal(acceptingText(many, "Guinée", "fr"), "Guinée : ces entreprises acceptent les demandes en ce moment.");
+  assert.equal(acceptingHeading("Sierra Leone", "en"), "Your shipping business");
+  assert.equal(acceptingHeading("Sierra Leone", "fr"), "Votre entreprise d’expédition");
   // Two, five or fifty businesses read the same: no digit, in either language.
   for (const n of [2, 5, 50]) {
     const rows = Array.from({ length: n }, (_, i) => ({ businessName: `Company ${String.fromCharCode(65 + (i % 26))}` }));
@@ -544,15 +544,18 @@ test("the sent screen says what was agreed", () => {
   const confirmed = sentView({ ...base, status: "confirmed" }, "en");
   assert.equal(confirmed.title, "You’re all set — bring it Fri, Nov 6, 2–4 PM to 410 E 138th St");
   assert.equal(confirmed.totalLine, "Total: about $530.00");
-  assert.equal(confirmed.payNote, "Pay when you drop it off; the final price is set at the counter (weighed items).");
+  assert.equal(confirmed.payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
   const plain = sentView({ ...base, status: "confirmed", weighs: false }, "en");
   assert.equal(plain.totalLine, "Total: $530.00");
-  assert.equal(plain.payNote, "Pay when you drop it off.");
+  assert.equal(plain.payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
   const pickup = sentView({ ...base, status: "confirmed", handoff: "collect", place: "12 Grand Concourse" }, "en");
   assert.equal(pickup.title, "You’re all set — Dala Shipping will pick it up Fri, Nov 6, 2–4 PM at 12 Grand Concourse");
-  assert.equal(pickup.payNote, "Pay when it is picked up; the final price is set at the counter (weighed items).");
+  assert.equal(pickup.payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
   const waiting = sentView({ ...base, status: "new", totalCents: null }, "en");
-  assert.equal(waiting.title, "Dala Shipping will send the price for the items to quote on WhatsApp");
+  assert.equal(waiting.title, "Dala Shipping will send your price on WhatsApp.");
+  assert.equal(sentView({ ...base, status: "new", totalCents: null }, "fr").title, "Dala Shipping vous enverra votre prix sur WhatsApp.");
+  assert.equal(sentView({ ...base, status: "new", totalCents: null, partPriced: true }, "en").title, "Dala Shipping will send the rest of your price on WhatsApp.");
+  assert.equal(sentView({ ...base, status: "new", totalCents: null, partPriced: true }, "fr").title, "Dala Shipping vous enverra le reste de votre prix sur WhatsApp.");
   assert.equal(waiting.totalLine, "");
   assert.equal(waiting.plan, "You bring it Fri, Nov 6, 2–4 PM to 410 E 138th St.");
   assert.equal(sentView({ ...base, status: "confirmed", when: "ven. 6 nov., 14 h–16 h" }, "fr").title, "Tout est prêt — apportez-le ven. 6 nov., 14 h–16 h à 410 E 138th St");
@@ -742,11 +745,11 @@ test("sent screen: with no day chosen the business arranges the hand-over, and n
   const base = { status: "new", handoff: "bring_in" as const, businessName: "Company C", when: "", place: "", totalCents: null, weighs: false };
   const en = sentView(base, "en");
   assert.equal(en.plan, "The business will contact you to arrange the hand-over.");
-  assert.equal(en.payNote, "Pay when you hand it over.");
+  assert.equal(en.payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
   const fr = sentView(base, "fr");
   assert.equal(fr.plan, "L’entreprise vous contactera pour organiser la remise.");
-  assert.equal(fr.payNote, "Vous payez à la remise.");
-  assert.equal(sentView({ ...base, when: "Wed, Dec 16" }, "en").payNote, "Pay when you drop it off.");
+  assert.equal(fr.payNote, "Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.");
+  assert.equal(sentView({ ...base, when: "Wed, Dec 16" }, "en").payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
 });
 
 test("a long list shows its first rows, then everything on Show more", () => {

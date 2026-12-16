@@ -150,3 +150,13 @@ test("the designer opens at inches that really are the size it was opened from",
   typicalDims("small").l = 99;
   assert.equal(typicalDims("small").l, 14, "a copy, never the shared object");
 });
+
+test("a box piece's description is not shown twice beside its box line", async () => {
+  const { pieceDescriptionAddsToBox } = await import("./package-box.ts");
+  const piece = { kind: "box", boxSize: "small", description: "Small box" };
+  assert.equal(pieceDescriptionAddsToBox(piece, "Small box", "en"), false);
+  assert.equal(pieceDescriptionAddsToBox({ kind: "box", boxSize: "xl", description: "3 × Extra large box" }, "3 × Extra large box", "en"), false);
+  assert.equal(pieceDescriptionAddsToBox(piece, "Wedding dresses", "en"), true);
+  assert.equal(pieceDescriptionAddsToBox({ kind: "other", description: "Clothes" }, "Clothes", "en"), true);
+  assert.equal(pieceDescriptionAddsToBox(piece, "", "en"), false);
+});

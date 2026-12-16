@@ -2,6 +2,7 @@
 // so nothing imports it statically: `french-dom-runtime.ts` (the hook every
 // console mounts) loads it only when the page is in French.
 
+import { applyCustomerHead } from "./page-head.ts";
 import { translateAuditSummary } from "./audit-summaries.ts";
 import { currentWebLanguage } from "./language.ts";
 
@@ -971,7 +972,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Remove this car": "Retirer cette voiture",
   "Remove the car": "Retirer la voiture",
   "Price on request": "Prix sur demande",
-  "Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.": "Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos cartons.",
+  "Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.": "Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos boîtes.",
   "Loading the car list...": "Chargement de la liste des voitures...",
   "The car list could not load.": "La liste des voitures n’a pas pu se charger.",
   "Does it run and drive?": "Roule-t-elle ?",
@@ -1000,7 +1001,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "See the price from each business that ships there, pick one, and say when you will bring it. Nothing is paid now.": "Voyez le prix de chaque entreprise qui expédie vers cette destination, choisissez-en une et dites quand vous l’apporterez. Rien n’est payé maintenant.",
   "How should it travel?": "Comment doit-il voyager ?",
   "Add each thing you will hand over. You see every business's price for them next.": "Ajoutez chaque chose que vous remettrez. Vous verrez ensuite le prix de chaque entreprise.",
-  "At each business's barrel price": "Au prix du baril de chaque entreprise",
+  "At each business's barrel price": "Prix du baril de chaque entreprise",
   "Priced by the pound": "Au prix par livre",
   "Weighed at drop-off": "Pesé au dépôt",
   "Size": "Taille",
@@ -1028,7 +1029,6 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "When will you bring it?": "Quand l’apporterez-vous ?",
   "When should they come?": "Quand doivent-ils venir ?",
   "You pay when the business collects. The final price is set then, once items are weighed.": "Vous payez quand l’entreprise vient chercher. Le prix final est fixé à ce moment, une fois les articles pesés.",
-  "You pay at drop-off. The final price is set at the counter, once items are weighed.": "Vous payez au dépôt. Le prix final est fixé au comptoir, une fois les articles pesés.",
   "Uploading photos...": "Envoi des photos...",
   "Remove one": "Retirer un",
   "Add one": "Ajouter un",
@@ -5840,7 +5840,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "What is in it (optional)": "Ce qu’il contient (facultatif)",
   "What is in it": "Ce qu’il contient",
   "Add another piece": "Ajouter un autre colis",
-  "Barrels, boxes or other things": "Barils, cartons ou autres choses",
+  "Barrels, boxes or other things": "Barils, boîtes ou autres choses",
   "All the pieces for one receiver are one package. Save & add another keeps the sender, for a different receiver or country.":
     "Tous les colis pour un même destinataire forment un seul envoi. « Enregistrer et ajouter un autre » garde l’expéditeur, pour un autre destinataire ou un autre pays.",
   "Save without printing": "Enregistrer sans imprimer",
@@ -5867,7 +5867,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "A package can have at most 60 pieces.": "Un envoi peut compter au plus 60 colis.",
   "Say what each piece is: a barrel, a box, or something else.":
     "Indiquez ce qu’est chaque colis : un baril, un carton ou autre chose.",
-  "Say what each box or item is.": "Indiquez ce que contient chaque carton ou ce qu’est chaque article.",
+  "Say what each box or item is.": "Indiquez ce que contient chaque boîte ou ce qu’est chaque article.",
   "Keep each piece's description to 120 characters.":
     "Limitez la description de chaque colis à 120 caractères.",
   "Enter a piece's length, width and height in inches, or leave all three empty.":
@@ -6499,11 +6499,11 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Any goods. The business sends you an estimate first.": "Tout type de marchandise. L’entreprise vous envoie d’abord une estimation.",
   "Areas covered:": "Zones desservies :",
   "Areas you cover": "Zones que vous desservez",
-  "Back to pay at drop-off or pickup": "Revenir au paiement au dépôt ou à la collecte",
+  "Back to the request form": "Retour à la demande",
   "Barrel price on estimate": "Prix du baril sur estimation",
   "Barrels only, at the business's price.": "Barils uniquement, au prix de l’entreprise.",
-  "Barrels, boxes and more": "Barils, cartons et plus",
-  "Barrels, boxes or anything else. The business sends you an estimate on WhatsApp before you hand anything over.": "Barils, cartons ou autre chose. L’entreprise vous envoie une estimation sur WhatsApp avant que vous ne remettiez quoi que ce soit.",
+  "Barrels, boxes and more": "Barils, boîtes et plus",
+  "Barrels, boxes or anything else. The business sends you an estimate on WhatsApp before you hand anything over.": "Barils, boîtes ou autre chose. L’entreprise vous envoie une estimation sur WhatsApp avant que vous ne remettiez quoi que ce soit.",
   "Bring it in": "Je l’apporte",
   "Card payment for barrels": "Paiement par carte pour les barils",
   "Change the link (once)": "Modifier le lien (une seule fois)",
@@ -6572,8 +6572,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "No thanks": "Non merci",
   "Not uploaded": "Non envoyée",
   "Note for the driver (optional)": "Note pour le chauffeur (facultatif)",
-  "Nothing is paid now. The final price is set when the business takes your goods.": "Rien n’est payé maintenant. Le prix final est fixé quand l’entreprise prend vos colis.",
-  "One line per thing you hand over. Several things packed in one box are one piece.": "Une ligne par chose remise. Plusieurs objets emballés dans un même carton font un seul colis.",
+  "One line per thing you hand over. Several things packed in one box are one piece.": "Une ligne par chose remise. Plusieurs objets emballés dans une même boîte font un seul colis.",
   "One of the answers is too long.": "Une des réponses est trop longue.",
   "One of the photos could not be used. Add it again.": "Une des photos n’a pas pu être utilisée. Ajoutez-la à nouveau.",
   "Only the business owner can change these settings.": "Seul le propriétaire de l’entreprise peut modifier ces réglages.",
@@ -6648,7 +6647,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Request settings saved.": "Réglages des demandes enregistrés.",
   "Save settings": "Enregistrer les réglages",
   "Save the request settings first.": "Enregistrez d’abord les réglages des demandes.",
-  "Say what each box or item is.": "Indiquez ce que contient chaque carton ou objet.",
+  "Say what each box or item is.": "Indiquez ce que contient chaque boîte ou ce qu’est chaque article.",
   "Say which areas you pick up from.": "Indiquez les zones où vous collectez.",
   "See your estimate": "Voir votre estimation",
   "Send a package": "Envoyer un colis",
@@ -6674,8 +6673,6 @@ Object.assign(TEXT_TRANSLATIONS, {
   "The business writes your estimate": "L’entreprise rédige votre estimation",
   "The customer confirmed": "Le client a confirmé",
   "The customer sees the reason on their estimate page. No WhatsApp is sent.": "Le client voit la raison sur sa page d’estimation. Aucun WhatsApp n’est envoyé.",
-  "The final price is set when the business takes your goods. You pay at drop-off.": "Le prix final est fixé quand l’entreprise prend vos colis. Vous payez au dépôt.",
-  "The final price is set when the business takes your goods. You pay when the business collects.": "Le prix final est fixé quand l’entreprise prend vos colis. Vous payez à la collecte.",
   "The request link can only be changed once.": "Le lien de demande ne peut être modifié qu’une seule fois.",
   "There is no estimate to confirm yet.": "Il n’y a pas encore d’estimation à confirmer.",
   "This business does not pick up.": "Cette entreprise ne fait pas de collecte.",
@@ -6684,7 +6681,6 @@ Object.assign(TEXT_TRANSLATIONS, {
   "This business is not taking requests right now.": "Cette entreprise ne prend pas de demandes pour le moment.",
   "This estimate changed — see the new one.": "Cette estimation a changé — voyez la nouvelle.",
   "This estimate changed. See the new one.": "Cette estimation a changé. Voyez la nouvelle.",
-  "This is an estimate. You pay at drop-off; the final price is set then.": "Ceci est une estimation. Vous payez au dépôt ; le prix final est fixé à ce moment-là.",
   "This is an estimate. You pay when the business collects; the final price is set then.": "Ceci est une estimation. Vous payez à la collecte ; le prix final est fixé à ce moment-là.",
   "This request has expired. Send a new one if you still need it.": "Cette demande a expiré. Envoyez-en une nouvelle si vous en avez encore besoin.",
   "This request is closed.": "Cette demande est close.",
@@ -6715,7 +6711,6 @@ Object.assign(TEXT_TRANSLATIONS, {
   "You confirm the estimate": "Vous confirmez l’estimation",
   "You confirmed this estimate. The business is expecting you.": "Vous avez confirmé cette estimation. L’entreprise vous attend.",
   "You get it on WhatsApp, with a link to confirm it.": "Vous la recevez sur WhatsApp, avec un lien pour la confirmer.",
-  "You pay at drop-off or when the business collects, and get a tracking code.": "Vous payez au dépôt ou à la collecte, et recevez un code de suivi.",
   "You planned": "Vous avez prévu",
   "You said no thanks to this estimate.": "Vous avez dit non merci à cette estimation.",
   "Your WhatsApp number": "Votre numéro WhatsApp",
@@ -7537,7 +7532,6 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Back to prices": "Retour aux prix",
   "The price changed. Check it, then choose.": "Le prix a changé. Vérifiez-le, puis choisissez.",
   "The price changed. See the new price below.": "Le prix a changé. Voyez le nouveau prix ci-dessous.",
-  "You pay when the business takes your goods. Nothing is paid now.": "Vous payez quand l’entreprise prend vos marchandises. Rien n’est payé maintenant.",
   "Request code": "Code de la demande",
   "Pay when it is picked up.": "Payez à la collecte.",
   "Pay when you drop it off.": "Payez au dépôt.",
@@ -7568,7 +7562,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Your answer:": "Votre réponse :",
   "Your answer": "Votre réponse",
   "Send answer": "Envoyer ma réponse",
-  "Nothing is paid now. When you choose, the other businesses are told for you.": "Rien n’est payé maintenant. Quand vous choisissez, les autres entreprises sont prévenues à votre place.",
+  "When you choose, the other businesses are told for you.": "Quand vous choisissez, les autres entreprises sont prévenues à votre place.",
   "Cancel this request": "Annuler cette demande",
   "Cancel this request? The businesses are told and your prices end.": "Annuler cette demande ? Les entreprises sont prévenues et vos prix prennent fin.",
   "Asking several businesses is not available right now. Choose one business.": "Demander à plusieurs entreprises n’est pas disponible pour le moment. Choisissez une seule entreprise.",
@@ -7668,8 +7662,31 @@ Object.assign(TEXT_TRANSLATIONS, {
 // Batch 3 (customer form clarity): car lists, compare wording, "collecte" everywhere in French.
 Object.assign(TEXT_TRANSLATIONS, {
   "Other (type it)": "Autre (à saisir)",
+  "Use the code on your receipt or WhatsApp message, such as CL-K7M4P2 or BS-K7M4P2.": "Utilisez le code de votre reçu ou de votre message WhatsApp, par exemple CL-K7M4P2 ou BS-K7M4P2.",
+  "Example: CL-K7M4P2": "Exemple : CL-K7M4P2",
   "Sending from another country?": "Vous envoyez depuis un autre pays ?",
+  // Boîte everywhere in the customer form (the shared box-designer and request strings).
+  "Boxes": "Boîtes",
+  "Add a box": "Ajouter une boîte",
+  "See your box": "Voir votre boîte",
+  "Hide your box": "Masquer votre boîte",
+  "See the box": "Voir la boîte",
+  "Hide the box": "Masquer la boîte",
+  "Box designer": "Concepteur de boîte",
+  "Box size": "Taille de la boîte",
+  "How many boxes": "Combien de boîtes",
+  "Barrels, boxes and more": "Barils, boîtes et plus",
+  "Barrels, boxes or other things": "Barils, boîtes ou autres choses",
+  "Say what each box or item is.": "Indiquez ce que contient chaque boîte ou ce qu’est chaque article.",
+  "Choose a box size.": "Choisissez une taille de boîte.",
+  "Box inches must be 1 to 120 in each direction.": "Les pouces de la boîte doivent aller de 1 à 120 dans chaque sens.",
+  "Barrels, boxes or anything else. The business sends you an estimate on WhatsApp before you hand anything over.": "Barils, boîtes ou autre chose. L’entreprise vous envoie une estimation sur WhatsApp avant que vous ne remettiez quoi que ce soit.",
+  "One line per thing you hand over. Several things packed in one box are one piece.": "Une ligne par chose remise. Plusieurs objets emballés dans une même boîte font un seul colis.",
+  "Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.": "Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos boîtes.",
+  "You bring it in": "Je le dépose sur place",
   "Type the make": "Saisissez la marque",
+  "Type the make.": "Saisissez la marque.",
+  "Type the model.": "Saisissez le modèle.",
   "Type the model": "Saisissez le modèle",
   "Choose the make.": "Choisissez la marque.",
   "Choose the model.": "Choisissez le modèle.",
@@ -8665,8 +8682,8 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Enter the weight in pounds (0.1 to 2,000).": "Saisissez le poids en livres (0,1 à 2 000).",
   "Box sizes are priced for Sea only.": "Les tailles de carton ne sont tarifées que par voie maritime.",
   "Enter a box price between $0.01 and $10,000.": "Saisissez un prix de carton entre 0,01 $ et 10 000 $.",
-  "Choose a box size.": "Choisissez une taille de carton.",
-  "Box inches must be 1 to 120 in each direction.": "Les pouces du carton doivent aller de 1 à 120 dans chaque sens.",
+  "Choose a box size.": "Choisissez une taille de boîte.",
+  "Box inches must be 1 to 120 in each direction.": "Les pouces de la boîte doivent aller de 1 à 120 dans chaque sens.",
   "Pick a real day for the planned departure.": "Choisissez un jour réel pour le départ prévu.",
   "Something went wrong. Try again.": "Une erreur s’est produite. Réessayez.",
 });
@@ -8727,7 +8744,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Height": "Hauteur",
   "Slide up to 60 in, or type up to 120 in.": "Faites glisser jusqu’à 60 po, ou saisissez jusqu’à 120 po.",
   // A box on Send a package.
-  "Boxes": "Cartons",
+  "Boxes": "Boîtes",
   "Priced by size, not weight. Staff confirm the size when you drop it off.":
     "Prix selon la taille, pas le poids. Le personnel confirme la taille au dépôt.",
   "Pick the closest size. Not sure? Estimate it in 3D next to a person.":
@@ -8735,11 +8752,11 @@ Object.assign(TEXT_TRANSLATIONS, {
   "How many of this size?": "Combien de cette taille ?",
   "Not sure of the size? Estimate it in 3D": "Pas sûr de la taille ? Estimez-la en 3D",
   "Use the picture instead": "Choisir une image à la place",
-  "Add a box": "Ajouter un carton",
+  "Add a box": "Ajouter une boîte",
   "Optional, up to 3 photos. Only the business sees them.": "Facultatif, jusqu’à 3 photos. Seule l’entreprise les voit.",
   // The request page.
-  "See your box": "Voir votre carton",
-  "Hide your box": "Masquer votre carton",
+  "See your box": "Voir votre boîte",
+  "Hide your box": "Masquer votre boîte",
   "Pay by card now": "Payer par carte maintenant",
   "Paying online is optional. You can still pay at the counter in cash or by Zelle.":
     "Payer en ligne est facultatif. Vous pouvez toujours payer au comptoir, en espèces ou par Zelle.",
@@ -8757,8 +8774,8 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Stripe is not connected: Laawol collects the card payments and pays you every Monday. See Laawol owes you under This month.":
     "Stripe n’est pas connecté : Laawol encaisse les paiements par carte et vous verse chaque lundi. Voir « Laawol vous doit » sous Ce mois-ci.",
   "Details": "Détails",
-  "See the box": "Voir le carton",
-  "Hide the box": "Masquer le carton",
+  "See the box": "Voir la boîte",
+  "Hide the box": "Masquer la boîte",
   "No inches given": "Dimensions non indiquées",
   "Charged on your Stripe account": "Débité sur votre compte Stripe",
   "Laawol collects and pays you on Mondays": "Laawol encaisse et vous verse chaque lundi",
@@ -8816,9 +8833,9 @@ Object.assign(TEXT_TRANSLATIONS, {
   "The reference is too long.": "La référence est trop longue.",
 });
 Object.assign(ATTRIBUTE_TRANSLATIONS, {
-  "Box designer": "Concepteur de carton",
-  "Box size": "Taille du carton",
-  "How many boxes": "Combien de cartons",
+  "Box designer": "Concepteur de boîte",
+  "Box size": "Taille de la boîte",
+  "How many boxes": "Combien de boîtes",
   "Length slider, inches": "Curseur de longueur, en pouces",
   "Width slider, inches": "Curseur de largeur, en pouces",
   "Height slider, inches": "Curseur de hauteur, en pouces",
@@ -9914,7 +9931,10 @@ export function startDomTranslation(): () => void {
     try {
       const lang = currentWebLanguage();
       work(lang);
-      document.title = translateValue(document.title, lang);
+      // The customer site's own title and description are exact strings set by code (lib/page-head.ts).
+      if (!applyCustomerHead(document as unknown as Parameters<typeof applyCustomerHead>[0], lang === "fr" ? "fr" : "en")) {
+        document.title = translateValue(document.title, lang);
+      }
     } finally {
       // Discard the mutation records our own writes just generated so they
       // are not reprocessed when the next callback fires.
