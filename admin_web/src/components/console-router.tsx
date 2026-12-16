@@ -35,7 +35,7 @@ import {
 } from "@/lib/social-sign-in-client";
 import { consoleAccessLost, resolveConsoleKind, serviceEntryApplies } from "@/lib/console-routing";
 import { customerServiceFromLocation } from "@/lib/customer-service-intent";
-import { effectiveServiceIntent } from "@/lib/customer-default-service";
+import { effectiveServiceIntent, isPlainAddress } from "@/lib/customer-default-service";
 import { BusinessCardPage } from "@/components/business-card-page";
 import { ItemTagPage } from "@/components/item-tag-page";
 import { StaffInvitePage } from "@/components/staff-invite-page";
@@ -294,8 +294,10 @@ export function ConsoleRouter() {
     null as ReturnType<typeof customerServiceFromLocation>,
   );
   const [hostKind, setHostKind] = useState<ReturnType<typeof consoleHostKind>>("business");
+  const [plainAddress, setPlainAddress] = useState(false);
   useEffect(() => {
     setHostKind(consoleHostKind(window.location.hostname));
+    setPlainAddress(isPlainAddress(window.location.search));
   }, []);
   // A signed-out visitor on the customer host with no service lands on the send form, not a sign-in wall.
   const serviceIntent = effectiveServiceIntent({
@@ -303,6 +305,7 @@ export function ConsoleRouter() {
     host: hostKind,
     signedIn: Boolean(firebaseUser && !firebaseUser.isAnonymous),
     ready: !booting && !previewMode,
+    plainAddress,
   });
 
   useEffect(() => {
