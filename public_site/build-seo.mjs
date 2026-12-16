@@ -66,21 +66,50 @@ function localLinks(html, lang) {
   for (const name of [...TWINS, ...LEGAL]) map[`${name}.html`] = `${name}-en.html`;
   for (const r of ROUTES) map[r.files.fr] = r.files.en;
   const table = lang === "en" ? map : Object.fromEntries(Object.entries(map).map(([a, b]) => [b, a]));
-  return html.replace(/ href="([a-z0-9-]+\.html)([#?][^"]*)?"/g, (all, file, rest = "") =>
+  const out = html.replace(/ href="([a-z0-9-]+\.html)([#?][^"]*)?"/g, (all, file, rest = "") =>
     table[file] ? ` href="${table[file]}${rest}"` : all);
+  return lang === "en" ? out.replace(/ href="\/"/g, ' href="index-en.html"') : out;
+}
+
+/**
+ * The app opens in the language of the page the visitor came from: every link
+ * to the customer site gets lang=en / lang=fr. Done here, so the sources stay
+ * single (assets/story.js, chat.js and script.js add it to the links they make).
+ */
+export function withLang(html, lang) {
+  // A form that GETs the customer site carries the language as a hidden field.
+  const forms = html.replace(/<input type="hidden" name="lang" value="[a-z]{2}" \/>/g, "")
+    .replace(/(<form\b[^>]*action="https:\/\/customer\.laawoldigital\.com[^"]*"[^>]*>)/g, `$1<input type="hidden" name="lang" value="${lang}" />`);
+  return forms.replace(/ href="(https:\/\/customer\.laawoldigital\.com)([^"]*)"/g, (all, host, rest) => {
+    // The French source files are also build outputs: drop the tag a previous build added.
+    const plain = rest.replace(/&(?:amp;)?lang=[a-z]{2}/g, "").replace(/\?lang=[a-z]{2}$/, "");
+    const r = plain.startsWith("/") ? plain : `/${plain}`;
+    return ` href="${host}${r}${r.includes("?") ? "&amp;" : "?"}lang=${lang}"`;
+  });
 }
 
 /**
  * A first visit to a page at its plain address (laawoldigital.com/, about.html…)
  * reads in the phone's language. Those addresses are written in French, and on
  * 2026-12-15 50 of 55 visitors had an English phone: they got French, and most
- * left within seconds. So: no language chosen yet + the phone is not in French
- * -> the English address of the same page, before anything is drawn, keeping
- * the query (the ad tags) and the hash. Search engines and link previews are
- * left on the address they asked for. Runs once: the English page has no such
- * script and remembers the language.
+ * left within seconds. The address decides the language, so the address must
+ * match what is shown: on a plain French address, a visitor whose saved choice
+ * is English, or who has no choice yet and a phone that is not in French, is
+ * sent to the English address of the same page before anything is drawn,
+ * keeping the query (the ad tags) and the hash. A saved French choice, or a
+ * French phone with no choice, stays. Search engines and link previews are
+ * left on the address they asked for. No loop: the English page has no such
+ * script, and the French page never writes "en".
  */
-export const FIRST_VISIT_LANGUAGE = `(function(){try{var k="laawol:lang";if(localStorage.getItem(k))return;if(String(navigator.language||"").toLowerCase().indexOf("fr")===0)return;if(/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|preview|lighthouse/i.test(navigator.userAgent))return;var a=document.querySelector('link[rel="alternate"][hreflang="en"]');if(!a)return;try{localStorage.setItem(k,"en")}catch(e){}location.replace(a.href+location.search+location.hash)}catch(e){}})();`;
+export const FIRST_VISIT_LANGUAGE = `(function(){try{var k="laawol:lang",s=localStorage.getItem(k);if(s==="fr")return;if(!s&&String(navigator.language||"").toLowerCase().indexOf("fr")===0)return;if(/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|preview|lighthouse/i.test(navigator.userAgent))return;var a=document.querySelector('link[rel="alternate"][hreflang="en"]');if(!a)return;try{localStorage.setItem(k,"en")}catch(e){}location.replace(a.href+location.search+location.hash)}catch(e){}})();`;
+
+/** Icons for every page: the 1 MB logo is never the favicon. */
+const ICONS = [
+  `  <link rel="icon" href="favicon.ico" sizes="48x48" />`,
+  `  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />`,
+  `  <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png" />`,
+  `  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />`,
+].join("\n");
 
 function seoBlock({ fr, en, self, extra = "", firstVisit = false }) {
   const html = self === "en" ? en : fr;
@@ -89,21 +118,31 @@ function seoBlock({ fr, en, self, extra = "", firstVisit = false }) {
     `  <link rel="alternate" hreflang="en" href="${url(en)}" />`,
     `  <link rel="alternate" hreflang="fr" href="${url(fr)}" />`,
     `  <link rel="alternate" hreflang="x-default" href="${url(en)}" />`,
+    ICONS,
     firstVisit && self === "fr" ? `  <script>${FIRST_VISIT_LANGUAGE}</script>` : "",
-    `  <script src="assets/analytics.js?v=5" defer></script>`,
+    `  <script src="assets/analytics.js?v=6" defer></script>`,
     extra, `  ${END}`].filter(Boolean).join("\n");
 }
 
-function social(html, file) {
+/** The share picture: 1200x630, the size link previews expect. */
+export const SHARE_IMAGE = { src: `${SITE}/assets/home/share-1200x630.jpg`, width: 1200, height: 630,
+  alt: { fr: "Un livreur remet un baril bleu à une cliente devant sa maison à Conakry.", en: "A delivery person hands a blue barrel to a customer at her house in Conakry." } };
+
+function social(html, file, lang) {
   const title = /<title>([\s\S]*?)<\/title>/.exec(html)[1].trim();
   const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] || "";
   return [
     `  <meta property="og:site_name" content="Laawol" />`,
     `  <meta property="og:type" content="website" />`,
+    `  <meta property="og:locale" content="${lang === "en" ? "en_US" : "fr_FR"}" />`,
     `  <meta property="og:title" content="${title}" />`,
     `  <meta property="og:description" content="${description}" />`,
     `  <meta property="og:url" content="${url(file)}" />`,
-    `  <meta property="og:image" content="${SITE}/assets/home/delivery-conakry.jpg" />`,
+    `  <meta property="og:image" content="${SHARE_IMAGE.src}" />`,
+    `  <meta property="og:image:width" content="${SHARE_IMAGE.width}" />`,
+    `  <meta property="og:image:height" content="${SHARE_IMAGE.height}" />`,
+    `  <meta property="og:image:alt" content="${SHARE_IMAGE.alt[lang]}" />`,
+    `  <meta name="twitter:card" content="summary_large_image" />`,
   ].join("\n");
 }
 
@@ -223,7 +262,7 @@ ${t.faq.map(([q, a], i) => `      <details${i === 0 ? " open" : ""}><summary>${e
     serviceType: t.serviceType || (lang === "en" ? "Barrel shipping" : "Expédition de barils"),
     provider: { "@type": "Organization", name: "Laawol", url: `${SITE}/` },
     areaServed: areas.length ? areas.map((name) => ({ "@type": "Country", name })) : { "@type": "Country", name: route.country[lang] },
-    ...(priced ? { offers: { "@type": "AggregateOffer", priceCurrency: "USD", lowPrice: low, highPrice: high, offerCount: route.barrelUsd.length, url: bookUrl } } : {}),
+    ...(priced ? { offers: { "@type": "AggregateOffer", priceCurrency: "USD", lowPrice: low, highPrice: high, url: bookUrl } } : {}),
   });
   let html = shell
     .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escText(t.title)}</title>`)
@@ -231,7 +270,7 @@ ${t.faq.map(([q, a], i) => `      <details${i === 0 ? " open" : ""}><summary>${e
     .replace(/<body class="[^"]*">/, '<body class="lw route">')
     .replace(/(<\/header>)[\s\S]*?(<footer class="site-footer">)/, (_, a, b) => `${a}${main}${b}`)
     .replace(/(assets\/theme\.css\?v=[^"]*" \/>)/, (m) => `${m}\n  <link rel="stylesheet" href="assets/route.css?v=1" />`);
-  return withBlock(html, seoBlock({ ...route.files, self: lang, extra: `${social(html, file)}\n${service}` }));
+  return withLang(withBlock(html, seoBlock({ ...route.files, self: lang, extra: `${social(html, file, lang)}\n${service}` })), lang);
 }
 
 const pageLang = (html, lang) => html.replace(/<html lang="[a-z]+"( data-page-lang="[a-z]+")?/, `<html lang="${lang}" data-page-lang="${lang}"`);
@@ -245,13 +284,19 @@ export function build() {
     const source = bare(read(fr));
     const org = (l) => (name === "index" ? `\n${organization(l)}` : "");
     const twin = pageLang(localLinks(translateHtml(source, localize), "en"), "en")
-      .replace(/ src="[^"]*"( data-src-fr="[^"]*" data-src-en=")([^"]*)"/g, (_, mid, src) => ` src="${src}"${mid}${src}"`);
-    out[fr] = withBlock(source, seoBlock({ fr, en, self: "fr", firstVisit: true, extra: social(source, fr) + org("fr") }));
-    out[en] = withBlock(twin, seoBlock({ fr, en, self: "en", extra: social(twin, en) + org("en") }));
+      .replace(/ src="[^"]*"(\s+data-src-fr="[^"]*"\s+data-src-en=")([^"]*)"/g, (_, mid, src) => ` src="${src}"${mid}${src}"`);
+    const frPage = pageLang(source, "fr");
+    out[fr] = withLang(withBlock(frPage, seoBlock({ fr, en, self: "fr", firstVisit: true, extra: social(source, fr, "fr") + org("fr") })), "fr");
+    out[en] = withLang(withBlock(twin, seoBlock({ fr, en, self: "en", extra: social(twin, en, "en") + org("en") })), "en");
   }
   for (const name of LEGAL) {
     const fr = `${name}.html`; const en = `${name}-en.html`;
-    for (const [lang, file] of [["fr", fr], ["en", en]]) out[file] = withBlock(read(file), seoBlock({ fr, en, self: lang, firstVisit: true }));
+    // Hand-written in both languages. The English page's shared footer is French
+    // in the source: it goes through the same dictionary as the other twins.
+    out[fr] = withLang(withBlock(pageLang(read(fr), "fr"), seoBlock({ fr, en, self: "fr", firstVisit: true, extra: social(read(fr), fr, "fr") })), "fr");
+    const enSource = bare(read(en));
+    const enPage = localLinks(enSource.replace(/<footer[\s\S]*?<\/footer>/, (footer) => translateHtml(footer, localize)), "en");
+    out[en] = withLang(withBlock(pageLang(enPage, "en"), seoBlock({ fr, en, self: "en", extra: social(enSource, en, "en") })), "en");
   }
   const frShell = bare(read("about.html"));
   const shells = { fr: pageLang(frShell, "fr"), en: pageLang(localLinks(translateHtml(frShell, localize), "en"), "en") };

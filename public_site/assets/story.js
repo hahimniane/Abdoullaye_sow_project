@@ -4,7 +4,7 @@
   var root=document.getElementById("story");if(!root)return;
   var N=303,BASE="assets/story/f/";
   // where each headline sits in the film (0..1)
-  var STEPS=[{a:0,b:.105,key:1},{a:.15,b:.275,key:61},{a:.345,b:.47,key:121},{a:.545,b:.665,key:182},{a:.74,b:.865,key:242},{a:.93,b:1.001,key:303}];
+  var STEPS=[{a:.03,b:.14,key:1},{a:.15,b:.275,key:61},{a:.345,b:.47,key:121},{a:.545,b:.665,key:182},{a:.74,b:.865,key:242},{a:.93,b:1.001,key:303}];
   var T={
     en:{steps:[
       ["One package. Many shipping companies.","Tell us what you are sending. The companies that ship to your country all see it."],
@@ -24,13 +24,13 @@
       loading:"Chargement…",cta:"Voir les prix",label:"Comment fonctionne Laawol"}
   };
   var lang="fr";try{if(localStorage.getItem("laawol:lang")==="en")lang="en"}catch(_){}
-  var t=T[lang],CTA="https://customer.laawoldigital.com/?service=barrel";
-  var stepsEl=root.querySelector(".story-steps"),plain=document.getElementById("storyPlain"),loadEl=root.querySelector(".story-load"),bar=root.querySelector(".story-rail i"),stepEls=[];
+  var t=T[lang],CTA="https://customer.laawoldigital.com/?service=barrel&lang="+lang;
+  var stepsEl=root.querySelector(".story-steps"),intro=root.querySelector(".story-intro"),plain=document.getElementById("storyPlain"),loadEl=root.querySelector(".story-load"),bar=root.querySelector(".story-rail i"),stepEls=[];
   function src(i){return BASE+("00"+i).slice(-3)+".webp"}
   root.setAttribute("aria-label",t.label);loadEl.textContent=t.loading;
   t.steps.forEach(function(s,i){
     var d=document.createElement("div");d.className="story-step";
-    d.innerHTML='<div class="story-num">0'+(i+1)+' / 06</div><h2></h2><p></p>';
+    d.innerHTML='<h2></h2><p></p>';
     d.querySelector("h2").textContent=s[0];d.querySelector("p").textContent=s[1];
     if(i===0||i===5){var a=document.createElement("a");a.className="story-cta";a.href=CTA;a.textContent=t.cta;d.appendChild(a)}
     stepsEl.appendChild(d);stepEls.push(d);
@@ -52,9 +52,11 @@
     ctx.imageSmoothingQuality="high";ctx.drawImage(im,(w-dw)/2,(h-dh)/2,dw,dh);
   }
   function paintText(p){
+    // the first screen (the page's title, the line under it, the button) gives way to the first slide's words
+    if(intro){var io=Math.max(0,Math.min(1,1-p/.03));intro.style.opacity=io;intro.style.transform="translateY("+((1-io)*18)+"px)";intro.style.visibility=io>0?"visible":"hidden"}
     for(var i=0;i<stepEls.length;i++){
       var s=STEPS[i],f=.03,o=0;
-      if(p>=s.a&&p<=s.b){o=Math.min(1,(p-s.a)/f,(s.b-p)/f);if(i===0&&p<f)o=1;if(i===5&&p>1-f)o=1;o=Math.max(0,o)}
+      if(p>=s.a&&p<=s.b){o=Math.min(1,(p-s.a)/f,(s.b-p)/f);if(i===5&&p>1-f)o=1;o=Math.max(0,o)}
       stepEls[i].style.opacity=o;stepEls[i].style.transform="translateY("+((1-o)*18)+"px)";
       stepEls[i].style.visibility=o>0?"visible":"hidden";
     }

@@ -40,15 +40,17 @@
   // script owns this CTA so legal and future pages cannot accidentally omit it.
   function addCustomerLoginLink(container, mobile) {
     if (!container) return;
+    // The build adds ?lang= to the customer links, so match the host, not the whole address.
     var existing = container.querySelector(
-      '[data-customer-login="true"], a[href="https://customer.laawoldigital.com"]'
+      '[data-customer-login="true"], a[href^="https://customer.laawoldigital.com"]:not([href*="service="]):not(.h-btn-amber)'
     );
     if (existing) {
       existing.dataset.customerLogin = "true";
       return;
     }
     var link = document.createElement("a");
-    link.href = "https://customer.laawoldigital.com";
+    link.href = "https://customer.laawoldigital.com/?lang=" +
+      (document.documentElement.lang === "en" ? "en" : "fr");
     link.textContent = document.documentElement.lang === "en"
       ? "Log in"
       : "Se connecter";
@@ -71,12 +73,14 @@
   if (toggle && menu) {
     toggle.addEventListener("click", function () {
       var open = menu.classList.toggle("open");
+      root.classList.toggle("menu-open", open);
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
       toggle.setAttribute("aria-label", localize(open ? "Close menu" : "Open menu"));
     });
     menu.querySelectorAll("a").forEach(function (a) {
       a.addEventListener("click", function () {
         menu.classList.remove("open");
+        root.classList.remove("menu-open");
         toggle.setAttribute("aria-expanded", "false");
       });
     });
@@ -134,6 +138,8 @@
     });
   }
 
+  // No observer in this browser: nothing is hidden for a reveal, ever.
+  if (!("IntersectionObserver" in window)) root.classList.remove("js-anim");
   if (reduce || !("IntersectionObserver" in window)) return;
 
   var io = new IntersectionObserver(
@@ -171,11 +177,14 @@
 
     attachMotionCards();
 
-    // Safety net: never leave anything hidden.
-    window.setTimeout(function () {
-      revealed.forEach(function (el) { el.classList.add("in"); });
-    }, 2600);
+    // Safety net: never leave anything hidden. After 1.5 s every revealed block shows,
+    // and all of them show when the tab is hidden or shown again.
+    window.setTimeout(showAll, 1500);
   }
+  function showAll() {
+    document.querySelectorAll(".reveal").forEach(function (el) { el.classList.add("in"); });
+  }
+  document.addEventListener("visibilitychange", showAll);
 
   window.LaawolAnimations = {
     refresh: refreshReveals,

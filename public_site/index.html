@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr" translate="no" class="notranslate">
+<html lang="fr" data-page-lang="fr" translate="no" class="notranslate">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,30 +12,38 @@
   <link rel="alternate" hreflang="en" href="https://laawoldigital.com/index-en.html" />
   <link rel="alternate" hreflang="fr" href="https://laawoldigital.com/" />
   <link rel="alternate" hreflang="x-default" href="https://laawoldigital.com/index-en.html" />
-  <script>(function(){try{var k="laawol:lang";if(localStorage.getItem(k))return;if(String(navigator.language||"").toLowerCase().indexOf("fr")===0)return;if(/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|preview|lighthouse/i.test(navigator.userAgent))return;var a=document.querySelector('link[rel="alternate"][hreflang="en"]');if(!a)return;try{localStorage.setItem(k,"en")}catch(e){}location.replace(a.href+location.search+location.hash)}catch(e){}})();</script>
-  <script src="assets/analytics.js?v=5" defer></script>
+  <link rel="icon" href="favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <script>(function(){try{var k="laawol:lang",s=localStorage.getItem(k);if(s==="fr")return;if(!s&&String(navigator.language||"").toLowerCase().indexOf("fr")===0)return;if(/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|preview|lighthouse/i.test(navigator.userAgent))return;var a=document.querySelector('link[rel="alternate"][hreflang="en"]');if(!a)return;try{localStorage.setItem(k,"en")}catch(e){}location.replace(a.href+location.search+location.hash)}catch(e){}})();</script>
+  <script src="assets/analytics.js?v=6" defer></script>
   <meta property="og:site_name" content="Laawol" />
   <meta property="og:type" content="website" />
+  <meta property="og:locale" content="fr_FR" />
   <meta property="og:title" content="Envoyer barils, colis et voitures en Afrique de l’Ouest | Laawol" />
   <meta property="og:description" content="Expédition de colis et de barils, achat et transport de voitures, stationnement — par des entreprises inscrites servant la diaspora entre les États-Unis et l’Afrique de l’Ouest. Prix clairs, suivi, assistance." />
   <meta property="og:url" content="https://laawoldigital.com/" />
-  <meta property="og:image" content="https://laawoldigital.com/assets/home/delivery-conakry.jpg" />
+  <meta property="og:image" content="https://laawoldigital.com/assets/home/share-1200x630.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Un livreur remet un baril bleu à une cliente devant sa maison à Conakry." />
+  <meta name="twitter:card" content="summary_large_image" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Laawol","legalName":"Laawol Digital LLC","url":"https://laawoldigital.com/","logo":"https://laawoldigital.com/assets/logo.png","description":"Comparez les entreprises qui envoient barils, colis et voitures des États-Unis vers l’Afrique de l’Ouest.","sameAs":["https://apps.apple.com/app/laawol/id6791795025","https://play.google.com/store/apps/details?id=com.laawoldigital.app"]}</script>
   <!-- seo:end -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/styles.css?v=35" />
-  <link rel="stylesheet" href="assets/theme.css?v=2y" />
+  <link rel="stylesheet" href="assets/styles.css?v=36" />
+  <link rel="stylesheet" href="assets/theme.css?v=2z" />
   <link rel="preload" as="image" href="assets/story/f/001.webp" fetchpriority="high" />
-  <link rel="stylesheet" href="assets/story.css?v=4" />
-  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="stylesheet" href="assets/story.css?v=5" />
 </head>
 <body class="home lw">
   <header class="site-header">
     <div class="container nav">
-      <a class="brand" href="index.html" aria-label="Accueil Laawol Digital">
-        <span class="brand-mark" aria-hidden="true"><img src="assets/logo.png" alt="Laawol" width="36" height="36" style="border-radius:9px;display:block" /></span>
+      <a class="brand" href="/" aria-label="Accueil Laawol Digital">
+        <span class="brand-mark" aria-hidden="true"><img src="assets/logo-96.png" alt="Laawol" width="36" height="36" style="border-radius:9px;display:block" /></span>
         <span class="brand-text">Laawol<span>Digital</span></span>
       </a>
       <nav class="nav-links" aria-label="Navigation principale">
@@ -47,13 +55,13 @@
         <a href="contact.html">Contact</a>
       </nav>
       <div class="nav-cta">
-        <a class="h-signin" href="https://customer.laawoldigital.com">Se connecter</a>
-        <a class="h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel">Envoyer un colis</a>
+        <a class="h-signin" href="https://customer.laawoldigital.com/?lang=fr">Se connecter</a>
+        <a class="h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel&amp;lang=fr">Envoyer un colis</a>
       </div>
       <button class="nav-toggle" id="navToggle" aria-label="Ouvrir le menu" aria-expanded="false"><span></span><span></span><span></span></button>
     </div>
     <div class="mobile-menu" id="mobileMenu">
-      <a href="index.html" class="active">Accueil</a>
+      <a href="/" class="active">Accueil</a>
       <a href="services.html">Services</a>
       <a href="tracking.html">Suivi de commande</a>
       <a href="app.html">Application</a>
@@ -61,8 +69,7 @@
       <a href="contact.html">Contact</a>
       <a href="partner.html">Pour les entreprises</a>
       <a href="app.html">Télécharger l’application</a>
-      <a class="btn h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel">Envoyer un colis</a>
-      <a class="btn btn-primary" href="https://customer.laawoldigital.com/?service=barrel">Utiliser Laawol en ligne</a>
+      <a class="btn h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel&amp;lang=fr">Envoyer un colis</a>
     </div>
   </header>
 
@@ -73,7 +80,15 @@
       <div class="story-frame">
         <canvas width="1280" height="720"></canvas>
         <div class="story-scrim"></div>
-        <div class="story-steps"></div>
+        <div class="story-steps">
+          <!-- First screen: what Laawol is, and the main button. story.js fades it out as the story starts. -->
+          <div class="story-step story-intro">
+            <h1 data-cms="hero.headline">Expédiez vers l’Afrique de l’Ouest avec des entreprises vérifiées</h1>
+            <p>Barils, colis et voitures vers la Guinée, la Sierra Leone et plus. Les entreprises vous envoient leur prix.</p>
+            <a class="story-cta" href="https://customer.laawoldigital.com/?service=barrel&amp;lang=fr">Voir les prix</a>
+            <p class="story-cue">Faites défiler pour voir comment ça marche ↓</p>
+          </div>
+        </div>
       </div>
       <div class="story-rail" aria-hidden="true"><i></i></div>
       <div class="story-load"></div>
@@ -86,7 +101,7 @@
     <div class="a-wrap">
       <div class="a-hero-grid">
         <div class="a-hero-head">
-          <h1 data-cms="hero.headline">Expédiez vers l’Afrique de l’Ouest avec des entreprises vérifiées</h1>
+          <h2>Comparez, réservez et suivez au même endroit</h2>
           <p data-cms="hero.subheadline">Colis, barils, voitures et stationnement. Comparez les prix, réservez en ligne et suivez chaque étape sur WhatsApp.</p>
           <p class="a-hero-links"><a href="tracking.html">Suivre une commande</a><a href="partner.html">Inscrire votre entreprise</a></p>
         </div>
@@ -98,7 +113,7 @@
             <button class="a-tab" id="tab-transport" role="tab" type="button" aria-selected="false" aria-controls="pane-transport" tabindex="-1">Expédier une voiture</button>
             <button class="a-tab" id="tab-parking" role="tab" type="button" aria-selected="false" aria-controls="pane-parking" tabindex="-1">Stationnement</button>
           </div>
-          <form class="a-book-pane" id="pane-package" role="tabpanel" aria-labelledby="tab-package" action="https://customer.laawoldigital.com/" method="get">
+          <form class="a-book-pane" id="pane-package" role="tabpanel" aria-labelledby="tab-package" action="https://customer.laawoldigital.com/" method="get"><input type="hidden" name="lang" value="fr" />
             <input type="hidden" name="service" value="barrel" />
             <div class="a-fields">
               <div class="a-field">
@@ -120,22 +135,22 @@
           </form>
         <div class="a-book-pane" id="pane-cars" role="tabpanel" aria-labelledby="tab-cars" hidden>
           <p class="a-book-text">Des véhicules d’entreprises vérifiées, photos et prix à l’appui.</p>
-          <a class="a-book-btn" href="https://customer.laawoldigital.com/?service=cars">Voir les voitures <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="a-book-btn" href="https://customer.laawoldigital.com/?service=cars&amp;lang=fr">Voir les voitures <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="a-book-pane" id="pane-transport" role="tabpanel" aria-labelledby="tab-transport" hidden>
           <p class="a-book-text">Votre voiture expédiée en conteneur, du devis à l’arrivée.</p>
-          <a class="a-book-btn" href="https://customer.laawoldigital.com/?service=car-transport">Demander un transport <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="a-book-btn" href="https://customer.laawoldigital.com/?service=car-transport&amp;lang=fr">Demander un transport <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="a-book-pane" id="pane-parking" role="tabpanel" aria-labelledby="tab-parking" hidden>
           <p class="a-book-text">Une place sûre pour votre voiture, à la journée ou au mois.</p>
-          <a class="a-book-btn" href="https://customer.laawoldigital.com/?service=parking">Trouver un stationnement <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="a-book-btn" href="https://customer.laawoldigital.com/?service=parking&amp;lang=fr">Trouver un stationnement <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         </div>
       </div>
       <div class="a-journey">
         <figure class="a-photo a-j a-j1"><img src="assets/home/loading.jpg?v=1" width="1000" height="1250" fetchpriority="high" decoding="async" alt="Un employé charge un baril bleu dans un conteneur à New York." /><figcaption><b>1</b>Chargé à New York</figcaption></figure>
-        <figure class="a-photo a-j a-j2"><video autoplay muted loop playsinline preload="metadata" poster="assets/home/at-sea.jpg?v=1" aria-hidden="true" tabindex="-1"><source src="assets/home/at-sea.mp4?v=1" type="video/mp4" /></video><figcaption><b>2</b>En mer</figcaption></figure>
-        <figure class="a-photo a-j a-j3"><img src="assets/home/delivery-conakry.jpg?v=2" width="1536" height="1024" decoding="async" alt="Un livreur remet un baril bleu à une cliente devant sa maison à Conakry." /><figcaption><b>3</b>Livré à Conakry</figcaption></figure>
+        <figure class="a-photo a-j a-j2"><video muted loop playsinline preload="none" poster="assets/home/at-sea.jpg?v=1" data-src="assets/home/at-sea.mp4?v=1" aria-hidden="true" tabindex="-1"></video><figcaption><b>2</b>En mer</figcaption></figure>
+        <figure class="a-photo a-j a-j3"><img src="assets/home/delivery-conakry.jpg?v=3" width="1536" height="1024" decoding="async" alt="Un livreur remet un baril bleu à une cliente devant sa maison à Conakry." /><figcaption><b>3</b>Livré à Conakry</figcaption></figure>
       </div>
       <div class="a-route" aria-hidden="true"><span class="a-route-line"><i></i></span></div>
     </div>
@@ -149,31 +164,22 @@
         <a class="a-more" href="services.html">Découvrir tous les services <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
       <div class="reveal a-cards">
-        <!-- Shared barrels: paused platform-wide (Settings -> Feature
-             availability -> Shared barrel pools). Not deleted, just hidden
-             until re-enabled: uncomment this card then.
-        <a class="a-card" href="https://customer.laawoldigital.com/?service=shared-barrels">
-          <span class="a-card-photo"><img src="assets/home/barrels.jpg?v=1" width="760" height="760" loading="lazy" decoding="async" alt="" /></span>
-          <span class="a-card-title">Barils partagés</span>
-          <span class="a-card-text">Partagez un baril avec d’autres expéditeurs vers la même destination.</span>
-        </a>
-        -->
-        <a class="a-card" href="https://customer.laawoldigital.com/?service=barrel">
+        <a class="a-card" href="https://customer.laawoldigital.com/?service=barrel&amp;lang=fr">
           <span class="a-card-photo"><img src="assets/home/barrels.jpg?v=1" width="760" height="760" loading="lazy" decoding="async" alt="Des barils et des cartons étiquetés, prêts à partir." /></span>
           <span class="a-card-title">Colis et barils</span>
           <span class="a-card-text">Par mer ou par avion, au prix de l’entreprise.</span>
         </a>
-        <a class="a-card" href="https://customer.laawoldigital.com/?service=cars">
+        <a class="a-card" href="https://customer.laawoldigital.com/?service=cars&amp;lang=fr">
           <span class="a-card-photo"><img src="assets/home/car-lot.jpg?v=1" width="760" height="760" loading="lazy" decoding="async" alt="Des voitures d’occasion à vendre sur un parc à New York." /></span>
           <span class="a-card-title">Voitures à vendre</span>
           <span class="a-card-text">Des véhicules d’entreprises vérifiées, photos et prix à l’appui.</span>
         </a>
-        <a class="a-card" href="https://customer.laawoldigital.com/?service=car-transport">
+        <a class="a-card" href="https://customer.laawoldigital.com/?service=car-transport&amp;lang=fr">
           <span class="a-card-photo"><img src="assets/home/car-transport.jpg?v=1" width="760" height="760" loading="lazy" decoding="async" alt="Un SUV monte dans un conteneur au port." /></span>
           <span class="a-card-title">Transport de véhicules</span>
           <span class="a-card-text">Votre voiture expédiée en conteneur, du devis à l’arrivée.</span>
         </a>
-        <a class="a-card" href="https://customer.laawoldigital.com/?service=parking">
+        <a class="a-card" href="https://customer.laawoldigital.com/?service=parking&amp;lang=fr">
           <span class="a-card-photo"><img src="assets/home/parking.jpg?v=1" width="760" height="760" loading="lazy" decoding="async" alt="Un agent vérifie les voitures d’un parking le soir." /></span>
           <span class="a-card-title">Stationnement</span>
           <span class="a-card-text">Une place sûre pour votre voiture, à la journée ou au mois.</span>
@@ -190,9 +196,9 @@
         <a class="a-more" href="services.html#destinations">Voir les trajets <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
       <div class="reveal a-dests">
-        <a class="a-dest" href="https://customer.laawoldigital.com/?service=barrel&amp;to=GN"><span class="a-dest-flag" aria-hidden="true">🇬🇳</span><span class="a-dest-name">Guinée</span><span class="a-dest-city">Conakry et au-delà</span><span class="a-dest-time">Par mer · ~21–28 jours</span></a>
-        <a class="a-dest" href="https://customer.laawoldigital.com/?service=barrel&amp;to=SL"><span class="a-dest-flag" aria-hidden="true">🇸🇱</span><span class="a-dest-name">Sierra Leone</span><span class="a-dest-city">Freetown et régions</span><span class="a-dest-time">Voir les prix</span></a>
-        <a class="a-dest a-dest-more" href="contact.html"><span class="a-dest-flag" aria-hidden="true">🌍</span><span class="a-dest-name">Votre pays n’est pas là ?</span><span class="a-dest-city">D’autres pays sont ajoutés lorsque les entreprises approuvées publient leurs trajets.</span><span class="a-dest-time">Demander pour votre pays</span></a>
+        <a class="a-dest" href="https://customer.laawoldigital.com/?service=barrel&amp;to=GN&amp;lang=fr"><span class="a-dest-flag" aria-hidden="true">🇬🇳</span><span class="a-dest-name">Guinée</span><span class="a-dest-city">Conakry et au-delà</span><span class="a-dest-time">Par mer · ~21–28 jours</span></a>
+        <a class="a-dest" href="https://customer.laawoldigital.com/?service=barrel&amp;to=SL&amp;lang=fr"><span class="a-dest-flag" aria-hidden="true">🇸🇱</span><span class="a-dest-name">Sierra Leone</span><span class="a-dest-city">Freetown et régions</span><span class="a-dest-time">Voir les prix</span></a>
+        <a class="a-dest a-dest-more" href="contact.html"><span class="a-dest-flag" aria-hidden="true">🌍</span><span class="a-dest-name">Votre pays n’est pas dans la liste ?</span><span class="a-dest-city">D’autres pays sont ajoutés lorsque les entreprises approuvées publient leurs trajets.</span><span class="a-dest-time">Faire une demande pour mon pays</span></a>
       </div>
     </div>
   </section>
@@ -235,7 +241,7 @@
           <a class="a-btn" href="tracking.html">Suivre ma commande</a>
         </div>
         <div class="a-chat" aria-hidden="true">
-          <div class="a-chat-head"><img src="assets/logo.png" alt="" width="36" height="36" /><span><strong>Laawol</strong><small>via WhatsApp</small></span></div>
+          <div class="a-chat-head"><img src="assets/logo-96.png" alt="" width="36" height="36" /><span><strong>Laawol</strong><small>via WhatsApp</small></span></div>
           <p class="a-msg">Votre baril a été pris en charge à New York.</p>
           <p class="a-msg">Chargé sur le navire. Arrivée prévue à Conakry dans environ 4 semaines.</p>
           <p class="a-msg">Arrivé à Conakry et prêt pour le retrait.</p>
@@ -277,7 +283,7 @@
             <a class="store-badge" href="https://play.google.com/store/apps/details?id=com.laawoldigital.app" target="_blank" rel="noopener" aria-label="Disponible sur Google Play"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#34d399" d="M3.6 2.3 13 11.7l2.6-2.6L5.2 3a2 2 0 0 0-1.6-.7z"/><path fill="#60a5fa" d="M3 2.8C2.8 3.1 2.7 3.5 2.7 4v16c0 .5.1.9.3 1.2L12.4 12 3 2.8z"/><path fill="#fbbf24" d="M16.7 9.5 13.7 12l3 2.5 3.2-1.8c.9-.5.9-1.9 0-2.4l-3.2-1.8z"/><path fill="#f87171" d="M3.6 21.7c.4.1.9 0 1.6-.4l10.4-6L13 12.3l-9.4 9.4z"/></svg><span><small>Disponible sur</small><b>Google Play</b></span></a>
           </div>
         </div>
-        <div class="a-phone"><img src="assets/app-home-fr.png?v=1" data-src-fr="assets/app-home-fr.png?v=1" data-src-en="assets/app-home-en.png?v=1" width="804" height="1748" loading="lazy" decoding="async" alt="Écran d’accueil de l’application Laawol : envoyer un colis, suivre une expédition, voir ses commandes." /></div>
+        <div class="a-phone"><img src="assets/app-home-fr.png?v=2" data-src-fr="assets/app-home-fr.png?v=2" data-src-en="assets/app-home-en.png?v=2" width="804" height="1748" loading="lazy" decoding="async" alt="Écran d’accueil de l’application Laawol : envoyer un colis, suivre une expédition, voir ses commandes." /></div>
       </div>
     </div>
   </section>
@@ -302,7 +308,7 @@
       <div class="reveal a-closing">
         <h2>Prêt à envoyer ?</h2>
         <p>Comparez les entreprises et réservez en quelques minutes.</p>
-        <a class="a-btn a-btn-light" href="https://customer.laawoldigital.com/?service=barrel">Envoyer un colis</a>
+        <a class="a-btn a-btn-light" href="https://customer.laawoldigital.com/?service=barrel&amp;lang=fr">Envoyer un colis</a>
       </div>
     </div>
   </section>
@@ -311,17 +317,17 @@
   <footer class="site-footer">
     <div class="container footer-grid">
       <div class="footer-brand">
-        <a class="brand" href="index.html"><span class="brand-mark"><img src="assets/logo.png" alt="Laawol" width="36" height="36" style="border-radius:9px;display:block" /></span><span class="brand-text light">Laawol<span>Digital</span></span></a>
+        <a class="brand" href="/"><span class="brand-mark"><img src="assets/logo-96.png" alt="Laawol" width="36" height="36" style="border-radius:9px;display:block" /></span><span class="brand-text light">Laawol<span>Digital</span></span></a>
         <p>Une plateforme de confiance pour la diaspora africaine : des entreprises inscrites proposent l’expédition de colis et de barils, la vente, le transport et le stationnement de voitures — avec des prix clairs et un vrai suivi.</p>
       </div>
       <div class="footer-col"><h4>Explorer</h4>
         <a href="services.html">Services</a><a href="tracking.html">Suivi de commande</a><a href="app.html">Application</a><a href="about.html">À propos</a>
       </div>
       <div class="footer-col"><h4>Entreprise</h4>
-        <a href="about.html">Notre histoire</a><a href="services.html#destinations">Destinations</a><a href="envoyer-baril-guinee.html">Envoyer en Guinée</a><a href="envoyer-baril-sierra-leone.html">Envoyer en Sierra Leone</a><a href="expedition-guinee-depuis-usa.html">Expédition vers la Guinée</a><a href="expedition-sierra-leone-depuis-usa.html">Expédition vers la Sierra Leone</a><a href="envoyer-voiture-guinee.html">Envoyer une voiture en Guinée</a><a href="expedition-afrique-depuis-bronx.html">Expédier depuis le Bronx</a><a href="contact.html">Contact</a><a href="partner.html">Inscrire votre entreprise</a><a href="https://admin.laawoldigital.com">Console admin</a>
+        <a href="about.html">Notre histoire</a><a href="services.html#destinations">Destinations</a><a href="envoyer-baril-guinee.html">Envoyer en Guinée</a><a href="envoyer-baril-sierra-leone.html">Envoyer en Sierra Leone</a><a href="expedition-guinee-depuis-usa.html">Expédition vers la Guinée</a><a href="expedition-sierra-leone-depuis-usa.html">Expédition vers la Sierra Leone</a><a href="envoyer-voiture-guinee.html">Envoyer une voiture en Guinée</a><a href="expedition-afrique-depuis-bronx.html">Expédier depuis le Bronx</a><a href="contact.html">Contact</a><a href="partner.html">Inscrire votre entreprise</a>
       </div>
       <div class="footer-col"><h4>Accès Laawol</h4>
-        <a href="https://customer.laawoldigital.com">Espace client</a><a href="app.html">Télécharger l’application</a><a href="contact.html" data-cms-contact="supportEmail" data-cms-contact-href="supportEmail">Assistance</a>
+        <a href="https://customer.laawoldigital.com/?lang=fr">Espace client</a><a href="app.html">Télécharger l’application</a><a href="contact.html" data-cms-contact="supportEmail" data-cms-contact-href="supportEmail">Assistance</a>
       </div>
     </div>
     <div class="container footer-bottom">
@@ -329,13 +335,13 @@
       <span class="footer-legal"><a href="privacy.html">Confidentialité</a><span aria-hidden="true"> · </span><a href="terms.html">Conditions d’utilisation</a></span>
     </div>
   </footer>
-  <script src="assets/script.js?v=13"></script>
-  <script src="assets/mailto.js?v=2" defer></script>
+  <script src="assets/script.js?v=14"></script>
+  <script src="assets/mailto.js?v=3" defer></script>
   <script src="assets/site-config.js?v=3"></script>
-  <script src="assets/chat.js?v=7" defer></script>
-  <script src="assets/i18n.js?v=23"></script>
-  <script src="assets/content.js?v=12"></script>
-  <script src="assets/site.js?v=2" defer></script>
-  <script src="assets/story.js?v=4" defer></script>
+  <script src="assets/chat.js?v=8" defer></script>
+  <script src="assets/i18n.js?v=24"></script>
+  <script src="assets/content.js?v=13"></script>
+  <script src="assets/site.js?v=3" defer></script>
+  <script src="assets/story.js?v=5" defer></script>
 </body>
 </html>

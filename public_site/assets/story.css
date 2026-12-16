@@ -11,9 +11,13 @@
 .story canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .story-scrim{position:absolute;inset:auto 0 0 0;height:60%;background:linear-gradient(to top,rgba(3,20,46,.9),rgba(3,20,46,.55) 38%,rgba(3,20,46,0));pointer-events:none}
 .story-step{position:absolute;z-index:2;left:max(40px,calc((100% - 1200px)/2));right:6%;bottom:8%;max-width:640px;color:#fff;opacity:0;transform:translateY(18px);will-change:opacity,transform;pointer-events:none}
-.story-num{font-size:14px;font-weight:600;opacity:.8;margin-bottom:12px;font-variant-numeric:tabular-nums}
-body.lw main .story-step h2{margin:0;color:#fff;font-size:clamp(28px,3.7vw,52px);line-height:1.06;font-weight:700;letter-spacing:-.025em;text-wrap:balance}
+body.lw main .story-step h1,body.lw main .story-step h2{margin:0;color:#fff;font-size:clamp(28px,3.7vw,52px);line-height:1.06;font-weight:700;letter-spacing:-.025em;text-wrap:balance}
 body.lw main .story-step p{margin:14px 0 0;font-size:clamp(16px,1.5vw,20px);line-height:1.45;max-width:520px;color:rgba(255,255,255,.9)}
+/* The first screen: the page's title, one line under it, the main button. Visible without script; story.js fades it
+   out as the first slide's words arrive. */
+.story-step.story-intro{opacity:1;transform:none}
+body.lw main .story-intro h1{font-weight:800;letter-spacing:-.03em}
+body.lw main .story-step p.story-cue{margin:16px 0 0;font-size:14px;line-height:1.4;color:rgba(255,255,255,.85)}
 .story-cta{display:inline-flex;align-items:center;min-height:48px;margin-top:22px;padding:0 24px;border-radius:8px;background:#fff;color:#032346;font-size:16px;font-weight:600;pointer-events:auto}
 .story-cta:hover{background:#eef2f7}
 .story-step .story-cta{margin-right:10px}
@@ -26,22 +30,36 @@ body.lw main .story-step p{margin:14px 0 0;font-size:clamp(16px,1.5vw,20px);line
 @media (max-aspect-ratio:3/2){
   .story-frame{top:50%;bottom:auto;left:0;width:100%;transform:translateY(-50%);aspect-ratio:16/9}
   .story-step{left:24px;right:24px;bottom:8%}
-  body.lw main .story-step h2{font-size:clamp(24px,4.4vw,44px)}
+  body.lw main .story-step h1,body.lw main .story-step h2{font-size:clamp(24px,4.4vw,44px)}
   .story-rail{display:none}
 }
 /* upright phones: a bigger picture on top, words below it, and a shorter scroll
    (a visitor on a phone in Guinea saw 8 screens of scroll before any button, 12/15) */
 @media (max-aspect-ratio:1/1){
   .story{height:460vh}
-  .story-frame{top:4vh;transform:none;aspect-ratio:4/3}
+  .story-frame{top:0;transform:none;aspect-ratio:4/3}
   .story-scrim{display:none}
   .story-step{bottom:auto;top:calc(100% + 28px)}
-  body.lw main .story-step h2{font-size:clamp(26px,7.4vw,38px)}
+  body.lw main .story-step h1,body.lw main .story-step h2{font-size:clamp(26px,7.4vw,38px)}
+}
+/* short phones (360x640): a wider, shorter picture so the title, the line and the button all fit on the first screen */
+@media (max-aspect-ratio:1/1) and (max-height:720px){
+  .story-frame{aspect-ratio:16/9}
+  .story-step{top:calc(100% + 16px)}
+  body.lw main .story-step h1,body.lw main .story-step h2{font-size:clamp(22px,6.6vw,30px);line-height:1.1}
+  body.lw main .story-step p{margin-top:10px;font-size:15px}
+  .story-cta{min-height:48px;margin-top:16px}
+  body.lw main .story-step p.story-cue{margin-top:12px}
 }
 /* reduced motion: six plain pictures, no scrubbing */
 .story-plain{display:none}
 @media (prefers-reduced-motion:reduce){
-  .story{display:none}
+  /* the picture and the scrub go away; the first screen's words stay, as plain content */
+  .story{display:block;height:auto;background:#032346}
+  .story-stage{position:static;height:auto;overflow:visible}
+  .story-frame{position:static;transform:none;width:auto;aspect-ratio:auto;background:none}
+  .story canvas,.story-scrim,.story-rail,.story-load,.story-step:not(.story-intro){display:none}
+  .story-step.story-intro{position:static;max-width:640px;margin:0 auto;padding:40px 24px 8px;transform:none}
   .story-plain{display:block;background:#032346;color:#fff;padding:56px 0 8px}
   .story-plain figure{margin:0 0 48px}
   .story-plain img{width:100%;height:auto;display:block}

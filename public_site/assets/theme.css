@@ -70,11 +70,6 @@ body.lw .nav-cta .h-btn-amber{order:1}
 body.lw .mobile-menu{background:#fff}
 /* First in the phone menu: a visitor looking to ship tapped Order tracking, then About (12/15). */
 body.lw .mobile-menu a.h-btn-amber{order:-1; border:0; margin:4px 0 10px; min-height:52px; font-size:16px; color:#fff}
-@media (min-width:1400px) and (max-width:1500px){
-  body.lw .nav-links,body.lw .nav-cta{display:flex}
-  body.lw .nav-toggle{display:none}
-  body.lw .mobile-menu.open{display:none}
-}
 
 /* ---------- Shared ---------- */
 .a-section{padding:56px 0}
@@ -512,3 +507,79 @@ body.lw .legal-copy a{color:var(--text)}
 /* Tracking page: a way out for people who came to ship, not to track. */
 body.lw .track-ship{margin:16px 0 0; font-size:16px; color:var(--text-2)}
 body.lw .track-ship a{color:var(--text); font-weight:600; text-decoration:underline; text-underline-offset:3px}
+
+/* ==========================================================================
+   Audit fixes (2026-12-15)
+   ========================================================================== */
+
+/* Header: the full navigation from 1100px up. Between 1100 and 1329px the
+   gaps tighten so the French labels fit on one line without overlap. */
+@media (min-width:1100px) and (max-width:1329px){
+  body.lw .site-header .container{padding-left:20px; padding-right:20px}
+  body.lw .nav{gap:4px}
+  body.lw .site-header .brand{margin-right:4px}
+  body.lw .site-header .brand-text{font-size:17px}
+  body.lw .nav-links a{padding:10px 7px}
+  body.lw .nav-cta .lang-toggle{padding:0 8px 0 32px; background-position:8px center}
+  .h-signin,body.lw .nav-cta .btn-customer-login{padding:0 9px}
+  .h-btn-amber{padding:0 14px}
+}
+
+/* The menu button is a 44px target. */
+.nav-toggle{width:44px; height:44px; padding:0; align-items:center; justify-content:center}
+
+/* Phone menu: the language switch first (44px), one primary button, then the pages. */
+.mobile-menu .lang-toggle{order:-2; align-self:flex-start; min-height:44px; margin:0 0 6px; padding:0 18px; border:1px solid var(--line-soft); border-radius:22px; background:#fff; color:var(--text); font-family:var(--font); font-size:15px; font-weight:600; box-shadow:none}
+.mobile-menu .lang-toggle:hover{transform:none; background:var(--surface)}
+.mobile-menu .menu-assistant{display:flex; align-items:center; min-height:44px; padding:13px 6px; font:inherit; font-weight:600; text-align:left; color:var(--ink); background:none; border:0; border-bottom:1px solid var(--line); cursor:pointer}
+
+/* Text never smaller than 14px: labels, notes, hints, the footer line, "via WhatsApp". */
+.a-field-label,.a-book-note,.a-chat-head small,.mailto-note,.mailto-copy,.form-note,.hint,.lc-head small,.lc-chip,.lc-action,.lc-send,
+body.lw .footer-bottom,.partner-chips span,.dest-card .est,.route-meta span,.store-badge small,.legal-updated{font-size:14px}
+
+/* Contact form: WhatsApp first, e-mail second. */
+.form-actions{display:flex; flex-wrap:wrap; align-items:center; gap:8px 20px; margin-top:6px}
+.mail-alt{display:inline-flex; align-items:center; min-height:44px; padding:0 8px; font-weight:600; color:var(--text); text-decoration:underline; text-underline-offset:3px}
+.mail-alt:hover{color:var(--brand)}
+
+/* Tracking page: a visible label above the number. */
+body.lw .track-form{flex-wrap:wrap}
+body.lw .track-label{flex:1 0 100%; display:block; padding:6px 8px 4px; font-size:14px; font-weight:600; color:var(--text)}
+
+/* Route pages: the opening is never part of the motion; the first paint shows the hero. */
+body.route .a-hero-head h1,body.route .a-hero-head>p,body.route .a-hero-links,body.route .a-book{animation:none}
+
+/* Phones and small tablets: every link and button is a 44px target. */
+@media (max-width:860px){
+  .a-hero-links a,.a-more{display:inline-flex; align-items:center; min-height:44px}
+  .a-hero-links{gap:0 24px}
+  body.lw .footer-col a{display:flex; align-items:center; min-height:44px; padding:0}
+  body.lw .footer-legal a{display:inline-flex; align-items:center; min-height:44px; padding:0 6px}
+  body.lw .contact-list a{display:inline-flex; align-items:center; min-height:44px}
+  /* inline links in running text: padding widens the hit area without moving the lines */
+  body.lw .legal-copy a,body.lw .legal-summary a,body.lw .track-ship a,body.lw .a-faq p a{padding:12px 2px}
+  .a-faq summary{min-height:44px}
+}
+
+/* One floating WhatsApp button on phones; the assistant moves into the menu and the footer.
+   Both buttons fade out while anything they would cover is under them (site.js). */
+.wa-send,.lc-fab{transition:opacity .2s ease, background .15s ease, visibility 0s}
+html.fab-hide .wa-send,html.menu-open .wa-send,html.chat-open .wa-send,html.fab-hide:not(.chat-open) .lc-fab,html.menu-open .lc-root{opacity:0; visibility:hidden; pointer-events:none; transition:opacity .2s ease, visibility 0s linear .2s}
+@media (max-width:640px){
+  .wa-send{width:48px; min-height:48px; padding:0; justify-content:center; border-radius:50%; right:calc(14px + env(safe-area-inset-right)); bottom:calc(14px + env(safe-area-inset-bottom))}
+  .wa-send-text{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  .lc-root .lc-fab{display:none}
+  .lc-panel{bottom:0}
+  body.lw .site-footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+.brand{min-height:44px; align-items:center}
+body.lw .legal-head .legal-updated,.apply-next .n{font-size:14px}
+/* 1100-1219px: French labels are the longest; the word "Digital" next to the logo steps aside and the links sit a little closer. */
+@media (min-width:1100px) and (max-width:1219px){
+  body.lw .site-header .brand-text span{display:none}
+  body.lw .nav-links a{padding:10px 5px}
+  .h-signin,body.lw .nav-cta .btn-customer-login{padding:0 6px}
+  body.lw .nav-cta .lang-toggle{padding:0 6px 0 30px; background-position:6px center}
+  .h-btn-amber{padding:0 12px}
+}
+body.lw .site-footer .footer-bottom{padding-top:22px}
