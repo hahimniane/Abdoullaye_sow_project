@@ -71,4 +71,4 @@ DirectoryIndex index.html
   Header set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
-ErrorDocument 404 /index.html
+ErrorDocument 404 /404.html

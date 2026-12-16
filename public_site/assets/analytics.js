@@ -20,6 +20,9 @@
     person_profiles: "identified_only",
     capture_pageview: true,
     autocapture: true,
+    // JavaScript errors and page speed (Core Web Vitals).
+    capture_exceptions: true,
+    capture_performance: {web_vitals: true},
     // Typed text is never recorded.
     session_recording: {maskAllInputs: true},
   });

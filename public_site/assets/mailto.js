@@ -30,6 +30,7 @@
       copy: "Copier l’adresse",
       copied: "Adresse copiée",
       subject: "Demande depuis le site Laawol",
+      hello: "Bonjour Laawol, j’ai une demande depuis le site :",
       labels: {name: "Nom", email: "Email", service: "Service",
         destination_country: "Pays", destination_city: "Ville",
         message: "Message"},
@@ -40,6 +41,7 @@
       copy: "Copy address",
       copied: "Address copied",
       subject: "Enquiry from the Laawol website",
+      hello: "Hello Laawol, I have a request from the website:",
       labels: {name: "Name", email: "Email", service: "Service",
         destination_country: "Country", destination_city: "City",
         message: "Message"},
@@ -108,17 +110,48 @@
     }
   }
 
+  // WhatsApp first: mailto does nothing in some in-app browsers (Facebook's).
+  // The message is the form's own fields; it goes only into the wa.me link.
+  function sendWhatsApp(form) {
+    var L = lang();
+    var text = T[L].hello + "\n" + bodyFrom(form, L);
+    var url = "https://wa.me/" + form.getAttribute("data-whatsapp") + "?text=" + encodeURIComponent(text);
+    var w = window.open(url, "_blank", "noopener");
+    if (!w) window.location.href = url;
+  }
+
   function wireForm(form) {
     if (form.dataset.mailtoWired) return;
     form.dataset.mailtoWired = "true";
-    form.addEventListener("submit", function (event) {
-      var address = addressFrom(form);
-      if (!address) return; // not a mailto form - leave it alone
-      event.preventDefault();
+    var whatsapp = form.getAttribute("data-whatsapp");
+    function valid() {
       if (form.checkValidity && !form.checkValidity()) {
         form.reportValidity && form.reportValidity();
-        return;
+        return false;
       }
+      return true;
+    }
+    var alt = form.querySelector("[data-mailto-send]");
+    if (whatsapp) {
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        if (valid()) sendWhatsApp(form);
+      });
+      if (alt) alt.addEventListener("click", function (event) {
+        event.preventDefault();
+        if (valid()) sendEmail(form);
+      });
+      return;
+    }
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (valid()) sendEmail(form);
+    });
+  }
+
+  function sendEmail(form) {
+      var address = addressFrom(form);
+      if (!address) return;
       var L = lang();
       var url = "mailto:" + address +
         "?subject=" + encodeURIComponent(T[L].subject) +
@@ -138,7 +171,6 @@
       }, 1800);
 
       window.location.href = url;
-    });
   }
 
   var SELECTOR = "form[data-mailto], form[action^='mailto:']";
