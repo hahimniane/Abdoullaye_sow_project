@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
 
@@ -12,7 +13,10 @@ import 'package:posthog_flutter/posthog_flutter.dart';
 ///   fields are always hidden by PostHog itself;
 /// - the customer is never identified: no account id, name or phone is sent;
 /// - only real store builds on a phone. Debug builds, the local emulators,
-///   the web build and desktop send nothing, so tests never count as visitors.
+///   the web build and desktop send nothing, so tests never count as visitors;
+/// - nor do Google's own test phones: after every Android upload Play installs
+///   the app on robots that tap every button (2026-12-16: 13 of the first 21
+///   "phones" were those, and 11 "people" had opened Forgot password).
 const appAnalyticsToken = 'phc_kjjJXnWkVGk8bTQ9oLikoDxN59iNBi3rpAzJ2NnCSgqB';
 const appAnalyticsHost = 'https://us.i.posthog.com';
 
@@ -27,8 +31,9 @@ bool appAnalyticsAllowed({
   required bool isDebug,
   required bool usesEmulators,
   bool forcedInDebug = false,
+  bool isStoreTestDevice = false,
 }) {
-  if (isWeb || usesEmulators) return false;
+  if (isWeb || usesEmulators || isStoreTestDevice) return false;
   if (isDebug && !forcedInDebug) return false;
   return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
 }
@@ -47,6 +52,26 @@ PostHogConfig appAnalyticsConfig() {
     ..maskAllImages = true
     ..maskAllPlatformViews = true;
   return config;
+}
+
+/// The app's own small bridge to the phone (android MainActivity.kt).
+const deviceChannel = MethodChannel('com.laawoldigital.app/device');
+
+/// Whether this phone is one of Google's test robots (Firebase Test Lab, which
+/// also runs Play's pre-launch report). Android only; anything that cannot
+/// answer - an iPhone, an older build's bridge, an error - is a real phone.
+Future<bool> isStoreTestDevice({
+  TargetPlatform? platform,
+  MethodChannel channel = deviceChannel,
+}) async {
+  if ((platform ?? defaultTargetPlatform) != TargetPlatform.android) {
+    return false;
+  }
+  try {
+    return await channel.invokeMethod<bool>('isStoreTestDevice') ?? false;
+  } catch (_) {
+    return false;
+  }
 }
 
 class AppAnalytics {
@@ -69,6 +94,8 @@ class AppAnalytics {
     )) {
       return;
     }
+    // Asked only when everything else allows it: one question to the phone.
+    if (await isStoreTestDevice()) return;
     await Posthog().setup(appAnalyticsConfig());
     _started = true;
   }

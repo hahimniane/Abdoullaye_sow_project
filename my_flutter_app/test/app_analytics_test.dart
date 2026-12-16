@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/services/app_analytics.dart';
 
@@ -54,6 +54,86 @@ void main() {
       expect(allowed(isWeb: true), isFalse);
       expect(allowed(platform: TargetPlatform.macOS), isFalse);
       expect(allowed(platform: TargetPlatform.windows), isFalse);
+    });
+  });
+
+  // 2026-12-16: 13 of the first 21 "phones" were Google's test robots.
+  group('Google\'s test phones', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('test/device');
+    void answer(Future<Object?> Function(MethodCall call)? handler) =>
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, handler);
+    tearDown(() => answer(null));
+
+    test('send nothing', () {
+      expect(
+        appAnalyticsAllowed(
+          isWeb: false,
+          platform: TargetPlatform.android,
+          isDebug: false,
+          usesEmulators: false,
+          isStoreTestDevice: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('are what the phone says they are, on Android only', () async {
+      final asked = <String>[];
+      answer((call) async {
+        asked.add(call.method);
+        return true;
+      });
+      expect(
+        await isStoreTestDevice(
+          platform: TargetPlatform.android,
+          channel: channel,
+        ),
+        isTrue,
+      );
+      expect(asked, ['isStoreTestDevice']);
+      // An iPhone is never asked.
+      expect(
+        await isStoreTestDevice(platform: TargetPlatform.iOS, channel: channel),
+        isFalse,
+      );
+      expect(asked.length, 1);
+      answer((call) async => false);
+      expect(
+        await isStoreTestDevice(
+          platform: TargetPlatform.android,
+          channel: channel,
+        ),
+        isFalse,
+      );
+    });
+
+    test('a phone that cannot answer is a real phone', () async {
+      // No bridge at all (an older native side).
+      expect(
+        await isStoreTestDevice(
+          platform: TargetPlatform.android,
+          channel: channel,
+        ),
+        isFalse,
+      );
+      answer((call) async => throw PlatformException(code: 'boom'));
+      expect(
+        await isStoreTestDevice(
+          platform: TargetPlatform.android,
+          channel: channel,
+        ),
+        isFalse,
+      );
+      answer((call) async => null);
+      expect(
+        await isStoreTestDevice(
+          platform: TargetPlatform.android,
+          channel: channel,
+        ),
+        isFalse,
+      );
     });
   });
 
