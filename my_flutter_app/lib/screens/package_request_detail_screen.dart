@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
-import '../services/business_price_list.dart' show priceSnapshotWeighs;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
@@ -635,24 +634,18 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
         if (request.isOpen)
           Padding(
             padding: const EdgeInsets.only(top: 4),
+            // One sentence: it already says the final price is set at the
+            // weighing. Two more used to follow and said it again
+            // (2026-12-16, seen on the simulator).
             child: Text(
-              [
-                request.isCollect
-                    ? l10n.prqPayAtPickup
-                    // No day was planned: the business arranges the
-                    // hand-over, so there is no drop-off to pay at.
-                    : request.handoffToArrange
-                    ? l10n.prqPayAtHandover
-                    : l10n.prqPayAtDropOff,
-                // A price the customer agreed to in the form is not an
-                // estimate; what is weighed at the counter still moves it.
-                if (request.confirmedVia != 'form')
-                  l10n.prqNotBinding
-                else if (request.pieces.any(
-                  (p) => priceSnapshotWeighs(p.price),
-                ))
-                  l10n.spkSendWeighed,
-              ].join(' '),
+              request.isCollect
+                  ? l10n.prqPayAtPickup
+                  // No day was planned: the business arranges the
+                  // hand-over, so there is no drop-off to pay at.
+                  : request.handoffToArrange
+                  ? l10n.prqPayAtHandover
+                  : l10n.prqPayAtDropOff,
+              key: const Key('request-pay-note'),
               style: const TextStyle(
                 fontSize: 12.5,
                 height: 1.35,

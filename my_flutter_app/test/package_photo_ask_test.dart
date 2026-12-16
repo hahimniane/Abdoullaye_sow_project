@@ -406,6 +406,29 @@ void main() {
       expect(find.byKey(const Key('photo-ask-sent:p1:0')), findsOneWidget);
     });
 
+    testWidgets('says once when the final price is set', (tester) async {
+      final fake = FakePackageRequests()..byToken = _req('new');
+      await _pump(
+        tester,
+        PackageRequestDetailScreen(
+          token: 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+          service: fake,
+        ),
+      );
+      final note = tester.widget<Text>(
+        find.byKey(const Key('request-pay-note')),
+      );
+      expect(
+        note.data,
+        'Nothing to pay now. You pay the business when you hand over your '
+        'items; the final price is set when they are weighed.',
+      );
+      expect(
+        find.textContaining('set when the business sees your pieces'),
+        findsNothing,
+      );
+    });
+
     testWidgets('shows progress while it goes up, never a stuck spinner', (
       tester,
     ) async {
