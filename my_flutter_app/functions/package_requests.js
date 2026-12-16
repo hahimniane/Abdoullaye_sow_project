@@ -221,7 +221,7 @@ const REQUEST_MESSAGES = Object.freeze({
   photo_ask_piece_unknown: "That piece is not on the request.",
   photo_not_asked: "The business did not ask for a photo of that piece.",
   photo_piece_unknown: "That piece is not on the request.",
-  photo_bytes_invalid: "Use a JPEG, PNG or WebP photo under 1.5 MB.",
+  photo_bytes_invalid: "Use a JPEG, PNG or WebP photo under 2 MB.",
 });
 
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
@@ -1688,8 +1688,10 @@ function appendHistory(history, entry) {
 const PHOTO_ASK = Object.freeze({
   NOTE_MAX: 200,
   COOLDOWN_MS: 30 * 60 * 1000,
-  // What the customer's own upload may weigh once decoded.
-  UPLOAD_MAX_BYTES: 1.5 * 1024 * 1024,
+  // What the customer's own upload may weigh once decoded: the same
+  // ceiling as every other request photo (the browser aims at ~1.5 MB, so
+  // a photo right at its target is never refused here).
+  UPLOAD_MAX_BYTES: PHOTO_MAX_BYTES - 1,
   ASKED: "photo_asked",
   ADDED: "photo_added_by_customer",
 });

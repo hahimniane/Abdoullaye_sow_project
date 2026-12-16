@@ -1616,7 +1616,7 @@ describe("ask for a photo", () => {
     assert.equal(pr.imageTypeOfBytes(Buffer.alloc(0)), null);
   });
 
-  it("checks an upload: base64 text, a real image, at most 1.5 MB", () => {
+  it("checks an upload: base64 text, a real image, under 2 MB", () => {
     const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
       Buffer.alloc(100, 1)]);
     const ok = pr.cleanPhotoUpload(jpeg.toString("base64"));
@@ -1628,8 +1628,14 @@ describe("ask for a photo", () => {
         "photo_bytes_invalid");
     assert.equal(pr.cleanPhotoUpload(Buffer.from("hello world, text")
         .toString("base64")).code, "photo_bytes_invalid");
-    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+    // A photo right at the browser's ~1.5 MB target passes...
+    const target = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
       Buffer.alloc(1.5 * 1024 * 1024, 1)]);
+    assert.equal(pr.cleanPhotoUpload(target.toString("base64")).type,
+        "image/jpeg");
+    // ...and 2 MB, the ceiling of every request photo, does not.
+    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.alloc(2 * 1024 * 1024, 1)]);
     assert.equal(pr.cleanPhotoUpload(big.toString("base64")).code,
         "photo_bytes_invalid");
   });

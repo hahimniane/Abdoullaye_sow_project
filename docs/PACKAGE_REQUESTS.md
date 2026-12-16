@@ -854,7 +854,7 @@ server-side (admin SDK); `firestore.rules` and `storage.rules` are untouched
   retryAtMs}`.
 - `addPackageRequestPhotoByToken` (public, by the /e/ token, 20 an hour):
   `{token, pieceId, imageBase64}`. The bytes must be a real JPEG, PNG or WebP
-  (magic bytes), at most 1.5 MB decoded; the request must be `new` or
+  (magic bytes), under 2 MB decoded (the ceiling of every request photo); the request must be `new` or
   `estimate_sent`; the piece must be one that was asked for and hold fewer
   than 5 photos. The file is stored at
   `packageRequestPhotos/{businessId}/link/{fileId}.{ext}`, its path is added to
