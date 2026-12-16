@@ -1,5 +1,7 @@
 "use client";
 
+import { LinkNotWorking } from "@/components/link-not-working";
+import { linkIsDead } from "@/lib/link-not-working";
 import { SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
@@ -122,6 +124,7 @@ export function PackageAskPage({ token }: { token: string }) {
   const [choosingId, setChoosingId] = useState("");
   const [when, setWhen] = useState<ChooseWhen>(EMPTY_WHEN);
   const [switching, setSwitching] = useState(false);
+  const [dead, setDead] = useState(false);
   const [busy, setBusy] = useState<Busy>("");
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
@@ -144,7 +147,10 @@ export function PackageAskPage({ token }: { token: string }) {
         const result = await call<{ ask?: unknown }>("getPackageRequestByToken", loadPayload(token));
         const next = readAskView(result?.ask);
         if (!next) {
-          if (!quiet) setLoadError(REQUEST_ERROR_MESSAGES.ask_not_found);
+          if (!quiet) {
+            setDead(true);
+            setLoadError(REQUEST_ERROR_MESSAGES.ask_not_found);
+          }
           return;
         }
         setView(next);
@@ -152,6 +158,7 @@ export function PackageAskPage({ token }: { token: string }) {
       } catch (err) {
         if (!quiet) {
           const failure = requestFailure(err);
+          setDead(linkIsDead(failure.reason, token));
           setLoadError(failure.reason === "ask_not_found" ? REQUEST_ERROR_MESSAGES.ask_not_found : failure.message);
         }
       } finally {
@@ -283,6 +290,7 @@ export function PackageAskPage({ token }: { token: string }) {
       </div>
     );
   }
+  if (dead || !token.trim()) return <LinkNotWorking />;
   if (loadError || !view) {
     return (
       <section className="pkr-card pkr-notice" role="alert">

@@ -723,8 +723,8 @@ test("a partly priced row names what is priced and what waits", () => {
   assert.equal(bronx.allPriced, false);
   const text = priceBreakdown(bronx, "en");
   assert.equal(text.priced, "Priced: Barrel $140.00");
-  assert.equal(text.waiting, "Waiting for a price: Suitcase, TV ×2");
-  assert.equal(priceBreakdown(bronx, "fr").waiting, "En attente de prix : Suitcase, TV ×2");
+  assert.equal(text.waiting, "The business will send a price for: Suitcase, TV ×2");
+  assert.equal(priceBreakdown(bronx, "fr").waiting, "L’entreprise enverra un prix pour : Suitcase, TV ×2");
   assert.match(priceBreakdown(bronx, "fr").priced, /^Prix connu : Baril /);
   // Nothing priced: no priced part, and the known total is empty (never $0).
   const none = compareRows([BRONX], { countryId: "guinea", mode: "sea", lines: lines.slice(1), handoff: "bring_in", quotes: [] })[0];
@@ -733,8 +733,8 @@ test("a partly priced row names what is priced and what waits", () => {
   // A pickup fee the business sets itself waits as "Pickup".
   const pick = compareRows([BRONX], { countryId: "guinea", mode: "sea", lines: lines.slice(0, 1), handoff: "collect", quotes: [] });
   if (pick[0]) {
-    assert.equal(priceBreakdown(pick[0], "en").waiting, "Waiting for a price: Pickup");
-    assert.equal(priceBreakdown(pick[0], "fr").waiting, "En attente de prix : Ramassage");
+    assert.equal(priceBreakdown(pick[0], "en").waiting, "The business will send a price for: Pickup");
+    assert.equal(priceBreakdown(pick[0], "fr").waiting, "L’entreprise enverra un prix pour : Collecte");
   }
 });
 
@@ -789,4 +789,46 @@ test("a piece waits for a price by the same rule as a row's waiting list", () =>
   const row = compareRows([sea], { countryId: sea.country.id, mode: "sea", lines: [small, large, other], handoff: "bring_in", quotes: [] })[0];
   assert.deepEqual(row.waitingItems.length, 2);
   assert.equal(row.piecesToQuote, 2);
+});
+
+test("today is not offered when no window is left; the list starts at the first free day", async () => {
+  const { offerableDays } = await import("./package-compare.ts");
+  const zone = "America/New_York";
+  // 2026-11-03 at 18:10 New York (23:10 UTC): the 09:00-18:00 day is over.
+  const late = Date.UTC(2026, 10, 3, 23, 10, 0);
+  const days = dayChoices(WEEK, zone, "en", late);
+  const offered = offerableDays(days, { handoff: "bring_in", hours: WEEK, zone }, late);
+  assert.equal(days[0].key, "2026-11-03");
+  assert.notEqual(offered[0].key, "2026-11-03");
+  // At noon today is still offered.
+  const noonDays = dayChoices(WEEK, zone, "en", NOW);
+  assert.equal(offerableDays(noonDays, { handoff: "bring_in", hours: WEEK, zone }, NOW)[0].key, "2026-11-03");
+  // Closed days stay, marked closed.
+  assert.ok(offered.some((day) => !day.open));
+});
+
+test("pickup text lines: areas, fee and the renamed wording", async () => {
+  const { pickupAreasLine, pickupFeeLine } = await import("./package-compare.ts");
+  assert.equal(pickupAreasLine("Bronx, Queens", "en"), "Picks up in: Bronx, Queens");
+  assert.equal(pickupAreasLine("Bronx, Queens", "fr"), "Collecte à : Bronx, Queens");
+  assert.equal(pickupAreasLine("  ", "en"), "");
+  assert.equal(pickupFeeLine({ pickupFeeCents: null, pickupToQuote: true }, "en"), "Pickup fee: the business will confirm it");
+  assert.equal(pickupFeeLine({ pickupFeeCents: null, pickupToQuote: true }, "fr"), "Frais de collecte : à confirmer par l’entreprise");
+  assert.equal(pickupFeeLine({ pickupFeeCents: 1200, pickupToQuote: false }, "en"), "Pickup fee: $12.00");
+  assert.equal(pickupFeeLine({ pickupFeeCents: null, pickupToQuote: false }, "en"), "");
+});
+
+test("sort and filters: none under 3 rows, none that no row has data for", async () => {
+  const { compareTools } = await import("./package-compare.ts");
+  const base = compareRows(OPTIONS, { countryId: "guinea", mode: "sea", lines: BASKET, handoff: "bring_in", quotes: [] });
+  const make = (n: number, over: Partial<(typeof base)[number]>) => Array.from({ length: n }, (_, i) => ({ ...base[0], businessId: `b${i}`, ...over }));
+  assert.equal(compareTools(make(2, {}), "bring_in").show, false);
+  const bare = compareTools(make(3, { rating: null, reviewCount: 0, departureKey: "", picksUp: false, coversLoss: false }), "bring_in");
+  assert.deepEqual(bare.sorts, ["best", "price"]);
+  assert.deepEqual(bare.filters, []);
+  assert.equal(bare.show, true);
+  const rich = compareTools(make(3, { rating: 4.5, reviewCount: 3, departureKey: "2026-12-01", picksUp: true, coversLoss: true }), "bring_in");
+  assert.deepEqual(rich.sorts, ["best", "price", "rating", "soonest"]);
+  assert.deepEqual(rich.filters, ["picksUp", "coversLoss", "rated"]);
+  assert.equal(compareTools(make(3, { picksUp: true }), "collect").filters.includes("picksUp"), false);
 });

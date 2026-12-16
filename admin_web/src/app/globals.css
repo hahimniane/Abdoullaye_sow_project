@@ -19307,3 +19307,78 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .pkr-ask-places { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .pkr-ask-places li { display: grid; gap: 2px; }
 .pkr-ask-places small { color: var(--muted); }
+
+/* The language button lives in the customer header; the floating one steps aside so nothing fixed covers a primary action. */
+body:has([data-lang-header]) .console-lang-toggle { display: none; }
+.customer-lang-switch { min-height: 44px; min-width: 48px; }
+
+/* The chosen business is obvious: a filled mark and a tinted card, not only a thin border. */
+.pkr-compare-row:not(.ask)::before {
+  border: 2px solid var(--rule-strong);
+  border-radius: 50%;
+  content: "";
+  flex: none;
+  height: 22px;
+  width: 22px;
+}
+.pkr-compare-row:not(.ask).active::before {
+  background: var(--brand) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.5l4.5 4.5L19 7.5'/></svg>") center / 14px no-repeat;
+  border-color: var(--brand);
+}
+.pkr-compare-row.active { background: #dbe7f6; border-width: 2px; }
+.pkr-compare-row.blocked::before { opacity: 0.4; }
+
+/* A field in error: red outline (and the message under it, linked with aria-describedby). */
+.pkr-invalid, .pkr-field input[aria-invalid="true"], .pkr-field select[aria-invalid="true"] { border-color: #b91c1c; box-shadow: 0 0 0 1px #b91c1c; }
+
+/* The form card keeps one width on every step (an auto-margined grid item shrank to its content: 343 -> 310 -> 233px). */
+.pkr-card { box-sizing: border-box; width: 100%; }
+
+/* Phones: every tappable control on the customer form is at least 44px high, helper text at least 14px. */
+.customer-entry-shell .pkr-card :is(.primary-button, .secondary-button, .text-button, .icon-button, .pkr-photo-add) { min-height: 44px; }
+.customer-entry-shell .pkr-card .icon-button { min-width: 44px; }
+.customer-entry-shell .pkr-segments label { min-height: 44px; }
+.customer-entry-shell .pkr-stepper .icon-button { height: 44px; width: 44px; }
+.customer-entry-shell .pkr-card :is(.pkr-hint, small, .customer-field-error) { font-size: 14px; }
+
+@media (max-width: 480px) {
+  /* The header is one short row (brand, language, sign in), not two stacked rows. */
+  .customer-entry-header { align-items: center; display: flex; gap: 8px; min-height: 0; padding: 8px 14px; }
+  .customer-entry-brand { flex: 1 1 auto; width: auto; }
+  .customer-entry-header-actions { flex: none; width: auto; }
+  .customer-entry-header-actions .secondary-button { width: auto; }
+  .customer-entry-brand .brand-badge { justify-content: flex-start; }
+  /* The tall hero shrinks to its one-line title so the first question and Continue sit above the fold (360x640). */
+  .customer-shipping { gap: 10px; }
+  .customer-shipping-hero { padding: 8px 14px; }
+  .customer-shipping-hero .customer-service-kicker,
+  .customer-shipping-hero p { display: none; }
+  .customer-shipping-hero h2 { font-size: 16px; line-height: 1.25; margin: 0; }
+  .customer-entry-main { gap: 10px; padding-top: 8px; padding-bottom: 32px; }
+  .pkr-card { padding: 14px; gap: 12px; }
+}
+.customer-searchable-options-portal > button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The remove button never sits on the title text. */
+.pkr-piece > header { gap: 12px; }
+.pkr-piece > header .pkr-item-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pkr-piece > header .icon-button { flex: none; }
+.bsz-card .bsz-limit { white-space: normal; overflow-wrap: anywhere; }
+
+/* "Step 2 of 6" and a thin bar at the top of the form card. */
+.pkr-progress { display: grid; gap: 6px; }
+.pkr-progress > span { color: var(--muted); font-size: 14px; font-weight: 600; }
+.pkr-progress-bar { background: var(--rule); border-radius: 999px; height: 4px; overflow: hidden; }
+.pkr-progress-bar > i { background: var(--brand); display: block; height: 100%; transition: width 0.2s ease; }
+
+/* Tracking: the "Booking lookup" header wraps on a phone; it gets its own vertical padding so nothing is cut at the hero. */
+.guest-tracking-panel > .panel-header { padding-bottom: 12px; padding-top: 12px; }
+.guest-tracking-panel > .panel-header p { font-size: 14px; margin: 0; }
+.guest-tracking-hero { box-sizing: border-box; }
+@media (max-width: 480px) {
+  .guest-tracking-hero { min-height: 0; }
+}
+
+.pkr-waitlist-from { border: 1px solid var(--rule); border-radius: 8px; padding: 12px 16px; }
+.pkr-waitlist-from > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.pkr-waitlist-from[open] > summary { margin-bottom: 8px; }

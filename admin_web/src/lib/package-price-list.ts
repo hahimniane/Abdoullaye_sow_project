@@ -95,7 +95,7 @@ export const BOX_SIZES: readonly BoxSize[] = Object.freeze([
     en: "Extra large",
     fr: "Très grande",
     exampleEn: "Bigger than Large",
-    exampleFr: "Plus grande que Grande",
+    exampleFr: "Plus grande que la grande boîte",
   },
 ] as BoxSize[]);
 export const BOX_SIZE_IDS: readonly string[] = Object.freeze(BOX_SIZES.map((b) => b.id));

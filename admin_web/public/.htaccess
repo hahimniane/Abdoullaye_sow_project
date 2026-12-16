@@ -16,6 +16,9 @@
   ExpiresByType model/gltf-binary "access plus 7 days"
 </IfModule>
 
+# Every other unknown address shows the app's own not-found page (out/404.html).
+ErrorDocument 404 /404.html
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
   # Tracking links printed on package labels and sent in WhatsApp updates:
@@ -35,9 +38,14 @@
   # claims both; without it the browser lands on the form or the estimate.
   RewriteRule ^r/([A-Za-z0-9-]{3,40})/?$ /?service=package-request&r=$1 [R=302,L]
   RewriteRule ^e/([A-Za-z0-9_-]{43})/?$ /?service=package-estimate&t=$1 [R=302,L]
+  # Any other /e/... or /a/... (a token cut short in a chat, a typo, an old
+  # link) opens the app too, which says "This link doesn't work anymore"
+  # in the customer's language, instead of the host's raw 404 page.
+  RewriteRule ^e/.+$ /?service=package-estimate [R=302,L]
   # An ask to several businesses (docs/ASK_BUSINESSES.md §2): /a/<token>.
   # Not claimed by the apps' iOS file yet: it opens the website.
   RewriteRule ^a/([A-Za-z0-9_-]{43})/?$ /?service=package-ask&a=$1 [R=302,L]
+  RewriteRule ^a/.+$ /?service=package-ask [R=302,L]
   # Staff invitations sent on WhatsApp (docs/STAFF_PHONE_INVITES.md §6): the
   # Accept button's /j/<token>. The app claims /j/; without it the browser
   # lands on the invitation page, which signs in with the invited number.

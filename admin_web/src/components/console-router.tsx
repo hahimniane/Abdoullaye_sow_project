@@ -35,6 +35,7 @@ import {
 } from "@/lib/social-sign-in-client";
 import { consoleAccessLost, resolveConsoleKind, serviceEntryApplies } from "@/lib/console-routing";
 import { customerServiceFromLocation } from "@/lib/customer-service-intent";
+import { effectiveServiceIntent } from "@/lib/customer-default-service";
 import { BusinessCardPage } from "@/components/business-card-page";
 import { ItemTagPage } from "@/components/item-tag-page";
 import { StaffInvitePage } from "@/components/staff-invite-page";
@@ -289,9 +290,20 @@ export function ConsoleRouter() {
   const [previewConsole, setPreviewConsole] = useState<"admin" | "business" | "customer">("admin");
   const [previewStripeState, setPreviewStripeState] = useState<PreviewStripeState>("none");
   const [profileRetry, setProfileRetry] = useState(0);
-  const [serviceIntent, setServiceIntent] = useState(
+  const [addressIntent, setServiceIntent] = useState(
     null as ReturnType<typeof customerServiceFromLocation>,
   );
+  const [hostKind, setHostKind] = useState<ReturnType<typeof consoleHostKind>>("business");
+  useEffect(() => {
+    setHostKind(consoleHostKind(window.location.hostname));
+  }, []);
+  // A signed-out visitor on the customer host with no service lands on the send form, not a sign-in wall.
+  const serviceIntent = effectiveServiceIntent({
+    intent: addressIntent,
+    host: hostKind,
+    signedIn: Boolean(firebaseUser && !firebaseUser.isAnonymous),
+    ready: !booting && !previewMode,
+  });
 
   useEffect(() => {
     // Came from our ChatGPT ad: kept on this device until a request is sent.

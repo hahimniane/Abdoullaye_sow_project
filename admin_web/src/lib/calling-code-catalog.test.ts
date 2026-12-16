@@ -139,3 +139,15 @@ test("a number set from outside shows its own country; a shared +1 keeps the pic
   assert.equal(phoneFieldCountry("", "US", "GN"), "US");
   assert.equal(phoneFieldCountry("", null, "GN"), "GN");
 });
+
+test("one leading national 0 is dropped, except in +1 and +39", () => {
+  assert.equal(composeInternationalPhone("232", "076123456"), "+23276123456");
+  assert.equal(composeInternationalPhone("224", "0621 00 00 00"), "+224621000000");
+  assert.equal(composeInternationalPhone("224", "00621000000"), "+2240621000000", "only ONE zero");
+  assert.equal(composeInternationalPhone("224", "0"), "");
+  // US numbers and Italian numbers are untouched.
+  assert.equal(composeInternationalPhone("1", "7185550199"), "+17185550199");
+  assert.equal(composeInternationalPhone("39", "0612345678"), "+390612345678");
+  // A number typed with its own + is already international.
+  assert.equal(composeInternationalPhone("232", "+23276123456"), "+23276123456");
+});

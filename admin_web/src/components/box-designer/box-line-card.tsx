@@ -36,7 +36,7 @@ export function BoxLineCard({ line, lang, prices, comparing, disabled = false, o
     <article className="pkr-piece pkr-box-line">
       <header>
         <span className="pkr-item-name">
-          <strong>Box</strong>
+          <strong data-no-translate>{lang === "fr" ? "Boîte" : "Box"}</strong>
           <small>Pick the closest size. Not sure? Estimate it in 3D next to a person.</small>
         </span>
         <button aria-label="Remove this piece" className="icon-button" disabled={disabled} onClick={onRemove} type="button">

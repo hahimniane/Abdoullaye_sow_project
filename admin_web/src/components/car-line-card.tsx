@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Trash2 } from "lucide-react";
 
 import { canonicalMake, canonicalModel, getMakes, getModels, getYears, loadCarCatalog } from "@/lib/car-catalog";
 import { carDescription, cleanVin, vinProblem, type CarLine, type CarTransport } from "@/lib/package-cars";
 import { useCarCatalog } from "@/lib/use-car-catalog";
+import { CAR_TEXT_MAX, OTHER_VALUE, chooseFirstText, cleanOther, emptyCarFields, formMakes, formModels, formYears, isListed, typingOther } from "@/lib/car-form-lists";
+import { currentWebLanguage } from "@/lib/language";
 
 type Props = {
   line: CarLine;
@@ -22,7 +24,7 @@ const CATALOG_TIMEOUT_MS = 10_000;
 /**
  * One car on the Send a package form. Make, model and year are the SAME
  * cascading drop-down lists the old car transport form used (`car-catalog`),
- * never free text; then "Does it run and drive?", an optional VIN and an
+ * with an "Other (type it)" way out on make and model; then "Does it run and drive?", an optional VIN and an
  * optional open / enclosed choice. A car is always priced on request.
  */
 export function CarLineCard({ line, disabled = false, errors = [], onChange, onRemove }: Props) {
@@ -36,6 +38,17 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
     const timer = setTimeout(() => setTimedOut(true), CATALOG_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [ready]);
+  const uid = useId();
+  const lang = currentWebLanguage();
+  const makes = formMakes(ready ? getMakes() : []);
+  // A make or model that is not in the list (typed, or an older request's) shows as "Other" with its text.
+  const [otherMake, setOtherMake] = useState(() => line.make.trim() !== "" && !isListed(line.make, makes));
+  const models = formModels(canonicalMake(line.make) || line.make, getModels(line.make));
+  const [otherModel, setOtherModel] = useState(() => line.model.trim() !== "" && !isListed(line.model, models));
+  const years = formYears(new Date().getFullYear());
+  const hasMake = line.make.trim() !== "" || otherMake;
+  const hasModel = line.model.trim() !== "" || otherModel;
+  const bad = errors.includes("car_invalid") ? emptyCarFields(line) : { make: false, model: false, year: false };
   const name = carDescription(line);
   const vinBad = vinProblem(line.vin);
   return (
@@ -59,39 +72,100 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
       <label className="pkr-field">
         <span>Car make</span>
         <select
+          aria-describedby={bad.make ? `${uid}-make-error` : undefined}
+          aria-invalid={bad.make || undefined}
+          className={bad.make ? "pkr-invalid" : undefined}
           disabled={disabled}
-          onChange={(event) => onChange({ ...line, make: event.target.value, model: "", year: "" })}
-          value={canonicalMake(line.make) || line.make}
+          onChange={(event) => {
+            const value = event.target.value;
+            setOtherMake(value === OTHER_VALUE);
+            setOtherModel(value === OTHER_VALUE);
+            onChange({ ...line, make: value === OTHER_VALUE ? "" : value, model: "", year: "" });
+          }}
+          value={otherMake ? OTHER_VALUE : canonicalMake(line.make) || line.make}
         >
           <option value="">Select a make</option>
-          {getMakes().map((make) => (
+          {makes.map((make) => (
             <option data-no-translate key={make} value={make}>{make}</option>
           ))}
+          <option value={OTHER_VALUE}>Other (type it)</option>
         </select>
+        {bad.make && <small className="customer-field-error" id={`${uid}-make-error`} role="alert">Choose the make.</small>}
       </label>
+      {otherMake && (
+        <label className="pkr-field">
+          <span>Type the make</span>
+          <input
+            aria-describedby={bad.make ? `${uid}-make-error` : undefined}
+            aria-invalid={bad.make || undefined}
+            autoComplete="off"
+            className={bad.make ? "pkr-invalid" : undefined}
+            disabled={disabled}
+            maxLength={CAR_TEXT_MAX}
+            onChange={(event) => onChange({ ...line, make: typingOther(event.target.value), model: line.model, year: line.year })}
+            onBlur={() => onChange({ ...line, make: cleanOther(line.make) })}
+            value={line.make}
+          />
+        </label>
+      )}
       <label className="pkr-field">
         <span>Car model</span>
         <select
-          disabled={disabled || !line.make}
-          onChange={(event) => onChange({ ...line, model: event.target.value, year: "" })}
-          value={canonicalModel(line.make, line.model) || line.model}
+          aria-describedby={bad.model ? `${uid}-model-error` : `${uid}-model-help`}
+          aria-invalid={bad.model || undefined}
+          className={bad.model ? "pkr-invalid" : undefined}
+          disabled={disabled || !hasMake}
+          onChange={(event) => {
+            const value = event.target.value;
+            setOtherModel(value === OTHER_VALUE);
+            onChange({ ...line, model: value === OTHER_VALUE ? "" : value, year: "" });
+          }}
+          value={otherModel ? OTHER_VALUE : canonicalModel(line.make, line.model) || line.model}
         >
           <option value="">Select a model</option>
-          {getModels(line.make).map((model) => (
+          {models.map((model) => (
             <option data-no-translate key={model} value={model}>{model}</option>
           ))}
+          <option value={OTHER_VALUE}>Other (type it)</option>
         </select>
+        {!hasMake && <small className="pkr-hint" data-no-translate id={`${uid}-model-help`}>{chooseFirstText("model", lang)}</small>}
+        {bad.model && <small className="customer-field-error" id={`${uid}-model-error`} role="alert">Choose the model.</small>}
       </label>
+      {otherModel && (
+        <label className="pkr-field">
+          <span>Type the model</span>
+          <input
+            aria-describedby={bad.model ? `${uid}-model-error` : undefined}
+            aria-invalid={bad.model || undefined}
+            autoComplete="off"
+            className={bad.model ? "pkr-invalid" : undefined}
+            disabled={disabled}
+            maxLength={CAR_TEXT_MAX}
+            onChange={(event) => onChange({ ...line, model: typingOther(event.target.value) })}
+            onBlur={() => onChange({ ...line, model: cleanOther(line.model) })}
+            value={line.model}
+          />
+        </label>
+      )}
       <label className="pkr-field">
         <span>Car year</span>
-        <select disabled={disabled || !line.model} onChange={(event) => onChange({ ...line, year: event.target.value })} value={line.year}>
+        <select
+          aria-describedby={bad.year ? `${uid}-year-error` : `${uid}-year-help`}
+          aria-invalid={bad.year || undefined}
+          className={bad.year ? "pkr-invalid" : undefined}
+          disabled={disabled || !hasModel}
+          onChange={(event) => onChange({ ...line, year: event.target.value })}
+          value={line.year}
+        >
           <option value="">Select a year</option>
-          {getYears(line.make, line.model).map((year) => (
+          {years.map((year) => (
             <option data-no-translate key={year} value={year}>{year}</option>
           ))}
         </select>
+        {!hasModel && <small className="pkr-hint" data-no-translate id={`${uid}-year-help`}>{chooseFirstText("year", lang)}</small>}
+        {bad.year && <small className="customer-field-error" id={`${uid}-year-error`} role="alert">Choose the year.</small>}
       </label>
-      {errors.includes("car_invalid") && <small className="customer-field-error" role="alert">Choose the make, model and year of each car.</small>}
+      
       <fieldset className="pkr-segments">
         <legend>Does it run and drive?</legend>
         {([true, false] as const).map((runs) => (

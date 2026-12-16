@@ -35,29 +35,33 @@ type Props = {
   seedPhone?: string;
   /** Companies already ship there (the server says so): carry on with the normal flow. */
   onServed: () => void;
+  /** Back to the country list ("Choose another country"). */
+  onChooseOther?: () => void;
 };
 
-export function CountryWaitlistForm({ countryId, countryLabel, lang, seedName = "", seedPhone = "", onServed }: Props) {
+export function CountryWaitlistForm({ countryId, countryLabel, lang, seedName = "", seedPhone = "", onServed, onChooseOther }: Props) {
   const [form, setForm] = useState<WaitlistForm>(() => emptyWaitlistForm({ name: seedName, phone: seedPhone }));
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
   const [served, setServed] = useState(false);
   const [error, setError] = useState("");
-  const problems = tried ? waitlistProblems(form) : [];
+  // Pressing "Tell me when it's available" IS the consent (the server needs it recorded as true).
+  const consenting = { ...form, consent: true };
+  const problems = tried ? waitlistProblems(consenting) : [];
   const update = (patch: Partial<WaitlistForm>) => setForm((f) => ({ ...f, ...patch }));
   const show = (code: string) => (problems.includes(code) ? <small className="customer-field-error">{WAITLIST_MESSAGES[code]}</small> : null);
 
   async function submit() {
     setTried(true);
     setError("");
-    if (waitlistProblems(form).length > 0 || sending) return;
+    if (waitlistProblems(consenting).length > 0 || sending) return;
     setSending(true);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await ensureRequestSession();
       await Promise.race([
-        httpsCallable(functions, "joinCountryWaitlist")(waitlistPayload(countryId, form, lang)),
+        httpsCallable(functions, "joinCountryWaitlist")(waitlistPayload(countryId, consenting, lang)),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "functions/deadline-exceeded" })), SEND_TIMEOUT_MS);
         }),
@@ -114,14 +118,6 @@ export function CountryWaitlistForm({ countryId, countryLabel, lang, seedName = 
         value={form.phone}
       />
       <label className="pkr-field">
-        <span>Shipping from</span>
-        <select autoComplete="country-name" onChange={(event) => update({ fromText: event.target.value })} value={form.fromText}>
-          {fromCountryChoices(lang).map((country) => (
-            <option data-no-translate key={country.value} value={country.value}>{country.label}</option>
-          ))}
-        </select>
-      </label>
-      <label className="pkr-field">
         <span>What are you sending?</span>
         <select onChange={(event) => update({ itemKind: event.target.value as WaitlistForm["itemKind"] })} value={form.itemKind}>
           <option value="">Choose one</option>
@@ -131,17 +127,33 @@ export function CountryWaitlistForm({ countryId, countryLabel, lang, seedName = 
         </select>
         {show("item_kind_invalid")}
       </label>
-      <label className="pkr-waitlist-consent">
-        <input checked={form.consent} onChange={(event) => update({ consent: event.target.checked })} type="checkbox" />
-        <span>Message me on WhatsApp when it's available</span>
+      <details className="pkr-waitlist-from">
+        <summary>Sending from another country?</summary>
+      <label className="pkr-field">
+        <span>Shipping from</span>
+        <select autoComplete="country-name" onChange={(event) => update({ fromText: event.target.value })} value={form.fromText}>
+          {fromCountryChoices(lang).map((country) => (
+            <option data-no-translate key={country.value} value={country.value}>{country.label}</option>
+          ))}
+        </select>
       </label>
-      {show("consent_required")}
+      </details>
       {error && <p className="customer-field-error" role="alert">{error}</p>}
       <div className="pkr-actions">
         <button aria-busy={sending} className="primary-button" disabled={sending} onClick={submit} type="button">
           {sending ? "Sending…" : "Tell me when it's available"}
         </button>
       </div>
+      <p className="pkr-hint" data-no-translate>
+        {lang === "fr"
+          ? "En appuyant, vous acceptez que nous vous écrivions sur WhatsApp quand une entreprise expédie vers ce pays."
+          : "By tapping, you agree we may message you on WhatsApp when a business ships there."}
+      </p>
+      {onChooseOther && (
+        <button className="text-button" onClick={onChooseOther} type="button">
+          <span data-no-translate>{lang === "fr" ? "Choisir un autre pays" : "Choose another country"}</span>
+        </button>
+      )}
     </div>
   );
 }

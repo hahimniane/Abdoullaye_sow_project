@@ -378,3 +378,48 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   if (step === "people" && !satisfied.when) step = ctx.onlyBusinessId || chosenRow ? "when" : "compare";
   return { draft, step, dropped };
 }
+
+// ---------------------------------------------------------------------------
+// The language switch (EN <-> FR reloads the page): the form is saved at once,
+// flagged, and the reload that follows restores it without asking.
+// ---------------------------------------------------------------------------
+
+export const LANG_SWITCH_KEY = "laawol.pkr.langswitch.v1";
+/** A language switch's flag is good for this long. */
+export const LANG_SWITCH_MAX_AGE_MS = 60 * 1000;
+/** The event the language button fires before it reloads the page. */
+export const LANG_SWITCH_EVENT = "laawol:language-switch";
+
+/** Whether a stored flag is for this scope and younger than 60 seconds (pure). */
+export function langSwitchFresh(raw: string | null | undefined, scope: string, nowMs: number): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw) as { at?: unknown; scope?: unknown };
+    const at = Number(parsed.at);
+    return Number.isFinite(at) && parsed.scope === draftKey(scope) && nowMs - at >= 0 && nowMs - at <= LANG_SWITCH_MAX_AGE_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Flags the kept draft as saved for a language switch. */
+export function markLangSwitch(storage: DraftStorage | null | undefined, scope: string, nowMs: number): void {
+  if (!storage) return;
+  try {
+    storage.setItem(LANG_SWITCH_KEY, JSON.stringify({ at: nowMs, scope: draftKey(scope) }));
+  } catch {
+    // Blocked storage: the form comes back through the normal offer.
+  }
+}
+
+/** Reads and removes the flag: true once, and only within 60 seconds of the switch. */
+export function takeLangSwitch(storage: DraftStorage | null | undefined, scope: string, nowMs: number): boolean {
+  if (!storage) return false;
+  try {
+    const raw = storage.getItem(LANG_SWITCH_KEY);
+    storage.removeItem(LANG_SWITCH_KEY);
+    return langSwitchFresh(raw, scope, nowMs);
+  } catch {
+    return false;
+  }
+}

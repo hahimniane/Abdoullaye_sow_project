@@ -673,10 +673,6 @@ export function CustomerShippingServices({
         <div>
           <span className="customer-service-kicker">Shipping services</span>
           <h2>Move what matters, with a business you choose</h2>
-          <p>
-            Compare approved providers, review every detail, and pay securely
-            when payment is required.
-          </p>
         </div>
         <PackageCheck aria-hidden="true" size={42} />
       </header>

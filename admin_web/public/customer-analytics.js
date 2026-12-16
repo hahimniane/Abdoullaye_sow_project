@@ -23,6 +23,10 @@
     autocapture: true,
     mask_all_text: true,
     session_recording: {maskAllInputs: true, maskTextSelector: "*"},
+    // Owner 2026-12-15: see JavaScript errors and page speed. Errors carry a
+    // message and a stack, never form values; vitals are timings only.
+    capture_exceptions: true,
+    capture_performance: {web_vitals: true},
   });
   window.posthog.register({page_language: document.documentElement.lang || "", site: "customer"});
 })();

@@ -7665,6 +7665,23 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Reminded the customer to add a photo": "Rappel envoyé au client pour ajouter une photo",
 });
 
+// Batch 3 (customer form clarity): car lists, compare wording, "collecte" everywhere in French.
+Object.assign(TEXT_TRANSLATIONS, {
+  "Other (type it)": "Autre (à saisir)",
+  "Sending from another country?": "Vous envoyez depuis un autre pays ?",
+  "Type the make": "Saisissez la marque",
+  "Type the model": "Saisissez le modèle",
+  "Choose the make.": "Choisissez la marque.",
+  "Choose the model.": "Choisissez le modèle.",
+  "Choose the year.": "Choisissez l’année.",
+  "Offers pickup": "Propose la collecte",
+  "Price so far": "Prix pour l’instant",
+  "Collect from me": "Collecte chez moi",
+  "See the price from each business that ships there, pick one, and say when you will bring it.":
+    "Voyez le prix de chaque entreprise qui expédie vers cette destination, choisissez-en une et dites quand vous l’apporterez.",
+  "At each business's barrel price": "Prix du baril de chaque entreprise",
+});
+
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
   "Example: show the label": "Exemple : montrez l’étiquette",
   "Your photo": "Votre photo",

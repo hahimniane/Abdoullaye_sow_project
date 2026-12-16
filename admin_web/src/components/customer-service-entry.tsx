@@ -45,6 +45,7 @@ const PackageStaffView = dynamic(
 import { recallGuestContact } from "@/lib/guest-contact";
 import { packageCodeFrom, packageStaffCandidate } from "@/lib/package-staff";
 import { GetAppBanner } from "@/components/get-app-banner";
+import { LanguageSwitch } from "@/components/language-switch";
 import { askTokenFromLocation, estimateTokenFromLocation, requestSlugFromLocation } from "@/lib/package-requests";
 import type { CustomerService } from "@/lib/customer-service-intent";
 import type { UserProfile } from "@/types/admin";
@@ -198,6 +199,7 @@ export function CustomerServiceEntry({
             <ArrowLeft aria-hidden="true" size={16} />
             Explore services
           </a>
+          <LanguageSwitch />
           {authenticated ? (
             <a className="secondary-button" href="/">
               Open my workspace

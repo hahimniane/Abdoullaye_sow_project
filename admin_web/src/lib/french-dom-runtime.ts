@@ -15,8 +15,8 @@ import { useEffect } from "react";
 import {
   LANGUAGE_PENDING_ATTRIBUTE,
   currentWebLanguage,
-  storeLanguage,
 } from "./language.ts";
+import { switchLanguage } from "./language-switch.ts";
 
 const REVEAL_TIMEOUT_MS = 4_000;
 
@@ -57,7 +57,7 @@ function installToggle(lang: "en" | "fr") {
   button.addEventListener("click", () => {
     // With site storage blocked the choice cannot survive a reload, and a
     // reload would only land back on the device language.
-    if (storeLanguage(nextLang)) window.location.reload();
+    switchLanguage(nextLang);
   });
   document.body.appendChild(button);
 }

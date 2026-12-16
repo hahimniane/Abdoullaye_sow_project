@@ -16,8 +16,9 @@ test("names, examples and limits in both languages", () => {
   assert.equal(boxSizeName("xl", "fr"), "Très grande");
   assert.equal(boxSizeExample("large", "en"), "About a TV box");
   assert.equal(boxSizeExample("small", "fr"), "Environ une boîte à chaussures");
-  assert.equal(boxSizeLimit("medium", "en"), "Up to 24 × 18 × 18 in");
-  assert.equal(boxSizeLimit("medium", "fr"), "Jusqu’à 24 × 18 × 18 po");
+  assert.equal(boxSizeLimit("medium", "en"), "Up to 24 × 18 × 18 in (61 × 46 × 46 cm)");
+  assert.equal(boxSizeLimit("medium", "fr"), "Jusqu’à 24 × 18 × 18 po (61 × 46 × 46 cm)");
+  assert.equal(boxSizeLimit("xl", "fr"), "Plus grande que la grande boîte");
   assert.equal(boxSizeLimit("xl", "en"), "Bigger than Large");
   assert.equal(boxSizeLabel("large", "en"), "Large box");
   assert.equal(boxSizeLabel("large", "fr"), "Grande boîte");

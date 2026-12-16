@@ -1,5 +1,7 @@
 "use client";
 
+import { LinkNotWorking } from "@/components/link-not-working";
+import { linkIsDead } from "@/lib/link-not-working";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, CreditCard, MapPin, Phone, Plane, RefreshCw, Ship, Truck, XCircle } from "lucide-react";
@@ -101,6 +103,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const [newDate, setNewDate] = useState("");
   const [newWindow, setNewWindow] = useState("");
   const [rescheduled, setRescheduled] = useState(false);
+  const [dead, setDead] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,6 +113,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
       setRequest(result.request);
     } catch (err) {
       const failure = requestFailure(err);
+      setDead(linkIsDead(failure.reason, token));
       setLoadError(failure.reason === "request_not_found" ? REQUEST_ERROR_MESSAGES.request_not_found : failure.message);
     } finally {
       setLoading(false);
@@ -200,6 +204,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
       </div>
     );
   }
+  if (dead || !token.trim()) return <LinkNotWorking />;
   if (loadError || !request) {
     return (
       <section className="pkr-card pkr-notice" role="alert">

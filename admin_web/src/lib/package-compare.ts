@@ -498,8 +498,8 @@ export function priceNotes(
     if (part.allPriced) pricedItems.push({ ...named, cents: part.pricedCents, kind: "piece" });
     else waitingItems.push({ ...named, cents: null, kind: "piece" });
   }
-  if (pickupFeeCents !== null && pickupFeeCents > 0) pricedItems.push({ en: "Pickup", fr: "Ramassage", quantity: 1, cents: pickupFeeCents, kind: "pickup" });
-  if (pickupToQuote) waitingItems.push({ en: "Pickup", fr: "Ramassage", quantity: 1, cents: null, kind: "pickup" });
+  if (pickupFeeCents !== null && pickupFeeCents > 0) pricedItems.push({ en: "Pickup", fr: "Collecte", quantity: 1, cents: pickupFeeCents, kind: "pickup" });
+  if (pickupToQuote) waitingItems.push({ en: "Pickup", fr: "Collecte", quantity: 1, cents: null, kind: "pickup" });
   return { pricedItems, waitingItems };
 }
 
@@ -577,6 +577,28 @@ export function visibleRows(rows: readonly CompareRow[], sort: SortKey, filters:
       rankOptions(kept.filter((row) => !row.blocked), sort)),
     blocked: kept.filter((row) => row.blocked).sort((a, b) => a.businessName.localeCompare(b.businessName)),
   };
+}
+
+/** Fewer rows than this and sorting and filtering are noise. */
+export const COMPARE_TOOLS_MIN_ROWS = 3;
+
+export type CompareTools = { show: boolean; sorts: SortKey[]; filters: (keyof RowFilters)[] };
+
+/**
+ * The sort options and "Show only" filters worth offering: none below 3 rows, and never one no row has
+ * data for (no ratings: no "Highest rated" and no "Has a rating"; no departure dates: no "Soonest departure").
+ */
+export function compareTools(rows: readonly CompareRow[], handoff: Handoff | ""): CompareTools {
+  const open = rows.filter((row) => !row.blocked);
+  if (rows.length < COMPARE_TOOLS_MIN_ROWS) return { show: false, sorts: ["best"], filters: [] };
+  const sorts: SortKey[] = ["best", "price"];
+  if (open.some((row) => row.rating !== null && row.reviewCount > 0)) sorts.push("rating");
+  if (open.some((row) => row.departureKey !== "")) sorts.push("soonest");
+  const filters: (keyof RowFilters)[] = [];
+  if (handoff !== "collect" && open.some((row) => row.picksUp)) filters.push("picksUp");
+  if (open.some((row) => row.coversLoss)) filters.push("coversLoss");
+  if (open.some((row) => row.rating !== null && row.reviewCount > 0)) filters.push("rated");
+  return { show: sorts.length > 1 || filters.length > 0, sorts, filters };
 }
 
 // ---------------------------------------------------------------------------
@@ -669,7 +691,7 @@ export function priceBreakdown(
   const waiting = row.waitingItems.map((note) => noteName(note, lang)).join(", ");
   return {
     priced: priced ? `${fr ? "Prix connu" : "Priced"}${fr ? " : " : ": "}${priced}` : "",
-    waiting: waiting ? `${fr ? "En attente de prix" : "Waiting for a price"}${fr ? " : " : ": "}${waiting}` : "",
+    waiting: waiting ? `${fr ? "L’entreprise enverra un prix pour" : "The business will send a price for"}${fr ? " : " : ": "}${waiting}` : "",
   };
 }
 
@@ -692,6 +714,24 @@ export function departureText(departure: NextDepartureResult, mode: ShipMode, la
 /** "★ 4.6 (23)". */
 export function ratingText(rating: number | null, reviewCount: number): string {
   return rating === null || reviewCount <= 0 ? "" : `★ ${rating.toFixed(1)} (${reviewCount})`;
+}
+
+/** "Pickup fee: $12.00" / "Pickup fee: the business will confirm it" (French: "Frais de collecte : ..."), the whole line. */
+export function pickupFeeLine(row: Pick<CompareRow, "pickupFeeCents" | "pickupToQuote">, lang: Lang): string {
+  const fr = lang === "fr";
+  const head = fr ? "Frais de collecte : " : "Pickup fee: ";
+  if (row.pickupFeeCents !== null) return `${head}${moneyText(row.pickupFeeCents, lang)}`;
+  return row.pickupToQuote ? `${head}${fr ? "à confirmer par l’entreprise" : "the business will confirm it"}` : "";
+}
+
+/**
+ * "Picks up in: Bronx, Queens" / "Collecte à : Bronx, Queens": where the business collects, in its own words,
+ * under its name when the customer chose "Collect from me". "" when it states no areas.
+ */
+export function pickupAreasLine(areas: string | null | undefined, lang: Lang): string {
+  const text = String(areas ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!text) return "";
+  return `${lang === "fr" ? "Collecte à : " : "Picks up in: "}${text}`;
 }
 
 /** "Pickup fee $12.00" / "Pickup fee to quote" for a row of a pickup comparison. */
@@ -817,6 +857,19 @@ export function dayChoices(hours: WeekHours | null | undefined, zone: string, la
     out.push({ key, open, label: `${plannedDayText(key, lang)}${open ? "" : lang === "fr" ? " — fermé" : " — closed"}` });
   }
   return out;
+}
+
+/**
+ * The days to offer: today is left out when it is open but no window is left (the last window already
+ * started), so the list starts at the first day with a free window. Closed days stay (shown as closed).
+ */
+export function offerableDays(
+  days: DayChoice[],
+  input: { handoff: Handoff; hours: WeekHours | null | undefined; zone: string },
+  nowMs = Date.now(),
+): DayChoice[] {
+  const today = todayKeyIn(input.zone, nowMs);
+  return days.filter((day) => !(day.key === today && day.open && windowsForDay({ ...input, dateKey: day.key }, nowMs).length === 0));
 }
 
 /** The windows offered on a drop-off day (the location's hours) or a pickup day (07:00-21:00); today's past windows are hidden. */

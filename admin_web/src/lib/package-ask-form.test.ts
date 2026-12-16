@@ -11,6 +11,7 @@ import {
   askSendLabel,
   askedNames,
   askedPlaces,
+  soleBusinessId,
   compareButton,
   effectiveTicks,
   namesText,
@@ -277,4 +278,12 @@ test("the businesses asked come with where they are, never a count", () => {
   ];
   const places = askedPlaces(ticked, { skipped: [{ businessId: "b", reason: "x" }] } as never);
   assert.deepEqual(places, [{ name: "Atlantic", area: "Bronx, NY" }, { name: "Delta", area: "" }]);
+});
+
+test("the only business that can take it is chosen already, blocked rows aside", () => {
+  assert.equal(soleBusinessId([{ businessId: "a", blocked: false }]), "a");
+  assert.equal(soleBusinessId([{ businessId: "a", blocked: true }, { businessId: "b", blocked: false }]), "b");
+  assert.equal(soleBusinessId([{ businessId: "a", blocked: false }, { businessId: "b", blocked: false }]), "");
+  assert.equal(soleBusinessId([{ businessId: "a", blocked: true }]), "");
+  assert.equal(soleBusinessId([]), "");
 });

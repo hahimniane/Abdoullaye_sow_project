@@ -26,6 +26,17 @@ export function selectableRows<R extends Pick<CompareRow, "blocked">>(rows: read
 }
 
 /**
+ * The one business that can take the request, when exactly one of the rows is
+ * not blocked (others may be shown blocked): it is the answer, so Continue
+ * works at once without a tap on its card. "" when there are none or several.
+ * (With two or more open, the ask's own ticks decide.)
+ */
+export function soleBusinessId(rows: readonly Pick<CompareRow, "blocked" | "businessId">[]): string {
+  const open = selectableRows(rows);
+  return open.length === 1 ? open[0].businessId : "";
+}
+
+/**
  * Whether the compare step shows tick boxes: the gate is on, the page is not
  * a business's own link, and at least two businesses can take it. Otherwise
  * the step is today's radio list.

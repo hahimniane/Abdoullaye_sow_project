@@ -50,6 +50,10 @@ import {
   limitedRows,
   modeOptions,
   peopleProblems,
+  compareTools,
+  offerableDays,
+  pickupAreasLine,
+  pickupFeeLine,
   pickupFeeText,
   pickupQuotePayloads,
   piecesCountText,
@@ -89,6 +93,7 @@ import {
   askSendLabel,
   askedNames,
   askedPlaces,
+  soleBusinessId,
   compareButton,
   effectiveTicks,
   namesText,
@@ -109,11 +114,18 @@ import {
   clearDraft,
   draftConflictsWithUrl,
   draftStorage,
+  LANG_SWITCH_EVENT,
   loadDraft,
+  markLangSwitch,
   restoreDraft,
   saveDraft,
+  takeLangSwitch,
   type LoadedDraft,
 } from "@/lib/package-draft-store";
+import { markerFor, markerOf, moveToStep, popToEntry, startHistory, type StepHistory } from "@/lib/package-step-history";
+import { DRAFT_STEPS } from "@/lib/package-draft-store";
+import { progressOf, progressText } from "@/lib/package-progress";
+import { airOnlyNote, paymentNote, receiverPhoneHelp, trustLine, whatIsItError } from "@/lib/package-form-copy";
 import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
 import { carsOnly,
   MAX_CARS,
@@ -208,13 +220,21 @@ function fetchPackageOptions(data: Record<string, unknown>) {
   return call<{ business: unknown; options: unknown[] }>("listPackageRequestOptions", data);
 }
 
-function FieldError({ codes, show }: { codes: string[]; show: string[] }) {
+function FieldError({ codes, show, id, text }: { codes: string[]; show: string[]; id?: string; text?: string }) {
   const code = show.find((c) => codes.includes(c));
   if (!code) return null;
-  return <small className="customer-field-error">{REQUEST_ERROR_MESSAGES[code]}</small>;
+  return <small className="customer-field-error" id={id} role="alert">{text ?? REQUEST_ERROR_MESSAGES[code]}</small>;
 }
 
+/** Whether a field has one of these errors: it gets the red outline, aria-invalid and aria-describedby. */
+function fieldFlags(codes: string[], show: string[], id: string): { "aria-invalid"?: true; "aria-describedby"?: string; className?: string } {
+  return show.some((c) => codes.includes(c)) ? { "aria-invalid": true, "aria-describedby": id, className: "pkr-invalid" } : {};
+}
+
+/** How long the list of businesses may load before the spinner turns into an error with Retry. */
+const OPTIONS_SAFETY_MS = 6000;
 const CHOOSE_BUSINESS = "Choose a business.";
+const DAY_ERRORS = ["planned_date_invalid", "planned_day_closed", "pickup_date_invalid"];
 
 const SORT_LABELS: Record<SortKey, string> = {
   best: "Best match",
@@ -302,6 +322,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean };
     const apply = (result: Answer) => {
       const list = Array.isArray(result.options) ? result.options : [];
+      setLoadError("");
       setOptions(list);
       setAskEnabled((result as { askEnabled?: unknown }).askEnabled === true);
       setBusiness(result.business ?? null);
@@ -345,6 +366,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       active = false;
     };
   }, [slug, reload]);
+
+  // Safety: the businesses list never loads forever. After 6 s with nothing on screen the spinner becomes an
+  // error with Retry (the Continue button only exists once the options (and the ?to= country) are applied).
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = window.setTimeout(() => {
+      setLoading(false);
+      setLoadError((current) => current || "We could not load the businesses. Check your connection and try again.");
+    }, OPTIONS_SAFETY_MS);
+    return () => window.clearTimeout(timer);
+  }, [loading, reload]);
 
   // A new screen opens at its top (the card is taller than a phone), and its
   // heading takes the focus so a screen reader starts reading there.
@@ -391,9 +423,16 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // The tick boxes (contract §8.1): only with the gate on, not on a business's own link, and with two
   // businesses or more to choose from. Otherwise the radio list is today's.
   const askMode = askModeApplies({ askEnabled, viaBusiness, rows });
-  const shown = useMemo(() => visibleRows(rows, sort, askMode ? NO_FILTERS : filters), [rows, sort, filters, askMode]);
+  const tools = useMemo(() => compareTools(rows, draft.handoff), [rows, draft.handoff]);
+  // A sort or filter that is not offered (too few rows, or no row has the data) is never applied.
+  const activeSort: SortKey = tools.sorts.includes(sort) ? sort : "best";
+  const activeFilters: RowFilters = useMemo(
+    () => ({ picksUp: tools.filters.includes("picksUp") && filters.picksUp, coversLoss: tools.filters.includes("coversLoss") && filters.coversLoss, rated: tools.filters.includes("rated") && filters.rated }),
+    [tools, filters],
+  );
+  const shown = useMemo(() => visibleRows(rows, activeSort, askMode ? NO_FILTERS : activeFilters), [rows, activeSort, activeFilters, askMode]);
   // Exactly one business takes it: it is the answer (nothing to sort, select or compare).
-  const soleRowId = !askMode && rows.length === 1 && !rows[0].blocked ? rows[0].businessId : "";
+  const soleRowId = askMode ? "" : soleBusinessId(rows);
   // A long list shows its first rows until "Show more"; a business already chosen or ticked stays in view.
   const limited = useMemo(
     () => limitedRows(shown, expanded, askMode ? (ticks?.ids ?? []) : draft.businessId ? [draft.businessId] : []),
@@ -455,10 +494,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   useEffect(() => {
     if (loading || loadError || resumeChecked.current || options.length === 0) return;
     resumeChecked.current = true;
+    // A language switch just reloaded the page: take the flag even when there is no draft, so it never lingers.
+    const switched = takeLangSwitch(draftStorage(), draftScope, Date.now());
     const saved = loadDraft(draftStorage(), draftScope, Date.now());
     if (!saved) return;
     const linked = typeof window === "undefined" ? "" : linkedCountryId(window.location.search, options);
-    if (draftConflictsWithUrl(saved, { linkedCountryId: linked, startWithCar })) return;
+    if (!switched && draftConflictsWithUrl(saved, { linkedCountryId: linked, startWithCar })) return;
+    // Silent after a language switch (no banner): the form comes back exactly where the customer was.
+    if (switched) {
+      applyDraft(saved);
+      return;
+    }
     resumeBase.current = { draft, step };
     setResume(saved);
   }, [loading, loadError, options, draftScope, startWithCar, draft, step]);
@@ -490,9 +536,23 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     };
   }, []);
 
+  // The language button reloads the page: keep the form first (saved now, flagged), and the reload brings it back.
+  useEffect(() => {
+    function keepForSwitch() {
+      const kept = autosave.current;
+      if (kept.off) return;
+      if (saveDraft(draftStorage(), kept.draft, kept.step, kept.scope, Date.now())) markLangSwitch(draftStorage(), kept.scope, Date.now());
+    }
+    window.addEventListener(LANG_SWITCH_EVENT, keepForSwitch);
+    return () => window.removeEventListener(LANG_SWITCH_EVENT, keepForSwitch);
+  }, []);
+
   function continueDraft() {
-    if (!resume) return;
-    const restored = restoreDraft(resume, { options, onlyBusinessId, sender: { name: senderName, phone: senderPhone }, nowMs: Date.now() });
+    if (resume) applyDraft(resume);
+  }
+
+  function applyDraft(saved: LoadedDraft) {
+    const restored = restoreDraft(saved, { options, onlyBusinessId, sender: { name: senderName, phone: senderPhone }, nowMs: Date.now() });
     setQuotes([]);
     setQuotedKey("");
     setServerErrors([]);
@@ -500,7 +560,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setTried("");
     setDraft(restored.draft);
     setStep(restored.step);
-    setPhotosAgain(resume.hadPhotos);
+    setPhotosAgain(saved.hadPhotos);
     setResume(null);
   }
 
@@ -604,10 +664,39 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   function pickMode(mode: ShipMode) {
     setServerErrors([]);
+    setError("");
     setQuotes([]);
     setQuotedKey("");
     setDraft((d) => chooseMode(d, mode, onlyBusinessId));
   }
+
+  // The browser's Back moves between the form's steps (lib/package-step-history.ts): one history entry per forward
+  // step, no personal data in it, the address untouched. A change of step the browser itself caused finds the trail
+  // already there and adds nothing, so nothing loops.
+  const stepTrail = useRef<StepHistory>(startHistory("where"));
+  useEffect(() => {
+    const valid = [...DRAFT_STEPS, "sent"];
+    window.history.replaceState({ ...(window.history.state ?? {}), pkr: markerFor(stepTrail.current) }, "");
+    function onPop(event: PopStateEvent) {
+      const popped = popToEntry(stepTrail.current, markerOf(event.state, valid));
+      if (popped.step === null) return;
+      stepTrail.current = popped.history;
+      setTried("");
+      setError("");
+      setStep(popped.step as Step);
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    const move = moveToStep(stepTrail.current, step);
+    if (move.action === "none") return;
+    stepTrail.current = move.history;
+    const state = { ...(window.history.state ?? {}), pkr: markerFor(move.history) };
+    if (move.action === "push") window.history.pushState(state, "");
+    else if (move.action === "replace") window.history.replaceState(state, "");
+    else window.history.back();
+  }, [step]);
 
   function go(next: Step) {
     setTried("");
@@ -945,6 +1034,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const headerOption = option ?? (business ? (options.find((o) => o.businessId === business.businessId) ?? null) : null);
   const headerArea = areaText(headerOption);
+  const progress = progressOf(step, { viaBusiness, skipsWhen: askMode || arrangesHandover(option, draft.handoff) });
+  const progressBar = progress ? (
+    <div className="pkr-progress" data-no-translate>
+      <span>{progressText(progress, lang)}</span>
+      <div aria-valuemax={progress.total} aria-valuemin={1} aria-valuenow={progress.index} aria-label={progressText(progress, lang)} className="pkr-progress-bar" role="progressbar">
+        <i style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
+      </div>
+    </div>
+  ) : null;
   const header = business || option ? (
     <header className="pkr-business">
       <span className="pkr-business-badge" aria-hidden="true"><Store size={20} /></span>
@@ -1047,8 +1145,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const notTaking = business && (!business.acceptRequests || options.length === 0);
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <h2>{ONE_DOOR_CARS && carsAnywhere ? "Send a package or a car" : "Send a package"}</h2>
-        <p className="pkr-lede">See the price from each business that ships there, pick one, and say when you will bring it. Nothing is paid now.</p>
+        <p className="pkr-lede">See the price from each business that ships there, pick one, and say when you will bring it.</p>
+        <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
         {header}
         {notTaking ? (
           <p className="pkr-notice" role="status">This business is not taking requests right now.</p>
@@ -1078,6 +1178,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 countryLabel={choices.others.find((c) => c.id === draft.countryId)?.name ?? ""}
                 key={draft.countryId}
                 lang={lang}
+                onChooseOther={() => pickCountry("")}
                 onServed={() => setReload((r) => r + 1)}
                 seedName={draft.senderName}
                 seedPhone={draft.senderPhone}
@@ -1130,6 +1231,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const boxPrices = sea ? (boxComparing ? lowestBoxPrices(modeOpts.map((o) => o.routes?.sea)) : boxPricesOf(modeOpts[0]?.routes?.sea)) : null;
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" onClick={() => go("where")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         <h2>What are you sending?</h2>
@@ -1171,7 +1273,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
         {sea && (
           <div className="pkr-group">
-            <h3>Boxes</h3>
+            <h3 data-no-translate>{lang === "fr" ? "Boîtes" : "Boxes"}</h3>
             <p className="pkr-hint">Priced by size, not weight. Staff confirm the size when you drop it off.</p>
             {boxLines.map((line) => (
               <BoxLineCard
@@ -1267,6 +1369,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </div>
         )}
 
+        {!sea && !catalog.barrel && catalog.items.length === 0 && <p className="pkr-hint" data-no-translate>{airOnlyNote(lang)}</p>}
         <div className="pkr-group">
           <h3>Something else</h3>
           <p className="pkr-hint">Anything not listed. The business sends you its price on WhatsApp.</p>
@@ -1291,7 +1394,16 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               )}
               <label className="pkr-field">
                 <span>What is it?</span>
-                <input maxLength={REQUEST_LIMITS.description} onChange={(event) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))} placeholder="e.g. clothes, a TV, a generator" value={line.description} />
+                <input
+                  maxLength={REQUEST_LIMITS.description}
+                  onChange={(event) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))}
+                  placeholder="e.g. clothes, a TV, a generator"
+                  value={line.description}
+                  {...fieldFlags(line.description.trim() === "" ? shownItems : [], ["piece_description_required"], `pkr-what-${line.key}-error`)}
+                />
+                {line.description.trim() === "" && shownItems.includes("piece_description_required") && (
+                  <small className="customer-field-error" data-no-translate id={`pkr-what-${line.key}-error`} role="alert">{whatIsItError(lang)}</small>
+                )}
               </label>
               <RequestPhotoStrip
                 disabled={sending}
@@ -1310,7 +1422,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </button>
         </div>
 
-        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "piece_description_required", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
+        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
         {count > 0 && <p className="pkr-hint" data-no-translate>{piecesCountText(count, lang)}</p>}
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <div className="pkr-actions">
@@ -1323,6 +1435,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   if (step === "handoff") {
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" disabled={quoting} onClick={() => go("items")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         <fieldset className="pkr-handoff">
@@ -1352,8 +1465,16 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             )}
             <label className="pkr-field">
               <span>Pickup address</span>
-              <input autoComplete="street-address" maxLength={REQUEST_LIMITS.address} onChange={(event) => { setQuoteError(""); update({ pickupAddress: event.target.value }); }} value={draft.pickupAddress} />
-              <FieldError codes={shownHandoff} show={["pickup_address_required", "text_too_long"]} />
+              <input
+                autoComplete="street-address"
+                maxLength={REQUEST_LIMITS.address}
+                onChange={(event) => { setQuoteError(""); update({ pickupAddress: event.target.value }); }}
+                placeholder={lang === "fr" ? "Rue, ville, État, code postal" : "Street, city, state, ZIP"}
+                value={draft.pickupAddress}
+                {...fieldFlags(shownHandoff, ["pickup_address_required", "text_too_long"], "pkr-address-error")}
+              />
+              <small className="pkr-hint" data-no-translate>{lang === "fr" ? "Rue, ville, État, code postal" : "Street, city, state, ZIP"}</small>
+              <FieldError codes={shownHandoff} id="pkr-address-error" show={["pickup_address_required", "text_too_long"]} text={shownHandoff.includes("pickup_address_required") ? (lang === "fr" ? "Indiquez l’adresse de collecte : rue, ville, État et code postal." : "Enter the pickup address: street, city, state and ZIP.") : undefined} />
             </label>
             <p className="pkr-hint">The pickup fee depends on the address. You see each business&apos;s fee next.</p>
           </div>
@@ -1375,9 +1496,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const single = rows.length === 1;
     const compareCountry = modeOpts[0] ? countryName(modeOpts[0].country, lang) : "";
     const filtered = shown.shown.length === 0 && shown.blocked.length === 0;
-    const filtering = filters.picksUp || filters.coversLoss || filters.rated;
+    const filtering = activeFilters.picksUp || activeFilters.coversLoss || activeFilters.rated;
     const filterDefs: { key: keyof RowFilters; label: string; hidden?: boolean }[] = [
-      { key: "picksUp", label: "Picks up", hidden: draft.handoff === "collect" },
+      { key: "picksUp", label: "Offers pickup", hidden: draft.handoff === "collect" },
       { key: "coversLoss", label: "Pays back if lost" },
       { key: "rated", label: "Has a rating" },
     ];
@@ -1405,12 +1526,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </span>
           <span className="pkr-compare-body">
             <strong data-no-translate>{row.businessName}</strong>
-            {area && <small data-no-translate>{area}</small>}
+            {draft.handoff === "collect" ? (
+              (pickupAreasLine(row.option.collect.areas, lang) || area) && <small data-no-translate>{pickupAreasLine(row.option.collect.areas, lang) || area}</small>
+            ) : (
+              area && <small data-no-translate>{area}</small>
+            )}
             {rating && <small data-no-translate>{rating}</small>}
             {departure && <small data-no-translate>{departure}</small>}
             <span className="pkr-tags">
               {row.coversLoss && <span className="pkr-tag">Pays back if lost</span>}
-              {row.picksUp && draft.handoff === "bring_in" && <span className="pkr-tag">Picks up</span>}
               {askMode && row.slow && <span className="pkr-tag pkr-tag-slow">Often slow to answer</span>}
             </span>
             {row.carsLeftOut > 0 && <small>Doesn&apos;t ship cars — packages only</small>}
@@ -1421,12 +1545,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               <small>Doesn&apos;t pick up there</small>
             ) : (
               <>
-                {!row.allPriced && row.pricedCents > 0 && <small>Known so far</small>}
+                {!row.allPriced && row.pricedCents > 0 && <small>Price so far</small>}
                 {totalText(row, lang) && <strong data-no-translate>{totalText(row, lang)}</strong>}
                 {!totalText(row, lang) && row.hasCar && <strong>Price on request</strong>}
                 {!row.allPriced && <PriceBreakdown lang={lang} row={row} />}
                 {draft.handoff === "collect" && (
-                  <small><span>Pickup fee</span> <span data-no-translate>{pickupFeeText(row, lang)}</span></small>
+                  pickupFeeLine(row, lang) && <small data-no-translate>{pickupFeeLine(row, lang)}</small>
                 )}
               </>
             )}
@@ -1436,6 +1560,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     };
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" onClick={() => go("handoff")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {single ? <h2 data-no-translate>{acceptingHeading(compareCountry, lang)}</h2> : <h2>Compare businesses</h2>}
         {none ? (
@@ -1443,20 +1568,20 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         ) : (
           <>
             <p className="pkr-lede" data-no-translate>{acceptingText(rows, compareCountry, lang)}</p>
-            {!single && (
+            {!single && tools.show && (
             <div className="pkr-compare-tools">
               <label className="pkr-field">
                 <span>Sort by</span>
-                <select onChange={(event) => setSort(event.target.value as SortKey)} value={sort}>
-                  {SORT_KEYS.map((key) => (
+                <select onChange={(event) => setSort(event.target.value as SortKey)} value={tools.sorts.includes(sort) ? sort : "best"}>
+                  {tools.sorts.map((key) => (
                     <option key={key} value={key}>{SORT_LABELS[key]}</option>
                   ))}
                 </select>
               </label>
-              {!askMode && (
+              {!askMode && tools.filters.length > 0 && (
               <fieldset className="pkr-segments">
                 <legend>Show only</legend>
-                {filterDefs.filter((def) => !def.hidden).map((def) => (
+                {filterDefs.filter((def) => !def.hidden && tools.filters.includes(def.key)).map((def) => (
                   <label className={filters[def.key] ? "active" : ""} key={def.key}>
                     <input checked={filters[def.key]} onChange={(event) => setFilters((f) => ({ ...f, [def.key]: event.target.checked }))} type="checkbox" />
                     <span>{def.label}</span>
@@ -1517,7 +1642,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             ) : (
               <button className="primary-button" onClick={continueFromCompare} type="button">Continue</button>
             )}
-            {askMode && <p className="pkr-hint">Nothing is paid now.</p>}
+            <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
           </div>
         )}
       </section>
@@ -1530,8 +1655,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       <h3>Who is sending it?</h3>
       <label className="pkr-field">
         <span>Your name</span>
-        <input autoComplete="name" maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} />
-        <FieldError codes={shownPeople} show={["sender_name_required"]} />
+        <input autoComplete="name" maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} {...fieldFlags(shownPeople, ["sender_name_required"], "pkr-sender-name-error")} />
+        <FieldError codes={shownPeople} id="pkr-sender-name-error" show={["sender_name_required"]} />
       </label>
       <CustomerPhoneField
         error={shownPeople.includes("sender_phone_invalid") ? REQUEST_ERROR_MESSAGES.sender_phone_invalid : undefined}
@@ -1546,14 +1671,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       <h3>Who receives it?</h3>
       <label className="pkr-field">
         <span>Receiver&apos;s name</span>
-        <input maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} />
-        <FieldError codes={shownPeople} show={["receiver_name_required"]} />
+        <input maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} {...fieldFlags(shownPeople, ["receiver_name_required"], "pkr-receiver-name-error")} />
+        <FieldError codes={shownPeople} id="pkr-receiver-name-error" show={["receiver_name_required"]} />
       </label>
       <CustomerPhoneField
         error={shownPeople.includes("receiver_phone_invalid") ? REQUEST_ERROR_MESSAGES.receiver_phone_invalid : undefined}
         id="pkr-receiver-phone"
         initialCountryCode={receiverCountry}
         key={receiverCountry}
+        hint={receiverPhoneHelp(lang)}
         label="Receiver's phone"
         onChange={(value) => update({ receiverPhone: value })}
         value={draft.receiverPhone}
@@ -1567,6 +1693,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const countryLabel = modeOpts[0] ? countryName(modeOpts[0].country, lang) : "";
     return (
       <section className="pkr-card pkr-ask-people" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" disabled={sending} onClick={() => go("compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         <h2 data-no-translate>{askHeading(lang)}</h2>
         <p className="pkr-lede">One request. Each business sends you its price. You pick one.</p>
@@ -1597,11 +1724,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         </div>
         <FieldError codes={shownPeople} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
+        <p className="pkr-hint pkr-trust" data-no-translate>{trustLine(true, lang)}</p>
         <div className="pkr-actions">
           <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void sendAsk()} type="button">
             {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(lang)}</span>}
           </button>
-          <p className="pkr-hint">Nothing is paid now.</p>
         </div>
       </section>
     );
@@ -1620,7 +1747,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const summary = (
     <div className="pkr-summary">
       {carCount(draft.lines) > 0 && <CarsList lines={carSummaryLines(draft.lines, lang)} />}
-      {totalText(chosen, lang) && <p><span>{!chosen.allPriced && chosen.pricedCents > 0 ? "Known so far" : "Total"}</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>}
+      {totalText(chosen, lang) && <p><span>{!chosen.allPriced && chosen.pricedCents > 0 ? "Price so far" : "Total"}</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>}
       {!chosen.allPriced && <PriceBreakdown lang={lang} row={chosen} />}
       {handoff === "collect" && chosen.pickupFeeCents !== null && (
         <p className="pkr-hint"><span>Includes a pickup fee of</span> <span data-no-translate>{pickupFeeText(chosen, lang)}</span></p>
@@ -1631,10 +1758,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   if (step === "when") {
     const spots = option.bringIn.locations;
-    const emptyToday = dateKey && windows.length === 0;
-    const days = handoff === "collect" ? pickupDays : bringDays;
+    const days = offerableDays(handoff === "collect" ? pickupDays : bringDays, { handoff: handoff || "bring_in", hours: location?.hours, zone });
+    const dayClosed = Boolean(dateKey) && !days.some((day) => day.key === dateKey && day.open);
+    // One message for a day with nothing to pick: the closed-day error, else "No time left that day".
+    const emptyToday = Boolean(dateKey) && windows.length === 0 && !dayClosed && !DAY_ERRORS.some((code) => shownWhen.includes(code));
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" onClick={() => go(viaBusiness ? "handoff" : "compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         {summary}
@@ -1644,13 +1774,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             {spots.length > 1 && (
               <label className="pkr-field">
                 <span>Drop-off location</span>
-                <select onChange={(event) => update({ locationId: event.target.value, plannedDate: "", plannedWindow: "" })} value={draft.locationId}>
+                <select onChange={(event) => update({ locationId: event.target.value, plannedDate: "", plannedWindow: "" })} value={draft.locationId} {...fieldFlags(shownWhen, ["location_invalid"], "pkr-location-error")}>
                   <option value="">Choose a location</option>
                   {spots.map((spot) => (
                     <option data-no-translate key={spot.id} value={spot.id}>{spot.label}</option>
                   ))}
                 </select>
-                <FieldError codes={shownWhen} show={["location_invalid"]} />
+                <FieldError codes={shownWhen} id="pkr-location-error" show={["location_invalid"]} />
               </label>
             )}
             {location && (
@@ -1681,16 +1811,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               <select
                 onChange={(event) => update(handoff === "collect" ? { pickupDate: event.target.value, pickupWindow: "" } : { plannedDate: event.target.value, plannedWindow: "" })}
                 value={dateKey}
+                {...fieldFlags(shownWhen, DAY_ERRORS, "pkr-day-error")}
               >
                 <option value="">Choose a day</option>
                 {days.map((day) => (
                   <option data-no-translate disabled={!day.open} key={day.key} value={day.key}>{day.label}</option>
                 ))}
               </select>
-              <FieldError codes={shownWhen} show={["planned_date_invalid", "planned_day_closed", "pickup_date_invalid"]} />
+              <FieldError codes={shownWhen} id="pkr-day-error" show={DAY_ERRORS} />
             </label>
             {dateKey && (
-              <fieldset className="pkr-segments">
+              <fieldset className="pkr-segments" {...fieldFlags(shownWhen, ["window_invalid", "pickup_window_invalid"], "pkr-window-error")}>
                 <legend>Time window</legend>
                 {windows.map((slot) => {
                   const value = handoff === "collect" ? draft.pickupWindow : draft.plannedWindow;
@@ -1709,20 +1840,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               </fieldset>
             )}
             {emptyToday && <p className="pkr-hint" role="status">No time left that day. Pick another day.</p>}
-            <FieldError codes={shownWhen} show={["window_invalid", "pickup_window_invalid"]} />
+            <FieldError codes={shownWhen} id="pkr-window-error" show={["window_invalid", "pickup_window_invalid"]} />
             {handoff === "collect" && (
               <label className="pkr-field">
                 <span>Note for the driver (optional)</span>
                 <input maxLength={REQUEST_LIMITS.note} onChange={(event) => update({ pickupNote: event.target.value })} value={draft.pickupNote} />
               </label>
             )}
-            <p className="pkr-hint">
-              {carsOnly(draft.lines)
-                ? "Nothing is paid now. The business sends you its price for the car first."
-                : handoff === "collect"
-                  ? "You pay when the business collects. The final price is set then, once items are weighed."
-                  : "You pay at drop-off. The final price is set at the counter, once items are weighed."}
-            </p>
+            <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
           </div>
         )}
         {error && <p className="customer-field-error" role="alert">{error}</p>}
@@ -1736,6 +1861,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // step === "people"
   return (
     <section className="pkr-card" ref={cardRef}>
+      {progressBar}
       <button className="text-button pkr-back" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? (viaBusiness ? "handoff" : "compare") : "when")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
       {header}
       {summary}
@@ -1749,6 +1875,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       {peopleFields}
       <FieldError codes={shownPeople} show={["text_too_long"]} />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
+      <p className="pkr-hint pkr-trust" data-no-translate>{trustLine(false, lang)}</p>
       <div className="pkr-actions">
         <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void send()} type="button">
           {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : "Send request"}

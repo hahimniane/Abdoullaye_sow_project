@@ -245,3 +245,19 @@ test("with one business left, it is the chosen one and the customer is not sent 
   assert.equal(out.draft.businessId, "a");
   assert.equal(out.step, "people");
 });
+
+test("a language switch flag is good once, for the same form, for 60 seconds", async () => {
+  const { LANG_SWITCH_KEY, markLangSwitch, takeLangSwitch, langSwitchFresh } = await import("./package-draft-store.ts");
+  const map = new Map<string, string>();
+  const storage: DraftStorage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
+  markLangSwitch(storage, "", 1_000);
+  assert.ok(map.has(LANG_SWITCH_KEY));
+  assert.equal(takeLangSwitch(storage, "", 30_000), true);
+  assert.equal(takeLangSwitch(storage, "", 30_000), false, "taken once");
+  markLangSwitch(storage, "", 1_000);
+  assert.equal(takeLangSwitch(storage, "", 1_000 + 61_000), false, "older than 60 s: the normal banner instead");
+  markLangSwitch(storage, "", 1_000);
+  assert.equal(takeLangSwitch(storage, "a-business", 2_000), false, "another form's flag");
+  assert.equal(langSwitchFresh("not json", "", 0), false);
+  assert.equal(takeLangSwitch(null, "", 0), false);
+});

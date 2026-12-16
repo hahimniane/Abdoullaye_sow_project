@@ -94,7 +94,9 @@ export function carLineProblems(line: CarLine, nowYear = new Date().getFullYear(
   const year = Number(line.year);
   const complete =
     line.make.trim() !== "" &&
+    line.make.trim().length <= 40 &&
     line.model.trim() !== "" &&
+    line.model.trim().length <= 40 &&
     Number.isInteger(year) &&
     year >= OLDEST_CAR_YEAR &&
     year <= nowYear + 1;

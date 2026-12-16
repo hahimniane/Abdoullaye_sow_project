@@ -23,6 +23,8 @@ type CustomerPhoneFieldProps = {
   onBlur?: () => void;
   required?: boolean;
   initialCountryCode?: string;
+  /** A line under the field (already in the reader's language). */
+  hint?: string;
 };
 
 export function CustomerPhoneField({
@@ -35,6 +37,7 @@ export function CustomerPhoneField({
   onBlur,
   required = false,
   initialCountryCode = "US",
+  hint,
 }: CustomerPhoneFieldProps) {
   // The country the person picked, kept apart from the digits. It is never
   // overwritten by the form's default (initialCountryCode), and an empty
@@ -89,7 +92,7 @@ export function CustomerPhoneField({
           value={option.code}
         />
         <input
-          aria-describedby={error && id ? `${id}-error` : undefined}
+          aria-describedby={error && id ? `${id}-error` : hint && id ? `${id}-hint` : undefined}
           aria-invalid={Boolean(error)}
           autoComplete="tel-national"
           disabled={disabled}
@@ -116,8 +119,9 @@ export function CustomerPhoneField({
         <span>International number:</span>{" "}
         <span data-no-translate>{value || option.dialCode}</span>
       </small>
+      {hint && <small data-no-translate id={id ? `${id}-hint` : undefined}>{hint}</small>}
       {error && (
-        <small className="customer-field-error" id={id ? `${id}-error` : undefined}>
+        <small className="customer-field-error" id={id ? `${id}-error` : undefined} role="alert">
           {error}
         </small>
       )}
