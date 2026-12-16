@@ -289,4 +289,17 @@ void main() {
     expect(find.textContaining('18 h'), findsNothing);
     expect(find.textContaining('2 h'), findsWidgets);
   });
+
+  // Seen on the simulator, 2026-12-16: the pop-up stayed open saying
+  // "0 customers are waiting for your price".
+  testWidgets('the pop-up closes when nothing waits any more', (tester) async {
+    final service = await _pump(tester, open: [_photoCame]);
+    expect(find.byKey(const Key('waiting-requests-popup')), findsOneWidget);
+    // The business asks for another photo: it is the customer's turn again.
+    service.open.add([_photoAsked]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('waiting-requests-popup')), findsNothing);
+    expect(find.byKey(const Key('waiting-requests-bar')), findsNothing);
+    expect(find.textContaining('0 customers'), findsNothing);
+  });
 }
