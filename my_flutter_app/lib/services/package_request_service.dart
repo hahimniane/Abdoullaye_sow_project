@@ -172,6 +172,23 @@ abstract interface class PackageRequestService {
   /// A download URL for a photo path (staff, or its uploader).
   Future<String> photoUrl(String path);
 
+  /// The customer sends the photo a business asked for
+  /// (`addPackageRequestPhoto {requestId, pieceId, imageBase64}`): one
+  /// compressed JPEG / PNG / WebP, under 2 MB.
+  Future<RequestPhotoAdded> addRequestPhoto({
+    required String requestId,
+    required String pieceId,
+    required Uint8List bytes,
+  });
+
+  /// The business asks the customer for a photo
+  /// (`askPackageRequestPhoto {businessId, requestId, note}`).
+  Future<RequestPhotoAsked> askForPhoto({
+    required String businessId,
+    required String requestId,
+    String note = '',
+  });
+
   // The business.
   Stream<List<PackageRequest>> watchOpen(String businessId);
   Future<RequestLockGrant> startEstimate({
@@ -274,7 +291,13 @@ class FirebasePackageRequestService implements PackageRequestService {
     try {
       return await _caller(name, payload);
     } on FirebaseFunctionsException catch (error) {
-      throw RequestFailure(parseRequestRefusal(error.code, error.details));
+      throw RequestFailure(
+        parseRequestRefusal(
+          error.code,
+          error.details,
+          message: error.message ?? '',
+        ),
+      );
     } on RequestFailure {
       rethrow;
     } on TimeoutException {
@@ -435,8 +458,10 @@ class FirebasePackageRequestService implements PackageRequestService {
   }
 
   @override
-  Stream<List<AskSummary>> watchMyAsks(String uid) =>
-      packageAsksMineSpec(uid).build(_db).snapshots().map(
+  Stream<List<AskSummary>> watchMyAsks(String uid) => packageAsksMineSpec(uid)
+      .build(_db)
+      .snapshots()
+      .map(
         (snap) => [
           for (final d in snap.docs) AskSummary.fromMap(d.id, d.data()),
         ],
@@ -444,11 +469,14 @@ class FirebasePackageRequestService implements PackageRequestService {
 
   @override
   Stream<List<PackageRequest>> watchAskOutcomes(String businessId) =>
-      packageAskOutcomesSpec(businessId).build(_db).snapshots().map(
-        (snap) => [
-          for (final d in snap.docs) PackageRequest.fromMap(d.id, d.data()),
-        ],
-      );
+      packageAskOutcomesSpec(businessId)
+          .build(_db)
+          .snapshots()
+          .map(
+            (snap) => [
+              for (final d in snap.docs) PackageRequest.fromMap(d.id, d.data()),
+            ],
+          );
 
   @override
   Stream<AskStats?> watchAskStats(String businessId) => _db
@@ -521,6 +549,33 @@ class FirebasePackageRequestService implements PackageRequestService {
   Future<String> photoUrl(String path) => _storageOverride == null
       ? _photoUrls.get(path)
       : _storage.ref(path).getDownloadURL();
+
+  @override
+  Future<RequestPhotoAdded> addRequestPhoto({
+    required String requestId,
+    required String pieceId,
+    required Uint8List bytes,
+  }) async => RequestPhotoAdded.fromResponse(
+    await _call('addPackageRequestPhoto', {
+      'requestId': requestId,
+      'pieceId': pieceId,
+      'imageBase64': base64Encode(bytes),
+    }),
+    pieceId,
+  );
+
+  @override
+  Future<RequestPhotoAsked> askForPhoto({
+    required String businessId,
+    required String requestId,
+    String note = '',
+  }) async => RequestPhotoAsked.fromResponse(
+    await _call('askPackageRequestPhoto', {
+      'businessId': businessId,
+      'requestId': requestId,
+      if (note.trim().isNotEmpty) 'note': note.trim(),
+    }),
+  );
 
   @override
   Stream<List<PackageRequest>> watchOpen(String businessId) =>

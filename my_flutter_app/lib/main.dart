@@ -547,6 +547,8 @@ class MyApp extends StatelessWidget {
                       ? args.requestId
                       : '',
                   token: args is PackageRequestDetailArguments ? args.token : '',
+                  focusPhoto:
+                      args is PackageRequestDetailArguments && args.focusPhoto,
                 );
               },
               // An ask sent to several businesses (docs/ASK_BUSINESSES.md).

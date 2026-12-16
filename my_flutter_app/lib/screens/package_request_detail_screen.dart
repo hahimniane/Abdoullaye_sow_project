@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
@@ -18,17 +21,28 @@ import '../widgets/day_picker.dart';
 import '../widgets/guest_tracking_lookup.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_request_compare_widgets.dart';
+import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
+import 'package_request_form_screen.dart'
+    show PickedRequestPhoto, RequestPhotoPicker, pickRequestPhoto;
 
 /// What `/package-request-detail` carries: the request by id (a signed-in
 /// sender's own, from My requests or a notification) and/or by its link
 /// token (the WhatsApp button, `/e/<token>`).
 class PackageRequestDetailArguments {
-  const PackageRequestDetailArguments({this.requestId = '', this.token = ''});
+  const PackageRequestDetailArguments({
+    this.requestId = '',
+    this.token = '',
+    this.focusPhoto = false,
+  });
 
   final String requestId;
   final String token;
+
+  /// Opened from the "asked for a photo" notification: the photo block is
+  /// brought into view and drawn to be seen.
+  final bool focusPhoto;
 }
 
 /// The customer's estimate page (§8.5 "Page states"): the pieces with their
@@ -48,11 +62,19 @@ class PackageRequestDetailScreen extends StatefulWidget {
     this.onCall,
     this.onOpenLink,
     this.clock = DateTime.now,
+    this.focusPhoto = false,
+    this.photoPicker = pickRequestPhoto,
   });
 
   final String requestId;
   final String token;
   final PackageRequestService? service;
+
+  /// See [PackageRequestDetailArguments.focusPhoto].
+  final bool focusPhoto;
+
+  /// The camera or the library, compressed; tests set it.
+  final RequestPhotoPicker photoPicker;
 
   /// Opens the card page of Pay now; the browser when null. Answers whether
   /// it opened.
@@ -91,6 +113,16 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
   bool _changed = false;
   String _busy = '';
   int _fetchTicket = 0;
+
+  // "Ask for a photo": what this phone sent, what is on its way or failed,
+  // and the last message, all by piece id.
+  final Map<String, List<Uint8List>> _sentPhotos = {};
+  final Map<String, Uint8List> _pendingPhotos = {};
+  final Map<String, String> _photoErrors = {};
+  String _photoBusy = '';
+  bool _photoDone = false;
+  final GlobalKey _photoBlockKey = GlobalKey();
+  bool _focused = false;
 
   /// Back from the card page: read the request again, so "Paid online" shows
   /// without a pull to refresh.
@@ -349,6 +381,124 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     if (!opened && mounted) showErrorSnackBar(context, l10n.payNowOpenFailed);
   }
 
+  /// The id the photo callable needs: the signed-in sender's own request.
+  String _requestIdFor(PackageRequest request) => widget.requestId.isNotEmpty
+      ? widget.requestId
+      : (_doc?.id.isNotEmpty ?? false)
+      ? _doc!.id
+      : request.id;
+
+  /// "Add a photo": the camera first, or the library, then straight up.
+  Future<void> _addPhoto(PackageRequest request, String pieceId) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_photoBusy.isNotEmpty) return;
+    final source = await pickLotOption<ImageSource>(
+      context,
+      title: l10n.prqPhotoAddButton,
+      options: [
+        LotOption(ImageSource.camera, l10n.prqTakePhoto),
+        LotOption(ImageSource.gallery, l10n.prqChoosePhoto),
+      ],
+    );
+    if (source == null || !mounted) return;
+    PickedRequestPhoto? picked;
+    try {
+      picked = await widget.photoPicker(source);
+    } catch (_) {
+      picked = null;
+    }
+    if (picked == null || !mounted) return;
+    final problem = requestPhotoProblem(picked.bytes);
+    if (problem != null) {
+      AppHaptics.refuse();
+      showErrorSnackBar(
+        context,
+        problem == 'photo_too_large'
+            ? l10n.prqPhotoTooLarge
+            : l10n.prqPhotoNotImage,
+      );
+      return;
+    }
+    await _sendPhoto(request, pieceId, picked.bytes);
+  }
+
+  /// Sends [bytes]; never leaves a spinner behind (a timeout is a failure
+  /// with a Try again that keeps the photo).
+  Future<void> _sendPhoto(
+    PackageRequest request,
+    String pieceId,
+    Uint8List bytes,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_photoBusy.isNotEmpty) return;
+    setState(() {
+      _photoBusy = pieceId;
+      _pendingPhotos[pieceId] = bytes;
+      _photoErrors.remove(pieceId);
+    });
+    try {
+      final result = await _service
+          .addRequestPhoto(
+            requestId: _requestIdFor(request),
+            pieceId: pieceId,
+            bytes: bytes,
+          )
+          .timeout(
+            const Duration(seconds: 75),
+            onTimeout: () => throw const RequestFailure(
+              RequestRefusal(code: 'deadline-exceeded'),
+            ),
+          );
+      if (!mounted) return;
+      AppHaptics.commit();
+      setState(() {
+        (_sentPhotos[pieceId] ??= []).add(bytes);
+        _pendingPhotos.remove(pieceId);
+        if (result.done) _photoDone = true;
+      });
+      if (_token.isNotEmpty) unawaited(_fetch());
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      final text = requestRefusalText(l10n, failure.refusal);
+      final permanent =
+          failure.refusal.has('photo_not_asked') ||
+          failure.refusal.has('photo_limit') ||
+          failure.refusal.has('request_closed') ||
+          failure.refusal.has('photo_bytes_invalid');
+      setState(() {
+        _photoErrors[pieceId] = text;
+        // A photo that can never be accepted is not kept for a retry.
+        if (permanent) _pendingPhotos.remove(pieceId);
+      });
+      if (_token.isNotEmpty) unawaited(_fetch());
+    } catch (_) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      setState(() => _photoErrors[pieceId] = l10n.prqErrGeneric);
+    } finally {
+      if (mounted) setState(() => _photoBusy = '');
+    }
+  }
+
+  void _retryPhoto(PackageRequest request, String pieceId) {
+    final bytes = _pendingPhotos[pieceId];
+    if (bytes != null) unawaited(_sendPhoto(request, pieceId, bytes));
+  }
+
+  /// Notification tap: bring the photo block into view once it is drawn.
+  void _focusPhotoBlock() {
+    if (_focused || !widget.focusPhoto) return;
+    final context = _photoBlockKey.currentContext;
+    if (context == null) return;
+    _focused = true;
+    Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 250),
+      alignment: 0.05,
+    );
+  }
+
   Future<void> _call(String phone) async {
     final call = widget.onCall;
     if (call != null) return call(phone);
@@ -396,6 +546,16 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     final state = customerStateOf(request);
     final business = request.businessName;
     final answering = customerCanAnswer(request);
+    final waitingForPhoto = isWaitingForPhoto(request) && !_photoDone;
+    final photoDone =
+        request.photoAsk != null &&
+        request.status == requestStatusNew &&
+        (request.photoAsk!.done || _photoDone);
+    if (waitingForPhoto && widget.focusPhoto && !_focused) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusPhotoBlock();
+      });
+    }
     return ListView(
       key: const Key('request-detail'),
       physics: const AlwaysScrollableScrollPhysics(),
@@ -406,6 +566,26 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
         48,
       ),
       children: [
+        if (waitingForPhoto)
+          KeyedSubtree(
+            key: _photoBlockKey,
+            child: PhotoAskBlock(
+              request: request,
+              service: _service,
+              sentBytes: _sentPhotos,
+              pendingBytes: _pendingPhotos,
+              errors: _photoErrors,
+              busyPieceId: _photoBusy,
+              highlight: widget.focusPhoto,
+              onAdd: (pieceId) => _addPhoto(request, pieceId),
+              onRetry: (pieceId) => _retryPhoto(request, pieceId),
+            ),
+          )
+        else if (photoDone)
+          PhotoAskDoneLine(
+            business: request.businessName,
+            sent: [for (final l in _sentPhotos.values) ...l],
+          ),
         if (_changed && answering)
           RequestBanner(
             key: const Key('request-changed-banner'),

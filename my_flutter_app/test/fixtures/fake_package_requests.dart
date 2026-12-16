@@ -101,7 +101,10 @@ class FakePackageRequests implements PackageRequestService {
     required String token,
     required int version,
   }) async {
-    await _record('confirmPackageEstimate', {'token': token, 'version': version});
+    await _record('confirmPackageEstimate', {
+      'token': token,
+      'version': version,
+    });
     return confirmed;
   }
 
@@ -165,12 +168,62 @@ class FakePackageRequests implements PackageRequestService {
     required Uint8List bytes,
     required String contentType,
   }) async {
-    await _record('uploadPhoto', {'businessId': businessId, 'type': contentType});
+    await _record('uploadPhoto', {
+      'businessId': businessId,
+      'type': contentType,
+    });
     return 'packageRequestPhotos/$businessId/me/photo${calls.length}.jpg';
   }
 
   @override
   Future<String> photoUrl(String path) async => '';
+
+  /// What `addPackageRequestPhoto` answers.
+  RequestPhotoAdded photoAdded = const RequestPhotoAdded(
+    pieceId: '',
+    done: false,
+    photoCount: 1,
+  );
+
+  @override
+  Future<RequestPhotoAdded> addRequestPhoto({
+    required String requestId,
+    required String pieceId,
+    required Uint8List bytes,
+  }) async {
+    await _record('addPackageRequestPhoto', {
+      'requestId': requestId,
+      'pieceId': pieceId,
+      'bytes': bytes.length,
+    });
+    return RequestPhotoAdded(
+      pieceId: pieceId,
+      done: photoAdded.done,
+      photoCount: photoAdded.photoCount,
+    );
+  }
+
+  /// What `askPackageRequestPhoto` answers.
+  RequestPhotoAsked photoAsked = const RequestPhotoAsked(
+    whatsappSent: true,
+    pieceIds: ['p1'],
+    askedAtMs: 1767225600000,
+    retryAtMs: 1767229200000,
+  );
+
+  @override
+  Future<RequestPhotoAsked> askForPhoto({
+    required String businessId,
+    required String requestId,
+    String note = '',
+  }) async {
+    await _record('askPackageRequestPhoto', {
+      'businessId': businessId,
+      'requestId': requestId,
+      'note': note,
+    });
+    return photoAsked;
+  }
 
   // Ask several businesses.
 
@@ -360,7 +413,9 @@ class FakePackageRequests implements PackageRequestService {
       Stream.value(settings);
 
   @override
-  Future<RequestSettingsSaved> saveSettings(Map<String, Object?> payload) async {
+  Future<RequestSettingsSaved> saveSettings(
+    Map<String, Object?> payload,
+  ) async {
     await _record('setPackageRequestSettings', payload);
     return const RequestSettingsSaved(
       requestSlug: 'conakry',

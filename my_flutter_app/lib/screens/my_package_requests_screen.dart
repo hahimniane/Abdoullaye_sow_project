@@ -12,6 +12,7 @@ import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
+import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
@@ -93,15 +94,10 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
             setState(() => _error = error);
           },
         );
-    _asksSub = _service
-        .watchMyAsks(_uid)
-        .listen(
-          (list) {
-            if (!mounted) return;
-            setState(() => _asks = liveAsks(list));
-          },
-          onError: (Object _) {},
-        );
+    _asksSub = _service.watchMyAsks(_uid).listen((list) {
+      if (!mounted) return;
+      setState(() => _asks = liveAsks(list));
+    }, onError: (Object _) {});
   }
 
   @override
@@ -115,8 +111,7 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
   void _openAsk(AskSummary ask) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            PackageAskScreen(token: ask.token, service: _service),
+        builder: (_) => PackageAskScreen(token: ask.token, service: _service),
       ),
     );
   }
@@ -209,10 +204,7 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
           return RiseIn(
             key: ValueKey(request.id),
             index: i,
-            child: MyRequestCard(
-              request: request,
-              onTap: () => _open(request),
-            ),
+            child: MyRequestCard(request: request, onTap: () => _open(request)),
           );
         },
       );
@@ -380,6 +372,14 @@ class MyRequestCard extends StatelessWidget {
               ].where((s) => s.isNotEmpty).join(' · '),
               style: const TextStyle(fontSize: 13, color: AppColors.muted),
             ),
+            if (isWaitingForPhoto(request))
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.sm),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: PhotoNeededChip(),
+                ),
+              ),
             if (total != null || created != null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),

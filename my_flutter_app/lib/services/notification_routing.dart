@@ -1,5 +1,7 @@
 import '../screens/business_requests_screen.dart'
     show BusinessRequestsArguments;
+import '../screens/package_request_detail_screen.dart'
+    show PackageRequestDetailArguments;
 import '../screens/review_composer_screen.dart';
 import '../screens/tracking_screen.dart';
 import 'fleet_tabs.dart' show FleetTab;
@@ -282,6 +284,18 @@ NotificationRoute? routeForNotificationData(
         arguments: FreightQuoteScreenArguments(
           requestId: requestId,
           trackingCode: data['trackingCode']?.toString() ?? '',
+        ),
+      );
+    // A business asked for a photo of a piece to price it: the request's
+    // page, with the photo block in view and the camera one tap away.
+    case 'package_photo_ask':
+      final photoRequestId = _firstNonEmpty(data, ['requestId', 'relatedId']);
+      if (photoRequestId.isEmpty) return null;
+      return NotificationRoute(
+        '/package-request-detail',
+        arguments: PackageRequestDetailArguments(
+          requestId: photoRequestId,
+          focusPhoto: true,
         ),
       );
     case 'review_request':

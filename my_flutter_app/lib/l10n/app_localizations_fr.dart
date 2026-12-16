@@ -26748,4 +26748,109 @@ class AppLocalizationsFr extends AppLocalizations {
   String prqAlreadyReceivedMany(String codes) {
     return 'Déjà reçu sous $codes.';
   }
+
+  @override
+  String prqPhotoAskTitle(String business) {
+    return '$business vous demande une photo';
+  }
+
+  @override
+  String get prqPhotoAskLead => 'Une photo l’aide à vous donner le bon prix.';
+
+  @override
+  String get prqPhotoAddButton => 'Ajouter une photo';
+
+  @override
+  String get prqPhotoAddAnother => 'Ajouter une autre photo';
+
+  @override
+  String get prqPhotoSending => 'Envoi de votre photo…';
+
+  @override
+  String get prqPhotoSentLine => 'Envoyée. L’entreprise vous enverra son prix.';
+
+  @override
+  String prqPhotoDoneLine(String business) {
+    return 'Photo envoyée. $business vous enverra son prix.';
+  }
+
+  @override
+  String get prqPhotoRetry => 'Réessayer';
+
+  @override
+  String get prqPhotoNeededChip => 'Photo demandée';
+
+  @override
+  String prqPhotoFor(String piece) {
+    return 'Photo de : $piece';
+  }
+
+  @override
+  String get prqErrPhotoBytesInvalid =>
+      'Cette photo n’a pas pu être lue. Essayez-en une autre.';
+
+  @override
+  String get prqErrPhotoNotAsked =>
+      'L’entreprise ne demande pas de photo pour cet article.';
+
+  @override
+  String get prqErrPhotoLimit =>
+      'Vous avez déjà envoyé 5 photos pour cet article.';
+
+  @override
+  String get prqAskPhotoButton => 'Demander une photo';
+
+  @override
+  String get prqAskPhotoAgain => 'Demander à nouveau';
+
+  @override
+  String get prqAskPhotoTitle => 'Demander une photo au client';
+
+  @override
+  String get prqAskPhotoLead =>
+      'Nous demandons une photo des articles qui n’en ont pas. Vous pouvez quand même envoyer votre prix sans photo.';
+
+  @override
+  String get prqAskPhotoNoteField => 'Message pour le client (facultatif)';
+
+  @override
+  String get prqAskPhotoSend => 'Envoyer la demande';
+
+  @override
+  String prqAskPhotoAsked(String when) {
+    return 'Demandée le $when';
+  }
+
+  @override
+  String get prqAskPhotoWaitingChip => 'Photo en attente';
+
+  @override
+  String get prqAskPhotoDoneChip => 'Photo reçue';
+
+  @override
+  String get prqAskPhotoSentWhatsapp =>
+      'Le client a été prévenu sur WhatsApp et dans l’application.';
+
+  @override
+  String get prqAskPhotoNotSent =>
+      'WhatsApp n’est pas passé. Le client ne voit la demande que s’il utilise l’application. Vous pouvez l’appeler vous-même.';
+
+  @override
+  String prqAskPhotoAgainAt(String when) {
+    return 'Vous pourrez redemander à $when.';
+  }
+
+  @override
+  String get prqErrPhotoAskTooSoon => 'Il est trop tôt pour redemander.';
+
+  @override
+  String get prqErrPhotoAskNoPiece => 'Chaque article a déjà une photo.';
+
+  @override
+  String get prqErrPhotoAskNotNew =>
+      'On ne peut demander une photo que sur une nouvelle demande.';
+
+  @override
+  String get prqErrPhotoAskNoteLong =>
+      'Ce message est trop long (200 caractères au maximum).';
 }

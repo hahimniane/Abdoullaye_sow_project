@@ -323,6 +323,14 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'too_many_photos' => l10n.prqErrTooManyPhotos,
       'photo_invalid' => l10n.prqErrPhotoInvalid,
       'photo_too_large' => l10n.prqPhotoTooLarge,
+      // Ask for a photo.
+      'photo_bytes_invalid' => l10n.prqErrPhotoBytesInvalid,
+      'photo_not_asked' => l10n.prqErrPhotoNotAsked,
+      'photo_limit' => l10n.prqErrPhotoLimit,
+      'photo_ask_too_soon' => l10n.prqErrPhotoAskTooSoon,
+      'photo_ask_no_piece' => l10n.prqErrPhotoAskNoPiece,
+      'photo_ask_not_new' => l10n.prqErrPhotoAskNotNew,
+      'photo_ask_note_too_long' => l10n.prqErrPhotoAskNoteLong,
       'ship_mode_invalid' => l10n.spkErrShipMode,
       'air_unavailable' => l10n.spkErrAirUnavailable,
       'window_invalid' => l10n.spkErrWindow,
@@ -738,6 +746,8 @@ Future<String?> askRequestReason(
   required String confirmLabel,
   bool required = true,
   bool destructive = true,
+  int maxLength = requestMaxReason,
+  String? label,
 }) {
   return showDialog<String>(
     context: context,
@@ -747,6 +757,8 @@ Future<String?> askRequestReason(
       confirmLabel: confirmLabel,
       required: required,
       destructive: destructive,
+      maxLength: maxLength,
+      label: label,
     ),
   );
 }
@@ -758,8 +770,12 @@ class _ReasonDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.required,
     required this.destructive,
+    this.maxLength = requestMaxReason,
+    this.label,
   });
 
+  final int maxLength;
+  final String? label;
   final String title;
   final String message;
   final String confirmLabel;
@@ -783,8 +799,11 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   void _submit() {
     final l10n = AppLocalizations.of(context)!;
     final problem = reasonProblem(_reason.text, required: widget.required);
-    if (problem != null) {
-      setState(() => _error = requestReasonText(l10n, problem));
+    final tooLong = _reason.text.trim().length > widget.maxLength;
+    if (problem != null || tooLong) {
+      setState(
+        () => _error = requestReasonText(l10n, problem ?? 'text_too_long'),
+      );
       return;
     }
     Navigator.of(context).pop(_reason.text.trim());
@@ -807,15 +826,17 @@ class _ReasonDialogState extends State<_ReasonDialog> {
               controller: _reason,
               maxLines: 3,
               minLines: 1,
-              maxLength: requestMaxReason,
+              maxLength: widget.maxLength,
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) {
                 if (_error != null) setState(() => _error = null);
               },
               decoration: InputDecoration(
-                labelText: widget.required
-                    ? l10n.prqReasonLabel
-                    : l10n.prqReasonOptional,
+                labelText:
+                    widget.label ??
+                    (widget.required
+                        ? l10n.prqReasonLabel
+                        : l10n.prqReasonOptional),
                 errorText: _error,
               ),
             ),

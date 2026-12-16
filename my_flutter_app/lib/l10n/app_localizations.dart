@@ -44075,6 +44075,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Already received as {codes}.'**
   String prqAlreadyReceivedMany(String codes);
+
+  /// No description provided for @prqPhotoAskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} asked for a photo'**
+  String prqPhotoAskTitle(String business);
+
+  /// No description provided for @prqPhotoAskLead.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo helps them give you the right price.'**
+  String get prqPhotoAskLead;
+
+  /// No description provided for @prqPhotoAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get prqPhotoAddButton;
+
+  /// No description provided for @prqPhotoAddAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another photo'**
+  String get prqPhotoAddAnother;
+
+  /// No description provided for @prqPhotoSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending your photo…'**
+  String get prqPhotoSending;
+
+  /// No description provided for @prqPhotoSentLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. The business will send your price.'**
+  String get prqPhotoSentLine;
+
+  /// No description provided for @prqPhotoDoneLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo sent. {business} will send your price.'**
+  String prqPhotoDoneLine(String business);
+
+  /// No description provided for @prqPhotoRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get prqPhotoRetry;
+
+  /// No description provided for @prqPhotoNeededChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo needed'**
+  String get prqPhotoNeededChip;
+
+  /// No description provided for @prqPhotoFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo for: {piece}'**
+  String prqPhotoFor(String piece);
+
+  /// No description provided for @prqErrPhotoBytesInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That photo could not be read. Try another one.'**
+  String get prqErrPhotoBytesInvalid;
+
+  /// No description provided for @prqErrPhotoNotAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'The business is not asking for a photo of this item.'**
+  String get prqErrPhotoNotAsked;
+
+  /// No description provided for @prqErrPhotoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You already sent 5 photos for this item.'**
+  String get prqErrPhotoLimit;
+
+  /// No description provided for @prqAskPhotoButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a photo'**
+  String get prqAskPhotoButton;
+
+  /// No description provided for @prqAskPhotoAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask again'**
+  String get prqAskPhotoAgain;
+
+  /// No description provided for @prqAskPhotoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the customer for a photo'**
+  String get prqAskPhotoTitle;
+
+  /// No description provided for @prqAskPhotoLead.
+  ///
+  /// In en, this message translates to:
+  /// **'We ask for the items that have no photo. You can still send your price without it.'**
+  String get prqAskPhotoLead;
+
+  /// No description provided for @prqAskPhotoNoteField.
+  ///
+  /// In en, this message translates to:
+  /// **'Note to the customer (optional)'**
+  String get prqAskPhotoNoteField;
+
+  /// No description provided for @prqAskPhotoSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send the request'**
+  String get prqAskPhotoSend;
+
+  /// No description provided for @prqAskPhotoAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked {when}'**
+  String prqAskPhotoAsked(String when);
+
+  /// No description provided for @prqAskPhotoWaitingChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for photo'**
+  String get prqAskPhotoWaitingChip;
+
+  /// No description provided for @prqAskPhotoDoneChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo received'**
+  String get prqAskPhotoDoneChip;
+
+  /// No description provided for @prqAskPhotoSentWhatsapp.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer was asked on WhatsApp and in the app.'**
+  String get prqAskPhotoSentWhatsapp;
+
+  /// No description provided for @prqAskPhotoNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp did not go through. The customer sees the request only if they use the app. You can call them yourself.'**
+  String get prqAskPhotoNotSent;
+
+  /// No description provided for @prqAskPhotoAgainAt.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask again at {when}.'**
+  String prqAskPhotoAgainAt(String when);
+
+  /// No description provided for @prqErrPhotoAskTooSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'It is too soon to ask again.'**
+  String get prqErrPhotoAskTooSoon;
+
+  /// No description provided for @prqErrPhotoAskNoPiece.
+  ///
+  /// In en, this message translates to:
+  /// **'Every item already has a photo.'**
+  String get prqErrPhotoAskNoPiece;
+
+  /// No description provided for @prqErrPhotoAskNotNew.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo can only be asked for on a new request.'**
+  String get prqErrPhotoAskNotNew;
+
+  /// No description provided for @prqErrPhotoAskNoteLong.
+  ///
+  /// In en, this message translates to:
+  /// **'That note is too long (200 characters at most).'**
+  String get prqErrPhotoAskNoteLong;
 }
 
 class _AppLocalizationsDelegate

@@ -22,6 +22,7 @@ import '../widgets/app_snackbars.dart';
 import '../widgets/box_size_widgets.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/package_ask_widgets.dart';
+import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
 
@@ -123,6 +124,12 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
 
   /// '' / 'resend' / 'refund': a Pay now action running.
   String _payBusy = '';
+
+  // "Ask for a photo": a call running, when asking again opens, and what
+  // the last ask answered.
+  bool _photoAskBusy = false;
+  int _photoRetryAtMs = 0;
+  RequestPhotoAsked? _photoAnswer;
 
   bool get _canRefund {
     final given = widget.canRefund;
@@ -613,6 +620,55 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     }
   }
 
+  /// "Ask for a photo": a note (optional, 200 characters), then the ask.
+  /// The estimate can still be sent without it.
+  Future<void> _askForPhoto() async {
+    final l10n = AppLocalizations.of(context)!;
+    final request = _request;
+    if (request == null || _photoAskBusy) return;
+    final note = await askRequestReason(
+      context,
+      title: l10n.prqAskPhotoTitle,
+      message: l10n.prqAskPhotoLead,
+      confirmLabel: l10n.prqAskPhotoSend,
+      required: false,
+      destructive: false,
+      maxLength: 200,
+      label: l10n.prqAskPhotoNoteField,
+    );
+    if (note == null || !mounted) return;
+    setState(() => _photoAskBusy = true);
+    try {
+      final answer = await _service.askForPhoto(
+        businessId: widget.businessId,
+        requestId: widget.requestId,
+        note: note,
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      setState(() {
+        _photoAnswer = answer;
+        if (answer.retryAtMs > 0) _photoRetryAtMs = answer.retryAtMs;
+      });
+      showSuccessSnackBar(
+        context,
+        answer.whatsappSent
+            ? l10n.prqAskPhotoSentWhatsapp
+            : l10n.prqAskPhotoNotSent,
+      );
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      final retryAt = failure.refusal.retryAtMs;
+      if (retryAt != null && retryAt > 0) {
+        setState(() => _photoRetryAtMs = retryAt);
+      }
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _photoAskBusy = false);
+    }
+  }
+
   Future<void> _resendLink() async {
     final l10n = AppLocalizations.of(context)!;
     if (_payBusy.isNotEmpty) return;
@@ -794,6 +850,16 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             AskQuestionsBlock(questions: request.ask!.questions),
         ] else
           _CustomerFacts(request: request, locale: locale, onCall: _call),
+        if (!isOpenAskChild(request))
+          StaffPhotoAskCard(
+            request: request,
+            locale: locale,
+            nowMs: _now,
+            busy: _photoAskBusy,
+            retryAtMs: _photoRetryAtMs,
+            answer: _photoAnswer,
+            onAsk: _askForPhoto,
+          ),
         if (request.ask != null &&
             !isOpenAskChild(request) &&
             !isChosenAskChild(request))

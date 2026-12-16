@@ -556,6 +556,163 @@ class RequestPiece {
   bool get isSizedBox => kind == requestPieceBox && boxSize.isNotEmpty;
 }
 
+/// "Ask for a photo": a business asked the customer for a photo of some
+/// pieces to price them. The request document carries
+/// `photoAsk: {askedAtMs, askedByName, note, pieceIds, doneAtMs}`; the
+/// customer's public view carries `{askedAt, note, pieceIds, done}`. Both
+/// shapes are read.
+class RequestPhotoAsk {
+  const RequestPhotoAsk({
+    required this.askedAtMs,
+    this.askedByName = '',
+    this.note = '',
+    this.pieceIds = const [],
+    this.done = false,
+    this.retryAtMs = 0,
+  });
+
+  /// Null when [value] is not a map (no ask).
+  static RequestPhotoAsk? fromMap(Object? value) {
+    if (value is! Map) return null;
+    final m = _map(value);
+    final asked = requestTime(m['askedAtMs'] ?? m['askedAt']);
+    final doneMs = requestTime(m['doneAtMs']);
+    final ids = <String>[];
+    for (final id in _list(m['pieceIds'])) {
+      final text = _text(id);
+      if (text.isNotEmpty && !ids.contains(text)) ids.add(text);
+    }
+    return RequestPhotoAsk(
+      askedAtMs: asked?.millisecondsSinceEpoch ?? 0,
+      askedByName: _text(m['askedByName']),
+      note: _text(m['note']),
+      pieceIds: ids,
+      done: doneMs != null || m['done'] == true,
+      retryAtMs: _int(m['retryAtMs']),
+    );
+  }
+
+  /// When the business may ask again, when the document says (0 = unknown).
+  final int retryAtMs;
+  final int askedAtMs;
+  final String askedByName;
+  final String note;
+  final List<String> pieceIds;
+  final bool done;
+
+  DateTime? get askedAt =>
+      askedAtMs > 0 ? DateTime.fromMillisecondsSinceEpoch(askedAtMs) : null;
+}
+
+/// The pieces the business asked a photo for that still have none.
+List<RequestPiece> piecesNeedingPhoto(PackageRequest request) {
+  final ask = request.photoAsk;
+  if (ask == null) return const [];
+  return [
+    for (final piece in request.pieces)
+      if (ask.pieceIds.contains(piece.id) &&
+          piece.photoPaths.isEmpty &&
+          piece.photoCount == 0)
+        piece,
+  ];
+}
+
+/// The pieces a photo was asked for, whether or not they have one yet.
+List<RequestPiece> piecesAskedForPhoto(PackageRequest request) {
+  final ask = request.photoAsk;
+  if (ask == null) return const [];
+  return [
+    for (final piece in request.pieces)
+      if (ask.pieceIds.contains(piece.id)) piece,
+  ];
+}
+
+/// A business asked, the customer has not finished sending, and the request
+/// is still one a photo can help (new, or an estimate already sent).
+bool isWaitingForPhoto(PackageRequest request) {
+  final ask = request.photoAsk;
+  return ask != null &&
+      !ask.done &&
+      (request.status == requestStatusNew ||
+          request.status == requestStatusEstimateSent);
+}
+
+/// A photo may be added to [piece] while the ask is open and it has fewer
+/// than [requestMaxPhotosPerPiece].
+bool canAddPhotoTo(PackageRequest request, RequestPiece piece) =>
+    isWaitingForPhoto(request) &&
+    request.photoAsk!.pieceIds.contains(piece.id) &&
+    (piece.photoPaths.length > piece.photoCount
+            ? piece.photoPaths.length
+            : piece.photoCount) <
+        requestMaxPhotosPerPiece;
+
+/// What `addPackageRequestPhoto` answered.
+class RequestPhotoAdded {
+  const RequestPhotoAdded({
+    required this.pieceId,
+    this.done = false,
+    this.photoCount = 0,
+  });
+
+  factory RequestPhotoAdded.fromResponse(Object? data, String pieceId) {
+    final m = _map(data);
+    return RequestPhotoAdded(
+      pieceId: _text(m['pieceId']).isNotEmpty ? _text(m['pieceId']) : pieceId,
+      done: m['done'] == true,
+      photoCount: _int(m['photoCount']),
+    );
+  }
+
+  final String pieceId;
+  final bool done;
+  final int photoCount;
+}
+
+/// What `askPackageRequestPhoto` answered: `{success, whatsapp: "sent" |
+/// "not_sent", reason, pieceIds, askedAtMs, retryAtMs}`.
+class RequestPhotoAsked {
+  const RequestPhotoAsked({
+    this.whatsappSent = false,
+    this.reason = '',
+    this.pieceIds = const [],
+    this.askedAtMs = 0,
+    this.retryAtMs = 0,
+  });
+
+  factory RequestPhotoAsked.fromResponse(Object? data) {
+    final m = _map(data);
+    return RequestPhotoAsked(
+      whatsappSent: _text(m['whatsapp']) == 'sent',
+      reason: _text(m['reason']),
+      pieceIds: [
+        for (final id in _list(m['pieceIds']))
+          if (_text(id).isNotEmpty) _text(id),
+      ],
+      askedAtMs: _int(m['askedAtMs']),
+      retryAtMs: _int(m['retryAtMs']),
+    );
+  }
+
+  final bool whatsappSent;
+  final String reason;
+  final List<String> pieceIds;
+  final int askedAtMs;
+  final int retryAtMs;
+}
+
+/// Staff may ask for a photo while the request is new and some piece has
+/// none.
+bool canAskForPhoto(PackageRequest request) =>
+    request.status == requestStatusNew &&
+    !request.isCardOrder &&
+    request.pieces.any((p) => p.photoPaths.isEmpty && p.photoCount == 0);
+
+/// "Ask again" opens at [RequestPhotoAsk]'s `retryAtMs` (the server's);
+/// true while that moment is still ahead of [nowMs].
+bool photoAskTooSoon(int retryAtMs, int nowMs) =>
+    retryAtMs > 0 && nowMs < retryAtMs;
+
 /// The card link of a request (docs/PACKAGE_BOX_SIZES_PAY_NOW.md §3
 /// `packageRequests/{id}.payNow`, server writes only). The customer's token
 /// projection carries `{status, amountCents, linkUrl, paidCents,
@@ -889,6 +1046,7 @@ class PackageRequest {
     this.ask,
     this.lines = const [],
     this.handoffToArrange = false,
+    this.photoAsk,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -980,8 +1138,13 @@ class PackageRequest {
       // `receivedLines`.
       lines: receivedLinesFrom(d['lines'] ?? d['receivedLines']),
       handoffToArrange: _bool(d['handoffToArrange']),
+      photoAsk: RequestPhotoAsk.fromMap(d['photoAsk']),
     );
   }
+
+  /// A business asked the customer for a photo of some pieces; null when
+  /// none did.
+  final RequestPhotoAsk? photoAsk;
 
   final String id;
   final String status;
@@ -3142,7 +3305,11 @@ class RequestRefusal {
     this.untilMs,
     this.status = '',
     this.vin = '',
+    this.retryAtMs,
   });
+
+  /// `details.retryAtMs`: when "Ask again" for a photo opens.
+  final int? retryAtMs;
 
   /// The VIN a Received refusal names (`vin_already_loaded`), else ''.
   final String vin;
@@ -3162,7 +3329,11 @@ class RequestRefusal {
   bool has(String reason) => reasons.contains(reason);
 }
 
-RequestRefusal parseRequestRefusal(String code, Object? details) {
+RequestRefusal parseRequestRefusal(
+  String code,
+  Object? details, {
+  String message = '',
+}) {
   final d = _map(details);
   final reasons = <String>[];
   for (final r in _list(d['reasons'])) {
@@ -3171,7 +3342,15 @@ RequestRefusal parseRequestRefusal(String code, Object? details) {
   }
   final single = _text(d['reason']);
   if (single.isNotEmpty && !reasons.contains(single)) reasons.insert(0, single);
+  // The photo callables name their refusal in `details.code`, or only in the
+  // message (`photo_not_asked`): read either as a reason.
+  for (final named in [_text(d['code']), message.trim()]) {
+    if (_reasonLike.hasMatch(named) && !reasons.contains(named)) {
+      reasons.add(named);
+    }
+  }
   return RequestRefusal(
+    retryAtMs: _intOrNull(d['retryAtMs']),
     code: code.trim().toLowerCase(),
     reasons: reasons,
     currentVersion: _intOrNull(d['currentVersion']),
@@ -3181,6 +3360,8 @@ RequestRefusal parseRequestRefusal(String code, Object? details) {
     vin: _text(d['vin']),
   );
 }
+
+final RegExp _reasonLike = RegExp(r'^photo_[a-z_]+$|^request_closed$');
 
 /// How a refusal reads when its reason is not one this app knows.
 enum RequestFailureKind {

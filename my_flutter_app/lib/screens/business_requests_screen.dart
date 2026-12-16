@@ -22,6 +22,7 @@ import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
+import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import 'containers_screen.dart' show containerPiecesSummary;
 import 'package_estimate_screen.dart';
@@ -247,17 +248,17 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
       ),
     );
     return Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PackageEstimateScreen(
-            businessId: widget.businessId,
-            requestId: id,
-            initial: request,
-            service: _service,
-            priceModes: const FirebasePackagePriceModeSource(),
-            myUid: widget.myUid,
-          ),
+      MaterialPageRoute<void>(
+        builder: (_) => PackageEstimateScreen(
+          businessId: widget.businessId,
+          requestId: id,
+          initial: request,
+          service: _service,
+          priceModes: const FirebasePackagePriceModeSource(),
+          myUid: widget.myUid,
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _agreedByPhone(PackageRequest request) async {
@@ -745,7 +746,8 @@ class BusinessRequestCard extends StatelessWidget {
               ],
             ),
             if ((lock != null && lock.isLive(now)) ||
-                request.whatsappUnreachable)
+                request.whatsappUnreachable ||
+                isWaitingForPhoto(request))
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Wrap(
@@ -759,6 +761,7 @@ class BusinessRequestCard extends StatelessWidget {
                         label: l10n.prqLockedBy(lock.name),
                         color: AppColors.warn,
                       ),
+                    if (isWaitingForPhoto(request)) const PhotoWaitingChip(),
                     if (request.whatsappUnreachable)
                       RequestBadge(
                         key: const Key('request-card-unreachable'),
