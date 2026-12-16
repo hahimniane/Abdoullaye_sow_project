@@ -1,0 +1,252 @@
+/// Pure rules of the customer's "Send a package or a car" form that the
+/// website's form got in 2026-12 (no business counts, "Add a photo first?",
+/// "Step 2 of 6", the 5-row list with "Show more", the tools shown only when
+/// they have something to sort or filter by). No Flutter, no Firebase, no
+/// words: the screens turn these answers into text through
+/// `AppLocalizations`. Mirrors `admin_web/src/lib/package-photo-reminder.ts`,
+/// `package-progress.ts` and `compareTools` / `limitedRows` in
+/// `package-compare.ts`.
+library;
+
+import 'box_sizes.dart';
+import 'package_request_compare.dart';
+import 'package_requests.dart';
+
+// ---------------------------------------------------------------------------
+// "Add a photo first?"
+// ---------------------------------------------------------------------------
+
+/// A box or a "something else" line on the form, as the reminder reads it.
+class PhotoLineInfo {
+  const PhotoLineInfo({
+    required this.kind,
+    required this.hasPhoto,
+    this.boxSize = '',
+  });
+
+  /// [requestPieceBox] or [requestPieceOther].
+  final String kind;
+  final bool hasPhoto;
+
+  /// The size a box line makes ('' while none is picked).
+  final String boxSize;
+}
+
+/// Which line of the form: its kind and its position among the lines of that
+/// kind (so the screen can open the picker for exactly that piece).
+class PhotoGap {
+  const PhotoGap(this.kind, this.index);
+
+  final String kind;
+  final int index;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PhotoGap && other.kind == kind && other.index == index;
+
+  @override
+  int get hashCode => Object.hash(kind, index);
+
+  @override
+  String toString() => 'PhotoGap($kind, $index)';
+}
+
+/// The boxes / "something else" lines a business can only price once it
+/// sees them: no photo AND no price of their own. A box has a price of its
+/// own when every business that would get the request lists its size; a
+/// "something else" never has one. [options] are the businesses that would
+/// get the request (one when single, the ticked ones in an ask); an empty
+/// list means none is known yet, so every line without a photo counts.
+/// Barrels, weighed lines, listed items and cars never count.
+List<PhotoGap> photoGaps({
+  required List<PhotoLineInfo> boxes,
+  required List<PhotoLineInfo> others,
+  required List<RequestOption> options,
+}) {
+  bool boxWaits(PhotoLineInfo line) =>
+      options.isEmpty ||
+      options.any(
+        (o) => boxPriceCents(o.routeFor('sea'), line.boxSize) == null,
+      );
+  return [
+    for (var i = 0; i < boxes.length; i++)
+      if (!boxes[i].hasPhoto && boxWaits(boxes[i]))
+        PhotoGap(requestPieceBox, i),
+    for (var i = 0; i < others.length; i++)
+      if (!others[i].hasPhoto) PhotoGap(requestPieceOther, i),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// "Step 2 of 6"
+// ---------------------------------------------------------------------------
+
+/// The form's steps in the order a customer meets them.
+enum RequestStep { where, items, handoff, compare, when, people }
+
+/// The steps this request really takes: a business's own link has no
+/// comparison, and a request whose hand-over the business arranges (or that
+/// is asked of several businesses) has no day and time.
+List<RequestStep> requestStepPath({
+  required bool viaBusiness,
+  required bool skipsWhen,
+}) => [
+  RequestStep.where,
+  RequestStep.items,
+  RequestStep.handoff,
+  if (!viaBusiness) RequestStep.compare,
+  if (!skipsWhen) RequestStep.when,
+  RequestStep.people,
+];
+
+class RequestProgress {
+  const RequestProgress(this.index, this.total);
+
+  /// 1-based.
+  final int index;
+  final int total;
+
+  double get fraction => total <= 0 ? 0 : index / total;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RequestProgress && other.index == index && other.total == total;
+
+  @override
+  int get hashCode => Object.hash(index, total);
+
+  @override
+  String toString() => 'RequestProgress($index of $total)';
+}
+
+/// The place of [step] on its path; null for a step the path skips.
+RequestProgress? requestProgressOf(
+  RequestStep step, {
+  required bool viaBusiness,
+  required bool skipsWhen,
+}) {
+  final path = requestStepPath(viaBusiness: viaBusiness, skipsWhen: skipsWhen);
+  final at = path.indexOf(step);
+  return at < 0 ? null : RequestProgress(at + 1, path.length);
+}
+
+/// The furthest step the customer has reached, from what is answered. The
+/// form is one scrolling page that reveals a section as the one before it is
+/// answered, so "where they are" is the last section revealed.
+RequestStep currentRequestStep({
+  required bool countryAndModeChosen,
+  required bool hasItems,
+  required bool handoffChosen,
+  required bool pricesShown,
+  required bool businessChosen,
+  required bool skipsWhen,
+  required bool whenAnswered,
+}) {
+  if (!countryAndModeChosen) return RequestStep.where;
+  if (!hasItems) return RequestStep.items;
+  if (!handoffChosen || !pricesShown) return RequestStep.handoff;
+  if (!businessChosen) return RequestStep.compare;
+  if (!skipsWhen && !whenAnswered) return RequestStep.when;
+  return RequestStep.people;
+}
+
+// ---------------------------------------------------------------------------
+// The list: five rows, then "Show more"
+// ---------------------------------------------------------------------------
+
+/// How many businesses the compare step shows before "Show more".
+const compareRowsLimit = 5;
+
+class LimitedRows<T> {
+  const LimitedRows(this.shown, this.hasMore);
+
+  final List<T> shown;
+
+  /// More rows wait behind "Show more" (never counted anywhere).
+  final bool hasMore;
+}
+
+/// The rows the list draws: all of them once [expanded], or when a business
+/// the customer already chose / ticked sits past [limit] (never hidden);
+/// otherwise the first [limit].
+LimitedRows<T> limitRows<T>(
+  List<T> rows, {
+  required bool expanded,
+  required String Function(T row) idOf,
+  Iterable<String> keepIds = const [],
+  int limit = compareRowsLimit,
+}) {
+  if (rows.length <= limit) return LimitedRows(rows, false);
+  final keep = keepIds.toSet();
+  final keptBeyond = rows.skip(limit).any((r) => keep.contains(idOf(r)));
+  if (expanded || keptBeyond) return LimitedRows(rows, false);
+  return LimitedRows(rows.take(limit).toList(), true);
+}
+
+// ---------------------------------------------------------------------------
+// Sort and filter tools
+// ---------------------------------------------------------------------------
+
+/// Fewer rows than this: nothing to sort or filter.
+const compareToolsMinRows = 3;
+
+class CompareTools {
+  const CompareTools({
+    this.sorts = const ['best'],
+    this.picksUp = false,
+    this.paysBack = false,
+    this.rated = false,
+  });
+
+  /// The sorts worth offering (always at least `best`).
+  final List<String> sorts;
+  final bool picksUp;
+  final bool paysBack;
+  final bool rated;
+
+  bool get anyFilter => picksUp || paysBack || rated;
+
+  /// Whether the controls show at all.
+  bool get show => sorts.length > 1 || anyFilter;
+}
+
+/// The tools worth offering: none under [compareToolsMinRows] rows, and never
+/// one no row has data behind (no rating anywhere: no "Highest rated" and no
+/// "Has a rating"; no departure date anywhere: no "Soonest departure").
+/// "Offers pickup" is not offered once the customer chose to be collected.
+CompareTools compareToolsFor(
+  List<ComparisonRow> rows, {
+  required bool collecting,
+}) {
+  if (rows.length < compareToolsMinRows) return const CompareTools();
+  final open = [
+    for (final r in rows)
+      if (r.available) r,
+  ];
+  final anyRating = open.any((r) => r.option.hasRating);
+  final anyDeparture = open.any((r) => r.departure.dateKey.isNotEmpty);
+  return CompareTools(
+    sorts: [
+      'best',
+      'price',
+      if (anyRating) 'rating',
+      if (anyDeparture) 'soonest',
+    ],
+    picksUp: !collecting && open.any((r) => r.option.collectAvailable),
+    paysBack: open.any((r) => r.option.coversLoss),
+    rated: anyRating,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Words from data that the ARB cannot hold
+// ---------------------------------------------------------------------------
+
+/// "24 × 18 × 18" for a size's longest-side-first limits, or '' for the size
+/// that has none (extra large).
+String boxLimitInches(List<int>? maxIn) =>
+    maxIn == null ? '' : maxIn.join(' × ');
+
+/// The same limits in centimetres, rounded: "61 × 46 × 46".
+String boxLimitCentimetres(List<int>? maxIn) =>
+    maxIn == null ? '' : maxIn.map((n) => (n * 2.54).round()).join(' × ');

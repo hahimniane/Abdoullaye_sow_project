@@ -615,7 +615,7 @@ class RequestCard extends StatelessWidget {
           side: const BorderSide(color: AppColors.rule),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: SizedBox(width: double.infinity, child: child),
         ),
       ),

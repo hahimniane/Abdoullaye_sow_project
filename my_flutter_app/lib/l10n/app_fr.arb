@@ -3354,14 +3354,6 @@
       }
     }
   },
-  "freightQuoteAskedBusinesses": "{count, plural, =1{1 entreprise peut répondre} other{{count} entreprises peuvent répondre}}",
-  "@freightQuoteAskedBusinesses": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "waitingForFreightQuotes": "En attente des prix",
   "waitingForFreightQuotesSubtitle": "Les entreprises de cet itinéraire voient votre colis. Les prix s'affichent ici dès qu'elles répondent.",
   "freightQuoteCoversLoss": "{business} vous rembourse si ce colis est perdu",
@@ -3429,15 +3421,8 @@
   "guestCheckoutNote": "Votre numéro de suivi arrive par e-mail. Conservez-le pour suivre cette réservation.",
   "guestCheckoutChoiceTitle": "Comment souhaitez-vous continuer ?",
   "freightQuoteRequestSent": "Demande envoyée",
-  "freightQuoteRequestSentSubtitle": "{count, plural, =1{1 entreprise sur cet itinéraire l'a reçue et peut répondre avec un prix.} other{{count} entreprises sur cet itinéraire l'ont reçue et peuvent répondre avec un prix.}}",
+  "freightQuoteRequestSentSubtitle": "Des entreprises sur cet itinéraire l’ont reçue et peuvent répondre avec un prix.",
   "couldNotLoadFreightQuotesSubtitle": "Votre demande a bien été envoyée. Les prix apparaîtront ici dès le retour de la connexion.",
-  "@freightQuoteRequestSentSubtitle": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "continueToBooking": "Continuer vers la réservation",
   "freightQuoteChosenNext": "Ajoutez le destinataire, l'adresse et la façon dont le colis parvient à l'entreprise. Vous payez à la fin, au prix que vous avez accepté.",
   "freightQuoteMovedNext": "Le fret fait maintenant partie de « Envoyer un colis » : ce prix ne peut plus être réservé ici. Envoyez plutôt votre colis comme un colis : vous voyez les prix de chaque entreprise, vous en choisissez une et vous payez au dépôt ou à la collecte.",
@@ -6668,7 +6653,7 @@
   "pplErrActionInvalid": "Cette application n'est plus à jour. Mettez-la à jour et réessayez.",
   "pplErrNotAllowed": "Votre compte n'a pas le droit de faire cela. Demandez au propriétaire de l'entreprise.",
   "pplErrOther": "L'enregistrement a échoué. Vérifiez votre connexion et réessayez.",
-  "pcsKindBox": "Carton",
+  "pcsKindBox": "Boîte",
   "pcsKindOther": "Autre",
   "pcsKindLabel": "Ce qu'est le colis {number}",
   "@pcsKindLabel": {
@@ -7338,7 +7323,7 @@
   "pmeFltClear": "Effacer les filtres",
   "pmeFltNoMatch": "Aucun client ne correspond. Changez la recherche ou les filtres.",
   "pcsAnotherHint": "« En enregistrer un autre » ne garde que l'expéditeur, pour un autre destinataire ou pays.",
-  "pcsBoxesCount": "{count, plural, =1{1 carton} other{{count} cartons}}",
+  "pcsBoxesCount": "{count, plural, =1{1 boîte} other{{count} boîtes}}",
   "@pcsBoxesCount": {
     "placeholders": {
       "count": {
@@ -8754,7 +8739,7 @@
   "pcsTrackingPaid": "Payé",
   "pcsTrackingBalance": "Reste dû",
   "prqSendPackage": "Envoyer un colis",
-  "prqSendPackageSubtitle": "Barils, cartons, valises et plus",
+  "prqSendPackageSubtitle": "Barils, boîtes, valises et plus",
   "prqMyRequests": "Mes demandes",
   "prqMyRequestsSubtitle": "Estimations et réponses des entreprises",
   "prqSignInTitle": "Connectez-vous pour envoyer une demande",
@@ -8807,14 +8792,14 @@
   },
   "prqClosedThatDay": "Fermé ce jour-là. Choisissez un autre jour.",
   "prqPlanNote": "C’est un projet, pas un rendez-vous.",
-  "prqPickupAddress": "Adresse de ramassage",
+  "prqPickupAddress": "Adresse de collecte",
   "prqPickupDay": "Jour souhaité",
   "prqPickupWindow": "Moment de la journée",
   "prqWindowMorning": "Matin",
   "prqWindowAfternoon": "Après-midi",
   "prqWindowEvening": "Soir",
   "prqPickupNote": "Note pour le chauffeur (facultatif)",
-  "prqCollectAreas": "Ramasse à : {areas}",
+  "prqCollectAreas": "Collecte à : {areas}",
   "@prqCollectAreas": {
     "placeholders": {
       "areas": {
@@ -8822,7 +8807,7 @@
       }
     }
   },
-  "prqCollectTimeNote": "L’entreprise fixe l’heure exacte et les frais de ramassage éventuels dans son estimation.",
+  "prqCollectTimeNote": "L’entreprise fixe l’heure exacte et les frais de collecte éventuels dans son estimation.",
   "prqSender": "Vous (expéditeur)",
   "prqSenderName": "Votre nom",
   "prqSenderPhone": "Votre numéro WhatsApp",
@@ -8840,10 +8825,10 @@
     }
   },
   "prqKindBarrel": "Baril",
-  "prqKindBox": "Carton",
+  "prqKindBox": "Boîte",
   "prqKindOther": "Autre",
   "prqWhatIsIt": "Qu’est-ce que c’est ?",
-  "prqWhatIsItHint": "ex. télé, valise, carton de vêtements",
+  "prqWhatIsItHint": "ex. télé, valise, boîte de vêtements",
   "prqBarrelInside": "Contenu (facultatif)",
   "prqAddPhoto": "Ajouter une photo",
   "prqPhotosCount": "Photos : {count} sur {max}",
@@ -8866,7 +8851,7 @@
   "prqRemovePiece": "Retirer ce colis",
   "prqAddPiece": "+ Ajouter un autre colis",
   "prqEstimateNoteBring": "L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez au dépôt.",
-  "prqEstimateNoteCollect": "L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez au ramassage.",
+  "prqEstimateNoteCollect": "L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez à la collecte.",
   "prqSendRequest": "Envoyer la demande",
   "prqSending": "Envoi…",
   "prqWaitPhotos": "Attendez la fin de l’envoi des photos.",
@@ -8894,7 +8879,7 @@
   "prqNext2": "Ouvrez l’estimation et touchez Confirmer si elle vous convient.",
   "prqNext3Bring": "Apportez vos colis le jour prévu et payez sur place.",
   "prqNext3Collect": "L’entreprise récupère vos colis et vous payez à ce moment-là.",
-  "prqPayAtHandover": "Vous payez à la remise.",
+  "prqPayAtHandover": "Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.",
   "prqNext3Arrange": "L’entreprise vous contactera pour organiser la remise, et vous payez à la remise.",
   "prqSentPlanArrange": "L’entreprise vous contactera pour organiser la remise.",
   "prqSentPiecesHeading": "Vos colis",
@@ -9029,7 +9014,7 @@
   "prqAlreadyConfirmed": "Vous aviez déjà confirmé cette estimation.",
   "prqDeclinedDone": "C’est fait. L’entreprise est informée.",
   "prqTotal": "Total",
-  "prqPickupFee": "Frais de ramassage",
+  "prqPickupFee": "Frais de collecte",
   "prqPriceToCome": "Prix à venir",
   "prqWhereWhen": "Où et quand",
   "prqBringTo": "À déposer à",
@@ -9041,7 +9026,7 @@
       }
     }
   },
-  "prqPickupAt": "Ramassage à",
+  "prqPickupAt": "Collecte à",
   "prqDayWindow": "{day}, {window}",
   "@prqDayWindow": {
     "placeholders": {
@@ -9062,8 +9047,8 @@
     }
   },
   "prqBusinessNote": "Note de l’entreprise",
-  "prqPayAtDropOff": "Vous payez au dépôt.",
-  "prqPayAtPickup": "Vous payez au ramassage.",
+  "prqPayAtDropOff": "Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.",
+  "prqPayAtPickup": "Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.",
   "prqNotBinding": "Le prix final est fixé quand l’entreprise voit vos colis.",
   "prqToReceiver": "Pour {name} · {country}",
   "@prqToReceiver": {
@@ -9084,7 +9069,7 @@
       }
     }
   },
-  "prqBoxesCount": "{count, plural, =1{1 carton} other{{count} cartons}}",
+  "prqBoxesCount": "{count, plural, =1{1 boîte} other{{count} boîtes}}",
   "@prqBoxesCount": {
     "placeholders": {
       "count": {
@@ -9145,7 +9130,7 @@
       }
     }
   },
-  "prqCollectOn": "Ramassage {day}, {window}",
+  "prqCollectOn": "Collecte {day}, {window}",
   "@prqCollectOn": {
     "placeholders": {
       "day": {
@@ -9226,8 +9211,8 @@
   "prqPriceField": "Prix ($)",
   "prqPriceRequired": "Indiquez un prix.",
   "prqPriceInvalid": "Indiquez un montant comme 45 ou 45,50.",
-  "prqPickupFeeField": "Frais de ramassage ($, facultatif)",
-  "prqPickupScheduleDay": "Jour de ramassage prévu",
+  "prqPickupFeeField": "Frais de collecte ($, facultatif)",
+  "prqPickupScheduleDay": "Jour de collecte prévu",
   "prqNoteToCustomer": "Note au client (facultatif)",
   "prqSendEstimate": "Envoyer l’estimation sur WhatsApp",
   "prqEstimateSentDone": "Estimation envoyée.",
@@ -9302,7 +9287,7 @@
     }
   },
   "prqReceived": "Reçu",
-  "prqPickedUpReceived": "Ramassé · Reçu",
+  "prqPickedUpReceived": "Collecté · Reçu",
   "prqCancelRequest": "Annuler la demande",
   "prqCancelTitle": "Annuler cette demande ?",
   "prqCancelMessage": "Le client voit votre motif sur sa demande.",
@@ -9390,7 +9375,7 @@
       }
     }
   },
-  "prqPickupSettingsTitle": "Nous ramassons",
+  "prqPickupSettingsTitle": "Nous collectons",
   "prqPickupSettingsNote": "Proposez « Venez le chercher » aux clients des zones que vous couvrez.",
   "prqAreas": "Zones couvertes",
   "prqAreasHint": "ex. Bronx, Harlem, Newark",
@@ -9401,13 +9386,13 @@
   "prqErrRequestsOff": "Cette entreprise ne prend plus de demandes.",
   "prqErrDestinationUnavailable": "Cette entreprise n’expédie plus vers ce pays.",
   "prqErrBringInUnavailable": "Cette entreprise ne propose plus le dépôt.",
-  "prqErrCollectUnavailable": "Cette entreprise ne propose plus le ramassage.",
+  "prqErrCollectUnavailable": "Cette entreprise ne propose plus la collecte.",
   "prqErrHandoff": "Choisissez Je l’apporte ou Venez le chercher.",
   "prqErrLocation": "Choisissez un lieu de dépôt.",
   "prqErrPlannedDate": "Choisissez un jour entre aujourd’hui et dans 60 jours.",
   "prqErrPlannedDayClosed": "L’entreprise est fermée ce jour-là.",
-  "prqErrPickupAddress": "Indiquez l’adresse de ramassage.",
-  "prqErrPickupDate": "Choisissez un jour de ramassage entre aujourd’hui et dans 60 jours.",
+  "prqErrPickupAddress": "Indiquez l’adresse de collecte.",
+  "prqErrPickupDate": "Choisissez un jour de collecte entre aujourd’hui et dans 60 jours.",
   "prqErrPickupWindow": "Choisissez matin, après-midi ou soir.",
   "prqErrSenderName": "Indiquez votre nom.",
   "prqErrSenderPhone": "Indiquez votre numéro WhatsApp avec l’indicatif du pays.",
@@ -9415,8 +9400,8 @@
   "prqErrReceiverPhone": "Indiquez le téléphone du destinataire avec l’indicatif du pays.",
   "prqErrPiecesRequired": "Ajoutez au moins un colis.",
   "prqErrTooManyPieces": "20 colis au maximum par demande.",
-  "prqErrPieceKind": "Choisissez baril, carton ou autre pour chaque colis.",
-  "prqErrPieceDescription": "Dites ce que c’est.",
+  "prqErrPieceKind": "Choisissez baril, boîte ou autre pour chaque colis.",
+  "prqErrPieceDescription": "Dites-nous ce que c’est.",
   "prqErrTextTooLong": "Un texte est trop long. Raccourcissez-le.",
   "prqErrTooManyPhotos": "5 photos au maximum par colis.",
   "prqErrPhotoInvalid": "Une photo n’a pas pu être utilisée. Retirez-la et ajoutez-la de nouveau.",
@@ -9432,8 +9417,8 @@
   "prqErrLocked": "Quelqu’un d’autre rédige cette estimation.",
   "prqErrPieceMissing": "Chaque colis doit avoir un prix.",
   "prqErrPieceUnknown": "Les colis ont changé. Actualisez et réessayez.",
-  "prqErrPickupFee": "Indiquez des frais de ramassage valides.",
-  "prqErrPickupSchedule": "Choisissez un jour de ramassage valide.",
+  "prqErrPickupFee": "Indiquez des frais de collecte valides.",
+  "prqErrPickupSchedule": "Choisissez un jour de collecte valide.",
   "prqErrReasonRequired": "Indiquez un motif.",
   "prqErrOffline": "Vous êtes hors ligne. Vérifiez votre connexion et réessayez.",
   "prqErrAppCheck": "L’appli n’a pas pu être vérifiée. Réessayez dans un instant.",
@@ -12665,7 +12650,7 @@
   "@spkElseAdd": {
     "description": "Button that adds a free-text piece."
   },
-  "spkPickUp": "Venez le chercher",
+  "spkPickUp": "Collecte chez moi",
   "@spkPickUp": {
     "description": "Choice: the business comes and gets the package."
   },
@@ -12709,7 +12694,7 @@
   "@spkSortSoonest": {
     "description": "Sort: soonest departure."
   },
-  "spkFilterPicksUp": "Ramasse chez vous",
+  "spkFilterPicksUp": "Propose la collecte",
   "@spkFilterPicksUp": {
     "description": "Filter and badge: the business picks up."
   },
@@ -12739,7 +12724,7 @@
       }
     }
   },
-  "spkRowWaiting": "En attente de prix : {items}",
+  "spkRowWaiting": "L’entreprise enverra un prix pour : {items}",
   "@spkRowWaiting": {
     "description": "A row's pieces the business still has to price.",
     "placeholders": {
@@ -12748,7 +12733,7 @@
       }
     }
   },
-  "spkRowPickupName": "Ramassage",
+  "spkRowPickupName": "Collecte",
   "@spkRowPickupName": {
     "description": "The pickup fee the business sets itself, named among the pieces waiting for a price."
   },
@@ -12803,7 +12788,7 @@
   "@spkDepartureUnconfirmed": {
     "description": "A planned departure that passed while the shipment is still loading."
   },
-  "spkNoPickupThere": "Ne ramasse pas à cette adresse",
+  "spkNoPickupThere": "Ne collecte pas à cette adresse",
   "@spkNoPickupThere": {
     "description": "A business that does not reach the pickup address."
   },
@@ -12811,7 +12796,7 @@
   "@spkNoDropOff": {
     "description": "A business with no drop-off location."
   },
-  "spkPickupIncluded": "Dont {fee} de ramassage",
+  "spkPickupIncluded": "Frais de collecte : {fee}",
   "@spkPickupIncluded": {
     "description": "Under a total: the pickup fee it contains.",
     "placeholders": {
@@ -12820,7 +12805,7 @@
       }
     }
   },
-  "spkPickupFeePending": "Frais de ramassage fixés par l’entreprise",
+  "spkPickupFeePending": "Frais de collecte : à confirmer par l’entreprise",
   "@spkPickupFeePending": {
     "description": "A business that picks up but sets the fee itself."
   },
@@ -12878,7 +12863,7 @@
   "@spkNoWindowsLeft": {
     "description": "Shown when every window of the chosen day has started."
   },
-  "spkSendReadyBring": "Total {total}. Vous payez au dépôt, pas de carte maintenant.",
+  "spkSendReadyBring": "Total {total}.",
   "@spkSendReadyBring": {
     "description": "Under Send when every piece is priced and the package is brought in.",
     "placeholders": {
@@ -12887,7 +12872,7 @@
       }
     }
   },
-  "spkSendReadyHandover": "Total {total}. Vous payez à la remise, pas de carte maintenant.",
+  "spkSendReadyHandover": "Total {total}.",
   "@spkSendReadyHandover": {
     "description": "Under Send when every piece is priced and the business arranges the hand-over (no day planned).",
     "placeholders": {
@@ -12896,7 +12881,7 @@
       }
     }
   },
-  "spkSendReadyPickup": "Total {total}. Vous payez au ramassage, pas de carte maintenant.",
+  "spkSendReadyPickup": "Total {total}.",
   "@spkSendReadyPickup": {
     "description": "Under Send when every piece is priced and the package is picked up.",
     "placeholders": {
@@ -12976,7 +12961,7 @@
       }
     }
   },
-  "spkPickupFeeLine": "Frais de ramassage {fee}",
+  "spkPickupFeeLine": "Frais de collecte {fee}",
   "@spkPickupFeeLine": {
     "description": "Where and when: the pickup fee quoted when it was sent.",
     "placeholders": {
@@ -13058,7 +13043,7 @@
   "@spkErrCategory": {
     "description": "Refusal: category_invalid."
   },
-  "spkErrPickupOutOfArea": "Cette entreprise ne ramasse pas dans votre secteur.",
+  "spkErrPickupOutOfArea": "Cette entreprise ne collecte pas dans votre secteur.",
   "@spkErrPickupOutOfArea": {
     "description": "Refusal: pickup_out_of_area."
   },
@@ -13066,7 +13051,7 @@
   "@spkErrPickupOutOfRange": {
     "description": "Refusal: pickup_out_of_range."
   },
-  "spkErrPickupOrigin": "Cette entreprise ne peut pas encore chiffrer les ramassages. Choisissez-en une autre ou apportez le colis.",
+  "spkErrPickupOrigin": "Cette entreprise ne peut pas encore chiffrer les collectes. Choisissez-en une autre ou apportez le colis.",
   "@spkErrPickupOrigin": {
     "description": "Refusal: pickup_origin_missing."
   },
@@ -13093,10 +13078,10 @@
   },
   "boxDesignerScaleNote": "Une basket (12 po) et une personne (5 pi 6 po) donnent l’échelle. Chaque carré du sol mesure 1 pi.",
   "boxDesignerModelCredit": "Modèles 3D : « Man » par Quaternius (CC0) ; « Sneakers » par Poly by Google (CC BY 3.0)",
-  "boxDesignerSemantics": "Carton en 3D, {dims}. Faites glisser pour le faire tourner.",
-  "boxDesignerSemanticsScene": "Vue 3D de votre carton, {dims}, à côté d’une personne de 5 pi 6 po. Faites glisser pour le faire tourner.",
+  "boxDesignerSemantics": "Boîte en 3D, {dims}. Faites glisser pour le faire tourner.",
+  "boxDesignerSemanticsScene": "Vue 3D de votre boîte, {dims}, à côté d’une personne de 5 pi 6 po. Faites glisser pour le faire tourner.",
   "boxDesignerRange": "Entrez de 1 à 120 pouces.",
-  "boxDesignerTitle": "Votre carton",
+  "boxDesignerTitle": "Votre boîte",
   "boxDesignerUse": "Utiliser ces pouces",
   "boxBadgePrice": "{size} · {price}",
   "boxBadgeFrom": "{size} · à partir de {price}",
@@ -13106,11 +13091,11 @@
   "boxLabelLarge": "Grande boîte",
   "boxLabelXl": "Très grande boîte",
   "boxQuantityLine": "{count} × {label}",
-  "boxFormTitle": "Cartons",
-  "boxFormHint": "Choisissez l’image la plus proche de votre carton. Pas sûr de la taille ? Estimez-la en 3D à côté d’une personne.",
-  "boxFormAdd": "Ajouter un carton",
-  "boxFormLine": "Carton {number}",
-  "boxFormRemove": "Retirer ce carton",
+  "boxFormTitle": "Boîtes",
+  "boxFormHint": "Choisissez l’image la plus proche de votre boîte. Pas sûr de la taille ? Estimez-la en 3D à côté d’une personne.",
+  "boxFormAdd": "Ajouter une boîte",
+  "boxFormLine": "Boîte {number}",
+  "boxFormRemove": "Retirer cette boîte",
   "boxFormHowMany": "Combien",
   "boxFormKnowInches": "Pas sûr de la taille ? Estimez-la en 3D",
   "boxFormChangeInches": "Modifier les pouces",
@@ -13143,11 +13128,11 @@
   "payNowErrTooMuch": "C’est plus que ce qui a été payé par carte.",
   "payNowErrInvalid": "Entrez un montant à rembourser.",
   "payNowErrNotAllowed": "Seuls le propriétaire, un administrateur ou le personnel autorisé à annuler peuvent rembourser.",
-  "boxSizesTitle": "Tailles de cartons",
+  "boxSizesTitle": "Tailles de boîtes",
   "boxSizesHint": "Laawol fixe les tailles pour toutes les entreprises. Vous fixez le prix de chacune. Les pouces du client choisissent la taille.",
   "boxSizesXlQuote": "Très grande : vous donnez le prix",
-  "boxSee3d": "Voir le carton en 3D",
-  "boxHide3d": "Masquer le carton en 3D",
+  "boxSee3d": "Voir la boîte en 3D",
+  "boxHide3d": "Masquer la boîte en 3D",
   "boxDetailSize": "Taille : {size}",
   "payNowOpening": "Ouverture…",
   "pplErrBoxSizeInvalid": "Choisissez une taille de carton.",
@@ -14326,13 +14311,6 @@
   "fdrProofWhatsApp": "L’envoyer plutôt sur WhatsApp",
   "fdrProofDone": "Terminé",
   "askSelectAll": "Tout sélectionner",
-  "askSelectedCount": "{selected} sur {total} sélectionnées",
-  "@askSelectedCount": {
-    "placeholders": {
-      "selected": {"type": "int"},
-      "total": {"type": "int"}
-    }
-  },
   "askTickLabel": "Sélectionner {business}",
   "@askTickLabel": {
     "placeholders": {
@@ -14341,26 +14319,9 @@
   },
   "askSlowTag": "Souvent lent à répondre",
   "askButtonNone": "Choisissez d’abord une entreprise",
-  "askButtonAll": "Demander un prix à {count} entreprises",
-  "@askButtonAll": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
-  "askButtonSome": "Demander un prix à {count} entreprises",
-  "@askButtonSome": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
   "askHelperNone": "Cochez les entreprises à qui demander un prix, ou sélectionnez-les toutes.",
   "askHelperAll": "Chaque entreprise sélectionnée reçoit votre demande et vous envoie son prix. Vous choisissez celle qui vous convient.",
-  "askHelperSome": "Seules les {count} entreprises sélectionnées reçoivent votre demande.",
-  "@askHelperSome": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askHelperSome": "Seules les entreprises sélectionnées reçoivent votre demande.",
   "askHelperOnePriced": "{business} a déjà un prix pour cet envoi : {price}. Vous pouvez réserver maintenant.",
   "@askHelperOnePriced": {
     "placeholders": {
@@ -14386,39 +14347,22 @@
   },
   "askModeSea": "bateau",
   "askModeAir": "avion",
-  "askSeePickupArea": "Ramassage à {area}",
+  "askSeePickupArea": "Collecte à {area}",
   "@askSeePickupArea": {
     "placeholders": {
       "area": {"type": "String"}
     }
   },
-  "askSeePickup": "Ramassage à votre adresse (la rue reste cachée)",
+  "askSeePickup": "Collecte à votre adresse (la rue reste cachée)",
   "askSeeBringIn": "Vous l’apportez",
   "askHiddenNote": "Votre nom, votre numéro et votre adresse restent cachés jusqu’à ce que vous choisissiez une entreprise. Personne ne vous appelle pour vendre.",
-  "askSentTitle": "Envoyé à {count} entreprises",
-  "@askSentTitle": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askSentTitle": "Demande envoyée",
   "askSentSub": "Nous vous écrivons sur WhatsApp quand un nouveau prix arrive.",
   "askSentPricesSoFar": "Prix reçus",
-  "askSentOfCount": "{priced} sur {count}",
-  "@askSentOfCount": {
-    "placeholders": {
-      "priced": {"type": "int"},
-      "count": {"type": "int"}
-    }
-  },
   "askSentFromList": "D’après sa grille de prix",
   "askSentAskedNow": "Demandé à l’instant",
   "askSentWaiting": "En attente",
-  "askSentLeftOut": "{count, plural, =1{1 entreprise ne peut pas prendre cet envoi et a été écartée.} other{{count} entreprises ne peuvent pas prendre cet envoi et ont été écartées.}}",
-  "@askSentLeftOut": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askSentLeftOut": "Certaines entreprises ne peuvent pas prendre cet envoi et ont été écartées.",
   "askSentUntil": "Les entreprises ont jusqu’à {when} pour répondre. Vous pouvez choisir maintenant ou attendre.",
   "@askSentUntil": {
     "placeholders": {
@@ -14428,13 +14372,6 @@
   "askSeePrices": "Voir vos prix",
   "askSentClose": "Vous pouvez fermer cette page. Le lien est dans votre WhatsApp.",
   "askPageTitle": "Vos prix",
-  "askAnswered": "{answered} entreprises sur {total} ont répondu",
-  "@askAnswered": {
-    "placeholders": {
-      "answered": {"type": "int"},
-      "total": {"type": "int"}
-    }
-  },
   "askPageSummary": "{pieces} vers {country}",
   "@askPageSummary": {
     "placeholders": {
@@ -14465,8 +14402,8 @@
   "askSortPrice": "Prix le plus bas",
   "askSortSoonest": "Part en premier",
   "askSortRating": "Mieux notée",
-  "askPickupIncluded": "Ramassage inclus",
-  "askWithPickup": "Avec {fee} de ramassage",
+  "askPickupIncluded": "Collecte incluse",
+  "askWithPickup": "Avec {fee} de collecte",
   "@askWithPickup": {
     "placeholders": {
       "fee": {"type": "String"}
@@ -14555,7 +14492,7 @@
       "where": {"type": "String"}
     }
   },
-  "askChosenPickup": "Elle le ramasse {when} à {where}.",
+  "askChosenPickup": "Elle le collecte {when} à {where}.",
   "@askChosenPickup": {
     "placeholders": {
       "when": {"type": "String"},
@@ -14589,12 +14526,7 @@
   },
   "askSwitched": "Changement fait. La première entreprise est prévenue.",
   "askChosenDone": "Choix fait. Les autres entreprises sont prévenues.",
-  "askMineTitle": "Demande envoyée à {count} entreprises",
-  "@askMineTitle": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askMineTitle": "Prix demandés à des entreprises",
   "askMineChooseBy": "Choisissez avant le {when}",
   "@askMineChooseBy": {
     "placeholders": {
@@ -15181,7 +15113,7 @@
   "pclErrTotalRequired": "Saisissez le prix pour le tout.",
   "pclInTheTotal": "Inclus dans le total",
   "pclYouSave": "Vous économisez",
-  "pclKnownSoFar": "Connu pour l’instant",
+  "pclKnownSoFar": "Prix pour l’instant",
   "pclBusinessWillPrice": "L’entreprise fixera ce prix",
   "pclNotFullPrice": "Ce n’est pas encore le prix complet. L’entreprise chiffre le reste et vous envoie le prix complet sur WhatsApp avant que vous apportiez quoi que ce soit.",
   "stayBoxesStayed": "Colis restés",
@@ -15215,7 +15147,7 @@
   "cwlWhat": "Qu’envoyez-vous ?",
   "cwlChooseOne": "Choisissez",
   "cwlKindBarrel": "Baril",
-  "cwlKindPackages": "Cartons ou colis",
+  "cwlKindPackages": "Boîtes ou colis",
   "cwlKindCar": "Voiture",
   "cwlKindOther": "Autre chose",
   "cwlConsent": "Écrivez-moi sur WhatsApp quand c’est disponible",
@@ -15234,9 +15166,9 @@
   "cwlErrGeneric": "Envoi impossible. Veuillez réessayer.",
   "odrSendPackageOrCar": "Envoyer un colis ou une voiture",
   "odrSendCar": "Envoyer une voiture",
-  "odrSendPackageSubtitle": "Barils, cartons, valises, voitures et plus",
+  "odrSendPackageSubtitle": "Barils, boîtes, valises, voitures et plus",
   "odrCarTitle": "Voiture",
-  "odrCarHint": "Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos cartons.",
+  "odrCarHint": "Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos boîtes.",
   "odrAddCar": "Ajouter une voiture à envoyer",
   "odrAddAnotherCar": "Ajouter une autre voiture",
   "odrRemoveThisCar": "Retirer cette voiture",
@@ -15256,7 +15188,7 @@
   "odrTooManyCars": "Une demande peut contenir au plus 3 voitures.",
   "odrNotOffered": "Cette entreprise n’expédie pas de voitures. Retirez la voiture ou choisissez une autre entreprise.",
   "odrPackagesOnly": "N’expédie pas de voitures — colis seulement",
-  "odrCarsOnlyNote": "Rien n’est payé maintenant. L’entreprise vous envoie d’abord son prix pour la voiture.",
+  "odrCarsOnlyNote": "L’entreprise vous envoie d’abord son prix pour la voiture.",
   "odrCarListLoading": "Chargement de la liste des voitures...",
   "odrCarListFailed": "La liste des voitures n’a pas pu se charger.",
   "odrCarsHeading": "Voitures",
@@ -15344,5 +15276,53 @@
   "prqErrPhotoAskTooSoon": "Il est trop tôt pour redemander.",
   "prqErrPhotoAskNoPiece": "Chaque article a déjà une photo.",
   "prqErrPhotoAskNotNew": "On ne peut demander une photo que sur une nouvelle demande.",
-  "prqErrPhotoAskNoteLong": "Ce message est trop long (200 caractères au maximum)."
+  "prqErrPhotoAskNoteLong": "Ce message est trop long (200 caractères au maximum).",
+  "pfcPaymentNote": "Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.",
+  "pfcAcceptingOne": "{name} accepte les demandes pour {country} en ce moment.",
+  "@pfcAcceptingOne": {"placeholders": {"name": {"type": "String"}, "country": {"type": "String"}}},
+  "pfcAcceptingMany": "Entreprises qui acceptent les demandes pour {country}",
+  "@pfcAcceptingMany": {"placeholders": {"country": {"type": "String"}}},
+  "pfcAskThese": "Demander à ces entreprises",
+  "pfcSendMyRequest": "Envoyer ma demande",
+  "pfcRequestSent": "Demande envoyée",
+  "pfcShowMore": "Voir plus",
+  "pfcTrustOne": "Seule l’entreprise choisie voit votre numéro. Elle répond sur WhatsApp. Rien n’est payé maintenant.",
+  "pfcTrustMany": "Seules les entreprises choisies voient votre numéro. Elles répondent sur WhatsApp. Rien n’est payé maintenant.",
+  "pfcStepOf": "Étape {step} sur {total}",
+  "@pfcStepOf": {"placeholders": {"step": {"type": "int"}, "total": {"type": "int"}}},
+  "pfcDraftTitle": "Reprendre là où vous en étiez ?",
+  "pfcDraftBody": "Vos réponses ont été gardées sur ce téléphone.",
+  "pfcDraftPhotos": "Vos photos n’ont pas été gardées. Ajoutez-les de nouveau.",
+  "pfcDraftContinue": "Continuer",
+  "pfcDraftStartOver": "Recommencer",
+  "pfcPhotoFirstTitle": "Ajouter une photo d’abord ?",
+  "pfcPhotoFirstBody": "Une photo permet à l’entreprise d’envoyer votre prix tout de suite.",
+  "pfcPhotoFirstAdd": "Ajouter une photo",
+  "pfcPhotoFirstWithout": "Envoyer sans photo",
+  "pfcPhotoFirstLater": "Envoyer maintenant, ajouter la photo plus tard",
+  "pfcPhotoLaterTitle": "Ajoutez la photo quand vous l’avez",
+  "pfcPhotoLaterBody": "{business} peut vous envoyer votre prix dès qu’elle la voit.",
+  "@pfcPhotoLaterBody": {"placeholders": {"business": {"type": "String"}}},
+  "pfcPhotoLaterButton": "Ajoutez votre photo",
+  "pfcPhotoLaterAskHint": "Ajoutez-la depuis la page de votre demande.",
+  "pfcPhotoCustomerTitle": "Ajoutez votre photo",
+  "pfcOffersPickup": "Propose la collecte",
+  "pfcCarOther": "Autre (à saisir)",
+  "pfcCarTypeMake": "Saisissez la marque",
+  "pfcCarTypeModel": "Saisissez le modèle",
+  "pfcChooseMakeFirst": "Choisissez d’abord la marque",
+  "pfcChooseModelFirst": "Choisissez d’abord le modèle",
+  "pfcErrCarMake": "Choisissez la marque.",
+  "pfcErrCarModel": "Choisissez le modèle.",
+  "pfcErrCarYear": "Choisissez l’année.",
+  "pfcPickupAddressHint": "Rue, ville, État, code postal",
+  "pfcAirOnlyNote": "Par avion, les entreprises prennent des boîtes et de petits objets. Les barils et les voitures partent par bateau.",
+  "pfcBoxUpTo": "Jusqu’à {inches} po ({cm} cm)",
+  "@pfcBoxUpTo": {"placeholders": {"inches": {"type": "String"}, "cm": {"type": "String"}}},
+  "pfcAskPriced": "{priced, plural, =0{Pas encore de prix} =1{1 a un prix} other{{priced} ont un prix}}",
+  "@pfcAskPriced": {"placeholders": {"priced": {"type": "int"}}},
+  "askAnswered": "{answered, plural, =0{Aucune réponse pour l’instant} =1{1 entreprise a répondu} other{{answered} entreprises ont répondu}}",
+  "@askAnswered": {"placeholders": {"answered": {"type": "int"}}},
+  "pfcClosedDay": "Fermé ce jour-là. Choisissez un autre jour.",
+  "pfcFieldRequired": "Obligatoire"
 }

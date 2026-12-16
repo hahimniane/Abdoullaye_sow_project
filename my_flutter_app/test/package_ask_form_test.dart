@@ -223,12 +223,14 @@ void main() {
       );
       expect(find.byKey(const Key('request-tick:$_baobabId')), findsOneWidget);
       expect(find.byKey(const Key('ask-select-all')), findsOneWidget);
-      expect(find.byKey(const Key('ask-selected-count')), findsOneWidget);
+      // No count anywhere a customer sees.
+      expect(find.byKey(const Key('ask-selected-count')), findsNothing);
       expect(find.byKey(const Key('ask-helper')), findsOneWidget);
       // Two ticked: the ask flow, no day step.
       expect(find.byKey(const Key('request-planned-day')), findsNothing);
       expect(find.byKey(const Key('ask-send')), findsOneWidget);
       expect(find.byKey(const Key('ask-hidden-note')), findsOneWidget);
+      expect(find.byKey(const Key('request-trust-line')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

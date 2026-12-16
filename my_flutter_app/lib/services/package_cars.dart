@@ -8,6 +8,8 @@
 /// `AppLocalizations`), so nothing here hardcodes copy.
 library;
 
+import 'car_form_lists.dart' show cleanCarText;
+
 /// The single switch for the one door. `true`: "Send a package" is the only
 /// way a customer starts a car transport (the old "Transport a car" row opens
 /// it with a car added) and the form is titled "Send a package or a car".
@@ -209,8 +211,10 @@ Map<String, Object?> carPiecePayload(BasketCar car) {
     'kind': requestPieceCar,
     'car': {
       'year': int.tryParse(car.year.trim()) ?? 0,
-      'make': car.make.trim(),
-      'model': car.model.trim(),
+      // The server takes 1-40 characters of free text for each (a make or
+      // model typed under "Other (type it)").
+      'make': cleanCarText(car.make),
+      'model': cleanCarText(car.model),
       'runs': car.runs,
       if (vin.isNotEmpty) 'vin': vin,
       if (transport.isNotEmpty) 'transport': transport,

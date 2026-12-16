@@ -823,3 +823,9 @@ every client read and write.
 - Business console → Volume (owner + `containers` staff, shipping services):
   three tiles and the containers shipped that month.
 - App → Containers: a "This month" card (pieces received, containers shipped).
+
+## Form clarity in the app (1.0.41)
+
+The Flutter request form follows the website's form-clarity rules: no count of businesses anywhere a customer sees (checkmarks, not numbers; five rows then "Show more"), one payment sentence (`pfcPaymentNote`), a trust line above Send, "Step N of M" progress from the real path, a device-only draft (7 days, never photos, `laawol.pkr.draft.v1.<uid>.<slug>`), and the "Add a photo first?" sheet. Pure logic lives in `lib/services/package_form_clarity.dart`, `package_request_draft.dart` and `car_form_lists.dart`.
+
+Payload fields the app sends beyond the older contract: top-level `photoLater: true` on both `submitPackageRequest` payloads (single and `ask: true`) when the customer picks "Send now, add the photo later" (the server stores `photoAsk.source = "customer"`), and car `make` / `model` as trimmed free text of 1 to 40 characters when the customer picks "Other (type it)". A national leading 0 is dropped once a calling code is chosen (not for +1, +39, +378).

@@ -553,7 +553,6 @@ void main() {
         'freightQuotesTitle',
         'freightQuotesIntro',
         'freightQuoteRequestReference',
-        'freightQuoteAskedBusinesses',
         'waitingForFreightQuotes',
         'waitingForFreightQuotesSubtitle',
         'freightQuoteCoversLoss',

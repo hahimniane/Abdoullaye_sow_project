@@ -803,6 +803,7 @@ AskButton askButtonFor({
 Map<String, Object?> submitAskPayload(
   List<RequestDraft> drafts, {
   required String photoBusinessId,
+  bool photoLater = false,
 }) {
   assert(drafts.isNotEmpty);
   final first = drafts.first;
@@ -830,6 +831,7 @@ Map<String, Object?> submitAskPayload(
     'photoBusinessId': photoBusinessId,
     'language': first.language,
     'idempotencyKey': first.idempotencyKey,
+    if (photoLater) 'photoLater': true,
   };
 }
 

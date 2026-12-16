@@ -1232,8 +1232,8 @@ void main() {
         expect(
           text,
           lang == 'fr'
-              ? 'Prix connu : Phone \$40.00\nEn attente de prix : TV ×2'
-              : 'Priced: Phone \$40.00\nWaiting for a price: TV ×2',
+              ? 'Prix connu : Phone \$40.00\nL’entreprise enverra un prix pour : TV ×2'
+              : 'Priced: Phone \$40.00\nThe business will send a price for: TV ×2',
         );
         expect(text.contains('to quote'), isFalse);
       });

@@ -392,7 +392,7 @@ void main() {
         width: 320,
       );
       expect(find.text('Envoyer l’estimation sur WhatsApp'), findsOneWidget);
-      expect(find.text('Frais de ramassage (\$, facultatif)'), findsOneWidget);
+      expect(find.text('Frais de collecte (\$, facultatif)'), findsOneWidget);
       await _tap(tester, 'estimate-send');
       expect(find.text('Indiquez un prix.'), findsOneWidget);
       expect(tester.takeException(), isNull);

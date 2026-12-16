@@ -354,7 +354,7 @@ void main() {
             .widget<Text>(find.byKey(const Key('request-row-total:yes')))
             .data!;
         expect(yes, contains(r'Barrel $120.00'));
-        expect(yes, contains('Waiting for a price'));
+        expect(yes, contains('The business will send a price for'));
       },
     );
 
@@ -369,10 +369,7 @@ void main() {
         'Price on request',
       );
       expect(
-        find.text(
-          'Nothing is paid now. The business sends you its price for the '
-          'car first.',
-        ),
+        find.text('The business sends you its price for the car first.'),
         findsOneWidget,
       );
     });
@@ -472,7 +469,7 @@ void main() {
       await _tap(tester, 'request-send');
       expect(fake.of('submitPackageRequest'), isEmpty);
       expect(
-        find.text('Choose the make, model and year of each car.'),
+        find.text('Choose the make.'),
         findsOneWidget,
       );
     });

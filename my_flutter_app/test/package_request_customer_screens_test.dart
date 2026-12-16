@@ -130,6 +130,22 @@ RequestOptions _response(
 /// Two businesses ship to Guinea: the customer compares them.
 RequestOptions _bothBusinesses() => _response([_conakry(), _baobab()]);
 
+/// Three businesses: the sort and filter controls need three rows to show.
+/// Dakar Cargo drops off only, has no rating and leaves last.
+RequestOptions _threeBusinesses() => _response([
+  _conakry(),
+  _baobab(),
+  _optionMap(
+    id: 'b3',
+    name: 'Dakar Cargo',
+    collect: false,
+    sea: {
+      'items': [_priceItem('Phone', 3800)],
+    },
+    seaDeparture: {'dateKey': '2026-11-20', 'source': 'planned'},
+  ),
+]);
+
 /// One business only (what the old tests used): Conakry Express, with the
 /// barrel price shown as `price`, or an estimate when null.
 RequestOptions _options({
@@ -368,7 +384,8 @@ void main() {
       // The default order puts the lowest total first.
       expect(_top(tester, _baobabId), lessThan(_top(tester, _atlanticId)));
       expect(find.text('★ 4.5 (10)'), findsOneWidget);
-      expect(find.text('No ratings yet'), findsOneWidget);
+      // No ratings yet: the row says nothing about it.
+      expect(find.text('No ratings yet'), findsNothing);
     });
 
     testWidgets('a business with no price for an item says it will quote', (
@@ -383,7 +400,7 @@ void main() {
       await _addPhones(tester, 1);
       expect(
         _totalOf(tester, _atlanticId),
-        'Priced: Phone \$40.00\nWaiting for a price: TV',
+        'Priced: Phone \$40.00\nThe business will send a price for: TV',
       );
       expect(_totalOf(tester, _baobabId), r'$155.00');
       // Every piece priced comes before one left to quote.
@@ -392,7 +409,7 @@ void main() {
     });
 
     testWidgets('the sorts reorder the businesses', (tester) async {
-      await _toBusiness(tester);
+      await _toBusiness(tester, options: _threeBusinesses());
       await _tap(tester, 'request-sort:rating');
       expect(_top(tester, _atlanticId), lessThan(_top(tester, _baobabId)));
       await _tap(tester, 'request-sort:price');
@@ -406,7 +423,7 @@ void main() {
     testWidgets('the filters keep only the businesses that match', (
       tester,
     ) async {
-      await _toBusiness(tester);
+      await _toBusiness(tester, options: _threeBusinesses());
       // Only Conakry Express picks up, pays back if lost, and has a rating.
       for (final filter in ['picksUp', 'paysBack', 'rated']) {
         await _tap(tester, 'request-filter:$filter');
@@ -425,15 +442,26 @@ void main() {
         ..options = _response([_baobab(), _optionMap(
           id: 'b3',
           name: 'Dakar Cargo',
+          covers: true,
           sea: {
             'items': [_priceItem('Phone', 3800)],
+          },
+        ), _optionMap(
+          id: 'b4',
+          name: 'Lome Cargo',
+          rating: 4.0,
+          reviews: 3,
+          sea: {
+            'items': [_priceItem('Phone', 3900)],
           },
         )]);
       await _pump(tester, _form(fake));
       // Nobody here ships by air: no Sea or Air question.
       await _addPhones(tester, 1);
       await _tap(tester, 'request-bring-in');
+      // One is rated, another pays back: none is both.
       await _tap(tester, 'request-filter:rated');
+      await _tap(tester, 'request-filter:paysBack');
       expect(find.byKey(const Key('request-no-rows')), findsOneWidget);
       expect(find.text('No business matches these filters.'), findsOneWidget);
     });
@@ -671,7 +699,7 @@ void main() {
       await _type(tester, 'request-sender-name', 'Awa Camara');
       await _type(tester, 'request-sender-phone', '9175550188');
       await _tap(tester, 'request-send');
-      expect(find.text('Say what it is.'), findsOneWidget);
+      expect(find.text('Tell us what it is.'), findsOneWidget);
       expect(fake.of('submitPackageRequest'), isEmpty);
 
       await _type(tester, 'request-else-description:0', 'Flat-screen TV');
@@ -805,7 +833,7 @@ void main() {
       await _fillPeople(tester);
       // Every piece is priced: no card, you pay when you drop it off.
       expect(
-        find.text('Total \$80.00. You pay at drop-off, no card now.'),
+        find.text('Total \$80.00.'),
         findsOneWidget,
       );
       // "Up to 2 lb each" is weighed at the counter: said before Send.
@@ -849,7 +877,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(r'Total: $80.00'), findsOneWidget);
-      expect(find.text('You pay at drop-off.'), findsOneWidget);
+      expect(
+        find.text(
+          'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.',
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('request-sent-weighed')), findsOneWidget);
     });
 
@@ -942,7 +975,7 @@ void main() {
       expect(ask['businessIds'], [_atlanticId]);
       // 2 phones $80.00 + the $15.00 pickup: one number, the fee spelled out.
       expect(_totalOf(tester, _atlanticId), r'about $95.00');
-      expect(find.text(r'Includes $15.00 pickup'), findsOneWidget);
+      expect(find.text(r'Pickup fee: $15.00'), findsOneWidget);
       // Baobab Cargo does not pick up: shown, but not choosable.
       expect(find.text('Doesn’t pick up there'), findsOneWidget);
       // So the one that does is already chosen: its day and window follow.
@@ -959,7 +992,7 @@ void main() {
       };
       await _type(tester, 'request-pickup-address', '9 Elm St');
       await _tap(tester, 'request-see-prices');
-      expect(find.text('Pickup fee set by the business'), findsOneWidget);
+      expect(find.text('Pickup fee: the business will confirm it'), findsOneWidget);
       // The total leaves the unknown fee out.
       expect(_totalOf(tester, _atlanticId), r'about $80.00');
     });
@@ -1019,7 +1052,7 @@ void main() {
       await _type(tester, 'request-pickup-note', 'Ring twice');
       await _fillPeople(tester);
       expect(
-        find.text('Total \$95.00. You pay when it is picked up, no card now.'),
+        find.text('Total \$95.00.'),
         findsOneWidget,
       );
       await _tap(tester, 'request-send');
@@ -1149,7 +1182,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Enter the receiver’s name.'), findsOneWidget);
-      expect(find.text('Say what it is.'), findsOneWidget);
+      expect(find.text('Tell us what it is.'), findsOneWidget);
       expect(find.text('Check the highlighted fields.'), findsOneWidget);
     });
 
@@ -1212,12 +1245,12 @@ void main() {
       expect(find.byKey(const ValueKey('request-business:b1')), findsOneWidget);
       await _tap(tester, 'request-business:$_atlanticId');
       await _tap(tester, 'request-send');
-      expect(find.text('Dites ce que c’est.'), findsOneWidget);
+      expect(find.text('Dites-nous ce que c’est.'), findsOneWidget);
       expect(tester.takeException(), isNull);
       // Pickup, French, same width.
       await _tap(tester, 'request-collect');
       await _tap(tester, 'request-see-prices');
-      expect(find.text('Indiquez l’adresse de ramassage.'), findsOneWidget);
+      expect(find.text('Indiquez l’adresse de collecte.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -1469,7 +1502,7 @@ void main() {
         width: 320,
       );
       expect(find.text('Vous avez refusé'), findsOneWidget);
-      expect(find.text('R-AAAAA · 2 barils · 1 carton · Guinea'), findsOneWidget);
+      expect(find.text('R-AAAAA · 2 barils · 1 boîte · Guinea'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

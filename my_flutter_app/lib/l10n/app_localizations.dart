@@ -13884,12 +13884,6 @@ abstract class AppLocalizations {
   /// **'Request {code}'**
   String freightQuoteRequestReference(String code);
 
-  /// No description provided for @freightQuoteAskedBusinesses.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 business can answer} other{{count} businesses can answer}}'**
-  String freightQuoteAskedBusinesses(int count);
-
   /// No description provided for @waitingForFreightQuotes.
   ///
   /// In en, this message translates to:
@@ -14049,8 +14043,8 @@ abstract class AppLocalizations {
   /// No description provided for @freightQuoteRequestSentSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 business on this route has it and can answer with a price.} other{{count} businesses on this route have it and can answer with a price.}}'**
-  String freightQuoteRequestSentSubtitle(int count);
+  /// **'Businesses on this route have it and can answer with a price.'**
+  String get freightQuoteRequestSentSubtitle;
 
   /// No description provided for @couldNotLoadFreightQuotesSubtitle.
   ///
@@ -30978,7 +30972,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqPayAtHandover.
   ///
   /// In en, this message translates to:
-  /// **'Pay when you hand it over.'**
+  /// **'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.'**
   String get prqPayAtHandover;
 
   /// No description provided for @prqNext3Arrange.
@@ -31314,13 +31308,13 @@ abstract class AppLocalizations {
   /// No description provided for @prqPayAtDropOff.
   ///
   /// In en, this message translates to:
-  /// **'You pay at drop-off.'**
+  /// **'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.'**
   String get prqPayAtDropOff;
 
   /// No description provided for @prqPayAtPickup.
   ///
   /// In en, this message translates to:
-  /// **'You pay when it is collected.'**
+  /// **'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.'**
   String get prqPayAtPickup;
 
   /// No description provided for @prqNotBinding.
@@ -32118,7 +32112,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqErrPieceDescription.
   ///
   /// In en, this message translates to:
-  /// **'Say what it is.'**
+  /// **'Tell us what it is.'**
   String get prqErrPieceDescription;
 
   /// No description provided for @prqErrTextTooLong.
@@ -38565,7 +38559,7 @@ abstract class AppLocalizations {
   /// Choice: the business comes and gets the package.
   ///
   /// In en, this message translates to:
-  /// **'Pick it up'**
+  /// **'Collect from me'**
   String get spkPickUp;
 
   /// Note under the Pick it up choice.
@@ -38631,7 +38625,7 @@ abstract class AppLocalizations {
   /// Filter and badge: the business picks up.
   ///
   /// In en, this message translates to:
-  /// **'Picks up'**
+  /// **'Offers pickup'**
   String get spkFilterPicksUp;
 
   /// Filter and badge: the business pays back a lost package.
@@ -38661,7 +38655,7 @@ abstract class AppLocalizations {
   /// A row's pieces the business still has to price.
   ///
   /// In en, this message translates to:
-  /// **'Waiting for a price: {items}'**
+  /// **'The business will send a price for: {items}'**
   String spkRowWaiting(String items);
 
   /// The pickup fee the business sets itself, named among the pieces waiting for a price.
@@ -38727,13 +38721,13 @@ abstract class AppLocalizations {
   /// Under a total: the pickup fee it contains.
   ///
   /// In en, this message translates to:
-  /// **'Includes {fee} pickup'**
+  /// **'Pickup fee: {fee}'**
   String spkPickupIncluded(String fee);
 
   /// A business that picks up but sets the fee itself.
   ///
   /// In en, this message translates to:
-  /// **'Pickup fee set by the business'**
+  /// **'Pickup fee: the business will confirm it'**
   String get spkPickupFeePending;
 
   /// Empty comparison by sea.
@@ -38805,19 +38799,19 @@ abstract class AppLocalizations {
   /// Under Send when every piece is priced and the package is brought in.
   ///
   /// In en, this message translates to:
-  /// **'Total {total}. You pay at drop-off, no card now.'**
+  /// **'Total {total}.'**
   String spkSendReadyBring(String total);
 
   /// Under Send when every piece is priced and the business arranges the hand-over (no day planned).
   ///
   /// In en, this message translates to:
-  /// **'Total {total}. You pay when you hand it over, no card now.'**
+  /// **'Total {total}.'**
   String spkSendReadyHandover(String total);
 
   /// Under Send when every piece is priced and the package is picked up.
   ///
   /// In en, this message translates to:
-  /// **'Total {total}. You pay when it is picked up, no card now.'**
+  /// **'Total {total}.'**
   String spkSendReadyPickup(String total);
 
   /// Under Send and on the sent page when something is priced by weight.
@@ -41298,12 +41292,6 @@ abstract class AppLocalizations {
   /// **'Select all'**
   String get askSelectAll;
 
-  /// No description provided for @askSelectedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{selected} of {total} selected'**
-  String askSelectedCount(int selected, int total);
-
   /// No description provided for @askTickLabel.
   ///
   /// In en, this message translates to:
@@ -41322,18 +41310,6 @@ abstract class AppLocalizations {
   /// **'Select a business first'**
   String get askButtonNone;
 
-  /// No description provided for @askButtonAll.
-  ///
-  /// In en, this message translates to:
-  /// **'Ask all {count} for their price'**
-  String askButtonAll(int count);
-
-  /// No description provided for @askButtonSome.
-  ///
-  /// In en, this message translates to:
-  /// **'Ask {count} businesses for their price'**
-  String askButtonSome(int count);
-
   /// No description provided for @askHelperNone.
   ///
   /// In en, this message translates to:
@@ -41349,8 +41325,8 @@ abstract class AppLocalizations {
   /// No description provided for @askHelperSome.
   ///
   /// In en, this message translates to:
-  /// **'Only the {count} businesses you selected get your request.'**
-  String askHelperSome(int count);
+  /// **'Only the businesses you selected get your request.'**
+  String get askHelperSome;
 
   /// No description provided for @askHelperOnePriced.
   ///
@@ -41427,8 +41403,8 @@ abstract class AppLocalizations {
   /// No description provided for @askSentTitle.
   ///
   /// In en, this message translates to:
-  /// **'Sent to {count} businesses'**
-  String askSentTitle(int count);
+  /// **'Request sent'**
+  String get askSentTitle;
 
   /// No description provided for @askSentSub.
   ///
@@ -41441,12 +41417,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Prices so far'**
   String get askSentPricesSoFar;
-
-  /// No description provided for @askSentOfCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{priced} of {count}'**
-  String askSentOfCount(int priced, int count);
 
   /// No description provided for @askSentFromList.
   ///
@@ -41469,8 +41439,8 @@ abstract class AppLocalizations {
   /// No description provided for @askSentLeftOut.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 business could not take this and was left out.} other{{count} businesses could not take this and were left out.}}'**
-  String askSentLeftOut(int count);
+  /// **'Some businesses could not take this and were left out.'**
+  String get askSentLeftOut;
 
   /// No description provided for @askSentUntil.
   ///
@@ -41495,12 +41465,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your prices'**
   String get askPageTitle;
-
-  /// No description provided for @askAnswered.
-  ///
-  /// In en, this message translates to:
-  /// **'{answered} of {total} businesses answered'**
-  String askAnswered(int answered, int total);
 
   /// No description provided for @askPageSummary.
   ///
@@ -41865,8 +41829,8 @@ abstract class AppLocalizations {
   /// No description provided for @askMineTitle.
   ///
   /// In en, this message translates to:
-  /// **'Asked {count} businesses'**
-  String askMineTitle(int count);
+  /// **'Prices asked from businesses'**
+  String get askMineTitle;
 
   /// No description provided for @askMineChooseBy.
   ///
@@ -43527,7 +43491,7 @@ abstract class AppLocalizations {
   /// No description provided for @pclKnownSoFar.
   ///
   /// In en, this message translates to:
-  /// **'Known so far'**
+  /// **'Price so far'**
   String get pclKnownSoFar;
 
   /// No description provided for @pclBusinessWillPrice.
@@ -43929,7 +43893,7 @@ abstract class AppLocalizations {
   /// No description provided for @odrCarsOnlyNote.
   ///
   /// In en, this message translates to:
-  /// **'Nothing is paid now. The business sends you its price for the car first.'**
+  /// **'The business sends you its price for the car first.'**
   String get odrCarsOnlyNote;
 
   /// No description provided for @odrCarListLoading.
@@ -44249,6 +44213,252 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That note is too long (200 characters at most).'**
   String get prqErrPhotoAskNoteLong;
+
+  /// No description provided for @pfcPaymentNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.'**
+  String get pfcPaymentNote;
+
+  /// No description provided for @pfcAcceptingOne.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is accepting requests for {country} right now.'**
+  String pfcAcceptingOne(String name, String country);
+
+  /// No description provided for @pfcAcceptingMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Businesses accepting requests for {country}'**
+  String pfcAcceptingMany(String country);
+
+  /// No description provided for @pfcAskThese.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask these businesses'**
+  String get pfcAskThese;
+
+  /// No description provided for @pfcSendMyRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Send my request'**
+  String get pfcSendMyRequest;
+
+  /// No description provided for @pfcRequestSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Request sent'**
+  String get pfcRequestSent;
+
+  /// No description provided for @pfcShowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get pfcShowMore;
+
+  /// No description provided for @pfcTrustOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the business you chose sees your number. It answers on WhatsApp. Nothing is paid now.'**
+  String get pfcTrustOne;
+
+  /// No description provided for @pfcTrustMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the businesses you chose see your number. They answer on WhatsApp. Nothing is paid now.'**
+  String get pfcTrustMany;
+
+  /// No description provided for @pfcStepOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {total}'**
+  String pfcStepOf(int step, int total);
+
+  /// No description provided for @pfcDraftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue where you left off?'**
+  String get pfcDraftTitle;
+
+  /// No description provided for @pfcDraftBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answers were kept on this phone.'**
+  String get pfcDraftBody;
+
+  /// No description provided for @pfcDraftPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Your photos were not kept. Add them again.'**
+  String get pfcDraftPhotos;
+
+  /// No description provided for @pfcDraftContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get pfcDraftContinue;
+
+  /// No description provided for @pfcDraftStartOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Start over'**
+  String get pfcDraftStartOver;
+
+  /// No description provided for @pfcPhotoFirstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo first?'**
+  String get pfcPhotoFirstTitle;
+
+  /// No description provided for @pfcPhotoFirstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo lets the business send your price right away.'**
+  String get pfcPhotoFirstBody;
+
+  /// No description provided for @pfcPhotoFirstAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get pfcPhotoFirstAdd;
+
+  /// No description provided for @pfcPhotoFirstWithout.
+  ///
+  /// In en, this message translates to:
+  /// **'Send without a photo'**
+  String get pfcPhotoFirstWithout;
+
+  /// No description provided for @pfcPhotoFirstLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Send now, add the photo later'**
+  String get pfcPhotoFirstLater;
+
+  /// No description provided for @pfcPhotoLaterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the photo when you have it'**
+  String get pfcPhotoLaterTitle;
+
+  /// No description provided for @pfcPhotoLaterBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} can send your price as soon as it sees it.'**
+  String pfcPhotoLaterBody(String business);
+
+  /// No description provided for @pfcPhotoLaterButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your photo'**
+  String get pfcPhotoLaterButton;
+
+  /// No description provided for @pfcPhotoLaterAskHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add it from your request page.'**
+  String get pfcPhotoLaterAskHint;
+
+  /// No description provided for @pfcPhotoCustomerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your photo'**
+  String get pfcPhotoCustomerTitle;
+
+  /// No description provided for @pfcOffersPickup.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers pickup'**
+  String get pfcOffersPickup;
+
+  /// No description provided for @pfcCarOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other (type it)'**
+  String get pfcCarOther;
+
+  /// No description provided for @pfcCarTypeMake.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the make'**
+  String get pfcCarTypeMake;
+
+  /// No description provided for @pfcCarTypeModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the model'**
+  String get pfcCarTypeModel;
+
+  /// No description provided for @pfcChooseMakeFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the make first'**
+  String get pfcChooseMakeFirst;
+
+  /// No description provided for @pfcChooseModelFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model first'**
+  String get pfcChooseModelFirst;
+
+  /// No description provided for @pfcErrCarMake.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the make.'**
+  String get pfcErrCarMake;
+
+  /// No description provided for @pfcErrCarModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model.'**
+  String get pfcErrCarModel;
+
+  /// No description provided for @pfcErrCarYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the year.'**
+  String get pfcErrCarYear;
+
+  /// No description provided for @pfcPickupAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Street, city, state, ZIP'**
+  String get pfcPickupAddressHint;
+
+  /// No description provided for @pfcAirOnlyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'By air, businesses take boxes and small items. Barrels and cars go by sea.'**
+  String get pfcAirOnlyNote;
+
+  /// No description provided for @pfcBoxUpTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {inches} in ({cm} cm)'**
+  String pfcBoxUpTo(String inches, String cm);
+
+  /// No description provided for @pfcAskPriced.
+  ///
+  /// In en, this message translates to:
+  /// **'{priced, plural, =0{No price yet} =1{1 has a price} other{{priced} have a price}}'**
+  String pfcAskPriced(int priced);
+
+  /// No description provided for @askAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'{answered, plural, =0{No answer yet} =1{1 business has answered} other{{answered} businesses have answered}}'**
+  String askAnswered(int answered);
+
+  /// No description provided for @pfcClosedDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed that day. Pick another day.'**
+  String get pfcClosedDay;
+
+  /// No description provided for @pfcFieldRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get pfcFieldRequired;
 }
 
 class _AppLocalizationsDelegate

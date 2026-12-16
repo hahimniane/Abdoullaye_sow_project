@@ -267,7 +267,7 @@ class MyAskCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    l10n.askMineTitle(ask.count),
+                    l10n.askMineTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

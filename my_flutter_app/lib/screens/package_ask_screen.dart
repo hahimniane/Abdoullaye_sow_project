@@ -72,7 +72,11 @@ class PackageAskSentScreen extends StatelessWidget {
     this.service,
     this.clock = DateTime.now,
     this.cars = const [],
+    this.photoLater = false,
   });
+
+  /// "Send now, add the photo later" was chosen: say where to add it.
+  final bool photoLater;
 
   /// One line per car sent ("2015 Toyota Camry · Runs: Yes").
   final List<String> cars;
@@ -91,7 +95,6 @@ class PackageAskSentScreen extends StatelessWidget {
       for (final b in asked)
         if (!skipped.contains(b.businessId)) b,
     ];
-    final count = submitted.count > 0 ? submitted.count : shown.length;
     final answerBy = submitted.answerBy;
     return Scaffold(
       backgroundColor: AppColors.cream,
@@ -108,7 +111,7 @@ class PackageAskSentScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              l10n.askSentTitle(count),
+              l10n.askSentTitle,
               key: const Key('ask-sent-title'),
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -132,13 +135,42 @@ class PackageAskSentScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
             ],
+            if (photoLater) ...[
+              const SizedBox(height: AppSpacing.md),
+              RequestCard(
+                key: const Key('ask-photo-later'),
+                color: AppColors.mist,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.pfcPhotoLaterTitle,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.pfcPhotoLaterAskHint,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        height: 1.4,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             RequestSectionTitle(l10n.askSentPricesSoFar),
             RequestCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    l10n.askSentOfCount(submitted.pricedCount, count),
+                    l10n.pfcAskPriced(submitted.pricedCount),
                     key: const Key('ask-sent-priced'),
                     style: const TextStyle(
                       fontSize: 15,
@@ -201,7 +233,7 @@ class PackageAskSentScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Text(
-                  l10n.askSentLeftOut(submitted.skipped.length),
+                  l10n.askSentLeftOut,
                   key: const Key('ask-sent-left-out'),
                   style: const TextStyle(fontSize: 13, color: AppColors.muted),
                 ),
@@ -647,7 +679,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
     final highlights = AskHighlights.of(ask.offers);
     return [
       Text(
-        l10n.askAnswered(ask.answeredCount, ask.count),
+        l10n.askAnswered(ask.answeredCount),
         key: const Key('ask-answered'),
         style: const TextStyle(
           fontSize: 17,
@@ -853,7 +885,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              ask.isCollect ? l10n.prqPayAtPickup : l10n.prqPayAtDropOff,
+              ask.isCollect ? l10n.pfcPaymentNote : l10n.pfcPaymentNote,
               style: const TextStyle(fontSize: 13, color: AppColors.muted),
             ),
           ],

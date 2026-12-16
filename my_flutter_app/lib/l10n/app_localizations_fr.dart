@@ -7968,17 +7968,6 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String freightQuoteAskedBusinesses(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count entreprises peuvent répondre',
-      one: '1 entreprise peut répondre',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get waitingForFreightQuotes => 'En attente des prix';
 
   @override
@@ -8074,17 +8063,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get freightQuoteRequestSent => 'Demande envoyée';
 
   @override
-  String freightQuoteRequestSentSubtitle(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          '$count entreprises sur cet itinéraire l\'ont reçue et peuvent répondre avec un prix.',
-      one:
-          '1 entreprise sur cet itinéraire l\'a reçue et peut répondre avec un prix.',
-    );
-    return '$_temp0';
-  }
+  String get freightQuoteRequestSentSubtitle =>
+      'Des entreprises sur cet itinéraire l’ont reçue et peuvent répondre avec un prix.';
 
   @override
   String get couldNotLoadFreightQuotesSubtitle =>
@@ -14001,7 +13981,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'L\'enregistrement a échoué. Vérifiez votre connexion et réessayez.';
 
   @override
-  String get pcsKindBox => 'Carton';
+  String get pcsKindBox => 'Boîte';
 
   @override
   String get pcsKindOther => 'Autre';
@@ -15446,8 +15426,8 @@ class AppLocalizationsFr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count cartons',
-      one: '1 carton',
+      other: '$count boîtes',
+      one: '1 boîte',
     );
     return '$_temp0';
   }
@@ -18106,7 +18086,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqSendPackage => 'Envoyer un colis';
 
   @override
-  String get prqSendPackageSubtitle => 'Barils, cartons, valises et plus';
+  String get prqSendPackageSubtitle => 'Barils, boîtes, valises et plus';
 
   @override
   String get prqMyRequests => 'Mes demandes';
@@ -18203,7 +18183,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqPlanNote => 'C’est un projet, pas un rendez-vous.';
 
   @override
-  String get prqPickupAddress => 'Adresse de ramassage';
+  String get prqPickupAddress => 'Adresse de collecte';
 
   @override
   String get prqPickupDay => 'Jour souhaité';
@@ -18225,12 +18205,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String prqCollectAreas(String areas) {
-    return 'Ramasse à : $areas';
+    return 'Collecte à : $areas';
   }
 
   @override
   String get prqCollectTimeNote =>
-      'L’entreprise fixe l’heure exacte et les frais de ramassage éventuels dans son estimation.';
+      'L’entreprise fixe l’heure exacte et les frais de collecte éventuels dans son estimation.';
 
   @override
   String get prqSender => 'Vous (expéditeur)';
@@ -18265,7 +18245,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqKindBarrel => 'Baril';
 
   @override
-  String get prqKindBox => 'Carton';
+  String get prqKindBox => 'Boîte';
 
   @override
   String get prqKindOther => 'Autre';
@@ -18274,7 +18254,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqWhatIsIt => 'Qu’est-ce que c’est ?';
 
   @override
-  String get prqWhatIsItHint => 'ex. télé, valise, carton de vêtements';
+  String get prqWhatIsItHint => 'ex. télé, valise, boîte de vêtements';
 
   @override
   String get prqBarrelInside => 'Contenu (facultatif)';
@@ -18319,7 +18299,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get prqEstimateNoteCollect =>
-      'L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez au ramassage.';
+      'L’entreprise vous envoie une estimation sur WhatsApp avant toute décision. Vous payez à la collecte.';
 
   @override
   String get prqSendRequest => 'Envoyer la demande';
@@ -18369,7 +18349,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'L’entreprise récupère vos colis et vous payez à ce moment-là.';
 
   @override
-  String get prqPayAtHandover => 'Vous payez à la remise.';
+  String get prqPayAtHandover =>
+      'Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.';
 
   @override
   String get prqNext3Arrange =>
@@ -18541,7 +18522,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqTotal => 'Total';
 
   @override
-  String get prqPickupFee => 'Frais de ramassage';
+  String get prqPickupFee => 'Frais de collecte';
 
   @override
   String get prqPriceToCome => 'Prix à venir';
@@ -18558,7 +18539,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get prqPickupAt => 'Ramassage à';
+  String get prqPickupAt => 'Collecte à';
 
   @override
   String prqDayWindow(String day, String window) {
@@ -18574,10 +18555,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqBusinessNote => 'Note de l’entreprise';
 
   @override
-  String get prqPayAtDropOff => 'Vous payez au dépôt.';
+  String get prqPayAtDropOff =>
+      'Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.';
 
   @override
-  String get prqPayAtPickup => 'Vous payez au ramassage.';
+  String get prqPayAtPickup =>
+      'Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.';
 
   @override
   String get prqNotBinding =>
@@ -18604,8 +18587,8 @@ class AppLocalizationsFr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count cartons',
-      one: '1 carton',
+      other: '$count boîtes',
+      one: '1 boîte',
     );
     return '$_temp0';
   }
@@ -18676,7 +18659,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String prqCollectOn(String day, String window) {
-    return 'Ramassage $day, $window';
+    return 'Collecte $day, $window';
   }
 
   @override
@@ -18759,10 +18742,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqPriceInvalid => 'Indiquez un montant comme 45 ou 45,50.';
 
   @override
-  String get prqPickupFeeField => 'Frais de ramassage (\$, facultatif)';
+  String get prqPickupFeeField => 'Frais de collecte (\$, facultatif)';
 
   @override
-  String get prqPickupScheduleDay => 'Jour de ramassage prévu';
+  String get prqPickupScheduleDay => 'Jour de collecte prévu';
 
   @override
   String get prqNoteToCustomer => 'Note au client (facultatif)';
@@ -18867,7 +18850,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqReceived => 'Reçu';
 
   @override
-  String get prqPickedUpReceived => 'Ramassé · Reçu';
+  String get prqPickedUpReceived => 'Collecté · Reçu';
 
   @override
   String get prqCancelRequest => 'Annuler la demande';
@@ -18993,7 +18976,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get prqPickupSettingsTitle => 'Nous ramassons';
+  String get prqPickupSettingsTitle => 'Nous collectons';
 
   @override
   String get prqPickupSettingsNote =>
@@ -19032,7 +19015,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get prqErrCollectUnavailable =>
-      'Cette entreprise ne propose plus le ramassage.';
+      'Cette entreprise ne propose plus la collecte.';
 
   @override
   String get prqErrHandoff => 'Choisissez Je l’apporte ou Venez le chercher.';
@@ -19048,11 +19031,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqErrPlannedDayClosed => 'L’entreprise est fermée ce jour-là.';
 
   @override
-  String get prqErrPickupAddress => 'Indiquez l’adresse de ramassage.';
+  String get prqErrPickupAddress => 'Indiquez l’adresse de collecte.';
 
   @override
   String get prqErrPickupDate =>
-      'Choisissez un jour de ramassage entre aujourd’hui et dans 60 jours.';
+      'Choisissez un jour de collecte entre aujourd’hui et dans 60 jours.';
 
   @override
   String get prqErrPickupWindow => 'Choisissez matin, après-midi ou soir.';
@@ -19079,10 +19062,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get prqErrPieceKind =>
-      'Choisissez baril, carton ou autre pour chaque colis.';
+      'Choisissez baril, boîte ou autre pour chaque colis.';
 
   @override
-  String get prqErrPieceDescription => 'Dites ce que c’est.';
+  String get prqErrPieceDescription => 'Dites-nous ce que c’est.';
 
   @override
   String get prqErrTextTooLong => 'Un texte est trop long. Raccourcissez-le.';
@@ -19139,10 +19122,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les colis ont changé. Actualisez et réessayez.';
 
   @override
-  String get prqErrPickupFee => 'Indiquez des frais de ramassage valides.';
+  String get prqErrPickupFee => 'Indiquez des frais de collecte valides.';
 
   @override
-  String get prqErrPickupSchedule => 'Choisissez un jour de ramassage valide.';
+  String get prqErrPickupSchedule => 'Choisissez un jour de collecte valide.';
 
   @override
   String get prqErrReasonRequired => 'Indiquez un motif.';
@@ -23198,7 +23181,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get spkElseAdd => 'Ajouter autre chose';
 
   @override
-  String get spkPickUp => 'Venez le chercher';
+  String get spkPickUp => 'Collecte chez moi';
 
   @override
   String get spkPickUpNote => 'L’entreprise vient le récupérer';
@@ -23231,7 +23214,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get spkSortSoonest => 'Départ le plus proche';
 
   @override
-  String get spkFilterPicksUp => 'Ramasse chez vous';
+  String get spkFilterPicksUp => 'Propose la collecte';
 
   @override
   String get spkFilterPaysBack => 'Rembourse en cas de perte';
@@ -23251,11 +23234,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkRowWaiting(String items) {
-    return 'En attente de prix : $items';
+    return 'L’entreprise enverra un prix pour : $items';
   }
 
   @override
-  String get spkRowPickupName => 'Ramassage';
+  String get spkRowPickupName => 'Collecte';
 
   @override
   String get spkRowToQuote => 'Vous envoie un prix';
@@ -23287,18 +23270,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get spkDepartureUnconfirmed => 'Date de départ non confirmée';
 
   @override
-  String get spkNoPickupThere => 'Ne ramasse pas à cette adresse';
+  String get spkNoPickupThere => 'Ne collecte pas à cette adresse';
 
   @override
   String get spkNoDropOff => 'N’accepte pas les dépôts';
 
   @override
   String spkPickupIncluded(String fee) {
-    return 'Dont $fee de ramassage';
+    return 'Frais de collecte : $fee';
   }
 
   @override
-  String get spkPickupFeePending => 'Frais de ramassage fixés par l’entreprise';
+  String get spkPickupFeePending =>
+      'Frais de collecte : à confirmer par l’entreprise';
 
   @override
   String spkNoBusinessSea(String country) {
@@ -23343,17 +23327,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkSendReadyBring(String total) {
-    return 'Total $total. Vous payez au dépôt, pas de carte maintenant.';
+    return 'Total $total.';
   }
 
   @override
   String spkSendReadyHandover(String total) {
-    return 'Total $total. Vous payez à la remise, pas de carte maintenant.';
+    return 'Total $total.';
   }
 
   @override
   String spkSendReadyPickup(String total) {
-    return 'Total $total. Vous payez au ramassage, pas de carte maintenant.';
+    return 'Total $total.';
   }
 
   @override
@@ -23395,7 +23379,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkPickupFeeLine(String fee) {
-    return 'Frais de ramassage $fee';
+    return 'Frais de collecte $fee';
   }
 
   @override
@@ -23447,7 +23431,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get spkErrPickupOutOfArea =>
-      'Cette entreprise ne ramasse pas dans votre secteur.';
+      'Cette entreprise ne collecte pas dans votre secteur.';
 
   @override
   String get spkErrPickupOutOfRange =>
@@ -23455,7 +23439,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get spkErrPickupOrigin =>
-      'Cette entreprise ne peut pas encore chiffrer les ramassages. Choisissez-en une autre ou apportez le colis.';
+      'Cette entreprise ne peut pas encore chiffrer les collectes. Choisissez-en une autre ou apportez le colis.';
 
   @override
   String get spkErrChooseBusiness => 'Choisissez une entreprise.';
@@ -23495,19 +23479,19 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String boxDesignerSemantics(String dims) {
-    return 'Carton en 3D, $dims. Faites glisser pour le faire tourner.';
+    return 'Boîte en 3D, $dims. Faites glisser pour le faire tourner.';
   }
 
   @override
   String boxDesignerSemanticsScene(String dims) {
-    return 'Vue 3D de votre carton, $dims, à côté d’une personne de 5 pi 6 po. Faites glisser pour le faire tourner.';
+    return 'Vue 3D de votre boîte, $dims, à côté d’une personne de 5 pi 6 po. Faites glisser pour le faire tourner.';
   }
 
   @override
   String get boxDesignerRange => 'Entrez de 1 à 120 pouces.';
 
   @override
-  String get boxDesignerTitle => 'Votre carton';
+  String get boxDesignerTitle => 'Votre boîte';
 
   @override
   String get boxDesignerUse => 'Utiliser ces pouces';
@@ -23545,22 +23529,22 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get boxFormTitle => 'Cartons';
+  String get boxFormTitle => 'Boîtes';
 
   @override
   String get boxFormHint =>
-      'Choisissez l’image la plus proche de votre carton. Pas sûr de la taille ? Estimez-la en 3D à côté d’une personne.';
+      'Choisissez l’image la plus proche de votre boîte. Pas sûr de la taille ? Estimez-la en 3D à côté d’une personne.';
 
   @override
-  String get boxFormAdd => 'Ajouter un carton';
+  String get boxFormAdd => 'Ajouter une boîte';
 
   @override
   String boxFormLine(int number) {
-    return 'Carton $number';
+    return 'Boîte $number';
   }
 
   @override
-  String get boxFormRemove => 'Retirer ce carton';
+  String get boxFormRemove => 'Retirer cette boîte';
 
   @override
   String get boxFormHowMany => 'Combien';
@@ -23683,7 +23667,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Seuls le propriétaire, un administrateur ou le personnel autorisé à annuler peuvent rembourser.';
 
   @override
-  String get boxSizesTitle => 'Tailles de cartons';
+  String get boxSizesTitle => 'Tailles de boîtes';
 
   @override
   String get boxSizesHint =>
@@ -23693,10 +23677,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get boxSizesXlQuote => 'Très grande : vous donnez le prix';
 
   @override
-  String get boxSee3d => 'Voir le carton en 3D';
+  String get boxSee3d => 'Voir la boîte en 3D';
 
   @override
-  String get boxHide3d => 'Masquer le carton en 3D';
+  String get boxHide3d => 'Masquer la boîte en 3D';
 
   @override
   String boxDetailSize(String size) {
@@ -24903,11 +24887,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get askSelectAll => 'Tout sélectionner';
 
   @override
-  String askSelectedCount(int selected, int total) {
-    return '$selected sur $total sélectionnées';
-  }
-
-  @override
   String askTickLabel(String business) {
     return 'Sélectionner $business';
   }
@@ -24919,16 +24898,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get askButtonNone => 'Choisissez d’abord une entreprise';
 
   @override
-  String askButtonAll(int count) {
-    return 'Demander un prix à $count entreprises';
-  }
-
-  @override
-  String askButtonSome(int count) {
-    return 'Demander un prix à $count entreprises';
-  }
-
-  @override
   String get askHelperNone =>
       'Cochez les entreprises à qui demander un prix, ou sélectionnez-les toutes.';
 
@@ -24937,9 +24906,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Chaque entreprise sélectionnée reçoit votre demande et vous envoie son prix. Vous choisissez celle qui vous convient.';
 
   @override
-  String askHelperSome(int count) {
-    return 'Seules les $count entreprises sélectionnées reçoivent votre demande.';
-  }
+  String get askHelperSome =>
+      'Seules les entreprises sélectionnées reçoivent votre demande.';
 
   @override
   String askHelperOnePriced(String business, String price) {
@@ -24973,11 +24941,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String askSeePickupArea(String area) {
-    return 'Ramassage à $area';
+    return 'Collecte à $area';
   }
 
   @override
-  String get askSeePickup => 'Ramassage à votre adresse (la rue reste cachée)';
+  String get askSeePickup => 'Collecte à votre adresse (la rue reste cachée)';
 
   @override
   String get askSeeBringIn => 'Vous l’apportez';
@@ -24987,9 +24955,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre nom, votre numéro et votre adresse restent cachés jusqu’à ce que vous choisissiez une entreprise. Personne ne vous appelle pour vendre.';
 
   @override
-  String askSentTitle(int count) {
-    return 'Envoyé à $count entreprises';
-  }
+  String get askSentTitle => 'Demande envoyée';
 
   @override
   String get askSentSub =>
@@ -24997,11 +24963,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get askSentPricesSoFar => 'Prix reçus';
-
-  @override
-  String askSentOfCount(int priced, int count) {
-    return '$priced sur $count';
-  }
 
   @override
   String get askSentFromList => 'D’après sa grille de prix';
@@ -25013,16 +24974,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get askSentWaiting => 'En attente';
 
   @override
-  String askSentLeftOut(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          '$count entreprises ne peuvent pas prendre cet envoi et ont été écartées.',
-      one: '1 entreprise ne peut pas prendre cet envoi et a été écartée.',
-    );
-    return '$_temp0';
-  }
+  String get askSentLeftOut =>
+      'Certaines entreprises ne peuvent pas prendre cet envoi et ont été écartées.';
 
   @override
   String askSentUntil(String when) {
@@ -25038,11 +24991,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get askPageTitle => 'Vos prix';
-
-  @override
-  String askAnswered(int answered, int total) {
-    return '$answered entreprises sur $total ont répondu';
-  }
 
   @override
   String askPageSummary(String pieces, String country) {
@@ -25077,11 +25025,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get askSortRating => 'Mieux notée';
 
   @override
-  String get askPickupIncluded => 'Ramassage inclus';
+  String get askPickupIncluded => 'Collecte incluse';
 
   @override
   String askWithPickup(String fee) {
-    return 'Avec $fee de ramassage';
+    return 'Avec $fee de collecte';
   }
 
   @override
@@ -25220,7 +25168,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String askChosenPickup(String when, String where) {
-    return 'Elle le ramasse $when à $where.';
+    return 'Elle le collecte $when à $where.';
   }
 
   @override
@@ -25269,9 +25217,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Choix fait. Les autres entreprises sont prévenues.';
 
   @override
-  String askMineTitle(int count) {
-    return 'Demande envoyée à $count entreprises';
-  }
+  String get askMineTitle => 'Prix demandés à des entreprises';
 
   @override
   String askMineChooseBy(String when) {
@@ -26407,7 +26353,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pclYouSave => 'Vous économisez';
 
   @override
-  String get pclKnownSoFar => 'Connu pour l’instant';
+  String get pclKnownSoFar => 'Prix pour l’instant';
 
   @override
   String get pclBusinessWillPrice => 'L’entreprise fixera ce prix';
@@ -26509,7 +26455,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get cwlKindBarrel => 'Baril';
 
   @override
-  String get cwlKindPackages => 'Cartons ou colis';
+  String get cwlKindPackages => 'Boîtes ou colis';
 
   @override
   String get cwlKindCar => 'Voiture';
@@ -26569,14 +26515,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get odrSendPackageSubtitle =>
-      'Barils, cartons, valises, voitures et plus';
+      'Barils, boîtes, valises, voitures et plus';
 
   @override
   String get odrCarTitle => 'Voiture';
 
   @override
   String get odrCarHint =>
-      'Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos cartons.';
+      'Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos boîtes.';
 
   @override
   String get odrAddCar => 'Ajouter une voiture à envoyer';
@@ -26640,7 +26586,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get odrCarsOnlyNote =>
-      'Rien n’est payé maintenant. L’entreprise vous envoie d’abord son prix pour la voiture.';
+      'L’entreprise vous envoie d’abord son prix pour la voiture.';
 
   @override
   String get odrCarListLoading => 'Chargement de la liste des voitures...';
@@ -26853,4 +26799,163 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get prqErrPhotoAskNoteLong =>
       'Ce message est trop long (200 caractères au maximum).';
+
+  @override
+  String get pfcPaymentNote =>
+      'Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.';
+
+  @override
+  String pfcAcceptingOne(String name, String country) {
+    return '$name accepte les demandes pour $country en ce moment.';
+  }
+
+  @override
+  String pfcAcceptingMany(String country) {
+    return 'Entreprises qui acceptent les demandes pour $country';
+  }
+
+  @override
+  String get pfcAskThese => 'Demander à ces entreprises';
+
+  @override
+  String get pfcSendMyRequest => 'Envoyer ma demande';
+
+  @override
+  String get pfcRequestSent => 'Demande envoyée';
+
+  @override
+  String get pfcShowMore => 'Voir plus';
+
+  @override
+  String get pfcTrustOne =>
+      'Seule l’entreprise choisie voit votre numéro. Elle répond sur WhatsApp. Rien n’est payé maintenant.';
+
+  @override
+  String get pfcTrustMany =>
+      'Seules les entreprises choisies voient votre numéro. Elles répondent sur WhatsApp. Rien n’est payé maintenant.';
+
+  @override
+  String pfcStepOf(int step, int total) {
+    return 'Étape $step sur $total';
+  }
+
+  @override
+  String get pfcDraftTitle => 'Reprendre là où vous en étiez ?';
+
+  @override
+  String get pfcDraftBody => 'Vos réponses ont été gardées sur ce téléphone.';
+
+  @override
+  String get pfcDraftPhotos =>
+      'Vos photos n’ont pas été gardées. Ajoutez-les de nouveau.';
+
+  @override
+  String get pfcDraftContinue => 'Continuer';
+
+  @override
+  String get pfcDraftStartOver => 'Recommencer';
+
+  @override
+  String get pfcPhotoFirstTitle => 'Ajouter une photo d’abord ?';
+
+  @override
+  String get pfcPhotoFirstBody =>
+      'Une photo permet à l’entreprise d’envoyer votre prix tout de suite.';
+
+  @override
+  String get pfcPhotoFirstAdd => 'Ajouter une photo';
+
+  @override
+  String get pfcPhotoFirstWithout => 'Envoyer sans photo';
+
+  @override
+  String get pfcPhotoFirstLater =>
+      'Envoyer maintenant, ajouter la photo plus tard';
+
+  @override
+  String get pfcPhotoLaterTitle => 'Ajoutez la photo quand vous l’avez';
+
+  @override
+  String pfcPhotoLaterBody(String business) {
+    return '$business peut vous envoyer votre prix dès qu’elle la voit.';
+  }
+
+  @override
+  String get pfcPhotoLaterButton => 'Ajoutez votre photo';
+
+  @override
+  String get pfcPhotoLaterAskHint =>
+      'Ajoutez-la depuis la page de votre demande.';
+
+  @override
+  String get pfcPhotoCustomerTitle => 'Ajoutez votre photo';
+
+  @override
+  String get pfcOffersPickup => 'Propose la collecte';
+
+  @override
+  String get pfcCarOther => 'Autre (à saisir)';
+
+  @override
+  String get pfcCarTypeMake => 'Saisissez la marque';
+
+  @override
+  String get pfcCarTypeModel => 'Saisissez le modèle';
+
+  @override
+  String get pfcChooseMakeFirst => 'Choisissez d’abord la marque';
+
+  @override
+  String get pfcChooseModelFirst => 'Choisissez d’abord le modèle';
+
+  @override
+  String get pfcErrCarMake => 'Choisissez la marque.';
+
+  @override
+  String get pfcErrCarModel => 'Choisissez le modèle.';
+
+  @override
+  String get pfcErrCarYear => 'Choisissez l’année.';
+
+  @override
+  String get pfcPickupAddressHint => 'Rue, ville, État, code postal';
+
+  @override
+  String get pfcAirOnlyNote =>
+      'Par avion, les entreprises prennent des boîtes et de petits objets. Les barils et les voitures partent par bateau.';
+
+  @override
+  String pfcBoxUpTo(String inches, String cm) {
+    return 'Jusqu’à $inches po ($cm cm)';
+  }
+
+  @override
+  String pfcAskPriced(int priced) {
+    String _temp0 = intl.Intl.pluralLogic(
+      priced,
+      locale: localeName,
+      other: '$priced ont un prix',
+      one: '1 a un prix',
+      zero: 'Pas encore de prix',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String askAnswered(int answered) {
+    String _temp0 = intl.Intl.pluralLogic(
+      answered,
+      locale: localeName,
+      other: '$answered entreprises ont répondu',
+      one: '1 entreprise a répondu',
+      zero: 'Aucune réponse pour l’instant',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pfcClosedDay => 'Fermé ce jour-là. Choisissez un autre jour.';
+
+  @override
+  String get pfcFieldRequired => 'Obligatoire';
 }

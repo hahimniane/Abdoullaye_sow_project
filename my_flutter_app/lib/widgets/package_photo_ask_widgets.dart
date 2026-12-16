@@ -83,7 +83,9 @@ class PhotoAskBlock extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  l10n.prqPhotoAskTitle(request.businessName),
+                  ask.isCustomerSourced
+                      ? l10n.pfcPhotoCustomerTitle
+                      : l10n.prqPhotoAskTitle(request.businessName),
                   key: const Key('photo-ask-title'),
                   style: const TextStyle(
                     fontSize: 16,
@@ -96,7 +98,9 @@ class PhotoAskBlock extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            l10n.prqPhotoAskLead,
+            ask.isCustomerSourced
+                ? l10n.pfcPhotoLaterBody(request.businessName)
+                : l10n.prqPhotoAskLead,
             style: const TextStyle(
               fontSize: 13,
               height: 1.35,

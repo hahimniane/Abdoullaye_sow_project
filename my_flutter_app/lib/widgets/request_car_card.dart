@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../data/car_catalog.dart';
 import '../l10n/app_localizations.dart';
+import '../services/car_form_lists.dart';
 import '../services/package_cars.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -53,15 +54,51 @@ class _RequestCarCardState extends State<RequestCarCard> {
   bool _failed = false;
   Timer? _timeout;
 
+  /// "Other (type it)" was chosen for the make / the model: a text field
+  /// shows instead of (under) the list. A make or model that came back from
+  /// a saved draft and is not in the list starts as typed.
+  bool _otherMake = false;
+  bool _otherModel = false;
+  late final TextEditingController _makeText = TextEditingController(
+    text: widget.car.make,
+  );
+  late final TextEditingController _modelText = TextEditingController(
+    text: widget.car.model,
+  );
+
   @override
   void initState() {
     super.initState();
     if (!_ready) _load();
+    _syncOtherFromCar();
+  }
+
+  /// Decides, once the list is known, whether the make / model the car holds
+  /// is a typed one.
+  void _syncOtherFromCar() {
+    if (!_ready) return;
+    final catalog = CarCatalog.instance;
+    final makes = formCarMakes(catalog.getMakes());
+    final make = widget.car.make.trim();
+    if (make.isNotEmpty && canonicalListed(make, makes).isEmpty) {
+      _otherMake = true;
+      _otherModel = true;
+    }
+    final model = widget.car.model.trim();
+    if (!_otherMake && model.isNotEmpty) {
+      final models = formCarModels(
+        canonicalListed(make, makes),
+        catalog.getModels(canonicalListed(make, makes)),
+      );
+      if (canonicalListed(model, models).isEmpty) _otherModel = true;
+    }
   }
 
   @override
   void dispose() {
     _timeout?.cancel();
+    _makeText.dispose();
+    _modelText.dispose();
     super.dispose();
   }
 
@@ -79,6 +116,7 @@ class _RequestCarCardState extends State<RequestCarCard> {
       setState(() {
         _ready = CarCatalog.instance.isLoaded;
         _failed = !_ready;
+        _syncOtherFromCar();
       });
     } catch (_) {
       if (!mounted) return;
@@ -93,18 +131,28 @@ class _RequestCarCardState extends State<RequestCarCard> {
     final car = widget.car;
     final i = widget.index;
     final catalog = CarCatalog.instance;
-    final makes = _ready ? catalog.getMakes() : const <String>[];
-    final make = _ready ? catalog.canonicalMake(car.make) : '';
-    final models = _ready && make.isNotEmpty
-        ? catalog.getModels(make)
+    final makes = _ready
+        ? formCarMakes(catalog.getMakes())
         : const <String>[];
-    final model = _ready && make.isNotEmpty
-        ? catalog.canonicalModel(make, car.model)
-        : '';
-    final years = _ready && model.isNotEmpty
-        ? catalog.getYears(make, model)
+    final listedMake = _ready ? canonicalListed(car.make, makes) : '';
+    final make = _otherMake ? '' : listedMake;
+    final models = _ready && listedMake.isNotEmpty && !_otherMake
+        ? formCarModels(listedMake, catalog.getModels(listedMake))
         : const <String>[];
+    final listedModel = canonicalListed(car.model, models);
+    final model = _otherModel ? '' : listedModel;
+    final hasMake = car.make.trim().isNotEmpty;
+    final hasModel = car.model.trim().isNotEmpty;
+    final years = formCarYears(DateTime.now().year);
     final year = years.contains(car.year) ? car.year : '';
+    // The errors name the empty field, and each goes as soon as its field is
+    // filled.
+    final showEmpty = widget.errors.contains('car_invalid');
+    final empty = emptyCarFields(
+      make: car.make,
+      model: car.model,
+      year: car.year,
+    );
     final name = car.description;
     final vinBad = vinProblem(car.vin);
     return RequestCard(
@@ -187,57 +235,136 @@ class _RequestCarCardState extends State<RequestCarCard> {
             ),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<String>(
-            key: ValueKey('request-car-make:$i:$make'),
-            initialValue: make.isEmpty ? null : make,
+            key: ValueKey('request-car-make:$i:$make${_otherMake ? ':other' : ''}'),
+            initialValue: _otherMake
+                ? carOtherValue
+                : (make.isEmpty ? null : make),
             isExpanded: true,
-            decoration: InputDecoration(labelText: l10n.make),
+            decoration: InputDecoration(
+              labelText: l10n.make,
+              errorText: showEmpty && empty.make ? l10n.pfcErrCarMake : null,
+            ),
             items: [
               for (final m in makes) DropdownMenuItem(value: m, child: Text(m)),
+              DropdownMenuItem(
+                value: carOtherValue,
+                child: Text(l10n.pfcCarOther),
+              ),
             ],
             onChanged: widget.enabled && _ready
-                ? (value) => widget.onChanged(
-                    car.copyWith(make: value ?? '', model: '', year: ''),
-                  )
+                ? (value) {
+                    final other = value == carOtherValue;
+                    setState(() {
+                      _otherMake = other;
+                      _otherModel = other;
+                      _makeText.clear();
+                      _modelText.clear();
+                    });
+                    widget.onChanged(
+                      car.copyWith(
+                        make: other ? '' : (value ?? ''),
+                        model: '',
+                        year: '',
+                      ),
+                    );
+                  }
                 : null,
           ),
+          if (_otherMake) ...[
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              key: Key('request-car-make-text:$i'),
+              controller: _makeText,
+              enabled: widget.enabled,
+              maxLength: carTextMax,
+              autocorrect: false,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (text) =>
+                  widget.onChanged(car.copyWith(make: typingCarText(text))),
+              decoration: InputDecoration(
+                labelText: l10n.pfcCarTypeMake,
+                counterText: '',
+                errorText: showEmpty && empty.make ? l10n.pfcErrCarMake : null,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<String>(
-            key: ValueKey('request-car-model:$i:$make:$model'),
-            initialValue: model.isEmpty ? null : model,
+            key: ValueKey('request-car-model:$i:$make:$model${_otherModel ? ':other' : ''}'),
+            initialValue: _otherModel
+                ? carOtherValue
+                : (model.isEmpty ? null : model),
             isExpanded: true,
-            decoration: InputDecoration(labelText: l10n.model),
+            decoration: InputDecoration(
+              labelText: l10n.model,
+              helperText: hasMake ? null : l10n.pfcChooseMakeFirst,
+              errorText: showEmpty && hasMake && empty.model
+                  ? l10n.pfcErrCarModel
+                  : null,
+            ),
             items: [
               for (final m in models)
                 DropdownMenuItem(value: m, child: Text(m)),
+              DropdownMenuItem(
+                value: carOtherValue,
+                child: Text(l10n.pfcCarOther),
+              ),
             ],
-            onChanged: widget.enabled && make.isNotEmpty
-                ? (value) => widget.onChanged(
-                    car.copyWith(model: value ?? '', year: ''),
-                  )
+            onChanged: widget.enabled && hasMake
+                ? (value) {
+                    final other = value == carOtherValue;
+                    setState(() {
+                      _otherModel = other;
+                      _modelText.clear();
+                    });
+                    widget.onChanged(
+                      car.copyWith(
+                        model: other ? '' : (value ?? ''),
+                        year: '',
+                      ),
+                    );
+                  }
                 : null,
           ),
+          if (_otherModel) ...[
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              key: Key('request-car-model-text:$i'),
+              controller: _modelText,
+              enabled: widget.enabled && hasMake,
+              maxLength: carTextMax,
+              autocorrect: false,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (text) =>
+                  widget.onChanged(car.copyWith(model: typingCarText(text))),
+              decoration: InputDecoration(
+                labelText: l10n.pfcCarTypeModel,
+                counterText: '',
+                errorText: showEmpty && hasMake && empty.model
+                    ? l10n.pfcErrCarModel
+                    : null,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<String>(
             key: ValueKey('request-car-year:$i:$make:$model:$year'),
             initialValue: year.isEmpty ? null : year,
             isExpanded: true,
-            decoration: InputDecoration(labelText: l10n.year),
+            decoration: InputDecoration(
+              labelText: l10n.year,
+              helperText: hasModel ? null : l10n.pfcChooseModelFirst,
+              errorText: showEmpty && hasModel && empty.year
+                  ? l10n.pfcErrCarYear
+                  : null,
+            ),
             items: [
               for (final y in years) DropdownMenuItem(value: y, child: Text(y)),
             ],
-            onChanged: widget.enabled && model.isNotEmpty
+            onChanged: widget.enabled && hasModel
                 ? (value) => widget.onChanged(car.copyWith(year: value ?? ''))
                 : null,
           ),
-          if (widget.errors.contains('car_invalid'))
-            Padding(
-              padding: const EdgeInsets.only(top: 5, left: 4),
-              child: Text(
-                l10n.odrCarInvalid,
-                key: Key('request-car-error:$i'),
-                style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
-              ),
-            ),
           const SizedBox(height: AppSpacing.md),
           Text(
             l10n.odrRunsQuestion,

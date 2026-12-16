@@ -569,6 +569,7 @@ class RequestPhotoAsk {
     this.pieceIds = const [],
     this.done = false,
     this.retryAtMs = 0,
+    this.source = '',
   });
 
   /// Null when [value] is not a map (no ask).
@@ -589,8 +590,17 @@ class RequestPhotoAsk {
       pieceIds: ids,
       done: doneMs != null || m['done'] == true,
       retryAtMs: _int(m['retryAtMs']),
+      // An older server sends none: the business asked.
+      source: _text(m['source']),
     );
   }
+
+  /// Who made the ask: `customer` ("Send now, add the photo later": the
+  /// customer sent without a photo), anything else / '' = the business.
+  final String source;
+
+  /// The customer's own "add the photo later", never the business asking.
+  bool get isCustomerSourced => source == 'customer';
 
   /// When the business may ask again, when the document says (0 = unknown).
   final int retryAtMs;
@@ -1425,6 +1435,27 @@ class RequestBusiness {
   final bool acceptRequests;
 }
 
+/// Where a business is: its city and 2-letter state (`area: {city, state}`
+/// on an option). An older server sends none.
+class RequestArea {
+  const RequestArea({this.city = '', this.state = ''});
+
+  /// Null-safe: anything that is not a `{city, state}` map reads as none.
+  factory RequestArea.fromMap(Object? value) {
+    if (value is! Map) return const RequestArea();
+    final m = _map(value);
+    return RequestArea(city: _text(m['city']), state: _text(m['state']));
+  }
+
+  final String city;
+  final String state;
+
+  bool get isEmpty => city.isEmpty && state.isEmpty;
+
+  /// "Bronx, NY", "NY" or "" (never a street).
+  String get text => [city, state].where((p) => p.isNotEmpty).join(', ');
+}
+
 /// One business × destination a customer may send to.
 class RequestOption {
   const RequestOption({
@@ -1454,6 +1485,7 @@ class RequestOption {
     this.takesCars = false,
     this.carsOnly = false,
     this.handoffToArrange = false,
+    this.area = const RequestArea(),
   });
 
   factory RequestOption.fromMap(Object? value) {
@@ -1516,8 +1548,12 @@ class RequestOption {
       // (docs/ONE_DOOR.md section 9). Missing reads as no.
       carsOnly: m['carsOnly'] == true,
       handoffToArrange: arrange,
+      area: RequestArea.fromMap(m['area']),
     );
   }
+
+  /// Where the business is ("Bronx, NY"); empty from an older server.
+  final RequestArea area;
 
   final String businessId;
   final String businessName;
@@ -2118,7 +2154,10 @@ bool pieceNeedsDescription(RequestPieceDraft piece) =>
 
 /// The `submitPackageRequest` body (§8.5). Only the handoff's own fields are
 /// sent: a pickup address never rides along with a drop-off.
-Map<String, Object?> submitRequestPayload(RequestDraft draft) {
+Map<String, Object?> submitRequestPayload(
+  RequestDraft draft, {
+  bool photoLater = false,
+}) {
   final bring = draft.handoff == requestHandoffBringIn;
   final note = draft.pickupNote.trim();
   final window = draft.plannedWindow;
@@ -2151,6 +2190,9 @@ Map<String, Object?> submitRequestPayload(RequestDraft draft) {
     'pieces': [for (final p in draft.pieces) requestPiecePayload(p)],
     'language': draft.language,
     'idempotencyKey': draft.idempotencyKey,
+    // "Send now, add the photo later": the server stores a customer-sourced
+    // photoAsk for the pieces that need one.
+    if (photoLater) 'photoLater': true,
   };
 }
 

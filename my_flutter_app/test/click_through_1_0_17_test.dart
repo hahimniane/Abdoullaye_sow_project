@@ -666,11 +666,11 @@ void main() {
       );
     });
 
-    test('baril, carton, autre; a piece is a colis', () {
+    test('baril, boîte, autre; a piece is a colis', () {
       final fr = lookupAppLocalizations(const Locale('fr'));
       expect(
         [fr.pcsKindBarrel, fr.pcsKindBox, fr.pcsKindOther],
-        ['Baril', 'Carton', 'Autre'],
+        ['Baril', 'Boîte', 'Autre'],
       );
       expect(
         [fr.prqKindBarrel, fr.prqKindBox],
@@ -678,7 +678,7 @@ void main() {
       );
       expect(fr.pcsAddPiece, 'Ajouter un autre colis');
       expect(fr.pcsPieceCount(3), '3 colis');
-      expect(fr.pcsBoxesCount(2), '2 cartons');
+      expect(fr.pcsBoxesCount(2), '2 boîtes');
       expect(fr.volumePiecesReceived(1), '1 colis reçu');
       final arb = File('lib/l10n/app_fr.arb').readAsStringSync();
       expect(RegExp(r'fûts?\b', caseSensitive: false).hasMatch(arb), isFalse);

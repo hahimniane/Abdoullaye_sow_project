@@ -1,0 +1,306 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_flutter_app/l10n/app_localizations.dart';
+import 'package:my_flutter_app/screens/package_request_form_screen.dart';
+import 'package:my_flutter_app/services/package_form_clarity.dart';
+import 'package:my_flutter_app/services/package_request_draft.dart';
+import 'package:my_flutter_app/services/package_requests.dart';
+import 'package:my_flutter_app/theme/app_theme.dart';
+import 'package:my_flutter_app/widgets/package_form_clarity_widgets.dart';
+
+import 'fixtures/fake_package_requests.dart';
+
+const _customer = RequestCustomer(
+  uid: 'u1',
+  name: 'Fatou Diallo',
+  phone: '+19175551234',
+);
+
+Map<String, Object?> _option(String id, String name) => {
+  'businessId': id,
+  'businessName': name,
+  'country': {'id': 'guinea', 'name': 'Guinea'},
+  'barrelPriceCents': 20000,
+  'area': {'city': 'Bronx', 'state': 'NY'},
+  'bringIn': {
+    'available': true,
+    'locations': [
+      {
+        'id': 'loc1',
+        'label': 'Bronx shop',
+        'address': '1 Main St, Bronx',
+        'hours': RequestWeekHours.standard().toMap(),
+      },
+    ],
+  },
+  'collect': {'available': false},
+  'routes': {'sea': null, 'air': null},
+};
+
+Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
+  theme: AppTheme.light,
+  locale: locale,
+  supportedLocales: AppLocalizations.supportedLocales,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  home: Scaffold(body: child),
+);
+
+class _Memory implements RequestDraftStorage {
+  final data = <String, String>{};
+  @override
+  Future<String?> read(String key) async => data[key];
+  @override
+  Future<void> write(String key, String value) async => data[key] = value;
+  @override
+  Future<void> remove(String key) async => data.remove(key);
+}
+
+Future<void> _form(
+  WidgetTester tester,
+  FakePackageRequests fake, {
+  RequestDraftStore? store,
+  Locale locale = const Locale('en'),
+}) async {
+  tester.view.physicalSize = const Size(430, 3200);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light,
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: PackageRequestFormScreen(
+        service: fake,
+        customer: _customer,
+        clock: () => DateTime.utc(2026, 10, 22, 16),
+        photoPicker: (_) async => null,
+        addressSuggestions: (_) async => const [],
+        draftStore:
+            store ?? RequestDraftStore(storage: _Memory()),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  final finder = find.byKey(Key(key));
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('"Add a photo first?" sheet', () {
+    for (final entry in {
+      'photo-reminder-add': PhotoReminderChoice.addPhoto,
+      'photo-reminder-without': PhotoReminderChoice.sendWithout,
+      'photo-reminder-later': PhotoReminderChoice.sendLater,
+    }.entries) {
+      testWidgets('${entry.key} answers ${entry.value.name}', (tester) async {
+        PhotoReminderChoice? got;
+        await tester.pumpWidget(
+          _app(
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () async =>
+                    got = await showPhotoReminderSheet(context),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.text('Add a photo first?'), findsOneWidget);
+        expect(
+          find.text('A photo lets the business send your price right away.'),
+          findsOneWidget,
+        );
+        expect(find.text('Send without a photo'), findsOneWidget);
+        expect(find.text('Send now, add the photo later'), findsOneWidget);
+        await tester.tap(find.byKey(Key(entry.key)));
+        await tester.pumpAndSettle();
+        expect(got, entry.value);
+      });
+    }
+
+    testWidgets('in French', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showPhotoReminderSheet(context),
+              child: const Text('open'),
+            ),
+          ),
+          locale: const Locale('fr'),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ajouter une photo d’abord ?'), findsOneWidget);
+      expect(
+        find.text('Envoyer maintenant, ajouter la photo plus tard'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('the progress bar says Step N of M, in both languages', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const RequestProgressBar(progress: RequestProgress(2, 6))),
+    );
+    expect(find.text('Step 2 of 6'), findsOneWidget);
+    await tester.pumpWidget(
+      _app(
+        const RequestProgressBar(progress: RequestProgress(2, 5)),
+        locale: const Locale('fr'),
+      ),
+    );
+    expect(find.text('Étape 2 sur 5'), findsOneWidget);
+  });
+
+  testWidgets('the draft banner offers Continue and Start over', (
+    tester,
+  ) async {
+    var cont = 0, over = 0;
+    await tester.pumpWidget(
+      _app(
+        RequestDraftBanner(
+          hadPhotos: true,
+          onContinue: () => cont++,
+          onStartOver: () => over++,
+        ),
+      ),
+    );
+    expect(find.text('Continue where you left off?'), findsOneWidget);
+    expect(find.textContaining('Add them again'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('request-draft-continue')));
+    await tester.tap(find.byKey(const Key('request-draft-start-over')));
+    expect((cont, over), (1, 1));
+  });
+
+  group('the form', () {
+    testWidgets('one business: preselected, named, no number, trust line', (
+      tester,
+    ) async {
+      final fake = FakePackageRequests()
+        ..options = RequestOptions.fromResponse({
+          'options': [_option('b1', 'Dala Shipping')],
+        });
+      await _form(tester, fake);
+      expect(find.textContaining(RegExp(r'^Step \d of \d$')), findsOneWidget);
+      await _tap(tester, 'request-barrels:plus');
+      await _tap(tester, 'request-bring-in');
+      // Preselected: Continue is possible at once, the check is filled.
+      final check = tester.widget<Icon>(
+        find.byKey(const Key('request-check:b1')),
+      );
+      expect(check.icon, Icons.check_circle);
+      expect(
+        find.text('Dala Shipping is accepting requests for Guinea right now.'),
+        findsOneWidget,
+      );
+      expect(find.text('Bronx, NY'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'\d+ businesses')), findsNothing);
+      expect(find.text('Step 5 of 6'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('request-send')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const Key('request-trust-line')), findsOneWidget);
+      expect(
+        find.text(
+          'Only the business you chose sees your number. It answers on WhatsApp. Nothing is paid now.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('request-payment-note')), findsOneWidget);
+    });
+
+    testWidgets('a box with no photo or price asks before sending', (
+      tester,
+    ) async {
+      final fake = FakePackageRequests()
+        ..options = RequestOptions.fromResponse({
+          'options': [_option('b1', 'Dala Shipping')],
+        });
+      await _form(tester, fake);
+      await _tap(tester, 'request-add-else');
+      await tester.enterText(
+        find.byKey(const Key('request-else-description:0')),
+        'A big TV',
+      );
+      await _tap(tester, 'request-bring-in');
+      // Day and window, then people.
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('request-send')), findsOneWidget);
+    });
+
+    testWidgets('a kept draft is offered, then put back or dropped', (
+      tester,
+    ) async {
+      final storage = _Memory();
+      final now = DateTime.utc(2026, 10, 22, 16);
+      final store = RequestDraftStore(storage: storage, clock: () => now);
+      await store.save(
+        'u1.all',
+        const RequestFormDraft(
+          countryId: 'guinea',
+          mode: 'sea',
+          barrels: 2,
+          senderName: 'Kept Name',
+        ),
+      );
+      final fake = FakePackageRequests()
+        ..options = RequestOptions.fromResponse({
+          'options': [_option('b1', 'Dala Shipping')],
+        });
+      await _form(tester, fake, store: store);
+      expect(find.text('Continue where you left off?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('request-draft-continue')));
+      await tester.pumpAndSettle();
+      expect(find.text('Continue where you left off?'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('request-barrels')),
+          matching: find.text('2'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Start over forgets the draft', (tester) async {
+      final storage = _Memory();
+      final now = DateTime.utc(2026, 10, 22, 16);
+      final store = RequestDraftStore(storage: storage, clock: () => now);
+      await store.save(
+        'u1.all',
+        const RequestFormDraft(countryId: 'guinea', mode: 'sea', barrels: 1),
+      );
+      final fake = FakePackageRequests()
+        ..options = RequestOptions.fromResponse({
+          'options': [_option('b1', 'Dala Shipping')],
+        });
+      await _form(tester, fake, store: store);
+      await tester.tap(find.byKey(const Key('request-draft-start-over')));
+      await tester.pumpAndSettle();
+      expect(find.text('Continue where you left off?'), findsNothing);
+      expect(storage.data, isEmpty);
+    });
+  });
+}

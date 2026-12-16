@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../services/package_form_clarity.dart';
 import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_requests.dart';
@@ -249,29 +250,38 @@ class RequestPill extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: AppMotion.press,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected ? AppColors.mist : AppColors.parchment,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(
             color: selected ? AppColors.cobalt : AppColors.rule,
             width: selected ? 1.5 : 1,
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: selected ? AppColors.cobaltDeep : AppColors.ink,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? AppColors.cobaltDeep : AppColors.ink,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// The four sorts and three filters above the comparison.
+/// The sorts and filters above the comparison: only those with data behind
+/// them ([tools]), and nothing at all when there is nothing to choose.
 class RequestCompareControls extends StatelessWidget {
   const RequestCompareControls({
     super.key,
@@ -279,7 +289,16 @@ class RequestCompareControls extends StatelessWidget {
     required this.filters,
     required this.onSort,
     required this.onFilters,
+    this.tools = const CompareTools(
+      sorts: priceSorts,
+      picksUp: true,
+      paysBack: true,
+      rated: true,
+    ),
   });
+
+  /// What is worth offering for the rows on screen.
+  final CompareTools tools;
 
   final String sort;
   final CompareFilters filters;
@@ -296,7 +315,7 @@ class RequestCompareControls extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final s in priceSorts)
+            for (final s in tools.sorts)
               RequestPill(
                 key: Key('request-sort:$s'),
                 label: sortLabel(l10n, s),
@@ -305,33 +324,39 @@ class RequestCompareControls extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            RequestPill(
-              key: const Key('request-filter:picksUp'),
-              label: l10n.spkFilterPicksUp,
-              selected: filters.picksUp,
-              onTap: () =>
-                  onFilters(filters.copyWith(picksUp: !filters.picksUp)),
-            ),
-            RequestPill(
-              key: const Key('request-filter:paysBack'),
-              label: l10n.spkFilterPaysBack,
-              selected: filters.paysBack,
-              onTap: () =>
-                  onFilters(filters.copyWith(paysBack: !filters.paysBack)),
-            ),
-            RequestPill(
-              key: const Key('request-filter:rated'),
-              label: l10n.spkFilterRated,
-              selected: filters.rated,
-              onTap: () => onFilters(filters.copyWith(rated: !filters.rated)),
-            ),
-          ],
-        ),
+        if (tools.anyFilter) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              if (tools.picksUp)
+                RequestPill(
+                  key: const Key('request-filter:picksUp'),
+                  label: l10n.spkFilterPicksUp,
+                  selected: filters.picksUp,
+                  onTap: () =>
+                      onFilters(filters.copyWith(picksUp: !filters.picksUp)),
+                ),
+              if (tools.paysBack)
+                RequestPill(
+                  key: const Key('request-filter:paysBack'),
+                  label: l10n.spkFilterPaysBack,
+                  selected: filters.paysBack,
+                  onTap: () =>
+                      onFilters(filters.copyWith(paysBack: !filters.paysBack)),
+                ),
+              if (tools.rated)
+                RequestPill(
+                  key: const Key('request-filter:rated'),
+                  label: l10n.spkFilterRated,
+                  selected: filters.rated,
+                  onTap: () =>
+                      onFilters(filters.copyWith(rated: !filters.rated)),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -350,7 +375,12 @@ class RequestComparisonCard extends StatelessWidget {
     required this.locale,
     this.showRadio = true,
     this.tickBox = false,
+    this.collecting = false,
   });
+
+  /// The customer chose "Collect from me": the row says where the business
+  /// collects instead of where it is.
+  final bool collecting;
 
   final ComparisonRow row;
   final bool selected;
@@ -361,6 +391,18 @@ class RequestComparisonCard extends StatelessWidget {
   /// A tick box instead of a radio: the customer may ask several businesses
   /// (docs/ASK_BUSINESSES.md §8.1). [selected] then means ticked.
   final bool tickBox;
+
+  /// Where the business is ("Bronx, NY"), or where it collects when the
+  /// customer chose "Collect from me"; null when it says neither.
+  String? _placeLine(AppLocalizations l10n) {
+    final option = row.option;
+    if (collecting) {
+      final areas = option.collectAreas.trim();
+      if (areas.isNotEmpty) return l10n.prqCollectAreas(areas);
+    }
+    final place = option.area.text;
+    return place.isEmpty ? null : place;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -378,7 +420,7 @@ class RequestComparisonCard extends StatelessWidget {
         child: AnimatedContainer(
           duration: AppMotion.press,
           margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
             color: selected ? AppColors.mist : AppColors.parchment,
             borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
@@ -410,23 +452,45 @@ class RequestComparisonCard extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                   ] else if (showRadio && !tickBox) ...[
-                    Icon(
-                      selected
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_off,
-                      size: 18,
-                      color: selected ? AppColors.cobalt : AppColors.muted,
+                    // The chosen business is a filled check, never a bare
+                    // dot: the state reads at a glance.
+                    Semantics(
+                      selected: selected,
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          selected
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          key: Key('request-check:${option.businessId}'),
+                          size: 22,
+                          color: selected ? AppColors.cobalt : AppColors.muted,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                   ],
                   Expanded(
-                    child: Text(
-                      option.businessName,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: muted,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          option.businessName,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: muted,
+                          ),
+                        ),
+                        if (_placeLine(l10n) case final String place)
+                          Text(
+                            place,
+                            key: Key('request-row-area:${option.businessId}'),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   if (enabled && row.priceKind != RowPriceKind.partial) ...[
@@ -522,17 +586,21 @@ class RequestComparisonCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              const SizedBox(height: 4),
-              Text(
-                option.hasRating
-                    ? l10n.spkRating(
-                        option.rating!.toStringAsFixed(1),
-                        '${option.reviewCount}',
-                      )
-                    : l10n.spkNoRating,
-                key: Key('request-row-rating:${option.businessId}'),
-                style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
-              ),
+              // An option with no data behind it (no ratings yet) says nothing.
+              if (option.hasRating) ...[
+                const SizedBox(height: 4),
+                Text(
+                  l10n.spkRating(
+                    option.rating!.toStringAsFixed(1),
+                    '${option.reviewCount}',
+                  ),
+                  key: Key('request-row-rating:${option.businessId}'),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ],
               if (tickBox && enabled && option.askSlow)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -571,18 +639,13 @@ class RequestComparisonCard extends StatelessWidget {
                     ),
                   ),
                 )
-              else if (option.collectAvailable || option.coversLoss)
+              else if (option.coversLoss)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      if (option.collectAvailable)
-                        RequestBadge(
-                          icon: Icons.local_shipping_outlined,
-                          label: l10n.spkFilterPicksUp,
-                        ),
                       if (option.coversLoss)
                         RequestBadge(
                           icon: Icons.verified_user_outlined,

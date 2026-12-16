@@ -457,14 +457,14 @@ void main() {
     testWidgets('French on a narrow phone', (tester) async {
       await open(tester, locale: const Locale('fr'), width: 320);
       await _tap(tester, 'request-add-box');
-      expect(find.text('Cartons'), findsWidgets);
+      expect(find.text('Boîtes'), findsWidgets);
       expect(find.text('Petite'), findsOneWidget);
       expect(find.text('Moyenne'), findsOneWidget);
       expect(find.text('Grande'), findsOneWidget);
       expect(find.text('Très grande'), findsOneWidget);
       expect(find.text('Pas sûr de la taille ? Estimez-la en 3D'), findsOneWidget);
       await _tap(tester, 'request-box-inches:0');
-      expect(find.text('Votre carton'), findsOneWidget);
+      expect(find.text('Votre boîte'), findsOneWidget);
       expect(find.text('Utiliser ces pouces'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -1027,7 +1027,7 @@ void main() {
 
     testWidgets('French on a narrow phone', (tester) async {
       await open(tester, locale: const Locale('fr'), width: 320);
-      expect(find.text('Tailles de cartons'), findsOneWidget);
+      expect(find.text('Tailles de boîtes'), findsOneWidget);
       expect(find.text('Très grande : vous donnez le prix'), findsOneWidget);
       expect(find.text('Moyenne'), findsOneWidget);
       expect(tester.takeException(), isNull);

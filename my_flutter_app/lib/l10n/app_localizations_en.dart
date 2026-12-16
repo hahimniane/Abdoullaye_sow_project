@@ -7829,17 +7829,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String freightQuoteAskedBusinesses(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count businesses can answer',
-      one: '1 business can answer',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get waitingForFreightQuotes => 'Waiting for prices';
 
   @override
@@ -7933,16 +7922,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get freightQuoteRequestSent => 'Request sent';
 
   @override
-  String freightQuoteRequestSentSubtitle(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          '$count businesses on this route have it and can answer with a price.',
-      one: '1 business on this route has it and can answer with a price.',
-    );
-    return '$_temp0';
-  }
+  String get freightQuoteRequestSentSubtitle =>
+      'Businesses on this route have it and can answer with a price.';
 
   @override
   String get couldNotLoadFreightQuotesSubtitle =>
@@ -18094,7 +18075,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'The business collects your pieces and you pay then.';
 
   @override
-  String get prqPayAtHandover => 'Pay when you hand it over.';
+  String get prqPayAtHandover =>
+      'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.';
 
   @override
   String get prqNext3Arrange =>
@@ -18298,10 +18280,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqBusinessNote => 'Note from the business';
 
   @override
-  String get prqPayAtDropOff => 'You pay at drop-off.';
+  String get prqPayAtDropOff =>
+      'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.';
 
   @override
-  String get prqPayAtPickup => 'You pay when it is collected.';
+  String get prqPayAtPickup =>
+      'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.';
 
   @override
   String get prqNotBinding =>
@@ -18807,7 +18791,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqErrPieceKind => 'Choose barrel, box or other for each piece.';
 
   @override
-  String get prqErrPieceDescription => 'Say what it is.';
+  String get prqErrPieceDescription => 'Tell us what it is.';
 
   @override
   String get prqErrTextTooLong => 'Some text is too long. Shorten it.';
@@ -22847,7 +22831,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spkElseAdd => 'Add something else';
 
   @override
-  String get spkPickUp => 'Pick it up';
+  String get spkPickUp => 'Collect from me';
 
   @override
   String get spkPickUpNote => 'The business comes and gets it';
@@ -22880,7 +22864,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spkSortSoonest => 'Soonest departure';
 
   @override
-  String get spkFilterPicksUp => 'Picks up';
+  String get spkFilterPicksUp => 'Offers pickup';
 
   @override
   String get spkFilterPaysBack => 'Pays back if lost';
@@ -22900,7 +22884,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkRowWaiting(String items) {
-    return 'Waiting for a price: $items';
+    return 'The business will send a price for: $items';
   }
 
   @override
@@ -22943,11 +22927,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkPickupIncluded(String fee) {
-    return 'Includes $fee pickup';
+    return 'Pickup fee: $fee';
   }
 
   @override
-  String get spkPickupFeePending => 'Pickup fee set by the business';
+  String get spkPickupFeePending => 'Pickup fee: the business will confirm it';
 
   @override
   String spkNoBusinessSea(String country) {
@@ -22989,17 +22973,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSendReadyBring(String total) {
-    return 'Total $total. You pay at drop-off, no card now.';
+    return 'Total $total.';
   }
 
   @override
   String spkSendReadyHandover(String total) {
-    return 'Total $total. You pay when you hand it over, no card now.';
+    return 'Total $total.';
   }
 
   @override
   String spkSendReadyPickup(String total) {
-    return 'Total $total. You pay when it is picked up, no card now.';
+    return 'Total $total.';
   }
 
   @override
@@ -24530,11 +24514,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askSelectAll => 'Select all';
 
   @override
-  String askSelectedCount(int selected, int total) {
-    return '$selected of $total selected';
-  }
-
-  @override
   String askTickLabel(String business) {
     return 'Select $business';
   }
@@ -24546,16 +24525,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askButtonNone => 'Select a business first';
 
   @override
-  String askButtonAll(int count) {
-    return 'Ask all $count for their price';
-  }
-
-  @override
-  String askButtonSome(int count) {
-    return 'Ask $count businesses for their price';
-  }
-
-  @override
   String get askHelperNone =>
       'Tick the businesses you want a price from, or select all.';
 
@@ -24564,9 +24533,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Each business you select gets your request and sends you its price. You pick the one you like.';
 
   @override
-  String askHelperSome(int count) {
-    return 'Only the $count businesses you selected get your request.';
-  }
+  String get askHelperSome =>
+      'Only the businesses you selected get your request.';
 
   @override
   String askHelperOnePriced(String business, String price) {
@@ -24614,9 +24582,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.';
 
   @override
-  String askSentTitle(int count) {
-    return 'Sent to $count businesses';
-  }
+  String get askSentTitle => 'Request sent';
 
   @override
   String get askSentSub =>
@@ -24624,11 +24590,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askSentPricesSoFar => 'Prices so far';
-
-  @override
-  String askSentOfCount(int priced, int count) {
-    return '$priced of $count';
-  }
 
   @override
   String get askSentFromList => 'From its price list';
@@ -24640,15 +24601,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askSentWaiting => 'Waiting';
 
   @override
-  String askSentLeftOut(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count businesses could not take this and were left out.',
-      one: '1 business could not take this and was left out.',
-    );
-    return '$_temp0';
-  }
+  String get askSentLeftOut =>
+      'Some businesses could not take this and were left out.';
 
   @override
   String askSentUntil(String when) {
@@ -24664,11 +24618,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askPageTitle => 'Your prices';
-
-  @override
-  String askAnswered(int answered, int total) {
-    return '$answered of $total businesses answered';
-  }
 
   @override
   String askPageSummary(String pieces, String country) {
@@ -24892,9 +24841,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askChosenDone => 'Chosen. The other businesses are told.';
 
   @override
-  String askMineTitle(int count) {
-    return 'Asked $count businesses';
-  }
+  String get askMineTitle => 'Prices asked from businesses';
 
   @override
   String askMineChooseBy(String when) {
@@ -26022,7 +25969,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pclYouSave => 'You save';
 
   @override
-  String get pclKnownSoFar => 'Known so far';
+  String get pclKnownSoFar => 'Price so far';
 
   @override
   String get pclBusinessWillPrice => 'The business will price this';
@@ -26250,7 +26197,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get odrCarsOnlyNote =>
-      'Nothing is paid now. The business sends you its price for the car first.';
+      'The business sends you its price for the car first.';
 
   @override
   String get odrCarListLoading => 'Loading the car list...';
@@ -26462,4 +26409,160 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get prqErrPhotoAskNoteLong =>
       'That note is too long (200 characters at most).';
+
+  @override
+  String get pfcPaymentNote =>
+      'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.';
+
+  @override
+  String pfcAcceptingOne(String name, String country) {
+    return '$name is accepting requests for $country right now.';
+  }
+
+  @override
+  String pfcAcceptingMany(String country) {
+    return 'Businesses accepting requests for $country';
+  }
+
+  @override
+  String get pfcAskThese => 'Ask these businesses';
+
+  @override
+  String get pfcSendMyRequest => 'Send my request';
+
+  @override
+  String get pfcRequestSent => 'Request sent';
+
+  @override
+  String get pfcShowMore => 'Show more';
+
+  @override
+  String get pfcTrustOne =>
+      'Only the business you chose sees your number. It answers on WhatsApp. Nothing is paid now.';
+
+  @override
+  String get pfcTrustMany =>
+      'Only the businesses you chose see your number. They answer on WhatsApp. Nothing is paid now.';
+
+  @override
+  String pfcStepOf(int step, int total) {
+    return 'Step $step of $total';
+  }
+
+  @override
+  String get pfcDraftTitle => 'Continue where you left off?';
+
+  @override
+  String get pfcDraftBody => 'Your answers were kept on this phone.';
+
+  @override
+  String get pfcDraftPhotos => 'Your photos were not kept. Add them again.';
+
+  @override
+  String get pfcDraftContinue => 'Continue';
+
+  @override
+  String get pfcDraftStartOver => 'Start over';
+
+  @override
+  String get pfcPhotoFirstTitle => 'Add a photo first?';
+
+  @override
+  String get pfcPhotoFirstBody =>
+      'A photo lets the business send your price right away.';
+
+  @override
+  String get pfcPhotoFirstAdd => 'Add a photo';
+
+  @override
+  String get pfcPhotoFirstWithout => 'Send without a photo';
+
+  @override
+  String get pfcPhotoFirstLater => 'Send now, add the photo later';
+
+  @override
+  String get pfcPhotoLaterTitle => 'Add the photo when you have it';
+
+  @override
+  String pfcPhotoLaterBody(String business) {
+    return '$business can send your price as soon as it sees it.';
+  }
+
+  @override
+  String get pfcPhotoLaterButton => 'Add your photo';
+
+  @override
+  String get pfcPhotoLaterAskHint => 'Add it from your request page.';
+
+  @override
+  String get pfcPhotoCustomerTitle => 'Add your photo';
+
+  @override
+  String get pfcOffersPickup => 'Offers pickup';
+
+  @override
+  String get pfcCarOther => 'Other (type it)';
+
+  @override
+  String get pfcCarTypeMake => 'Type the make';
+
+  @override
+  String get pfcCarTypeModel => 'Type the model';
+
+  @override
+  String get pfcChooseMakeFirst => 'Choose the make first';
+
+  @override
+  String get pfcChooseModelFirst => 'Choose the model first';
+
+  @override
+  String get pfcErrCarMake => 'Choose the make.';
+
+  @override
+  String get pfcErrCarModel => 'Choose the model.';
+
+  @override
+  String get pfcErrCarYear => 'Choose the year.';
+
+  @override
+  String get pfcPickupAddressHint => 'Street, city, state, ZIP';
+
+  @override
+  String get pfcAirOnlyNote =>
+      'By air, businesses take boxes and small items. Barrels and cars go by sea.';
+
+  @override
+  String pfcBoxUpTo(String inches, String cm) {
+    return 'Up to $inches in ($cm cm)';
+  }
+
+  @override
+  String pfcAskPriced(int priced) {
+    String _temp0 = intl.Intl.pluralLogic(
+      priced,
+      locale: localeName,
+      other: '$priced have a price',
+      one: '1 has a price',
+      zero: 'No price yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String askAnswered(int answered) {
+    String _temp0 = intl.Intl.pluralLogic(
+      answered,
+      locale: localeName,
+      other: '$answered businesses have answered',
+      one: '1 business has answered',
+      zero: 'No answer yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pfcClosedDay => 'Closed that day. Pick another day.';
+
+  @override
+  String get pfcFieldRequired => 'Required';
 }

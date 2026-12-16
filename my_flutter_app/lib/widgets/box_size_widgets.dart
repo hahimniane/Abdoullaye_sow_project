@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/box_sizes.dart';
-import '../services/package_price_list.dart' show boxSizeIds;
+import '../services/package_form_clarity.dart'
+    show boxLimitCentimetres, boxLimitInches;
+import '../services/package_price_list.dart' show boxSizeIds, boxSizes;
 import '../services/package_requests.dart' show RequestPiece, RequestSize;
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -42,6 +44,16 @@ class BoxSizePictureCard extends StatelessWidget {
 
   /// A line under the example ("The business will quote this size.").
   final String? note;
+
+  /// "Up to 24 × 18 × 18 in (61 × 46 × 46 cm)"; null for extra large.
+  String? _limitText(BuildContext context) {
+    final max = boxSizes.where((b) => b.id == sizeId).firstOrNull?.maxIn;
+    if (max == null) return null;
+    return AppLocalizations.of(context)!.pfcBoxUpTo(
+      boxLimitInches(max),
+      boxLimitCentimetres(max),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +106,17 @@ class BoxSizePictureCard extends StatelessWidget {
                     color: AppColors.ink,
                   ),
                 ),
+                if (_limitText(context) case final String limits)
+                  Text(
+                    limits,
+                    key: Key('box-size-limits:$sizeId'),
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
                 Text(
                   boxSizeExample(sizeId, language),
                   maxLines: 2,

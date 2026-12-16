@@ -3354,14 +3354,6 @@
       }
     }
   },
-  "freightQuoteAskedBusinesses": "{count, plural, =1{1 business can answer} other{{count} businesses can answer}}",
-  "@freightQuoteAskedBusinesses": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "waitingForFreightQuotes": "Waiting for prices",
   "waitingForFreightQuotesSubtitle": "The businesses on this route can see your parcel now. Prices appear here as they answer.",
   "freightQuoteCoversLoss": "{business} pays you back if this parcel is lost",
@@ -3429,15 +3421,8 @@
   "guestCheckoutNote": "Your tracking number arrives by email. Keep it to follow this booking.",
   "guestCheckoutChoiceTitle": "How would you like to continue?",
   "freightQuoteRequestSent": "Request sent",
-  "freightQuoteRequestSentSubtitle": "{count, plural, =1{1 business on this route has it and can answer with a price.} other{{count} businesses on this route have it and can answer with a price.}}",
+  "freightQuoteRequestSentSubtitle": "Businesses on this route have it and can answer with a price.",
   "couldNotLoadFreightQuotesSubtitle": "Your request was sent and is safe. Prices will appear here as soon as the connection is back.",
-  "@freightQuoteRequestSentSubtitle": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "continueToBooking": "Continue to booking",
   "freightQuoteChosenNext": "Add the receiver, the address and how the parcel reaches the business. You pay at the end, at the price you accepted.",
   "freightQuoteMovedNext": "Freight is now part of Send a package, so this price can no longer be booked here. Send your parcel as a package instead: you see each business's prices, pick one, and pay at drop-off or pickup.",
@@ -8895,7 +8880,7 @@
   "prqNext2": "Open the estimate and tap Confirm if it suits you.",
   "prqNext3Bring": "Bring your pieces on the day you planned and pay there.",
   "prqNext3Collect": "The business collects your pieces and you pay then.",
-  "prqPayAtHandover": "Pay when you hand it over.",
+  "prqPayAtHandover": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
   "prqNext3Arrange": "The business contacts you to arrange the hand-over, and you pay when you hand it over.",
   "prqSentPlanArrange": "The business will contact you to arrange the hand-over.",
   "prqSentPiecesHeading": "Your packages",
@@ -9063,8 +9048,8 @@
     }
   },
   "prqBusinessNote": "Note from the business",
-  "prqPayAtDropOff": "You pay at drop-off.",
-  "prqPayAtPickup": "You pay when it is collected.",
+  "prqPayAtDropOff": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
+  "prqPayAtPickup": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
   "prqNotBinding": "The final price is set when the business sees your pieces.",
   "prqToReceiver": "To {name} · {country}",
   "@prqToReceiver": {
@@ -9417,7 +9402,7 @@
   "prqErrPiecesRequired": "Add at least one piece.",
   "prqErrTooManyPieces": "20 pieces at most per request.",
   "prqErrPieceKind": "Choose barrel, box or other for each piece.",
-  "prqErrPieceDescription": "Say what it is.",
+  "prqErrPieceDescription": "Tell us what it is.",
   "prqErrTextTooLong": "Some text is too long. Shorten it.",
   "prqErrTooManyPhotos": "5 photos at most per piece.",
   "prqErrPhotoInvalid": "A photo couldn’t be used. Remove it and add it again.",
@@ -12666,7 +12651,7 @@
   "@spkElseAdd": {
     "description": "Button that adds a free-text piece."
   },
-  "spkPickUp": "Pick it up",
+  "spkPickUp": "Collect from me",
   "@spkPickUp": {
     "description": "Choice: the business comes and gets the package."
   },
@@ -12710,7 +12695,7 @@
   "@spkSortSoonest": {
     "description": "Sort: soonest departure."
   },
-  "spkFilterPicksUp": "Picks up",
+  "spkFilterPicksUp": "Offers pickup",
   "@spkFilterPicksUp": {
     "description": "Filter and badge: the business picks up."
   },
@@ -12740,7 +12725,7 @@
       }
     }
   },
-  "spkRowWaiting": "Waiting for a price: {items}",
+  "spkRowWaiting": "The business will send a price for: {items}",
   "@spkRowWaiting": {
     "description": "A row's pieces the business still has to price.",
     "placeholders": {
@@ -12812,7 +12797,7 @@
   "@spkNoDropOff": {
     "description": "A business with no drop-off location."
   },
-  "spkPickupIncluded": "Includes {fee} pickup",
+  "spkPickupIncluded": "Pickup fee: {fee}",
   "@spkPickupIncluded": {
     "description": "Under a total: the pickup fee it contains.",
     "placeholders": {
@@ -12821,7 +12806,7 @@
       }
     }
   },
-  "spkPickupFeePending": "Pickup fee set by the business",
+  "spkPickupFeePending": "Pickup fee: the business will confirm it",
   "@spkPickupFeePending": {
     "description": "A business that picks up but sets the fee itself."
   },
@@ -12879,7 +12864,7 @@
   "@spkNoWindowsLeft": {
     "description": "Shown when every window of the chosen day has started."
   },
-  "spkSendReadyBring": "Total {total}. You pay at drop-off, no card now.",
+  "spkSendReadyBring": "Total {total}.",
   "@spkSendReadyBring": {
     "description": "Under Send when every piece is priced and the package is brought in.",
     "placeholders": {
@@ -12888,7 +12873,7 @@
       }
     }
   },
-  "spkSendReadyHandover": "Total {total}. You pay when you hand it over, no card now.",
+  "spkSendReadyHandover": "Total {total}.",
   "@spkSendReadyHandover": {
     "description": "Under Send when every piece is priced and the business arranges the hand-over (no day planned).",
     "placeholders": {
@@ -12897,7 +12882,7 @@
       }
     }
   },
-  "spkSendReadyPickup": "Total {total}. You pay when it is picked up, no card now.",
+  "spkSendReadyPickup": "Total {total}.",
   "@spkSendReadyPickup": {
     "description": "Under Send when every piece is priced and the package is picked up.",
     "placeholders": {
@@ -14336,13 +14321,6 @@
   "fdrProofWhatsApp": "Send it on WhatsApp instead",
   "fdrProofDone": "Done",
   "askSelectAll": "Select all",
-  "askSelectedCount": "{selected} of {total} selected",
-  "@askSelectedCount": {
-    "placeholders": {
-      "selected": {"type": "int"},
-      "total": {"type": "int"}
-    }
-  },
   "askTickLabel": "Select {business}",
   "@askTickLabel": {
     "placeholders": {
@@ -14351,26 +14329,9 @@
   },
   "askSlowTag": "Often slow to answer",
   "askButtonNone": "Select a business first",
-  "askButtonAll": "Ask all {count} for their price",
-  "@askButtonAll": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
-  "askButtonSome": "Ask {count} businesses for their price",
-  "@askButtonSome": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
   "askHelperNone": "Tick the businesses you want a price from, or select all.",
   "askHelperAll": "Each business you select gets your request and sends you its price. You pick the one you like.",
-  "askHelperSome": "Only the {count} businesses you selected get your request.",
-  "@askHelperSome": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askHelperSome": "Only the businesses you selected get your request.",
   "askHelperOnePriced": "{business} already has a price for this: {price}. You can book it now.",
   "@askHelperOnePriced": {
     "placeholders": {
@@ -14405,30 +14366,13 @@
   "askSeePickup": "Pickup at your address (the street stays hidden)",
   "askSeeBringIn": "You bring it in",
   "askHiddenNote": "Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.",
-  "askSentTitle": "Sent to {count} businesses",
-  "@askSentTitle": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askSentTitle": "Request sent",
   "askSentSub": "We message you on WhatsApp when a new price arrives.",
   "askSentPricesSoFar": "Prices so far",
-  "askSentOfCount": "{priced} of {count}",
-  "@askSentOfCount": {
-    "placeholders": {
-      "priced": {"type": "int"},
-      "count": {"type": "int"}
-    }
-  },
   "askSentFromList": "From its price list",
   "askSentAskedNow": "Asked just now",
   "askSentWaiting": "Waiting",
-  "askSentLeftOut": "{count, plural, =1{1 business could not take this and was left out.} other{{count} businesses could not take this and were left out.}}",
-  "@askSentLeftOut": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askSentLeftOut": "Some businesses could not take this and were left out.",
   "askSentUntil": "Businesses have until {when} to answer. You can choose now or wait.",
   "@askSentUntil": {
     "placeholders": {
@@ -14438,13 +14382,6 @@
   "askSeePrices": "See your prices",
   "askSentClose": "You can close this page. The link is in your WhatsApp.",
   "askPageTitle": "Your prices",
-  "askAnswered": "{answered} of {total} businesses answered",
-  "@askAnswered": {
-    "placeholders": {
-      "answered": {"type": "int"},
-      "total": {"type": "int"}
-    }
-  },
   "askPageSummary": "{pieces} to {country}",
   "@askPageSummary": {
     "placeholders": {
@@ -14599,12 +14536,7 @@
   },
   "askSwitched": "Changed. The first business is told.",
   "askChosenDone": "Chosen. The other businesses are told.",
-  "askMineTitle": "Asked {count} businesses",
-  "@askMineTitle": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askMineTitle": "Prices asked from businesses",
   "askMineChooseBy": "Choose before {when}",
   "@askMineChooseBy": {
     "placeholders": {
@@ -15191,7 +15123,7 @@
   "pclErrTotalRequired": "Enter the price for everything.",
   "pclInTheTotal": "In the total",
   "pclYouSave": "You save",
-  "pclKnownSoFar": "Known so far",
+  "pclKnownSoFar": "Price so far",
   "pclBusinessWillPrice": "The business will price this",
   "pclNotFullPrice": "This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.",
   "stayBoxesStayed": "Boxes stayed",
@@ -15266,7 +15198,7 @@
   "odrTooManyCars": "A request can hold at most 3 cars.",
   "odrNotOffered": "This business does not ship cars. Remove the car or choose another business.",
   "odrPackagesOnly": "Doesn't ship cars — packages only",
-  "odrCarsOnlyNote": "Nothing is paid now. The business sends you its price for the car first.",
+  "odrCarsOnlyNote": "The business sends you its price for the car first.",
   "odrCarListLoading": "Loading the car list...",
   "odrCarListFailed": "The car list could not load.",
   "odrCarsHeading": "Cars",
@@ -15393,5 +15325,53 @@
   "prqErrPhotoAskTooSoon": "It is too soon to ask again.",
   "prqErrPhotoAskNoPiece": "Every item already has a photo.",
   "prqErrPhotoAskNotNew": "A photo can only be asked for on a new request.",
-  "prqErrPhotoAskNoteLong": "That note is too long (200 characters at most)."
+  "prqErrPhotoAskNoteLong": "That note is too long (200 characters at most).",
+  "pfcPaymentNote": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
+  "pfcAcceptingOne": "{name} is accepting requests for {country} right now.",
+  "@pfcAcceptingOne": {"placeholders": {"name": {"type": "String"}, "country": {"type": "String"}}},
+  "pfcAcceptingMany": "Businesses accepting requests for {country}",
+  "@pfcAcceptingMany": {"placeholders": {"country": {"type": "String"}}},
+  "pfcAskThese": "Ask these businesses",
+  "pfcSendMyRequest": "Send my request",
+  "pfcRequestSent": "Request sent",
+  "pfcShowMore": "Show more",
+  "pfcTrustOne": "Only the business you chose sees your number. It answers on WhatsApp. Nothing is paid now.",
+  "pfcTrustMany": "Only the businesses you chose see your number. They answer on WhatsApp. Nothing is paid now.",
+  "pfcStepOf": "Step {step} of {total}",
+  "@pfcStepOf": {"placeholders": {"step": {"type": "int"}, "total": {"type": "int"}}},
+  "pfcDraftTitle": "Continue where you left off?",
+  "pfcDraftBody": "Your answers were kept on this phone.",
+  "pfcDraftPhotos": "Your photos were not kept. Add them again.",
+  "pfcDraftContinue": "Continue",
+  "pfcDraftStartOver": "Start over",
+  "pfcPhotoFirstTitle": "Add a photo first?",
+  "pfcPhotoFirstBody": "A photo lets the business send your price right away.",
+  "pfcPhotoFirstAdd": "Add a photo",
+  "pfcPhotoFirstWithout": "Send without a photo",
+  "pfcPhotoFirstLater": "Send now, add the photo later",
+  "pfcPhotoLaterTitle": "Add the photo when you have it",
+  "pfcPhotoLaterBody": "{business} can send your price as soon as it sees it.",
+  "@pfcPhotoLaterBody": {"placeholders": {"business": {"type": "String"}}},
+  "pfcPhotoLaterButton": "Add your photo",
+  "pfcPhotoLaterAskHint": "Add it from your request page.",
+  "pfcPhotoCustomerTitle": "Add your photo",
+  "pfcOffersPickup": "Offers pickup",
+  "pfcCarOther": "Other (type it)",
+  "pfcCarTypeMake": "Type the make",
+  "pfcCarTypeModel": "Type the model",
+  "pfcChooseMakeFirst": "Choose the make first",
+  "pfcChooseModelFirst": "Choose the model first",
+  "pfcErrCarMake": "Choose the make.",
+  "pfcErrCarModel": "Choose the model.",
+  "pfcErrCarYear": "Choose the year.",
+  "pfcPickupAddressHint": "Street, city, state, ZIP",
+  "pfcAirOnlyNote": "By air, businesses take boxes and small items. Barrels and cars go by sea.",
+  "pfcBoxUpTo": "Up to {inches} in ({cm} cm)",
+  "@pfcBoxUpTo": {"placeholders": {"inches": {"type": "String"}, "cm": {"type": "String"}}},
+  "pfcAskPriced": "{priced, plural, =0{No price yet} =1{1 has a price} other{{priced} have a price}}",
+  "@pfcAskPriced": {"placeholders": {"priced": {"type": "int"}}},
+  "askAnswered": "{answered, plural, =0{No answer yet} =1{1 business has answered} other{{answered} businesses have answered}}",
+  "@askAnswered": {"placeholders": {"answered": {"type": "int"}}},
+  "pfcClosedDay": "Closed that day. Pick another day.",
+  "pfcFieldRequired": "Required"
 }

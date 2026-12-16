@@ -337,7 +337,7 @@ void main() {
   // · Total $150).
   for (final (locale, label, amount) in [
     (const Locale('en'), 'Pickup fee', r'$20.00'),
-    (const Locale('fr'), 'Frais de ramassage', r'$20.00'),
+    (const Locale('fr'), 'Frais de collecte', r'$20.00'),
   ]) {
     testWidgets('a collected package shows its pickup fee as its own row '
         '(${locale.languageCode})', (tester) async {

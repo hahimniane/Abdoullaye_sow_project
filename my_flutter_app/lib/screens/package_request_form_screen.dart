@@ -17,9 +17,11 @@ import '../services/business_price_list.dart' show priceLbText;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
 import '../services/package_cars.dart';
+import '../services/package_form_clarity.dart';
 import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
+import '../services/package_request_draft.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
@@ -33,6 +35,7 @@ import '../widgets/country_phone_field.dart';
 import '../widgets/country_waitlist_form.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
+import '../widgets/package_form_clarity_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/request_car_card.dart';
@@ -196,7 +199,12 @@ class PackageRequestFormScreen extends StatefulWidget {
     this.addressSuggestions,
     this.waitlistJoiner = joinCountryWaitlist,
     this.startWithCar = false,
+    this.draftStore,
   });
+
+  /// Where the answers are kept on this device; `shared_preferences` when
+  /// null.
+  final RequestDraftStore? draftStore;
 
   /// "Send a car" (one door): opens with one car already added, once a
   /// country with a business that takes cars is chosen.
@@ -224,7 +232,8 @@ class PackageRequestFormScreen extends StatefulWidget {
       _PackageRequestFormScreenState();
 }
 
-class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
+class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
+    with WidgetsBindingObserver {
   late final PackageRequestService _service =
       widget.service ?? FirebasePackageRequestService();
 
@@ -309,14 +318,42 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
   final _peopleKey = GlobalKey();
   bool _busy = false;
 
+  // The device-only draft (answers kept for seven days, never photos).
+  late final RequestDraftStore _draftStore =
+      widget.draftStore ?? const RequestDraftStore();
+  RequestFormDraft? _offeredDraft;
+  Timer? _draftTimer;
+
+  /// A request went out: nothing more is kept.
+  bool _draftDone = false;
+
+  /// "Send without a photo" was chosen once: the reminder never blocks again.
+  bool _photoReminderSkipped = false;
+
+  /// "Show more" was tapped: every business is listed.
+  bool _showAllRows = false;
+
+  /// Where the customer is on the form ("Step 2 of 6"), set while it builds.
+  RequestProgress _progress = const RequestProgress(1, 6);
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The phone may kill the app from here: keep the answers now.
+    if (state != AppLifecycleState.resumed) _flushDraft();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _draftTimer?.cancel();
+    _flushDraft();
     _safety?.cancel();
     _formScroll.dispose();
     for (final c in [
@@ -368,6 +405,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         final countries = options.countries;
         if (countries.length == 1) _pickCountryId(countries.first.id);
       });
+      unawaited(_offerDraft());
     } catch (error) {
       if (!mounted) return;
       _safety?.cancel();
@@ -385,6 +423,239 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     if (_senderPhone.text.isEmpty && isRequestPhone(customer.phone)) {
       _senderPhone.text = customer.phone;
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // The draft kept on this device.
+  // -------------------------------------------------------------------------
+
+  /// Whose draft, and for which business link: kept per signed-in person.
+  String _scopeKey = 'guest.all';
+
+  RequestStep _step = RequestStep.where;
+
+  String _computeScope() {
+    final uid =
+        (widget.customer ?? RequestCustomer.of(context, listen: false))?.uid ??
+        'guest';
+    final link = widget.slug.isNotEmpty
+        ? widget.slug
+        : (_options?.business?.slug ?? '');
+    return '$uid.${link.isEmpty ? 'all' : link}';
+  }
+
+  RequestFormDraft _draftFromState() {
+    final address = _pickupAddressValue;
+    return RequestFormDraft(
+      step: _step.name,
+      hadPhotos:
+          _boxes.any((b) => b.photos.isNotEmpty) ||
+          _others.any((o) => o.photos.isNotEmpty),
+      countryId: _countryId,
+      mode: _mode,
+      qty: {
+        for (final e in _qty.entries)
+          if (e.value > 0) e.key: e.value,
+      },
+      weights: [
+        for (final w in _weights)
+          DraftWeight(
+            categoryId: w.categoryId,
+            unit: w.unit,
+            sizePreset: w.sizePreset,
+            text: w.controller.text,
+          ),
+      ],
+      barrels: _barrels,
+      boxes: [
+        for (final b in _boxes)
+          DraftBox(
+            sizeId: b.sizeId,
+            dims: b.dims == null ? null : [b.dims!.l, b.dims!.w, b.dims!.h],
+            quantity: b.quantity,
+          ),
+      ],
+      others: [for (final o in _others) o.description.text],
+      cars: [
+        for (final c in _cars)
+          DraftCar(
+            make: c.value.make,
+            model: c.value.model,
+            year: c.value.year,
+            runs: c.value.runs,
+            vin: c.vin.text,
+            transport: c.value.transport,
+          ),
+      ],
+      handoff: _handoff,
+      pickupStreet: _pickupAddress.text,
+      pickupApartment: address.apartment,
+      pickupCity: address.city,
+      pickupState: address.state,
+      pickupPostalCode: address.postalCode,
+      businessId: _businessId,
+      locationId: _locationId,
+      plannedDate: _plannedDate,
+      plannedWindow: _plannedWindow,
+      pickupDate: _pickupDate,
+      pickupWindow: _pickupWindow,
+      pickupNote: _pickupNote.text,
+      senderName: _senderName.text,
+      senderPhone: _senderPhone.text,
+      receiverName: _receiverName.text,
+      receiverPhone: _receiverPhone.text,
+    );
+  }
+
+  /// Keeps the answers a moment after the last change (one write for a burst
+  /// of typing), never while an offered draft waits for its answer.
+  void _queueDraftSave() {
+    if (_draftDone || _loading || _options == null || _offeredDraft != null) {
+      return;
+    }
+    _draftTimer ??= Timer(const Duration(milliseconds: 800), () {
+      _draftTimer = null;
+      _flushDraft();
+    });
+  }
+
+  void _flushDraft() {
+    if (_draftDone || _loading || _options == null || _offeredDraft != null) {
+      return;
+    }
+    final draft = _draftFromState();
+    if (draft.isEmpty) return;
+    unawaited(_draftStore.save(_scopeKey, draft));
+  }
+
+  Future<void> _offerDraft() async {
+    final scope = _computeScope();
+    _scopeKey = scope;
+    final draft = await _draftStore.load(scope);
+    if (!mounted || draft == null) return;
+    final countries = _options?.countries ?? const [];
+    if (!countries.any((c) => c.id == draft.countryId)) {
+      await _draftStore.clear(scope);
+      return;
+    }
+    // Only a form nobody started: never over what is being typed.
+    if (_basket.pieceCount > 0 || _handoff.isNotEmpty) return;
+    setState(() => _offeredDraft = draft);
+  }
+
+  /// A kept day still ahead of today (a window only past today: today's may
+  /// have gone by).
+  bool _dayKept(String key) =>
+      requestDayFromKey(key) != null &&
+      key.compareTo(requestDayKey(_today)) >= 0;
+  bool _windowKept(String dayKey) =>
+      requestDayFromKey(dayKey) != null &&
+      dayKey.compareTo(requestDayKey(_today)) > 0;
+
+  /// Puts the kept answers back, as far as they still hold today: a country,
+  /// item, business or day that is no longer offered is left out.
+  void _applyDraft(RequestFormDraft d) {
+    setState(() {
+      _offeredDraft = null;
+      _pickCountryId(d.countryId);
+      if (d.mode.isNotEmpty &&
+          offeredForMode(_countryOptions, d.mode).isNotEmpty) {
+        _pickMode(d.mode);
+      }
+      if (_mode.isNotEmpty) {
+        final catalog = _theCatalog;
+        for (final e in d.qty.entries) {
+          if (catalog.item(e.key) != null) _qty[e.key] = e.value;
+        }
+        for (final w in d.weights) {
+          if (!catalog.perLbCategoryIds.contains(w.categoryId)) continue;
+          final line = _WeightLine(w.categoryId, w.unit)
+            ..sizePreset = w.sizePreset;
+          line.controller.text = w.text;
+          _weights.add(line);
+        }
+        if (catalog.barrel) _barrels = d.barrels;
+        if (_mode != 'air') {
+          for (final b in d.boxes) {
+            final dims = b.dims;
+            _boxes.add(
+              _BoxLine()
+                ..sizeId = boxSizeIds.contains(b.sizeId) ? b.sizeId : ''
+                ..quantity = b.quantity
+                ..dims = dims == null
+                    ? null
+                    : BoxDims(dims[0], dims[1], dims[2]),
+            );
+          }
+        }
+        if (_carsOk) {
+          for (final c in d.cars) {
+            final line = _CarLine()
+              ..value = BasketCar(
+                make: c.make,
+                model: c.model,
+                year: c.year,
+                runs: c.runs,
+                vin: c.vin,
+                transport: c.transport,
+              );
+            line.vin.text = c.vin;
+            _cars.add(line);
+          }
+          if (_cars.isNotEmpty) _startCarDone = true;
+        }
+        for (final text in d.others) {
+          _others.add(_ElsePiece()..description.text = text);
+        }
+        final offered = _offered;
+        if (d.handoff == requestHandoffBringIn &&
+            offered.any((o) => o.bringInAvailable)) {
+          _handoff = requestHandoffBringIn;
+        } else if (d.handoff == requestHandoffCollect &&
+            offered.any((o) => o.collectAvailable)) {
+          _handoff = requestHandoffCollect;
+          _pickupAddress.text = d.pickupStreet;
+          _pickupAddressValue = StructuredAddress(
+            streetLine: d.pickupStreet,
+            apartment: d.pickupApartment,
+            city: d.pickupCity,
+            state: d.pickupState,
+            postalCode: d.pickupPostalCode,
+          );
+          _pickupNote.text = d.pickupNote;
+          if (_dayKept(d.pickupDate)) {
+            _pickupDate = d.pickupDate;
+            if (_windowKept(d.pickupDate)) _pickupWindow = d.pickupWindow;
+          }
+        }
+        _reconcileBusiness();
+        if (_handoff == requestHandoffBringIn &&
+            _businessId.isEmpty &&
+            d.businessId.isNotEmpty &&
+            _rows.any((r) => r.option.businessId == d.businessId && r.available)) {
+          _setBusiness(d.businessId);
+        }
+        final option = _optionOf(_businessId);
+        if (option != null && _businessId == d.businessId) {
+          if (option.locations.any((l) => l.id == d.locationId)) {
+            _locationId = d.locationId;
+          }
+          if (_handoff == requestHandoffBringIn && _dayKept(d.plannedDate)) {
+            _plannedDate = d.plannedDate;
+            if (_windowKept(d.plannedDate)) _plannedWindow = d.plannedWindow;
+          }
+        }
+      }
+      if (d.senderName.isNotEmpty) _senderName.text = d.senderName;
+      if (d.senderPhone.isNotEmpty) _senderPhone.text = d.senderPhone;
+      if (d.receiverName.isNotEmpty) _receiverName.text = d.receiverName;
+      if (d.receiverPhone.isNotEmpty) _receiverPhone.text = d.receiverPhone;
+    });
+  }
+
+  void _startOver() {
+    setState(() => _offeredDraft = null);
+    unawaited(_draftStore.clear(_scopeKey));
   }
 
   String get _language =>
@@ -593,10 +864,22 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         rows: shown,
       );
 
+  /// The rows on screen: the first five until "Show more" (a business the
+  /// customer chose or ticked is never hidden). Nothing counts the rest.
+  List<ComparisonRow> _visibleRows(List<ComparisonRow> shown) {
+    if (_fromBusinessLink) return shown;
+    return limitRows<ComparisonRow>(
+      shown,
+      expanded: _showAllRows,
+      idOf: (r) => r.option.businessId,
+      keepIds: [..._askTicks ?? const <String>{}, _businessId],
+    ).shown;
+  }
+
   /// The ticked rows, in the order shown; empty when the form is not asking.
   List<ComparisonRow> _askPickedRows() {
     if (_handoff.isEmpty) return const [];
-    final shown = _shownRows(_rows);
+    final shown = _visibleRows(_shownRows(_rows));
     if (!_askActive(shown)) return const [];
     return AskPicks.pickedRows(AskPicks.ticked(_askTicks, shown), shown);
   }
@@ -777,7 +1060,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       last: requestLastPlannedDay(today),
       // A closed day, or one with no window left, cannot be picked.
       selectable: pickup
-          ? null
+          ? (day) => pickupWindowSlots(
+              afterMinutes: requestDayKey(day) == requestDayKey(today)
+                  ? _nowMinutes
+                  : null,
+            ).isNotEmpty
           : (day) => _location?.hours == null
                 ? true
                 : _dropOffWindowsOn(day).isNotEmpty,
@@ -1033,6 +1320,65 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     });
   }
 
+  /// "Add a photo first?": the boxes and "something else" lines with no
+  /// photo and no price of their own, for the business(es) about to get the
+  /// request.
+  List<PhotoGap> _photoGaps(List<RequestOption> options) => photoGaps(
+    boxes: [
+      for (final b in _boxes)
+        PhotoLineInfo(
+          kind: requestPieceBox,
+          hasPhoto: b.photos.isNotEmpty,
+          boxSize: b.effectiveSize,
+        ),
+    ],
+    others: [
+      for (final o in _others)
+        PhotoLineInfo(kind: requestPieceOther, hasPhoto: o.photos.isNotEmpty),
+    ],
+    options: options,
+  );
+
+  /// Asks once before sending. Returns whether to send, and whether the
+  /// photo comes later. "Add a photo" opens the picker for that piece and
+  /// sends nothing yet.
+  Future<({bool send, bool later})> _remindPhoto(
+    List<RequestOption> options,
+  ) async {
+    const stop = (send: false, later: false);
+    if (_photoReminderSkipped) return (send: true, later: false);
+    final gaps = _photoGaps(options);
+    if (gaps.isEmpty) return (send: true, later: false);
+    final choice = await showPhotoReminderSheet(context);
+    if (!mounted || choice == null) return stop;
+    switch (choice) {
+      case PhotoReminderChoice.addPhoto:
+        final gap = gaps.first;
+        await _addPhoto(
+          gap.kind == requestPieceBox
+              ? _boxes[gap.index].photos
+              : _others[gap.index].photos,
+          max: gap.kind == requestPieceBox
+              ? requestMaxPhotosPerBox
+              : requestMaxPhotosPerPiece,
+        );
+        return stop;
+      case PhotoReminderChoice.sendWithout:
+        _photoReminderSkipped = true;
+        return (send: true, later: false);
+      case PhotoReminderChoice.sendLater:
+        return (send: true, later: true);
+    }
+  }
+
+  /// A request went out: forget the draft without making the sent page wait
+  /// for the disk.
+  void _finishDraft() {
+    _draftDone = true;
+    _draftTimer?.cancel();
+    unawaited(_draftStore.clear(_scopeKey));
+  }
+
   Future<void> _send() async {
     final l10n = AppLocalizations.of(context)!;
     final row = _chosenRow(_rows);
@@ -1062,6 +1408,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       _showFirstProblem(reasons);
       return;
     }
+    final reminder = await _remindPhoto([option]);
+    if (!reminder.send || !mounted) return;
+    final photoLater = reminder.later && _photoGaps([option]).isNotEmpty;
     setState(() {
       _busy = true;
       _banner = '';
@@ -1074,8 +1423,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         setState(() => _banner = l10n.spkErrPhotoUpload);
         return;
       }
-      final sent = await _service.submit(submitRequestPayload(_draft(option)));
+      final sent = await _service.submit(
+        submitRequestPayload(_draft(option), photoLater: photoLater),
+      );
       if (!mounted) return;
+      _finishDraft();
       AppHaptics.commit();
       final locale = dateLocaleOf(context);
       final collect = _handoff == requestHandoffCollect;
@@ -1111,6 +1463,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
                   requestDraftPieceTitle(l10n, p, _language),
             ],
             arrange: arrangesHandover(option, _handoff),
+            photoLater: photoLater,
           ),
         ),
       );
@@ -1153,6 +1506,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     // the form (its name and WhatsApp number included) and the service starts
     // a guest session at the first photo or at Send, as the website does.
     Widget body;
+    var formShown = false;
+    _scopeKey = _computeScope();
     if (_loading) {
       body = const Center(child: CircularProgressIndicator());
     } else if (_loadError != null) {
@@ -1175,7 +1530,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         title: l10n.prqNoOptions,
       );
     } else {
+      // A form the customer has started no longer offers the old draft.
+      if (_offeredDraft != null &&
+          (_basket.pieceCount > 0 || _handoff.isNotEmpty)) {
+        _offeredDraft = null;
+      }
       body = _form(l10n);
+      formShown = true;
+      _queueDraftSave();
     }
 
     return Scaffold(
@@ -1187,6 +1549,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
                 ? l10n.odrSendPackageOrCar
                 : l10n.prqSendPackage,
             subtitle: business?.name,
+            bottom: formShown
+                ? Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.xs),
+                    child: RequestProgressBar(progress: _progress),
+                  )
+                : null,
           ),
           Expanded(child: body),
         ],
@@ -1203,6 +1571,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final waitlist = !_fromBusinessLink && needsWaitlist(options, _countryId);
     final countryOptions = _countryOptions;
     final airAvailable = anyOfferedForMode(countryOptions, 'air');
+    _step = RequestStep.where;
+    _progress =
+        requestProgressOf(
+          RequestStep.where,
+          viaBusiness: _fromBusinessLink,
+          skipsWhen: false,
+        ) ??
+        const RequestProgress(1, 6);
     return ListView(
       key: const Key('request-form'),
       controller: _formScroll,
@@ -1213,6 +1589,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         48,
       ),
       children: [
+        if (_offeredDraft case final draft?)
+          RequestDraftBanner(
+            hadPhotos: draft.hadPhotos,
+            onContinue: () => _applyDraft(draft),
+            onStartOver: _startOver,
+          ),
         RequestSectionTitle(l10n.prqStepCountry),
         LotPickerField(
           key: const Key('request-country'),
@@ -1288,7 +1670,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     }
     final locale = dateLocaleOf(context);
     final rows = _handoff.isEmpty ? const <ComparisonRow>[] : _rows;
-    final shown = _handoff.isEmpty ? const <ComparisonRow>[] : _shownRows(rows);
+    final shown = _handoff.isEmpty
+        ? const <ComparisonRow>[]
+        : _visibleRows(_shownRows(rows));
     final asking = _askActive(shown);
     var picked = const <ComparisonRow>[];
     if (asking) {
@@ -1298,11 +1682,49 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       _setBusiness(picked.length == 1 ? picked.single.option.businessId : '');
     }
     final chosen = _chosenRow(rows);
+    final collecting = _handoff == requestHandoffCollect;
+    final skipsWhen =
+        (chosen != null && arrangesHandover(chosen.option, _handoff)) ||
+        (asking && picked.length >= askMinBusinesses);
+    final whenAnswered = collecting
+        ? _pickupDate.isNotEmpty && _pickupWindow.isNotEmpty
+        : _plannedDate.isNotEmpty && _plannedWindow.isNotEmpty;
+    _step = currentRequestStep(
+      countryAndModeChosen: true,
+      hasItems: _basket.pieceCount > 0,
+      handoffChosen: _handoff.isNotEmpty,
+      pricesShown: _handoff.isNotEmpty && (!collecting || _quotesFresh),
+      businessChosen:
+          chosen != null || (asking && picked.length >= askMinBusinesses),
+      skipsWhen: skipsWhen,
+      whenAnswered: whenAnswered,
+    );
+    _progress =
+        requestProgressOf(
+          _step,
+          viaBusiness: _fromBusinessLink,
+          skipsWhen: skipsWhen,
+        ) ??
+        requestProgressOf(
+          RequestStep.handoff,
+          viaBusiness: _fromBusinessLink,
+          skipsWhen: skipsWhen,
+        ) ??
+        const RequestProgress(3, 6);
     return [
       ..._itemsStep(l10n, countryName),
       ..._handoffStep(l10n, offered),
       if (_handoff.isNotEmpty)
-        ..._compareStep(l10n, rows, chosen, locale, shown, asking, picked),
+        ..._compareStep(
+          l10n,
+          rows,
+          chosen,
+          locale,
+          shown,
+          asking,
+          picked,
+          countryName,
+        ),
       if (chosen != null) ..._whenStep(l10n, chosen, locale),
       if (chosen != null) ..._peopleAndSend(l10n, chosen),
       if (asking && picked.length >= askMinBusinesses)
@@ -1327,6 +1749,23 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           color: AppColors.muted,
         ),
       ),
+      if (_mode == 'air' &&
+          catalog.items.isEmpty &&
+          !catalog.barrel &&
+          catalog.perLbCategoryIds.isEmpty &&
+          !_carsOk)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            l10n.pfcAirOnlyNote,
+            key: const Key('request-air-only-note'),
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: AppColors.ink,
+            ),
+          ),
+        ),
       const SizedBox(height: AppSpacing.sm),
       for (final item in catalog.items)
         RequestCatalogRow(
@@ -1780,7 +2219,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           ],
           onChanged: (next) => setState(() {
             _cars[i].value = next;
-            _clear(const ['car_invalid', 'car_vin_invalid', 'car_not_offered']);
+            _clear([
+              if (_cars.every((c) => carLineComplete(c.value))) 'car_invalid',
+              'car_vin_invalid',
+              'car_not_offered',
+            ]);
             _reconcileBusiness();
           }),
           onRemove: () => setState(() {
@@ -1989,6 +2432,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           value: _pickupAddressValue,
           enabled: !_busy,
           streetLabel: l10n.prqPickupAddress,
+          streetHint: l10n.pfcPickupAddressHint,
           fetchSuggestions: _suggestions,
           onChanged: (address, _) => setState(() {
             _pickupAddressValue = address;
@@ -2040,6 +2484,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     List<ComparisonRow> shown,
     bool asking,
     List<ComparisonRow> picked,
+    String countryName,
   ) {
     final collect = _handoff == requestHandoffCollect;
     // A pickup is priced once the address has been checked.
@@ -2047,13 +2492,40 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     final basket = _basket;
     final single = _fromBusinessLink;
     final ticked = {for (final r in picked) r.option.businessId};
+    // One business on the list: its name and that it is accepting requests,
+    // never a count. Several: a heading with no number.
+    final oneRow = rows.length == 1;
+    final tools = compareToolsFor(rows, collecting: collect);
+    final allShown = _shownRows(rows);
+    final hasMore =
+        !single &&
+        !_showAllRows &&
+        limitRows<ComparisonRow>(
+          allShown,
+          expanded: false,
+          idOf: (r) => r.option.businessId,
+          keepIds: [..._askTicks ?? const <String>{}, _businessId],
+        ).hasMore;
     return [
       KeyedSubtree(
         key: _compareKey,
         child: RequestSectionTitle(
-          single ? l10n.spkStepYourPrice : l10n.spkStepCompare,
+          oneRow ? l10n.spkStepYourPrice : l10n.pfcAcceptingMany(countryName),
         ),
       ),
+      if (oneRow)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Text(
+            l10n.pfcAcceptingOne(rows.first.option.businessName, countryName),
+            key: const Key('request-accepting'),
+            style: const TextStyle(
+              fontSize: 13.5,
+              height: 1.4,
+              color: AppColors.muted,
+            ),
+          ),
+        ),
       if (!basket.hasPriceable)
         Text(
           l10n.spkAddItemsHint,
@@ -2061,11 +2533,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           style: const TextStyle(fontSize: 13, color: AppColors.muted),
         )
       else ...[
-        if (!single)
+        if (!single && tools.show)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: RequestCompareControls(
-              sort: _sort,
+              tools: tools,
+              sort: tools.sorts.contains(_sort) ? _sort : 'best',
               filters: _filters,
               onSort: (s) => setState(() => _sort = s),
               onFilters: (f) => setState(() => _filters = f),
@@ -2083,7 +2556,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             key: ValueKey('request-business:${row.option.businessId}'),
             row: row,
             locale: locale,
-            showRadio: !single,
+            showRadio: true,
+            collecting: collect,
             tickBox: asking,
             selected: asking
                 ? ticked.contains(row.option.businessId)
@@ -2102,6 +2576,21 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
                 }
               });
             },
+          ),
+        if (hasMore)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('request-show-more'),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: () => setState(() {
+                // What is ticked now stays what is ticked: more rows appear,
+                // none is ticked for the customer.
+                if (asking) _askTicks = AskPicks.ticked(_askTicks, shown);
+                _showAllRows = true;
+              }),
+              child: Text(l10n.pfcShowMore),
+            ),
           ),
         if (_carBlocked(rows))
           RequestCard(
@@ -2153,7 +2642,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           ),
         if (asking)
           ..._askHelper(l10n, shown, picked)
-        else if (!single && shown.where((r) => r.available).length > 1)
+        else if (!single && !oneRow && shown.where((r) => r.available).length > 1)
           Text(
             l10n.spkChooseHint,
             style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
@@ -2169,13 +2658,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     Set<String> ticked,
   ) {
     final all = AskPicks.allSelected(ticked, shown);
-    final available = AskPicks.availableIds(shown).length;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Row(
         children: [
           Expanded(
-            flex: 3,
             child: PressableScale(
               key: const Key('ask-select-all'),
               scale: 0.98,
@@ -2189,7 +2676,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
                 );
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.symmetric(vertical: 11),
                 child: Row(
                   children: [
                     Semantics(
@@ -2219,16 +2706,6 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
               ),
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            flex: 2,
-            child: Text(
-              l10n.askSelectedCount(ticked.length, available),
-              key: const Key('ask-selected-count'),
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontSize: 13, color: AppColors.muted),
-            ),
-          ),
         ],
       ),
     );
@@ -2252,7 +2729,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       ),
       AskButtonKind.askOne => l10n.askHelperOne(button.name),
       AskButtonKind.askAll => l10n.askHelperAll,
-      AskButtonKind.askSome => l10n.askHelperSome(button.count),
+      AskButtonKind.askSome => l10n.askHelperSome,
     };
     return [
       const SizedBox(height: 2),
@@ -2317,7 +2794,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
     required String selected,
     required ValueChanged<RequestTimeWindow> onChanged,
     required String? error,
+    bool closed = false,
   }) {
+    // A closed day says so once (above); no second "no time left" line.
+    if (closed) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2331,7 +2811,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           ),
         ),
         const SizedBox(height: 6),
-        if (windows == null)
+        if (closed)
+          const SizedBox.shrink()
+        else if (windows == null)
           Text(
             l10n.spkPickDayFirst,
             key: const Key('request-windows-hint'),
@@ -2440,7 +2922,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
                     requestClockText(hours.from, locale),
                     requestClockText(hours.to, locale),
                   )
-                : l10n.prqClosedThatDay,
+                : l10n.pfcClosedDay,
             key: const Key('request-hours-note'),
             style: TextStyle(
               fontSize: 12.5,
@@ -2451,6 +2933,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         ],
         _windowsBlock(
           l10n,
+          closed: hours != null && !hours.open,
           windows: day == null ? null : _dropOffWindowsOn(day),
           selected: _plannedWindow,
           error: _errorFor(l10n, const ['window_invalid']),
@@ -2542,8 +3025,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         controller: _senderName,
         maxLength: requestMaxName,
         textCapitalization: TextCapitalization.words,
-        onChanged: (_) =>
-            setState(() => _clear(const ['sender_name_required'])),
+        onChanged: (text) => setState(() {
+          if (text.trim().isNotEmpty) _clear(const ['sender_name_required']);
+        }),
         decoration: InputDecoration(
           labelText: l10n.prqSenderName,
           counterText: '',
@@ -2558,8 +3042,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         // Several businesses answer an ask: prices, not one estimate.
         helperText: asking ? l10n.askSenderPhoneHint : l10n.prqSenderPhoneHint,
         errorText: _errorFor(l10n, const ['sender_phone_invalid']),
-        onChanged: (_) =>
-            setState(() => _clear(const ['sender_phone_invalid'])),
+        onChanged: (text) => setState(() {
+          if (isRequestPhone(text)) _clear(const ['sender_phone_invalid']);
+        }),
       ),
       RequestSectionTitle(l10n.prqReceiver),
       TextField(
@@ -2567,8 +3052,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         controller: _receiverName,
         maxLength: requestMaxName,
         textCapitalization: TextCapitalization.words,
-        onChanged: (_) =>
-            setState(() => _clear(const ['receiver_name_required'])),
+        onChanged: (text) => setState(() {
+          if (text.trim().isNotEmpty) _clear(const ['receiver_name_required']);
+        }),
         decoration: InputDecoration(
           labelText: l10n.prqReceiverName,
           counterText: '',
@@ -2582,8 +3068,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         labelText: l10n.prqReceiverPhone,
         initialCountryCode: receiverCountry,
         errorText: _errorFor(l10n, const ['receiver_phone_invalid']),
-        onChanged: (_) =>
-            setState(() => _clear(const ['receiver_phone_invalid'])),
+        onChanged: (text) => setState(() {
+          if (isRequestPhone(text)) _clear(const ['receiver_phone_invalid']);
+        }),
       ),
       const SizedBox(height: AppSpacing.lg),
       if (asking)
@@ -2675,6 +3162,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
             ),
           ),
         ),
+      const SizedBox(height: AppSpacing.sm),
+      const RequestPaymentNote(),
       const SizedBox(height: AppSpacing.md),
       if (_banner.isNotEmpty)
         RequestBanner(
@@ -2683,13 +3172,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           icon: Icons.error_outline,
           color: AppColors.errorRed,
         ),
+      RequestTrustLine(several: asking),
       if (asking)
         RequestPrimaryButton(
           key: const Key('ask-send'),
-          label:
-              askRows.length >= AskPicks.availableIds(_shownRows(_rows)).length
-              ? l10n.askButtonAll(askRows.length)
-              : l10n.askButtonSome(askRows.length),
+          label: l10n.pfcSendMyRequest,
           busyLabel: l10n.prqSending,
           busy: _busy,
           onTap: _sendAsk,
@@ -2701,15 +3188,6 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
           busyLabel: l10n.prqSending,
           busy: _busy,
           onTap: _send,
-        ),
-      if (asking)
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
-          child: Text(
-            l10n.askNothingPaid,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
-          ),
         ),
     ];
   }
@@ -2752,7 +3230,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
         l10n.askSeeBringIn,
     ];
     return [
-      RequestSectionTitle(l10n.askSendingTo),
+      RequestSectionTitle(l10n.pfcAskThese),
       Text(
         [for (final r in picked) r.option.businessName].join(', '),
         key: const Key('ask-sending-to'),
@@ -2820,6 +3298,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       _showFirstProblem(reasons);
       return;
     }
+    final reminder = await _remindPhoto([for (final r in picked) r.option]);
+    if (!reminder.send || !mounted) return;
+    final photoLater =
+        reminder.later &&
+        _photoGaps([for (final r in picked) r.option]).isNotEmpty;
     setState(() {
       _busy = true;
       _banner = '';
@@ -2838,14 +3321,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen> {
       final sent = await _service.submitAsk(
         submitAskPayload([
           for (final row in picked) _draft(row.option, asking: true),
-        ], photoBusinessId: photoBusinessId),
+        ], photoBusinessId: photoBusinessId, photoLater: photoLater),
       );
       if (!mounted) return;
+      _finishDraft();
       AppHaptics.commit();
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => PackageAskSentScreen(
             submitted: sent,
+            photoLater: photoLater,
             asked: [
               for (final row in picked)
                 AskSentBusiness(
@@ -3032,7 +3517,12 @@ class PackageRequestSentScreen extends StatelessWidget {
     this.cars = const [],
     this.pieces = const [],
     this.arrange = false,
+    this.photoLater = false,
   });
+
+  /// "Send now, add the photo later": the page says to add the photo when
+  /// the customer has it (the request now carries a customer photo ask).
+  final bool photoLater;
 
   /// The business has no hours: it contacts the customer to arrange the
   /// hand-over, so there is no day or time to show.
@@ -3164,6 +3654,22 @@ class PackageRequestSentScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               RequestCarsList(lines: cars, title: l10n.odrCarsHeading),
             ],
+            if (photoLater) ...[
+              const SizedBox(height: AppSpacing.md),
+              _PhotoLaterCard(
+                businessName: businessName,
+                onAdd: () => Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PackageRequestDetailScreen(
+                      requestId: submitted.requestId,
+                      token: submitted.token,
+                      service: service,
+                      focusPhoto: true,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             RequestCard(
               child: Column(
@@ -3289,6 +3795,63 @@ class PackageRequestSentScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// After "Send now, add the photo later": add the photo when you have it.
+class _PhotoLaterCard extends StatelessWidget {
+  const _PhotoLaterCard({required this.businessName, required this.onAdd});
+
+  final String businessName;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return RequestCard(
+      key: const Key('request-photo-later'),
+      color: AppColors.mist,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.photo_camera_outlined,
+                size: 22,
+                color: AppColors.cobaltDeep,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  l10n.pfcPhotoLaterTitle,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.pfcPhotoLaterBody(businessName),
+            style: const TextStyle(
+              fontSize: 13.5,
+              height: 1.4,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          RequestPrimaryButton(
+            key: const Key('request-photo-later-add'),
+            label: l10n.pfcPhotoLaterButton,
+            onTap: onAdd,
+          ),
+        ],
       ),
     );
   }

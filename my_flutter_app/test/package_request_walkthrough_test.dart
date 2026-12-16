@@ -290,7 +290,7 @@ void main() {
         await _detail(tester, _mixed(arrange: true));
         expect(find.textContaining('You pay at drop-off'), findsNothing);
         expect(
-          find.textContaining('Pay when you hand it over.'),
+          find.textContaining('Nothing to pay now.'),
           findsOneWidget,
         );
         expect(
@@ -303,12 +303,12 @@ void main() {
     testWidgets('French: the same, in French', (tester) async {
       await _detail(tester, _mixed(arrange: true), locale: const Locale('fr'));
       expect(find.textContaining('Vous payez au dépôt'), findsNothing);
-      expect(find.textContaining('Vous payez à la remise.'), findsOneWidget);
+      expect(find.textContaining('Rien à payer maintenant.'), findsOneWidget);
     });
 
     testWidgets('a planned drop-off still says drop-off', (tester) async {
       await _detail(tester, _mixed(plannedDate: '2026-10-24'));
-      expect(find.textContaining('You pay at drop-off.'), findsOneWidget);
+      expect(find.textContaining('Nothing to pay now.'), findsOneWidget);
     });
   });
 
@@ -370,7 +370,7 @@ void main() {
       tester,
     ) async {
       await _pump(tester, sent(status: 'confirmed', arrange: true, when: ''));
-      expect(find.text('Pay when you hand it over.'), findsOneWidget);
+      expect(find.textContaining('Nothing to pay now.'), findsOneWidget);
       expect(find.textContaining('You pay at drop-off'), findsNothing);
       expect(find.textContaining('bring it'), findsNothing);
     });
@@ -381,7 +381,7 @@ void main() {
         sent(status: 'confirmed', arrange: true, when: ''),
         locale: const Locale('fr'),
       );
-      expect(find.text('Vous payez à la remise.'), findsOneWidget);
+      expect(find.textContaining('Rien à payer maintenant.'), findsOneWidget);
       expect(
         find.text('L’entreprise vous contactera pour organiser la remise.'),
         findsOneWidget,
@@ -475,7 +475,11 @@ void main() {
         await _tap(tester, 'request-window:10:00-12:00');
         expect(find.text('Choose a time window.'), findsNothing);
         // The banner above Send is gone too (it was off-screen: go and see).
-        await tester.ensureVisible(find.byKey(const Key('request-send')));
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('request-send')),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('request-form-banner')), findsNothing);
       },
