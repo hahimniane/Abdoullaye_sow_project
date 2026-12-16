@@ -70,13 +70,26 @@ function localLinks(html, lang) {
     table[file] ? ` href="${table[file]}${rest}"` : all);
 }
 
-function seoBlock({ fr, en, self, extra = "" }) {
+/**
+ * A first visit to a page at its plain address (laawoldigital.com/, about.html…)
+ * reads in the phone's language. Those addresses are written in French, and on
+ * 2026-12-15 50 of 55 visitors had an English phone: they got French, and most
+ * left within seconds. So: no language chosen yet + the phone is not in French
+ * -> the English address of the same page, before anything is drawn, keeping
+ * the query (the ad tags) and the hash. Search engines and link previews are
+ * left on the address they asked for. Runs once: the English page has no such
+ * script and remembers the language.
+ */
+export const FIRST_VISIT_LANGUAGE = `(function(){try{var k="laawol:lang";if(localStorage.getItem(k))return;if(String(navigator.language||"").toLowerCase().indexOf("fr")===0)return;if(/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|preview|lighthouse/i.test(navigator.userAgent))return;var a=document.querySelector('link[rel="alternate"][hreflang="en"]');if(!a)return;try{localStorage.setItem(k,"en")}catch(e){}location.replace(a.href+location.search+location.hash)}catch(e){}})();`;
+
+function seoBlock({ fr, en, self, extra = "", firstVisit = false }) {
   const html = self === "en" ? en : fr;
   return [START,
     `  <link rel="canonical" href="${url(html)}" />`,
     `  <link rel="alternate" hreflang="en" href="${url(en)}" />`,
     `  <link rel="alternate" hreflang="fr" href="${url(fr)}" />`,
     `  <link rel="alternate" hreflang="x-default" href="${url(en)}" />`,
+    firstVisit && self === "fr" ? `  <script>${FIRST_VISIT_LANGUAGE}</script>` : "",
     `  <script src="assets/analytics.js?v=5" defer></script>`,
     extra, `  ${END}`].filter(Boolean).join("\n");
 }
@@ -233,12 +246,12 @@ export function build() {
     const org = (l) => (name === "index" ? `\n${organization(l)}` : "");
     const twin = pageLang(localLinks(translateHtml(source, localize), "en"), "en")
       .replace(/ src="[^"]*"( data-src-fr="[^"]*" data-src-en=")([^"]*)"/g, (_, mid, src) => ` src="${src}"${mid}${src}"`);
-    out[fr] = withBlock(source, seoBlock({ fr, en, self: "fr", extra: social(source, fr) + org("fr") }));
+    out[fr] = withBlock(source, seoBlock({ fr, en, self: "fr", firstVisit: true, extra: social(source, fr) + org("fr") }));
     out[en] = withBlock(twin, seoBlock({ fr, en, self: "en", extra: social(twin, en) + org("en") }));
   }
   for (const name of LEGAL) {
     const fr = `${name}.html`; const en = `${name}-en.html`;
-    for (const [lang, file] of [["fr", fr], ["en", en]]) out[file] = withBlock(read(file), seoBlock({ fr, en, self: lang }));
+    for (const [lang, file] of [["fr", fr], ["en", en]]) out[file] = withBlock(read(file), seoBlock({ fr, en, self: lang, firstVisit: true }));
   }
   const frShell = bare(read("about.html"));
   const shells = { fr: pageLang(frShell, "fr"), en: pageLang(localLinks(translateHtml(frShell, localize), "en"), "en") };

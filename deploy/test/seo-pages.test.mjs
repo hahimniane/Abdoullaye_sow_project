@@ -153,3 +153,55 @@ test("Use Laawol online opens the guest send-a-package flow, not the sign-in wal
   assert.ok(pages["index.html"].includes('href="https://customer.laawoldigital.com/?service=barrel">Utiliser Laawol en ligne<'));
   assert.ok(pages["index.html"].includes('href="https://customer.laawoldigital.com">Se connecter<'));
 });
+
+// 2026-12-15: 50 of 55 visitors had an English phone and got the French home
+// page; most left within seconds. A first visit follows the phone's language.
+import { FIRST_VISIT_LANGUAGE } from "../../public_site/build-seo.mjs";
+
+function firstVisit({ saved = null, language = "en-US", agent = "Mozilla/5.0 (iPhone)", storageThrows = false, search = "", hash = "" } = {}) {
+  const store = { "laawol:lang": saved };
+  let went = null;
+  const localStorage = {
+    getItem: (k) => { if (storageThrows) throw new Error("blocked"); return store[k] ?? null; },
+    setItem: (k, v) => { store[k] = v; },
+  };
+  const document = { querySelector: () => ({ href: "https://laawoldigital.com/index-en.html" }) };
+  const location = { search, hash, replace: (to) => { went = to; } };
+  new Function("localStorage", "navigator", "document", "location", FIRST_VISIT_LANGUAGE)(
+    localStorage, { language, userAgent: agent }, document, location);
+  return { went, saved: store["laawol:lang"] };
+}
+
+test("a first visit with an English phone opens the English address, once", () => {
+  assert.deepEqual(firstVisit(), { went: "https://laawoldigital.com/index-en.html", saved: "en" });
+  // The ad tags and the place on the page are kept.
+  assert.equal(firstVisit({ search: "?utm_source=facebook", hash: "#prices" }).went,
+    "https://laawoldigital.com/index-en.html?utm_source=facebook#prices");
+  // Any language that is not French reads English.
+  assert.equal(firstVisit({ language: "es-MX" }).went, "https://laawoldigital.com/index-en.html");
+});
+
+test("a French phone, a chosen language, a search engine and blocked storage stay put", () => {
+  assert.equal(firstVisit({ language: "fr-FR" }).went, null);
+  assert.equal(firstVisit({ language: "fr" }).went, null);
+  assert.equal(firstVisit({ saved: "fr" }).went, null);
+  assert.equal(firstVisit({ saved: "en" }).went, null);
+  assert.equal(firstVisit({ agent: "Mozilla/5.0 (compatible; Googlebot/2.1)" }).went, null);
+  assert.equal(firstVisit({ agent: "facebookexternalhit/1.1" }).went, null);
+  assert.equal(firstVisit({ storageThrows: true }).went, null);
+});
+
+test("only the plain French addresses carry the first-visit script", () => {
+  const out = build();
+  for (const name of TWINS) {
+    assert.ok(out[`${name}.html`].includes(FIRST_VISIT_LANGUAGE), `${name}.html`);
+    assert.ok(!out[`${name}-en.html`].includes(FIRST_VISIT_LANGUAGE), `${name}-en.html`);
+    // After the alternate link it reads, before the page's own scripts.
+    assert.ok(out[`${name}.html`].indexOf('hreflang="en"') < out[`${name}.html`].indexOf(FIRST_VISIT_LANGUAGE));
+  }
+  // A page someone searched for in French stays French.
+  for (const route of ROUTES) {
+    assert.ok(!out[route.files.fr].includes(FIRST_VISIT_LANGUAGE), route.files.fr);
+    assert.ok(!out[route.files.en].includes(FIRST_VISIT_LANGUAGE), route.files.en);
+  }
+});
