@@ -9,6 +9,7 @@
  */
 
 import { pieceKindLabel, type Lang, type RequestPieceKind } from "./package-requests.ts";
+import { BOX_LABELS } from "./package-price-list.ts";
 
 export const PHOTO_ASK_NOTE_MAX = 200;
 export const PHOTO_ASK_COOLDOWN_MS = 30 * 60 * 1000;
@@ -56,9 +57,16 @@ export function waitingForPhoto(row: unknown): boolean {
 
 type PieceLike = { id: string; kind: RequestPieceKind; description: string; photoPaths?: string[] };
 
+/** A stored box-size name ("Large box" / "Grande boîte") in the reader's language; anything else as typed. */
+export function localizedDescription(description: string, lang: Lang): string {
+  const typed = description.trim();
+  const size = Object.values(BOX_LABELS).find((label) => label.en === typed || label.fr === typed);
+  return size ? size[lang] : typed;
+}
+
 /** What to call a piece: its description, else its kind; numbered when two share a name. */
 export function pieceTitles(pieces: readonly { id: string; kind: RequestPieceKind; description: string }[], lang: Lang): Map<string, string> {
-  const base = pieces.map((piece) => piece.description.trim() || pieceKindLabel(piece.kind, lang));
+  const base = pieces.map((piece) => localizedDescription(piece.description, lang) || pieceKindLabel(piece.kind, lang));
   const titles = new Map<string, string>();
   pieces.forEach((piece, index) => {
     const same = base.filter((title) => title === base[index]).length;
@@ -81,17 +89,18 @@ export function photoAskWaitMs(row: unknown, nowMs: number): number {
   return Math.max(0, ask.askedAtMs + PHOTO_ASK_COOLDOWN_MS - nowMs);
 }
 
-/** "Asked Dec 15, 2026, 3:05 PM": month first, 12-hour, in the business's time zone. */
-export function askedAtText(ms: number, zone?: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
+/** "Dec 15, 2026, 3:05 PM" (month first, 12-hour); French as the rest of the console: "15 déc. 2026, 15:05". */
+export function askedAtText(ms: number, zone?: string, lang: Lang = "en"): string {
+  return new Intl.DateTimeFormat(lang === "fr" ? "fr-FR" : "en-US", {
+    month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+    ...(lang === "fr" ? {} : { hour12: true }),
     ...(zone ? { timeZone: zone } : {}),
   }).format(new Date(ms));
 }
 
-/** "Asked Dec 15, 2026, 3:05 PM" / "Demandée le Dec 15, 2026, 3:05 PM": the date stays month first, 12-hour. */
+/** "Asked Dec 15, 2026, 3:05 PM" / "Demandée le 15 déc. 2026, 15:05". */
 export function askedAtLabel(ms: number, lang: Lang, zone?: string): string {
-  return `${lang === "fr" ? "Demandée le" : "Asked"} ${askedAtText(ms, zone)}`;
+  return `${lang === "fr" ? "Demandée le" : "Asked"} ${askedAtText(ms, zone, lang)}`;
 }
 
 export function customerRequestLink(token: string): string {
@@ -101,7 +110,9 @@ export function customerRequestLink(token: string): string {
 /** The message the business can send itself when WhatsApp could not (no approved template yet). */
 export function photoAskMessageText(args: { name: string; business: string; titles: string[]; note: string; link: string; lang: Lang }): string {
   const what = args.titles.length > 0 ? args.titles.join(", ") : args.lang === "fr" ? "votre colis" : "your package";
-  const note = args.note.trim() ? ` ${args.note.trim()}` : "";
+  const typed = args.note.trim();
+  // The note is a sentence of its own: close it, so it never runs into "Add it here".
+  const note = typed ? ` ${/[.!?…]$/.test(typed) ? typed : `${typed}.`}` : "";
   if (args.lang === "fr") {
     return `Bonjour ${args.name}, ${args.business} a besoin d'une photo de ${what} pour préparer votre devis.${note} Ajoutez-la ici : ${args.link}`;
   }
