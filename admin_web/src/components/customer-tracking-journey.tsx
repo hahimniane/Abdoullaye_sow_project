@@ -34,7 +34,9 @@ export function GuestJourneyProgress({
       </div>
     );
   }
-  const activeIndex = stages.findIndex((item) => item.id === stage);
+  // Past the last step (a package handed to its receiver): every step is done.
+  const found = stages.findIndex((item) => item.id === stage);
+  const activeIndex = found < 0 && stage === "delivered" ? stages.length : found;
   return (
     <ol className="trk-journey" aria-label="Booking progress">
       {stages.map((item, index) => {

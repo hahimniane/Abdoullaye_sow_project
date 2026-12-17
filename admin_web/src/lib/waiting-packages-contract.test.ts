@@ -345,7 +345,7 @@ test("the public tracking page shows a split package's parts and the group's mon
   // Parsed defensively in guest-tracking.ts; rendered only when present.
   assert.match(guestSource, /\{record\.parts && record\.parts\.length > 1 && \(/);
   assert.match(guestSource, /\{record\.payment && \(/);
-  assert.match(guestSource, /guestStageLabel\(record\.service, part\.stage\)/);
+  assert.match(guestSource, /guestStageLabel\(record\.service, part\.stage, record\.mode\)/);
   for (const english of [
     "This shipment travels in parts",
     "Each part has its own code and its own updates.",

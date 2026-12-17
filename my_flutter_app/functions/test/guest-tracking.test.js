@@ -434,3 +434,46 @@ test("a paid-up parked car tracks as paid in full, and only cars do", () => {
     data: {trackingCode: "BS-1", status: "pending"}, now});
   assert.equal(barrel.parking, undefined);
 });
+
+test("a package that flies says so from the day it is received", () => {
+  // Owner 2026-12-17: the page read "Waiting for a container" and "At sea"
+  // for a package sent by air. Its own "Ships by" names the mode before
+  // any flight is chosen; its flight names it after.
+  const record = (data, container = null) => publicGuestTrackingRecord({
+    id: "line1", service: "container",
+    data: {trackingCode: "CL-K7M4P2", ...data}, container});
+  assert.equal(record({containerStatus: "waiting", shipMode: "air"}).mode,
+      "air");
+  assert.equal(record({containerStatus: "loading", shipMode: "air"}).mode,
+      "air");
+  // A line from before the choice, loaded on a flight that has left.
+  assert.equal(record({containerStatus: "shipped"},
+      {shipMode: "air"}).mode, "air");
+  // Sea stays silent (older screens read an absent mode as sea).
+  assert.ok(!("mode" in record({containerStatus: "waiting"})));
+  assert.ok(!("mode" in record({containerStatus: "shipped", shipMode: "sea"},
+      {shipMode: "sea", containerNumber: "MSKU1234565"})));
+  // And only container lines carry it.
+  assert.ok(!("mode" in publicGuestTrackingRecord({id: "b1",
+    service: "barrel", data: {status: "in_transit", shipMode: "air"}})));
+});
+
+test("a package handed to its receiver tracks as delivered", () => {
+  // Before: the page stayed on "Ready for pickup" for ever.
+  const at = new Date("2026-12-17T15:00:00Z");
+  const delivered = publicGuestTrackingRecord({id: "line1",
+    service: "container",
+    data: {trackingCode: "CL-K7M4P2", containerStatus: "arrived",
+      deliveredAt: at, collectedBy: "Mamadou Bah"},
+    container: {shipMode: "sea", containerNumber: "MSKU1234565"}});
+  assert.equal(delivered.stage, "delivered");
+  assert.equal(delivered.deliveredAtMs, at.getTime());
+  // The box's details stay (they were shown while it sailed), no person.
+  assert.equal(delivered.shipping.containerNumber, "MSKU1234565");
+  assert.ok(!JSON.stringify(delivered).includes("Mamadou"));
+  const waiting = publicGuestTrackingRecord({id: "line2",
+    service: "container",
+    data: {trackingCode: "CL-B2C3D4", containerStatus: "arrived"}});
+  assert.equal(waiting.stage, "arrived");
+  assert.ok(!("deliveredAtMs" in waiting));
+});

@@ -287,6 +287,9 @@ export function GuestTracking({
         timeStyle: "short",
       }).format(new Date(record.updatedAtMs))
     : "Not available";
+  const deliveredOn = record?.deliveredAtMs
+    ? new Intl.DateTimeFormat(currentLocale(), {dateStyle: "medium"}).format(new Date(record.deliveredAtMs))
+    : "";
 
   async function claimRequest() {
     if (claiming || !record) return;
@@ -384,9 +387,9 @@ export function GuestTracking({
               <span className="customer-service-kicker">Tracking result</span>
               <h2 id="guest-tracking-result-title">{record.trackingCode}</h2>
             </div>
-            <span className="status-pill compact">{guestStageLabel(record.service, record.stage)}</span>
+            <span className="status-pill compact">{guestStageLabel(record.service, record.stage, record.mode)}</span>
           </div>
-          <p className="guest-tracking-service">{guestServiceLabel(record.service)}</p>
+          <p className="guest-tracking-service">{record.mode === "air" ? "Air shipment" : guestServiceLabel(record.service)}</p>
           {record.pieceCount !== undefined && (
             <p className="guest-tracking-service" data-no-translate>{guestPiecesText(record.pieceCount, lang)}</p>
           )}
@@ -397,8 +400,16 @@ export function GuestTracking({
             record.stage !== "awaiting_payment" && (
             <GuestJourneyProgress
               stage={record.stage}
-              stages={guestJourneyStages(record.service)}
+              stages={guestJourneyStages(record.service, record.mode)}
             />
+          )}
+          {/* Handed to the receiver: said in words under the journey, with its day. */}
+          {record.service === "container" && record.stage === "delivered" && (
+            <p className="guest-tracking-delivered">
+              <Check aria-hidden="true" size={16} strokeWidth={3} />
+              <strong>Delivered</strong>
+              {deliveredOn && <time data-no-translate>{deliveredOn}</time>}
+            </p>
           )}
           {/* The WhatsApp "departed" message sends people here for these,
               so a sailed box names what the shipping line calls it. */}
@@ -474,7 +485,7 @@ export function GuestTracking({
                 {record.parts.map((part) => (
                   <li key={part.trackingCode}>
                     <code className="ctn-code" data-no-translate>{part.trackingCode}</code>
-                    <span className="status-pill compact">{guestStageLabel(record.service, part.stage)}</span>
+                    <span className="status-pill compact">{guestStageLabel(record.service, part.stage, record.mode)}</span>
                     <small data-no-translate>{guestPiecesText(part.pieceCount, lang)}</small>
                     {part.priceCents !== null && <small data-no-translate>{moneyText(part.priceCents, lang)}</small>}
                   </li>

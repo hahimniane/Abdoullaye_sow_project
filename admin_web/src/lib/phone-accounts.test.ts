@@ -444,3 +444,14 @@ test("a package request says whether this customer sent it", () => {
   });
   assert.deepEqual(page.items.map((i) => i.ownRequest), [true, false]);
 });
+
+test("a package that flies keeps its air mode on the My packages card, a sea one has none", () => {
+  const row = (extra: Record<string, unknown>) => ({
+    key: "containerLines/l1", collection: "containerLines", role: "sender", roles: ["sender"],
+    businessId: "biz", businessName: "Atlantic", service: "container", trackingCode: "CL-K7M4P2",
+    stage: "in_transit", pieceCount: 1, createdAtMs: 1000, updatedAtMs: 2000, parts: [], ...extra,
+  });
+  const page = parseMyShipmentsPage({ phoneLastTwo: "35", items: [row({ mode: "air" }), row({ key: "containerLines/l2", mode: "boat" })] });
+  assert.equal(page.items[0].mode, "air");
+  assert.equal("mode" in page.items[1], false);
+});

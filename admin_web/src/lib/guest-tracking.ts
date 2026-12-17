@@ -31,6 +31,10 @@ export type GuestTrackingRecord = {
   service: GuestTrackingService;
   stage: GuestTrackingStage;
   updatedAtMs: number;
+  /** Container lines only: "air" for a package that flies (its own "Ships by", or its flight); absent for sea. */
+  mode?: "air";
+  /** Container lines only: when it was handed to the receiver (the stage is then "delivered"). */
+  deliveredAtMs?: number;
   /** Price requests only: how many businesses have answered. A count is
    * public; a price never is - seeing prices takes the claim step. */
   quoteCount?: number;
@@ -427,6 +431,10 @@ export function parseGuestTrackingResponse(value: unknown): GuestTrackingRespons
   const signIn = parseSignInHints(row.signIn);
   const photos = service === "container" ? parseGuestPhotos(row.photos) : undefined;
   const parking = parseGuestParking(service, row.parking);
+  const air = service === "container" && (row.mode === "air" || shipping?.mode === "air");
+  const deliveredRaw = Number(row.deliveredAtMs);
+  const deliveredAtMs =
+    service === "container" && Number.isFinite(deliveredRaw) && deliveredRaw > 0 ? Math.trunc(deliveredRaw) : undefined;
   return {
     version: 1,
     found: true,
@@ -435,6 +443,8 @@ export function parseGuestTrackingResponse(value: unknown): GuestTrackingRespons
       service,
       stage,
       updatedAtMs,
+      ...(air ? {mode: "air" as const} : {}),
+      ...(deliveredAtMs !== undefined ? {deliveredAtMs} : {}),
       ...(quoteCount !== undefined ? {quoteCount} : {}),
       ...(shipping ? {shipping} : {}),
       ...parseGuestContainerGroup(service, row),
@@ -517,13 +527,30 @@ export const GUEST_CONTAINER_STAGES: readonly GuestJourneyStage[] = [
   {id: "arrived", label: "Ready for pickup", hint: "Ready to collect at the destination"},
 ];
 
-export function guestJourneyStages(service: string): readonly GuestJourneyStage[] {
-  return service === "container" ? GUEST_CONTAINER_STAGES : GUEST_JOURNEY_STAGES;
+/**
+ * The same four steps for a package that flies (docs/AIR_PACKAGES.md): it
+ * waits for a flight, is booked on one, is in the air, then is ready. A
+ * customer who sent a phone by air must never read "container" or "at sea".
+ */
+export const GUEST_FLIGHT_STAGES: readonly GuestJourneyStage[] = [
+  {id: "waiting_container", label: "Waiting for a flight", hint: "Received, waiting for a flight"},
+  {id: "booked", label: "Booked on a flight", hint: "Received and booked on a flight"},
+  {id: "in_transit", label: "In the air", hint: "The flight has left"},
+  {id: "arrived", label: "Ready for pickup", hint: "Ready to collect at the destination"},
+];
+
+/** A container line handed to the receiver: the word on its pill, past the last step. */
+export const GUEST_DELIVERED_LABEL = "Delivered";
+
+export function guestJourneyStages(service: string, mode?: "air" | "sea"): readonly GuestJourneyStage[] {
+  if (service !== "container") return GUEST_JOURNEY_STAGES;
+  return mode === "air" ? GUEST_FLIGHT_STAGES : GUEST_CONTAINER_STAGES;
 }
 
 /** The status pill: the service's own word for the stage when it has one. */
-export function guestStageLabel(service: string, stage: GuestTrackingStage): string {
-  const own = guestJourneyStages(service).find((item) => item.id === stage);
+export function guestStageLabel(service: string, stage: GuestTrackingStage, mode?: "air" | "sea"): string {
+  if (service === "container" && stage === "delivered") return GUEST_DELIVERED_LABEL;
+  const own = guestJourneyStages(service, mode).find((item) => item.id === stage);
   return own?.label ?? GUEST_STAGE_LABEL[stage] ?? stage;
 }
 
@@ -535,8 +562,8 @@ export const PACKAGE_REQUEST_REQUESTED_LABEL = "Requested";
  * guest-tracking copy above, plus a package request's "requested". A stage
  * this build does not know reads as the server's default, "booked".
  */
-export function shipmentStageLabel(service: string, stage: string): string {
+export function shipmentStageLabel(service: string, stage: string, mode?: "air" | "sea"): string {
   if (stage === "requested") return PACKAGE_REQUEST_REQUESTED_LABEL;
   const known = STAGES.has(stage as GuestTrackingStage) ? (stage as GuestTrackingStage) : "booked";
-  return guestStageLabel(service, known);
+  return guestStageLabel(service, known, mode);
 }
