@@ -10,9 +10,11 @@ import {
   modeAfterCountry,
   modeGap,
   modeIsAsked,
+  modeTap,
   nearbyLabel,
   nearbyNote,
   otherModeLabel,
+  travelWord,
 } from "./ship-mode-choice.ts";
 
 function option(businessId: string, country: { id: string; name: string }, extra: Partial<RequestOption> = {}): RequestOption {
@@ -126,6 +128,28 @@ test("changing country keeps the customer's own mode when it is offered there", 
   assert.equal(modeAfterCountry(LIVE, "guinea", "air", "sea"), "air");
   assert.equal(modeAfterCountry(LIVE, "sierra-leone", "air", "sea"), "sea");
   assert.equal(modeAfterCountry(LIVE, "guinea", "", "sea"), "sea");
+});
+
+// The Sea and Air photo buttons answer AND move on in one tap (owner, 2026-12-16:
+// most customers do not read well, so there is no second "Continue" to find).
+test("a tap on a mode a business offers there moves on; one nobody offers stays and shows the way out", () => {
+  const options = [option("a", GUINEA, { shipsByAir: true }), option("b", SIERRA)];
+  assert.equal(modeTap(options, "guinea", "air"), "go");
+  assert.equal(modeTap(options, "guinea", "sea"), "go");
+  assert.equal(modeTap(options, "sierra-leone", "sea"), "go");
+  assert.equal(modeTap(options, "sierra-leone", "air"), "gap");
+  // The way out "fly it to Guinea instead" must itself move on: the neighbour has that mode.
+  const gap = modeGap(options, "sierra-leone", "air", "en");
+  assert.deepEqual(gap?.nearby.map((n) => modeTap(options, n.id, "air")), ["go"]);
+});
+
+test("a tap with no country chosen never moves on", () => {
+  assert.equal(modeTap([option("a", GUINEA, { shipsByAir: true })], "", "air"), "gap");
+});
+
+test("the word on each photo button names the thing in the picture, in both languages", () => {
+  assert.deepEqual([travelWord("sea", "en"), travelWord("air", "en")], ["Sea", "Air"]);
+  assert.deepEqual([travelWord("sea", "fr"), travelWord("air", "fr")], ["Bateau", "Avion"]);
 });
 
 test("the words, in both languages", () => {

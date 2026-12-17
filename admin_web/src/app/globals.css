@@ -15579,12 +15579,60 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
 .pkr-handoff-card svg { color: var(--brand); }
 .pkr-handoff-card small { color: var(--muted); }
 
-/* "Sea or Air?" asked every time, as two big cards (docs/SHIP_MODE_CHOICE.md). */
-.pkr-travel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.pkr-travel .pkr-handoff-card { align-content: start; min-height: 96px; padding: 16px; }
-.pkr-travel .pkr-handoff-card strong { font-size: 17px; }
-.pkr-travel .pkr-handoff-card small { font-size: 14px; }
-.pkr-travel .pkr-handoff-card:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* "Sea or Air?" asked every time, as two big photo buttons: one tap answers and
+   moves on (docs/SHIP_MODE_CHOICE.md). Most customers do not read well, so the
+   picture is the button and it must look pressable. */
+.pkr-travel { display: grid; gap: 18px; padding-bottom: 6px; }
+.pkr-travel-q { font-weight: 600; margin: 0 0 -8px; }
+.pkr-travel-btn {
+  background: var(--brand);
+  border: 2px solid var(--brand);
+  border-radius: 16px;
+  box-shadow: 0 3px 0 #01152b, 0 10px 18px rgba(3, 35, 70, 0.22);
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  overflow: hidden;
+  padding: 0;
+  position: relative;
+  text-align: left;
+  width: 100%;
+}
+.pkr-travel-btn img { aspect-ratio: 5 / 2; display: block; height: auto; min-height: 140px; object-fit: cover; width: 100%; }
+.pkr-travel-btn:hover { filter: brightness(1.04); }
+.pkr-travel-btn:active { box-shadow: 0 1px 0 #01152b, 0 4px 8px rgba(3, 35, 70, 0.22); transform: translateY(2px); }
+.pkr-travel-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+.pkr-travel-btn.active { box-shadow: 0 0 0 4px var(--money), 0 3px 0 #01152b, 0 10px 18px rgba(3, 35, 70, 0.22); }
+.pkr-travel-bar { align-items: center; display: flex; gap: 12px; padding: 12px 14px 14px 16px; }
+.pkr-travel-words { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.pkr-travel-words strong { font-size: 22px; line-height: 1.2; }
+.pkr-travel-words small { color: #d5deea; font-size: 14px; }
+.pkr-travel-go {
+  align-items: center;
+  background: #fff;
+  border-radius: 50%;
+  color: var(--brand);
+  display: flex;
+  flex: none;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+.pkr-travel-tick {
+  align-items: center;
+  background: var(--money);
+  border: 3px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  display: flex;
+  height: 40px;
+  justify-content: center;
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 40px;
+}
 
 .pkr-gap {
   background: var(--paper-soft);

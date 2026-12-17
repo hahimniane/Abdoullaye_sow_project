@@ -78,6 +78,16 @@ export function modeIsAsked(input: { countryId: string; waiting: boolean; viaBus
   return input.viaBusiness ? input.airOffered && input.seaOffered : input.airOffered || input.seaOffered;
 }
 
+/**
+ * What a tap on the "Sea" or "Air" button does. The two are big photo buttons
+ * (owner, 2026-12-16: most customers do not read well, so the picture is the
+ * button): one tap answers the question AND moves on when a business offers
+ * that mode there; otherwise the way out is shown and the customer stays.
+ */
+export function modeTap(options: readonly RequestOption[], countryId: string, mode: ShipMode): "go" | "gap" {
+  return countryId !== "" && modeOptions(options, countryId, mode).length > 0 ? "go" : "gap";
+}
+
 /** The mode a country change keeps: the customer's own pick when it is offered there, else the country's start mode. */
 export function modeAfterCountry(options: readonly RequestOption[], countryId: string, wanted: ShipMode | "", start: ShipMode): ShipMode {
   return wanted && modeOptions(options, countryId, wanted).length > 0 ? wanted : start;
@@ -98,6 +108,12 @@ export function gapTitle(mode: ShipMode, country: string, lang: Lang): string {
   return mode === "air"
     ? `We are still vetting businesses that fly to ${country}.`
     : `We are still vetting businesses that ship by sea to ${country}.`;
+}
+
+/** The one big word on each photo button: the thing in the picture. */
+export function travelWord(mode: ShipMode, lang: Lang): string {
+  if (lang === "fr") return mode === "air" ? "Avion" : "Bateau";
+  return mode === "air" ? "Air" : "Sea";
 }
 
 export function nearbyLabel(mode: ShipMode, country: string, lang: Lang): string {

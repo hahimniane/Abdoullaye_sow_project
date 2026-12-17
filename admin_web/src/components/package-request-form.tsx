@@ -3,7 +3,7 @@
 import { deviceStorage, loadPackageOptions, readCachedPackageOptions } from "@/lib/package-request-options";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, Box, CheckCircle2, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, X } from "lucide-react";
+import { ArrowLeft, Box, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, X } from "lucide-react";
 
 import { CarLineCard } from "@/components/car-line-card";
 import { CountryWaitlistForm } from "@/components/country-waitlist-form";
@@ -128,7 +128,7 @@ import {
 import { markerFor, markerOf, moveToStep, popToEntry, startHistory, type StepHistory } from "@/lib/package-step-history";
 import { DRAFT_STEPS } from "@/lib/package-draft-store";
 import { progressText, stableProgress, type ProgressMemo } from "@/lib/package-progress";
-import { gapTitle, modeAfterCountry, modeGap, modeIsAsked, nearbyLabel, nearbyNote, otherModeLabel } from "@/lib/ship-mode-choice";
+import { gapTitle, modeAfterCountry, modeGap, modeTap, modeIsAsked, nearbyLabel, nearbyNote, otherModeLabel, travelWord } from "@/lib/ship-mode-choice";
 import { airOnlyNote, shipModeLine, paymentNote, receiverPhoneHelp, trustLine, whatIsItError } from "@/lib/package-form-copy";
 import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
 import { carsOnly,
@@ -686,6 +686,18 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if (modeOptions(options, draft.countryId, mode).length > 0) pickMode(mode);
   }
 
+  /** A tap on the Sea or Air photo button: the answer, and straight on when a business offers it there. */
+  function tapMode(mode: ShipMode) {
+    chooseWanted(mode);
+    if (modeTap(options, draft.countryId, mode) === "go") go("items");
+  }
+
+  /** The way out "send it to a nearby country": the country changes, the answer stays, and the form moves on. */
+  function tapNearby(countryId: string) {
+    pickCountry(countryId);
+    if (wanted && modeTap(options, countryId, wanted) === "go") go("items");
+  }
+
   function pickMode(mode: ShipMode) {
     setServerErrors([]);
     setError("");
@@ -1220,31 +1232,36 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               />
             )}
             {modeAsked && (
-              <fieldset className="pkr-handoff pkr-travel">
-                <legend>How should it travel?</legend>
+              <div aria-labelledby="pkr-travel-q" className="pkr-travel" role="group">
+                <p className="pkr-travel-q" id="pkr-travel-q">How should it travel?</p>
                 {SHIP_MODES.map((mode) => (
-                  <label className={`pkr-handoff-card ${wanted === mode ? "active" : ""}`} key={mode}>
-                    <input checked={wanted === mode} name="pkr-mode" onChange={() => chooseWanted(mode)} type="radio" />
-                    {mode === "air" ? <Plane aria-hidden="true" size={28} /> : <Ship aria-hidden="true" size={28} />}
-                    <strong>{mode === "air" ? "Air" : "Sea"}</strong>
-                    <small>{mode === "air" ? "Phones, laptops and small boxes" : "Barrels, big boxes and cars"}</small>
-                  </label>
+                  <button aria-pressed={wanted === mode} className={`pkr-travel-btn ${wanted === mode ? "active" : ""}`} key={mode} onClick={() => tapMode(mode)} type="button">
+                    <img alt="" height={400} src={mode === "air" ? "/card-art/travel-air.jpg" : "/card-art/travel-sea.jpg"} width={1000} />
+                    {wanted === mode && <span aria-hidden="true" className="pkr-travel-tick"><Check size={22} strokeWidth={3.5} /></span>}
+                    <span className="pkr-travel-bar">
+                      <span className="pkr-travel-words">
+                        {/* French says the thing in the picture: "Bateau", "Avion" (design-agent.md: never "Air" in French). */}
+                        <strong data-no-translate>{travelWord(mode, lang)}</strong>
+                        <small>{mode === "air" ? "Phones, laptops and small boxes" : "Barrels, big boxes and cars"}</small>
+                      </span>
+                      <span aria-hidden="true" className="pkr-travel-go"><ChevronRight size={22} strokeWidth={3} /></span>
+                    </span>
+                  </button>
                 ))}
-              </fieldset>
+              </div>
             )}
-            {modeAsked && tried === "where" && !wanted && <p className="customer-field-error" role="alert">Choose Sea or Air.</p>}
             {gap && (
               <div className="pkr-gap" role="status">
                 <p data-no-translate><strong>{gapTitle(gap.mode, whereName, lang)}</strong></p>
                 <p className="pkr-hint">You can still send it another way:</p>
                 {gap.nearby.map((near) => (
-                  <button className="pkr-gap-choice" key={near.id} onClick={() => pickCountry(near.id)} type="button">
+                  <button className="pkr-gap-choice" key={near.id} onClick={() => tapNearby(near.id)} type="button">
                     <span data-no-translate>{nearbyLabel(gap.mode, near.name, lang)}</span>
                     <small data-no-translate>{nearbyNote(near.name, lang)}</small>
                   </button>
                 ))}
                 {gap.otherMode && (
-                  <button className="pkr-gap-choice" data-no-translate onClick={() => chooseWanted(gap.otherMode as ShipMode)} type="button">
+                  <button className="pkr-gap-choice" data-no-translate onClick={() => tapMode(gap.otherMode as ShipMode)} type="button">
                     {otherModeLabel(gap.otherMode, whereName, lang)}
                   </button>
                 )}
@@ -1252,7 +1269,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             )}
             {!waiting && showWhereError && <p className="customer-field-error" role="alert">Choose a country.</p>}
             {!waiting && errorFor("where") && <p className="customer-field-error" role="alert">{errorFor("where")}</p>}
-            {!waiting && (
+            {/* The two photo buttons move the customer on themselves; Continue stays for the screens without them. */}
+            {!waiting && !modeAsked && (
               <div className="pkr-actions">
                 <button className="primary-button" onClick={continueFromWhere} type="button">Continue</button>
               </div>
