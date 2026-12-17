@@ -54271,6 +54271,89 @@ async function reschedulePackageDropoff(db, doc, data, nowMs) {
     plannedWindow: result.plannedWindow};
 }
 
+/**
+ * "I will send less" on the customer's /e/ page
+ * (docs/DISCOUNT_FOR_EVERYTHING.md): the items taken off leave the list,
+ * the rest goes back to the normal price as a new estimate version, and the
+ * business is told (it can still send a discount). The customer saw the new
+ * total before agreeing (`expectTotalCents`), so a confirmed request stays
+ * confirmed at that total. No WhatsApp: the customer is on the page.
+ *
+ * @param {object} db Firestore.
+ * @param {object} doc The request snapshot (found by token).
+ * @param {object} data {version, pieces: [{id, quantity}],
+ *   expectTotalCents}.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {success, version, status, totalCents}.
+ */
+async function sendLessOfPackageRequest(db, doc, data, nowMs) {
+  const outcome = await db.runTransaction(async (tx) => {
+    const fresh = await tx.get(doc.ref);
+    const row = fresh.data() || {};
+    if (!packageRequests.isOpenStatus(row.status)) {
+      throw requestError("failed-precondition", "request_closed",
+          {status: row.status});
+    }
+    const current = packageRequests.estimateVersion(row);
+    if (!Number.isInteger(data.version) || data.version !== current) {
+      throw requestError("failed-precondition", "estimate_changed",
+          {currentVersion: current});
+    }
+    const plan = packageRequests.sendLessPlan(row, data.pieces);
+    if (plan.errors.includes("send_less_unavailable")) {
+      throw requestError("failed-precondition", "send_less_unavailable");
+    }
+    if (plan.errors.length > 0) throw requestInvalid(plan.errors);
+    if (data.expectTotalCents !== plan.totalCents) {
+      throw requestError("failed-precondition", "price_changed",
+          {totalCents: plan.totalCents});
+    }
+    const version = current + 1;
+    const who = String(row.sender?.name || "");
+    const estimate = {
+      ...plan.estimate,
+      version,
+      sentByUid: "",
+      sentByName: "",
+      sentAtMs: nowMs,
+      sentAt: FirestoreTimestamp.fromMillis(nowMs),
+      auto: false,
+    };
+    const confirmed = row.status === packageRequests.STATUS.CONFIRMED;
+    const patch = {
+      estimate,
+      estimateHistory: [...(Array.isArray(row.estimateHistory) ?
+        row.estimateHistory : []), estimate].slice(-50),
+      pieces: plan.pieces,
+      ...packageRequests.pieceCounts(plan.pieces),
+      // Never thrown away: what the customer took off, and when.
+      removedPieces: [...(Array.isArray(row.removedPieces) ?
+        row.removedPieces : []), ...plan.removed.map((piece) => ({
+        ...piece, removedAtMs: nowMs, removedBy: "customer"}))].slice(-60),
+      priceDropped: false,
+      lock: null,
+      ...(confirmed ? {confirmedVersion: version,
+        confirmedTotalCents: plan.totalCents} : {}),
+      history: packageRequests.appendHistory(
+          packageRequests.appendHistory(row.history, {
+            atMs: nowMs, action: "customer_sent_less", byUid: "",
+            byName: who, piecesAdded: 0,
+            piecesRemoved: plan.removed.length + plan.reduced}),
+          {atMs: nowMs, action: "estimate_normal_price", byUid: "",
+            byName: "", version, totalCents: plan.totalCents}),
+    };
+    tx.update(doc.ref, requestPatch(row, patch));
+    return {version, status: row.status, totalCents: plan.totalCents,
+      after: {...row, ...patch}};
+  });
+  await notifyPackageRequestStaff(db, {
+    businessId: String(outcome.after.businessId), requestId: doc.id,
+    request: outcome.after, event: "sent_less"});
+  await packagePayNowHandlers.syncRequest(doc.id);
+  return {success: true, version: outcome.version, status: outcome.status,
+    totalCents: outcome.totalCents};
+}
+
 exports.confirmPackageEstimate = onCall(
     {
       enforceAppCheck: ENFORCE_APP_CHECK,
@@ -54298,6 +54381,9 @@ exports.confirmPackageEstimate = onCall(
       const nowMs = Date.now();
       if (request.data?.action === "reschedule") {
         return reschedulePackageDropoff(db, doc, request.data, nowMs);
+      }
+      if (request.data?.action === "send_less") {
+        return sendLessOfPackageRequest(db, doc, request.data, nowMs);
       }
       const outcome = await db.runTransaction(async (tx) => {
         const fresh = await tx.get(doc.ref);

@@ -35,6 +35,8 @@ const {
   piecePriceRequiredErrors,
 } = require("./line_pieces");
 
+const estimateDisplay = require("./estimate_display");
+
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
 const asRow = (value) => value && typeof value === "object" ? value : {};
 
@@ -117,14 +119,35 @@ function carName(car) {
  * @param {object} request The stored request.
  * @return {Map<string, ?number>} Piece id -> cents (null: no price).
  */
-function receivePrefillCents(request) {
+function receivePrefillCents(request, {partial = false} = {}) {
   const row = asRow(request);
   const requested = Array.isArray(row.pieces) ? row.pieces.map(asRow) : [];
-  const estimate = new Map((asRow(row.estimate).pieces || [])
-      .map((p) => [asRow(p).id, piecePriceOf(asRow(p).cents)]));
+  const stored = asRow(row.estimate);
+  // A discount "only if they send everything"
+  // (docs/DISCOUNT_FOR_EVERYTHING.md): with pieces missing, what came is
+  // back at the normal price. Staff may still type the discounted price.
+  const normal = partial && estimateDisplay.discountIsForAll(stored);
+  const estimate = new Map((stored.pieces || []).map((p) => [asRow(p).id,
+    piecePriceOf(normal ? estimateDisplay.normalPriceOfRow(asRow(p),
+        stored.oneTotal === true) : asRow(p).cents)]));
   return new Map(requested.map((piece) => [piece.id,
     estimate.has(piece.id) ? estimate.get(piece.id) :
       piecePriceOf(piece.estimateCents)]));
+}
+
+/**
+ * Whether the list staff confirm leaves out a piece of the request.
+ *
+ * @param {*} raw The callable's `pieces`.
+ * @param {object} request The stored request.
+ * @return {boolean} True when some requested piece did not come.
+ */
+function receiveIsPartial(raw, request) {
+  const list = Array.isArray(raw) ? raw : [];
+  if (list.length === 0) return false;
+  const came = new Set(list.map((value) => text(asRow(value).id, 40)));
+  const requested = Array.isArray(request?.pieces) ? request.pieces : [];
+  return requested.some((piece) => !came.has(text(asRow(piece).id, 40)));
 }
 
 /**
@@ -203,7 +226,8 @@ function cleanReceivePieces(raw, request) {
   const requested = Array.isArray(request?.pieces) ?
     request.pieces.map(asRow) : [];
   const byId = new Map(requested.map((p) => [text(p.id, 40), p]));
-  const prefill = receivePrefillCents(request);
+  const prefill = receivePrefillCents(request,
+      {partial: receiveIsPartial(raw, request)});
   const has = (row, key) => Object.prototype.hasOwnProperty.call(row, key);
   const list = Array.isArray(raw) ? raw : [];
   const typed = [];

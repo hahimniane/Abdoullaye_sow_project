@@ -92,6 +92,9 @@ import {
   readDollars,
   receiveDraftsFrom,
   receivePrefillOnePrice,
+  receivePrefillCents,
+  requestForAllSavedCents,
+  requestListChange,
   receivedLineStubs,
   receiveCarDraftsFrom,
   type ReceiveCarDraft,
@@ -407,6 +410,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                 {estimate && (
                   <small><span>Estimate</span> <span data-no-translate>{`v${estimate.version} · ${moneyText(estimate.totalCents, lang())}`}</span></small>
                 )}
+                <ListChangeLine row={row} />
                 {lock.lockedByOther && (
                   <small className="pkq-lock"><Lock aria-hidden="true" size={13} /> <span data-no-translate>{lock.name}</span> <span>is writing the estimate</span></small>
                 )}
@@ -443,6 +447,16 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
 // ---------------------------------------------------------------------------
 
 /** "Name and number appear when the customer chooses you": the contact is not stored on the request until then. */
+/**
+ * The customer took items off a list whose discount was for everything
+ * (docs/DISCOUNT_FOR_EVERYTHING.md): the price shown is the normal one,
+ * until the business sends its own.
+ */
+function ListChangeLine({ row }: { row: Row }) {
+  if (!requestListChange(row)) return null;
+  return <small className="pkq-listchange">The customer is sending less. The price is back to normal. You can still send a discount.</small>;
+}
+
 function AskLockLine() {
   return <small className="pkq-lock"><Lock aria-hidden="true" size={13} /> <span>Name and number appear when the customer chooses you</span></small>;
 }
@@ -918,6 +932,15 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               <span data-no-translate>{l === "fr" ? `(économie ${moneyText(savings.savedCents, l)})` : `(saves ${moneyText(savings.savedCents, l)})`}</span>
             </p>
           )}
+          {savings && savings.savedCents > 0 && (
+            <label className="pkq-forall">
+              <input checked={draft.forAll === true} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, forAll: event.target.checked }))} type="checkbox" />
+              <span>
+                <strong>Only if they send everything</strong>
+                <small>If they bring less, the price goes back to normal. You can still keep the discount.</small>
+              </span>
+            </label>
+          )}
           {isAsk && usualRange && (
             <div className="pkq-usual">
               <strong>Usual price on Laawol</strong>
@@ -1164,6 +1187,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
               <RequestTitle row={row} />
               <PersonLines row={row} withMessage />
               <WhenLine row={row} />
+              <ListChangeLine row={row} />
               <span className="pkq-badges">
                 {isChosenAsk(row) && <span className="status-pill ok">The customer chose you</span>}
                 {card && <span className="status-pill ok"><CreditCard aria-hidden="true" size={12} /> Paid online</span>}
@@ -1312,6 +1336,34 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
       }
     }
   }
+  // A discount "only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md):
+  // once a piece of the request is taken off, what came opens at the normal
+  // price. Staff may keep the discount; a price they typed is never touched.
+  const forAllSaved = useMemo(() => requestForAllSavedCents(row), [row]);
+  const [keepDiscount, setKeepDiscount] = useState(false);
+  const someMissing = forAllSaved > 0 && requestPieces(row).some((piece) => piece.kind !== "car" && !pieces.some((draft) => draft.id === piece.id));
+  const priceBasis: "estimate" | "normal" = someMissing && !keepDiscount ? "normal" : "estimate";
+  const basisApplied = useRef<"estimate" | "normal">("estimate");
+  useEffect(() => {
+    if (forAllSaved <= 0 || basisApplied.current === priceBasis) return;
+    const from = receivePrefillCents(row, { partial: basisApplied.current === "normal" });
+    const to = receivePrefillCents(row, { partial: priceBasis === "normal" });
+    basisApplied.current = priceBasis;
+    const sumOf = (prices: Map<string, number | null>, list: PieceDraft[]) => list.reduce((sum, draft) => sum + (prices.get(draft.id) ?? 0), 0);
+    // The one price is replaced only while it is still a number this window wrote (never one staff typed).
+    setOnePrice((current) => (onePriceMode && (current === receivePrefillOnePrice(row) || readDollars(current) === sumOf(from, pieces)) ? ledgerCentsToInput(sumOf(to, pieces)) : current));
+    setPieces((current) => {
+      let changed = false;
+      const next = current.map((draft) => {
+        const before = from.get(draft.id);
+        const after = to.get(draft.id);
+        if (before == null || after == null || before === after || readPiecePrice(draft.price) !== before) return draft;
+        changed = true;
+        return { ...draft, price: ledgerCentsToInput(after) };
+      });
+      return changed ? next : current;
+    });
+  }, [forAllSaved, priceBasis, row, onePriceMode, pieces]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // A long Received window (pieces above the cars): bring the error into view.
@@ -1441,6 +1493,13 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
                 </div>
               ))}
             </section>
+          )}
+          {someMissing && (
+            <div className="pkq-forall-note" role="status">
+              <strong>The discount was only for everything on the list.</strong>
+              <span>{keepDiscount ? "Some items did not come. You kept the discount." : "Some items did not come, so the price is back to normal."}</span>
+              <button className="secondary-button" disabled={busy} onClick={() => setKeepDiscount((value) => !value)} type="button">{keepDiscount ? "Use the normal price" : "Keep the discount"}</button>
+            </div>
           )}
           {!carsOnlyRequest && <PiecesEditor
             disabled={busy}

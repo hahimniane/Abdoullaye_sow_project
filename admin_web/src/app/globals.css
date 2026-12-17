@@ -15892,6 +15892,63 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
 .pkr-estimate-line small { color: var(--muted); }
 .pkr-estimate-line.total { border-bottom: 0; font-size: 18px; }
 .pkr-confirm { justify-content: stretch; flex-direction: column; }
+
+/* A discount "only if they send everything" and "I will send less"
+   (docs/DISCOUNT_FOR_EVERYTHING.md). Few words, big buttons. */
+.pkr-forall {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+.pkr-forall > strong { font-size: 17px; }
+.pkr-forall > span { color: var(--ink); font-size: 15px; }
+.pkr-forall .secondary-button { background: #ffffff; margin-top: 4px; }
+.pkr-forall.open { background: var(--paper); border-color: var(--rule-strong, #b0b0b0); gap: 12px; }
+.pkr-forall h3 { font-size: 20px; margin: 0; }
+.pkr-less-rows { display: grid; }
+.pkr-less-row {
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 14px 0;
+}
+.pkr-less-name { display: grid; gap: 2px; min-width: 0; }
+.pkr-less-name small { color: var(--muted); font-size: 14px; }
+.pkr-less-row.off .pkr-less-name strong { color: var(--muted); text-decoration: line-through; }
+.pkr-less-gone { color: #8a4b00 !important; font-size: 14px; font-weight: 600; }
+.pkr-less-step { align-items: center; display: flex; flex: none; gap: 10px; }
+.pkr-less-step > strong { font-size: 22px; min-width: 22px; text-align: center; }
+.pkr-less-step button {
+  align-items: center;
+  background: #ffffff;
+  border: 2px solid var(--brand);
+  border-radius: 50%;
+  color: var(--brand);
+  cursor: pointer;
+  display: flex;
+  height: 48px;
+  justify-content: center;
+  padding: 0;
+  width: 48px;
+}
+.pkr-less-step button:disabled { border-color: var(--rule); color: var(--rule); cursor: default; }
+.pkr-less-step button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.pkr-less-sum {
+  background: var(--paper-soft);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+}
+.pkr-less-sum p { align-items: baseline; display: flex; font-size: 20px; font-weight: 700; justify-content: space-between; margin: 0; }
+.pkr-less-sum small { color: var(--muted); font-size: 14px; }
+.pkr-forall.open .pkr-actions button { min-height: 48px; }
 .pkr-big { font-size: 18px; min-height: 52px; width: 100%; }
 
 /* Console */
@@ -16004,6 +16061,33 @@ button.pkq-card:hover { border-color: var(--brand); }
 .pkq-price-col { display: grid; gap: 6px; justify-items: stretch; min-width: 140px; }
 .pkq-free { align-items: center; cursor: pointer; display: inline-flex; font-size: 13px; gap: 6px; }
 .pkq-saving { color: var(--muted); margin: -6px 0 12px; text-align: right; }
+.pkq-forall {
+  align-items: flex-start;
+  border: 2px solid var(--brand);
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 14px 16px;
+}
+.pkq-forall input { accent-color: var(--brand); flex: none; height: 22px; margin: 1px 0 0; width: 22px; }
+.pkq-forall > span { display: grid; gap: 2px; }
+.pkq-forall small { color: var(--muted); font-size: 14px; }
+.pkq-forall-note {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin: 0 0 12px;
+  padding: 14px 16px;
+}
+.pkq-forall-note span { font-size: 14px; }
+.pkq-forall-note button { min-height: 44px; }
+.pkq-listchange { color: #8a4b00 !important; font-weight: 600; }
+.pc-forall { color: #8a4b00; display: block; font-size: 14px; font-weight: 600; }
 .pkq-saving s { color: var(--muted); }
 .pkq-saving strong { color: var(--ink); }
 .pkq-photo-failed { color: var(--muted); }

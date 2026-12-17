@@ -4,7 +4,7 @@ import { AskPhotoUpload } from "@/components/ask-photo-upload";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
-import { SavingNote } from "@/components/price-clarity";
+import { ForAllNote, SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, MapPin, Phone, RefreshCw, Star, Store } from "lucide-react";
@@ -325,6 +325,7 @@ export function PackageAskPage({ token }: { token: string }) {
         <h1 className="pkr-ask-title" data-no-translate ref={headingRef} tabIndex={-1}>{whenHeadingText(view.handoff, choosing.businessName, lang)}</h1>
         <p className="pkr-sent-total" data-no-translate>{offerPriceText(choosing, lang)}</p>
         <SavingNote clarity={choosing.clarity} lang={lang} totalCents={choosing.totalCents} />
+        <ForAllNote clarity={choosing.clarity} />
         {view.photoAskOpen && <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} />}
       {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
         {!collect && choosing.when.locations.length > 1 && (
@@ -549,6 +550,7 @@ export function PackageAskPage({ token }: { token: string }) {
                   <span className="pkr-compare-total">
                     <strong data-no-translate>{offerPriceText(offer, lang)}</strong>
                     <SavingNote clarity={offer.clarity} lang={lang} totalCents={offer.totalCents} />
+                    <ForAllNote clarity={offer.clarity} />
                     {pickup && <small data-no-translate>{pickup}</small>}
                   </span>
                 ) : (

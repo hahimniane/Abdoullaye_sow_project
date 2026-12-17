@@ -38,7 +38,8 @@ import {
   type PublicRequest,
 } from "@/lib/package-requests";
 import { LinePrice, SavingLines } from "@/components/price-clarity";
-import { clarityOf } from "@/lib/estimate-display";
+import { clarityOf, sendLessOf } from "@/lib/estimate-display";
+import { SendLessBlock, type SendLessName } from "@/components/send-less-block";
 import { customerPayView, paidOnlineText, payNowButtonText, publicPayNowOf, money } from "@/lib/pay-now";
 
 const CALL_TIMEOUT_MS = 20_000;
@@ -95,7 +96,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const [request, setRequest] = useState<PublicRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [busy, setBusy] = useState<"" | "confirm" | "decline" | "reschedule">("");
+  const [busy, setBusy] = useState<"" | "confirm" | "decline" | "reschedule" | "less">("");
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
   const [declining, setDeclining] = useState(false);
@@ -140,6 +141,30 @@ export function PackageEstimatePage({ token }: { token: string }) {
         await load();
       } else if (failure.reason === "request_closed") {
         await load();
+      } else {
+        setError(failure.message);
+      }
+    } finally {
+      setBusy("");
+    }
+  }
+
+  // "I will send less" (docs/DISCOUNT_FOR_EVERYTHING.md): the rest goes back
+  // to the normal price, which the customer saw before tapping.
+  async function sendLess(pieces: { id: string; quantity: number }[], totalCents: number) {
+    if (!request?.estimate) return;
+    setBusy("less");
+    setError("");
+    try {
+      await call("confirmPackageEstimate", { token, action: "send_less", version: request.estimate.version, pieces, expectTotalCents: totalCents });
+      setChanged(false);
+      await load();
+    } catch (err) {
+      const failure = requestFailure(err);
+      if (["estimate_changed", "price_changed", "send_less_unavailable", "request_closed"].includes(failure.reason)) {
+        // Something moved meanwhile: show the page as it is now, with why.
+        await load();
+        if (failure.reason !== "request_closed") setError(REQUEST_ERROR_MESSAGES.price_changed);
       } else {
         setError(failure.message);
       }
@@ -223,6 +248,9 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const open = state === "confirm" || state === "confirmed" || state === "price_dropped" || state === "waiting_estimate";
   const plan = requestPlanText(request, lang);
   const pricesById = new Map(request.pieces.map((piece) => [piece.id, piece.price]));
+  // Offered only while the customer can still agree or has agreed (not once received or closed).
+  const lessOptions = (state === "confirm" || state === "confirmed" || state === "price_dropped") && !declining ? sendLessOf(estimate?.sendLess) : null;
+  const lessNames = new Map<string, SendLessName>(rows.map((row) => [row.id, { title: pieceKindLabel(row.kind, lang), detail: row.description }]));
   const listCentsById = new Map(request.pieces.map((piece) => [piece.id, listPriceCents(piece.price)]));
   const pickupFeeCents = estimate ? estimate.pickupFeeCents : request.pickup?.feeCents ?? 0;
   const mayReschedule = open && canReschedule(request);
@@ -313,6 +341,12 @@ export function PackageEstimatePage({ token }: { token: string }) {
         )}
         <SavingLines clarity={clarity} lang={lang} part="saving" />
       </div>
+      {estimate?.listChange && open && (
+        <p className="pkr-banner warn" role="status"><span>You changed your list. The discount was for everything, so this is the normal price.</span></p>
+      )}
+      {lessOptions && (
+        <SendLessBlock busy={Boolean(busy)} key={estimate?.version ?? 0} lang={lang} names={lessNames} onSend={(pieces, total) => void sendLess(pieces, total)} options={lessOptions} />
+      )}
       {estimate?.note && <p className="pkr-note" data-no-translate>{estimate.note}</p>}
       {pay.kind === "pay" && (
         <div className="pkr-pay">

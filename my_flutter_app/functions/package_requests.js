@@ -203,6 +203,10 @@ const REQUEST_MESSAGES = Object.freeze({
   air_unavailable: "This business does not fly packages there.",
   window_invalid: "Choose a time window of up to 2 hours in opening hours.",
   quantity_invalid: "Enter how many (1 to 50).",
+  send_less_unavailable: "This list cannot be changed here. Message the " +
+    "business.",
+  nothing_changed: "Nothing was taken off the list.",
+  price_changed: "The price changed. Look at the new price first.",
   weight_invalid: "Enter the weight in pounds (0.1 to 2,000).",
   weight_kg_invalid: "Enter the weight in kilos (0.1 to 900).",
   unit_invalid: "Choose pounds or kilos.",
@@ -1514,18 +1518,22 @@ function cleanEstimateInput(input, request, nowMs) {
   const note = String(data.note ?? "").trim();
   if (note.length > LIMIT.NOTE) add("text_too_long");
   if (errors.length > 0) return {estimate: null, errors};
-  return {
-    errors,
-    estimate: {
-      totalCents: rows.reduce((sum, row) => sum + row.cents, 0) +
-        pickupFeeCents,
-      pieces: rows,
-      ...(oneTotal ? {oneTotal: true} : {}),
+  const body = {
+    totalCents: rows.reduce((sum, row) => sum + row.cents, 0) +
       pickupFeeCents,
-      pickupSchedule,
-      note,
-    },
+    pieces: rows,
+    ...(oneTotal ? {oneTotal: true} : {}),
+    pickupFeeCents,
+    pickupSchedule,
+    note,
   };
+  // "Only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md): kept
+  // only when the customer is really shown a saving.
+  if (data.forAll === true &&
+      estimateDisplay.estimateSavings(body).savedCents > 0) {
+    body.forAll = true;
+  }
+  return {errors, estimate: body};
 }
 
 /**
@@ -1621,6 +1629,197 @@ function lockDecision(request, {uid, nowMs}) {
 // ---------------------------------------------------------------------------
 // Confirming, declining, cancelling.
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// "I will send less" (docs/DISCOUNT_FOR_EVERYTHING.md, owner 2026-12-16).
+// A discount given because the customer sends a lot belongs to the whole
+// list: taking items off puts the rest back at the normal price. The
+// customer sees the new price before agreeing; the business is told and can
+// still send a discount.
+// ---------------------------------------------------------------------------
+
+/**
+ * How many of a row the customer may keep: a price-list item or a sized box
+ * asked for several times can be brought in part; any other row is kept or
+ * taken off whole.
+ *
+ * @param {object} piece A stored request piece.
+ * @return {number} 1 or the row's quantity.
+ */
+function sendLessMax(piece) {
+  const price = piece?.price;
+  const quantity = Number(price?.quantity);
+  const several = price && typeof price === "object" &&
+    ["item", "box_size"].includes(text(price.source, 10)) &&
+    Number.isInteger(price.unitCents) && price.unitCents > 0 &&
+    Number.isInteger(quantity) && quantity > 1;
+  return several ? quantity : 1;
+}
+
+/**
+ * Whether the customer may take items off the list now, and what each row
+ * would cost: only while a "for everything" discount is in force, on an
+ * open request the customer is dealing with alone (not an ask still open,
+ * not paid by card, not waiting for a photo).
+ *
+ * @param {object} request The stored request.
+ * @return {?{pickupFeeCents: number, savedCents: number,
+ *   rows: {id: string, max: number, normalCents: number}[]}} Null when it
+ *   is not offered. `normalCents` is the row's price, all of it kept, once
+ *   the discount is gone.
+ */
+function sendLessOptions(request) {
+  const estimate = request?.estimate;
+  if (!estimateDisplay.discountIsForAll(estimate)) return null;
+  const status = text(request.status, 40);
+  if (status !== STATUS.ESTIMATE_SENT && status !== STATUS.CONFIRMED) {
+    return null;
+  }
+  if (isCardPaid(request) || askIsOpen(request) ||
+      (request.ask && request.ask.state !== "chosen")) {
+    return null;
+  }
+  const pieces = Array.isArray(request.pieces) ? request.pieces : [];
+  const rows = new Map((estimate.pieces || []).map((row) => [row?.id, row]));
+  if (pieces.length < 1 || pieces.some((p) => !rows.has(p.id))) return null;
+  const oneTotal = estimate.oneTotal === true;
+  return {
+    pickupFeeCents: Number.isInteger(estimate.pickupFeeCents) ?
+      estimate.pickupFeeCents : 0,
+    savedCents: estimateDisplay.estimateSavings(estimate).savedCents,
+    rows: pieces.map((piece) => ({
+      id: text(piece.id, 10),
+      max: sendLessMax(piece),
+      normalCents: estimateDisplay.normalPriceOfRow(rows.get(piece.id),
+          oneTotal),
+    })),
+  };
+}
+
+/**
+ * A part of an amount: `cents` for `max` of a thing, `quantity` kept.
+ *
+ * @param {number} cents The amount for all of them.
+ * @param {number} quantity How many are kept.
+ * @param {number} max How many there were.
+ * @return {number} Whole cents.
+ */
+function partOf(cents, quantity, max) {
+  return quantity >= max ? cents : Math.round(cents * quantity / max);
+}
+
+/**
+ * What the customer keeps, and the list and estimate that follow.
+ *
+ * @param {object} request The stored request.
+ * @param {*} picks [{id, quantity}]: how many of each row the customer
+ *   still sends; a row left out, or at 0, is taken off.
+ * @return {{errors: string[], pieces: object[], removed: object[],
+ *   reduced: number, estimate: ?object, totalCents: number}} The refusal
+ *   codes (`send_less_unavailable`, `estimate_piece_unknown`,
+ *   `quantity_invalid`, `pieces_required`, `nothing_changed`), else the new
+ *   pieces, the pieces taken off whole, how many rows were made smaller,
+ *   and the new estimate body (no version, no sender).
+ */
+function sendLessPlan(request, picks) {
+  const empty = {pieces: [], removed: [], reduced: 0, estimate: null,
+    totalCents: 0};
+  const options = sendLessOptions(request);
+  if (!options) return {...empty, errors: ["send_less_unavailable"]};
+  const errors = [];
+  const add = (code) => {
+    if (!errors.includes(code)) errors.push(code);
+  };
+  const limits = new Map(options.rows.map((row) => [row.id, row]));
+  const kept = new Map();
+  for (const value of Array.isArray(picks) ? picks : []) {
+    const id = text(value?.id, 10);
+    if (!limits.has(id) || kept.has(id)) {
+      add("estimate_piece_unknown");
+      continue;
+    }
+    const quantity = value?.quantity;
+    if (!intIn(quantity, 0, limits.get(id).max)) {
+      add("quantity_invalid");
+      continue;
+    }
+    kept.set(id, quantity);
+  }
+  if (errors.length > 0) return {...empty, errors};
+  const estimate = request.estimate;
+  const rows = new Map(estimate.pieces.map((row) => [row.id, row]));
+  const pieces = [];
+  const removed = [];
+  const estimateRows = [];
+  let reduced = 0;
+  for (const piece of request.pieces) {
+    const limit = limits.get(piece.id);
+    const quantity = kept.get(piece.id) || 0;
+    if (quantity < 1) {
+      removed.push(piece);
+      continue;
+    }
+    const row = rows.get(piece.id);
+    const cents = partOf(limit.normalCents, quantity, limit.max);
+    const less = quantity < limit.max;
+    if (less) reduced += 1;
+    const listCents = Number.isInteger(row.listCents) ?
+      partOf(row.listCents, quantity, limit.max) : null;
+    const normalCents = listCents === null &&
+      Number.isInteger(row.normalCents) && row.normalCents > 0 ?
+      partOf(row.normalCents, quantity, limit.max) : null;
+    estimateRows.push({
+      id: piece.id,
+      cents,
+      ...(row.free === true && cents === 0 ? {free: true} : {}),
+      ...(listCents !== null ? {listCents} :
+        (normalCents !== null ? {normalCents} : {})),
+    });
+    const before = `${limit.max} \u00d7 `;
+    const description = less && String(piece.description || "")
+        .startsWith(before) ?
+      (quantity > 1 ? `${quantity} \u00d7 ` : "") +
+        String(piece.description).slice(before.length) :
+      piece.description;
+    pieces.push({
+      ...piece,
+      description,
+      estimateCents: cents,
+      ...(Number.isInteger(piece.listCents) && listCents !== null ?
+        {listCents} : {}),
+      ...(less ? {price: {...piece.price, quantity}} : {}),
+    });
+  }
+  if (pieces.length < 1) return {...empty, errors: ["pieces_required"]};
+  if (removed.length < 1 && reduced < 1) {
+    return {...empty, errors: ["nothing_changed"]};
+  }
+  const pickupFeeCents = options.pickupFeeCents;
+  const totalCents = estimateRows.reduce((sum, row) => sum + row.cents, 0) +
+    pickupFeeCents;
+  return {
+    errors,
+    pieces,
+    removed,
+    reduced,
+    totalCents,
+    estimate: {
+      totalCents,
+      pieces: estimateRows,
+      pickupFeeCents,
+      pickupSchedule: estimate.pickupSchedule || null,
+      note: text(estimate.note, LIMIT.NOTE),
+      // What the customer gave up, for the business and the page.
+      listChange: {
+        fromVersion: estimateVersion(request),
+        fromTotalCents: Number(estimate.totalCents) || 0,
+        savedCents: options.savedCents,
+        removed: removed.length,
+        reduced,
+      },
+    },
+  };
+}
 
 /**
  * What confirming the version the customer saw does.
@@ -2927,6 +3126,14 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       // docs/PRICE_CLARITY.md: Free lines, quoted lines, the normal price
       // and what the customer saves; one total hides the line prices.
       clarity: estimateDisplay.estimateClarityView(estimate),
+      // docs/DISCOUNT_FOR_EVERYTHING.md: what "I will send less" may keep
+      // (null: not offered), and the change the customer already made.
+      sendLess: sendLessOptions(request),
+      listChange: estimate.listChange &&
+          typeof estimate.listChange === "object" ? {
+            savedCents: Number(estimate.listChange.savedCents) || 0,
+            fromTotalCents: Number(estimate.listChange.fromTotalCents) || 0,
+          } : null,
       pickupFeeCents: Number(estimate.pickupFeeCents) || 0,
       pickupSchedule: estimate.pickupSchedule || null,
       note: text(estimate.note, LIMIT.NOTE),
@@ -3137,6 +3344,15 @@ function requestNotificationText(event, request, language) {
     case "card_paid":
       return {title: fr ? "Barils payés en ligne" : "Barrels paid online",
         body: `${who} · ${tail}`};
+    case "sent_less":
+      // The customer took items off a list whose discount was for
+      // everything: the rest is back at the normal price.
+      return {title: fr ? "Le client envoie moins" :
+        "The customer is sending less", body: fr ?
+        `${who} · prix normal ${moneyText(
+            Number(request.estimate?.totalCents) || 0, "fr")} · ${code}` :
+        `${who} · normal price ${moneyText(
+            Number(request.estimate?.totalCents) || 0, "en")} · ${code}`};
     case "photo_added":
       return {title: fr ? "Photo ajoutée par le client" :
         "Customer added the photo", body: fr ?
@@ -3149,6 +3365,8 @@ function requestNotificationText(event, request, language) {
 }
 
 module.exports = {
+  sendLessOptions,
+  sendLessPlan,
   receivedLinesView,
   requestAlertSections,
   shipsBySeaOf,

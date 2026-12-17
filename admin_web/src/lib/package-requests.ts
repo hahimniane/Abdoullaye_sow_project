@@ -16,7 +16,7 @@ import { destinationCountryOptionForRow } from "./destination-countries.ts";
 import { centsToInput as ledgerCentsToInput, moneyText as ledgerMoneyText } from "./invoice-ledger.ts";
 import { pickupFeeOf, pieceSizeOf, piecesLineFields } from "./line-pieces.ts";
 import { payNowOn } from "./pay-now.ts";
-import { estimateSavings, listCentsOf, type Clarity } from "./estimate-display.ts";
+import { discountIsForAll, estimateSavings, listCentsOf, normalPriceOfRow, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import type { BoxSizeId, NextDepartureResult, PriceItem } from "./package-price-list.ts";
 import {
@@ -179,6 +179,10 @@ export type PublicRequest = {
     pieces: { id: string; cents: number }[];
     /** docs/PRICE_CLARITY.md: Free / quoted lines, normal price, saving (older servers: absent). */
     clarity?: unknown;
+    /** docs/DISCOUNT_FOR_EVERYTHING.md: what "I will send less" may keep (absent or null: not offered). */
+    sendLess?: unknown;
+    /** The customer already took items off: the discount that went with them. */
+    listChange?: { savedCents: number; fromTotalCents: number } | null;
     pickupFeeCents: number;
     pickupSchedule: { date: string; window: string } | null;
     note: string;
@@ -655,6 +659,9 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   request_not_found: "We could not find that request.",
   request_closed: "This request is closed.",
   estimate_changed: "This estimate changed. See the new one.",
+  send_less_unavailable: "This list cannot be changed here. Message the business.",
+  nothing_changed: "Nothing was taken off the list.",
+  price_changed: "The price changed. Look at the new price first.",
   estimate_missing: "There is no estimate to confirm yet.",
   estimate_locked: "Someone else is writing the estimate.",
   estimate_stale: "Someone sent a newer estimate. Reload it first.",
@@ -936,7 +943,14 @@ export function estimateDraftPrices(row: unknown, lang: Lang): Record<string, st
  * (docs/PRICE_CLARITY.md): one price for everything, lines given for free,
  * and the normal price of quoted lines.
  */
-export type EstimateDraftExtras = { oneTotal: boolean; totalText: string; free: Record<string, boolean>; normals: Record<string, string> };
+export type EstimateDraftExtras = {
+  oneTotal: boolean;
+  totalText: string;
+  free: Record<string, boolean>;
+  normals: Record<string, string>;
+  /** "Only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md): on unless the last discount was sent without it. */
+  forAll?: boolean;
+};
 
 /** Each piece's list price (null for a line the business quotes). */
 export function requestListPrices(row: unknown): Map<string, number | null> {
@@ -960,7 +974,9 @@ export function estimateDraftExtras(row: unknown, oneTotalByDefault: boolean, la
   }
   const oneTotal = sent ? estimate.oneTotal === true : oneTotalByDefault;
   const items = rows.reduce<number>((sum, raw) => sum + (Number.isInteger(asRow(raw).cents) ? Number(asRow(raw).cents) : 0), 0);
-  return { oneTotal, totalText: sent && estimate.oneTotal === true ? centsToInput(items, lang) : "", free, normals };
+  // The tick starts on. It stays off only when the last price was a discount sent without it.
+  const forAll = !(sent && estimate.forAll !== true && estimateSavings(estimate).savedCents > 0);
+  return { oneTotal, totalText: sent && estimate.oneTotal === true ? centsToInput(items, lang) : "", free, normals, forAll };
 }
 
 /** The sendPackageEstimate payload, or the first problem. */
@@ -1024,6 +1040,8 @@ export function sendEstimatePayload(
       baseVersion: requestEstimate(row)?.version ?? 0,
       pieces,
       ...(itemsCents !== undefined ? { oneTotal: true, itemsCents } : {}),
+      // The server keeps it only when the customer is shown a saving.
+      ...(draft?.forAll === true ? { forAll: true } : {}),
       ...(pickupFeeCents !== undefined ? { pickupFeeCents } : {}),
       ...(pickupSchedule ? { pickupSchedule } : {}),
       note: extra.note.trim(),
@@ -1090,13 +1108,45 @@ export function draftTotalCents(row: Row, prices: Record<string, string>, pickup
  * Pickup fee $20 · Total $150". Mirrors `receivePrefillCents` in
  * functions/request_receive.js.
  */
-export function receivePrefillCents(row: unknown): Map<string, number | null> {
+export function receivePrefillCents(row: unknown, options: { partial?: boolean } = {}): Map<string, number | null> {
   const estimate = requestEstimate(row);
+  const stored = asRow(asRow(row).estimate);
+  // A discount "only if they send everything": with pieces missing, what came is back at the normal price.
+  const normal = options.partial === true && discountIsForAll(stored);
+  const normals = new Map<string, number>();
+  if (normal) {
+    for (const raw of (Array.isArray(stored.pieces) ? stored.pieces : []) as unknown[]) {
+      normals.set(text(asRow(raw).id, 10), normalPriceOfRow(asRow(raw), stored.oneTotal === true));
+    }
+  }
   const prices = new Map<string, number | null>();
   for (const piece of requestPieces(row)) {
-    prices.set(piece.id, estimate?.pieces.get(piece.id) ?? piece.estimateCents);
+    prices.set(piece.id, normals.get(piece.id) ?? estimate?.pieces.get(piece.id) ?? piece.estimateCents);
   }
   return prices;
+}
+
+/** Whether the request's price is "only if they send everything". */
+export function requestDiscountForAll(row: unknown): boolean {
+  return discountIsForAll(asRow(asRow(row).estimate));
+}
+
+/** What the discount "for everything" is worth, in cents (0 when none). */
+export function requestForAllSavedCents(row: unknown): number {
+  const estimate = asRow(asRow(row).estimate);
+  return discountIsForAll(estimate) ? estimateSavings(estimate).savedCents : 0;
+}
+
+/**
+ * The customer took items off a list whose discount was for everything
+ * (`estimate.listChange`): what the business is shown until it sends a new
+ * price. Null when the current price is not that automatic one.
+ */
+export function requestListChange(row: unknown): { savedCents: number; fromTotalCents: number; totalCents: number } | null {
+  const estimate = asRow(asRow(row).estimate);
+  const change = estimate.listChange;
+  if (!change || typeof change !== "object") return null;
+  return { savedCents: Number(asRow(change).savedCents) || 0, fromTotalCents: Number(asRow(change).fromTotalCents) || 0, totalCents: Number(estimate.totalCents) || 0 };
 }
 
 /** Whether Received offers a pickup fee: only for a collected request. */
@@ -1305,6 +1355,8 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
   received: "Received at the counter",
   lock_taken_over: "Took over the estimate",
   pieces_changed: "Pieces changed at Received",
+  customer_sent_less: "The customer took items off the list",
+  estimate_normal_price: "Price back to normal (the discount was for everything)",
   reminder_sent: "Reminder sent",
   photo_asked: "Asked the customer for a photo",
   photo_added_by_customer: "Customer added a photo",

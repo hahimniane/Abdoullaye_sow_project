@@ -103,7 +103,39 @@ function estimateSavings(estimate) {
 function estimateClarityView(estimate) {
   const view = estimateSavings(estimate);
   return {oneTotal: view.oneTotal, normalItemsCents: view.normalItemsCents,
-    savedCents: view.savedCents, pieces: view.lines};
+    savedCents: view.savedCents, pieces: view.lines,
+    forAll: discountIsForAll(estimate)};
+}
+
+/**
+ * Whether the estimate's discount holds only while the customer sends
+ * everything on the list (docs/DISCOUNT_FOR_EVERYTHING.md, owner
+ * 2026-12-16): the business ticked it AND the customer really is shown a
+ * saving. Without a saving the tick means nothing and is not kept.
+ *
+ * @param {?object} estimate The stored estimate.
+ * @return {boolean} True when the price is "for everything on your list".
+ */
+function discountIsForAll(estimate) {
+  return estimate?.forAll === true &&
+    estimateSavings(estimate).savedCents > 0;
+}
+
+/**
+ * What one estimate row costs once the discount no longer holds: a row
+ * shown with a saving goes back to its normal price; under one total every
+ * row does (its own cents are only an equal share); any other row keeps its
+ * price. A Free row with no normal price stays free.
+ *
+ * @param {object} row An estimate row {cents, listCents?, normalCents?}.
+ * @param {boolean} oneTotal Whether the estimate was one total.
+ * @return {number} Cents.
+ */
+function normalPriceOfRow(row, oneTotal) {
+  const cents = isCents(row?.cents) ? row.cents : 0;
+  const normal = normalCentsOf(row);
+  if (normal === null) return cents;
+  return oneTotal || normal > cents ? normal : cents;
 }
 
 module.exports = {
@@ -111,4 +143,6 @@ module.exports = {
   normalCentsOf,
   estimateSavings,
   estimateClarityView,
+  discountIsForAll,
+  normalPriceOfRow,
 };

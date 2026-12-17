@@ -50,6 +50,12 @@ export function SavingLines({ clarity, lang, part }: { clarity: Clarity | null; 
   );
 }
 
+/** Under a discounted price that holds only while everything is sent (docs/DISCOUNT_FOR_EVERYTHING.md). */
+export function ForAllNote({ clarity }: { clarity: Clarity | null }) {
+  if (!clarity?.forAll || clarity.savedCents <= 0) return null;
+  return <small className="pc-forall">This price is for everything on your list.</small>;
+}
+
 /** Under an offer's total: the crossed-out normal total and what is saved. */
 export function SavingNote({ clarity, totalCents, lang }: { clarity: Clarity | null; totalCents: number | null; lang: Lang }) {
   if (!clarity || clarity.savedCents <= 0 || totalCents === null) return null;

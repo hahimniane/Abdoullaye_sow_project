@@ -579,6 +579,10 @@ Open requests only (`request_closed` otherwise; idempotent when already
 `customer_declined`). Card-paid requests: `card_order` (cancel the card
 order instead).
 
+`confirmPackageEstimate` also takes `action: "send_less"` (the customer
+sends fewer items than a discount "for everything" covered): see
+`docs/DISCOUNT_FOR_EVERYTHING.md`.
+
 ### 8.6 Business callables
 
 #### `setPackageRequestSettings` (owner or admin only)
