@@ -29,6 +29,43 @@ Widget _host({
 }
 
 void main() {
+  testWidgets('a long error under the number is shown whole, not cut', (
+    tester,
+  ) async {
+    // Seen on the simulator 2026-12-17 (French, phone width): the message
+    // ended in "...".
+    const message =
+        'Indiquez le téléphone du destinataire avec l’indicatif du pays.';
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('fr'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: CountryPhoneField(
+              controller: controller,
+              labelText: 'Téléphone',
+              errorText: message,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final text = tester.widget<Text>(find.text(message));
+    expect(text.maxLines, greaterThanOrEqualTo(2));
+    // Two lines tall at this width: the sentence wrapped.
+    expect(tester.getSize(find.text(message)).height, greaterThan(24));
+  });
+
   test('catalog exposes common and formerly missing calling codes', () {
     expect(CallingCodeCatalog.optionForCountryCode('US')?.dialCode, '+1');
     expect(CallingCodeCatalog.optionForCountryCode('GN')?.dialCode, '+224');

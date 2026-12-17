@@ -1026,6 +1026,38 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     });
   }
 
+  /// Brings a part of the form that is ABOVE back into view (the last look's
+  /// Change, a refused Send). A section far off-screen is not built in this
+  /// lazy list, so walk up until it is (a handful of frames at most).
+  void _scrollBackTo(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      for (var step = 0; step < 24; step++) {
+        if (!mounted || !_formScroll.hasClients) return;
+        final target = key.currentContext;
+        if (target != null && target.mounted) {
+          await Scrollable.ensureVisible(
+            target,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
+            alignment: 0.05,
+          );
+          return;
+        }
+        final position = _formScroll.position;
+        if (position.pixels <= 0) return;
+        _formScroll.jumpTo(
+          (position.pixels - position.viewportDimension * 0.75).clamp(
+            0.0,
+            position.maxScrollExtent,
+          ),
+        );
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    });
+    // A tap alone may not ask for a frame: make sure the callback runs.
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   void _pickMode(String mode) {
     if (mode == _mode) return;
     _mode = mode;
@@ -1388,32 +1420,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       RequestFormSection.when => _whenKey,
       RequestFormSection.people => _peopleKey,
     };
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // A section far off-screen is not built yet: walk up from the button
-      // until it is (a handful of frames at most).
-      for (var step = 0; step < 24; step++) {
-        if (!mounted || !_formScroll.hasClients) return;
-        final target = key.currentContext;
-        if (target != null && target.mounted) {
-          await Scrollable.ensureVisible(
-            target,
-            duration: const Duration(milliseconds: 350),
-            curve: Curves.easeOutCubic,
-            alignment: 0.05,
-          );
-          return;
-        }
-        final position = _formScroll.position;
-        if (position.pixels <= 0) return;
-        _formScroll.jumpTo(
-          (position.pixels - position.viewportDimension * 0.75).clamp(
-            0.0,
-            position.maxScrollExtent,
-          ),
-        );
-        await WidgetsBinding.instance.endOfFrame;
-      }
-    });
+    _scrollBackTo(key);
   }
 
   /// "Add a photo first?": the boxes and "something else" lines with no
@@ -1746,10 +1753,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final gap = _modeGap;
     final locale = Localizations.localeOf(context);
     return [
-      KeyedSubtree(
-        key: _modeKey,
-        child: RequestSectionTitle(l10n.spkStepMode),
-      ),
+      KeyedSubtree(key: _modeKey, child: RequestSectionTitle(l10n.spkStepMode)),
       TravelModeQuestion(wanted: _wanted, onTap: _tapMode),
       if (gap != null)
         ModeGapBlock(
@@ -3132,7 +3136,6 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final ready = basket.allPriced && !chosen.feePending;
     final carsOnly = _basket.carsOnly;
     return [
-      SizedBox.shrink(key: _peopleKey),
       // The last look before sending (docs/SHIP_MODE_CHOICE.md section 3):
       // each answer with its own way back.
       RequestLastLook(rows: _lastLookRows(l10n, option)),
@@ -3141,6 +3144,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         RequestSectionTitle(l10n.odrCarsHeading),
         RequestCarsList(lines: carSummaryLines(_basket.cars, carWords(l10n))),
       ],
+      // Where a refused Send comes back to for a name or a number: right
+      // above those fields, never above the last look (the red field would
+      // be off the screen).
+      SizedBox.shrink(key: _peopleKey),
       RequestSectionTitle(l10n.prqSender),
       TextField(
         key: const Key('request-sender-name'),
@@ -3332,7 +3339,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         label: l10n.smcTravels,
         value: _mode == 'air' ? l10n.smcByAir : l10n.smcBySea,
         icon: _mode == 'air' ? Icons.flight : Icons.directions_boat,
-        onChange: _modeAsked ? () => _scrollTo(_modeKey) : null,
+        onChange: _modeAsked ? () => _scrollBackTo(_modeKey) : null,
       ),
       LastLookRow(
         id: 'country',
@@ -3342,7 +3349,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           option.countryName.isEmpty ? option.countryId : option.countryName,
           locale,
         ),
-        onChange: () => _scrollTo(_countryKey),
+        onChange: () => _scrollBackTo(_countryKey),
       ),
       LastLookRow(
         id: 'items',
@@ -3359,13 +3366,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             cars: basket.cars.length,
           ),
         ),
-        onChange: () => _scrollTo(_itemsKey),
+        onChange: () => _scrollBackTo(_itemsKey),
       ),
       LastLookRow(
         id: 'handoff',
         label: collect ? l10n.smcPickupBy : l10n.smcBringIn,
         value: arrange ? l10n.odrArrangeHandover : dayText,
-        onChange: () => _scrollTo(arrange ? _handoffKey : _whenKey),
+        onChange: () => _scrollBackTo(arrange ? _handoffKey : _whenKey),
       ),
     ];
   }

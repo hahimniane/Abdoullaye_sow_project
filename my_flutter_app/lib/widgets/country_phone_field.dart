@@ -254,6 +254,8 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
             ? null
             : baseDecoration.helperText ?? widget.helperText,
         errorText: widget.errorText ?? baseDecoration.errorText,
+        // A whole sentence, never cut with "..." (the French ones are long).
+        errorMaxLines: baseDecoration.errorMaxLines ?? 3,
         suffixIcon: suffixIcon,
         prefixIcon: _CountryCodeButton(
           option: _selected,

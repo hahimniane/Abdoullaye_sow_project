@@ -62,8 +62,9 @@ Future<void> _pump(
   String slug = '',
   Locale locale = const Locale('en'),
   double width = 430,
+  double height = 4000,
 }) async {
-  tester.view.physicalSize = Size(width, 4000);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -230,7 +231,10 @@ void main() {
         find.text('We are still vetting businesses that fly to Guinea.'),
         findsOneWidget,
       );
-      expect(find.textContaining('no business', findRichText: true), findsNothing);
+      expect(
+        find.textContaining('no business', findRichText: true),
+        findsNothing,
+      );
       expect(find.text('You can still send it another way:'), findsOneWidget);
       // Two nearby countries at most, with the receiver note.
       expect(
@@ -241,13 +245,12 @@ void main() {
         find.byKey(const Key('request-gap-nearby:liberia')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('request-gap-nearby:senegal')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('request-gap-nearby:senegal')), findsNothing);
       expect(find.text('Fly it to Sierra Leone instead'), findsOneWidget);
       expect(
-        find.text('It arrives in Sierra Leone. Your receiver collects it there.'),
+        find.text(
+          'It arrives in Sierra Leone. Your receiver collects it there.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Send it by sea to Guinea'), findsOneWidget);
@@ -365,6 +368,111 @@ void main() {
       await _tap(tester, 'last-look-change:travels');
       expect(find.byKey(const Key('request-mode-tick:sea')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('on a real phone height, Change brings back a part that is far '
+        'up the page', (tester) async {
+      // Seen on the simulator 2026-12-17: the form is a lazy list, so a part
+      // far above the last look was not built and Change did nothing.
+      final f = FakePackageRequests()
+        ..options = _response([_option('guinea', 'Guinea', air: true)]);
+      await _pump(tester, f, height: 800);
+      final list = find.byType(Scrollable).first;
+      Future<void> reach(String key) async {
+        await tester.scrollUntilVisible(
+          find.byKey(Key(key)),
+          200,
+          scrollable: list,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> press(String key) async {
+        await reach(key);
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+
+      await press('request-country');
+      await tester.tap(find.text('Guinea').last);
+      await tester.pumpAndSettle();
+      await press('request-mode:sea');
+      await press('request-barrels:plus');
+      await press('request-bring-in');
+      await press('request-planned-day');
+      await tester.tap(find.text('24'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await press('request-window:10:00-12:00');
+      await reach('last-look-change:items');
+      // Far above now: the barrel row is not on screen.
+      expect(
+        find.byKey(const Key('request-barrels:plus')).hitTestable(),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const Key('last-look-change:items')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('request-barrels:plus')).hitTestable(),
+        findsOneWidget,
+      );
+
+      await reach('last-look-change:travels');
+      await tester.tap(find.byKey(const Key('last-look-change:travels')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('request-mode:sea')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a Send refused for a missing name or number shows the red '
+        'field, not the last look above it', (tester) async {
+      // Seen on the simulator 2026-12-17: the page jumped up to "Check your
+      // request" and the field in red was off the screen below.
+      final f = FakePackageRequests()
+        ..options = _response([_option('guinea', 'Guinea', air: true)]);
+      await _pump(tester, f, height: 800);
+      final list = find.byType(Scrollable).first;
+      Future<void> press(String key) async {
+        await tester.scrollUntilVisible(
+          find.byKey(Key(key)),
+          200,
+          scrollable: list,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+
+      await press('request-country');
+      await tester.tap(find.text('Guinea').last);
+      await tester.pumpAndSettle();
+      await press('request-mode:sea');
+      await press('request-barrels:plus');
+      await press('request-bring-in');
+      await press('request-planned-day');
+      await tester.tap(find.text('24'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await press('request-window:10:00-12:00');
+      // No receiver: Send is refused.
+      await press('request-send');
+      expect(
+        f.calls.where((c) => c.$1 == 'submitPackageRequest'),
+        isEmpty,
+      );
+      expect(
+        find.byKey(const Key('request-receiver-name')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('request-last-look')).hitTestable(),
+        findsNothing,
+      );
     });
   });
 }
