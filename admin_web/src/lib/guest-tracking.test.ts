@@ -6,6 +6,8 @@ import { translateValue } from "./french-dom.ts";
 import {
   GET_APP_URL,
   GUEST_CONTAINER_STAGES,
+  GUEST_DELIVERED_LABEL,
+  GUEST_FLIGHT_STAGES,
   GUEST_JOURNEY_STAGES,
   GUEST_FLIGHT_FIELDS,
   GUEST_PHOTO_KIND_LABEL,
@@ -379,4 +381,47 @@ test("My packages reuses the tracking stage words, plus a package request's own"
   assert.equal(shipmentStageLabel("package_request", "booked"), "Booked");
   assert.equal(shipmentStageLabel("barrel", "something_new"), "Booked");
   assert.equal(guestServiceLabel("package_request"), "Package request");
+});
+
+test("a package that flies never reads container or sea, in English or French", () => {
+  // Owner 2026-12-17: an air package's page said "Waiting for a container" and "At sea".
+  assert.equal(guestJourneyStages("container", "air"), GUEST_FLIGHT_STAGES);
+  assert.equal(guestJourneyStages("container", "sea"), GUEST_CONTAINER_STAGES);
+  assert.equal(guestJourneyStages("container"), GUEST_CONTAINER_STAGES);
+  assert.equal(guestJourneyStages("barrel", "air"), GUEST_JOURNEY_STAGES);
+  assert.deepEqual(GUEST_FLIGHT_STAGES.map((item) => item.id), GUEST_CONTAINER_STAGES.map((item) => item.id));
+  assert.equal(guestStageLabel("container", "waiting_container", "air"), "Waiting for a flight");
+  assert.equal(guestStageLabel("container", "booked", "air"), "Booked on a flight");
+  assert.equal(guestStageLabel("container", "in_transit", "air"), "In the air");
+  assert.equal(shipmentStageLabel("container", "in_transit", "air"), "In the air");
+  for (const item of GUEST_FLIGHT_STAGES) {
+    for (const text of [item.label, item.hint]) {
+      assert.doesNotMatch(text, /container|sea|sail/i, text);
+      const fr = translateValue(text, "fr");
+      assert.notEqual(fr, text, `no French for "${text}"`);
+      assert.doesNotMatch(fr, /conteneur|mer\b/i, fr);
+    }
+  }
+  assert.notEqual(translateValue("Air shipment", "fr"), "Air shipment");
+});
+
+test("the answer carries the air mode and the delivered day, for container lines only", () => {
+  const answer = (record: Record<string, unknown>) =>
+    parseGuestTrackingResponse({version: 1, found: true, record: {trackingCode: "CL-K7M4P2", updatedAtMs: 1, ...record}});
+  const air = answer({service: "container", stage: "waiting_container", mode: "air"});
+  assert.equal(air.found && air.record.mode, "air");
+  // An older server names the mode only on a flight that has left.
+  const flown = answer({service: "container", stage: "in_transit", shipping: {mode: "air"}});
+  assert.equal(flown.found && flown.record.mode, "air");
+  const sea = answer({service: "container", stage: "in_transit", mode: "boat"});
+  assert.ok(sea.found && !("mode" in sea.record));
+  const done = answer({service: "container", stage: "delivered", deliveredAtMs: 1_797_000_000_000});
+  assert.equal(done.found && done.record.deliveredAtMs, 1_797_000_000_000);
+  assert.equal(guestStageLabel("container", "delivered"), GUEST_DELIVERED_LABEL);
+  assert.equal(guestStageLabel("container", "delivered", "air"), "Delivered");
+  assert.notEqual(translateValue(GUEST_DELIVERED_LABEL, "fr"), GUEST_DELIVERED_LABEL);
+  const barrel = answer({service: "barrel", stage: "delivered", mode: "air", deliveredAtMs: 5});
+  assert.ok(barrel.found && !("mode" in barrel.record) && !("deliveredAtMs" in barrel.record));
+  // Other services keep their own last word.
+  assert.equal(guestStageLabel("barrel", "delivered"), "Complete");
 });

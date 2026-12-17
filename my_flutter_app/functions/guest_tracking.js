@@ -2,7 +2,7 @@
 
 const {normalizeTrackingCode} = require("./tracking_code");
 const {oceanCarrierName} = require("./ocean_carrier_catalog");
-const {isAirContainer} = require("./container_manifest");
+const {isAirContainer, lineShipModeOf} = require("./container_manifest");
 const {photoPathParts} = require("./package_proof");
 const {lastTwo, sameNumber, strictE164} = require("./phone_e164");
 const {parkingBalanceNow} = require("./parking_month_statement");
@@ -290,10 +290,21 @@ function publicGuestTrackingRecord({id, service, data, container = null,
     PUBLIC_STAGE_BY_STATUS[status]) || "booked";
   const shipping = service === "container" ?
     publicContainerShipping(stage, container) : null;
+  // A package that flies reads "flight", never "container" or "at sea", from
+  // the day it is received: its own "Ships by" says so before any flight is
+  // chosen, and its flight says so after.
+  const air = service === "container" &&
+    (lineShipModeOf(row) === "air" || shipping?.mode === "air");
+  // Handed to the receiver: the last word of the journey. The container
+  // itself stays "arrived" for the packages still waiting in it.
+  const deliveredAtMs = service === "container" ?
+    timestampMillis(row.deliveredAt) : 0;
   return {
     trackingCode: cleanText(row.trackingCode || id, 60),
     service,
-    stage,
+    stage: deliveredAtMs > 0 ? "delivered" : stage,
+    ...(air ? {mode: "air"} : {}),
+    ...(deliveredAtMs > 0 ? {deliveredAtMs} : {}),
     // How many businesses have answered a price request - a count, never a
     // price. The customer holding the code learns answers are waiting and
     // proves the email they gave to see them; anyone else learns a number.

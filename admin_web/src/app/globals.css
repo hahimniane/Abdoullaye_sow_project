@@ -6618,6 +6618,25 @@ html[data-lang-pending] body {
   color: var(--ink);
 }
 
+/* A package handed to its receiver: one plain green line under the journey. */
+.guest-tracking-delivered {
+  align-items: center;
+  background: rgba(22, 163, 74, 0.1);
+  border-radius: 10px;
+  color: #15803d;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 15px;
+  gap: 8px;
+  line-height: 1.4;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.guest-tracking-delivered time {
+  color: var(--ink);
+}
+
 .guest-tracking-privacy {
   background: var(--paper-soft);
   border: 1px solid var(--rule);
