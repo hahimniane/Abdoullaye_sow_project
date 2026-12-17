@@ -90,3 +90,17 @@ test("a business's request link (the printed QR) offers the app above the form",
     "the app offer comes before the request form",
   );
 });
+
+test("the short app links go to the same two stores (laawoldigital.com/app, /iphone, /android)", () => {
+  const rules = readFileSync("../public_site/.htaccess", "utf8");
+  // One link for both stores: the page's own script picks the store (never a
+  // user-agent redirect here, which the CDN could cache for the wrong phone).
+  assert.ok(rules.includes("RewriteRule ^app$ /get-app.html [NC,L]"));
+  assert.ok(!/RewriteCond %\{HTTP_USER_AGENT\}/.test(rules));
+  assert.ok(rules.includes(`RewriteRule ^(iphone|ios|apple)/?$ ${APP_STORE_URL} [NC,R=302,L]`));
+  assert.ok(rules.includes(`RewriteRule ^(android|play)/?$ ${PLAY_STORE_URL} [NC,R=302,L]`));
+  const page = readFileSync("../public_site/get-app.html", "utf8");
+  assert.ok(page.includes(APP_STORE_URL) && page.includes(PLAY_STORE_URL));
+  // The page is shown at /app: its own links must not depend on a folder.
+  assert.ok(!/(?:href|src)="\.\.\//.test(page));
+});

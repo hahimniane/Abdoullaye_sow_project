@@ -43,6 +43,19 @@
   # Laawol points invite links: laawoldigital.com/i/<CODE> (letters then
   # digits, no dash - item tags use a dash and live on the customer host).
   RewriteRule ^i/([A-Za-z]{3,8}[0-9]{1,4})/?$ https://customer.laawoldigital.com/i/$1 [R=302,L]
+  # Short app links for flyers, ads and messages (owner 2026-12-17).
+  # /app is ONE link for both stores: it shows get-app.html, whose script sends
+  # an iPhone to the App Store and an Android phone to Google Play (a computer
+  # sees both buttons). It is an internal rewrite, not a redirect chosen here by
+  # the phone's user agent: the CDN in front of this host could cache such a
+  # redirect and send the next phone to the wrong store.
+  # /iphone and /android go straight to one store. The two store addresses are
+  # the ones in admin_web/src/lib/app-store-links.ts (its test keeps them in step).
+  # (/app/ with a slash would break the page's relative asset paths: send it to /app.)
+  RewriteRule ^app/$ /app [NC,R=302,L]
+  RewriteRule ^app$ /get-app.html [NC,L]
+  RewriteRule ^(iphone|ios|apple)/?$ https://apps.apple.com/app/laawol/id6791795025 [NC,R=302,L]
+  RewriteRule ^(android|play)/?$ https://play.google.com/store/apps/details?id=com.laawoldigital.app [NC,R=302,L]
 </IfModule>
 
 # Default document
