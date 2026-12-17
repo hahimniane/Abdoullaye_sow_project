@@ -432,12 +432,17 @@ class _GuestTrackingSuccess extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           _GuestFact(
             label: l10n.guestTrackingServiceLabel,
-            value: _serviceLabel(l10n, record.service),
+            value: _serviceLabel(l10n, record.service, air: record.air),
           ),
           const SizedBox(height: AppSpacing.sm),
           _GuestFact(
             label: l10n.guestTrackingStatusLabel,
-            value: guestTrackingStageLabel(l10n, record.service, record.stage),
+            value: guestTrackingStageLabel(
+              l10n,
+              record.service,
+              record.stage,
+              air: record.air,
+            ),
           ),
           // A package: how many pieces this code covers, every part when it
           // was split across containers, and what the whole package costs.
@@ -754,6 +759,7 @@ class _GuestParts extends StatelessWidget {
                             l10n,
                             record.service,
                             part.stage,
+                            air: record.air,
                           ),
                           if (part.pieceCount > 0)
                             l10n.pcsPieceCount(part.pieceCount),
@@ -1109,14 +1115,21 @@ bool _looksLikeTrackingIdentifier(String value) {
       RegExp(r'^[A-Z0-9\s-]+$').hasMatch(value);
 }
 
-String _serviceLabel(AppLocalizations l10n, GuestTrackingServiceType service) =>
-    guestTrackingServiceLabel(l10n, service);
+String _serviceLabel(
+  AppLocalizations l10n,
+  GuestTrackingServiceType service, {
+  bool air = false,
+}) => guestTrackingServiceLabel(l10n, service, air: air);
 
 /// A tracking service's words - the tracking page's and My packages'.
 String guestTrackingServiceLabel(
   AppLocalizations l10n,
-  GuestTrackingServiceType service,
-) {
+  GuestTrackingServiceType service, {
+  bool air = false,
+}) {
+  if (air && service == GuestTrackingServiceType.container) {
+    return l10n.guestTrackingServiceAir;
+  }
   return switch (service) {
     GuestTrackingServiceType.barrel => l10n.guestTrackingServiceBarrel,
     GuestTrackingServiceType.freight => l10n.guestTrackingServiceFreight,
@@ -1130,17 +1143,33 @@ String guestTrackingServiceLabel(
   };
 }
 
-/// The status a tracking result shows. A container line's last stage is
-/// "Ready for pickup": staff mark it when the goods can be collected (the
-/// stored stage is still `arrived`). Every other service keeps its words.
+/// The status a tracking result shows. A package (a container line) reads
+/// the website tracking page's own words: waiting for a container, in the
+/// container, at sea, ready for pickup - and, when it flies ([air]), waiting
+/// for a flight, booked on a flight, in the air; never "container" or "sea"
+/// for a package sent by air. Its last stage is "Ready for pickup": staff
+/// mark it when the goods can be collected (the stored stage is still
+/// `arrived`). Every other service keeps its words.
 String guestTrackingStageLabel(
   AppLocalizations l10n,
   GuestTrackingServiceType service,
-  GuestTrackingStage stage,
-) {
-  if (service == GuestTrackingServiceType.container &&
-      stage == GuestTrackingStage.arrived) {
-    return l10n.guestTrackingStageReadyForPickup;
+  GuestTrackingStage stage, {
+  bool air = false,
+}) {
+  if (service == GuestTrackingServiceType.container) {
+    final words = switch (stage) {
+      GuestTrackingStage.waitingContainer =>
+        air ? l10n.guestTrackingStageWaitingFlight : null,
+      GuestTrackingStage.booked =>
+        air
+            ? l10n.guestTrackingStageBookedFlight
+            : l10n.guestTrackingStageInContainer,
+      GuestTrackingStage.inTransit =>
+        air ? l10n.guestTrackingStageInAir : l10n.guestTrackingStageAtSea,
+      GuestTrackingStage.arrived => l10n.guestTrackingStageReadyForPickup,
+      _ => null,
+    };
+    if (words != null) return words;
   }
   return switch (stage) {
     GuestTrackingStage.awaitingPayment =>

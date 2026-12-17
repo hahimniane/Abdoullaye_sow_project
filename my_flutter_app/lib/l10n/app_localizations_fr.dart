@@ -11553,6 +11553,24 @@ class AppLocalizationsFr extends AppLocalizations {
   String get guestTrackingStageReadyForPickup => 'Prêt à récupérer';
 
   @override
+  String get guestTrackingStageInContainer => 'Dans le conteneur';
+
+  @override
+  String get guestTrackingStageAtSea => 'En mer';
+
+  @override
+  String get guestTrackingStageWaitingFlight => 'Reçu, en attente d\'un vol';
+
+  @override
+  String get guestTrackingStageBookedFlight => 'Réservé sur un vol';
+
+  @override
+  String get guestTrackingStageInAir => 'En vol';
+
+  @override
+  String get guestTrackingServiceAir => 'Envoi par avion';
+
+  @override
   String get dstPickupTitle => 'Retrait dans ce pays';
 
   @override

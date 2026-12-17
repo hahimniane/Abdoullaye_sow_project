@@ -19908,6 +19908,42 @@ abstract class AppLocalizations {
   /// **'Ready for pickup'**
   String get guestTrackingStageReadyForPickup;
 
+  /// No description provided for @guestTrackingStageInContainer.
+  ///
+  /// In en, this message translates to:
+  /// **'In the container'**
+  String get guestTrackingStageInContainer;
+
+  /// No description provided for @guestTrackingStageAtSea.
+  ///
+  /// In en, this message translates to:
+  /// **'At sea'**
+  String get guestTrackingStageAtSea;
+
+  /// No description provided for @guestTrackingStageWaitingFlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Received, waiting for a flight'**
+  String get guestTrackingStageWaitingFlight;
+
+  /// No description provided for @guestTrackingStageBookedFlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked on a flight'**
+  String get guestTrackingStageBookedFlight;
+
+  /// No description provided for @guestTrackingStageInAir.
+  ///
+  /// In en, this message translates to:
+  /// **'In the air'**
+  String get guestTrackingStageInAir;
+
+  /// No description provided for @guestTrackingServiceAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Air shipment'**
+  String get guestTrackingServiceAir;
+
   /// No description provided for @dstPickupTitle.
   ///
   /// In en, this message translates to:

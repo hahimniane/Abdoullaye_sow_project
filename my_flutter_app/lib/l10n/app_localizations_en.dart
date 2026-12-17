@@ -11375,6 +11375,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guestTrackingStageReadyForPickup => 'Ready for pickup';
 
   @override
+  String get guestTrackingStageInContainer => 'In the container';
+
+  @override
+  String get guestTrackingStageAtSea => 'At sea';
+
+  @override
+  String get guestTrackingStageWaitingFlight =>
+      'Received, waiting for a flight';
+
+  @override
+  String get guestTrackingStageBookedFlight => 'Booked on a flight';
+
+  @override
+  String get guestTrackingStageInAir => 'In the air';
+
+  @override
+  String get guestTrackingServiceAir => 'Air shipment';
+
+  @override
   String get dstPickupTitle => 'Pickup in this country';
 
   @override

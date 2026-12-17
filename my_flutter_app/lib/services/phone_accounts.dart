@@ -406,7 +406,11 @@ class MyShipmentItem {
     this.rootLineId = '',
     this.reviewed = false,
     this.ownRequest = false,
+    this.air = false,
   });
+
+  /// A package that flies: its stage words say flight, not container.
+  final bool air;
 
   /// `<collection>/<id>`: what "This isn't mine" names.
   final String key;
@@ -566,6 +570,8 @@ class MyShipmentItem {
       rootLineId: callableString(d['rootLineId']),
       reviewed: d['reviewed'] == true,
       ownRequest: d['ownRequest'] == true,
+      air: serviceType == GuestTrackingServiceType.container &&
+          guestTrackingIsAir(d),
     );
   }
 
@@ -593,6 +599,7 @@ class MyShipmentItem {
     rootLineId: rootLineId,
     reviewed: true,
     ownRequest: ownRequest,
+    air: air,
   );
 }
 

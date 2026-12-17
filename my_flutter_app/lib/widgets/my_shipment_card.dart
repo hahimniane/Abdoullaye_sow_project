@@ -25,6 +25,7 @@ String myShipmentStageText(AppLocalizations l10n, MyShipmentItem item) {
     l10n,
     item.serviceType ?? GuestTrackingServiceType.barrel,
     stage,
+    air: item.air,
   );
 }
 
@@ -46,7 +47,7 @@ String myShipmentServiceText(AppLocalizations l10n, MyShipmentItem item) {
   final service = item.serviceType;
   return service == null
       ? l10n.guestTrackingServiceLabel
-      : guestTrackingServiceLabel(l10n, service);
+      : guestTrackingServiceLabel(l10n, service, air: item.air);
 }
 
 /// One phone-account record (a package, a request, a parked car) as a card:
@@ -216,6 +217,7 @@ class MyShipmentCard extends StatelessWidget {
                               item.serviceType ??
                                   GuestTrackingServiceType.container,
                               part.stage!,
+                              air: item.air,
                             ),
                           if (part.pieceCount > 0)
                             l10n.pcsPieceCount(part.pieceCount),

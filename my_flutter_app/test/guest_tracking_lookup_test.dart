@@ -297,8 +297,12 @@ void main() {
           },
         }),
       );
-      await _pumpLookup(tester, service, initialCode: 'CL-K7M4P2',
-          locale: locale);
+      await _pumpLookup(
+        tester,
+        service,
+        initialCode: 'CL-K7M4P2',
+        locale: locale,
+      );
       await tester.pumpAndSettle();
       expect(find.text(stage), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -306,8 +310,38 @@ void main() {
   }
 
   for (final (locale, label, stage) in [
-    (const Locale('en'), 'Container shipment', 'In transit'),
-    (const Locale('fr'), 'Envoi en conteneur', 'En transit'),
+    (const Locale('en'), 'Air shipment', 'In the air'),
+    (const Locale('fr'), 'Envoi par avion', 'En vol'),
+  ]) {
+    testWidgets('a package that flies is labelled as an air shipment '
+        '(${locale.languageCode})', (tester) async {
+      final service = _FakeGuestTrackingService(
+        (_) async => const GuestTrackingResult.found(
+          GuestTrackingRecord(
+            trackingCode: 'CL-K7M4P2',
+            service: GuestTrackingServiceType.container,
+            stage: GuestTrackingStage.inTransit,
+            air: true,
+          ),
+        ),
+      );
+      await _pumpLookup(
+        tester,
+        service,
+        initialCode: 'CL-K7M4P2',
+        locale: locale,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+      expect(find.text(stage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (locale, label, stage) in [
+    // A package at sea reads the website tracking page's words (12/17).
+    (const Locale('en'), 'Container shipment', 'At sea'),
+    (const Locale('fr'), 'Envoi en conteneur', 'En mer'),
   ]) {
     testWidgets('a container line is labelled as a container shipment '
         '(${locale.languageCode})', (tester) async {
@@ -320,8 +354,12 @@ void main() {
           ),
         ),
       );
-      await _pumpLookup(tester, service, initialCode: 'CL-K7M4P2',
-          locale: locale);
+      await _pumpLookup(
+        tester,
+        service,
+        initialCode: 'CL-K7M4P2',
+        locale: locale,
+      );
       await tester.pumpAndSettle();
 
       // In the search field (handed in) and as the found record's heading.
@@ -358,8 +396,12 @@ void main() {
           },
         }),
       );
-      await _pumpLookup(tester, service, initialCode: 'CL-K7M4P2',
-          locale: locale);
+      await _pumpLookup(
+        tester,
+        service,
+        initialCode: 'CL-K7M4P2',
+        locale: locale,
+      );
       await tester.pumpAndSettle();
       final row = find.byKey(const Key('guest-tracking-pickup-fee'));
       expect(row, findsOneWidget);
@@ -380,15 +422,15 @@ void main() {
         });
     expect(parse({'priceCents': 15000}).payment!.pickupFeeCents, 0);
     expect(
-      parse({'priceCents': 1000, 'pickupFeeCents': 5000})
-          .payment!
-          .pickupFeeCents,
+      parse({
+        'priceCents': 1000,
+        'pickupFeeCents': 5000,
+      }).payment!.pickupFeeCents,
       1000,
     );
   });
 
-  test('a sailed container line reads its shipping details, nothing else',
-      () {
+  test('a sailed container line reads its shipping details, nothing else', () {
     GuestTrackingRecord parse(String service, Object? shipping) =>
         GuestTrackingRecord.fromMap({
           'trackingCode': 'CL-K7M4P2',
@@ -408,15 +450,20 @@ void main() {
     expect(parse('container', {'bookingNumber': '  '}).shipping, isNull);
     expect(parse('container', 'MSKU1234565').shipping, isNull);
     expect(parse('container', null).shipping, isNull);
-    expect(parse('barrel', {'containerNumber': 'MSKU1234565'}).shipping,
-        isNull);
+    expect(
+      parse('barrel', {'containerNumber': 'MSKU1234565'}).shipping,
+      isNull,
+    );
   });
 
   for (final (locale, title, line, booking) in [
-    (const Locale('en'), 'Shipping details', 'Shipping line',
-        'Booking number'),
-    (const Locale('fr'), "Informations d'expédition", 'Compagnie maritime',
-        'Numéro de réservation'),
+    (const Locale('en'), 'Shipping details', 'Shipping line', 'Booking number'),
+    (
+      const Locale('fr'),
+      "Informations d'expédition",
+      'Compagnie maritime',
+      'Numéro de réservation',
+    ),
   ]) {
     testWidgets('a sailed container shows the ship details '
         '(${locale.languageCode})', (tester) async {
@@ -436,8 +483,12 @@ void main() {
       tester.view.physicalSize = const Size(360, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await _pumpLookup(tester, service, initialCode: 'CL-K7M4P2',
-          locale: locale);
+      await _pumpLookup(
+        tester,
+        service,
+        initialCode: 'CL-K7M4P2',
+        locale: locale,
+      );
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('guest-tracking-shipping')), findsOneWidget);
@@ -447,8 +498,14 @@ void main() {
       expect(find.text(booking), findsOneWidget);
       expect(find.text('BK-998877'), findsOneWidget);
       // Not known, so not listed.
-      expect(find.text(locale.languageCode == 'en' ? 'Container number'
-          : 'Numéro de conteneur'), findsNothing);
+      expect(
+        find.text(
+          locale.languageCode == 'en'
+              ? 'Container number'
+              : 'Numéro de conteneur',
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
   }

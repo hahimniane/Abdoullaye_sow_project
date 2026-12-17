@@ -190,6 +190,7 @@ class GuestTrackingRecord {
     this.payment,
     this.parking,
     this.signIn = const [],
+    this.air = false,
   });
 
   final String trackingCode;
@@ -222,6 +223,11 @@ class GuestTrackingRecord {
   /// and the last two digits of each valid number on the record - never
   /// more. Empty on an older server or a record with no valid number.
   final List<TrackingSignInHint> signIn;
+
+  /// Container lines only: the package flies (its own "Ships by", or its
+  /// flight). Its stage words then say flight, never container or sea
+  /// (docs/AIR_PACKAGES.md). False for sea and from an older server.
+  final bool air;
 
   /// Some of the package travels under another code.
   bool get isSplit => parts.length > 1;
@@ -278,8 +284,18 @@ class GuestTrackingRecord {
           ? rawCount.truncate()
           : 0,
       signIn: TrackingSignInHint.listFrom(data['signIn']),
+      air: container && guestTrackingIsAir(data),
     );
   }
+}
+
+/// True when a tracking answer (or a "My packages" row) names a package that
+/// flies: `mode: "air"`, or an older server's `shipping.mode` on a flight
+/// that has left.
+bool guestTrackingIsAir(Map<dynamic, dynamic> data) {
+  if (data['mode'] == 'air') return true;
+  final shipping = data['shipping'];
+  return shipping is Map && shipping['mode'] == 'air';
 }
 
 class GuestTrackingResult {
