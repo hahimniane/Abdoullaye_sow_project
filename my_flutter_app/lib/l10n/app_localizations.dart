@@ -44675,6 +44675,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The price changed. Look at the new price first.'**
   String get dfeErrPriceChanged;
+
+  /// No description provided for @smcWordSea.
+  ///
+  /// In en, this message translates to:
+  /// **'Sea'**
+  String get smcWordSea;
+
+  /// No description provided for @smcWordAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Air'**
+  String get smcWordAir;
+
+  /// No description provided for @smcSeaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Barrels, big boxes and cars'**
+  String get smcSeaHint;
+
+  /// No description provided for @smcAirHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Phones, laptops and small boxes'**
+  String get smcAirHint;
+
+  /// No description provided for @smcGapAir.
+  ///
+  /// In en, this message translates to:
+  /// **'We are still vetting businesses that fly to {country}.'**
+  String smcGapAir(String country);
+
+  /// No description provided for @smcGapSea.
+  ///
+  /// In en, this message translates to:
+  /// **'We are still vetting businesses that ship by sea to {country}.'**
+  String smcGapSea(String country);
+
+  /// No description provided for @smcOtherWay.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still send it another way:'**
+  String get smcOtherWay;
+
+  /// No description provided for @smcNearbyAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Fly it to {country} instead'**
+  String smcNearbyAir(String country);
+
+  /// No description provided for @smcNearbySea.
+  ///
+  /// In en, this message translates to:
+  /// **'Ship it by sea to {country} instead'**
+  String smcNearbySea(String country);
+
+  /// No description provided for @smcNearbyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'It arrives in {country}. Your receiver collects it there.'**
+  String smcNearbyNote(String country);
+
+  /// No description provided for @smcOtherModeAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Send it by air to {country}'**
+  String smcOtherModeAir(String country);
+
+  /// No description provided for @smcOtherModeSea.
+  ///
+  /// In en, this message translates to:
+  /// **'Send it by sea to {country}'**
+  String smcOtherModeSea(String country);
+
+  /// No description provided for @smcReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your request'**
+  String get smcReviewTitle;
+
+  /// No description provided for @smcTravels.
+  ///
+  /// In en, this message translates to:
+  /// **'Travels'**
+  String get smcTravels;
+
+  /// No description provided for @smcByAir.
+  ///
+  /// In en, this message translates to:
+  /// **'By air'**
+  String get smcByAir;
+
+  /// No description provided for @smcBySea.
+  ///
+  /// In en, this message translates to:
+  /// **'By sea'**
+  String get smcBySea;
+
+  /// No description provided for @smcGoingTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Going to'**
+  String get smcGoingTo;
+
+  /// No description provided for @smcWhatYouSend.
+  ///
+  /// In en, this message translates to:
+  /// **'What you are sending'**
+  String get smcWhatYouSend;
+
+  /// No description provided for @smcBringIn.
+  ///
+  /// In en, this message translates to:
+  /// **'You bring it in'**
+  String get smcBringIn;
+
+  /// No description provided for @smcPickupBy.
+  ///
+  /// In en, this message translates to:
+  /// **'The business picks it up'**
+  String get smcPickupBy;
+
+  /// No description provided for @smcChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get smcChange;
 }
 
 class _AppLocalizationsDelegate

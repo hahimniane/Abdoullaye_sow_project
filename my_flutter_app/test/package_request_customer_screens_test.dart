@@ -367,13 +367,27 @@ void main() {
       expect(find.byKey(const Key('request-sender-name')), findsOneWidget);
     });
 
-    testWidgets('a country where nobody ships by air skips Sea or Air', (
-      tester,
-    ) async {
+    testWidgets('a country where nobody ships by air still asks, and tells '
+        'the way out', (tester) async {
       final fake = FakePackageRequests()..options = _response([_baobab()]);
       await _pump(tester, _form(fake));
-      expect(find.byKey(const Key('request-mode:air')), findsNothing);
-      // Straight to what is being sent, priced by sea.
+      // Asked every time, nothing chosen in advance.
+      expect(find.byKey(const Key('request-mode:air')), findsOneWidget);
+      expect(find.byKey(const Key('request-mode:sea')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('request-item:phone|electronics')),
+        findsNothing,
+      );
+      // Air is not offered there: we are still vetting, never "no business".
+      await _tap(tester, 'request-mode:air');
+      expect(find.byKey(const Key('request-mode-gap')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('request-item:phone|electronics')),
+        findsNothing,
+      );
+      // One tap on Sea answers and moves on, priced by sea.
+      await _tap(tester, 'request-mode:sea');
+      expect(find.byKey(const Key('request-mode-gap')), findsNothing);
       expect(
         find.byKey(const ValueKey('request-item:phone|electronics')),
         findsOneWidget,
@@ -480,7 +494,8 @@ void main() {
           ),
         ]);
       await _pump(tester, _form(fake));
-      // Nobody here ships by air: no Sea or Air question.
+      // Sea or Air is always asked: one tap answers.
+      await _tap(tester, 'request-mode:sea');
       await _addPhones(tester, 1);
       await _tap(tester, 'request-bring-in');
       // One is rated, another pays back: none is both.
@@ -1289,7 +1304,8 @@ void main() {
           locale: const Locale('fr'),
           width: 320,
         );
-        expect(find.text('Mer'), findsOneWidget);
+        // French says the thing in the picture.
+        expect(find.text('Bateau'), findsOneWidget);
         expect(find.text('Avion'), findsOneWidget);
         await _tap(tester, 'request-mode:sea');
         await _addPhones(tester, 2);
@@ -1742,6 +1758,7 @@ void main() {
         final fake = FakePackageRequests()
           ..options = _response([_baobab(), kiloBusiness()]);
         await _pump(tester, _form(fake));
+        await _tap(tester, 'request-mode:sea');
         await _tap(tester, 'request-bring-in');
         await _tap(tester, 'request-add-weight:clothing');
         expect(find.text('Weight (lb)'), findsOneWidget);

@@ -15,6 +15,7 @@ import '../services/barrel_shipment_service.dart'
     show BarrelAddressSuggestion, BarrelShipmentService;
 import '../services/box_sizes.dart';
 import '../services/country_waitlist.dart';
+import '../services/ship_mode_choice.dart';
 import '../services/business_price_list.dart' show priceLbText;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
@@ -39,6 +40,7 @@ import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_form_clarity_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
+import '../widgets/ship_mode_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/request_car_card.dart';
 import '../widgets/structured_address_fields.dart';
@@ -252,6 +254,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   String _countryId = '';
   String _mode = '';
 
+  /// What the customer tapped on "How should it travel?" (docs/SHIP_MODE_CHOICE.md):
+  /// kept even when no business offers it to the country, which shows the way
+  /// out instead of the rest of the form. '' until they answer.
+  String _wanted = '';
+
   // What is being sent.
   final _qty = <String, int>{};
   final _weights = <_WeightLine>[];
@@ -314,6 +321,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// refused for "no piece" brings the person back up to it (owner report
   /// 2026-12-12: the error showed at the bottom with the section far above).
   final _formScroll = ScrollController();
+  final _countryKey = GlobalKey();
+  final _modeKey = GlobalKey();
   final _itemsKey = GlobalKey();
   final _handoffKey = GlobalKey();
   final _whenKey = GlobalKey();
@@ -565,6 +574,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _pickCountryId(d.countryId);
       if (d.mode.isNotEmpty &&
           offeredForMode(_countryOptions, d.mode).isNotEmpty) {
+        _wanted = d.mode;
         _pickMode(d.mode);
       }
       if (_mode.isNotEmpty) {
@@ -939,8 +949,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _weights.clear();
     _barrels = 0;
     _clearCars();
-    // Air is a choice only where some business ships by air.
-    _mode = anyOfferedForMode(_countryOptions, 'air') ? '' : 'sea';
+    // The customer's own Sea / Air answer stays when the new country has it;
+    // nothing is chosen for them.
+    _mode = _modeForCountry();
     _quotes = null;
     _quotesAddress = '';
     _businessId = '';
@@ -949,6 +960,70 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _banner = '';
     _reconcileBusiness();
     _addStartCar();
+  }
+
+  /// The mode a country starts on: the customer's answer when a business
+  /// offers it there; the one mode on offer when the question is not asked
+  /// (a business's own link with one mode); else none.
+  String _modeForCountry() {
+    final air = anyOfferedForMode(_countryOptions, 'air');
+    final sea = anyOfferedForMode(_countryOptions, 'sea');
+    if (_modeAsked) {
+      return _wanted.isNotEmpty && anyOfferedForMode(_countryOptions, _wanted)
+          ? _wanted
+          : '';
+    }
+    return air ? 'air' : (sea ? 'sea' : '');
+  }
+
+  /// Whether the form asks "How should it travel?": always on the general
+  /// flow, on a business's own link only when it offers both.
+  bool get _modeAsked => modeIsAsked(
+    countryId: _countryId,
+    waiting: !_fromBusinessLink && needsWaitlist(_options!, _countryId),
+    viaBusiness: _fromBusinessLink,
+    airOffered: anyOfferedForMode(_countryOptions, 'air'),
+    seaOffered: anyOfferedForMode(_countryOptions, 'sea'),
+  );
+
+  /// The way out when the tapped mode is not offered to this country.
+  ModeGap? get _modeGap => _options == null || !_modeAsked
+      ? null
+      : modeGap(_options!.options, _countryId, _wanted);
+
+  /// A tap on a photo button: the answer, and straight on when a business
+  /// offers it there; otherwise the way out shows and the customer stays.
+  void _tapMode(String mode) {
+    AppHaptics.selection();
+    final goes = modeTap(_options!.options, _countryId, mode) == 'go';
+    setState(() {
+      _wanted = mode;
+      _clear(const ['ship_mode_invalid']);
+      if (goes) _pickMode(mode);
+    });
+    if (goes) _scrollTo(_itemsKey);
+  }
+
+  /// The way out "send it to a nearby country": the country changes, the
+  /// answer stays, and the form moves on.
+  void _tapNearby(String countryId) {
+    AppHaptics.selection();
+    setState(() => _pickCountryId(countryId));
+    if (_mode.isNotEmpty) _scrollTo(_itemsKey);
+  }
+
+  /// Brings a part of the form into view once it is built.
+  void _scrollTo(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = key.currentContext;
+      if (!mounted || target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.05,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   void _pickMode(String mode) {
@@ -1600,7 +1675,6 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final waitlist = !_fromBusinessLink && needsWaitlist(options, _countryId);
     _showProgress = !waitlist;
     final countryOptions = _countryOptions;
-    final airAvailable = anyOfferedForMode(countryOptions, 'air');
     _step = RequestStep.where;
     _progress =
         requestProgressOf(
@@ -1626,12 +1700,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             onStartOver: _startOver,
           ),
         RequestSectionTitle(l10n.prqStepCountry),
-        LotPickerField(
-          key: const Key('request-country'),
-          label: l10n.prqStepCountry,
-          value: countryName,
-          placeholder: l10n.prqPickCountry,
-          onTap: _chooseCountry,
+        KeyedSubtree(
+          key: _countryKey,
+          child: LotPickerField(
+            key: const Key('request-country'),
+            label: l10n.prqStepCountry,
+            value: countryName,
+            placeholder: l10n.prqPickCountry,
+            onTap: _chooseCountry,
+          ),
         ),
         if (waitlist)
           CountryWaitlistForm(
@@ -1655,35 +1732,43 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               style: const TextStyle(color: AppColors.muted),
             ),
           ),
-        if (!waitlist && _countryId.isNotEmpty && airAvailable)
-          ..._modeStep(l10n),
-        if (!waitlist && _countryId.isNotEmpty && _mode.isNotEmpty)
+        if (!waitlist && _modeAsked) ..._modeStep(l10n, countryName),
+        if (!waitlist &&
+            _countryId.isNotEmpty &&
+            _mode.isNotEmpty &&
+            _modeGap == null)
           ..._afterMode(l10n, countryName),
       ],
     );
   }
 
-  List<Widget> _modeStep(AppLocalizations l10n) => [
-    RequestSectionTitle(l10n.spkStepMode),
-    _Segments(
-      keyPrefix: 'request-mode',
-      values: priceModes,
-      labels: [l10n.spkModeSea, l10n.spkModeAir],
-      selected: _mode,
-      onChanged: (mode) => setState(() {
-        _pickMode(mode);
-        _clear(const ['ship_mode_invalid']);
-      }),
-    ),
-    if (_errorFor(l10n, const ['ship_mode_invalid']) case final String e)
-      Padding(
-        padding: const EdgeInsets.only(top: 5, left: 4),
-        child: Text(
-          e,
-          style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
-        ),
+  List<Widget> _modeStep(AppLocalizations l10n, String countryName) {
+    final gap = _modeGap;
+    final locale = Localizations.localeOf(context);
+    return [
+      KeyedSubtree(
+        key: _modeKey,
+        child: RequestSectionTitle(l10n.spkStepMode),
       ),
-  ];
+      TravelModeQuestion(wanted: _wanted, onTap: _tapMode),
+      if (gap != null)
+        ModeGapBlock(
+          gap: gap,
+          countryName: countryName,
+          nearbyName: (c) => localizedCountryNameById(c.id, c.name, locale),
+          onNearby: _tapNearby,
+          onOtherMode: _tapMode,
+        ),
+      if (_errorFor(l10n, const ['ship_mode_invalid']) case final String e)
+        Padding(
+          padding: const EdgeInsets.only(top: 5, left: 4),
+          child: Text(
+            e,
+            style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
+          ),
+        ),
+    ];
+  }
 
   List<Widget> _afterMode(AppLocalizations l10n, String countryName) {
     final offered = _offered;
@@ -1692,8 +1777,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         const SizedBox(height: AppSpacing.md),
         Text(
           _mode == 'air'
-              ? l10n.spkNoBusinessAir(countryName)
-              : l10n.spkNoBusinessSea(countryName),
+              ? l10n.smcGapAir(countryName)
+              : l10n.smcGapSea(countryName),
           key: const Key('request-no-business-mode'),
           style: const TextStyle(color: AppColors.muted),
         ),
@@ -3048,6 +3133,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final carsOnly = _basket.carsOnly;
     return [
       SizedBox.shrink(key: _peopleKey),
+      // The last look before sending (docs/SHIP_MODE_CHOICE.md section 3):
+      // each answer with its own way back.
+      RequestLastLook(rows: _lastLookRows(l10n, option)),
       if (asking) ..._askSummary(l10n, askRows),
       if (!asking && _cars.isNotEmpty) ...[
         RequestSectionTitle(l10n.odrCarsHeading),
@@ -3221,6 +3309,67 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   }
 
   /// "Sending to ...", and what those businesses will see (§8.2).
+  /// Travels, Going to, What you are sending, and the hand-over with its
+  /// day: each with Change, which brings that part of the form back.
+  List<LastLookRow> _lastLookRows(AppLocalizations l10n, RequestOption option) {
+    final locale = Localizations.localeOf(context);
+    final collect = _handoff == requestHandoffCollect;
+    final arrange = arrangesHandover(option, _handoff);
+    final basket = _basket;
+    final day = collect ? _pickupDate : _plannedDate;
+    final window = collect ? _pickupWindow : _plannedWindow;
+    final dayText = day.isEmpty
+        ? l10n.prqNoDay
+        : window.isEmpty
+        ? requestDayText(day, locale.languageCode)
+        : l10n.prqDayWindow(
+            requestDayText(day, locale.languageCode),
+            requestWindowLabel(l10n, window),
+          );
+    return [
+      LastLookRow(
+        id: 'travels',
+        label: l10n.smcTravels,
+        value: _mode == 'air' ? l10n.smcByAir : l10n.smcBySea,
+        icon: _mode == 'air' ? Icons.flight : Icons.directions_boat,
+        onChange: _modeAsked ? () => _scrollTo(_modeKey) : null,
+      ),
+      LastLookRow(
+        id: 'country',
+        label: l10n.smcGoingTo,
+        value: localizedCountryNameById(
+          option.countryId,
+          option.countryName.isEmpty ? option.countryId : option.countryName,
+          locale,
+        ),
+        onChange: () => _scrollTo(_countryKey),
+      ),
+      LastLookRow(
+        id: 'items',
+        label: l10n.smcWhatYouSend,
+        value: requestPiecesSummary(
+          l10n,
+          PieceCounts(
+            barrels: basket.barrels,
+            boxes: basket.boxes.fold(0, (sum, b) => sum + b.quantity),
+            others:
+                basket.items.length +
+                basket.weights.length +
+                basket.others.length,
+            cars: basket.cars.length,
+          ),
+        ),
+        onChange: () => _scrollTo(_itemsKey),
+      ),
+      LastLookRow(
+        id: 'handoff',
+        label: collect ? l10n.smcPickupBy : l10n.smcBringIn,
+        value: arrange ? l10n.odrArrangeHandover : dayText,
+        onChange: () => _scrollTo(arrange ? _handoffKey : _whenKey),
+      ),
+    ];
+  }
+
   List<Widget> _askSummary(AppLocalizations l10n, List<ComparisonRow> picked) {
     final collect = _handoff == requestHandoffCollect;
     final option = picked.first.option;
@@ -3394,75 +3543,6 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-}
-
-/// A row of equal segments that wraps its labels instead of clipping them.
-class _Segments extends StatelessWidget {
-  const _Segments({
-    required this.keyPrefix,
-    required this.values,
-    required this.labels,
-    required this.selected,
-    required this.onChanged,
-  });
-
-  final String keyPrefix;
-  final List<String> values;
-  final List<String> labels;
-  final String selected;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var i = 0; i < values.length; i++) ...[
-          if (i > 0) const SizedBox(width: 6),
-          Expanded(
-            child: PressableScale(
-              key: Key('$keyPrefix:${values[i]}'),
-              scale: 0.97,
-              onTap: () {
-                AppHaptics.selection();
-                onChanged(values[i]);
-              },
-              child: AnimatedContainer(
-                duration: AppMotion.press,
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 4,
-                ),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected == values[i]
-                      ? AppColors.mist
-                      : AppColors.parchment,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                  border: Border.all(
-                    color: selected == values[i]
-                        ? AppColors.cobalt
-                        : AppColors.rule,
-                    width: selected == values[i] ? 1.5 : 1,
-                  ),
-                ),
-                child: Text(
-                  labels[i],
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: selected == values[i]
-                        ? AppColors.cobaltDeep
-                        : AppColors.ink,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
   }
 }
 

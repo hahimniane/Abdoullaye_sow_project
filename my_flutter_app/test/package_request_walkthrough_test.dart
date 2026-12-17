@@ -402,6 +402,7 @@ void main() {
       final fake = FakePackageRequests()
         ..options = _response([_option('b1', 'Cars Ltd')]);
       await _pump(tester, _form(fake), size: const Size(430, 7000));
+      await _tap(tester, 'request-mode:sea');
       await _tap(tester, 'request-barrels:plus');
       await _tap(tester, 'request-add-car');
       await _pickCar(tester);
@@ -437,6 +438,7 @@ void main() {
         size: const Size(430, 7000),
         locale: const Locale('fr'),
       );
+      await _tap(tester, 'request-mode:sea');
       await _tap(tester, 'request-add-car');
       await _type(tester, 'request-car-vin:0', 'abc');
       final field = tester.widget<TextField>(
@@ -453,6 +455,7 @@ void main() {
           ..options = _response([_option('b1', 'Cars Ltd')]);
         // A short window: the time-window section is far above the button.
         await _pump(tester, _form(fake), size: const Size(430, 700));
+        await _tap(tester, 'request-mode:sea');
         await _tap(tester, 'request-barrels:plus');
         await _tap(tester, 'request-bring-in');
         await _pickDay(tester, 'request-planned-day', '24');

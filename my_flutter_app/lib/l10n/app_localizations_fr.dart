@@ -27084,4 +27084,81 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get dfeErrPriceChanged =>
       'Le prix a changé. Regardez d’abord le nouveau prix.';
+
+  @override
+  String get smcWordSea => 'Bateau';
+
+  @override
+  String get smcWordAir => 'Avion';
+
+  @override
+  String get smcSeaHint => 'Barils, gros cartons et voitures';
+
+  @override
+  String get smcAirHint => 'Téléphones, ordinateurs et petits cartons';
+
+  @override
+  String smcGapAir(String country) {
+    return '$country : nous vérifions encore les entreprises qui y envoient par avion.';
+  }
+
+  @override
+  String smcGapSea(String country) {
+    return '$country : nous vérifions encore les entreprises qui y envoient par mer.';
+  }
+
+  @override
+  String get smcOtherWay => 'Vous pouvez quand même l’envoyer autrement :';
+
+  @override
+  String smcNearbyAir(String country) {
+    return 'Envoyer par avion vers un pays voisin : $country';
+  }
+
+  @override
+  String smcNearbySea(String country) {
+    return 'Envoyer par mer vers un pays voisin : $country';
+  }
+
+  @override
+  String smcNearbyNote(String country) {
+    return 'Le colis arrive dans ce pays ($country). Votre destinataire le récupère là-bas.';
+  }
+
+  @override
+  String smcOtherModeAir(String country) {
+    return 'Envoyer par avion : $country';
+  }
+
+  @override
+  String smcOtherModeSea(String country) {
+    return 'Envoyer par mer : $country';
+  }
+
+  @override
+  String get smcReviewTitle => 'Vérifiez votre demande';
+
+  @override
+  String get smcTravels => 'Il voyage';
+
+  @override
+  String get smcByAir => 'Par avion';
+
+  @override
+  String get smcBySea => 'Par mer';
+
+  @override
+  String get smcGoingTo => 'Pays d’arrivée';
+
+  @override
+  String get smcWhatYouSend => 'Ce que vous envoyez';
+
+  @override
+  String get smcBringIn => 'Vous l’apportez';
+
+  @override
+  String get smcPickupBy => 'L’entreprise vient le chercher';
+
+  @override
+  String get smcChange => 'Modifier';
 }

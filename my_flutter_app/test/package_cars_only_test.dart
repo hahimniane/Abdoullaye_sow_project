@@ -341,6 +341,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Sea or Air is always asked (docs/SHIP_MODE_CHOICE.md): one tap.
+      final sea = find.byKey(const Key('request-mode:sea'));
+      if (sea.evaluate().isNotEmpty) {
+        await tester.tap(sea);
+        await tester.pumpAndSettle();
+      }
     }
 
     Future<void> tap(WidgetTester tester, String key) async {
@@ -515,8 +521,23 @@ void main() {
         find.byKey(const Key('request-arrange-handover')),
         findsOneWidget,
       );
+      // Said in its own card, and again in the last look's hand-over row.
       expect(
-        find.text('The business will contact you to arrange the hand-over'),
+        find.descendant(
+          of: find.byKey(const Key('request-arrange-handover')),
+          matching: find.text(
+            'The business will contact you to arrange the hand-over',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('last-look-row:handoff')),
+          matching: find.text(
+            'The business will contact you to arrange the hand-over',
+          ),
+        ),
         findsOneWidget,
       );
       await type(tester, 'request-receiver-name', 'Mariama Bah');

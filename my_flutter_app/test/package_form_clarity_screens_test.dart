@@ -82,6 +82,12 @@ Future<void> _form(
     ),
   );
   await tester.pumpAndSettle();
+  // Sea or Air is always asked (docs/SHIP_MODE_CHOICE.md): one tap.
+  final sea = find.byKey(const Key('request-mode:sea'));
+  if (sea.evaluate().isNotEmpty) {
+    await tester.tap(sea);
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> _tap(WidgetTester tester, String key) async {

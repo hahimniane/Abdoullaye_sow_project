@@ -322,11 +322,8 @@ void main() {
           'options': [option(air: air)],
         });
       await _pump(tester, form(fake), locale: locale, width: width);
-      if (air == null) {
-        // Sea is the only mode: already chosen.
-      } else {
-        await _tap(tester, 'request-mode:sea');
-      }
+      // Sea or Air is always asked (docs/SHIP_MODE_CHOICE.md): one tap answers.
+      await _tap(tester, 'request-mode:sea');
       return fake;
     }
 

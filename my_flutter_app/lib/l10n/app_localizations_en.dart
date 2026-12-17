@@ -26689,4 +26689,81 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get dfeErrPriceChanged =>
       'The price changed. Look at the new price first.';
+
+  @override
+  String get smcWordSea => 'Sea';
+
+  @override
+  String get smcWordAir => 'Air';
+
+  @override
+  String get smcSeaHint => 'Barrels, big boxes and cars';
+
+  @override
+  String get smcAirHint => 'Phones, laptops and small boxes';
+
+  @override
+  String smcGapAir(String country) {
+    return 'We are still vetting businesses that fly to $country.';
+  }
+
+  @override
+  String smcGapSea(String country) {
+    return 'We are still vetting businesses that ship by sea to $country.';
+  }
+
+  @override
+  String get smcOtherWay => 'You can still send it another way:';
+
+  @override
+  String smcNearbyAir(String country) {
+    return 'Fly it to $country instead';
+  }
+
+  @override
+  String smcNearbySea(String country) {
+    return 'Ship it by sea to $country instead';
+  }
+
+  @override
+  String smcNearbyNote(String country) {
+    return 'It arrives in $country. Your receiver collects it there.';
+  }
+
+  @override
+  String smcOtherModeAir(String country) {
+    return 'Send it by air to $country';
+  }
+
+  @override
+  String smcOtherModeSea(String country) {
+    return 'Send it by sea to $country';
+  }
+
+  @override
+  String get smcReviewTitle => 'Check your request';
+
+  @override
+  String get smcTravels => 'Travels';
+
+  @override
+  String get smcByAir => 'By air';
+
+  @override
+  String get smcBySea => 'By sea';
+
+  @override
+  String get smcGoingTo => 'Going to';
+
+  @override
+  String get smcWhatYouSend => 'What you are sending';
+
+  @override
+  String get smcBringIn => 'You bring it in';
+
+  @override
+  String get smcPickupBy => 'The business picks it up';
+
+  @override
+  String get smcChange => 'Change';
 }

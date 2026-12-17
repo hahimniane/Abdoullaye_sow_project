@@ -285,6 +285,8 @@ void main() {
       await _tap(tester, 'waitlist-continue');
       expect(find.byKey(const Key('waitlist-form')), findsNothing);
       expect(find.byKey(const Key('request-form')), findsOneWidget);
+      // Sea or Air is asked first; one tap answers.
+      await _tap(tester, 'request-mode:sea');
       expect(find.byKey(const Key('request-bring-in')), findsOneWidget);
     });
 
