@@ -79,7 +79,7 @@ export const BOX_SIZES: readonly BoxSize[] = Object.freeze([
     en: "Medium",
     fr: "Moyenne",
     exampleEn: "About a microwave box",
-    exampleFr: "Environ un carton de micro-ondes",
+    exampleFr: "Environ une boîte de micro-ondes",
   },
   {
     id: "large",
@@ -87,7 +87,7 @@ export const BOX_SIZES: readonly BoxSize[] = Object.freeze([
     en: "Large",
     fr: "Grande",
     exampleEn: "About a TV box",
-    exampleFr: "Environ un carton de télé",
+    exampleFr: "Environ une boîte de télé",
   },
   {
     id: "xl",
@@ -95,7 +95,7 @@ export const BOX_SIZES: readonly BoxSize[] = Object.freeze([
     en: "Extra large",
     fr: "Très grande",
     exampleEn: "Bigger than Large",
-    exampleFr: "Plus grande que Grande",
+    exampleFr: "Plus grande que la grande boîte",
   },
 ] as BoxSize[]);
 export const BOX_SIZE_IDS: readonly string[] = Object.freeze(BOX_SIZES.map((b) => b.id));

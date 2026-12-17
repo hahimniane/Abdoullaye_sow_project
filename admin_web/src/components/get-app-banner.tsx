@@ -39,7 +39,8 @@ function StoreGlyph({ store }: { store: StoreLink["store"] }) {
 export function GetAppBanner({ variant = "follow" }: { variant?: "follow" | "track" | "parking" } = {}) {
   const [links] = useState(() =>
     storeLinksFor(
-      typeof navigator === "undefined"
+      // The tracking link's landing shows both stores: the visitor may be on a friend's phone.
+      variant === "track" || typeof navigator === "undefined"
         ? "desktop"
         : devicePlatform({
             userAgent: navigator.userAgent,

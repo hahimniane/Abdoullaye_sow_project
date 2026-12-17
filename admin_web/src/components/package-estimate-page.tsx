@@ -1,13 +1,18 @@
 "use client";
 
+import { paymentNote } from "@/lib/package-form-copy";
+import { LinkNotWorking } from "@/components/link-not-working";
+import { linkIsDead } from "@/lib/link-not-working";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, CreditCard, MapPin, Phone, Plane, RefreshCw, Ship, Truck, XCircle } from "lucide-react";
 
 import { BoxDesigner } from "@/components/box-designer/box-designer";
+import { PhotoAskBlock } from "@/components/photo-ask-block";
+import { RequestCarDetail } from "@/components/request-car-detail";
 
 import { functions } from "@/lib/firebase";
-import { boxPicture, requestBoxOf, requestBoxText, type BoxSizeId } from "@/lib/package-box";
+import { boxPicture, pieceDescriptionAddsToBox, requestBoxOf, requestBoxText, type BoxSizeId } from "@/lib/package-box";
 import { currentWebLanguage } from "@/lib/language";
 import {
   canReschedule,
@@ -33,7 +38,8 @@ import {
   type PublicRequest,
 } from "@/lib/package-requests";
 import { LinePrice, SavingLines } from "@/components/price-clarity";
-import { clarityOf } from "@/lib/estimate-display";
+import { clarityOf, sendLessOf } from "@/lib/estimate-display";
+import { SendLessBlock, type SendLessName } from "@/components/send-less-block";
 import { customerPayView, paidOnlineText, payNowButtonText, publicPayNowOf, money } from "@/lib/pay-now";
 
 const CALL_TIMEOUT_MS = 20_000;
@@ -90,7 +96,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const [request, setRequest] = useState<PublicRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [busy, setBusy] = useState<"" | "confirm" | "decline" | "reschedule">("");
+  const [busy, setBusy] = useState<"" | "confirm" | "decline" | "reschedule" | "less">("");
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
   const [declining, setDeclining] = useState(false);
@@ -99,6 +105,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const [newDate, setNewDate] = useState("");
   const [newWindow, setNewWindow] = useState("");
   const [rescheduled, setRescheduled] = useState(false);
+  const [dead, setDead] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -108,6 +115,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
       setRequest(result.request);
     } catch (err) {
       const failure = requestFailure(err);
+      setDead(linkIsDead(failure.reason, token));
       setLoadError(failure.reason === "request_not_found" ? REQUEST_ERROR_MESSAGES.request_not_found : failure.message);
     } finally {
       setLoading(false);
@@ -133,6 +141,30 @@ export function PackageEstimatePage({ token }: { token: string }) {
         await load();
       } else if (failure.reason === "request_closed") {
         await load();
+      } else {
+        setError(failure.message);
+      }
+    } finally {
+      setBusy("");
+    }
+  }
+
+  // "I will send less" (docs/DISCOUNT_FOR_EVERYTHING.md): the rest goes back
+  // to the normal price, which the customer saw before tapping.
+  async function sendLess(pieces: { id: string; quantity: number }[], totalCents: number) {
+    if (!request?.estimate) return;
+    setBusy("less");
+    setError("");
+    try {
+      await call("confirmPackageEstimate", { token, action: "send_less", version: request.estimate.version, pieces, expectTotalCents: totalCents });
+      setChanged(false);
+      await load();
+    } catch (err) {
+      const failure = requestFailure(err);
+      if (["estimate_changed", "price_changed", "send_less_unavailable", "request_closed"].includes(failure.reason)) {
+        // Something moved meanwhile: show the page as it is now, with why.
+        await load();
+        if (failure.reason !== "request_closed") setError(REQUEST_ERROR_MESSAGES.price_changed);
       } else {
         setError(failure.message);
       }
@@ -198,6 +230,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
       </div>
     );
   }
+  if (dead || !token.trim()) return <LinkNotWorking />;
   if (loadError || !request) {
     return (
       <section className="pkr-card pkr-notice" role="alert">
@@ -215,6 +248,9 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const open = state === "confirm" || state === "confirmed" || state === "price_dropped" || state === "waiting_estimate";
   const plan = requestPlanText(request, lang);
   const pricesById = new Map(request.pieces.map((piece) => [piece.id, piece.price]));
+  // Offered only while the customer can still agree or has agreed (not once received or closed).
+  const lessOptions = (state === "confirm" || state === "confirmed" || state === "price_dropped") && !declining ? sendLessOf(estimate?.sendLess) : null;
+  const lessNames = new Map<string, SendLessName>(rows.map((row) => [row.id, { title: pieceKindLabel(row.kind, lang), detail: row.description }]));
   const listCentsById = new Map(request.pieces.map((piece) => [piece.id, listPriceCents(piece.price)]));
   const pickupFeeCents = estimate ? estimate.pickupFeeCents : request.pickup?.feeCents ?? 0;
   const mayReschedule = open && canReschedule(request);
@@ -234,6 +270,9 @@ export function PackageEstimatePage({ token }: { token: string }) {
         </div>
       </header>
 
+      {request.photoAsk && (
+        <PhotoAskBlock lang={lang} onAdded={() => void load()} request={request} token={token} />
+      )}
       {changed && <p className="pkr-banner warn" role="status">This estimate changed — see the new one.</p>}
       {state === "confirmed" && (
         <p className="pkr-banner ok" role="status"><CheckCircle2 aria-hidden="true" size={18} /> {confirmedBannerText(request)}</p>
@@ -254,7 +293,15 @@ export function PackageEstimatePage({ token }: { token: string }) {
       {(state === "declined" || state === "cancelled") && request.declineReason && (
         <p className="pkr-reason"><span>Reason:</span> <span data-no-translate>{request.declineReason}</span></p>
       )}
-      {state === "received" && request.trackingCode && (
+      {state === "received" && Array.isArray(request.lines) && request.lines.length > 1 && (
+        <div className="pkr-code">
+          <span>Tracking codes</span>
+          {request.lines.map((line) => (
+            <p key={line.trackingCode}><span data-no-translate>{line.label.charAt(0).toUpperCase() + line.label.slice(1)}</span> <a data-no-translate href={`/t/${line.trackingCode}`}>{line.trackingCode}</a></p>
+          ))}
+        </div>
+      )}
+      {state === "received" && request.trackingCode && !(Array.isArray(request.lines) && request.lines.length > 1) && (
         <p className="pkr-code"><span>Tracking code</span> <a data-no-translate href={`/t/${request.trackingCode}`}>{request.trackingCode}</a></p>
       )}
 
@@ -270,8 +317,9 @@ export function PackageEstimatePage({ token }: { token: string }) {
             <div className="pkr-estimate-line" key={row.id}>
               <span>
                 <strong data-no-translate>{pieceKindLabel(row.kind, lang)}</strong>
-                {row.description && <small data-no-translate>{row.description}</small>}
+                {row.description && pieceDescriptionAddsToBox(piecesById.get(row.id), row.description, lang) && <small data-no-translate>{row.description}</small>}
                 {explanation && <small data-no-translate>{explanation}</small>}
+                <RequestCarDetail lang={lang} piece={piecesById.get(row.id)} />
                 <RequestBox lang={lang} piece={piecesById.get(row.id)} />
               </span>
               <LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} />
@@ -293,6 +341,12 @@ export function PackageEstimatePage({ token }: { token: string }) {
         )}
         <SavingLines clarity={clarity} lang={lang} part="saving" />
       </div>
+      {estimate?.listChange && open && (
+        <p className="pkr-banner warn" role="status"><span>You changed your list. The discount was for everything, so this is the normal price.</span></p>
+      )}
+      {lessOptions && (
+        <SendLessBlock busy={Boolean(busy)} key={estimate?.version ?? 0} lang={lang} names={lessNames} onSend={(pieces, total) => void sendLess(pieces, total)} options={lessOptions} />
+      )}
       {estimate?.note && <p className="pkr-note" data-no-translate>{estimate.note}</p>}
       {pay.kind === "pay" && (
         <div className="pkr-pay">
@@ -310,12 +364,8 @@ export function PackageEstimatePage({ token }: { token: string }) {
           )}
         </div>
       )}
-      {estimate && (
-        <p className="pkr-hint">
-          {request.handoff === "collect"
-            ? "The final price is set when the business takes your goods. You pay when the business collects."
-            : "The final price is set when the business takes your goods. You pay at drop-off."}
-        </p>
+      {estimate && state !== "received" && (
+        <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
       )}
 
       {open && request.handoff === "bring_in" && location && (
@@ -326,7 +376,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
             <strong data-no-translate>{location.label}</strong>
             <span data-no-translate>{location.address}</span>
             {location.hours && <span className="pkr-hours" data-no-translate>{hoursLines(location.hours, lang).join(" · ")}</span>}
-            {plan && <span><span>You planned</span> <strong data-no-translate>{plan}</strong></span>}
+            {plan && (request.handoffToArrange === true && request.handoff === "bring_in" ? <span><strong data-no-translate>{plan}</strong></span> : <span><span>You planned</span> <strong data-no-translate>{plan}</strong></span>)}
           </div>
         </div>
       )}

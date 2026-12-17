@@ -1,13 +1,18 @@
 "use client";
 
 import { deviceStorage, loadPackageOptions, readCachedPackageOptions } from "@/lib/package-request-options";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, Box, CheckCircle2, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck } from "lucide-react";
+import { ArrowLeft, Box, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, X } from "lucide-react";
 
+import { CarLineCard } from "@/components/car-line-card";
+import { CountryWaitlistForm } from "@/components/country-waitlist-form";
 import { CustomerPhoneField } from "@/components/customer-phone-field";
+import { catalogCountryForLink, countryChoices, needsWaitlist } from "@/lib/country-waitlist";
 import { BoxLineCard } from "@/components/box-designer/box-line-card";
 import { QuantityStepper } from "@/components/quantity-stepper";
+import { PhotoLaterBlock } from "@/components/photo-later-block";
+import { PhotoReminderDialog } from "@/components/photo-reminder-dialog";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { functions } from "@/lib/firebase";
@@ -18,6 +23,7 @@ import {
   SHIP_MODES,
   SORT_KEYS,
   addBoxLine,
+  addCar,
   addOtherLine,
   addWeightLine,
   airOffered,
@@ -26,7 +32,8 @@ import {
   applySizePreset,
   barrelQuantity,
   buildCatalog,
-  businessesCountText,
+  acceptingHeading,
+  acceptingText,
   catalogWeightUnit,
   categoryLabel,
   chooseCountry,
@@ -34,14 +41,21 @@ import {
   chooseMode,
   compareRows,
   dayChoices,
+  pickupLeavesOutBusinesses,
+  pickupLeftOutText,
   departureText,
   emptySendDraft,
   handoffProblems,
   includedLbText,
   itemQuantity,
   itemsProblems,
+  limitedRows,
   modeOptions,
   peopleProblems,
+  compareTools,
+  offerableDays,
+  pickupAreasLine,
+  pickupFeeLine,
   pickupFeeText,
   pickupQuotePayloads,
   piecesCountText,
@@ -51,6 +65,7 @@ import {
   setItemQuantity,
   setWeightUnit,
   sentView,
+  showMoreText,
   submitPayload,
   priceBreakdown,
   totalText,
@@ -58,6 +73,8 @@ import {
   visibleRows,
   whenProblems,
   whenText,
+  arrangesHandover,
+  arrangeHandoverText,
   windowText,
   windowsForDay,
   type BasketLine,
@@ -77,11 +94,13 @@ import {
   askPayload,
   askSendLabel,
   askedNames,
+  askedPlaces,
+  soleBusinessId,
   compareButton,
   effectiveTicks,
   namesText,
   readAskSent,
-  selectedCountText,
+  allSelectedText,
   sentHeading,
   selectableRows,
   sentPricesText,
@@ -92,13 +111,46 @@ import {
   type AskSent,
   type Ticks,
 } from "@/lib/package-ask-form";
-import { askDeadlineText } from "@/lib/package-ask";
+import { answerByText, chooseUntilText } from "@/lib/package-ask";
+import {
+  clearDraft,
+  draftConflictsWithUrl,
+  draftStorage,
+  LANG_SWITCH_EVENT,
+  draftIsOnlyFirstStep,
+  loadDraft,
+  markLangSwitch,
+  restoreDraft,
+  saveDraft,
+  takeLangSwitch,
+  type LoadedDraft,
+} from "@/lib/package-draft-store";
+import { markerFor, markerOf, moveToStep, popToEntry, startHistory, type StepHistory } from "@/lib/package-step-history";
+import { DRAFT_STEPS } from "@/lib/package-draft-store";
+import { progressText, stableProgress, type ProgressMemo } from "@/lib/package-progress";
+import { gapTitle, modeAfterCountry, modeGap, modeTap, modeIsAsked, nearbyLabel, nearbyNote, otherModeLabel, travelWord } from "@/lib/ship-mode-choice";
+import { airOnlyNote, shipModeLine, paymentNote, receiverPhoneHelp, trustLine, whatIsItError } from "@/lib/package-form-copy";
+import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
+import { carsOnly,
+  MAX_CARS,
+  ONE_DOOR_CARS,
+  type CarLine,
+  carCount,
+  carLineProblems,
+  carSummaryLines,
+  carsGoOnlyToText,
+  carsOffered,
+  singleBusinessCarProblem,
+  singleBusinessPackagesProblem,
+  CARS_ONLY_NOTICE,
+} from "@/lib/package-cars";
 import { BOX_PHOTO_LIMIT, boxPricesOf, lowestBoxPrices, type BoxLine } from "@/lib/package-box";
 import { SIZE_PRESETS } from "@/lib/package-price-list";
 import {
   REQUEST_ERROR_MESSAGES,
   REQUEST_ERROR_STEP,
   REQUEST_LIMITS,
+  areaText,
   countryName,
   hoursLines,
   linkedCountryId,
@@ -121,15 +173,27 @@ type Step = RequestFieldStep | "compare" | "sent";
 type SentRequest = { requestId: string; code: string; token: string; status: string; totalCents: number | null };
 
 /** What an ask's "sent" screen shows (docs/ASK_BUSINESSES.md §8.3). */
-type AskSnapshot = { sent: AskSent; asked: string[]; notAsked: string[] };
+type AskSnapshot = { sent: AskSent; asked: string[]; places: { name: string; area: string }[]; notAsked: string[]; cars: string[]; photoLater: boolean; modeLine: string };
 
 type SentSnapshot = {
   result: SentRequest;
   handoff: Handoff;
   businessName: string;
+  /** "Bronx, NY" (city and state only), "" when unknown. */
+  area: string;
   when: string;
   place: string;
   weighs: boolean;
+  /** Part of the price is known, the rest waits for the business. */
+  partPriced: boolean;
+  /** One line per car sent (name, runs, VIN). */
+  cars: string[];
+  /** A business with no hours of its own: no day or time, it contacts the customer. */
+  arrange: boolean;
+  /** Sent with "add the photo later": the sent screen offers the photo upload. */
+  photoLater: boolean;
+  /** "By air" / "By sea" (only when the customer chose between the two), or "". */
+  modeLine: string;
 };
 
 type PackageRequestFormProps = {
@@ -140,6 +204,8 @@ type PackageRequestFormProps = {
   senderPhone?: string;
   /** Chosen "pay barrels now by card" at a business that keeps card booking. */
   onPayByCard?: (option: RequestOption) => void;
+  /** The old "Car transport" link: opens with one car already added (when a business here takes cars). */
+  startWithCar?: boolean;
 };
 
 async function call<T>(name: string, data: Record<string, unknown>): Promise<T> {
@@ -162,13 +228,21 @@ function fetchPackageOptions(data: Record<string, unknown>) {
   return call<{ business: unknown; options: unknown[] }>("listPackageRequestOptions", data);
 }
 
-function FieldError({ codes, show }: { codes: string[]; show: string[] }) {
+function FieldError({ codes, show, id, text }: { codes: string[]; show: string[]; id?: string; text?: string }) {
   const code = show.find((c) => codes.includes(c));
   if (!code) return null;
-  return <small className="customer-field-error">{REQUEST_ERROR_MESSAGES[code]}</small>;
+  return <small className="customer-field-error" id={id} role="alert">{text ?? REQUEST_ERROR_MESSAGES[code]}</small>;
 }
 
+/** Whether a field has one of these errors: it gets the red outline, aria-invalid and aria-describedby. */
+function fieldFlags(codes: string[], show: string[], id: string): { "aria-invalid"?: true; "aria-describedby"?: string; className?: string } {
+  return show.some((c) => codes.includes(c)) ? { "aria-invalid": true, "aria-describedby": id, className: "pkr-invalid" } : {};
+}
+
+/** How long the list of businesses may load before the spinner turns into an error with Retry. */
+const OPTIONS_SAFETY_MS = 6000;
 const CHOOSE_BUSINESS = "Choose a business.";
+const DAY_ERRORS = ["planned_date_invalid", "planned_day_closed", "pickup_date_invalid"];
 
 const SORT_LABELS: Record<SortKey, string> = {
   best: "Best match",
@@ -187,7 +261,7 @@ const SORT_LABELS: Record<SortKey, string> = {
  * Opened on a business's own link (`slug`) it skips the comparison. No card
  * is asked: the price is shown, paid at drop-off or pickup.
  */
-export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "", onPayByCard }: PackageRequestFormProps) {
+export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "", onPayByCard, startWithCar = false }: PackageRequestFormProps) {
   const lang = currentWebLanguage();
   const [options, setOptions] = useState<RequestOption[]>([]);
   const [business, setBusiness] = useState<RequestBusinessHeader | null>(null);
@@ -203,11 +277,16 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const [sort, setSort] = useState<SortKey>("best");
   const [filters, setFilters] = useState<RowFilters>(NO_FILTERS);
   const [tried, setTried] = useState<Step | "">("");
+  // The customer's own answer to "Sea or Air?" (docs/SHIP_MODE_CHOICE.md): never assumed, and kept when it is not offered
+  // to the chosen country so the form can say so and offer a way out.
+  const [wanted, setWanted] = useState<ShipMode | "">("");
   const [serverErrors, setServerErrors] = useState<string[]>([]);
   const [error, setError] = useState("");
   // The server's refusal, shown on the step it sent the customer back to.
   const errorFor = (where: string) => (error && serverErrors.some((r) => REQUEST_ERROR_STEP[r] === where) ? error : "");
   const [sending, setSending] = useState(false);
+  // A car is added for the customer once, when they reach the items step.
+  const [wantCar, setWantCar] = useState(startWithCar);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [sent, setSent] = useState<SentSnapshot | null>(null);
   // Asking several businesses (docs/ASK_BUSINESSES.md): the gate, the ticks
@@ -216,6 +295,28 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const [ticks, setTicks] = useState<Ticks | null>(null);
   const [askSend, setAskSend] = useState<string[]>([]);
   const [askSent, setAskSent] = useState<AskSnapshot | null>(null);
+  // "Show more" on a long list of businesses (never says how many are hidden).
+  const [expanded, setExpanded] = useState(false);
+  // "Add a photo first?" (docs/PACKAGE_REQUESTS.md "Photo reminder"): which send is waiting, which pieces, and
+  // whether the customer already chose "Send without a photo" (then it never blocks this request again).
+  const [photoReminder, setPhotoReminder] = useState<{ kind: "single" | "ask"; keys: string[]; titles: string[] } | null>(null);
+  const progressMemo = useRef<ProgressMemo>(null);
+  const skipPhotoReminder = useRef(false);
+  // "Send now, add the photo later": chosen in the dialog; the request goes with `photoLater: true`.
+  const photoLater = useRef(false);
+  // After "Add a photo": the piece to scroll to and focus (the picker itself opens from the dialog's own tap).
+  const [photoFocus, setPhotoFocus] = useState<{ key: string } | null>(null);
+  // The one file input behind "Add a photo" in the dialog. It lives at the form's root, never inside the dialog
+  // or an effect: iOS Safari only opens a picker from the tap itself.
+  const dialogPhotoInput = useRef<HTMLInputElement | null>(null);
+  const dialogPhotoKey = useRef("");
+  // The form on this device (lib/package-draft-store.ts): a kept draft waiting for "Continue" or "Start over",
+  // the screen it was kept at (to tell the customer's own new work from the form as it was offered), and the
+  // "Add your photos again" note after a restore.
+  const [resume, setResume] = useState<LoadedDraft | null>(null);
+  const resumeBase = useRef<{ draft: SendDraft; step: Step } | null>(null);
+  const resumeChecked = useRef(false);
+  const [photosAgain, setPhotosAgain] = useState(false);
   // One key per filled-in form: a double tap or a retry after a timeout is
   // the same request (the server answers the first one again).
   const idempotencyKey = useRef(newIdempotencyKey());
@@ -233,6 +334,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean };
     const apply = (result: Answer) => {
       const list = Array.isArray(result.options) ? result.options : [];
+      setLoadError("");
       setOptions(list);
       setAskEnabled((result as { askEnabled?: unknown }).askEnabled === true);
       setBusiness(result.business ?? null);
@@ -244,6 +346,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       // destination; the customer can still change it.
       const linked = typeof window === "undefined" ? "" : linkedCountryId(window.location.search, list);
       if (linked) setDraft((d) => (d.countryId ? d : { ...d, countryId: linked }));
+      // A link to a country nobody ships to yet opens its waiting-list form.
+      else if (!result.business && typeof window !== "undefined") {
+        const unserved = catalogCountryForLink(window.location.search);
+        if (unserved) setDraft((d) => (d.countryId ? d : { ...d, countryId: unserved }));
+      }
     };
     // The last answer on this device shows at once; the fresh one replaces it
     // (lib/package-request-options.ts). Without one the spinner shows as before.
@@ -272,6 +379,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     };
   }, [slug, reload]);
 
+  // Safety: the businesses list never loads forever. After 6 s with nothing on screen the spinner becomes an
+  // error with Retry (the Continue button only exists once the options (and the ?to= country) are applied).
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = window.setTimeout(() => {
+      setLoading(false);
+      setLoadError((current) => current || "We could not load the businesses. Check your connection and try again.");
+    }, OPTIONS_SAFETY_MS);
+    return () => window.clearTimeout(timer);
+  }, [loading, reload]);
+
   // A new screen opens at its top (the card is taller than a phone), and its
   // heading takes the focus so a screen reader starts reading there.
   const firstStep = useRef(true);
@@ -291,6 +409,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const onlyBusinessId = business?.businessId ?? "";
   const countries = useMemo(() => requestCountries(options, lang), [options, lang]);
+  // Every country is offered: where businesses ship first, then the rest.
+  const choices = useMemo(() => countryChoices(options, lang, countries), [options, lang, countries]);
+  const waiting = !viaBusiness && needsWaitlist(options, draft.countryId);
   const airOk = useMemo(() => airOffered(options, draft.countryId), [options, draft.countryId]);
   const seaOk = useMemo(() => seaOffered(options, draft.countryId), [options, draft.countryId]);
   // A country whose businesses only fly (set before the customer picks, e.g. a link): leave Sea.
@@ -298,10 +419,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if (draft.countryId && draft.shipMode === "sea" && !seaOk && airOk) setDraft((d) => (d.shipMode === "sea" ? { ...d, shipMode: "air" } : d));
   }, [draft.countryId, draft.shipMode, seaOk, airOk]);
   const modeOpts = useMemo(() => modeOptions(options, draft.countryId, draft.shipMode), [options, draft.countryId, draft.shipMode]);
+  const modeAsked = modeIsAsked({ countryId: draft.countryId, waiting, viaBusiness, airOffered: airOk, seaOffered: seaOk });
+  const gap = useMemo(() => (modeAsked ? modeGap(options, draft.countryId, wanted, lang) : null), [modeAsked, options, draft.countryId, wanted, lang]);
   // The unit the weights are asked in: the business's own on its own link, pounds when comparing
   // (each business then prices the customer's number in its own unit).
   const weightUnit = useMemo(() => catalogWeightUnit(modeOpts, viaBusiness ? onlyBusinessId : ""), [modeOpts, viaBusiness, onlyBusinessId]);
   const catalog = useMemo(() => buildCatalog(modeOpts, draft.shipMode, weightUnit), [modeOpts, draft.shipMode, weightUnit]);
+  // The Car choice exists only where a business takes cars (never a dead end).
+  const carsOk = useMemo(() => carsOffered(modeOpts), [modeOpts]);
+  const carsAnywhere = useMemo(() => carsOffered(options), [options]);
   const canBring = modeOpts.some((o) => o.bringIn.available);
   const canCollect = modeOpts.some((o) => o.collect.available);
   const rows = useMemo(
@@ -311,16 +437,37 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // The tick boxes (contract §8.1): only with the gate on, not on a business's own link, and with two
   // businesses or more to choose from. Otherwise the radio list is today's.
   const askMode = askModeApplies({ askEnabled, viaBusiness, rows });
-  const shown = useMemo(() => visibleRows(rows, sort, askMode ? NO_FILTERS : filters), [rows, sort, filters, askMode]);
+  const tools = useMemo(() => compareTools(rows, draft.handoff), [rows, draft.handoff]);
+  // A sort or filter that is not offered (too few rows, or no row has the data) is never applied.
+  const activeSort: SortKey = tools.sorts.includes(sort) ? sort : "best";
+  const activeFilters: RowFilters = useMemo(
+    () => ({ picksUp: tools.filters.includes("picksUp") && filters.picksUp, coversLoss: tools.filters.includes("coversLoss") && filters.coversLoss, rated: tools.filters.includes("rated") && filters.rated }),
+    [tools, filters],
+  );
+  const shown = useMemo(() => visibleRows(rows, activeSort, askMode ? NO_FILTERS : activeFilters), [rows, activeSort, activeFilters, askMode]);
+  // Exactly one business takes it: it is the answer (nothing to sort, select or compare).
+  const soleRowId = askMode ? "" : soleBusinessId(rows);
+  // A long list shows its first rows until "Show more"; a business already chosen or ticked stays in view.
+  const limited = useMemo(
+    () => limitedRows(shown, expanded, askMode ? (ticks?.ids ?? []) : draft.businessId ? [draft.businessId] : []),
+    [shown, expanded, askMode, ticks, draft.businessId],
+  );
+  // "Select all" ticks only what is on screen until the list is expanded.
+  const tickScope = askMode && limited.hasMore ? limited.visibleIds : null;
   const pickable = useMemo(() => selectableRows(rows), [rows]);
-  const tickedIds = useMemo(() => (askMode ? effectiveTicks(rows, ticks) : []), [askMode, rows, ticks]);
+  const tickedIds = useMemo(() => (askMode ? effectiveTicks(rows, ticks, tickScope) : []), [askMode, rows, ticks, tickScope]);
   const tickedSet = useMemo(() => new Set(tickedIds), [tickedIds]);
   const ticked = useMemo(() => tickedRows(shown.shown, tickedIds), [shown, tickedIds]);
   const askRows = useMemo(() => tickedRows(shown.shown, askSend), [shown, askSend]);
   const asking = step === "people" && askMode && askRows.length >= 2;
   const button = useMemo(() => compareButton(ticked, pickable.length, lang), [ticked, pickable.length, lang]);
+  // One business about to get the whole basket while a car is in it: it must take the car (never dropped silently).
+  const soleRow: CompareRow | null = askMode ? (ticked.length === 1 ? ticked[0] : null) : (rows.find((row) => row.businessId === (draft.businessId || (viaBusiness ? onlyBusinessId : "") || soleRowId)) ?? null);
+  const soleLacksCars = soleRow !== null && singleBusinessCarProblem(soleRow.option, draft.lines) !== "";
+  // One business that ships cars only about to get a basket with other things in it: never dropped silently.
+  const soleCarsOnlyBlocked = soleRow !== null && singleBusinessPackagesProblem(soleRow.option, draft.lines) !== "";
   // On a business's own link the business is the only one in the list.
-  const chosenId = draft.businessId || (viaBusiness ? onlyBusinessId : "");
+  const chosenId = draft.businessId || (viaBusiness ? onlyBusinessId : "") || soleRowId;
   const chosen: CompareRow | null = rows.find((row) => row.businessId === chosenId && !row.blocked) ?? null;
   const option = chosen?.option ?? null;
   const location = selectedLocation(option, draft);
@@ -348,6 +495,160 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const shownWhen = tried === "when" ? [...whenErrors, ...serverErrors] : serverErrors;
   const shownPeople = tried === "people" ? [...peopleErrors, ...serverErrors] : serverErrors;
 
+  // The old car transport link: one car is added when the items step opens.
+  useEffect(() => {
+    if (!wantCar || step !== "items" || modeOpts.length === 0) return;
+    setWantCar(false);
+    if (carsOk && carCount(draft.lines) === 0) setDraft((d) => ({ ...d, lines: addCar(d.lines), businessId: viaBusiness ? d.businessId : "" }));
+  }, [wantCar, step, carsOk, modeOpts.length, draft.lines, viaBusiness]);
+
+  // The form on this device. A kept draft is offered once, after the businesses have loaded (never restored
+  // silently); the customer's own new work replaces it; it is cleared when the request is sent.
+  const draftScope = business?.businessId || "all";
+  useEffect(() => {
+    if (loading || loadError || resumeChecked.current || options.length === 0) return;
+    resumeChecked.current = true;
+    // A language switch just reloaded the page: take the flag even when there is no draft, so it never lingers.
+    const switched = takeLangSwitch(draftStorage(), draftScope, Date.now());
+    const saved = loadDraft(draftStorage(), draftScope, Date.now());
+    if (!saved) return;
+    const linked = typeof window === "undefined" ? "" : linkedCountryId(window.location.search, options);
+    if (!switched && draftConflictsWithUrl(saved, { linkedCountryId: linked, startWithCar })) return;
+    // Silent after a language switch (no banner): the form comes back exactly where the customer was.
+    if (switched || draftIsOnlyFirstStep(saved)) {
+      applyDraft(saved);
+      return;
+    }
+    resumeBase.current = { draft, step };
+    setResume(saved);
+  }, [loading, loadError, options, draftScope, startWithCar, draft, step]);
+
+  // Saves ~500 ms after the last change, and at once when the tab is hidden. Only writes to the device: no state, no loop.
+  const autosave = useRef({ off: true, draft, step, scope: draftScope });
+  useEffect(() => {
+    // "Untouched": still the form as it was offered (a refreshed answer from the server re-sets the draft object, not its content).
+    const base = resumeBase.current;
+    const untouched = resume !== null && base !== null && step === base.step && draft.countryId === base.draft.countryId && draft.shipMode === base.draft.shipMode
+      && draft.handoff === base.draft.handoff && draft.businessId === base.draft.businessId && draft.lines.length === base.draft.lines.length;
+    autosave.current = { off: loading || step === "sent" || untouched, draft, step, scope: draftScope };
+    if (loading || step === "sent" || untouched) return undefined;
+    // The customer started something new while the offer was showing: it replaces the kept draft.
+    if (resume) setResume(null);
+    const timer = setTimeout(() => saveDraft(draftStorage(), draft, step, draftScope, Date.now()), 500);
+    return () => clearTimeout(timer);
+  }, [draft, step, draftScope, loading, resume]);
+  useEffect(() => {
+    function flush() {
+      const kept = autosave.current;
+      if (!kept.off && document.visibilityState === "hidden") saveDraft(draftStorage(), kept.draft, kept.step, kept.scope, Date.now());
+    }
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
+
+  // The language button reloads the page: keep the form first (saved now, flagged), and the reload brings it back.
+  useEffect(() => {
+    function keepForSwitch() {
+      const kept = autosave.current;
+      if (kept.off) return;
+      if (saveDraft(draftStorage(), kept.draft, kept.step, kept.scope, Date.now())) markLangSwitch(draftStorage(), kept.scope, Date.now());
+    }
+    window.addEventListener(LANG_SWITCH_EVENT, keepForSwitch);
+    return () => window.removeEventListener(LANG_SWITCH_EVENT, keepForSwitch);
+  }, []);
+
+  function continueDraft() {
+    if (resume) applyDraft(resume);
+  }
+
+  function applyDraft(saved: LoadedDraft) {
+    const restored = restoreDraft(saved, { options, onlyBusinessId, sender: { name: senderName, phone: senderPhone }, nowMs: Date.now() });
+    setQuotes([]);
+    setQuotedKey("");
+    setServerErrors([]);
+    setError("");
+    setTried("");
+    setDraft(restored.draft);
+    // A form saved past the first screen already answered "Sea or Air?".
+    setWanted(restored.step === "where" ? "" : restored.draft.shipMode);
+    setStep(restored.step);
+    setPhotosAgain(saved.hadPhotos);
+    setResume(null);
+  }
+
+  function startOver() {
+    clearDraft(draftStorage(), draftScope);
+    skipPhotoReminder.current = false;
+    photoLater.current = false;
+    setPhotosAgain(false);
+    setResume(null);
+  }
+
+  /** "Add a photo first?": the pieces and their names, then the dialog. */
+  function remindPhoto(kind: "single" | "ask", lacking: PhotoLine[]) {
+    const named = photoLineTitles(lacking, lang);
+    setPhotoReminder({ kind, keys: named.map((n) => n.key), titles: named.map((n) => n.title) });
+  }
+
+  /** "Add a photo": with one piece, this very tap opens the picker (camera chooser on a phone); with several, back to the items. */
+  function addPhotoFirst() {
+    if (!photoReminder) return;
+    const key = photoReminder.keys[0];
+    if (photoReminder.keys.length === 1) {
+      dialogPhotoKey.current = key;
+      dialogPhotoInput.current?.click();
+    }
+    setPhotoFocus({ key });
+    setPhotoReminder(null);
+    go("items");
+  }
+
+  /** The file chosen in the picker above goes to the piece the dialog named. */
+  function dialogPhotoChosen(files: FileList | null) {
+    const line = draft.lines.find((row) => row.key === dialogPhotoKey.current);
+    dialogPhotoKey.current = "";
+    if (line && (line.type === "box" || line.type === "other")) addPhotos(line, files);
+  }
+
+  function sendWithoutPhoto() {
+    if (!photoReminder) return;
+    const kind = photoReminder.kind;
+    skipPhotoReminder.current = true;
+    photoLater.current = false;
+    setPhotoReminder(null);
+    void (kind === "ask" ? sendAsk() : send());
+  }
+
+  /** "Send now, add the photo later": the request goes at once, marked "Photo coming" for the business. */
+  function sendPhotoLater() {
+    if (!photoReminder) return;
+    const kind = photoReminder.kind;
+    skipPhotoReminder.current = true;
+    photoLater.current = true;
+    setPhotoReminder(null);
+    void (kind === "ask" ? sendAsk() : send());
+  }
+
+  // On the items step after "Add a photo": the first such piece scrolls into view with its photo button focused.
+  useEffect(() => {
+    if (!photoFocus || step !== "items") return;
+    const focus = photoFocus;
+    setPhotoFocus(null);
+    const root = cardRef.current;
+    const lineKey = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(focus.key) : focus.key;
+    const button = root?.querySelector<HTMLElement>(`[data-photo-add="${lineKey}"]`) ?? null;
+    try {
+      (button ?? root?.querySelector<HTMLElement>(`[data-photo-strip="${lineKey}"]`))?.scrollIntoView({ block: "center", behavior: "smooth" });
+      button?.focus({ preventScroll: true });
+    } catch {
+      // The customer taps the button.
+    }
+  }, [photoFocus, step]);
+
   function update(patch: Partial<SendDraft>) {
     setServerErrors([]);
     setError("");
@@ -372,17 +673,66 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setDraft((d) => {
       const fresh = chooseCountry(d, countryId, onlyBusinessId);
       // Nobody ships by sea there: start on Air, as Sea is not offered.
-      const mode = startMode(options, countryId);
+      // The customer's own Sea / Air answer stays when the new country has it.
+      const mode = modeAfterCountry(options, countryId, wanted, startMode(options, countryId));
       return mode === fresh.shipMode ? fresh : { ...fresh, shipMode: mode };
     });
   }
 
+  /** "Sea or Air?": an answer that is offered there becomes the request's mode; one that is not shows the way out. */
+  function chooseWanted(mode: ShipMode) {
+    setWanted(mode);
+    setTried("");
+    if (modeOptions(options, draft.countryId, mode).length > 0) pickMode(mode);
+  }
+
+  /** A tap on the Sea or Air photo button: the answer, and straight on when a business offers it there. */
+  function tapMode(mode: ShipMode) {
+    chooseWanted(mode);
+    if (modeTap(options, draft.countryId, mode) === "go") go("items");
+  }
+
+  /** The way out "send it to a nearby country": the country changes, the answer stays, and the form moves on. */
+  function tapNearby(countryId: string) {
+    pickCountry(countryId);
+    if (wanted && modeTap(options, countryId, wanted) === "go") go("items");
+  }
+
   function pickMode(mode: ShipMode) {
     setServerErrors([]);
+    setError("");
     setQuotes([]);
     setQuotedKey("");
     setDraft((d) => chooseMode(d, mode, onlyBusinessId));
   }
+
+  // The browser's Back moves between the form's steps (lib/package-step-history.ts): one history entry per forward
+  // step, no personal data in it, the address untouched. A change of step the browser itself caused finds the trail
+  // already there and adds nothing, so nothing loops.
+  const stepTrail = useRef<StepHistory>(startHistory("where"));
+  useEffect(() => {
+    const valid = [...DRAFT_STEPS, "sent"];
+    window.history.replaceState({ ...(window.history.state ?? {}), pkr: markerFor(stepTrail.current) }, "");
+    function onPop(event: PopStateEvent) {
+      const popped = popToEntry(stepTrail.current, markerOf(event.state, valid));
+      if (popped.step === null) return;
+      stepTrail.current = popped.history;
+      setTried("");
+      setError("");
+      setStep(popped.step as Step);
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    const move = moveToStep(stepTrail.current, step);
+    if (move.action === "none") return;
+    stepTrail.current = move.history;
+    const state = { ...(window.history.state ?? {}), pkr: markerFor(move.history) };
+    if (move.action === "push") window.history.pushState(state, "");
+    else if (move.action === "replace") window.history.replaceState(state, "");
+    else window.history.back();
+  }, [step]);
 
   function go(next: Step) {
     setTried("");
@@ -391,7 +741,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   }
 
   function continueFromWhere() {
-    if (!draft.countryId || modeOpts.length === 0) {
+    if (!draft.countryId || modeOpts.length === 0 || (modeAsked && (!wanted || gap !== null))) {
       setTried("where");
       return;
     }
@@ -430,7 +780,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         setQuoting(false);
       }
     }
-    go(viaBusiness ? "when" : "compare");
+    go(viaBusiness ? whenStepFor(option) : "compare");
   }
 
   function changeTicks(next: Ticks) {
@@ -441,7 +791,38 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setTicks(next);
   }
 
+  /** Takes every car out of the basket (the customer chose a business that does not ship cars). */
+  function removeCars() {
+    const left = draft.lines.filter((line) => line.type !== "car");
+    setLines(() => left);
+    if (left.length === 0) {
+      setError("");
+      go("items");
+    }
+  }
+
+  /** The day and time step, unless the business has no hours of its own (it contacts the customer: nothing to pick). */
+  function whenStepFor(target: RequestOption | null | undefined): Step {
+    return arrangesHandover(target, draft.handoff) ? "people" : "when";
+  }
+
+  /** Takes everything but the cars out of the basket (the customer chose a business that ships cars only). */
+  function removePackages() {
+    setLines((current) => current.filter((line) => line.type === "car"));
+    setError("");
+  }
+
   function continueFromCompare() {
+    if (soleCarsOnlyBlocked && (!askMode || ticked.length === 1)) {
+      // The notice with "Remove the other items" is already on screen; no second copy of it.
+      setError("");
+      return;
+    }
+    if (soleLacksCars && (!askMode || ticked.length === 1)) {
+      // The notice with "Remove the car" is already on screen; no second copy of it.
+      setError("");
+      return;
+    }
     if (askMode) {
       if (ticked.length === 0) {
         setError(CHOOSE_BUSINESS);
@@ -455,7 +836,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         // One business is today's single request (price in full: confirmed in the form).
         setAskSend([]);
         update({ businessId: ticked[0].businessId, locationId: "", plannedDate: "", plannedWindow: "" });
-        go("when");
+        go(whenStepFor(ticked[0].option));
         return;
       }
       setAskSend(ticked.map((row) => row.businessId));
@@ -467,7 +848,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setError(CHOOSE_BUSINESS);
       return;
     }
-    go("when");
+    go(whenStepFor(chosen.option));
   }
 
   function continueFromWhen() {
@@ -530,6 +911,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setTried("people");
       return;
     }
+    // At least one ticked business has no listed price for a piece with no photo: remind once.
+    const lacking = photoReminderFor(draft.lines, askRows.map((row) => row.option), draft.shipMode, skipPhotoReminder.current);
+    if (lacking.length > 0) {
+      remindPhoto("ask", lacking);
+      return;
+    }
+    // "Send now, add the photo later" only counts while a piece still has no photo.
+    const later = photoLaterLines(draft.lines, askRows.map((row) => row.option), draft.shipMode, photoLater.current).length > 0;
     setSending(true);
     setError("");
     try {
@@ -551,14 +940,16 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         }
       }
       const result = readAskSent(
-        await call<unknown>("submitPackageRequest", askPayload({ ...draft, lines }, askRows, { lang, idempotencyKey: idempotencyKey.current, photoBusinessId })),
+        await call<unknown>("submitPackageRequest", askPayload({ ...draft, lines }, askRows, { lang, idempotencyKey: idempotencyKey.current, photoBusinessId, photoLater: later })),
       );
       if (!result) {
         setError(REQUEST_ERROR_MESSAGES.ask_unavailable);
         return;
       }
       setSent(null);
-      setAskSent({ sent: result, asked: askedNames(askRows, result), notAsked: skippedNames(askRows, result) });
+      setAskSent({ sent: result, asked: askedNames(askRows, result), places: askedPlaces(askRows, result), notAsked: skippedNames(askRows, result), cars: carSummaryLines(draft.lines, lang), photoLater: later, modeLine: shipModeLine(draft.shipMode, airOk && seaOk, lang) });
+      clearDraft(draftStorage(), draftScope);
+      setPhotosAgain(false);
       reportAdRequest();
       setStep("sent");
     } catch (err) {
@@ -577,11 +968,30 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   async function send() {
     if (!option || !chosen) return;
+    if (singleBusinessCarProblem(option, draft.lines)) {
+      setError(REQUEST_ERROR_MESSAGES.car_not_offered);
+      setServerErrors(["car_not_offered"]);
+      setStep(viaBusiness ? "items" : "compare");
+      return;
+    }
+    if (singleBusinessPackagesProblem(option, draft.lines)) {
+      setError(REQUEST_ERROR_MESSAGES.packages_not_offered);
+      setServerErrors(["packages_not_offered"]);
+      setStep(viaBusiness ? "items" : "compare");
+      return;
+    }
     if (peopleErrors.length > 0 || whenErrors.length > 0 || itemErrors.length > 0) {
       setTried("people");
       if (whenErrors.length > 0) setStep("when");
       return;
     }
+    // A box or "something else" with no photo, for a price this business has not listed: remind once.
+    const lacking = photoReminderFor(draft.lines, [option], draft.shipMode, skipPhotoReminder.current);
+    if (lacking.length > 0) {
+      remindPhoto("single", lacking);
+      return;
+    }
+    const later = photoLaterLines(draft.lines, [option], draft.shipMode, photoLater.current).length > 0;
     setSending(true);
     setError("");
     try {
@@ -602,17 +1012,25 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       }
       const result = await call<SentRequest>(
         "submitPackageRequest",
-        submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness }),
+        submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness, photoLater: later }),
       );
       setAskSent(null);
       setSent({
         result,
         handoff: draft.handoff === "collect" ? "collect" : "bring_in",
         businessName: option.businessName,
+        area: areaText(option),
         when: draft.handoff === "collect" ? whenText(draft.pickupDate, draft.pickupWindow, lang) : whenText(draft.plannedDate, draft.plannedWindow, lang),
         place: draft.handoff === "collect" ? draft.pickupAddress.trim() : location?.address ?? "",
         weighs: chosen.weighsAtCounter,
+        partPriced: !chosen.allPriced && chosen.pricedCents > 0,
+        cars: carSummaryLines(draft.lines, lang),
+        arrange: arrangesHandover(option, draft.handoff),
+        photoLater: later,
+        modeLine: shipModeLine(draft.shipMode, airOk && seaOk, lang),
       });
+      clearDraft(draftStorage(), draftScope);
+      setPhotosAgain(false);
       reportAdRequest();
       setStep("sent");
     } catch (err) {
@@ -629,6 +1047,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   // -------------------------------------------------------------------------
 
+  // The screens below return early; the offer to continue a kept draft, its photo note and the photo
+  // reminder dialog sit around whichever one shows (the body is left at its old indent to keep the diff small).
+  const screen = (): ReactNode => {
   if (loading) {
     return (
       <div className="customer-service-loading" role="status">
@@ -649,43 +1070,69 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     );
   }
 
-  const header = business || option ? (
+  const headerOption = option ?? (business ? (options.find((o) => o.businessId === business.businessId) ?? null) : null);
+  const headerArea = areaText(headerOption);
+  // Asking several businesses skips the day and time only when more than one is ticked; the total is frozen per screen.
+  const steady = stableProgress(step, { viaBusiness, skipsWhen: (askMode && tickedIds.length > 1) || arrangesHandover(option, draft.handoff) }, progressMemo.current);
+  progressMemo.current = steady.memo;
+  const progress = waiting && step === "where" ? null : steady.progress;
+  const progressBar = progress ? (
+    <div className="pkr-progress" data-no-translate>
+      <span>{progressText(progress, lang)}</span>
+      <div aria-valuemax={progress.total} aria-valuemin={1} aria-valuenow={progress.index} aria-label={progressText(progress, lang)} className="pkr-progress-bar" role="progressbar">
+        <i style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
+      </div>
+    </div>
+  ) : null;
+  // The business card belongs to a business's own link, or to the steps after the customer chose one. A draft
+  // restored at the first steps keeps its business id: the card must not appear there.
+  const showHeader = Boolean(business) || (Boolean(option) && (step === "when" || step === "people" || step === "sent"));
+  const header = showHeader ? (
     <header className="pkr-business">
       <span className="pkr-business-badge" aria-hidden="true"><Store size={20} /></span>
       <div>
         <strong data-no-translate>{option?.businessName ?? business?.name}</strong>
+        {headerArea && <small data-no-translate>{headerArea}</small>}
         {draft.countryId && modeOpts[0] && <small data-no-translate>{countryName(modeOpts[0].country, lang)}</small>}
       </div>
     </header>
   ) : null;
 
   if (step === "sent" && askSent) {
-    const { sent: ask, asked, notAsked } = askSent;
+    const { sent: ask, places, notAsked, cars: sentCars, photoLater: laterSent } = askSent;
     return (
       <section className="pkr-card pkr-sent" ref={cardRef}>
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
-        <h2 data-no-translate>{sentHeading(ask.count - notAsked.length, lang)}</h2>
+        <h2 data-no-translate>{sentHeading(lang)}</h2>
+        {askSent.modeLine && <p className="pkr-hint" data-no-translate>{askSent.modeLine}</p>}
+        {sentCars.length > 0 && <CarsList lines={sentCars} />}
         <p className="pkr-hint">We message you on WhatsApp when a new price arrives.</p>
         <div className="pkr-ask-list">
           <div className="pkr-ask-list-head">
             <h3>Prices so far</h3>
             <span data-no-translate>{sentPricesText(ask, lang)}</span>
           </div>
-          <p className="pkr-ask-names" data-no-translate>{namesText(asked, lang)}</p>
+          <ul className="pkr-ask-places" data-no-translate>
+            {places.map((place) => (
+              <li key={place.name}>
+                <strong>{place.name}</strong>
+                {place.area && <small>{place.area}</small>}
+              </li>
+            ))}
+          </ul>
           {notAsked.length > 0 && (
             <p className="pkr-notice" role="status">
               <span>These could not take your request, so they were not asked:</span>{" "}
               <span data-no-translate>{namesText(notAsked, lang)}</span>
             </p>
           )}
-          {ask.answerByMs > 0 && (
-            <p className="pkr-hint">
-              <span>Businesses have until</span>{" "}
-              <strong data-no-translate>{askDeadlineText(ask.answerByMs, "", lang)}</strong>{" "}
-              <span>to answer. You can choose now or wait.</span>
+          {(answerByText(ask.answerByMs, lang) || chooseUntilText(ask.endsAtMs, lang)) && (
+            <p className="pkr-hint" data-no-translate>
+              {[answerByText(ask.answerByMs, lang), chooseUntilText(ask.endsAtMs, lang)].filter(Boolean).join(" ")}
             </p>
           )}
         </div>
+        {laterSent && <PhotoLaterBlock askToken={ask.token} code="" lang={lang} token={null} />}
         <a className="primary-button" href={`/a/${ask.token}`}>See your prices</a>
         <p className="pkr-hint">You can close this page. The link is in your WhatsApp.</p>
       </section>
@@ -702,6 +1149,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         place: sent.place,
         totalCents: sent.result.totalCents,
         weighs: sent.weighs,
+        partPriced: sent.partPriced,
       },
       lang,
     );
@@ -711,7 +1159,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
         <h2>Request sent</h2>
         <p className="pkr-sent-title" data-no-translate>{view.title}</p>
-        {view.plan && <p className="pkr-hint" data-no-translate>{view.plan}</p>}
+        <p className="pkr-sent-business" data-no-translate><strong>{sent.businessName}</strong></p>
+        {sent.area && <p className="pkr-hint" data-no-translate>{sent.area}</p>}
+        {(sent.arrange || view.plan) && <p className="pkr-hint" data-no-translate>{sent.arrange ? arrangeHandoverText(lang) : view.plan}</p>}
+        {sent.modeLine && <p className="pkr-hint" data-no-translate>{sent.modeLine}</p>}
+        {sent.cars.length > 0 && <CarsList lines={sent.cars} />}
         {view.totalLine && <p className="pkr-sent-total" data-no-translate>{view.totalLine}</p>}
         <p className="pkr-hint" data-no-translate>{view.payNote}</p>
         <p className="pkr-code"><span>Your request code</span> <strong data-no-translate>{sent.result.code}</strong></p>
@@ -728,6 +1180,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             <span>You get a tracking code once the business has your goods.</span>
           </li>
         </ol>
+        {sent.photoLater && <PhotoLaterBlock code={sent.result.code} lang={lang} token={sent.result.token} />}
         <a className="primary-button" href={`/e/${sent.result.token}`}>See your request</a>
       </section>
     );
@@ -735,15 +1188,18 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   if (step === "where") {
     const showWhereError = tried === "where" && (!draft.countryId || modeOpts.length === 0);
+    const whereName = choices.served.find((c) => c.id === draft.countryId)?.name ?? "";
     const notTaking = business && (!business.acceptRequests || options.length === 0);
     return (
       <section className="pkr-card" ref={cardRef}>
-        <h2>Send a package</h2>
-        <p className="pkr-lede">See the price from each business that ships there, pick one, and say when you will bring it. Nothing is paid now.</p>
+        {progressBar}
+        <h2>{ONE_DOOR_CARS && carsAnywhere ? "Send a package or a car" : "Send a package"}</h2>
+        <p className="pkr-lede">See the price from each business that ships there, pick one, and say when you will bring it.</p>
+        <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
         {header}
         {notTaking ? (
           <p className="pkr-notice" role="status">This business is not taking requests right now.</p>
-        ) : options.length === 0 ? (
+        ) : options.length === 0 && viaBusiness ? (
           <p className="pkr-notice" role="status">No business is taking requests right now. Please check again soon.</p>
         ) : (
           <>
@@ -751,28 +1207,74 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               <span>Where is it going?</span>
               <select onChange={(event) => pickCountry(event.target.value)} value={draft.countryId}>
                 <option value="">Choose a country</option>
-                {countries.map((country) => (
+                {choices.served.map((country) => (
                   <option key={country.id} value={country.id}>{country.name}</option>
                 ))}
+                {!viaBusiness && choices.others.length > 0 && (
+                  <optgroup label="Other countries">
+                    {choices.others.map((country) => (
+                      <option key={country.id} value={country.id}>{country.name}</option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </label>
-            {draft.countryId && airOk && seaOk && (
-              <fieldset className="pkr-segments">
-                <legend>How should it travel?</legend>
-                {SHIP_MODES.map((mode) => (
-                  <label className={draft.shipMode === mode ? "active" : ""} key={mode}>
-                    <input checked={draft.shipMode === mode} name="pkr-mode" onChange={() => pickMode(mode)} type="radio" />
-                    {mode === "air" ? <Plane aria-hidden="true" size={14} /> : <Ship aria-hidden="true" size={14} />}
-                    <span>{mode === "air" ? "Air" : "Sea"}</span>
-                  </label>
-                ))}
-              </fieldset>
+            {waiting && (
+              <CountryWaitlistForm
+                countryId={draft.countryId}
+                countryLabel={choices.others.find((c) => c.id === draft.countryId)?.name ?? ""}
+                key={draft.countryId}
+                lang={lang}
+                onChooseOther={() => pickCountry("")}
+                onServed={() => setReload((r) => r + 1)}
+                seedName={draft.senderName}
+                seedPhone={draft.senderPhone}
+              />
             )}
-            {showWhereError && <p className="customer-field-error" role="alert">Choose a country.</p>}
-            {errorFor("where") && <p className="customer-field-error" role="alert">{errorFor("where")}</p>}
-            <div className="pkr-actions">
-              <button className="primary-button" onClick={continueFromWhere} type="button">Continue</button>
-            </div>
+            {modeAsked && (
+              <div aria-labelledby="pkr-travel-q" className="pkr-travel" role="group">
+                <p className="pkr-travel-q" id="pkr-travel-q">How should it travel?</p>
+                {SHIP_MODES.map((mode) => (
+                  <button aria-pressed={wanted === mode} className={`pkr-travel-btn ${wanted === mode ? "active" : ""}`} key={mode} onClick={() => tapMode(mode)} type="button">
+                    <img alt="" height={400} src={mode === "air" ? "/card-art/travel-air.jpg" : "/card-art/travel-sea.jpg"} width={1000} />
+                    {wanted === mode && <span aria-hidden="true" className="pkr-travel-tick"><Check size={22} strokeWidth={3.5} /></span>}
+                    <span className="pkr-travel-bar">
+                      <span className="pkr-travel-words">
+                        {/* French says the thing in the picture: "Bateau", "Avion" (design-agent.md: never "Air" in French). */}
+                        <strong data-no-translate>{travelWord(mode, lang)}</strong>
+                        <small>{mode === "air" ? "Phones, laptops and small boxes" : "Barrels, big boxes and cars"}</small>
+                      </span>
+                      <span aria-hidden="true" className="pkr-travel-go"><ChevronRight size={22} strokeWidth={3} /></span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {gap && (
+              <div className="pkr-gap" role="status">
+                <p data-no-translate><strong>{gapTitle(gap.mode, whereName, lang)}</strong></p>
+                <p className="pkr-hint">You can still send it another way:</p>
+                {gap.nearby.map((near) => (
+                  <button className="pkr-gap-choice" key={near.id} onClick={() => tapNearby(near.id)} type="button">
+                    <span data-no-translate>{nearbyLabel(gap.mode, near.name, lang)}</span>
+                    <small data-no-translate>{nearbyNote(near.name, lang)}</small>
+                  </button>
+                ))}
+                {gap.otherMode && (
+                  <button className="pkr-gap-choice" data-no-translate onClick={() => tapMode(gap.otherMode as ShipMode)} type="button">
+                    {otherModeLabel(gap.otherMode, whereName, lang)}
+                  </button>
+                )}
+              </div>
+            )}
+            {!waiting && showWhereError && <p className="customer-field-error" role="alert">Choose a country.</p>}
+            {!waiting && errorFor("where") && <p className="customer-field-error" role="alert">{errorFor("where")}</p>}
+            {/* The two photo buttons move the customer on themselves; Continue stays for the screens without them. */}
+            {!waiting && !modeAsked && (
+              <div className="pkr-actions">
+                <button className="primary-button" onClick={continueFromWhere} type="button">Continue</button>
+              </div>
+            )}
           </>
         )}
       </section>
@@ -794,12 +1296,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const weightLines = draft.lines.filter((line): line is Extract<BasketLine, { type: "weight" }> => line.type === "weight");
     const otherLines = draft.lines.filter((line): line is Extract<BasketLine, { type: "other" }> => line.type === "other");
     const boxLines = draft.lines.filter((line): line is BoxLine => line.type === "box");
+    const carLines = draft.lines.filter((line): line is CarLine => line.type === "car");
     const sea = draft.shipMode === "sea";
     // One business (its own link): its prices. Several: the lowest per size, "from $X".
     const boxComparing = modeOpts.length > 1;
     const boxPrices = sea ? (boxComparing ? lowestBoxPrices(modeOpts.map((o) => o.routes?.sea)) : boxPricesOf(modeOpts[0]?.routes?.sea)) : null;
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" onClick={() => go("where")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         <h2>What are you sending?</h2>
@@ -841,7 +1345,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
         {sea && (
           <div className="pkr-group">
-            <h3>Boxes</h3>
+            <h3 data-no-translate>{lang === "fr" ? "Boîtes" : "Boxes"}</h3>
             <p className="pkr-hint">Priced by size, not weight. Staff confirm the size when you drop it off.</p>
             {boxLines.map((line) => (
               <BoxLineCard
@@ -917,6 +1421,27 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </div>
         )}
 
+        {carsOk && (
+          <div className="pkr-group">
+            <h3>Car</h3>
+            <p className="pkr-hint">Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.</p>
+            {carLines.map((line) => (
+              <CarLineCard
+                disabled={sending}
+                errors={tried === "items" ? carLineProblems(line) : []}
+                key={line.key}
+                line={line}
+                onChange={(next) => updateLine(line.key, () => next)}
+                onRemove={() => setLines((lines) => lines.filter((row) => row.key !== line.key))}
+              />
+            ))}
+            <button className="secondary-button pkr-add" disabled={sending || carLines.length >= MAX_CARS} onClick={() => setLines((lines) => addCar(lines))} type="button">
+              <Plus size={16} aria-hidden="true" /> {carLines.length === 0 ? "Add a car" : "Add another car"}
+            </button>
+          </div>
+        )}
+
+        {!sea && !catalog.barrel && catalog.items.length === 0 && <p className="pkr-hint" data-no-translate>{airOnlyNote(lang)}</p>}
         <div className="pkr-group">
           <h3>Something else</h3>
           <p className="pkr-hint">Anything not listed. The business sends you its price on WhatsApp.</p>
@@ -941,12 +1466,23 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               )}
               <label className="pkr-field">
                 <span>What is it?</span>
-                <input maxLength={REQUEST_LIMITS.description} onChange={(event) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))} placeholder="e.g. clothes, a TV, a generator" value={line.description} />
+                <input
+                  maxLength={REQUEST_LIMITS.description}
+                  onChange={(event) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))}
+                  placeholder="e.g. clothes, a TV, a generator"
+                  value={line.description}
+                  {...fieldFlags(line.description.trim() === "" ? shownItems : [], ["piece_description_required"], `pkr-what-${line.key}-error`)}
+                />
+                {line.description.trim() === "" && shownItems.includes("piece_description_required") && (
+                  <small className="customer-field-error" data-no-translate id={`pkr-what-${line.key}-error`} role="alert">{whatIsItError(lang)}</small>
+                )}
               </label>
               <RequestPhotoStrip
                 disabled={sending}
                 hint="Optional, up to 5 photos. Only the business sees them."
                 limit={REQUEST_LIMITS.photosPerPiece}
+                lineKey={line.key}
+                remind
                 onAdd={(files) => addPhotos(line, files)}
                 onRemove={(photoKey) => removePhoto(line.key, photoKey)}
                 photos={line.photos}
@@ -958,7 +1494,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </button>
         </div>
 
-        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "piece_description_required", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid"]} />
+        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
         {count > 0 && <p className="pkr-hint" data-no-translate>{piecesCountText(count, lang)}</p>}
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <div className="pkr-actions">
@@ -971,6 +1507,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   if (step === "handoff") {
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" disabled={quoting} onClick={() => go("items")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         <fieldset className="pkr-handoff">
@@ -1000,8 +1537,16 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             )}
             <label className="pkr-field">
               <span>Pickup address</span>
-              <input autoComplete="street-address" maxLength={REQUEST_LIMITS.address} onChange={(event) => { setQuoteError(""); update({ pickupAddress: event.target.value }); }} value={draft.pickupAddress} />
-              <FieldError codes={shownHandoff} show={["pickup_address_required", "text_too_long"]} />
+              <input
+                autoComplete="street-address"
+                maxLength={REQUEST_LIMITS.address}
+                onChange={(event) => { setQuoteError(""); update({ pickupAddress: event.target.value }); }}
+                placeholder={lang === "fr" ? "Rue, ville, État, code postal" : "Street, city, state, ZIP"}
+                value={draft.pickupAddress}
+                {...fieldFlags(shownHandoff, ["pickup_address_required", "text_too_long"], "pkr-address-error")}
+              />
+              <small className="pkr-hint" data-no-translate>{lang === "fr" ? "Rue, ville, État, code postal" : "Street, city, state, ZIP"}</small>
+              <FieldError codes={shownHandoff} id="pkr-address-error" show={["pickup_address_required", "text_too_long"]} text={shownHandoff.includes("pickup_address_required") ? (lang === "fr" ? "Indiquez l’adresse de collecte : rue, ville, État et code postal." : "Enter the pickup address: street, city, state and ZIP.") : undefined} />
             </label>
             <p className="pkr-hint">The pickup fee depends on the address. You see each business&apos;s fee next.</p>
           </div>
@@ -1019,10 +1564,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   if (step === "compare") {
     const none = rows.length === 0;
+    // Exactly one business: "Accepting requests for <Country>", nothing to sort or select.
+    const single = rows.length === 1;
+    const compareCountry = modeOpts[0] ? countryName(modeOpts[0].country, lang) : "";
     const filtered = shown.shown.length === 0 && shown.blocked.length === 0;
-    const filtering = filters.picksUp || filters.coversLoss || filters.rated;
+    const filtering = activeFilters.picksUp || activeFilters.coversLoss || activeFilters.rated;
     const filterDefs: { key: keyof RowFilters; label: string; hidden?: boolean }[] = [
-      { key: "picksUp", label: "Picks up", hidden: draft.handoff === "collect" },
+      { key: "picksUp", label: "Offers pickup", hidden: draft.handoff === "collect" },
       { key: "coversLoss", label: "Pays back if lost" },
       { key: "rated", label: "Has a rating" },
     ];
@@ -1031,11 +1579,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const renderRow = (row: CompareRow) => {
       const rating = ratingText(row.rating, row.reviewCount);
       const departure = departureText(row.departure, draft.shipMode, lang);
-      const selected = askMode ? tickedSet.has(row.businessId) : draft.businessId === row.businessId;
+      const selected = askMode ? tickedSet.has(row.businessId) : chosenId === row.businessId;
+      const area = areaText(row.option);
       return (
         <label className={`pkr-compare-row ${askMode ? "ask" : ""} ${selected ? "active" : ""} ${row.blocked ? "blocked" : ""}`} key={row.businessId}>
           {askMode ? (
-            <input checked={selected} disabled={row.blocked} onChange={() => changeTicks(toggleTick(rows, ticks, row.businessId))} type="checkbox" />
+            <input checked={selected} disabled={row.blocked} onChange={() => changeTicks(toggleTick(rows, ticks, row.businessId, tickScope))} type="checkbox" />
           ) : (
             <input checked={selected} disabled={row.blocked} name="pkr-business" onChange={() => update({ businessId: row.businessId, locationId: "", plannedDate: "", plannedWindow: "" })} type="radio" />
           )}
@@ -1049,24 +1598,31 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </span>
           <span className="pkr-compare-body">
             <strong data-no-translate>{row.businessName}</strong>
+            {draft.handoff === "collect" ? (
+              (pickupAreasLine(row.option.collect.areas, lang) || area) && <small data-no-translate>{pickupAreasLine(row.option.collect.areas, lang) || area}</small>
+            ) : (
+              area && <small data-no-translate>{area}</small>
+            )}
             {rating && <small data-no-translate>{rating}</small>}
             {departure && <small data-no-translate>{departure}</small>}
             <span className="pkr-tags">
               {row.coversLoss && <span className="pkr-tag">Pays back if lost</span>}
-              {row.picksUp && draft.handoff === "bring_in" && <span className="pkr-tag">Picks up</span>}
               {askMode && row.slow && <span className="pkr-tag pkr-tag-slow">Often slow to answer</span>}
             </span>
+            {row.carsLeftOut > 0 && <small>Doesn&apos;t ship cars — packages only</small>}
+            {row.packagesLeftOut > 0 && <small>Ships cars only</small>}
           </span>
           <span className="pkr-compare-total">
             {row.blocked ? (
               <small>Doesn&apos;t pick up there</small>
             ) : (
               <>
-                {!row.allPriced && row.pricedCents > 0 && <small>Known so far</small>}
+                {!row.allPriced && row.pricedCents > 0 && <small>Price so far</small>}
                 {totalText(row, lang) && <strong data-no-translate>{totalText(row, lang)}</strong>}
+                {!totalText(row, lang) && row.hasCar && <strong>Price on request</strong>}
                 {!row.allPriced && <PriceBreakdown lang={lang} row={row} />}
                 {draft.handoff === "collect" && (
-                  <small><span>Pickup fee</span> <span data-no-translate>{pickupFeeText(row, lang)}</span></small>
+                  pickupFeeLine(row, lang) && <small data-no-translate>{pickupFeeLine(row, lang)}</small>
                 )}
               </>
             )}
@@ -1076,26 +1632,28 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     };
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" onClick={() => go("handoff")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
-        <h2>Compare businesses</h2>
+        {single ? <h2 data-no-translate>{acceptingHeading(compareCountry, lang)}</h2> : <h2>Compare businesses</h2>}
         {none ? (
           <p className="pkr-notice" role="status">No business takes it that way. Go back and change how it gets there.</p>
         ) : (
           <>
-            <p className="pkr-lede" data-no-translate>{businessesCountText(rows.length, lang)}</p>
+            <p className="pkr-lede" data-no-translate>{acceptingText(rows, compareCountry, lang)}</p>
+            {!single && tools.show && (
             <div className="pkr-compare-tools">
               <label className="pkr-field">
                 <span>Sort by</span>
-                <select onChange={(event) => setSort(event.target.value as SortKey)} value={sort}>
-                  {SORT_KEYS.map((key) => (
+                <select onChange={(event) => setSort(event.target.value as SortKey)} value={tools.sorts.includes(sort) ? sort : "best"}>
+                  {tools.sorts.map((key) => (
                     <option key={key} value={key}>{SORT_LABELS[key]}</option>
                   ))}
                 </select>
               </label>
-              {!askMode && (
+              {!askMode && tools.filters.length > 0 && (
               <fieldset className="pkr-segments">
                 <legend>Show only</legend>
-                {filterDefs.filter((def) => !def.hidden).map((def) => (
+                {filterDefs.filter((def) => !def.hidden && tools.filters.includes(def.key)).map((def) => (
                   <label className={filters[def.key] ? "active" : ""} key={def.key}>
                     <input checked={filters[def.key]} onChange={(event) => setFilters((f) => ({ ...f, [def.key]: event.target.checked }))} type="checkbox" />
                     <span>{def.label}</span>
@@ -1104,27 +1662,49 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               </fieldset>
               )}
             </div>
-            {askMode && (
+            )}
+            {askMode && !single && (
               <div className="pkr-select-all">
                 <label className="pkr-select-all-box">
-                  <input checked={allTicked(rows, ticks)} onChange={() => changeTicks(toggleAllTicks(rows, ticks))} type="checkbox" />
+                  <input checked={allTicked(rows, ticks, tickScope)} onChange={() => changeTicks(toggleAllTicks(rows, ticks, tickScope))} type="checkbox" />
                   <span>Select all</span>
                 </label>
-                <span aria-live="polite" data-no-translate>{selectedCountText(tickedIds.length, pickable.length, lang)}</span>
+                {rows.length > 0 && allTicked(rows, ticks, tickScope) && <span aria-live="polite" data-no-translate>{allSelectedText(lang)}</span>}
               </div>
             )}
             <div className="pkr-compare" role={askMode ? "group" : "radiogroup"} aria-label="Businesses">
-              {shown.shown.map(renderRow)}
-              {shown.blocked.map(renderRow)}
+              {limited.shown.map(renderRow)}
+              {limited.blocked.map(renderRow)}
             </div>
+            {limited.hasMore && (
+              <button aria-expanded="false" className="secondary-button pkr-show-more" data-no-translate onClick={() => setExpanded(true)} type="button">{showMoreText(lang)}</button>
+            )}
             {filtered && filtering && (
               <p className="pkr-notice" role="status">
                 No business matches these filters.{" "}
                 <button className="text-button" onClick={() => setFilters(NO_FILTERS)} type="button">Clear filters</button>
               </p>
             )}
+            {draft.handoff === "collect" && pickupLeavesOutBusinesses(options, { countryId: draft.countryId, mode: draft.shipMode, lines: draft.lines, handoff: "collect" }) && (
+              <p className="pkr-hint" data-no-translate>
+                {pickupLeftOutText(lang).line}
+                <button className="text-button pkr-inline-link" onClick={() => go("handoff")} type="button">{pickupLeftOutText(lang).action}</button>
+              </p>
+            )}
             <p className="pkr-hint">These are today&apos;s prices. Items that are weighed get their final price at the counter.</p>
             {askMode && <p className="pkr-hint" data-no-translate>{button.helper}</p>}
+            {soleCarsOnlyBlocked && (
+              <div className="pkr-notice" role="alert">
+                <p>{CARS_ONLY_NOTICE}</p>
+                <button className="secondary-button" onClick={removePackages} type="button"><Trash2 size={16} aria-hidden="true" /> Remove the other items</button>
+              </div>
+            )}
+            {soleLacksCars && (
+              <div className="pkr-notice" role="alert">
+                <p>This business does not ship cars. Remove the car or choose another business.</p>
+                <button className="secondary-button" onClick={removeCars} type="button"><Trash2 size={16} aria-hidden="true" /> Remove the car</button>
+              </div>
+            )}
             {payRow?.option.cardBarrelBooking && onPayByCard && allBarrels && (
               <button className="text-button pkr-card-pay" onClick={() => onPayByCard(payRow.option)} type="button">
                 <CreditCard aria-hidden="true" size={16} /> Pay barrels now by card
@@ -1140,7 +1720,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             ) : (
               <button className="primary-button" onClick={continueFromCompare} type="button">Continue</button>
             )}
-            {askMode && <p className="pkr-hint">Nothing is paid now.</p>}
+            <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
           </div>
         )}
       </section>
@@ -1153,8 +1733,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       <h3>Who is sending it?</h3>
       <label className="pkr-field">
         <span>Your name</span>
-        <input autoComplete="name" maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} />
-        <FieldError codes={shownPeople} show={["sender_name_required"]} />
+        <input autoComplete="name" maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} {...fieldFlags(shownPeople, ["sender_name_required"], "pkr-sender-name-error")} />
+        <FieldError codes={shownPeople} id="pkr-sender-name-error" show={["sender_name_required"]} />
       </label>
       <CustomerPhoneField
         error={shownPeople.includes("sender_phone_invalid") ? REQUEST_ERROR_MESSAGES.sender_phone_invalid : undefined}
@@ -1169,14 +1749,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       <h3>Who receives it?</h3>
       <label className="pkr-field">
         <span>Receiver&apos;s name</span>
-        <input maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} />
-        <FieldError codes={shownPeople} show={["receiver_name_required"]} />
+        <input maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} {...fieldFlags(shownPeople, ["receiver_name_required"], "pkr-receiver-name-error")} />
+        <FieldError codes={shownPeople} id="pkr-receiver-name-error" show={["receiver_name_required"]} />
       </label>
       <CustomerPhoneField
         error={shownPeople.includes("receiver_phone_invalid") ? REQUEST_ERROR_MESSAGES.receiver_phone_invalid : undefined}
         id="pkr-receiver-phone"
         initialCountryCode={receiverCountry}
         key={receiverCountry}
+        hint={receiverPhoneHelp(lang)}
         label="Receiver's phone"
         onChange={(value) => update({ receiverPhone: value })}
         value={draft.receiverPhone}
@@ -1190,8 +1771,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const countryLabel = modeOpts[0] ? countryName(modeOpts[0].country, lang) : "";
     return (
       <section className="pkr-card pkr-ask-people" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" disabled={sending} onClick={() => go("compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
-        <h2 data-no-translate>{askHeading(askRows.length, lang)}</h2>
+        <h2 data-no-translate>{askHeading(lang)}</h2>
         <p className="pkr-lede">One request. Each business sends you its price. You pick one.</p>
         <div className="pkr-ask-box">
           <div>
@@ -1200,25 +1782,38 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </div>
           <button className="text-button" disabled={sending} onClick={() => go("compare")} type="button">Change</button>
         </div>
+        <div className="pkr-ask-box">
+          <div>
+            <small>Travels</small>
+            <strong className="pkr-review-mode">
+              {draft.shipMode === "air" ? <Plane aria-hidden="true" size={18} /> : <Ship aria-hidden="true" size={18} />}
+              <span>{draft.shipMode === "air" ? "By air" : "By sea"}</span>
+              <span data-no-translate>· {countryLabel}</span>
+            </strong>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go("where")} type="button">Change</button>
+        </div>
         <div className="pkr-ask-box column">
           <small>What they will see</small>
           <strong data-no-translate>{piecesCountText(pieceCount(draft.lines), lang)}</strong>
           <span data-no-translate>{countryLabel}</span>
+          {carSummaryLines(draft.lines, lang).map((line) => (
+            <span data-no-translate key={line}>{line}</span>
+          ))}
+          {carCount(draft.lines) > 0 && askRows.some((row) => row.carsLeftOut > 0) && (
+            <span data-no-translate>{carsGoOnlyToText(carCount(draft.lines), askRows.filter((row) => row.takesCars).map((row) => row.businessName), lang)}</span>
+          )}
           <span>{draft.shipMode === "air" ? "By air" : "By sea"}</span>
           <span>{handoff === "collect" ? "Pickup: they see the area only, never your street" : "You drop it off at the business"}</span>
         </div>
         {peopleFields}
-        <div className="pkr-ask-lock">
-          <Lock aria-hidden="true" size={18} />
-          <p>Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.</p>
-        </div>
         <FieldError codes={shownPeople} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
+        <p className="pkr-hint pkr-trust" data-no-translate><Lock aria-hidden="true" size={16} /> {trustLine(true, lang)}</p>
         <div className="pkr-actions">
           <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void sendAsk()} type="button">
-            {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(askRows.length, lang)}</span>}
+            {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(lang)}</span>}
           </button>
-          <p className="pkr-hint">Nothing is paid now.</p>
         </div>
       </section>
     );
@@ -1236,7 +1831,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const summary = (
     <div className="pkr-summary">
-      {totalText(chosen, lang) && <p><span>{!chosen.allPriced && chosen.pricedCents > 0 ? "Known so far" : "Total"}</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>}
+      {carCount(draft.lines) > 0 && <CarsList lines={carSummaryLines(draft.lines, lang)} />}
+      {totalText(chosen, lang) && <p><span>{!chosen.allPriced && chosen.pricedCents > 0 ? "Price so far" : "Total"}</span> <strong data-no-translate>{totalText(chosen, lang)}</strong></p>}
       {!chosen.allPriced && <PriceBreakdown lang={lang} row={chosen} />}
       {handoff === "collect" && chosen.pickupFeeCents !== null && (
         <p className="pkr-hint"><span>Includes a pickup fee of</span> <span data-no-translate>{pickupFeeText(chosen, lang)}</span></p>
@@ -1247,10 +1843,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   if (step === "when") {
     const spots = option.bringIn.locations;
-    const emptyToday = dateKey && windows.length === 0;
-    const days = handoff === "collect" ? pickupDays : bringDays;
+    const days = offerableDays(handoff === "collect" ? pickupDays : bringDays, { handoff: handoff || "bring_in", hours: location?.hours, zone });
+    const dayClosed = Boolean(dateKey) && !days.some((day) => day.key === dateKey && day.open);
+    // One message for a day with nothing to pick: the closed-day error, else "No time left that day".
+    const emptyToday = Boolean(dateKey) && windows.length === 0 && !dayClosed && !DAY_ERRORS.some((code) => shownWhen.includes(code));
     return (
       <section className="pkr-card" ref={cardRef}>
+        {progressBar}
         <button className="text-button pkr-back" onClick={() => go(viaBusiness ? "handoff" : "compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         {summary}
@@ -1260,13 +1859,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             {spots.length > 1 && (
               <label className="pkr-field">
                 <span>Drop-off location</span>
-                <select onChange={(event) => update({ locationId: event.target.value, plannedDate: "", plannedWindow: "" })} value={draft.locationId}>
+                <select onChange={(event) => update({ locationId: event.target.value, plannedDate: "", plannedWindow: "" })} value={draft.locationId} {...fieldFlags(shownWhen, ["location_invalid"], "pkr-location-error")}>
                   <option value="">Choose a location</option>
                   {spots.map((spot) => (
                     <option data-no-translate key={spot.id} value={spot.id}>{spot.label}</option>
                   ))}
                 </select>
-                <FieldError codes={shownWhen} show={["location_invalid"]} />
+                <FieldError codes={shownWhen} id="pkr-location-error" show={["location_invalid"]} />
               </label>
             )}
             {location && (
@@ -1295,18 +1894,24 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             <label className="pkr-field">
               <span>Day</span>
               <select
-                onChange={(event) => update(handoff === "collect" ? { pickupDate: event.target.value, pickupWindow: "" } : { plannedDate: event.target.value, plannedWindow: "" })}
-                value={dateKey}
+                onChange={(event) => {
+                  // A closed day can be neither picked nor kept: the list still names it ("closed"), the choice does not take it.
+                  const picked = days.find((day) => day.key === event.target.value);
+                  if (picked && !picked.open) return;
+                  update(handoff === "collect" ? { pickupDate: event.target.value, pickupWindow: "" } : { plannedDate: event.target.value, plannedWindow: "" });
+                }}
+                value={dayClosed ? "" : dateKey}
+                {...fieldFlags(shownWhen, DAY_ERRORS, "pkr-day-error")}
               >
                 <option value="">Choose a day</option>
                 {days.map((day) => (
                   <option data-no-translate disabled={!day.open} key={day.key} value={day.key}>{day.label}</option>
                 ))}
               </select>
-              <FieldError codes={shownWhen} show={["planned_date_invalid", "planned_day_closed", "pickup_date_invalid"]} />
+              <FieldError codes={shownWhen} id="pkr-day-error" show={DAY_ERRORS} />
             </label>
             {dateKey && (
-              <fieldset className="pkr-segments">
+              <fieldset className="pkr-segments" {...fieldFlags(shownWhen, ["window_invalid", "pickup_window_invalid"], "pkr-window-error")}>
                 <legend>Time window</legend>
                 {windows.map((slot) => {
                   const value = handoff === "collect" ? draft.pickupWindow : draft.plannedWindow;
@@ -1324,19 +1929,19 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 })}
               </fieldset>
             )}
+            {dateKey && windows.length > 0 && whenErrors.some((code) => code === "window_invalid" || code === "pickup_window_invalid") && (
+              <p className="pkr-hint" data-no-translate>{lang === "fr" ? "Choisissez un créneau de 2 heures pendant les heures d’ouverture." : "Pick a 2-hour window during opening hours."}</p>
+            )}
             {emptyToday && <p className="pkr-hint" role="status">No time left that day. Pick another day.</p>}
-            <FieldError codes={shownWhen} show={["window_invalid", "pickup_window_invalid"]} />
+            {/* The error only after "Continue" with no valid window, and gone the moment one is chosen. */}
+            <FieldError codes={shownWhen.filter((code) => whenErrors.includes(code))} id="pkr-window-error" show={["window_invalid", "pickup_window_invalid"]} />
             {handoff === "collect" && (
               <label className="pkr-field">
                 <span>Note for the driver (optional)</span>
                 <input maxLength={REQUEST_LIMITS.note} onChange={(event) => update({ pickupNote: event.target.value })} value={draft.pickupNote} />
               </label>
             )}
-            <p className="pkr-hint">
-              {handoff === "collect"
-                ? "You pay when the business collects. The final price is set then, once items are weighed."
-                : "You pay at drop-off. The final price is set at the counter, once items are weighed."}
-            </p>
+            <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
           </div>
         )}
         {error && <p className="customer-field-error" role="alert">{error}</p>}
@@ -1350,23 +1955,106 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // step === "people"
   return (
     <section className="pkr-card" ref={cardRef}>
-      <button className="text-button pkr-back" disabled={sending} onClick={() => go("when")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+      {progressBar}
+      <button className="text-button pkr-back" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? (viaBusiness ? "handoff" : "compare") : "when")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
       {header}
       {summary}
-      <p className="pkr-hint" data-no-translate>
-        {handoff === "collect"
-          ? whenText(draft.pickupDate, draft.pickupWindow, lang)
-          : whenText(draft.plannedDate, draft.plannedWindow, lang)}
-      </p>
+      {/* The last look before sending (docs/SHIP_MODE_CHOICE.md §3): each answer with its own way back. */}
+      <div className="pkr-review">
+        <strong className="pkr-review-title">Check your request</strong>
+        <div className="pkr-review-row">
+          <div>
+            <small>Travels</small>
+            <span className="pkr-review-mode">
+              {draft.shipMode === "air" ? <Plane aria-hidden="true" size={18} /> : <Ship aria-hidden="true" size={18} />}
+              <span>{draft.shipMode === "air" ? "By air" : "By sea"}</span>
+            </span>
+          </div>
+          {modeAsked && <button className="text-button" disabled={sending} onClick={() => go("where")} type="button">Change</button>}
+        </div>
+        <div className="pkr-review-row">
+          <div>
+            <small>Going to</small>
+            <span data-no-translate>{countryName(option.country, lang)}</span>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go("where")} type="button">Change</button>
+        </div>
+        <div className="pkr-review-row">
+          <div>
+            <small>What you are sending</small>
+            <span data-no-translate>{piecesCountText(pieceCount(draft.lines), lang)}</span>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go("items")} type="button">Change</button>
+        </div>
+        <div className="pkr-review-row">
+          <div>
+            <small>{handoff === "collect" ? "The business picks it up" : "You bring it in"}</small>
+            <span data-no-translate>
+              {arrangesHandover(option, handoff)
+                ? arrangeHandoverText(lang)
+                : handoff === "collect"
+                  ? whenText(draft.pickupDate, draft.pickupWindow, lang)
+                  : whenText(draft.plannedDate, draft.plannedWindow, lang)}
+            </span>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? "handoff" : "when")} type="button">Change</button>
+        </div>
+      </div>
       {peopleFields}
       <FieldError codes={shownPeople} show={["text_too_long"]} />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
+      <p className="pkr-hint pkr-trust" data-no-translate>{trustLine(false, lang)}</p>
       <div className="pkr-actions">
         <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void send()} type="button">
-          {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : "Send request"}
+          {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{lang === "fr" ? "Envoyer ma demande" : "Send my request"}</span>}
         </button>
       </div>
     </section>
+  );
+  };
+
+  const photoCopy = photoReminder ? photoReminderCopy(photoReminder.titles, lang) : null;
+  const anyPhoto = draft.lines.some((line) => (line.type === "other" || line.type === "box") && line.photos.length > 0);
+  return (
+    <>
+      {resume && step !== "sent" && (
+        <section aria-labelledby="pkr-resume-title" className="pkr-resume" role="region">
+          <p className="pkr-resume-title" id="pkr-resume-title"><strong>Continue where you left off?</strong></p>
+          <div className="pkr-resume-actions">
+            <button className="primary-button" onClick={continueDraft} type="button">Continue</button>
+            <button className="secondary-button" onClick={startOver} type="button">Start over</button>
+          </div>
+        </section>
+      )}
+      {photosAgain && !anyPhoto && step !== "sent" && !resume && (
+        <p className="pkr-resume pkr-resume-note" role="status">
+          <span>Add your photos again.</span>
+          <button aria-label="Close" className="icon-button" onClick={() => setPhotosAgain(false)} type="button"><X size={16} aria-hidden="true" /></button>
+        </p>
+      )}
+      {screen()}
+      {photoReminder && photoCopy && (
+        <PhotoReminderDialog
+          copy={photoCopy}
+          onAddPhoto={addPhotoFirst}
+          onDismiss={() => setPhotoReminder(null)}
+          onSendWithout={sendWithoutPhoto}
+          tertiary={<button className="pkr-photo-dialog-later" data-no-translate onClick={sendPhotoLater} type="button">{photoLaterCopy(lang).sendLater}</button>}
+        />
+      )}
+      <input
+        accept="image/*"
+        aria-hidden="true"
+        className="sr-only"
+        onChange={(event) => {
+          dialogPhotoChosen(event.target.files);
+          event.target.value = "";
+        }}
+        ref={dialogPhotoInput}
+        tabIndex={-1}
+        type="file"
+      />
+    </>
   );
 }
 
@@ -1379,5 +2067,16 @@ function PriceBreakdown({ row, lang }: { row: CompareRow; lang: WebLang }) {
       {priced && <small data-no-translate>{priced}</small>}
       {waiting && <small data-no-translate>{waiting}</small>}
     </>
+  );
+}
+
+/** The cars of a request, one line each ("2015 Toyota Camry · Runs: Yes"), priced on request. */
+function CarsList({ lines }: { lines: readonly string[] }) {
+  return (
+    <ul className="pkr-cars-list" aria-label="Cars">
+      {lines.map((line) => (
+        <li data-no-translate key={line}>{line}</li>
+      ))}
+    </ul>
   );
 }

@@ -20,6 +20,7 @@ import {
   where,
 } from "firebase/firestore";
 import { currentLanguage, currentLocale } from "@/lib/format";
+import { currentWebLanguage } from "@/lib/language";
 import { moneyText } from "@/lib/invoice-ledger";
 import {
   GUEST_FLIGHT_FIELDS,
@@ -67,10 +68,16 @@ type GuestTrackingError =
   | "rate_limited"
   | "unavailable";
 
+/** An unknown (or malformed) number: the same answer, in the visitor's language, instantly for a malformed one. */
+const NOT_FOUND_COPY = {
+  en: "We couldn’t find that number. Check it on your receipt or WhatsApp message.",
+  fr: "Nous n’avons pas trouvé ce numéro. Vérifiez-le sur votre reçu ou votre message WhatsApp.",
+};
+
 const ERROR_COPY: Record<Exclude<GuestTrackingError, "">, string> = {
   required: "Enter a booking or tracking number.",
-  invalid: "Enter a valid booking or tracking number.",
-  not_found: "We couldn’t find that number. Check it and try again.",
+  invalid: NOT_FOUND_COPY.en,
+  not_found: NOT_FOUND_COPY.en,
   rate_limited: "Too many attempts. Wait a few minutes and try again.",
   unavailable: "Tracking is unavailable right now. Try again.",
 };
@@ -328,7 +335,7 @@ export function GuestTracking({
             <Search aria-hidden="true" size={18} />
             <h2>Booking lookup</h2>
           </div>
-          <p>Use a Laawol code such as BS-K7M4P2.</p>
+          <p>Use the code on your receipt or WhatsApp message, such as CL-K7M4P2 or BS-K7M4P2.</p>
         </div>
         <form className="guest-tracking-form" onSubmit={lookup}>
           <label htmlFor="guest-tracking-identifier">
@@ -343,7 +350,7 @@ export function GuestTracking({
               disabled={loading}
               id="guest-tracking-identifier"
               onChange={(event) => setIdentifier(event.target.value.toUpperCase())}
-              placeholder="Example: BS-K7M4P2"
+              placeholder="Example: CL-K7M4P2"
               ref={inputRef}
               spellCheck={false}
               type="text"
@@ -357,7 +364,7 @@ export function GuestTracking({
           <small id="guest-tracking-help">Spaces and lowercase letters are accepted.</small>
           {error && (
             <div className="error-box guest-tracking-error" id="guest-tracking-error" role="alert">
-              {ERROR_COPY[error]}
+              {error === "not_found" || error === "invalid" ? <span data-no-translate>{NOT_FOUND_COPY[currentWebLanguage() === "fr" ? "fr" : "en"]}</span> : ERROR_COPY[error]}
             </div>
           )}
         </form>

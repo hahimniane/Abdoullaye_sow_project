@@ -8,6 +8,9 @@ const htmlFiles = readdirSync(root)
   .filter((name) => name.endsWith(".html"))
   // Google Search Console's ownership file: one line, not a page. Keep it.
   .filter((name) => !/^google[0-9a-f]{16}\.html$/.test(name))
+  // The error page stands alone on purpose (root-relative, no CMS, no chat):
+  // it must work from any broken address.
+  .filter((name) => name !== "404.html")
   .sort();
 
 function read(relativePath) {
@@ -45,13 +48,15 @@ const countryCatalog = read("assets/country-catalog.js");
 const i18n = read("assets/i18n.js");
 const home = read("index.html");
 
+// Since 2026-12-16 every link to the customer site carries the page's
+// language (build-seo.mjs withLang), and the duplicate "Use Laawol online"
+// button is gone: "Send a package" is the one primary action.
 assertIncludes(
   home,
-  'href="https://customer.laawoldigital.com"',
+  'href="https://customer.laawoldigital.com/?lang=fr"',
   "homepage customer workspace CTA",
 );
-assertIncludes(home, "Utiliser Laawol en ligne", "homepage customer CTA label");
-assertIncludes(i18n, '"Use Laawol online": "Utiliser Laawol en ligne"', "customer CTA translation");
+assert(!home.includes("Utiliser Laawol en ligne"), "the duplicate customer CTA must stay removed");
 
 assertIncludes(content, '"websiteContent/home"', "content.js");
 assertIncludes(content, '"websiteContent/contact"', "content.js");
@@ -159,8 +164,8 @@ assertIncludes(index, 'data-cms="featured.heading"', "index.html");
 
 for (const file of ["index.html"]) {
   const html = read(file);
-  assertIncludes(html, 'data-src-en="assets/app-home-en.png?v=1"', file);
-  assertIncludes(html, 'data-src-fr="assets/app-home-fr.png?v=1"', file);
+  assertIncludes(html, 'data-src-en="assets/app-home-en.png?v=2"', file);
+  assertIncludes(html, 'data-src-fr="assets/app-home-fr.png?v=2"', file);
   assert(
     !html.includes('class="phone phone-sm"') &&
       !html.includes("fabric-sample.jpg"),
@@ -196,12 +201,12 @@ assertIncludes(
 );
 assertIncludes(
   app,
-  'data-src-en="assets/app-home-en.png?v=1"',
+  'data-src-en="assets/app-home-en.png?v=2"',
   "app.html",
 );
 assertIncludes(
   app,
-  'data-src-fr="assets/app-home-fr.png?v=1"',
+  'data-src-fr="assets/app-home-fr.png?v=2"',
   "app.html",
 );
 assertIncludes(
@@ -233,8 +238,10 @@ assertIncludes(contact, '<select name="destination_country"', "contact.html");
 assertIncludes(contact, 'id="destinationCountry"', "contact.html");
 assertIncludes(contact, '<select name="destination_city"', "contact.html");
 assertIncludes(contact, 'id="destinationCity"', "contact.html");
-assertIncludes(contact, ">Envoyer le message</button>", "contact.html");
-assertIncludes(i18n, '"Send message": "Envoyer le message"', "i18n.js");
+// Since 2026-12-16 the form's main action opens WhatsApp (a mail hand-off
+// does nothing inside Facebook's in-app browser); e-mail is the second way.
+assertIncludes(contact, ">Envoyer sur WhatsApp</button>", "contact.html");
+assertIncludes(contact, ">Envoyer par e-mail</a>", "contact.html");
 assert(
   !/<option value="Guinea">/.test(contact) &&
     !/<option value="United States">/.test(contact),

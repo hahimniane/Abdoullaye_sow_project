@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { dropdownBox } from "@/lib/dropdown-box";
 import { createPortal } from "react-dom";
 import { ChevronDown, Search } from "lucide-react";
 
@@ -120,16 +121,14 @@ export function SearchableSelect({
       if (spaceBelow >= minHeight || spaceBelow >= spaceAbove) {
         setDropdown({
           offset: rect.bottom + 4,
-          left: rect.left,
-          width: rect.width,
+          ...dropdownBox(rect.left, rect.width, window.innerWidth),
           placement: "below",
           maxHeight: Math.max(minHeight, Math.min(preferredHeight, spaceBelow)),
         });
       } else {
         setDropdown({
           offset: window.innerHeight - rect.top + 4,
-          left: rect.left,
-          width: rect.width,
+          ...dropdownBox(rect.left, rect.width, window.innerWidth),
           placement: "above",
           maxHeight: Math.max(minHeight, Math.min(preferredHeight, spaceAbove)),
         });

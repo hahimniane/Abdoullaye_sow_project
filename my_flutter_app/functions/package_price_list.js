@@ -74,14 +74,14 @@ const BOX_SIZES = Object.freeze([
   {id: "medium", maxIn: Object.freeze([24, 18, 18]),
     en: "Medium", fr: "Moyenne",
     exampleEn: "About a microwave box",
-    exampleFr: "Environ un carton de micro-ondes"},
+    exampleFr: "Environ une boîte de micro-ondes"},
   {id: "large", maxIn: Object.freeze([30, 24, 24]),
     en: "Large", fr: "Grande",
     exampleEn: "About a TV box",
-    exampleFr: "Environ un carton de télé"},
+    exampleFr: "Environ une boîte de télé"},
   {id: "xl", maxIn: null, en: "Extra large", fr: "Très grande",
     exampleEn: "Bigger than Large",
-    exampleFr: "Plus grande que Grande"},
+    exampleFr: "Plus grande que la grande boîte"},
 ]);
 const BOX_SIZE_IDS = Object.freeze(BOX_SIZES.map((b) => b.id));
 /** The sizes a business can price (`xl` is always quoted). */

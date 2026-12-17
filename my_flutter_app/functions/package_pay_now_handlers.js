@@ -821,20 +821,26 @@ function createPackagePayNowHandlers(deps) {
       const platform = current.chargeType !== pay.CHARGE_TYPE.DIRECT;
       const payoutSnap = platform ? await tx.get(payoutRef(businessId,
           pay.weekKeyFor(atMs))) : null;
-      // The line payment this request left at Received, when it was.
-      let linePayment = null;
-      let lineRef = null;
-      let linePayments = [];
-      if (row.lineId && current.linePaymentId) {
-        lineRef = db().collection("containerLines").doc(row.lineId);
-        const payRef = db().collection(LINE_PAYMENTS)
-            .doc(current.linePaymentId);
+      // The line payment(s) this request left at Received, when it was:
+      // one, or one per line when Received made several (a package and
+      // cars). Each with the payments of its line.
+      const spread = Array.isArray(current.linePayments) &&
+        current.linePayments.length > 0 ? current.linePayments :
+        (row.lineId && current.linePaymentId ? [{id: current.linePaymentId,
+          lineId: row.lineId}] : []);
+      const credited = [];
+      for (const entry of spread) {
+        const lineRef = db().collection("containerLines").doc(entry.lineId);
+        const payRef = db().collection(LINE_PAYMENTS).doc(entry.id);
         const [paySnap, paysSnap] = await Promise.all([tx.get(payRef),
           tx.get(db().collection(LINE_PAYMENTS)
               .where("businessId", "==", businessId)
-              .where("lineId", "==", row.lineId))]);
-        if (paySnap.exists) linePayment = {ref: payRef, ...paySnap.data()};
-        linePayments = paysSnap.docs.map((d) => ({id: d.id, ...d.data()}));
+              .where("lineId", "==", entry.lineId))]);
+        if (paySnap.exists) {
+          credited.push({lineRef, payRef, payment: paySnap.data(),
+            lineId: entry.lineId,
+            linePayments: paysSnap.docs.map((d) => ({id: d.id, ...d.data()}))});
+        }
       }
       const next = pay.applyRefund(current, {atMs, amountCents, byUid: uid,
         byName: name, reason: note, refundId});
@@ -855,18 +861,21 @@ function createPackagePayNowHandlers(deps) {
         tx.set(db().collection(LEDGER).doc(id), {...ledger,
           createdAt: FieldValue.serverTimestamp()});
       }
-      if (linePayment && lineRef) {
-        // The line was credited with the price at most: an overpayment that
-        // is refunded takes nothing off it.
-        const left = pay.lineCreditAfterRefund(linePayment.amountCents, next);
-        tx.update(linePayment.ref, left > 0 ? {amountCents: left} :
-          {amountCents: 0, reverted: true, revertedByStaffId: uid,
-            revertedAt: FieldValue.serverTimestamp()});
-        const paid = linePayments.reduce((sum, p) => p.reverted === true ?
-          sum : sum + cents(p.id === linePayment.ref.id ? left :
-            p.amountCents), 0);
-        tx.update(lineRef, {paidCents: paid,
-          updatedAt: FieldValue.serverTimestamp()});
+      if (credited.length > 0) {
+        // Each line was credited with its price at most: an overpayment
+        // that is refunded takes nothing off them.
+        const left = pay.lineCreditsAfterRefund(credited.map((c) => ({
+          id: c.payRef.id, amountCents: c.payment.amountCents})), next);
+        credited.forEach((c, i) => {
+          const keep = left[i].amountCents;
+          tx.update(c.payRef, keep > 0 ? {amountCents: keep} :
+            {amountCents: 0, reverted: true, revertedByStaffId: uid,
+              revertedAt: FieldValue.serverTimestamp()});
+          const paid = c.linePayments.reduce((sum, p) => p.reverted === true ?
+            sum : sum + cents(p.id === c.payRef.id ? keep : p.amountCents), 0);
+          tx.update(c.lineRef, {paidCents: paid,
+            updatedAt: FieldValue.serverTimestamp()});
+        });
       }
       return {already: false, payNow: next, request: {...row, payNow: next}};
     });

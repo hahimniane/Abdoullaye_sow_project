@@ -14,7 +14,7 @@ import {
   type SendDraft,
   type SendPiece,
 } from "./package-compare.ts";
-import { e164, moneyText, type Lang } from "./package-requests.ts";
+import { areaText, e164, moneyText, type Lang } from "./package-requests.ts";
 
 /** An ask is for 2 to 20 businesses (the server's MIN/MAX_BUSINESSES). */
 export const ASK_MIN_BUSINESSES = 2;
@@ -23,6 +23,17 @@ export const ASK_MAX_BUSINESSES = 20;
 /** Rows a customer may tick: every business that can take the goods (never one blocked by the address). */
 export function selectableRows<R extends Pick<CompareRow, "blocked">>(rows: readonly R[]): R[] {
   return rows.filter((row) => !row.blocked);
+}
+
+/**
+ * The one business that can take the request, when exactly one of the rows is
+ * not blocked (others may be shown blocked): it is the answer, so Continue
+ * works at once without a tap on its card. "" when there are none or several.
+ * (With two or more open, the ask's own ticks decide.)
+ */
+export function soleBusinessId(rows: readonly Pick<CompareRow, "blocked" | "businessId">[]): string {
+  const open = selectableRows(rows);
+  return open.length === 1 ? open[0].businessId : "";
 }
 
 /**
@@ -35,12 +46,14 @@ export function askModeApplies(input: { askEnabled: boolean; viaBusiness: boolea
 }
 
 /**
- * The ids "Select all" ticks: every non-blocked, non-slow business. When every
+ * The ids "Select all" ticks: every non-blocked, non-slow business (on screen). When every
  * business is slow it ticks them all (a button that does nothing is worse
  * than asking slow businesses).
  */
-export function selectAllIds(rows: readonly Pick<CompareRow, "blocked" | "slow" | "businessId">[]): string[] {
-  const open = selectableRows(rows);
+export function selectAllIds(rows: readonly Pick<CompareRow, "blocked" | "slow" | "businessId">[], scope: readonly string[] | null = null): string[] {
+  // `scope`: the ids on screen (a long list shows its first rows until "Show more"); "Select all" never ticks what is out of sight.
+  const inScope = scope ? new Set(scope) : null;
+  const open = selectableRows(rows).filter((row) => !inScope || inScope.has(row.businessId));
   const quick = open.filter((row) => !row.slow);
   return (quick.length > 0 ? quick : open).map((row) => row.businessId);
 }
@@ -56,9 +69,10 @@ export type Ticks = { key: string; ids: string[] };
 export function effectiveTicks(
   rows: readonly Pick<CompareRow, "blocked" | "slow" | "businessId">[],
   ticks: Ticks | null,
+  scope: readonly string[] | null = null,
 ): string[] {
   const open = new Set(selectableRows(rows).map((row) => row.businessId));
-  const ids = ticks && ticks.key === rowsKey(rows) ? ticks.ids : selectAllIds(rows);
+  const ids = ticks && ticks.key === rowsKey(rows) ? ticks.ids : selectAllIds(rows, scope);
   return ids.filter((id) => open.has(id));
 }
 
@@ -67,8 +81,9 @@ export function toggleTick(
   rows: readonly Pick<CompareRow, "blocked" | "slow" | "businessId">[],
   ticks: Ticks | null,
   businessId: string,
+  scope: readonly string[] | null = null,
 ): Ticks {
-  const current = effectiveTicks(rows, ticks);
+  const current = effectiveTicks(rows, ticks, scope);
   const ids = current.includes(businessId) ? current.filter((id) => id !== businessId) : [...current, businessId];
   return { key: rowsKey(rows), ids };
 }
@@ -77,9 +92,10 @@ export function toggleTick(
 export function toggleAllTicks(
   rows: readonly Pick<CompareRow, "blocked" | "slow" | "businessId">[],
   ticks: Ticks | null,
+  scope: readonly string[] | null = null,
 ): Ticks {
-  const current = effectiveTicks(rows, ticks);
-  const all = selectAllIds(rows);
+  const current = effectiveTicks(rows, ticks, scope);
+  const all = selectAllIds(rows, scope);
   const everything = all.length > 0 && all.every((id) => current.includes(id));
   return { key: rowsKey(rows), ids: everything ? [] : all };
 }
@@ -87,9 +103,10 @@ export function toggleAllTicks(
 export function allTicked(
   rows: readonly Pick<CompareRow, "blocked" | "slow" | "businessId">[],
   ticks: Ticks | null,
+  scope: readonly string[] | null = null,
 ): boolean {
-  const current = effectiveTicks(rows, ticks);
-  const all = selectAllIds(rows);
+  const current = effectiveTicks(rows, ticks, scope);
+  const all = selectAllIds(rows, scope);
   return all.length > 0 && all.every((id) => current.includes(id));
 }
 
@@ -99,9 +116,9 @@ export function tickedRows<R extends Pick<CompareRow, "blocked" | "businessId">>
   return rows.filter((row) => !row.blocked && set.has(row.businessId));
 }
 
-/** "2 of 4 selected" / "2 sur 4 sélectionnées". */
-export function selectedCountText(selected: number, total: number, lang: Lang): string {
-  return lang === "fr" ? `${selected} sur ${total} sélectionnée${selected > 1 ? "s" : ""}` : `${selected} of ${total} selected`;
+/** "All selected" / "Toutes sélectionnées": a state line with no number (nobody learns how many businesses there are). */
+export function allSelectedText(lang: Lang): string {
+  return lang === "fr" ? "Toutes sélectionnées" : "All selected";
 }
 
 /** "Answers 80% of asks" / "Répond à 80 % des demandes", "" without history. */
@@ -150,10 +167,11 @@ export function compareButton(ticked: readonly Pick<CompareRow, "businessName" |
       helper: fr ? `Seule ${only.businessName} reçoit votre demande.` : `Only ${only.businessName} gets your request.`,
     };
   }
+  // No number of businesses anywhere in these words (owner, 2026-12-15).
   if (n === total) {
     return {
       action: "ask",
-      label: fr ? `Demander le prix aux ${n}` : `Ask all ${n} for their price`,
+      label: fr ? "Demander leur prix à ces entreprises" : "Ask these businesses for their price",
       helper: fr
         ? "Chaque entreprise choisie reçoit votre demande et vous envoie son prix. Vous choisissez celle que vous voulez."
         : "Each business you select gets your request and sends you its price. You pick the one you like.",
@@ -161,24 +179,24 @@ export function compareButton(ticked: readonly Pick<CompareRow, "businessName" |
   }
   return {
     action: "ask",
-    label: fr ? `Demander le prix à ${n} entreprises` : `Ask ${n} businesses for their price`,
-    helper: fr ? `Seules les ${n} entreprises choisies reçoivent votre demande.` : `Only the ${n} businesses you selected get your request.`,
+    label: fr ? "Demander leur prix aux entreprises choisies" : "Ask the selected businesses for their price",
+    helper: fr ? "Seules les entreprises choisies reçoivent votre demande." : "Only the businesses you selected get your request.",
   };
 }
 
-/** "Sent to 4 businesses". */
-export function sentHeading(count: number, lang: Lang): string {
-  return lang === "fr" ? `Envoyé à ${count} entreprises` : `Sent to ${count} businesses`;
+/** The sent screen's heading: "Request sent" (never "Sent to 4 businesses"). */
+export function sentHeading(lang: Lang): string {
+  return lang === "fr" ? "Demande envoyée" : "Request sent";
 }
 
-/** The ask's send button: "Send to 4 businesses". */
-export function askSendLabel(count: number, lang: Lang): string {
-  return lang === "fr" ? `Envoyer à ${count} entreprises` : `Send to ${count} businesses`;
+/** The ask's send button: "Send my request". */
+export function askSendLabel(lang: Lang): string {
+  return lang === "fr" ? "Envoyer ma demande" : "Send my request";
 }
 
-/** The people step's heading: "Ask 4 businesses". */
-export function askHeading(count: number, lang: Lang): string {
-  return lang === "fr" ? `Demander à ${count} entreprises` : `Ask ${count} businesses`;
+/** The people step's heading: "Ask these businesses". */
+export function askHeading(lang: Lang): string {
+  return lang === "fr" ? "Demander à ces entreprises" : "Ask these businesses";
 }
 
 /** "Company A, B and C": the names, with the last one after "and". */
@@ -205,6 +223,7 @@ export type AskPayload = {
   receiver: { name: string; phoneE164: string };
   piecesByBusiness: Record<string, SendPiece[]>;
   photoBusinessId: string;
+  photoLater?: true;
   language: Lang;
   idempotencyKey: string;
 };
@@ -218,7 +237,7 @@ export type AskPayload = {
 export function askPayload(
   draft: SendDraft,
   ticked: readonly Pick<CompareRow, "businessId" | "option">[],
-  extra: { lang: Lang; idempotencyKey: string; photoBusinessId?: string },
+  extra: { lang: Lang; idempotencyKey: string; photoBusinessId?: string; photoLater?: boolean },
 ): AskPayload {
   const businessIds = ticked.map((row) => row.businessId);
   const piecesByBusiness: Record<string, SendPiece[]> = {};
@@ -235,6 +254,7 @@ export function askPayload(
     receiver: { name: draft.receiverName.trim(), phoneE164: e164(draft.receiverPhone) },
     piecesByBusiness,
     photoBusinessId: extra.photoBusinessId || businessIds[0] || "",
+    ...(extra.photoLater ? { photoLater: true as const } : {}),
     language: extra.lang,
     idempotencyKey: extra.idempotencyKey,
   };
@@ -285,17 +305,28 @@ export function askedNames(ticked: readonly Pick<CompareRow, "businessId" | "bus
   return ticked.filter((row) => !skipped.has(row.businessId)).map((row) => row.businessName);
 }
 
+/** The businesses that were asked, each with where it is ("Bronx, NY", "" when unknown). */
+export function askedPlaces(
+  ticked: readonly (Pick<CompareRow, "businessId" | "businessName"> & { option?: { area?: { city?: unknown; state?: unknown } | null } })[],
+  sent: Pick<AskSent, "skipped">,
+): { name: string; area: string }[] {
+  const skipped = new Set(sent.skipped.map((row) => row.businessId));
+  return ticked.filter((row) => !skipped.has(row.businessId)).map((row) => ({ name: row.businessName, area: areaText(row.option) }));
+}
+
 /** The businesses that could not be asked, by name. */
 export function skippedNames(ticked: readonly Pick<CompareRow, "businessId" | "businessName">[], sent: Pick<AskSent, "skipped">): string[] {
   const skipped = new Set(sent.skipped.map((row) => row.businessId));
   return ticked.filter((row) => skipped.has(row.businessId)).map((row) => row.businessName);
 }
 
-/** "2 of 4 have a price" and the lowest, for the sent screen. */
-export function sentPricesText(sent: Pick<AskSent, "count" | "pricedCount" | "lowestCents">, lang: Lang): string {
+/** "2 have a price" and the lowest, for the sent screen (never "2 of 4"). */
+export function sentPricesText(sent: Pick<AskSent, "pricedCount" | "lowestCents">, lang: Lang): string {
   const fr = lang === "fr";
   if (sent.pricedCount <= 0) return fr ? "Aucun prix pour l’instant" : "No price yet";
-  const base = fr ? `${sent.pricedCount} sur ${sent.count} ont un prix` : `${sent.pricedCount} of ${sent.count} have a price`;
+  const base = fr
+    ? `${sent.pricedCount} ${sent.pricedCount > 1 ? "ont" : "a"} un prix`
+    : `${sent.pricedCount} ${sent.pricedCount > 1 ? "have" : "has"} a price`;
   return sent.lowestCents === null ? base : `${base} · ${fr ? "le plus bas" : "lowest"} ${moneyText(sent.lowestCents, lang)}`;
 }
 

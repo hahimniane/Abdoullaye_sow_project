@@ -1,0 +1,50 @@
+{
+  "forAll": [
+    {"name": "ticked with a real saving: the price is for everything",
+     "estimate": {"forAll": true, "pieces": [{"id": "p1", "cents": 9000, "listCents": 10000}, {"id": "p2", "cents": 8000, "listCents": 8000}]},
+     "forAll": true, "normal": [10000, 8000]},
+    {"name": "ticked but nothing saved: the tick means nothing",
+     "estimate": {"forAll": true, "pieces": [{"id": "p1", "cents": 10000, "listCents": 10000}]},
+     "forAll": false, "normal": [10000]},
+    {"name": "a saving but not ticked: the discount holds whatever comes",
+     "estimate": {"pieces": [{"id": "p1", "cents": 9000, "listCents": 10000}]},
+     "forAll": false, "normal": [10000]},
+    {"name": "one total below the normal prices: every line goes back to its own normal price",
+     "estimate": {"forAll": true, "oneTotal": true, "pieces": [{"id": "p1", "cents": 25000, "listCents": 40000}, {"id": "p2", "cents": 25000, "normalCents": 16000}]},
+     "forAll": true, "normal": [40000, 16000]},
+    {"name": "a quoted line above its typed normal price keeps its price; a free line with a list price is charged again; a free line nobody priced stays free",
+     "estimate": {"forAll": true, "pieces": [{"id": "p1", "cents": 5000, "normalCents": 4000}, {"id": "p2", "cents": 0, "free": true, "listCents": 3000}, {"id": "p3", "cents": 0, "free": true}]},
+     "forAll": true, "normal": [5000, 3000, 0]}
+  ],
+  "sendLess": [
+    {"name": "four barrels and two boxes with $60 off: two barrels stay home, the rest is back at the normal price",
+     "request": {"status": "estimate_sent", "pieces": [
+        {"id": "p1", "kind": "barrel", "description": "", "estimateCents": 8500, "listCents": 10000},
+        {"id": "p2", "kind": "barrel", "description": "", "estimateCents": 8500, "listCents": 10000},
+        {"id": "p3", "kind": "barrel", "description": "", "estimateCents": 8500, "listCents": 10000},
+        {"id": "p4", "kind": "barrel", "description": "", "estimateCents": 8500, "listCents": 10000},
+        {"id": "p5", "kind": "box", "description": "2 × Large box", "estimateCents": 16000, "listCents": 16000,
+         "price": {"source": "box_size", "boxSize": "l", "label": "Large box", "quantity": 2, "unitCents": 8000}}],
+      "estimate": {"version": 2, "forAll": true, "totalCents": 50000, "pickupFeeCents": 0, "pickupSchedule": null, "note": "",
+        "pieces": [{"id": "p1", "cents": 8500, "listCents": 10000}, {"id": "p2", "cents": 8500, "listCents": 10000},
+                   {"id": "p3", "cents": 8500, "listCents": 10000}, {"id": "p4", "cents": 8500, "listCents": 10000},
+                   {"id": "p5", "cents": 16000, "listCents": 16000}]}},
+     "options": {"pickupFeeCents": 0, "savedCents": 6000, "rows": [
+        {"id": "p1", "max": 1, "normalCents": 10000}, {"id": "p2", "max": 1, "normalCents": 10000},
+        {"id": "p3", "max": 1, "normalCents": 10000}, {"id": "p4", "max": 1, "normalCents": 10000},
+        {"id": "p5", "max": 2, "normalCents": 16000}]},
+     "picks": [{"id": "p1", "quantity": 1}, {"id": "p2", "quantity": 1}, {"id": "p3", "quantity": 0}, {"id": "p5", "quantity": 2}],
+     "totalCents": 36000, "keptIds": ["p1", "p2", "p5"], "removedIds": ["p3", "p4"], "reduced": 0},
+    {"name": "one of two boxes: the row is made smaller, its price is the unit price",
+     "request": {"status": "confirmed", "handoff": "collect", "pieces": [
+        {"id": "p1", "kind": "barrel", "description": "", "estimateCents": 9000, "listCents": 10000},
+        {"id": "p2", "kind": "box", "description": "2 × Large box", "estimateCents": 14000, "listCents": 16000,
+         "price": {"source": "box_size", "boxSize": "l", "label": "Large box", "quantity": 2, "unitCents": 8000}}],
+      "estimate": {"version": 3, "forAll": true, "totalCents": 25000, "pickupFeeCents": 2000, "pickupSchedule": null, "note": "",
+        "pieces": [{"id": "p1", "cents": 9000, "listCents": 10000}, {"id": "p2", "cents": 14000, "listCents": 16000}]}},
+     "options": {"pickupFeeCents": 2000, "savedCents": 3000, "rows": [
+        {"id": "p1", "max": 1, "normalCents": 10000}, {"id": "p2", "max": 2, "normalCents": 16000}]},
+     "picks": [{"id": "p1", "quantity": 1}, {"id": "p2", "quantity": 1}],
+     "totalCents": 20000, "keptIds": ["p1", "p2"], "removedIds": [], "reduced": 1}
+  ]
+}

@@ -110,3 +110,65 @@ test("at night, a comparison that ends before 8 AM gets no reminder", () => {
   assert.equal(pr.dueStaffReminders(ask, local(7, 23, 45)), null);
   assert.deepEqual(pr.staffReminderPlan(ask, local(7, 23, 45)), []);
 });
+
+// Owner, 2026-12-16: Nensona asked a customer for a photo at 1:45 PM and was
+// still told "1 customer is waiting for your price" at 2:57 PM.
+test("waiting for a photo the business asked for: no reminder", () => {
+  const asked = request({photoAsk: {askedAtMs: local(7, 10, 20),
+    source: "business", pieceIds: ["p1"], doneAtMs: null}});
+  assert.equal(pr.businessWaitsForPhoto(asked), true);
+  assert.deepEqual(pr.staffReminderPlan(asked), []);
+  assert.equal(pr.dueStaffReminders(asked, local(7, 15)), null);
+  // An ask stored before `source` existed is the business's.
+  const old = request({photoAsk: {askedAtMs: local(7, 10, 20),
+    pieceIds: ["p1"], doneAtMs: null}});
+  assert.deepEqual(pr.staffReminderPlan(old), []);
+});
+
+test("the customer's own \"photo later\" holds nothing back", () => {
+  const later = request({photoAsk: {askedAtMs: local(7, 10),
+    source: "customer", pieceIds: ["p1"], doneAtMs: null}});
+  assert.equal(pr.businessWaitsForPhoto(later), false);
+  assert.deepEqual(pr.staffReminderPlan(later).map((r) => r.atMs),
+      [local(7, 11), local(7, 14)]);
+  // Its photo arriving does not restart the clock either.
+  const came = request({photoAsk: {askedAtMs: local(7, 10),
+    source: "customer", pieceIds: ["p1"], doneAtMs: local(7, 12)}});
+  assert.equal(pr.waitingSinceMs(came), local(7, 10));
+});
+
+test("the photo came: the wait starts again from its arrival", () => {
+  const came = request({
+    // 1 h reminder went at 11:00, before the business asked at 11:30.
+    reminders: {staff1hAt: local(7, 11)},
+    photoAsk: {askedAtMs: local(7, 11, 30), source: "business",
+      pieceIds: ["p1"], doneAtMs: local(7, 13)}});
+  assert.equal(pr.businessWaitsForPhoto(came), false);
+  assert.equal(pr.waitingSinceMs(came), local(7, 13));
+  assert.deepEqual(pr.staffReminderPlan(came), [
+    {key: "staff1hAt", atMs: local(7, 14)},
+    {key: "staff4hAt", atMs: local(7, 17)},
+  ]);
+  assert.equal(pr.dueStaffReminders(came, local(7, 13, 59)), null);
+  assert.deepEqual(pr.dueStaffReminders(came, local(7, 14)),
+      {keys: ["staff1hAt"], event: "waiting_1h"});
+  // Sent after the photo: once only.
+  const again = {...came, reminders: {staff1hAt: local(7, 14)}};
+  assert.deepEqual(pr.staffReminderPlan(again).map((r) => r.key),
+      ["staff4hAt"]);
+});
+
+test("a comparison's end is still told while a photo is awaited", () => {
+  const ask = request({
+    ask: {state: "open", answerByMs: local(8, 10)},
+    photoAsk: {askedAtMs: local(7, 10, 20), source: "business",
+      pieceIds: ["p1"], doneAtMs: null}});
+  assert.deepEqual(pr.staffReminderPlan(ask).map((r) => r.key),
+      ["staffAskEndingAt"]);
+});
+
+test("no arrival time: nothing waits", () => {
+  assert.equal(pr.waitingSinceMs({status: "new"}), 0);
+  assert.deepEqual(pr.staffReminderPlan({status: "new",
+    photoAsk: {askedAtMs: 1, doneAtMs: 2}}), []);
+});

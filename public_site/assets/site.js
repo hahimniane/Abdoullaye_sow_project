@@ -56,16 +56,28 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeInk(currentTab()); });
   }
 
-  /* ---- The sea clip: plays only while on screen ---- */
+  /* ---- The sea clip (1 MB): never fetched on a phone (under 768px), with data saver on, or on a
+     2G/3G connection, nor under reduced motion: the poster shows. Elsewhere the file is only
+     requested once the clip is on screen, and it plays only while on screen. The box keeps its
+     size either way (the poster fills it), so nothing moves. ---- */
   var video = document.querySelector(".a-j2 video");
   if (video) {
-    if (reduce) {
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
+    var light = (window.matchMedia && window.matchMedia("(max-width: 767px)").matches) ||
+      conn.saveData === true || /^(slow-2g|2g|3g)$/.test(conn.effectiveType || "");
+    if (reduce || light || !("IntersectionObserver" in window)) {
       video.removeAttribute("autoplay");
-      video.pause();
-    } else if ("IntersectionObserver" in window) {
+      video.removeAttribute("data-src");
+    } else {
+      var attached = false;
       new IntersectionObserver(function (entries) {
         var p;
         if (entries[0].isIntersecting && !document.hidden) {
+          if (!attached) {
+            attached = true;
+            video.preload = "metadata";
+            video.src = video.getAttribute("data-src");
+          }
           p = video.play();
           if (p && p.catch) p.catch(function () {});
         } else {
@@ -90,13 +102,13 @@
     });
   }, { rootMargin: "0px 0px -10% 0px", threshold: 0.08 });
   reveals.forEach(function (el) { seen.observe(el); });
-  // Never leave anything hidden: whatever has not shown by now shows.
-  window.setTimeout(function () {
-    reveals.forEach(function (el) {
-      var r = el.getBoundingClientRect();
-      if (r.top < window.innerHeight) el.classList.add("is-in");
-    });
-  }, 1600);
+  // Content is never left invisible: after 1.5 s everything shows, and it all shows the moment the
+  // tab is hidden or shown again (an observer does not fire in a background tab).
+  function revealAll() {
+    reveals.forEach(function (el) { el.classList.add("is-in"); });
+  }
+  window.setTimeout(revealAll, 1500);
+  document.addEventListener("visibilitychange", revealAll);
 
   /* ---- WhatsApp: messages arrive one by one ---- */
   var chat = document.querySelector(".a-chat");
@@ -159,4 +171,52 @@
     '<span class="wa-send-text"></span>';
   link.querySelector(".wa-send-text").textContent = words.short;
   document.body.appendChild(link);
+
+  /* ---- Fade the floating buttons while they would cover something. ONE IntersectionObserver whose
+     "root" is the rectangle of the buttons themselves (the margins shrink the viewport down to it), over
+     everything that must stay reachable. No scroll handler, no layout read per frame: the rectangle is
+     measured when the page loads and when its size changes. ---- */
+  if (!("IntersectionObserver" in window)) return;
+  var WATCH = "form, input, select, textarea, button, .btn, .a-btn, .a-book-btn, .story-cta, .store-badge, .footer-bottom";
+  var html = document.documentElement;
+  var hits = [];
+  var io = null;
+  var timer = 0;
+  function covered(entries) {
+    entries.forEach(function (e) {
+      var at = hits.indexOf(e.target);
+      if (e.isIntersecting && at < 0) hits.push(e.target);
+      if (!e.isIntersecting && at >= 0) hits.splice(at, 1);
+    });
+    html.classList.toggle("fab-hide", hits.length > 0);
+  }
+  function watch() {
+    if (io) io.disconnect();
+    hits = [];
+    html.classList.remove("fab-hide");
+    var boxes = [link].concat(Array.prototype.slice.call(document.querySelectorAll(".lc-fab")));
+    var top = Infinity, left = Infinity, right = 0, bottom = 0, any = false;
+    boxes.forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      any = true;
+      top = Math.min(top, r.top); left = Math.min(left, r.left); right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+    });
+    if (!any) return;
+    var pad = 8, vw = html.clientWidth, vh = window.innerHeight;
+    var margin = [-(top - pad), -(vw - right - pad), -(vh - bottom - pad), -(left - pad)].map(function (n) { return Math.round(Math.min(0, n)) + "px"; }).join(" ");
+    io = new IntersectionObserver(covered, { rootMargin: margin, threshold: 0 });
+    Array.prototype.forEach.call(document.querySelectorAll(WATCH), function (el) {
+      if (el.closest(".wa-send, .lc-root, .mobile-menu, .site-header")) return;
+      io.observe(el);
+    });
+  }
+  function later() {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(watch, 200);
+  }
+  watch();
+  window.addEventListener("resize", later);
+  window.addEventListener("orientationchange", later);
+  window.addEventListener("load", later);
 })();

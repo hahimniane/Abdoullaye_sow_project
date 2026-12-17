@@ -22,6 +22,7 @@ const estimateDisplay = require("./estimate_display");
 // this top-level require never meets a half-built module.
 const {ASK_MESSAGES} = require("./package_asks");
 const {resolveServicePickup} = require("./pickup_plan");
+const carOffer = require("./car_offer");
 
 const STATUS = Object.freeze({
   NEW: "new",
@@ -39,7 +40,13 @@ const OPEN_STATUSES = Object.freeze(
 
 const HANDOFF = Object.freeze({BRING_IN: "bring_in", COLLECT: "collect"});
 const HANDOFFS = Object.freeze(Object.values(HANDOFF));
-const PIECE_KINDS = Object.freeze(["barrel", "box", "other"]);
+// A car is a piece too (docs/ONE_DOOR.md): always "ask me", priced by the
+// business through the same estimate as any other piece.
+const PIECE_KINDS = Object.freeze(["barrel", "box", "other", "car"]);
+const CAR_TRANSPORTS = Object.freeze(["open", "enclosed"]);
+// A VIN: 17 letters and digits, never I, O or Q.
+const VIN_PATTERN = /^[A-HJ-NPR-Z0-9]{17}$/;
+const CAR_YEAR_MIN = 1950;
 const PICKUP_WINDOWS = Object.freeze(["morning", "afternoon", "evening"]);
 const WEEK_DAYS = Object.freeze(["mon", "tue", "wed", "thu", "fri", "sat",
   "sun"]);
@@ -58,6 +65,8 @@ const DEFAULT_TIME_ZONE = "America/New_York";
 
 const LIMIT = Object.freeze({
   PIECES: 20,
+  CARS: 3,
+  CAR_TEXT: 40,
   PHOTOS_PER_PIECE: 5,
   NAME: 80,
   DESCRIPTION: 120,
@@ -149,6 +158,13 @@ const REQUEST_MESSAGES = Object.freeze({
     "Enter the receiver's phone number with its country code.",
   pieces_required: "Add at least one piece.",
   too_many_pieces: "A request can hold at most 20 pieces.",
+  car_invalid: "Check the car: year, make, model and whether it runs.",
+  car_not_offered: "This business does not take cars to that country.",
+  too_many_cars: "A request can hold at most 3 cars.",
+  vin_required: "Enter the VIN of each car.",
+  vin_duplicate: "Two of the cars have the same VIN.",
+  packages_not_offered: "This business ships cars only. Remove the other " +
+    "items or choose another business.",
   piece_kind_invalid: "Choose what each piece is.",
   piece_description_required: "Say what each box or item is.",
   text_too_long: "One of the answers is too long.",
@@ -187,6 +203,12 @@ const REQUEST_MESSAGES = Object.freeze({
   air_unavailable: "This business does not fly packages there.",
   window_invalid: "Choose a time window of up to 2 hours in opening hours.",
   quantity_invalid: "Enter how many (1 to 50).",
+  send_less_unavailable: "This list cannot be changed here. Message the " +
+    "business.",
+  nothing_changed: "Nothing was taken off the list.",
+  price_changed: "The price changed. Look at the new price first.",
+  contact_hidden: "Only the customer can accept this price. Their number " +
+    "appears when they do.",
   weight_invalid: "Enter the weight in pounds (0.1 to 2,000).",
   weight_kg_invalid: "Enter the weight in kilos (0.1 to 900).",
   unit_invalid: "Choose pounds or kilos.",
@@ -196,6 +218,17 @@ const REQUEST_MESSAGES = Object.freeze({
   pickup_origin_missing: "This business has not set where pickups start.",
   channel_invalid: "Refresh the page and send again.",
   freight_moved: "Freight is now part of Send a package.",
+  photo_ask_not_new: "A photo can only be asked for while the request " +
+    "waits for your price.",
+  photo_ask_too_soon: "You asked a moment ago. You can ask again in a " +
+    "little while.",
+  photo_ask_nothing_missing: "Every piece already has a photo.",
+  photo_ask_note_too_long: "Keep the note to 200 characters.",
+  photo_ask_piece_unknown: "That piece is not on the request.",
+  photo_not_asked: "The business did not ask for a photo of that piece.",
+  photo_duplicate: "That photo is already on the request.",
+  photo_piece_unknown: "That piece is not on the request.",
+  photo_bytes_invalid: "Use a JPEG, PNG or WebP photo under 2 MB.",
 });
 
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
@@ -549,6 +582,44 @@ function requestSettingsOf(business) {
   };
 }
 
+const US_STATE_CODES = Object.freeze({alabama: "AL", alaska: "AK",
+  arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO",
+  connecticut: "CT", delaware: "DE", "district of columbia": "DC",
+  florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL",
+  indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA",
+  maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI",
+  minnesota: "MN", mississippi: "MS", missouri: "MO", montana: "MT",
+  nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ",
+  "new mexico": "NM", "new york": "NY", "north carolina": "NC",
+  "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR",
+  pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC",
+  "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT",
+  vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV",
+  wisconsin: "WI", wyoming: "WY"});
+
+/**
+ * Where a business is, for the customer's comparison list: its city and its
+ * 2-letter state, never a street (people should understand where "Dala
+ * Shipping" is once businesses join from Atlanta or Dallas). The main
+ * drop-off location's own structured `city` / `state` when it has them, else
+ * the business document's `city` / `state` (its headquarters).
+ *
+ * @param {object} business The business document.
+ * @param {object} [location] The main drop-off location {city, state}.
+ * @return {{city: string, state: string}} Empty strings when unknown.
+ */
+function areaOf(business, location = null) {
+  const stateCode = (value) => {
+    const raw = text(value, 40);
+    if (/^[A-Za-z]{2}$/.test(raw)) return raw.toUpperCase();
+    return US_STATE_CODES[raw.toLowerCase()] || "";
+  };
+  const own = location && typeof location === "object" ? location : {};
+  const ownCity = text(own.city, 80);
+  if (ownCity) return {city: ownCity, state: stateCode(own.state)};
+  return {city: text(business?.city, 80), state: stateCode(business?.state)};
+}
+
 /**
  * The drop-off locations a customer may choose: those with opening hours.
  *
@@ -575,16 +646,24 @@ function bringInLocations(locations, settings) {
  * @return {object|null} The option, or null when this pair is not offered.
  */
 function requestOption({businessId, business, destinationId, destination,
-  locations, priceListDoc = null, planned = [], nowMs = 0}) {
+  locations, priceListDoc = null, planned = [], nowMs = 0,
+  allowCarsOnly = false}) {
   if (!business || text(business.status, 40) !== "approved") return null;
   const settings = requestSettingsOf(business);
-  if (!settings.acceptRequests || !text(business.requestSlug, 40)) return null;
-  if (!destination || destination.isActive !== true) return null;
+  const regular = settings.acceptRequests && text(business.requestSlug, 40) &&
+    destination && destination.isActive === true;
   const spots = bringInLocations(locations, settings);
   const bringIn = {available: spots.length > 0, locations: spots};
   const collect = {available: settings.pickup.enabled,
     areas: settings.pickup.enabled ? settings.pickup.areas : ""};
-  if (!bringIn.available && !collect.available) return null;
+  if (!regular || (!bringIn.available && !collect.available)) {
+    // A business that takes cars but never set up "Send a package" (or has
+    // no hand-off for packages) is offered for cars only
+    // (docs/ONE_DOOR.md section 9).
+    return allowCarsOnly ? carsOnlyOption({businessId, business,
+      destinationId, destination, locations, spots, settings, priceListDoc,
+      planned, nowMs}) : null;
+  }
   const price = Number(destination.barrelShippingPrice || 0);
   const option = {
     businessId,
@@ -597,6 +676,10 @@ function requestOption({businessId, business, destinationId, destination,
     barrelPriceCents: Number.isFinite(price) && price > 0 ?
       Math.round(price * 100) : null,
     cardBarrelBooking: settings.cardBarrelBooking,
+    area: areaOf(business, (Array.isArray(locations) ? locations : [])[0]),
+    // Whether this business takes cars to this country (car_offer.js): the
+    // form offers "Car" as a thing to send only where it is true.
+    takesCars: carOffer.takesCars(business, destination),
     bringIn,
     collect,
     timeZone: settings.timeZone,
@@ -608,6 +691,55 @@ function requestOption({businessId, business, destinationId, destination,
   // 2026-12-12: an air-only business showed under Sea).
   option.shipsBySea = shipsBySeaOf(option);
   return option;
+}
+
+/**
+ * The row of a business that takes cars to a country but does not take
+ * package requests: `takesCars: true`, `carsOnly: true`. It is offered only
+ * for a basket with a car, and takes the car alone (a piece that is not a
+ * car is refused `packages_not_offered`). The hand-off is bring-in at its
+ * main address with the opening hours it saved, or, with none,
+ * `handoffToArrange: true`: the request has no day or time and the business
+ * contacts the customer.
+ *
+ * @param {object} args {businessId, business, destinationId, destination,
+ *   locations, spots (bringInLocations), settings, priceListDoc, planned,
+ *   nowMs}.
+ * @return {object|null} The option, or null when the business does not take
+ *   cars there.
+ */
+function carsOnlyOption({businessId, business, destinationId, destination,
+  locations, spots, settings, priceListDoc, planned, nowMs}) {
+  if (!destination || !carOffer.takesCars(business, destination)) return null;
+  const main = (Array.isArray(locations) ? locations : [])[0];
+  const mainLocation = main ? {id: text(main.id, 120),
+    label: text(main.label, 120), address: text(main.address, 300)} : null;
+  const arrange = spots.length === 0;
+  return {
+    businessId,
+    businessName: text(business.name, 120) || businessId,
+    businessPhone: text(business.phone, 40),
+    profileImageUrl: text(business.profileImageUrl, 1000),
+    // The form link name, when the business has one; never made up here (a
+    // read must not write): without one the request is reached by its token.
+    slug: text(business.requestSlug, 40),
+    country: {id: destinationId,
+      name: text(destination.name, 120) || destinationId},
+    barrelPriceCents: null,
+    cardBarrelBooking: false,
+    area: areaOf(business, main),
+    takesCars: true,
+    carsOnly: true,
+    handoffToArrange: arrange,
+    bringIn: {available: true, locations: spots, mainLocation},
+    collect: {available: false, areas: ""},
+    timeZone: settings.timeZone,
+    ...comparisonFields({business, destinationId, destination,
+      priceListDoc, planned, nowMs, zone: settings.timeZone}),
+    // Cars go by sea (a car never rides on a flight).
+    shipsBySea: true,
+    shipsByAir: false,
+  };
 }
 
 /**
@@ -740,10 +872,73 @@ function cleanSize(raw) {
 }
 
 /**
+ * One car as stored (docs/ONE_DOOR.md §1).
+ *
+ * @param {*} raw {year, make, model, runs, vin?, transport?}.
+ * @param {number} [nowMs] Now: the newest model year is next year's.
+ * @return {{car: ?object, description: string}} The cleaned car and the
+ *   "<year> <make> <model>" line, or a null car when any field is bad.
+ */
+function cleanCar(raw, nowMs = Date.now()) {
+  const car = raw && typeof raw === "object" && !Array.isArray(raw) ?
+    raw : null;
+  const bad = {car: null, description: ""};
+  if (!car) return bad;
+  const yearNumber = typeof car.year === "string" &&
+    /^\d{4}$/.test(car.year.trim()) ? Number(car.year) : car.year;
+  const maxYear = new Date(Number(nowMs) || Date.now()).getUTCFullYear() + 1;
+  if (!intIn(yearNumber, CAR_YEAR_MIN, maxYear)) return bad;
+  const words = (value) => isText(value) ?
+    value.trim().replace(/\s+/g, " ") : "";
+  const make = words(car.make);
+  const model = words(car.model);
+  if (!make || make.length > LIMIT.CAR_TEXT || !model ||
+      model.length > LIMIT.CAR_TEXT) {
+    return bad;
+  }
+  if (typeof car.runs !== "boolean") return bad;
+  let vin = "";
+  if (car.vin !== undefined && car.vin !== null && car.vin !== "") {
+    if (!isText(car.vin)) return bad;
+    vin = car.vin.trim().toUpperCase();
+    if (vin && !VIN_PATTERN.test(vin)) return bad;
+  }
+  let transport = "";
+  if (car.transport !== undefined && car.transport !== null &&
+      car.transport !== "") {
+    if (!CAR_TRANSPORTS.includes(car.transport)) return bad;
+    transport = car.transport;
+  }
+  return {
+    car: {year: yearNumber, make, model, runs: car.runs,
+      ...(vin ? {vin} : {}), ...(transport ? {transport} : {})},
+    description: `${yearNumber} ${make} ${model}`,
+  };
+}
+
+/**
+ * What a customer page shows of a car piece (docs/ONE_DOOR.md §1).
+ *
+ * @param {*} car The stored `car` of a piece.
+ * @return {object} {} or {car: {year, make, model, runs, vin, transport}}.
+ */
+function carView(car) {
+  if (!car || typeof car !== "object") return {};
+  return {car: {
+    year: Number.isInteger(car.year) ? car.year : null,
+    make: text(car.make, LIMIT.CAR_TEXT),
+    model: text(car.model, LIMIT.CAR_TEXT),
+    runs: car.runs === true,
+    vin: text(car.vin, 17),
+    transport: CAR_TRANSPORTS.includes(car.transport) ? car.transport : "",
+  }};
+}
+
+/**
  * The pieces as stored, with the barrel price as their estimate.
  *
  * @param {*} raw The client's pieces.
- * @param {object} ctx {barrelPriceCents, businessId, uid}.
+ * @param {object} ctx {barrelPriceCents, businessId, uid, takesCars, nowMs}.
  * @return {{pieces: object[], errors: string[], photoPaths: string[]}}
  */
 function cleanPieces(raw, ctx = {}) {
@@ -756,8 +951,45 @@ function cleanPieces(raw, ctx = {}) {
   if (list.length > LIMIT.PIECES) add("too_many_pieces");
   const pieces = [];
   const photoPaths = [];
+  const carCount = list.slice(0, LIMIT.PIECES).filter((item) =>
+    item && typeof item === "object" && text(item.kind, 20) === "car").length;
+  if (carCount > LIMIT.CARS) add("too_many_cars");
+  if (carCount > 0 && ctx.takesCars !== true) add("car_not_offered");
+  // A business that takes cars only takes nothing else.
+  if (ctx.carsOnly === true && list.slice(0, LIMIT.PIECES).some((item) =>
+    !(item && typeof item === "object" && text(item.kind, 20) === "car"))) {
+    add("packages_not_offered");
+  }
   list.slice(0, LIMIT.PIECES).forEach((item, index) => {
     const piece = item && typeof item === "object" ? item : {};
+    if (text(piece.kind, 20) === "car") {
+      // A car is always "ask me": no list price, no size, and nothing a
+      // client sent about prices is read (docs/ONE_DOOR.md §1).
+      const {car, description} = cleanCar(piece.car, ctx.nowMs);
+      if (!car) add("car_invalid");
+      const carPaths = Array.isArray(piece.photoPaths) ? piece.photoPaths : [];
+      if (carPaths.length > LIMIT.PHOTOS_PER_PIECE) add("too_many_photos");
+      const keptPaths = [];
+      for (const path of carPaths.slice(0, LIMIT.PHOTOS_PER_PIECE)) {
+        if (!photoPathValid(path, ctx.businessId, ctx.uid) ||
+            photoPaths.includes(path)) {
+          add("photo_invalid");
+          continue;
+        }
+        keptPaths.push(path);
+        photoPaths.push(path);
+      }
+      pieces.push({
+        id: `p${index + 1}`,
+        kind: "car",
+        description,
+        sizeIn: null,
+        photoPaths: keptPaths,
+        estimateCents: null,
+        ...(car ? {car} : {}),
+      });
+      return;
+    }
     // A piece from the price list (docs/PACKAGE_PRICE_LIST.md): an item
     // with a quantity, or a category by the pound. It says what it is, so
     // it needs no description of its own.
@@ -897,13 +1129,15 @@ function rescheduleDecision(request, input, ctx) {
 
 /**
  * @param {object[]} pieces Stored pieces.
- * @return {{pieceCount: number, barrelPieces: number, packagePieces: number}}
+ * @return {{pieceCount: number, barrelPieces: number, packagePieces: number,
+ *   carPieces: number}} Every piece is a barrel, a car or a package.
  */
 function pieceCounts(pieces) {
   const list = Array.isArray(pieces) ? pieces : [];
   const barrels = list.filter((p) => p?.kind === "barrel").length;
+  const cars = list.filter((p) => p?.kind === "car").length;
   return {pieceCount: list.length, barrelPieces: barrels,
-    packagePieces: list.length - barrels};
+    packagePieces: list.length - barrels - cars, carPieces: cars};
 }
 
 /**
@@ -929,6 +1163,14 @@ function cleanWhen(input, {option, handoff, nowMs}) {
   let plannedDate = "";
   let plannedWindow = null;
   let pickup = null;
+  if (handoff === HANDOFF.BRING_IN && option.handoffToArrange === true) {
+    // A business with no opening hours of its own: no day, no time; it
+    // contacts the customer to arrange the hand-over.
+    const main = option.bringIn.mainLocation;
+    return {errors, plannedDate, plannedWindow, pickup, toArrange: true,
+      location: main && main.id ? {id: main.id, label: main.label,
+        address: main.address, hours: {}} : null};
+  }
   if (handoff === HANDOFF.BRING_IN) {
     const spots = option.bringIn.locations;
     const wanted = text(input.locationId, 120);
@@ -1013,11 +1255,13 @@ function validateSubmission(input, ctx) {
     return {precondition: "business_unavailable", errors: [], record: null,
       photoPaths: []};
   }
-  if (!requestSettingsOf(business).acceptRequests) {
+  const option = ctx.option;
+  // A business that takes cars only is not switched on for requests.
+  if (!requestSettingsOf(business).acceptRequests &&
+      !(option && option.carsOnly === true)) {
     return {precondition: "requests_off", errors: [], record: null,
       photoPaths: []};
   }
-  const option = ctx.option;
   if (!option) {
     return {precondition: "destination_unavailable", errors: [],
       record: null, photoPaths: []};
@@ -1055,6 +1299,7 @@ function validateSubmission(input, ctx) {
     cleanWhen(data, {option, handoff, nowMs: ctx.nowMs});
   when.errors.forEach(add);
   const {location, plannedDate, plannedWindow, pickup} = when;
+  const toArrange = when.toArrange === true;
   const zone = option.timeZone;
   const person = (raw, role) => {
     const value = raw && typeof raw === "object" ? raw : {};
@@ -1074,6 +1319,9 @@ function validateSubmission(input, ctx) {
     businessId: ctx.businessId,
     uid: ctx.uid,
     lang: text(data.language, 5),
+    takesCars: option.takesCars === true,
+    carsOnly: option.carsOnly === true,
+    nowMs: ctx.nowMs,
   });
   pieceErrors.forEach(add);
   const language = text(data.language, 5);
@@ -1098,6 +1346,10 @@ function validateSubmission(input, ctx) {
       plannedDate,
       plannedWindow,
       pickup,
+      ...(toArrange ? {handoffToArrange: true} : {}),
+      // Sent to a business that takes cars only: its alerts also reach the
+      // staff with the Transport section.
+      ...(option.carsOnly === true ? {carsOnly: true} : {}),
       shipMode,
       // Where the customer found the business (decision 4) and what they
       // sent it from; "" for clients from before price lists.
@@ -1268,18 +1520,22 @@ function cleanEstimateInput(input, request, nowMs) {
   const note = String(data.note ?? "").trim();
   if (note.length > LIMIT.NOTE) add("text_too_long");
   if (errors.length > 0) return {estimate: null, errors};
-  return {
-    errors,
-    estimate: {
-      totalCents: rows.reduce((sum, row) => sum + row.cents, 0) +
-        pickupFeeCents,
-      pieces: rows,
-      ...(oneTotal ? {oneTotal: true} : {}),
+  const body = {
+    totalCents: rows.reduce((sum, row) => sum + row.cents, 0) +
       pickupFeeCents,
-      pickupSchedule,
-      note,
-    },
+    pieces: rows,
+    ...(oneTotal ? {oneTotal: true} : {}),
+    pickupFeeCents,
+    pickupSchedule,
+    note,
   };
+  // "Only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md): kept
+  // only when the customer is really shown a saving.
+  if (data.forAll === true &&
+      estimateDisplay.estimateSavings(body).savedCents > 0) {
+    body.forAll = true;
+  }
+  return {errors, estimate: body};
 }
 
 /**
@@ -1375,6 +1631,197 @@ function lockDecision(request, {uid, nowMs}) {
 // ---------------------------------------------------------------------------
 // Confirming, declining, cancelling.
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// "I will send less" (docs/DISCOUNT_FOR_EVERYTHING.md, owner 2026-12-16).
+// A discount given because the customer sends a lot belongs to the whole
+// list: taking items off puts the rest back at the normal price. The
+// customer sees the new price before agreeing; the business is told and can
+// still send a discount.
+// ---------------------------------------------------------------------------
+
+/**
+ * How many of a row the customer may keep: a price-list item or a sized box
+ * asked for several times can be brought in part; any other row is kept or
+ * taken off whole.
+ *
+ * @param {object} piece A stored request piece.
+ * @return {number} 1 or the row's quantity.
+ */
+function sendLessMax(piece) {
+  const price = piece?.price;
+  const quantity = Number(price?.quantity);
+  const several = price && typeof price === "object" &&
+    ["item", "box_size"].includes(text(price.source, 10)) &&
+    Number.isInteger(price.unitCents) && price.unitCents > 0 &&
+    Number.isInteger(quantity) && quantity > 1;
+  return several ? quantity : 1;
+}
+
+/**
+ * Whether the customer may take items off the list now, and what each row
+ * would cost: only while a "for everything" discount is in force, on an
+ * open request the customer is dealing with alone (not an ask still open,
+ * not paid by card, not waiting for a photo).
+ *
+ * @param {object} request The stored request.
+ * @return {?{pickupFeeCents: number, savedCents: number,
+ *   rows: {id: string, max: number, normalCents: number}[]}} Null when it
+ *   is not offered. `normalCents` is the row's price, all of it kept, once
+ *   the discount is gone.
+ */
+function sendLessOptions(request) {
+  const estimate = request?.estimate;
+  if (!estimateDisplay.discountIsForAll(estimate)) return null;
+  const status = text(request.status, 40);
+  if (status !== STATUS.ESTIMATE_SENT && status !== STATUS.CONFIRMED) {
+    return null;
+  }
+  if (isCardPaid(request) || askIsOpen(request) ||
+      (request.ask && request.ask.state !== "chosen")) {
+    return null;
+  }
+  const pieces = Array.isArray(request.pieces) ? request.pieces : [];
+  const rows = new Map((estimate.pieces || []).map((row) => [row?.id, row]));
+  if (pieces.length < 1 || pieces.some((p) => !rows.has(p.id))) return null;
+  const oneTotal = estimate.oneTotal === true;
+  return {
+    pickupFeeCents: Number.isInteger(estimate.pickupFeeCents) ?
+      estimate.pickupFeeCents : 0,
+    savedCents: estimateDisplay.estimateSavings(estimate).savedCents,
+    rows: pieces.map((piece) => ({
+      id: text(piece.id, 10),
+      max: sendLessMax(piece),
+      normalCents: estimateDisplay.normalPriceOfRow(rows.get(piece.id),
+          oneTotal),
+    })),
+  };
+}
+
+/**
+ * A part of an amount: `cents` for `max` of a thing, `quantity` kept.
+ *
+ * @param {number} cents The amount for all of them.
+ * @param {number} quantity How many are kept.
+ * @param {number} max How many there were.
+ * @return {number} Whole cents.
+ */
+function partOf(cents, quantity, max) {
+  return quantity >= max ? cents : Math.round(cents * quantity / max);
+}
+
+/**
+ * What the customer keeps, and the list and estimate that follow.
+ *
+ * @param {object} request The stored request.
+ * @param {*} picks [{id, quantity}]: how many of each row the customer
+ *   still sends; a row left out, or at 0, is taken off.
+ * @return {{errors: string[], pieces: object[], removed: object[],
+ *   reduced: number, estimate: ?object, totalCents: number}} The refusal
+ *   codes (`send_less_unavailable`, `estimate_piece_unknown`,
+ *   `quantity_invalid`, `pieces_required`, `nothing_changed`), else the new
+ *   pieces, the pieces taken off whole, how many rows were made smaller,
+ *   and the new estimate body (no version, no sender).
+ */
+function sendLessPlan(request, picks) {
+  const empty = {pieces: [], removed: [], reduced: 0, estimate: null,
+    totalCents: 0};
+  const options = sendLessOptions(request);
+  if (!options) return {...empty, errors: ["send_less_unavailable"]};
+  const errors = [];
+  const add = (code) => {
+    if (!errors.includes(code)) errors.push(code);
+  };
+  const limits = new Map(options.rows.map((row) => [row.id, row]));
+  const kept = new Map();
+  for (const value of Array.isArray(picks) ? picks : []) {
+    const id = text(value?.id, 10);
+    if (!limits.has(id) || kept.has(id)) {
+      add("estimate_piece_unknown");
+      continue;
+    }
+    const quantity = value?.quantity;
+    if (!intIn(quantity, 0, limits.get(id).max)) {
+      add("quantity_invalid");
+      continue;
+    }
+    kept.set(id, quantity);
+  }
+  if (errors.length > 0) return {...empty, errors};
+  const estimate = request.estimate;
+  const rows = new Map(estimate.pieces.map((row) => [row.id, row]));
+  const pieces = [];
+  const removed = [];
+  const estimateRows = [];
+  let reduced = 0;
+  for (const piece of request.pieces) {
+    const limit = limits.get(piece.id);
+    const quantity = kept.get(piece.id) || 0;
+    if (quantity < 1) {
+      removed.push(piece);
+      continue;
+    }
+    const row = rows.get(piece.id);
+    const cents = partOf(limit.normalCents, quantity, limit.max);
+    const less = quantity < limit.max;
+    if (less) reduced += 1;
+    const listCents = Number.isInteger(row.listCents) ?
+      partOf(row.listCents, quantity, limit.max) : null;
+    const normalCents = listCents === null &&
+      Number.isInteger(row.normalCents) && row.normalCents > 0 ?
+      partOf(row.normalCents, quantity, limit.max) : null;
+    estimateRows.push({
+      id: piece.id,
+      cents,
+      ...(row.free === true && cents === 0 ? {free: true} : {}),
+      ...(listCents !== null ? {listCents} :
+        (normalCents !== null ? {normalCents} : {})),
+    });
+    const before = `${limit.max} \u00d7 `;
+    const description = less && String(piece.description || "")
+        .startsWith(before) ?
+      (quantity > 1 ? `${quantity} \u00d7 ` : "") +
+        String(piece.description).slice(before.length) :
+      piece.description;
+    pieces.push({
+      ...piece,
+      description,
+      estimateCents: cents,
+      ...(Number.isInteger(piece.listCents) && listCents !== null ?
+        {listCents} : {}),
+      ...(less ? {price: {...piece.price, quantity}} : {}),
+    });
+  }
+  if (pieces.length < 1) return {...empty, errors: ["pieces_required"]};
+  if (removed.length < 1 && reduced < 1) {
+    return {...empty, errors: ["nothing_changed"]};
+  }
+  const pickupFeeCents = options.pickupFeeCents;
+  const totalCents = estimateRows.reduce((sum, row) => sum + row.cents, 0) +
+    pickupFeeCents;
+  return {
+    errors,
+    pieces,
+    removed,
+    reduced,
+    totalCents,
+    estimate: {
+      totalCents,
+      pieces: estimateRows,
+      pickupFeeCents,
+      pickupSchedule: estimate.pickupSchedule || null,
+      note: text(estimate.note, LIMIT.NOTE),
+      // What the customer gave up, for the business and the page.
+      listChange: {
+        fromVersion: estimateVersion(request),
+        fromTotalCents: Number(estimate.totalCents) || 0,
+        savedCents: options.savedCents,
+        removed: removed.length,
+        reduced,
+      },
+    },
+  };
+}
 
 /**
  * What confirming the version the customer saw does.
@@ -1475,6 +1922,653 @@ function appendHistory(history, entry) {
 }
 
 // ---------------------------------------------------------------------------
+// "Ask for a photo" (docs/PACKAGE_REQUESTS.md, "Ask for a photo"). The
+// business asks the customer for a photo of the pieces that have none; the
+// request keeps its status. `photoAsk` is the only trace.
+// ---------------------------------------------------------------------------
+
+const PHOTO_ASK = Object.freeze({
+  NOTE_MAX: 200,
+  COOLDOWN_MS: 30 * 60 * 1000,
+  // What the customer's own upload may weigh once decoded: the same
+  // ceiling as every other request photo (the browser aims at ~1.5 MB, so
+  // a photo right at its target is never refused here).
+  UPLOAD_MAX_BYTES: PHOTO_MAX_BYTES - 1,
+  ASKED: "photo_asked",
+  ADDED: "photo_added_by_customer",
+  // "Send now, add the photo later" (docs section 11): the ask is made by
+  // the customer, never by staff.
+  SOURCE_CUSTOMER: "customer",
+  SOURCE_BUSINESS: "business",
+  LATER: "photo_later",
+  REMINDED: "photo_reminder",
+  // Reminders: at most two, the first 3 h after the ask, the second the
+  // next day at 10:00 (and at least 12 h later); never 9 PM - 9 AM.
+  REMINDER_FIRST_MS: 3 * 60 * 60 * 1000,
+  REMINDER_GAP_MS: 12 * 60 * 60 * 1000,
+  REMINDER_MAX: 2,
+  QUIET_FROM_HOUR: 21,
+  QUIET_TO_HOUR: 9,
+  REMINDER_SECOND_HOUR: 10,
+});
+
+/**
+ * @param {object} request A stored request.
+ * @return {boolean} Whether the business is waiting for a photo: asked, not
+ *   answered, and still waiting for its price (derived, never stored).
+ */
+function waitingForPhoto(request) {
+  const ask = request?.photoAsk;
+  return Boolean(ask && typeof ask === "object" && !ask.doneAtMs &&
+    request.status === STATUS.NEW);
+}
+
+/**
+ * Owner, 2026-12-16 ("why offices get this even though the company is
+ * waiting for the customer to send a photo"): once the business has asked
+ * for a photo, the request waits on the customer, not on the business. The
+ * customer's own "photo later" is not that: nothing holds the business back.
+ *
+ * @param {object} request A stored request.
+ * @return {boolean} Whether the business asked for a photo that has not come.
+ */
+function businessWaitsForPhoto(request) {
+  return waitingForPhoto(request) &&
+    request.photoAsk.source !== PHOTO_ASK.SOURCE_CUSTOMER;
+}
+
+/**
+ * When the business's wait began: when the request arrived, or later, when
+ * the photo it asked for came in.
+ *
+ * @param {object} request A stored request.
+ * @return {number} Milliseconds; 0 when the request has no arrival time.
+ */
+function waitingSinceMs(request) {
+  const created = msOf(request, "createdAt");
+  if (!created) return 0;
+  const ask = request?.photoAsk;
+  const asked = ask && typeof ask === "object" &&
+    ask.source !== PHOTO_ASK.SOURCE_CUSTOMER;
+  return Math.max(created, asked ? Number(ask.doneAtMs) || 0 : 0);
+}
+
+/**
+ * @param {object} piece A stored piece.
+ * @return {boolean} Whether it has at least one photo.
+ */
+function pieceHasPhoto(piece) {
+  return Array.isArray(piece?.photoPaths) && piece.photoPaths.length > 0;
+}
+
+/**
+ * Whether the business may ask for a photo now, and what the ask writes.
+ *
+ * @param {object} request The stored request.
+ * @param {object} data {pieceIds?: string[], note?: string}.
+ * @param {object} args {nowMs, uid, name}.
+ * @return {object} {code, details?} (a REQUEST_MESSAGES code), or {patch,
+ *   pieceIds}.
+ */
+function photoAskDecision(request, data, args) {
+  const nowMs = Number(args?.nowMs) || 0;
+  if (!request || !isOpenStatus(request.status)) {
+    return {code: "request_closed", details: {status: request?.status}};
+  }
+  if (request.status !== STATUS.NEW) return {code: "photo_ask_not_new"};
+  const note = String(data?.note ?? "").trim();
+  if (note.length > PHOTO_ASK.NOTE_MAX) {
+    return {code: "photo_ask_note_too_long"};
+  }
+  const previous = request.photoAsk && typeof request.photoAsk === "object" ?
+    request.photoAsk : null;
+  const askedAtMs = Number(previous?.askedAtMs) || 0;
+  // The customer's own "photo later" never holds the business back.
+  const fromCustomer = previous?.source === PHOTO_ASK.SOURCE_CUSTOMER;
+  if (!fromCustomer && askedAtMs &&
+      nowMs - askedAtMs < PHOTO_ASK.COOLDOWN_MS) {
+    return {code: "photo_ask_too_soon",
+      details: {retryAtMs: askedAtMs + PHOTO_ASK.COOLDOWN_MS}};
+  }
+  const pieces = Array.isArray(request.pieces) ? request.pieces : [];
+  const lacking = pieces.filter((p) => !pieceHasPhoto(p)).map((p) =>
+    text(p.id, 10));
+  let pieceIds = lacking;
+  if (Array.isArray(data?.pieceIds) && data.pieceIds.length > 0) {
+    const wanted = data.pieceIds.map((id) => text(id, 10));
+    if (wanted.some((id) => !pieces.some((p) => text(p.id, 10) === id))) {
+      return {code: "photo_ask_piece_unknown"};
+    }
+    pieceIds = lacking.filter((id) => wanted.includes(id));
+  }
+  if (pieceIds.length === 0) return {code: "photo_ask_nothing_missing"};
+  const photoAsk = {
+    askedAtMs: nowMs,
+    askedByUid: text(args?.uid, 128),
+    askedByName: text(args?.name, 120),
+    note,
+    pieceIds,
+    count: (Number(previous?.count) || 0) + 1,
+    doneAtMs: null,
+    source: PHOTO_ASK.SOURCE_BUSINESS,
+    reminders: 0,
+    nextReminderAtMs: nowMs + PHOTO_ASK.REMINDER_FIRST_MS,
+  };
+  return {
+    pieceIds,
+    patch: {
+      photoAsk,
+      history: appendHistory(request.history, {
+        atMs: nowMs, action: PHOTO_ASK.ASKED, byUid: photoAsk.askedByUid,
+        byName: photoAsk.askedByName, reason: pieceIds.join(", ")}),
+    },
+  };
+}
+
+/**
+ * "Send now, add the photo later": the ask the customer makes themselves
+ * when they send without a photo. The pieces are the box / other pieces with
+ * no photo and no price yet (what a business can only quote once it sees
+ * them). count 0 and source "customer" keep the business's 30-minute rule
+ * from applying; nothing is pushed or messaged at creation.
+ *
+ * @param {object[]} pieces The stored pieces.
+ * @param {number} nowMs Now.
+ * @return {?object} The photoAsk to store, null when no piece needs one.
+ */
+function photoLaterAsk(pieces, nowMs) {
+  const ids = (Array.isArray(pieces) ? pieces : []).filter((p) =>
+    ["box", "other"].includes(p?.kind) && !pieceHasPhoto(p) &&
+    !Number.isInteger(p.estimateCents)).map((p) => text(p.id, 10));
+  if (ids.length === 0) return null;
+  return {
+    askedAtMs: nowMs,
+    askedByUid: "",
+    askedByName: "",
+    note: "",
+    pieceIds: ids,
+    count: 0,
+    doneAtMs: null,
+    source: PHOTO_ASK.SOURCE_CUSTOMER,
+    reminders: 0,
+    nextReminderAtMs: nowMs + PHOTO_ASK.REMINDER_FIRST_MS,
+  };
+}
+
+/**
+ * @param {object[]} history The stored history.
+ * @param {?object} photoAsk What photoLaterAsk returned.
+ * @param {string} name The customer's name.
+ * @return {object[]} The history, with "photo_later" added when it applies.
+ */
+function photoLaterHistory(history, photoAsk, name) {
+  if (!photoAsk) return history;
+  return appendHistory(history, {atMs: photoAsk.askedAtMs,
+    action: PHOTO_ASK.LATER, byUid: "", byName: name,
+    reason: photoAsk.pieceIds.join(", ")});
+}
+
+/**
+ * The piece of another request of the same ask that stands for this one:
+ * the same position and kind (each business gets the customer's lines in the
+ * same order).
+ *
+ * @param {object[]} fromPieces The pieces the photo was added to.
+ * @param {string} pieceId The piece that got it.
+ * @param {object[]} toPieces The sibling's pieces.
+ * @return {string} The sibling's piece id, "" when none matches.
+ */
+function siblingPieceId(fromPieces, pieceId, toPieces) {
+  const from = Array.isArray(fromPieces) ? fromPieces : [];
+  const to = Array.isArray(toPieces) ? toPieces : [];
+  const index = from.findIndex((p) => text(p?.id, 10) === pieceId);
+  if (index < 0 || !to[index] || to[index].kind !== from[index].kind) {
+    return "";
+  }
+  return text(to[index].id, 10);
+}
+
+/**
+ * @param {string} key "YYYY-MM-DD".
+ * @param {number} hour The local hour, 0-23.
+ * @param {string} zone A zone.
+ * @return {number} That local wall-clock time as epoch ms (DST-safe: a
+ *   25-hour day still gives 10:00 on the clock).
+ */
+function localHourMs(key, hour, zone) {
+  const tz = businessTimeZone(zone);
+  const [y, m, d] = key.split("-").map(Number);
+  const wall = Date.UTC(y, m - 1, d, hour);
+  let ms = wall - zoneOffsetMs(wall, tz);
+  ms = wall - zoneOffsetMs(ms, tz);
+  return ms;
+}
+
+/**
+ * The next 09:00 local at or after an instant when it falls in the quiet
+ * hours (21:00 - 09:00), else the instant itself.
+ *
+ * @param {number} ms An instant.
+ * @param {string} zone The business's zone.
+ * @return {number} Epoch ms.
+ */
+function outsideQuietHours(ms, zone) {
+  const tz = businessTimeZone(zone);
+  const local = new Date(ms + zoneOffsetMs(ms, tz));
+  const hour = local.getUTCHours();
+  if (hour >= PHOTO_ASK.QUIET_FROM_HOUR) {
+    const next = addDays(dateKeyIn(ms, tz), 1);
+    return localHourMs(next, PHOTO_ASK.QUIET_TO_HOUR, tz);
+  }
+  if (hour < PHOTO_ASK.QUIET_TO_HOUR) {
+    return localHourMs(dateKeyIn(ms, tz), PHOTO_ASK.QUIET_TO_HOUR, tz);
+  }
+  return ms;
+}
+
+/**
+ * What the sweep does with a photo ask whose reminder is due. Pure: the
+ * caller writes `patch` in a transaction BEFORE sending, so a re-run of the
+ * sweep never sends twice.
+ *
+ * - "none": not due (or nothing to do).
+ * - "stop": answered, or the request left new / estimate_sent; the timer is
+ *   cleared.
+ * - "defer": inside 9 PM - 9 AM local; moved to 9 AM.
+ * - "send": reminder number `number` goes now; the next one (the next day at
+ *   10:00 local, at least 12 h later) is set, none after the second.
+ *
+ * @param {object} request The stored request.
+ * @param {number} nowMs Now.
+ * @return {object} {action, patch, number}: patch and number when they apply.
+ */
+function photoReminderDecision(request, nowMs) {
+  const ask = request?.photoAsk;
+  if (!ask || typeof ask !== "object") return {action: "none"};
+  const due = Number(ask.nextReminderAtMs) || 0;
+  if (!due) return {action: "none"};
+  const sent = Number(ask.reminders) || 0;
+  const open = [STATUS.NEW, STATUS.ESTIMATE_SENT].includes(request.status);
+  if (ask.doneAtMs || !open || sent >= PHOTO_ASK.REMINDER_MAX) {
+    return {action: "stop",
+      patch: {photoAsk: {...ask, nextReminderAtMs: null}}};
+  }
+  if (due > nowMs) return {action: "none"};
+  const zone = businessTimeZone(request.timeZone);
+  const allowed = outsideQuietHours(nowMs, zone);
+  if (allowed > nowMs) {
+    return {action: "defer",
+      patch: {photoAsk: {...ask, nextReminderAtMs: allowed}}};
+  }
+  const number = sent + 1;
+  let next = null;
+  if (number < PHOTO_ASK.REMINDER_MAX) {
+    let day = addDays(dateKeyIn(nowMs, zone), 1);
+    next = localHourMs(day, PHOTO_ASK.REMINDER_SECOND_HOUR, zone);
+    while (next < nowMs + PHOTO_ASK.REMINDER_GAP_MS) {
+      day = addDays(day, 1);
+      next = localHourMs(day, PHOTO_ASK.REMINDER_SECOND_HOUR, zone);
+    }
+  }
+  return {
+    action: "send",
+    number,
+    patch: {
+      photoAsk: {...ask, reminders: number, nextReminderAtMs: next},
+      history: appendHistory(request.history, {
+        atMs: nowMs, action: PHOTO_ASK.REMINDED, byUid: "", byName: "",
+        reason: `#${number}`}),
+    },
+  };
+}
+
+/**
+ * The reminder push to the customer.
+ *
+ * @param {object} request The stored request (with photoAsk).
+ * @param {"en"|"fr"} language The customer's language.
+ * @return {{title: string, body: string}} The words.
+ */
+function photoReminderPushText(request, language) {
+  const fr = language === "fr";
+  const business = text(request?.businessName, 80) ||
+    (fr ? "L'entreprise" : "The business");
+  const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
+      .replace(/\s+/g, " ").slice(0, 200);
+  return fr ?
+    {title: "Ajoutez votre photo pour recevoir votre prix",
+      body: `${business} a besoin d'une photo de ${pieces} pour vous ` +
+        "envoyer son prix."} :
+    {title: "Add your photo to get your price",
+      body: `${business} needs a photo of ${pieces} to send your price.`};
+}
+
+/**
+ * Whether the customer's photo may be added, and what the add writes.
+ *
+ * @param {object} request The stored request.
+ * @param {object} data {pieceId}.
+ * @param {object} args {nowMs, path} the stored file's path.
+ * @return {{code: string}|{patch: object, firstForPiece: boolean,
+ *   doneNow: boolean}} A refusal code, or the patch.
+ */
+function addPhotoDecision(request, data, args) {
+  const nowMs = Number(args?.nowMs) || 0;
+  if (!request || ![STATUS.NEW, STATUS.ESTIMATE_SENT].includes(
+      request.status)) {
+    return {code: "request_closed", details: {status: request?.status}};
+  }
+  const pieceId = text(data?.pieceId, 10);
+  const pieces = Array.isArray(request.pieces) ? request.pieces : [];
+  const piece = pieces.find((p) => text(p.id, 10) === pieceId);
+  if (!pieceId || !piece) return {code: "photo_piece_unknown"};
+  const ask = request.photoAsk && typeof request.photoAsk === "object" ?
+    request.photoAsk : null;
+  const asked = Array.isArray(ask?.pieceIds) ? ask.pieceIds : [];
+  if (!ask || !asked.includes(pieceId)) return {code: "photo_not_asked"};
+  const existing = Array.isArray(piece.photoPaths) ? piece.photoPaths : [];
+  // The same stored file twice (a WhatsApp message delivered again): once.
+  if (args?.path && pieces.some((p) => Array.isArray(p.photoPaths) &&
+      p.photoPaths.includes(String(args.path)))) {
+    return {code: "photo_duplicate"};
+  }
+  if (existing.length >= LIMIT.PHOTOS_PER_PIECE) {
+    return {code: "too_many_photos"};
+  }
+  const nextPieces = pieces.map((p) => text(p.id, 10) === pieceId ?
+    {...p, photoPaths: [...existing, String(args.path)]} : p);
+  const everyAskedHasPhoto = asked.every((id) => pieceHasPhoto(
+      nextPieces.find((p) => text(p.id, 10) === id)));
+  const doneNow = !ask.doneAtMs && everyAskedHasPhoto;
+  const patch = {
+    pieces: nextPieces,
+    history: appendHistory(request.history, {
+      atMs: nowMs, action: PHOTO_ASK.ADDED, byUid: "",
+      byName: text(request.sender?.name, 120), reason: pieceId}),
+  };
+  if (doneNow) {
+    patch.photoAsk = {...ask, doneAtMs: nowMs, nextReminderAtMs: null};
+  }
+  return {patch, firstForPiece: existing.length === 0, doneNow};
+}
+
+/**
+ * Reads the real type of an image from its first bytes.
+ *
+ * @param {Buffer|Uint8Array} bytes The decoded upload.
+ * @return {{type: string, ext: string}|null} JPEG, PNG or WebP; else null.
+ */
+function imageTypeOfBytes(bytes) {
+  const b = bytes || [];
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
+    return {type: "image/jpeg", ext: "jpg"};
+  }
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e &&
+      b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a &&
+      b[7] === 0x0a) {
+    return {type: "image/png", ext: "png"};
+  }
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 &&
+      b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 &&
+      b[11] === 0x50) {
+    return {type: "image/webp", ext: "webp"};
+  }
+  return null;
+}
+
+/**
+ * Checks a base64 upload from the customer's page.
+ *
+ * @param {*} raw The base64 string (a data URL prefix is tolerated).
+ * @return {{bytes: Buffer, type: string, ext: string}|{code: string}}
+ */
+function cleanPhotoUpload(raw) {
+  const value = String(raw ?? "").replace(/^data:[^,]*,/, "");
+  // Reject before decoding what cannot fit (base64 is 4/3 the size).
+  if (!value || value.length > Math.ceil(PHOTO_ASK.UPLOAD_MAX_BYTES * 4 / 3) +
+      8) {
+    return {code: "photo_bytes_invalid"};
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    return {code: "photo_bytes_invalid"};
+  }
+  const bytes = Buffer.from(value, "base64");
+  const kind = imageTypeOfBytes(bytes);
+  if (!kind || bytes.length === 0 ||
+      bytes.length > PHOTO_ASK.UPLOAD_MAX_BYTES) {
+    return {code: "photo_bytes_invalid"};
+  }
+  return {bytes, ...kind};
+}
+
+/**
+ * Checks a photo that is already bytes (one a customer sent on WhatsApp):
+ * the same rules as the upload from the page.
+ *
+ * @param {Buffer|Uint8Array} bytes The file.
+ * @return {{bytes: Buffer, type: string, ext: string}|{code: string}}
+ *   code is photo_too_large (a real image over the ceiling) or
+ *   photo_bytes_invalid (empty, or not a JPEG, PNG or WebP).
+ */
+function cleanPhotoBytes(bytes) {
+  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || []);
+  const kind = imageTypeOfBytes(buffer);
+  if (!kind || buffer.length === 0) return {code: "photo_bytes_invalid"};
+  if (buffer.length > PHOTO_ASK.UPLOAD_MAX_BYTES) {
+    return {code: "photo_too_large"};
+  }
+  return {bytes: buffer, ...kind};
+}
+
+/**
+ * Which open ask a photo sent on WhatsApp answers. `requests` are the
+ * requests of one sender phone ({id, ...data}). Among those still waiting
+ * (status new or estimate_sent, photoAsk present, not done) the most
+ * recently asked wins; inside it the first asked piece with no photo; when
+ * every asked piece has one, the first asked piece under the per-piece
+ * limit.
+ *
+ * @param {object[]} requests Requests ({id} plus their data).
+ * @param {number} [nowMs] Now (an ask dated in the future is not open yet).
+ * @param {string} [phone] When given, only requests of this sender phone.
+ * @return {?{requestId: string, pieceId: string, request: object}} Null when
+ *   nothing is open.
+ */
+function photoAskTargetForPhone(requests, nowMs = 0, phone = "") {
+  const wanted = phone ? e164(phone) : "";
+  const open = (Array.isArray(requests) ? requests : []).filter((r) => {
+    const ask = r?.photoAsk;
+    if (!ask || typeof ask !== "object" || ask.doneAtMs) return false;
+    if (![STATUS.NEW, STATUS.ESTIMATE_SENT].includes(r.status)) return false;
+    if (wanted && e164(r.sender?.phoneE164) !== wanted) return false;
+    if (nowMs && Number(ask.askedAtMs) > nowMs) return false;
+    return Array.isArray(ask.pieceIds) && ask.pieceIds.length > 0;
+  }).sort((a, b) => (Number(b.photoAsk.askedAtMs) || 0) -
+    (Number(a.photoAsk.askedAtMs) || 0));
+  for (const request of open) {
+    const pieces = Array.isArray(request.pieces) ? request.pieces : [];
+    const asked = request.photoAsk.pieceIds.map((id) => text(id, 10))
+        .map((id) => pieces.find((p) => text(p.id, 10) === id))
+        .filter(Boolean);
+    const pick = asked.find((p) => !pieceHasPhoto(p)) ||
+      asked.find((p) => (p.photoPaths || []).length <
+        LIMIT.PHOTOS_PER_PIECE);
+    if (pick) {
+      return {requestId: String(request.id || ""),
+        pieceId: text(pick.id, 10), request};
+    }
+  }
+  return null;
+}
+
+/**
+ * What the customer is told on WhatsApp after sending a photo (inside the
+ * session window they just opened).
+ *
+ * @param {object} args {kind: "more"|"done"|"too_large"|"unreadable",
+ *   language, business, pieceTitle, remaining: string[]}.
+ * @return {string} One short message.
+ */
+function photoAskReplyText({kind, language, business, pieceTitle,
+  remaining} = {}) {
+  const fr = language === "fr";
+  const name = text(business, 80) || (fr ? "L'entreprise" : "The business");
+  const piece = text(pieceTitle, 80);
+  const left = (Array.isArray(remaining) ? remaining : [])
+      .map((t) => text(t, 80)).filter(Boolean).join(", ");
+  switch (kind) {
+    case "more":
+      return fr ?
+        `Merci ! Photo reçue${piece ? ` : ${piece}` : ""}. Envoyez aussi ` +
+          `une photo de : ${left}.` :
+        `Got your photo${piece ? ` of ${piece}` : ""}. Please also send a ` +
+          `photo of: ${left}.`;
+    case "done":
+      return fr ?
+        `Merci ! Photo reçue. ${name} vous enverra votre prix.` :
+        `Got your photo. ${name} will send your price.`;
+    case "too_large":
+      return fr ?
+        "Cette photo est trop lourde pour être envoyée ici (2 Mo au " +
+          "maximum). Utilisez le bouton « Ajouter une photo » du message " +
+          "précédent, ou envoyez une photo plus légère." :
+        "That photo is too big to send here (2 MB at most). Please use the " +
+          "\"Add a photo\" button in the earlier message, or send a " +
+          "smaller photo.";
+    default:
+      return fr ?
+        "Nous n'avons pas pu lire cette photo. Envoyez une image JPEG, " +
+          "PNG ou WebP, ou utilisez le bouton « Ajouter une photo »." :
+        "We could not read that photo. Please send a JPEG, PNG or WebP " +
+          "image, or use the \"Add a photo\" button.";
+  }
+}
+
+/**
+ * The note the customer's page shows: only what it needs.
+ *
+ * @param {object} request The stored request.
+ * @return {?{note: string, pieceIds: string[], done: boolean,
+ *   askedAt: string, source: string}} Null when nothing was asked or the
+ *   request is closed.
+ */
+function publicPhotoAsk(request) {
+  const ask = request?.photoAsk;
+  if (!ask || typeof ask !== "object" || !isOpenStatus(request.status)) {
+    return null;
+  }
+  const ms = Number(ask.askedAtMs) || 0;
+  return {
+    note: text(ask.note, PHOTO_ASK.NOTE_MAX),
+    pieceIds: (Array.isArray(ask.pieceIds) ? ask.pieceIds : []).map((id) =>
+      text(id, 10)),
+    done: Boolean(ask.doneAtMs),
+    askedAt: ms ? new Date(ms).toISOString() : "",
+    source: ask.source === PHOTO_ASK.SOURCE_CUSTOMER ?
+      PHOTO_ASK.SOURCE_CUSTOMER : PHOTO_ASK.SOURCE_BUSINESS,
+  };
+}
+
+/**
+ * @param {object} piece A stored piece.
+ * @param {"en"|"fr"} language The language.
+ * @return {string} What to call it: its description, else its kind.
+ */
+function pieceTitle(piece, language) {
+  const description = text(piece?.description, LIMIT.DESCRIPTION)
+      .replace(/\s+/g, " ");
+  if (description) return description;
+  const words = KIND_WORDS[language === "fr" ? "fr" : "en"];
+  return (words[piece?.kind] || words.other)[0];
+}
+
+/**
+ * {{3}} and {{5}} of the photo template: the asked pieces' titles joined
+ * with ", ", then ". " and the staff's note when there is one. One line, at
+ * most 300 characters; "your package" / "votre colis" when nothing names it.
+ *
+ * @param {object} request The stored request (with photoAsk).
+ * @return {{en: string, fr: string}} The two texts.
+ */
+function photoAskTemplateTexts(request) {
+  const ask = request?.photoAsk || {};
+  const note = text(ask.note, PHOTO_ASK.NOTE_MAX).replace(/\s+/g, " ");
+  const build = (language) => {
+    const head = photoAskPiecesText(request, language);
+    return (note ? `${head}. ${note}` : head).replace(/\s+/g, " ")
+        .slice(0, 300);
+  };
+  return {en: build("en"), fr: build("fr")};
+}
+
+/**
+ * The asked pieces' titles joined with ", " (no note); "your package" /
+ * "votre colis" when nothing names them.
+ *
+ * @param {object} request The stored request (with photoAsk).
+ * @param {"en"|"fr"} language The language.
+ * @return {string} The text.
+ */
+function photoAskPiecesText(request, language) {
+  const ask = request?.photoAsk || {};
+  const ids = Array.isArray(ask.pieceIds) ? ask.pieceIds : [];
+  const titles = (Array.isArray(request?.pieces) ? request.pieces : [])
+      .filter((p) => ids.includes(text(p.id, 10)))
+      .map((p) => pieceTitle(p, language)).join(", ");
+  return titles || (language === "fr" ? "votre colis" : "your package");
+}
+
+/**
+ * The app notification to the customer when the business asks for a photo.
+ *
+ * @param {object} request The stored request (with photoAsk).
+ * @param {"en"|"fr"} language The customer's language.
+ * @return {{title: string, body: string}} The words.
+ */
+function photoAskPushText(request, language) {
+  const fr = language === "fr";
+  const business = text(request?.businessName, 80) ||
+    (fr ? "L'entreprise" : "The business");
+  const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
+      .replace(/\s+/g, " ").slice(0, 200);
+  return fr ?
+    {title: `${business} demande une photo`,
+      body: `Ajoutez une photo de ${pieces} pour recevoir votre prix.`} :
+    {title: `${business} asked for a photo`,
+      body: `Add a photo of ${pieces} so they can send your price.`};
+}
+
+/**
+ * The words of the "add a photo" message to the customer, inside their
+ * WhatsApp window.
+ *
+ * @param {object} request The stored request.
+ * @param {string} url The customer's link.
+ * @return {{body: string, button: string}} In the request's language.
+ */
+function photoAskSessionText(request, url) {
+  const fr = request?.language === "fr";
+  const name = text(request?.sender?.name, 60);
+  const business = text(request?.businessName, 80);
+  const code = text(request?.code, 20);
+  const own = request?.photoAsk?.source === PHOTO_ASK.SOURCE_CUSTOMER;
+  const body = own ? (fr ?
+    `Bonjour ${name}, ${business} peut vous envoyer son prix pour votre ` +
+      `demande ${code} dès qu'elle voit votre photo. Ajoutez-la ici.` :
+    `Hi ${name}, ${business} can send your price for your request ${code} ` +
+      "as soon as it sees your photo. Add it here.") : (fr ?
+    `Bonjour ${name}, ${business} vous demande une photo pour votre ` +
+      `demande ${code}. Ajoutez-la ici et vous recevrez votre prix.` :
+    `Hi ${name}, ${business} asked for a photo for your request ${code}. ` +
+      "Add it here and you will get your price.");
+  const reply = fr ?
+    "Vous pouvez aussi répondre à ce message avec la photo." :
+    "You can also reply to this message with the photo.";
+  return {body: `${body}\n\n${reply}`.slice(0, 1000),
+    button: fr ? "Ajouter une photo" : "Add a photo", url: text(url, 500)};
+}
+
+// ---------------------------------------------------------------------------
 // Timers. Every write recomputes `nextAction`/`nextActionAt`; the hourly
 // sweep reads what is due.
 // ---------------------------------------------------------------------------
@@ -1557,6 +2651,11 @@ function quietAdjustedMs(atMs, zone, deadlineMs = 0, notBeforeMs = 0) {
  * The waiting-request reminders still to send to the business, earliest
  * first (docs/WAITING_REQUESTS.md). Only a request with no price yet.
  *
+ * While the business waits for a photo it asked for, the 1 h and 4 h
+ * reminders stop; they start again, counted from the photo's arrival, once
+ * it comes (one sent before the ask does not use up the one after). The
+ * comparison's end is a real deadline either way.
+ *
  * @param {object} request A stored request.
  * @param {number} [nowMs] Now, when known: a reminder already due while it
  *   is night there waits for the morning too (one overdue since the
@@ -1575,9 +2674,19 @@ function staffReminderPlan(request, nowMs = 0) {
     Number(request.ask?.answerByMs) || 0 : 0;
   const plan = [];
   const nightNow = nowMs > 0 && quietAdjustedMs(nowMs, zone) !== nowMs;
-  const add = (key, at) => {
+  const since = waitingSinceMs(request);
+  const onCustomer = businessWaitsForPhoto(request);
+  // Sent for this wait: once the photo has restarted the wait, a stamp from
+  // before it came does not count.
+  const wasSent = (key, restarts) => {
+    if (!sent[key]) return false;
+    if (!restarts || since <= created) return true;
+    const stamp = toMillis(sent[key]);
+    return !(stamp > 0 && stamp < since);
+  };
+  const add = (key, at, restarts = false) => {
     let atMs = at;
-    if (sent[key] || atMs === null) return;
+    if (wasSent(key, restarts) || atMs === null) return;
     if (nightNow && atMs <= nowMs) {
       atMs = quietAdjustedMs(nowMs, zone, answerBy, created);
       if (atMs === null || atMs <= nowMs) return;
@@ -1586,8 +2695,12 @@ function staffReminderPlan(request, nowMs = 0) {
     plan.push({key, atMs});
   };
   // 1 h and 4 h wait for the morning; past the comparison's end they drop.
-  add("staff1hAt", quietAdjustedMs(created + TIMER.STAFF_REMIND_1H_MS, zone));
-  add("staff4hAt", quietAdjustedMs(created + TIMER.STAFF_REMIND_4H_MS, zone));
+  if (!onCustomer) {
+    add("staff1hAt",
+        quietAdjustedMs(since + TIMER.STAFF_REMIND_1H_MS, zone), true);
+    add("staff4hAt",
+        quietAdjustedMs(since + TIMER.STAFF_REMIND_4H_MS, zone), true);
+  }
   if (answerBy && answerBy - TIMER.STAFF_ASK_ENDING_MS > created) {
     add("staffAskEndingAt", quietAdjustedMs(
         answerBy - TIMER.STAFF_ASK_ENDING_MS, zone, answerBy, created));
@@ -1761,9 +2874,9 @@ function nextTimer(request, extra = {}) {
 
 const KIND_WORDS = Object.freeze({
   en: {barrel: ["barrel", "barrels"], box: ["box", "boxes"],
-    other: ["item", "items"]},
+    other: ["item", "items"], car: ["car", "cars"]},
   fr: {barrel: ["baril", "barils"], box: ["carton", "cartons"],
-    other: ["article", "articles"]},
+    other: ["article", "articles"], car: ["voiture", "voitures"]},
 });
 
 /**
@@ -1774,11 +2887,13 @@ const KIND_WORDS = Object.freeze({
  */
 function describePieces(pieces, language) {
   const words = KIND_WORDS[language === "fr" ? "fr" : "en"];
-  const counts = {barrel: 0, box: 0, other: 0};
+  const counts = {barrel: 0, box: 0, other: 0, car: 0};
   for (const piece of Array.isArray(pieces) ? pieces : []) {
     if (counts[piece?.kind] !== undefined) counts[piece.kind] += 1;
   }
-  return PIECE_KINDS.filter((kind) => counts[kind] > 0)
+  // Cars first: it is the one thing a business reads before the rest.
+  return ["car", ...PIECE_KINDS.filter((kind) => kind !== "car")]
+      .filter((kind) => counts[kind] > 0)
       .map((kind) => `${counts[kind]} ${words[kind][counts[kind] === 1 ? 0 :
         1]}`)
       .join(", ");
@@ -1966,6 +3081,8 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     plannedWindow: request.plannedWindow?.from ? {
       from: text(request.plannedWindow.from, 5),
       to: text(request.plannedWindow.to, 5)} : null,
+    // A business with no hours of its own: no day, it contacts the customer.
+    handoffToArrange: request.handoffToArrange === true,
     shipMode: request.shipMode === "air" ? "air" : "sea",
     pickup: request.pickup ? {
       address: text(request.pickup.address, LIMIT.ADDRESS),
@@ -1985,6 +3102,7 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       boxSize: text(p.boxSize, 10),
       dimsIn: p.dimsIn || null,
       photoCount: Array.isArray(p.photoPaths) ? p.photoPaths.length : 0,
+      ...carView(p.car),
       // How the price list priced it (docs/PACKAGE_PRICE_LIST.md): the
       // page explains "up to 2 lb each" and "weighed at drop-off".
       price: p.price && typeof p.price === "object" ? {
@@ -2010,6 +3128,14 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       // docs/PRICE_CLARITY.md: Free lines, quoted lines, the normal price
       // and what the customer saves; one total hides the line prices.
       clarity: estimateDisplay.estimateClarityView(estimate),
+      // docs/DISCOUNT_FOR_EVERYTHING.md: what "I will send less" may keep
+      // (null: not offered), and the change the customer already made.
+      sendLess: sendLessOptions(request),
+      listChange: estimate.listChange &&
+          typeof estimate.listChange === "object" ? {
+            savedCents: Number(estimate.listChange.savedCents) || 0,
+            fromTotalCents: Number(estimate.listChange.fromTotalCents) || 0,
+          } : null,
       pickupFeeCents: Number(estimate.pickupFeeCents) || 0,
       pickupSchedule: estimate.pickupSchedule || null,
       note: text(estimate.note, LIMIT.NOTE),
@@ -2027,9 +3153,44 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       paidCents: Number(request.payment?.paidCents) || 0,
     },
     trackingCode: text(request.trackingCode, 40),
+    // The photo the business asked for ("Ask for a photo").
+    photoAsk: publicPhotoAsk(request),
+    // One entry per line Received made (a package and each car): a car gets
+    // its own code (docs/ONE_DOOR.md section 5). Absent on older requests.
+    lines: receivedLinesView(request.receivedLines),
     receivedAt: iso(request.receivedAtMs || request.receivedAt),
     timeZone: businessTimeZone(request.timeZone),
   };
+}
+
+/**
+ * The staff sections whose holders are told about a request (and who ring
+ * for it): the Containers section, always. A request to a business that
+ * takes cars only (`carsOnly`) also goes to the staff with the Transport
+ * section - the people who work its cars (docs/ONE_DOOR.md section 9). The
+ * owner is always told.
+ *
+ * @param {object} request The stored request.
+ * @return {string[]} The sections: any one of them is enough.
+ */
+function requestAlertSections(request) {
+  return request && request.carsOnly === true ?
+    ["containers", "transport"] : ["containers"];
+}
+
+/**
+ * The lines a received request became, as the customer's page shows them.
+ *
+ * @param {*} raw The stored `receivedLines`.
+ * @return {Array<{trackingCode: string, kind: string, label: string}>}
+ *   Each line's code, "package" or "car", and what it holds.
+ */
+function receivedLinesView(raw) {
+  return (Array.isArray(raw) ? raw : []).slice(0, 25).map((entry) => ({
+    trackingCode: text(entry?.trackingCode, 40),
+    kind: entry?.kind === "car" ? "car" : "package",
+    label: text(entry?.label, 160),
+  })).filter((entry) => entry.trackingCode);
 }
 
 // ---------------------------------------------------------------------------
@@ -2185,6 +3346,20 @@ function requestNotificationText(event, request, language) {
     case "card_paid":
       return {title: fr ? "Barils payés en ligne" : "Barrels paid online",
         body: `${who} · ${tail}`};
+    case "sent_less":
+      // The customer took items off a list whose discount was for
+      // everything: the rest is back at the normal price.
+      return {title: fr ? "Le client envoie moins" :
+        "The customer is sending less", body: fr ?
+        `${who} · prix normal ${moneyText(
+            Number(request.estimate?.totalCents) || 0, "fr")} · ${code}` :
+        `${who} · normal price ${moneyText(
+            Number(request.estimate?.totalCents) || 0, "en")} · ${code}`};
+    case "photo_added":
+      return {title: fr ? "Photo ajoutée par le client" :
+        "Customer added the photo", body: fr ?
+        `${who} a ajouté la photo demandée — demande ${code}` :
+        `${who} added the photo you asked for — request ${code}`};
     default:
       return {title: fr ? "Nouvelle demande d'envoi" : "New package request",
         body: `${who} · ${tail}`};
@@ -2192,6 +3367,10 @@ function requestNotificationText(event, request, language) {
 }
 
 module.exports = {
+  sendLessOptions,
+  sendLessPlan,
+  receivedLinesView,
+  requestAlertSections,
   shipsBySeaOf,
   normalizeRequestCode,
   staffReminderPlan,
@@ -2203,6 +3382,9 @@ module.exports = {
   HANDOFF,
   HANDOFFS,
   PIECE_KINDS,
+  cleanCar,
+  carView,
+  CAR_TRANSPORTS,
   PICKUP_WINDOWS,
   WEEK_DAYS,
   CONFIRMED_VIA,
@@ -2234,6 +3416,7 @@ module.exports = {
   weekHasHours,
   validateRequestSettings,
   requestSettingsOf,
+  areaOf,
   bringInLocations,
   requestOption,
   photoPathValid,
@@ -2274,4 +3457,27 @@ module.exports = {
   shipmentEndsCardRequest,
   cardRequestFromShipment,
   requestNotificationText,
+  PHOTO_ASK,
+  waitingForPhoto,
+  businessWaitsForPhoto,
+  waitingSinceMs,
+  photoAskDecision,
+  photoLaterAsk,
+  photoLaterHistory,
+  photoReminderDecision,
+  photoReminderPushText,
+  siblingPieceId,
+  outsideQuietHours,
+  addPhotoDecision,
+  imageTypeOfBytes,
+  cleanPhotoUpload,
+  cleanPhotoBytes,
+  photoAskTargetForPhone,
+  photoAskReplyText,
+  photoAskPiecesText,
+  photoAskPushText,
+  publicPhotoAsk,
+  photoAskSessionText,
+  pieceTitle,
+  photoAskTemplateTexts,
 };

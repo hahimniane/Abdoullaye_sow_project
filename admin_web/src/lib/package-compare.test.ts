@@ -8,6 +8,8 @@ import {
   addOtherLine,
   addWeightLine,
   airOffered,
+  pickupLeavesOutBusinesses,
+  pickupLeftOutText,
   priceBreakdown,
   seaOffered,
   startMode,
@@ -15,7 +17,11 @@ import {
   barrelQuantity,
   basketFor,
   buildCatalog,
-  businessesCountText,
+  acceptingHeading,
+  acceptingText,
+  limitedRows,
+  lineWaitsForPrice,
+  showMoreText,
   canReschedule,
   catalogWeightUnit,
   chooseCountry,
@@ -61,6 +67,7 @@ import {
   windowText,
   windowsForDay,
   type BasketLine,
+  type CompareRow,
   type PickupQuote,
   type SendDraft,
 } from "./package-compare.ts";
@@ -329,9 +336,22 @@ test("rows are worded: rating, departure and counts, in both languages", () => {
   assert.equal(departureText({ dateKey: "", source: "unconfirmed", approximate: false }, "air", "fr"), "Date de départ non confirmée");
   assert.equal(piecesCountText(1, "en"), "1 piece");
   assert.equal(piecesCountText(4, "en"), "4 pieces");
-  assert.equal(businessesCountText(1, "en"), "1 business ships there");
-  assert.equal(businessesCountText(3, "en"), "3 businesses ship there");
-  assert.equal(businessesCountText(3, "fr"), "3 entreprises expédient vers cette destination");
+});
+
+test("who is accepting requests is named, and never counted", () => {
+  const one = [{ businessName: "Dala Shipping" }];
+  const many = [{ businessName: "A" }, { businessName: "B" }, { businessName: "C" }];
+  assert.equal(acceptingText(one, "Sierra Leone", "en"), "Dala Shipping is accepting requests for Sierra Leone right now.");
+  assert.equal(acceptingText(one, "Sierra Leone", "fr"), "Sierra Leone : Dala Shipping accepte les demandes en ce moment.");
+  assert.equal(acceptingText(many, "Guinea", "en"), "These businesses are accepting requests for Guinea right now.");
+  assert.equal(acceptingText(many, "Guinée", "fr"), "Guinée : ces entreprises acceptent les demandes en ce moment.");
+  assert.equal(acceptingHeading("Sierra Leone", "en"), "Your shipping business");
+  assert.equal(acceptingHeading("Sierra Leone", "fr"), "Votre entreprise d’expédition");
+  // Two, five or fifty businesses read the same: no digit, in either language.
+  for (const n of [2, 5, 50]) {
+    const rows = Array.from({ length: n }, (_, i) => ({ businessName: `Company ${String.fromCharCode(65 + (i % 26))}` }));
+    for (const lang of ["en", "fr"] as const) assert.doesNotMatch(acceptingText(rows, "Guinea", lang), /\d/);
+  }
 });
 
 test("two-hour windows: hourly from opening to closing minus two hours", () => {
@@ -480,6 +500,8 @@ test("the payload carries the mode, channel, source, window and priced pieces", 
     pickupNote: "stale",
   };
   const payload = submitPayload(bring, DALA, { lang: "fr", idempotencyKey: "web-key-123456", viaBusiness: false });
+  assert.equal("photoLater" in payload, false);
+  assert.equal(submitPayload(bring, DALA, { lang: "fr", idempotencyKey: "web-key-123456", viaBusiness: false, photoLater: true }).photoLater, true);
   assert.deepEqual(payload, {
     businessId: "dala",
     destinationCountryId: "guinea",
@@ -524,15 +546,18 @@ test("the sent screen says what was agreed", () => {
   const confirmed = sentView({ ...base, status: "confirmed" }, "en");
   assert.equal(confirmed.title, "You’re all set — bring it Fri, Nov 6, 2–4 PM to 410 E 138th St");
   assert.equal(confirmed.totalLine, "Total: about $530.00");
-  assert.equal(confirmed.payNote, "Pay when you drop it off; the final price is set at the counter (weighed items).");
+  assert.equal(confirmed.payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
   const plain = sentView({ ...base, status: "confirmed", weighs: false }, "en");
   assert.equal(plain.totalLine, "Total: $530.00");
-  assert.equal(plain.payNote, "Pay when you drop it off.");
+  assert.equal(plain.payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
   const pickup = sentView({ ...base, status: "confirmed", handoff: "collect", place: "12 Grand Concourse" }, "en");
   assert.equal(pickup.title, "You’re all set — Dala Shipping will pick it up Fri, Nov 6, 2–4 PM at 12 Grand Concourse");
-  assert.equal(pickup.payNote, "Pay when it is picked up; the final price is set at the counter (weighed items).");
+  assert.equal(pickup.payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
   const waiting = sentView({ ...base, status: "new", totalCents: null }, "en");
-  assert.equal(waiting.title, "Dala Shipping will send the price for the items to quote on WhatsApp");
+  assert.equal(waiting.title, "Dala Shipping will send your price on WhatsApp.");
+  assert.equal(sentView({ ...base, status: "new", totalCents: null }, "fr").title, "Dala Shipping vous enverra votre prix sur WhatsApp.");
+  assert.equal(sentView({ ...base, status: "new", totalCents: null, partPriced: true }, "en").title, "Dala Shipping will send the rest of your price on WhatsApp.");
+  assert.equal(sentView({ ...base, status: "new", totalCents: null, partPriced: true }, "fr").title, "Dala Shipping vous enverra le reste de votre prix sur WhatsApp.");
   assert.equal(waiting.totalLine, "");
   assert.equal(waiting.plan, "You bring it Fri, Nov 6, 2–4 PM to 410 E 138th St.");
   assert.equal(sentView({ ...base, status: "confirmed", when: "ven. 6 nov., 14 h–16 h" }, "fr").title, "Tout est prêt — apportez-le ven. 6 nov., 14 h–16 h à 410 E 138th St");
@@ -703,8 +728,8 @@ test("a partly priced row names what is priced and what waits", () => {
   assert.equal(bronx.allPriced, false);
   const text = priceBreakdown(bronx, "en");
   assert.equal(text.priced, "Priced: Barrel $140.00");
-  assert.equal(text.waiting, "Waiting for a price: Suitcase, TV ×2");
-  assert.equal(priceBreakdown(bronx, "fr").waiting, "En attente de prix : Suitcase, TV ×2");
+  assert.equal(text.waiting, "The business will send a price for: Suitcase, TV ×2");
+  assert.equal(priceBreakdown(bronx, "fr").waiting, "L’entreprise enverra un prix pour : Suitcase, TV ×2");
   assert.match(priceBreakdown(bronx, "fr").priced, /^Prix connu : Baril /);
   // Nothing priced: no priced part, and the known total is empty (never $0).
   const none = compareRows([BRONX], { countryId: "guinea", mode: "sea", lines: lines.slice(1), handoff: "bring_in", quotes: [] })[0];
@@ -713,7 +738,112 @@ test("a partly priced row names what is priced and what waits", () => {
   // A pickup fee the business sets itself waits as "Pickup".
   const pick = compareRows([BRONX], { countryId: "guinea", mode: "sea", lines: lines.slice(0, 1), handoff: "collect", quotes: [] });
   if (pick[0]) {
-    assert.equal(priceBreakdown(pick[0], "en").waiting, "Waiting for a price: Pickup");
-    assert.equal(priceBreakdown(pick[0], "fr").waiting, "En attente de prix : Ramassage");
+    assert.equal(priceBreakdown(pick[0], "en").waiting, "The business will send a price for: Pickup");
+    assert.equal(priceBreakdown(pick[0], "fr").waiting, "L’entreprise enverra un prix pour : Collecte");
   }
+});
+
+test("sent screen: with no day chosen the business arranges the hand-over, and nothing says drop off", () => {
+  const base = { status: "new", handoff: "bring_in" as const, businessName: "Company C", when: "", place: "", totalCents: null, weighs: false };
+  const en = sentView(base, "en");
+  assert.equal(en.plan, "The business will contact you to arrange the hand-over.");
+  assert.equal(en.payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
+  const fr = sentView(base, "fr");
+  assert.equal(fr.plan, "L’entreprise vous contactera pour organiser la remise.");
+  assert.equal(fr.payNote, "Rien à payer maintenant. Vous payez l’entreprise à la remise de vos articles ; le prix final est fixé à la pesée.");
+  assert.equal(sentView({ ...base, when: "Wed, Dec 16" }, "en").payNote, "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.");
+});
+
+test("a long list shows its first rows, then everything on Show more", () => {
+  const make = (id: string, blocked = false) => ({ businessId: id, blocked }) as unknown as CompareRow;
+  const eight = Array.from({ length: 8 }, (_, i) => make(`b${i + 1}`));
+  const visible = { shown: eight, blocked: [make("x", true)] };
+  const collapsed = limitedRows(visible, false);
+  assert.deepEqual(collapsed.shown.map((r) => r.businessId), ["b1", "b2", "b3", "b4", "b5"]);
+  assert.deepEqual(collapsed.blocked, []);
+  assert.equal(collapsed.hasMore, true);
+  assert.deepEqual(collapsed.visibleIds, ["b1", "b2", "b3", "b4", "b5"]);
+  const expanded = limitedRows(visible, true);
+  assert.equal(expanded.shown.length, 8);
+  assert.equal(expanded.blocked.length, 1);
+  assert.equal(expanded.hasMore, false);
+  // Five or fewer: no button at all, blocked rows stay.
+  const five = limitedRows({ shown: eight.slice(0, 5), blocked: visible.blocked }, false);
+  assert.equal(five.hasMore, false);
+  assert.equal(five.shown.length, 5);
+  assert.equal(five.blocked.length, 1);
+  // A chosen business past the fifth is never hidden.
+  const kept = limitedRows(visible, false, ["b7"]);
+  assert.equal(kept.shown.length, 8);
+  assert.equal(kept.hasMore, false);
+});
+
+test("the Show more button carries no count", () => {
+  assert.equal(showMoreText("en"), "Show more");
+  assert.equal(showMoreText("fr"), "Voir plus");
+});
+
+test("a piece waits for a price by the same rule as a row's waiting list", () => {
+  const sea = option({ businessId: "a", businessName: "Company A", routes: { sea: { items: [], perLbCents: {}, boxPricesCents: { small: 3000 } }, air: null } });
+  const small = { key: "k1", type: "box", boxSize: "small", dims: null, quantity: 1, photos: [] } as BasketLine;
+  const large = { key: "k2", type: "box", boxSize: "large", dims: null, quantity: 1, photos: [] } as BasketLine;
+  const other = { key: "k3", type: "other", kind: "other", description: "TV", photos: [] } as BasketLine;
+  assert.equal(lineWaitsForPrice(sea, small, "sea"), false);
+  assert.equal(lineWaitsForPrice(sea, large, "sea"), true);
+  assert.equal(lineWaitsForPrice(sea, other, "sea"), true);
+  const row = compareRows([sea], { countryId: sea.country.id, mode: "sea", lines: [small, large, other], handoff: "bring_in", quotes: [] })[0];
+  assert.deepEqual(row.waitingItems.length, 2);
+  assert.equal(row.piecesToQuote, 2);
+});
+
+test("today is not offered when no window is left; the list starts at the first free day", async () => {
+  const { offerableDays } = await import("./package-compare.ts");
+  const zone = "America/New_York";
+  // 2026-11-03 at 18:10 New York (23:10 UTC): the 09:00-18:00 day is over.
+  const late = Date.UTC(2026, 10, 3, 23, 10, 0);
+  const days = dayChoices(WEEK, zone, "en", late);
+  const offered = offerableDays(days, { handoff: "bring_in", hours: WEEK, zone }, late);
+  assert.equal(days[0].key, "2026-11-03");
+  assert.notEqual(offered[0].key, "2026-11-03");
+  // At noon today is still offered.
+  const noonDays = dayChoices(WEEK, zone, "en", NOW);
+  assert.equal(offerableDays(noonDays, { handoff: "bring_in", hours: WEEK, zone }, NOW)[0].key, "2026-11-03");
+  // Closed days stay, marked closed.
+  assert.ok(offered.some((day) => !day.open));
+});
+
+test("pickup text lines: areas, fee and the renamed wording", async () => {
+  const { pickupAreasLine, pickupFeeLine } = await import("./package-compare.ts");
+  assert.equal(pickupAreasLine("Bronx, Queens", "en"), "Picks up in: Bronx, Queens");
+  assert.equal(pickupAreasLine("Bronx, Queens", "fr"), "Collecte à : Bronx, Queens");
+  assert.equal(pickupAreasLine("  ", "en"), "");
+  assert.equal(pickupFeeLine({ pickupFeeCents: null, pickupToQuote: true }, "en"), "Pickup fee: the business will confirm it");
+  assert.equal(pickupFeeLine({ pickupFeeCents: null, pickupToQuote: true }, "fr"), "Frais de collecte : à confirmer par l’entreprise");
+  assert.equal(pickupFeeLine({ pickupFeeCents: 1200, pickupToQuote: false }, "en"), "Pickup fee: $12.00");
+  assert.equal(pickupFeeLine({ pickupFeeCents: null, pickupToQuote: false }, "en"), "");
+});
+
+test("sort and filters: none under 3 rows, none that no row has data for", async () => {
+  const { compareTools } = await import("./package-compare.ts");
+  const base = compareRows(OPTIONS, { countryId: "guinea", mode: "sea", lines: BASKET, handoff: "bring_in", quotes: [] });
+  const make = (n: number, over: Partial<(typeof base)[number]>) => Array.from({ length: n }, (_, i) => ({ ...base[0], businessId: `b${i}`, ...over }));
+  assert.equal(compareTools(make(2, {}), "bring_in").show, false);
+  const bare = compareTools(make(3, { rating: null, reviewCount: 0, departureKey: "", picksUp: false, coversLoss: false }), "bring_in");
+  assert.deepEqual(bare.sorts, ["best", "price"]);
+  assert.deepEqual(bare.filters, []);
+  assert.equal(bare.show, true);
+  const rich = compareTools(make(3, { rating: 4.5, reviewCount: 3, departureKey: "2026-12-01", picksUp: true, coversLoss: true }), "bring_in");
+  assert.deepEqual(rich.sorts, ["best", "price", "rating", "soonest"]);
+  assert.deepEqual(rich.filters, ["picksUp", "coversLoss", "rated"]);
+  assert.equal(compareTools(make(3, { picksUp: true }), "collect").filters.includes("picksUp"), false);
+});
+
+test("pickup: the left-out line shows only when a business was left out for not picking up (no counts)", () => {
+  const input = { countryId: "guinea", mode: "sea" as const, lines: [BASKET[0]] };
+  const picks = option({ businessId: "p", businessName: "Picks Up", collect: { available: true, areas: "Bronx" }, routes: { sea: { items: [PHONE_A], perLbCents: {} }, air: null } });
+  assert.equal(pickupLeavesOutBusinesses([DALA, BRONX], { ...input, handoff: "collect" }), true, "Bronx Cargo does not pick up");
+  assert.equal(pickupLeavesOutBusinesses([picks], { ...input, handoff: "collect" }), false);
+  assert.equal(pickupLeavesOutBusinesses([DALA, BRONX], { ...input, handoff: "bring_in" }), false);
+  for (const lang of ["en", "fr"] as const) assert.doesNotMatch(pickupLeftOutText(lang).line + pickupLeftOutText(lang).action, /\d/);
+  assert.equal(pickupLeftOutText("fr").action, "« Je le dépose sur place ».");
 });

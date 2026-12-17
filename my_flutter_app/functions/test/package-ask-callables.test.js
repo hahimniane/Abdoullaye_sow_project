@@ -443,6 +443,39 @@ describe("creating an ask", () => {
     "photo_invalid");
   });
 
+  it("takes the customer's photo later from the ask's own link, for " +
+      "every business", async () => {
+    const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      Buffer.alloc(300, 7)]).toString("base64");
+    const addByAsk = (askToken, imageBase64 = JPEG) =>
+      functions.addPackageRequestPhotoByToken.run({
+        data: {askToken, imageBase64}, rawRequest: {}});
+    // Boxes with no photo, sent with "add the photo later".
+    const sent = await ask(["C", "E"], {photoLater: true});
+    const before = await children(sent.askId);
+    assert.equal(before.length, 2);
+    for (const kid of before) {
+      assert.equal(kid.photoAsk.source, "customer");
+      assert.equal(kid.pieces[0].photoPaths?.length || 0, 0);
+    }
+    assert.equal((await view(sent.token)).photoAskOpen, true);
+    const done = await addByAsk(sent.token);
+    assert.equal(done.success, true);
+    assert.equal(done.photoCount, 1);
+    // One upload reaches every business of the ask.
+    for (const kid of await children(sent.askId)) {
+      assert.equal(kid.pieces[0].photoPaths.length, 1, kid.businessId);
+      assert.ok(kid.pieces[0].photoPaths[0].startsWith(
+          `packageRequestPhotos/${kid.businessId}/`));
+    }
+    assert.equal((await view(sent.token)).photoAskOpen, false);
+    // Not a photo, a wrong link, and an ask that asked for no photo.
+    assert.equal(await reasonOf(addByAsk("x".repeat(43))), "ask_not_found");
+    const plain = await ask(["A", "B"]);
+    assert.equal((await view(plain.token)).photoAskOpen, false);
+    assert.equal(await reasonOf(addByAsk(plain.token)), "photo_not_asked");
+  });
+
   it("serves the WhatsApp form's session uid", async () => {
     const data = asksFor(["A", "B"], {channel: "whatsapp"});
     const digits = data.sender.phoneE164.replace(/\D/g, "");
@@ -1289,7 +1322,7 @@ describe("the WhatsApp form's finish", () => {
       assert.equal(whatsappCalls.length, 1);
       assert.equal(whatsappCalls[0].type, "text");
       const text = whatsappCalls[0].text.body;
-      assert.match(text, /went to 3 businesses/);
+      assert.match(text, /Your request was sent/);
       assert.match(text, /2 prices already in, lowest \$70/);
       assert.ok(text.includes(`https://customer.laawoldigital.com/a/${
         "T".repeat(43)}`));

@@ -208,7 +208,8 @@ describe("function instance budget", () => {
   // Cloud Run counts cpu x maxInstances of EVERY deployed function against
   // the regional CPU quota; ~1,800 reserved CPUs already failed a deploy
   // (see the setGlobalOptions comment). Keep well under it.
-  const RESERVED_CPU_BUDGET = 1010; // 2026-12-14: +2 for Insights
+  // 2026-12-14: +2 for Insights; 2026-12-15: +3 for addPackageRequestPhoto
+  const RESERVED_CPU_BUDGET = 1013;
 
   it("stays under the reserved-CPU budget", () => {
     const globalMatch =

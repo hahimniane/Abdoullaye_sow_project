@@ -169,6 +169,12 @@
     return (window.LaawolI18n && window.LaawolI18n.getLang &&
       window.LaawolI18n.getLang()) === "en" ? "en" : "fr";
   }
+  // The app opens in the language of this page.
+  function withLang(href) {
+    if (href.indexOf(CUSTOMER) !== 0 || /[?&]lang=/.test(href)) return href;
+    var rest = href.slice(CUSTOMER.length) || "/";
+    return CUSTOMER + rest + (rest.indexOf("?") > -1 ? "&" : "?") + "lang=" + lang();
+  }
   function norm(s) {
     return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   }
@@ -260,7 +266,7 @@
     var html = esc(intent[L]);
     if (intent.actions && intent.actions.length) {
       html += '<span class="lc-actions">' + intent.actions.map(function (a) {
-        return '<a class="lc-action" href="' + a.href + '">' + esc(a[L]) + "</a>";
+        return '<a class="lc-action" href="' + withLang(a.href) + '">' + esc(a[L]) + "</a>";
       }).join("") + "</span>";
     }
     pushBubble("bot", html);
@@ -308,7 +314,7 @@
         var label = u.indexOf("customer.") > -1 ?
           (lang() === "en" ? "Open Laawol online" : "Ouvrir Laawol en ligne") :
           u.split("/").pop().replace(".html", "") || "laawoldigital.com";
-        return '<a class="lc-action" href="' + u + '">' + esc(label) + "</a>";
+        return '<a class="lc-action" href="' + withLang(u) + '">' + esc(label) + "</a>";
       }).join("") + "</span>";
     }
     pushBubble("bot", html);
@@ -389,6 +395,7 @@
     function toggle(want) {
       open = want === undefined ? !open : want;
       panel.classList.toggle("open", open);
+      document.documentElement.classList.toggle("chat-open", open);
       fab.classList.toggle("open", open);
       if (open && !log.childElementCount) {
         pushBubble("bot", esc(UI[lang()].hello));
@@ -397,6 +404,28 @@
       if (open) input.focus();
     }
     fab.addEventListener("click", function () { toggle(); });
+    // On phones the round button is gone: the assistant opens from the menu and from the footer.
+    var entry = lang() === "en" ? "Ask a question" : "Poser une question";
+    var menu = document.getElementById("mobileMenu");
+    if (menu) {
+      var item = el("button", "menu-assistant", esc(entry));
+      item.type = "button";
+      item.addEventListener("click", function () {
+        menu.classList.remove("open");
+        document.documentElement.classList.remove("menu-open");
+        var t = document.getElementById("navToggle");
+        if (t) t.setAttribute("aria-expanded", "false");
+        toggle(true);
+      });
+      menu.appendChild(item);
+    }
+    var cols = document.querySelectorAll(".site-footer .footer-col");
+    if (cols.length) {
+      var foot = el("a", "", esc(UI[lang()].title));
+      foot.href = "#assistant";
+      foot.addEventListener("click", function (e) { e.preventDefault(); toggle(true); });
+      cols[cols.length - 1].appendChild(foot);
+    }
     panel.querySelector(".lc-x").addEventListener("click", function () { toggle(false); });
     panel.querySelector(".lc-form").addEventListener("submit", function (e) {
       e.preventDefault();

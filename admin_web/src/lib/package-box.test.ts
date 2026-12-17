@@ -16,8 +16,9 @@ test("names, examples and limits in both languages", () => {
   assert.equal(boxSizeName("xl", "fr"), "Très grande");
   assert.equal(boxSizeExample("large", "en"), "About a TV box");
   assert.equal(boxSizeExample("small", "fr"), "Environ une boîte à chaussures");
-  assert.equal(boxSizeLimit("medium", "en"), "Up to 24 × 18 × 18 in");
-  assert.equal(boxSizeLimit("medium", "fr"), "Jusqu’à 24 × 18 × 18 po");
+  assert.equal(boxSizeLimit("medium", "en"), "Up to 24 × 18 × 18 in (61 × 46 × 46 cm)");
+  assert.equal(boxSizeLimit("medium", "fr"), "Jusqu’à 24 × 18 × 18 po (61 × 46 × 46 cm)");
+  assert.equal(boxSizeLimit("xl", "fr"), "Plus grande que la grande boîte");
   assert.equal(boxSizeLimit("xl", "en"), "Bigger than Large");
   assert.equal(boxSizeLabel("large", "en"), "Large box");
   assert.equal(boxSizeLabel("large", "fr"), "Grande boîte");
@@ -148,4 +149,14 @@ test("the designer opens at inches that really are the size it was opened from",
   for (const id of BOX_SIZE_IDS) assert.equal(sizeForDims(typicalDims(id)), id, id);
   typicalDims("small").l = 99;
   assert.equal(typicalDims("small").l, 14, "a copy, never the shared object");
+});
+
+test("a box piece's description is not shown twice beside its box line", async () => {
+  const { pieceDescriptionAddsToBox } = await import("./package-box.ts");
+  const piece = { kind: "box", boxSize: "small", description: "Small box" };
+  assert.equal(pieceDescriptionAddsToBox(piece, "Small box", "en"), false);
+  assert.equal(pieceDescriptionAddsToBox({ kind: "box", boxSize: "xl", description: "3 × Extra large box" }, "3 × Extra large box", "en"), false);
+  assert.equal(pieceDescriptionAddsToBox(piece, "Wedding dresses", "en"), true);
+  assert.equal(pieceDescriptionAddsToBox({ kind: "other", description: "Clothes" }, "Clothes", "en"), true);
+  assert.equal(pieceDescriptionAddsToBox(piece, "", "en"), false);
 });

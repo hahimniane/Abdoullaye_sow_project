@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
+import { LinkNotWorking } from "@/components/link-not-working";
+import { consoleHostKind } from "@/lib/console-host";
 import { cardPathRedirect } from "@/lib/business-card";
 import { useFrenchDomTranslation } from "@/lib/french-dom-runtime";
 import { requestPathRedirect } from "@/lib/package-requests";
@@ -16,12 +18,16 @@ export default function NotFound() {
   // invitation's Accept button (/j/<token>) is forwarded the same way, and
   // so is a business card's QR (/c/<code>).
   const [forwarding, setForwarding] = useState(false);
+  const [customerHost, setCustomerHost] = useState(false);
   useEffect(() => {
     const target =
       requestPathRedirect(window.location.pathname) ||
       staffInvitePathRedirect(window.location.pathname) ||
       cardPathRedirect(window.location.pathname);
-    if (!target) return;
+    if (!target) {
+      setCustomerHost(consoleHostKind(window.location.hostname) === "customer");
+      return;
+    }
     setForwarding(true);
     window.location.replace(target);
   }, []);
@@ -32,6 +38,15 @@ export default function NotFound() {
         <section className="center-panel">
           <span className="loading-spinner" />
         </section>
+      </main>
+    );
+  }
+
+  // The customer site: a branded "this link doesn't work anymore", in the visitor's language.
+  if (customerHost) {
+    return (
+      <main className="app-shell">
+        <LinkNotWorking />
       </main>
     );
   }

@@ -205,6 +205,9 @@ function parseWebhook(body) {
             // An ask sent to several businesses
             // (docs/ASK_BUSINESSES.md): the link's token.
             askToken: String(params.ask_token || ""),
+            // Left a number for a country nobody ships to yet
+            // (docs/COUNTRY_WAITLIST.md): the catalog id.
+            waitlistCountry: String(params.waitlist_country || ""),
           };
           event.text = "";
         } else if (type === "interactive") {

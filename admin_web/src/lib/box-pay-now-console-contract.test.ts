@@ -16,7 +16,7 @@ const mount3d = read("src/components/box-designer/box-3d-mount.ts");
 const css = read("src/app/globals.css");
 
 test("the Send a package form offers box lines on Sea only, and Air keeps its Box kind", () => {
-  assert.match(form, /\{sea && \(\s*<div className="pkr-group">\s*<h3>Boxes<\/h3>/);
+  assert.match(form, /\{sea && \(\s*<div className="pkr-group">\s*<h3 data-no-translate>\{lang === "fr" \? "Boîtes" : "Boxes"\}<\/h3>/);
   assert.match(form, /addOtherLine\(lines, sea \? "other" : "box"\)/);
   assert.match(form, /\{!sea && \(\s*<div className="pkr-segments" role="radiogroup" aria-label="What is it\?">/);
   assert.match(form, /BOX_PHOTO_LIMIT/, "3 photos on a box line");

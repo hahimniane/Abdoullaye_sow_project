@@ -72,6 +72,12 @@ The rules:
   `"$130.00 (you save $10.00)"` / `"130,00 $ (économie 10,00 $)"`. The
   variable stays within Meta's 40-character cap.
 
+### A discount for the whole list
+
+A discount can be marked "Only if they send everything"
+(`estimate.forAll`): when the customer sends less, what is left goes back to
+the normal price. See `docs/DISCOUNT_FOR_EVERYTHING.md`.
+
 ## 4. Before the customer sends
 
 These places say **Known so far** instead of "Total" while some items are

@@ -98,9 +98,16 @@ export function composeInternationalPhone(
     return digits ? `+${digits}` : "";
   }
   const code = callingCode.replace(/\D/g, "");
-  const national = nationalNumber.replace(/\D/g, "");
+  let national = nationalNumber.replace(/\D/g, "");
+  // People type the trunk "0" of their own country ("076 123 456", "0621 ..."): it is not part of the
+  // international number, so one leading 0 is dropped. Not for +1 (no trunk 0 there; US numbers are
+  // untouched) nor +39 (Italian numbers keep their 0).
+  if (!KEEPS_LEADING_ZERO.includes(code) && national.startsWith("0")) national = national.slice(1);
   return code && national ? `+${code}${national}` : "";
 }
+
+/** Calling codes whose national numbers are left exactly as typed. */
+const KEEPS_LEADING_ZERO: readonly string[] = ["1", "39"];
 
 /**
  * The country a phone field shows. The stored number wins when it names one

@@ -6,6 +6,7 @@ import test from "node:test";
 import { customerServiceFromLocation } from "./customer-service-intent.ts";
 import { serviceEntryApplies } from "./console-routing.ts";
 import { translateValue } from "./french-dom.ts";
+import { areaText } from "./package-requests.ts";
 import { businessTargetForNotification } from "./notification-routing.ts";
 import { containerLineTitle } from "./container-manifest.ts";
 import { newPieceDraft as newLinePieceDraft } from "./piece-drafts.ts";
@@ -33,6 +34,10 @@ import {
   readDollars,
   receiveDraftsFrom,
   receivedLineStub,
+  receivedLineStubs,
+  receiveCarDraftsFrom,
+  receiveCarProblems,
+  receivePrefillOnePrice,
   receivePayload,
   receivePrefillCents,
   receivePrefillPickupFeeCents,
@@ -501,7 +506,10 @@ test("every request screen string has a French translation", () => {
     for (const value of Object.values(table)) strings.add(value);
   }
   // Names, codes and units that read the same in both languages.
-  const same = new Set(["Total", "Containers", "History", "Pickup", "Estimate", "Expected", "Received", "Box", "Other", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "PM", "UTC", "your-business", "R-K7M4P", "Reçu", "Saving...", "Sending...", "Loading…", "Kilos (kg)"]);
+  const same = new Set(["Total", "Containers", "History", "Pickup", "Estimate", "Expected", "Received", "Box", "Other", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "PM", "UTC", "your-business", "R-K7M4P", "Reçu", "Saving...", "Sending...", "Loading…", "Kilos (kg)",
+    // Written in both languages in code (data-no-translate), chosen by the page language.
+    "Boîtes", "Choisissez un créneau de 2 heures pendant les heures d’ouverture.", "Pick a 2-hour window during opening hours.", "Envoyer ma demande", "Rue, ville, État, code postal", "Street, city, state, ZIP",
+    "Indiquez l’adresse de collecte : rue, ville, État et code postal.", "Enter the pickup address: street, city, state and ZIP."]);
   const missing = [...strings].filter((value) => !same.has(value) && translateValue(value, "fr") === value);
   assert.deepEqual(missing, []);
 });
@@ -514,4 +522,95 @@ test("the homepage link opens Send a package on its destination (?to=GN)", () =>
   assert.equal(linkedCountryId("?to=LR", options), "", "no business ships there yet");
   assert.equal(linkedCountryId("?to=guinea", options), "", "codes only");
   assert.equal(linkedCountryId("?service=barrel", options), "");
+});
+
+// ---------------------------------------------------------------------------
+// A car at Received is its own car line (docs/ONE_DOOR.md section 5).
+// ---------------------------------------------------------------------------
+
+const MIXED = {
+  id: "r1",
+  handoff: "bring_in",
+  pieces: [
+    { id: "p1", kind: "barrel", description: "Barrel", estimateCents: 9000 },
+    { id: "p2", kind: "car", description: "2015 Toyota Camry", estimateCents: 50000, car: { year: 2015, make: "Toyota", model: "Camry", runs: true, vin: "", transport: "" } },
+    { id: "p3", kind: "car", description: "2012 Honda Civic", estimateCents: 40000, car: { year: 2012, make: "Honda", model: "Civic", runs: false, vin: "1HGCM82633A004352", transport: "open" } },
+  ],
+};
+
+test("Received keeps cars out of the pieces editor and lists each car with its VIN and estimate", () => {
+  assert.deepEqual(receiveDraftsFrom(MIXED).map((draft) => draft.id), ["p1"]);
+  const cars = receiveCarDraftsFrom(MIXED);
+  assert.deepEqual(cars.map((car) => [car.id, car.name, car.vin, car.price]), [
+    ["p2", "2015 Toyota Camry", "", "500"],
+    ["p3", "2012 Honda Civic", "1HGCM82633A004352", "400"],
+  ]);
+});
+
+test("a car needs a VIN of 6 or more characters, no repeat, and a price", () => {
+  const cars = receiveCarDraftsFrom(MIXED);
+  assert.deepEqual(receiveCarProblems(cars), ["vin_required"]);
+  const filled = cars.map((car) => (car.vin ? car : { ...car, vin: "abc123" }));
+  assert.deepEqual(receiveCarProblems(filled), []);
+  assert.deepEqual(receiveCarProblems(filled.map((car) => ({ ...car, vin: "ABC123" }))), ["vin_duplicate"]);
+  assert.deepEqual(receiveCarProblems([{ ...filled[0], price: "" }]), ["price_required"]);
+});
+
+test("the receive payload carries each car by id with its VIN and price beside the pieces", () => {
+  const cars = receiveCarDraftsFrom(MIXED).map((car) => (car.vin ? car : { ...car, vin: "abc123" }));
+  const payload = receivePayload(receiveDraftsFrom(MIXED), null, undefined, cars);
+  assert.equal(payload.error, "");
+  assert.deepEqual(payload.pieces.filter((piece) => (piece as { kind: string }).kind === "car"), [
+    { id: "p2", kind: "car", vin: "ABC123", priceCents: 50000 },
+    { id: "p3", kind: "car", vin: "1HGCM82633A004352", priceCents: 40000 },
+  ]);
+  // Cars only: no pieces editor, still sent.
+  const only = receivePayload([], null, undefined, cars);
+  assert.equal(only.error, "");
+  assert.equal(only.pieces.length, 2);
+  // A car without a VIN stops Received.
+  assert.equal(receivePayload(receiveDraftsFrom(MIXED), null, undefined, receiveCarDraftsFrom(MIXED)).error, "vin_required");
+  assert.equal(receivePayload([], null, undefined, []).error, "pieces_required");
+});
+
+test("one price for the package leaves the cars out", () => {
+  assert.equal(receivePrefillOnePrice(MIXED), "90");
+});
+
+test("Received answers several lines: a stub for each and every code in the flash", () => {
+  const result = {
+    lineId: "l1",
+    trackingCode: "LAA-1",
+    lines: [
+      { lineId: "l1", trackingCode: "LAA-1", kind: "package", label: "Barrel", pieceIds: ["p1"] },
+      { lineId: "l2", trackingCode: "LAA-2", kind: "car", label: "2015 Toyota Camry", pieceIds: ["p2"] },
+      { lineId: "l3", trackingCode: "LAA-3", kind: "car", label: "2012 Honda Civic", pieceIds: ["p3"] },
+    ],
+  };
+  const stubs = receivedLineStubs(result, [{ id: "p1", kind: "barrel" } as never], null);
+  assert.deepEqual(stubs.map((stub) => stub.id), ["l1", "l2", "l3"]);
+  assert.equal(stubs[1].kind, "car");
+  assert.match(receivedFlash("LAA-1", false, "en", ["LAA-1", "LAA-2", "LAA-3"]), /LAA-1, LAA-2, LAA-3/);
+  assert.match(receivedFlash("LAA-1", false, "fr", ["LAA-1", "LAA-2"]), /Reçu : LAA-1, LAA-2/);
+  // An older server: one line, today's wording.
+  assert.equal(receivedFlash("LAA-1", false, "en"), "Received: LAA-1. It is in the Waiting list.");
+  assert.equal(receivedLineStubs({ lineId: "l1", trackingCode: "LAA-1" }, [], null).length, 1);
+});
+
+test("where a business is: city and 2-letter state, nothing when unknown, never a street", () => {
+  assert.equal(areaText({ area: { city: "Bronx", state: "NY" } }), "Bronx, NY");
+  assert.equal(areaText({ area: { city: " Atlanta ", state: "ga" } }), "Atlanta, GA");
+  assert.equal(areaText({ area: { city: "Dallas", state: "" } }), "Dallas");
+  assert.equal(areaText({ area: { city: "Dallas", state: "Texas" } }), "Dallas");
+  assert.equal(areaText({ area: { city: "", state: "TX" } }), "");
+  assert.equal(areaText({ area: { city: "", state: "" } }), "");
+  assert.equal(areaText({}), "");
+  assert.equal(areaText(null), "");
+  assert.equal(areaText(undefined), "");
+  assert.equal(areaText({ area: { city: 7, state: null } }), "");
+});
+
+test("an older server's option (no area) still reads: the row shows no place", () => {
+  const stored = JSON.parse(JSON.stringify({ businessId: "a", businessName: "A", country: { id: "gn", name: "Guinea" } }));
+  assert.equal(areaText(stored), "");
 });

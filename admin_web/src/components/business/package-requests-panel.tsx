@@ -23,7 +23,10 @@ import {
 } from "lucide-react";
 
 import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
+import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-ask-box";
+import { pieceDescriptionAddsToBox } from "@/lib/package-box";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
+import { RequestCarDetail } from "@/components/request-car-detail";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
 import { PiecesEditor } from "@/components/business/pieces-editor";
@@ -89,7 +92,13 @@ import {
   readDollars,
   receiveDraftsFrom,
   receivePrefillOnePrice,
-  receivedLineStub,
+  receivePrefillCents,
+  requestForAllSavedCents,
+  requestContactSealed,
+  requestListChange,
+  receivedLineStubs,
+  receiveCarDraftsFrom,
+  type ReceiveCarDraft,
   receivePayload,
   receivePrefillPickupFeeCents,
   receiveTakesPickupFee,
@@ -215,6 +224,10 @@ function WhenLine({ row }: { row: Row }) {
 }
 
 function WhatsAppLine({ row }: { row: Row }) {
+  // No number to call while it is hidden.
+  if (row.whatsappUnreachable === true && requestContactSealed(row)) {
+    return <small className="pkq-warn"><Phone aria-hidden="true" size={13} /> Customer not reachable on WhatsApp yet.</small>;
+  }
   if (row.whatsappUnreachable === true) {
     return <small className="pkq-warn"><Phone aria-hidden="true" size={13} /> Customer not reachable on WhatsApp — call them.</small>;
   }
@@ -233,11 +246,13 @@ function WhatsAppLine({ row }: { row: Row }) {
 function PersonLines({ row, withMessage = false }: { row: Row; withMessage?: boolean }) {
   const sender = asRow(row.sender);
   const receiver = asRow(row.receiver);
+  const sealed = requestContactSealed(row);
   return (
     <span className="pkq-people">
       <strong data-no-translate>{str(sender.name)}</strong>
-      <small data-no-translate>{str(sender.phoneE164)}</small>
+      {!sealed && <small data-no-translate>{str(sender.phoneE164)}</small>}
       {str(receiver.name) && <small data-no-translate>→ {str(receiver.name)}{str(receiver.phoneE164) ? ` · ${str(receiver.phoneE164)}` : ""}</small>}
+      {sealed && <ContactLockLine />}
       {/* Never inside the clickable request card (a button in a button). */}
       {withMessage && <MessageCustomerButton row={row} />}
     </span>
@@ -364,7 +379,9 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
       )}
       <p className="panel-lede">Customers ask on your request link. Send each one an estimate on WhatsApp; confirmed requests wait in the Waiting list as Expected.</p>
       {business && !asRow(business.packageRequestSettings).acceptRequests && (
-        <p className="pkq-banner" role="status">You are not taking new requests. Turn them on in Request settings; open requests continue either way.</p>
+        (Array.isArray(business.enabledServices) ? business.enabledServices : []).includes("carTransport")
+          ? <p className="pkq-banner" role="status">You are not taking package requests. Customers can still send you cars here. Turn package requests on in Request settings; open requests continue either way.</p>
+          : <p className="pkq-banner" role="status">You are not taking new requests. Turn them on in Request settings; open requests continue either way.</p>
       )}
       {error && <div className="lst-form-error" role="alert">{error}</div>}
       {loading && rows.length === 0 ? (
@@ -396,9 +413,11 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                 <PersonLines row={row} />
                 <WhenLine row={row} />
                 <RequestPhotos linked={false} paths={requestPhotoPaths(requestPieces(row))} />
+                <WaitingForPhotoBadge row={row} />
                 {estimate && (
                   <small><span>Estimate</span> <span data-no-translate>{`v${estimate.version} · ${moneyText(estimate.totalCents, lang())}`}</span></small>
                 )}
+                <ListChangeLine row={row} />
                 {lock.lockedByOther && (
                   <small className="pkq-lock"><Lock aria-hidden="true" size={13} /> <span data-no-translate>{lock.name}</span> <span>is writing the estimate</span></small>
                 )}
@@ -435,6 +454,21 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
 // ---------------------------------------------------------------------------
 
 /** "Name and number appear when the customer chooses you": the contact is not stored on the request until then. */
+/**
+ * The customer took items off a list whose discount was for everything
+ * (docs/DISCOUNT_FOR_EVERYTHING.md): the price shown is the normal one,
+ * until the business sends its own.
+ */
+function ListChangeLine({ row }: { row: Row }) {
+  if (!requestListChange(row)) return null;
+  return <small className="pkq-listchange">The customer is sending less. The price is back to normal. You can still send a discount.</small>;
+}
+
+/** A request found on Laawol: the numbers come when the customer accepts the price (docs/REQUEST_CONTACT.md). */
+function ContactLockLine() {
+  return <small className="pkq-lock"><Lock aria-hidden="true" size={13} /> <span>The number appears when the customer accepts the price</span></small>;
+}
+
 function AskLockLine() {
   return <small className="pkq-lock"><Lock aria-hidden="true" size={13} /> <span>Name and number appear when the customer chooses you</span></small>;
 }
@@ -620,7 +654,7 @@ function HistoryList({ row }: { row: Row }) {
   if (entries.length === 0) return null;
   return (
     <details className="pkq-history">
-      <summary><History size={14} aria-hidden="true" /> History</summary>
+      <summary><History size={14} aria-hidden="true" /> <span>History</span> <span data-no-translate>{`(${entries.length})`}</span></summary>
       <ul>
         {entries.map((entry, index) => (
           <li key={index}>
@@ -798,6 +832,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
             <WhenLine row={row} />
             {!isAsk && <WhatsAppLine row={row} />}
           </div>
+          {!isAsk && <PhotoAskBox businessId={businessId} onFlash={onFlash} row={row} />}
           {pieces.length > 1 && (
             <label className="pkq-one-total">
               <input checked={draft.oneTotal} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, oneTotal: event.target.checked }))} type="checkbox" />
@@ -822,7 +857,8 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                     ) : (
                       <small className="pkq-tag quote">Needs your price</small>
                     )}
-                    {piece.description && <small data-no-translate>{piece.description}</small>}
+                    {piece.description && pieceDescriptionAddsToBox(rawPieces[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
+                    <RequestCarDetail lang={l} piece={rawPieces[index]} />
                     <RequestBoxDetail lang={l} piece={rawPieces[index]} />
                     <RequestPhotos paths={piece.photoPaths} />
                   </span>
@@ -908,6 +944,15 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               <span data-no-translate>{l === "fr" ? `(économie ${moneyText(savings.savedCents, l)})` : `(saves ${moneyText(savings.savedCents, l)})`}</span>
             </p>
           )}
+          {savings && savings.savedCents > 0 && (
+            <label className="pkq-forall">
+              <input checked={draft.forAll === true} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, forAll: event.target.checked }))} type="checkbox" />
+              <span>
+                <strong>Only if they send everything</strong>
+                <small>If they bring less, the price goes back to normal. You can still keep the discount.</small>
+              </span>
+            </label>
+          )}
           {isAsk && usualRange && (
             <div className="pkq-usual">
               <strong>Usual price on Laawol</strong>
@@ -933,7 +978,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
         </div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost danger" disabled={Boolean(busy)} onClick={() => setClosing(true)} type="button"><XCircle size={16} aria-hidden="true" /> {isAsk ? "Not for us" : status === "confirmed" ? "Cancel request" : "Decline request"}</button>
-          {status === "estimate_sent" && estimate && !isAsk && (
+          {status === "estimate_sent" && estimate && !isAsk && !requestContactSealed(row) && (
             <button className="lst-btn ghost" data-loading={busy === "phone"} disabled={Boolean(busy)} onClick={() => void agreedByPhone()} type="button"><Phone size={16} aria-hidden="true" /> Customer agreed by phone</button>
           )}
           <button className="lst-add" data-loading={busy === "send"} disabled={!editable || Boolean(busy)} onClick={() => void send()} type="button">
@@ -1033,7 +1078,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
   const coming = useMemo(() => comingToday(expected, todayKey), [expected, todayKey]);
   const [receiving, setReceiving] = useState<Row | null>(null);
   const [cancelling, setCancelling] = useState("");
-  const [labels, setLabels] = useState<Row | null>(null);
+  const [labels, setLabels] = useState<Row[] | null>(null);
   const [detailId, setDetailId] = useState("");
   const detail = expected.find((row) => str(row.id) === detailId) ?? null;
   // The counter's lookup by the customer's code (docs/AIR_PACKAGES.md §4.10):
@@ -1107,7 +1152,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
       {detail && <RequestDetailDialog businessId={businessId} canRefund={canRefund} onClose={() => setDetailId("")} onFlash={onFlash} row={detail} />}
       {/* The labels dialog outlives the list: receiving the last expected
           request empties it, and the labels for that package must still print. */}
-      {labels && <ContainerLabelsDialog businessId={businessId} line={labels} lines={[labels]} onClose={() => setLabels(null)} />}
+      {labels && <ContainerLabelsDialog businessId={businessId} line={labels[0]} lines={labels} onClose={() => setLabels(null)} />}
     </>
   );
   if (expected.length === 0) {
@@ -1154,6 +1199,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
               <RequestTitle row={row} />
               <PersonLines row={row} withMessage />
               <WhenLine row={row} />
+              <ListChangeLine row={row} />
               <span className="pkq-badges">
                 {isChosenAsk(row) && <span className="status-pill ok">The customer chose you</span>}
                 {card && <span className="status-pill ok"><CreditCard aria-hidden="true" size={12} /> Paid online</span>}
@@ -1210,7 +1256,8 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
               <div className="pkq-piece" key={piece.id}>
                 <span>
                   <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, l)}</span></strong>
-                  {piece.description && <small data-no-translate>{piece.description}</small>}
+                  {piece.description && pieceDescriptionAddsToBox(raw[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
+                  <RequestCarDetail lang={l} piece={raw[index]} />
                   <RequestBoxDetail lang={l} piece={raw[index]} />
                   <RequestPhotos paths={piece.photoPaths} />
                 </span>
@@ -1234,7 +1281,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
   row: Row;
   staffOptions: readonly { id: string; name: string }[];
   onClose: () => void;
-  onReceived: (line: Row) => void;
+  onReceived: (lines: Row[]) => void;
   onFlash: (message: string) => void;
   shipsByAir?: boolean;
   priceMode?: PriceMode;
@@ -1245,6 +1292,9 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
   // The load as it arrived: the request's pieces in phase 1's pieces editor
   // (the counter's), plus or minus what the customer actually brought.
   const [pieces, setPieces] = useState<PieceDraft[]>(() => receiveDraftsFrom(row));
+  // Each car of the request becomes a car line of its own: its VIN and price are typed here.
+  const [cars, setCars] = useState<ReceiveCarDraft[]>(() => receiveCarDraftsFrom(row));
+  const carsOnlyRequest = cars.length > 0 && pieces.length === 0;
   // One price for the whole package: opens on the estimate's total (pickup fee
   // left out) when every piece has an estimate (docs/PACKAGE_ONE_PRICE.md).
   const onePriceMode = priceMode === PRICE_MODE.PACKAGE;
@@ -1298,15 +1348,48 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
       }
     }
   }
+  // A discount "only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md):
+  // once a piece of the request is taken off, what came opens at the normal
+  // price. Staff may keep the discount; a price they typed is never touched.
+  const forAllSaved = useMemo(() => requestForAllSavedCents(row), [row]);
+  const [keepDiscount, setKeepDiscount] = useState(false);
+  const someMissing = forAllSaved > 0 && requestPieces(row).some((piece) => piece.kind !== "car" && !pieces.some((draft) => draft.id === piece.id));
+  const priceBasis: "estimate" | "normal" = someMissing && !keepDiscount ? "normal" : "estimate";
+  const basisApplied = useRef<"estimate" | "normal">("estimate");
+  useEffect(() => {
+    if (forAllSaved <= 0 || basisApplied.current === priceBasis) return;
+    const from = receivePrefillCents(row, { partial: basisApplied.current === "normal" });
+    const to = receivePrefillCents(row, { partial: priceBasis === "normal" });
+    basisApplied.current = priceBasis;
+    const sumOf = (prices: Map<string, number | null>, list: PieceDraft[]) => list.reduce((sum, draft) => sum + (prices.get(draft.id) ?? 0), 0);
+    // The one price is replaced only while it is still a number this window wrote (never one staff typed).
+    setOnePrice((current) => (onePriceMode && (current === receivePrefillOnePrice(row) || readDollars(current) === sumOf(from, pieces)) ? ledgerCentsToInput(sumOf(to, pieces)) : current));
+    setPieces((current) => {
+      let changed = false;
+      const next = current.map((draft) => {
+        const before = from.get(draft.id);
+        const after = to.get(draft.id);
+        if (before == null || after == null || before === after || readPiecePrice(draft.price) !== before) return draft;
+        changed = true;
+        return { ...draft, price: ledgerCentsToInput(after) };
+      });
+      return changed ? next : current;
+    });
+  }, [forAllSaved, priceBasis, row, onePriceMode, pieces]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // A long Received window (pieces above the cars): bring the error into view.
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
   const collect = str(row.handoff) === "collect";
   // A collected request's pickup fee: its own field beside the pieces,
   // prefilled from the estimate, inside the total (never in the prices).
   const [pickupFee, setPickupFee] = useState(() => (receiveTakesPickupFee(row) ? ledgerCentsToInput(receivePrefillPickupFeeCents(row)) : ""));
 
   async function receive() {
-    const { pieces: payloadPieces, pickupFeeCents, error: problem } = receivePayload(pieces, receiveTakesPickupFee(row) ? pickupFee : null, pricing);
+    const { pieces: payloadPieces, pickupFeeCents, error: problem } = receivePayload(pieces, receiveTakesPickupFee(row) ? pickupFee : null, pricing, cars);
     if (problem) {
       setShowErrors(true);
       setError(REQUEST_ERROR_MESSAGES[problem] ?? CONTAINER_MESSAGES[problem as keyof typeof CONTAINER_MESSAGES] ?? REQUEST_ERROR_MESSAGES.price_invalid);
@@ -1334,7 +1417,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
     setBusy(true);
     setError("");
     try {
-      const result = await callRequest<{ lineId: string; trackingCode: string; alreadyReceived: boolean }>("receivePackageRequest", {
+      const result = await callRequest<{ lineId: string; trackingCode: string; alreadyReceived: boolean; lines?: { lineId: string; trackingCode: string; kind: string; label: string; pieceIds?: string[] }[] }>("receivePackageRequest", {
         businessId,
         requestId: str(row.id),
         pieces: payloadPieces,
@@ -1344,8 +1427,8 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
         ...proofPayloadFor(shipMode, proof),
         shipMode,
       });
-      onFlash(receivedFlash(result.trackingCode, result.alreadyReceived, l));
-      onReceived(receivedLineStub(result, payloadPieces, pickupFeeCents ?? null));
+      onFlash(receivedFlash(result.trackingCode, result.alreadyReceived, l, (result.lines ?? []).map((line) => line.trackingCode)));
+      onReceived(receivedLineStubs(result, payloadPieces, pickupFeeCents ?? null) as Row[]);
     } catch (err) {
       setError(requestFailure(err).message);
     } finally {
@@ -1393,7 +1476,44 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
               ))}
             </section>
           )}
-          <PiecesEditor
+          {cars.length > 0 && (
+            <section className="pkq-weigh" aria-label="Cars">
+              <h4>Cars</h4>
+              <small className="lst-hint">Each car becomes its own line with its own tracking code. Type the VIN (at least 6 characters) and the price.</small>
+              {cars.map((car, index) => (
+                <div className="pkq-weigh-row" key={car.id}>
+                  <span><strong data-no-translate>{car.name}</strong></span>
+                  <label className="lst-field">
+                    <span>VIN</span>
+                    <input
+                      autoCapitalize="characters"
+                      disabled={busy}
+                      maxLength={17}
+                      onChange={(event) => setCars((current) => current.map((entry, i) => (i === index ? { ...entry, vin: event.target.value.toUpperCase() } : entry)))}
+                      value={car.vin}
+                    />
+                  </label>
+                  <label className="lst-field">
+                    <span>Price ($)</span>
+                    <input
+                      disabled={busy}
+                      inputMode="decimal"
+                      onChange={(event) => setCars((current) => current.map((entry, i) => (i === index ? { ...entry, price: event.target.value } : entry)))}
+                      value={car.price}
+                    />
+                  </label>
+                </div>
+              ))}
+            </section>
+          )}
+          {someMissing && (
+            <div className="pkq-forall-note" role="status">
+              <strong>The discount was only for everything on the list.</strong>
+              <span>{keepDiscount ? "Some items did not come. You kept the discount." : "Some items did not come, so the price is back to normal."}</span>
+              <button className="secondary-button" disabled={busy} onClick={() => setKeepDiscount((value) => !value)} type="button">{keepDiscount ? "Use the normal price" : "Keep the discount"}</button>
+            </div>
+          )}
+          {!carsOnlyRequest && <PiecesEditor
             disabled={busy}
             id="pkq-receive-pieces"
             lang={l}
@@ -1405,7 +1525,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
             onOnePriceChange={setOnePrice}
             showErrors={showErrors}
             {...(collect ? { pickupFee, onPickupFeeChange: setPickupFee } : {})}
-          />
+          />}
           {proofSectionShown(shipMode) && (
             <ProofFields
               id="pkq-receive-proof"
@@ -1447,7 +1567,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
               )}
             </>
           )}
-          {error && <div className="lst-form-error" role="alert">{error}</div>}
+          {error && <div className="lst-form-error" ref={errorRef} role="alert">{error}</div>}
         </div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost" disabled={busy} onClick={onClose} type="button">Cancel</button>

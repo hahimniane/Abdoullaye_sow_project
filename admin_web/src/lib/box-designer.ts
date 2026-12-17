@@ -242,7 +242,7 @@ export function sneakerParts(): { id: string; dims: Dims; spot: Spot; lift: numb
 /** What the screen reader hears about the scene. */
 export function sceneLabel(dims: Dims, lang: "en" | "fr"): string {
   return lang === "fr"
-    ? `Carton de ${dimsText(dims, "fr")}, avec une basket et une personne de 1,68 m pour l’échelle`
+    ? `Boîte de ${dimsText(dims, "fr")}, avec une basket et une personne de 1,68 m pour l’échelle`
     : `Box ${dimsText(dims, "en")}, with a sneaker and a 5 ft 6 in person for scale`;
 }
 

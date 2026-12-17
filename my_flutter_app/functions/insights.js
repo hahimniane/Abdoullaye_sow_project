@@ -117,7 +117,11 @@ function computeFunnel(requests, linesById) {
   let either = 0;
   for (const r of requests) {
     const status = String(r.status || "");
-    const line = r.lineId ? linesById.get(String(r.lineId)) : null;
+    // A request made one line, or several (a package and its cars): it is
+    // delivered / paid when all of them are.
+    const ids = Array.isArray(r.lineIds) && r.lineIds.length > 0 ?
+      r.lineIds : (r.lineId ? [r.lineId] : []);
+    const made = ids.map((id) => linesById.get(String(id))).filter(Boolean);
     const isReceived = status === "received" || Boolean(r.lineId);
     const isConfirmed = isReceived || status === "confirmed" ||
       num(r.confirmedAtMs) > 0;
@@ -126,8 +130,10 @@ function computeFunnel(requests, linesById) {
     if (isPriced) priced += 1;
     if (isConfirmed) confirmed += 1;
     if (isReceived) received += 1;
-    const isDelivered = Boolean(line && line.deliveredAt);
-    const isPaid = Boolean(line && linePaid(line));
+    const isDelivered = made.length > 0 &&
+      made.length === ids.length && made.every((l) => Boolean(l.deliveredAt));
+    const isPaid = made.length > 0 &&
+      made.length === ids.length && made.every((l) => linePaid(l));
     if (isDelivered) delivered += 1;
     if (isPaid) paid += 1;
     if (isDelivered || isPaid) either += 1;

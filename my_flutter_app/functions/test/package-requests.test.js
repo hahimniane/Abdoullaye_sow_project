@@ -104,6 +104,59 @@ describe("an ask defers the day and time", () => {
       });
 });
 
+describe("where a business is (the option's area)", () => {
+  it("is the main location's own city and state when it has them", () => {
+    const locations = [{id: "bronx", label: "Bronx office",
+      address: "410 E 138th St, Bronx", city: "Bronx", state: "NY"}];
+    const opt = pr.requestOption({businessId: "dala",
+      business: business({city: "Dallas", state: "TX"}),
+      destinationId: "gn", destination: guinea(), locations});
+    assert.deepEqual(opt.area, {city: "Bronx", state: "NY"});
+  });
+
+  it("falls back to the business's own city and state", () => {
+    const opt = pr.requestOption({businessId: "dala",
+      business: business({city: "Atlanta", state: "GA"}),
+      destinationId: "gn", destination: guinea(), locations: LOCATIONS});
+    assert.deepEqual(opt.area, {city: "Atlanta", state: "GA"});
+  });
+
+  it("reads a full US state name as its 2-letter code", () => {
+    assert.deepEqual(pr.areaOf({city: "Dallas", state: "Texas"}),
+        {city: "Dallas", state: "TX"});
+    assert.deepEqual(pr.areaOf({city: "Albany", state: "new york"}),
+        {city: "Albany", state: "NY"});
+  });
+
+  it("never carries a street or a postal code", () => {
+    const opt = pr.requestOption({businessId: "dala",
+      business: business({city: "Bronx", state: "NY",
+        addressLine1: "410 E 138th St", postalCode: "10454"}),
+      destinationId: "gn", destination: guinea(), locations: LOCATIONS});
+    assert.deepEqual(Object.keys(opt.area).sort(), ["city", "state"]);
+    assert.ok(!JSON.stringify(opt.area).includes("138th"));
+    assert.ok(!JSON.stringify(opt.area).includes("10454"));
+  });
+
+  it("is empty strings when nothing is known (never undefined)", () => {
+    assert.deepEqual(pr.areaOf({}), {city: "", state: ""});
+    assert.deepEqual(pr.areaOf({city: "Bronx", state: "Narnia"}),
+        {city: "Bronx", state: ""});
+    assert.deepEqual(option().area, {city: "", state: ""});
+  });
+
+  it("is on a cars-only row too", () => {
+    const opt = pr.requestOption({businessId: "a",
+      business: {name: "Company A", status: "approved",
+        enabledServices: ["carTransport"], city: "Houston", state: "TX"},
+      destinationId: "x", destination: {name: "X", isActive: true,
+        carTransportAvailable: true},
+      locations: LOCATIONS, nowMs: NOW, allowCarsOnly: true});
+    assert.equal(opt.carsOnly, true);
+    assert.deepEqual(opt.area, {city: "Houston", state: "TX"});
+  });
+});
+
 describe("request link slug", () => {
   it("comes from the business name and stays valid", () => {
     assert.equal(pr.slugFromName("Dala Shipping & Co."), "dala-shipping-co");
@@ -267,7 +320,8 @@ describe("the customer's submission", () => {
         ["pieces_required"]);
     assert.deepEqual(validate(submission({pieces: [{kind: "other"}]}))
         .errors, ["piece_description_required"]);
-    assert.deepEqual(validate(submission({pieces: [{kind: "car"}]}))
+    // "car" became a real kind with docs/ONE_DOOR.md (test/one-door.test.js).
+    assert.deepEqual(validate(submission({pieces: [{kind: "plane"}]}))
         .errors, ["piece_kind_invalid", "piece_description_required"]);
   });
 
@@ -1482,5 +1536,555 @@ describe("the 'we got your request' message (request_received)", () => {
     assert.equal(values.destinationFr, "Guinée");
     assert.ok(values.piecesEn.length > 0 && values.piecesFr.length > 0);
     assert.equal(values.token, "T".repeat(43));
+  });
+});
+
+describe("ask for a photo", () => {
+  const request = (extra = {}) => ({
+    status: "new", code: "R-48KQ2", token: "T".repeat(43),
+    sender: {name: "Fatou Diallo", phoneE164: "+16465550101"},
+    businessName: "Dala Shipping", language: "en",
+    pieces: [
+      {id: "p1", kind: "barrel", photoPaths: []},
+      {id: "p2", kind: "box", description: "Clothes",
+        photoPaths: ["packageRequestPhotos/dala/u1/aaaaaaaa.jpg"]},
+      {id: "p3", kind: "box", description: "Shoes"},
+    ],
+    history: [],
+    ...extra,
+  });
+  const who = {nowMs: NOW, uid: "staff1", name: "Mariama"};
+
+  it("asks for the pieces without a photo, with a note and history", () => {
+    const d = pr.photoAskDecision(request(), {note: "  Show the label "}, who);
+    assert.equal(d.code, undefined);
+    assert.deepEqual(d.pieceIds, ["p1", "p3"]);
+    assert.deepEqual(d.patch.photoAsk, {askedAtMs: NOW, askedByUid: "staff1",
+      askedByName: "Mariama", note: "Show the label",
+      pieceIds: ["p1", "p3"], count: 1, doneAtMs: null,
+      source: "business", reminders: 0, nextReminderAtMs: NOW + 3 * HOUR});
+    assert.equal(d.patch.history.at(-1).action, "photo_asked");
+  });
+
+  it("can ask for some of them, and refuses an unknown piece", () => {
+    const some = pr.photoAskDecision(request(), {pieceIds: ["p3"]}, who);
+    assert.deepEqual(some.patch.photoAsk.pieceIds, ["p3"]);
+    assert.equal(pr.photoAskDecision(request(), {pieceIds: ["p9"]}, who).code,
+        "photo_ask_piece_unknown");
+    // A piece that already has a photo is not asked for.
+    assert.equal(pr.photoAskDecision(request(), {pieceIds: ["p2"]}, who).code,
+        "photo_ask_nothing_missing");
+  });
+
+  it("only while the request waits for a price", () => {
+    assert.equal(pr.photoAskDecision(request({status: "estimate_sent"}), {},
+        who).code, "photo_ask_not_new");
+    assert.equal(pr.photoAskDecision(request({status: "cancelled"}), {}, who)
+        .code, "request_closed");
+  });
+
+  it("limits the note to 200 characters", () => {
+    assert.equal(pr.photoAskDecision(request(), {note: "x".repeat(201)}, who)
+        .code, "photo_ask_note_too_long");
+    assert.equal(pr.photoAskDecision(request(), {note: "x".repeat(200)}, who)
+        .code, undefined);
+  });
+
+  it("asks again at most once in 30 minutes", () => {
+    const asked = request({photoAsk: {askedAtMs: NOW - 29 * 60 * 1000,
+      pieceIds: ["p1"], count: 1, doneAtMs: null}});
+    const soon = pr.photoAskDecision(asked, {}, who);
+    assert.equal(soon.code, "photo_ask_too_soon");
+    assert.equal(soon.details.retryAtMs, NOW - 29 * 60 * 1000 + 30 * 60 * 1000);
+    const later = pr.photoAskDecision(request({photoAsk: {
+      askedAtMs: NOW - 31 * 60 * 1000, pieceIds: ["p1"], count: 1,
+      doneAtMs: null}}), {}, who);
+    assert.equal(later.patch.photoAsk.count, 2);
+  });
+
+  it("is waiting only while asked, not answered and new", () => {
+    assert.equal(pr.waitingForPhoto(request()), false);
+    const asked = request({photoAsk: {pieceIds: ["p1"], doneAtMs: null}});
+    assert.equal(pr.waitingForPhoto(asked), true);
+    assert.equal(pr.waitingForPhoto({...asked, status: "estimate_sent"}),
+        false);
+    assert.equal(pr.waitingForPhoto({...asked,
+      photoAsk: {pieceIds: ["p1"], doneAtMs: NOW}}), false);
+  });
+
+  const asked = () => request({photoAsk: {askedAtMs: NOW - 1000,
+    askedByUid: "staff1", askedByName: "Mariama", note: "",
+    pieceIds: ["p1", "p3"], count: 1, doneAtMs: null}});
+  const path = "packageRequestPhotos/dala/link/bbbbbbbbbbbb.jpg";
+
+  it("adds the customer's photo and is done when every asked piece has one",
+      () => {
+        const first = pr.addPhotoDecision(asked(), {pieceId: "p1"},
+            {nowMs: NOW, path});
+        assert.equal(first.code, undefined);
+        assert.equal(first.firstForPiece, true);
+        assert.equal(first.doneNow, false);
+        assert.deepEqual(first.patch.pieces[0].photoPaths, [path]);
+        assert.equal(first.patch.history.at(-1).action,
+            "photo_added_by_customer");
+        const afterFirst = {...asked(), ...first.patch};
+        const second = pr.addPhotoDecision(afterFirst, {pieceId: "p3"},
+            {nowMs: NOW + 1, path: path.replace("bbbb", "cccc")});
+        assert.equal(second.doneNow, true);
+        assert.equal(second.patch.photoAsk.doneAtMs, NOW + 1);
+      });
+
+  it("refuses a closed request, an unknown or unasked piece, a sixth photo",
+      () => {
+        const args = {nowMs: NOW, path};
+        assert.equal(pr.addPhotoDecision(request({status: "confirmed",
+          photoAsk: asked().photoAsk}), {pieceId: "p1"}, args).code,
+        "request_closed");
+        assert.equal(pr.addPhotoDecision(asked(), {pieceId: "p9"}, args).code,
+            "photo_piece_unknown");
+        assert.equal(pr.addPhotoDecision(asked(), {pieceId: "p2"}, args).code,
+            "photo_not_asked");
+        assert.equal(pr.addPhotoDecision(request(), {pieceId: "p1"}, args)
+            .code, "photo_not_asked");
+        const full = asked();
+        full.pieces[0].photoPaths = ["a", "b", "c", "d", "e"];
+        assert.equal(pr.addPhotoDecision(full, {pieceId: "p1"}, args).code,
+            "too_many_photos");
+      });
+
+  it("still takes a photo once the estimate is sent", () => {
+    const sent = {...asked(), status: "estimate_sent"};
+    assert.equal(pr.addPhotoDecision(sent, {pieceId: "p1"},
+        {nowMs: NOW, path}).code, undefined);
+  });
+
+  it("reads the real image type from the first bytes", () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
+    assert.equal(pr.imageTypeOfBytes(jpeg).ext, "jpg");
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0]);
+    assert.equal(pr.imageTypeOfBytes(png).type, "image/png");
+    const webp = Buffer.from("RIFF0000WEBPVP8 ");
+    assert.equal(pr.imageTypeOfBytes(webp).ext, "webp");
+    assert.equal(pr.imageTypeOfBytes(Buffer.from("GIF89a....")), null);
+    assert.equal(pr.imageTypeOfBytes(Buffer.alloc(0)), null);
+  });
+
+  it("checks an upload: base64 text, a real image, under 2 MB", () => {
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.alloc(100, 1)]);
+    const ok = pr.cleanPhotoUpload(jpeg.toString("base64"));
+    assert.equal(ok.type, "image/jpeg");
+    assert.equal(pr.cleanPhotoUpload("data:image/jpeg;base64," +
+      jpeg.toString("base64")).ext, "jpg");
+    assert.equal(pr.cleanPhotoUpload("").code, "photo_bytes_invalid");
+    assert.equal(pr.cleanPhotoUpload("not base64!!").code,
+        "photo_bytes_invalid");
+    assert.equal(pr.cleanPhotoUpload(Buffer.from("hello world, text")
+        .toString("base64")).code, "photo_bytes_invalid");
+    // A photo right at the browser's ~1.5 MB target passes...
+    const target = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.alloc(1.5 * 1024 * 1024, 1)]);
+    assert.equal(pr.cleanPhotoUpload(target.toString("base64")).type,
+        "image/jpeg");
+    // ...and 2 MB, the ceiling of every request photo, does not.
+    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.alloc(2 * 1024 * 1024, 1)]);
+    assert.equal(pr.cleanPhotoUpload(big.toString("base64")).code,
+        "photo_bytes_invalid");
+  });
+
+  it("shows the customer only what the page needs", () => {
+    assert.equal(pr.publicPhotoAsk(request()), null);
+    const view = pr.publicPhotoAsk({...asked(), photoAsk: {...asked().photoAsk,
+      note: "The label please"}});
+    assert.deepEqual(Object.keys(view).sort(),
+        ["askedAt", "done", "note", "pieceIds", "source"]);
+    assert.equal(view.done, false);
+    assert.equal(pr.publicPhotoAsk({...asked(), status: "cancelled"}), null);
+    const page = pr.publicRequestView("r1", asked(), {name: "Dala Shipping"});
+    assert.deepEqual(page.photoAsk.pieceIds, ["p1", "p3"]);
+    assert.equal(JSON.stringify(page).includes("staff1"), false);
+  });
+
+  it("words the message in the request's language, and the staff alert",
+      () => {
+        const en = pr.photoAskSessionText(request(), "https://x/e/T");
+        assert.match(en.body, /Dala Shipping asked for a photo/);
+        assert.equal(en.button, "Add a photo");
+        const fr = pr.photoAskSessionText(request({language: "fr"}), "u");
+        assert.match(fr.body, /vous demande une photo/);
+        assert.equal(fr.button, "Ajouter une photo");
+        assert.match(pr.requestNotificationText("photo_added", request(), "en")
+            .body, /added the photo you asked for — request R-48KQ2/);
+        assert.match(pr.requestNotificationText("photo_added", request(), "fr")
+            .body, /a ajouté la photo demandée/);
+      });
+
+  it("adds the reply line to the session message, never the template", () => {
+    const en = pr.photoAskSessionText(request(), "u");
+    assert.match(en.body,
+        /\n\nYou can also reply to this message with the photo\.$/);
+    const fr = pr.photoAskSessionText(request({language: "fr"}), "u");
+    assert.match(fr.body,
+        /\n\nVous pouvez aussi répondre à ce message avec la photo\.$/);
+    assert.ok(en.body.length <= 1000);
+  });
+
+  it("words the app push without the note, in both languages", () => {
+    const row = request({photoAsk: {pieceIds: ["p1", "p3"],
+      note: "Show the label"}});
+    assert.deepEqual(pr.photoAskPushText(row, "en"), {
+      title: "Dala Shipping asked for a photo",
+      body: "Add a photo of barrel, Shoes so they can send your price."});
+    assert.deepEqual(pr.photoAskPushText(row, "fr"), {
+      title: "Dala Shipping demande une photo",
+      body: "Ajoutez une photo de baril, Shoes pour recevoir votre prix."});
+    assert.match(pr.photoAskPushText(request({photoAsk: {pieceIds: []}}),
+        "en").body, /Add a photo of your package so/);
+    assert.equal(pr.photoAskPiecesText(row, "fr"), "baril, Shoes");
+  });
+
+  it("checks photo bytes like the page's upload", () => {
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.alloc(100)]);
+    assert.equal(pr.cleanPhotoBytes(jpeg).ext, "jpg");
+    assert.equal(pr.cleanPhotoBytes(Buffer.from("not an image")).code,
+        "photo_bytes_invalid");
+    assert.equal(pr.cleanPhotoBytes(Buffer.alloc(0)).code,
+        "photo_bytes_invalid");
+    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.alloc(2 * 1024 * 1024)]);
+    assert.equal(pr.cleanPhotoBytes(big).code, "photo_too_large");
+    // A big file that is not an image is invalid, not "too large".
+    assert.equal(pr.cleanPhotoBytes(Buffer.alloc(3 * 1024 * 1024)).code,
+        "photo_bytes_invalid");
+  });
+
+  it("refuses the same stored file twice", () => {
+    const first = pr.addPhotoDecision(asked(), {pieceId: "p1"},
+        {nowMs: NOW, path});
+    const again = pr.addPhotoDecision({...asked(), ...first.patch},
+        {pieceId: "p1"}, {nowMs: NOW, path});
+    assert.equal(again.code, "photo_duplicate");
+  });
+
+  describe("which open ask a WhatsApp photo answers", () => {
+    const PHONE = "+16465550101";
+    const open = (id, askedAtMs, pieceIds, over = {}) => ({
+      ...request({photoAsk: {askedAtMs, pieceIds, doneAtMs: null}, ...over}),
+      id});
+    it("picks the most recently asked request, first piece without photo",
+        () => {
+          const older = open("r-old", NOW - 5000, ["p1"]);
+          const newer = open("r-new", NOW - 1000, ["p3", "p1"]);
+          const t = pr.photoAskTargetForPhone([older, newer], NOW, PHONE);
+          assert.deepEqual([t.requestId, t.pieceId], ["r-new", "p3"]);
+        });
+    it("an ask's requests (no phone given) name one request and piece to " +
+        "upload to; a finished ask names none", () => {
+      const a = open("child-a", NOW - 1, ["p1"], {askId: "ask1"});
+      const b = open("child-b", NOW - 1, ["p1"], {askId: "ask1"});
+      const t = pr.photoAskTargetForPhone([a, b], NOW);
+      assert.ok(["child-a", "child-b"].includes(t.requestId));
+      assert.equal(t.pieceId, "p1");
+      a.photoAsk.doneAtMs = NOW;
+      b.photoAsk.doneAtMs = NOW;
+      assert.equal(pr.photoAskTargetForPhone([a, b], NOW), null);
+    });
+    it("skips asked pieces that already have a photo", () => {
+      // p2 has a photo; asked order p2, p3, p1 -> p3 first.
+      const t = pr.photoAskTargetForPhone([open("r", NOW - 1, ["p2", "p3",
+        "p1"])], NOW);
+      assert.equal(t.pieceId, "p3");
+    });
+    it("when every asked piece has one, the first under the limit", () => {
+      const row = open("r", NOW - 1, ["p2", "p1"]);
+      row.pieces[0].photoPaths = ["a"];
+      row.pieces[1].photoPaths = ["a", "b", "c", "d", "e"];
+      assert.equal(pr.photoAskTargetForPhone([row], NOW).pieceId, "p1");
+      row.pieces[0].photoPaths = ["a", "b", "c", "d", "e"];
+      assert.equal(pr.photoAskTargetForPhone([row], NOW), null);
+    });
+    it("ignores done asks, closed requests and other phones", () => {
+      const done = open("a", NOW - 1, ["p1"]);
+      done.photoAsk.doneAtMs = NOW;
+      const closed = open("b", NOW - 1, ["p1"], {status: "confirmed"});
+      const noAsk = {...request(), id: "c"};
+      const other = open("d", NOW - 1, ["p1"],
+          {sender: {name: "X", phoneE164: "+16465559999"}});
+      assert.equal(pr.photoAskTargetForPhone([done, closed, noAsk, other],
+          NOW, PHONE), null);
+      assert.equal(pr.photoAskTargetForPhone([], NOW), null);
+      assert.equal(pr.photoAskTargetForPhone(null, NOW), null);
+      // An estimate that was already sent still takes the photo.
+      const sent = open("e", NOW - 1, ["p1"], {status: "estimate_sent"});
+      assert.equal(pr.photoAskTargetForPhone([sent], NOW, PHONE).requestId,
+          "e");
+    });
+  });
+
+  it("words the WhatsApp answer to a photo, in both languages", () => {
+    const say = (over) => pr.photoAskReplyText({business: "Dala Shipping",
+      ...over});
+    assert.equal(say({kind: "more", language: "en", pieceTitle: "barrel",
+      remaining: ["Shoes", "Box"]}),
+    "Got your photo of barrel. Please also send a photo of: Shoes, Box.");
+    assert.equal(say({kind: "more", language: "fr", pieceTitle: "baril",
+      remaining: ["Shoes"]}),
+    "Merci ! Photo reçue : baril. Envoyez aussi une photo de : Shoes.");
+    assert.equal(say({kind: "done", language: "en"}),
+        "Got your photo. Dala Shipping will send your price.");
+    assert.equal(say({kind: "done", language: "fr"}),
+        "Merci ! Photo reçue. Dala Shipping vous enverra votre prix.");
+    assert.match(say({kind: "too_large", language: "en"}),
+        /too big.*2 MB.*Add a photo/);
+    assert.match(say({kind: "too_large", language: "fr"}),
+        /trop lourde.*2 Mo/);
+    assert.match(say({kind: "unreadable", language: "en"}), /JPEG, PNG/);
+    assert.match(say({kind: "unreadable", language: "fr"}), /JPEG, PNG/);
+  });
+
+  it("has the bilingual template: name, business, what + note, token",
+      () => {
+        assert.equal(requestTemplateForUpdate("photo_ask"),
+            REQUEST_TEMPLATE.PACKAGE_PHOTO_REQUEST_2LANG);
+        assert.equal(REQUEST_TEMPLATE.PACKAGE_PHOTO_REQUEST_2LANG,
+            "package_photo_request_2lang");
+        const row = request({photoAsk: {pieceIds: ["p1", "p3"],
+          note: "Show\nthe   label"}});
+        const texts = pr.photoAskTemplateTexts(row);
+        assert.equal(texts.en, "barrel, Shoes. Show the label");
+        assert.equal(texts.fr, "baril, Shoes. Show the label");
+        const message = requestTemplateMessage({phone: "+16465550101",
+          update: "photo_ask",
+          values: {...pr.requestMessageValues(row, {}),
+            photoAskEn: texts.en, photoAskFr: texts.fr}});
+        assert.equal(message.template.name, "package_photo_request_2lang");
+        assert.deepEqual(message.template.components[0].parameters
+            .map((p) => p.text), ["Fatou Diallo", "Dala Shipping",
+          texts.en, "Dala Shipping", texts.fr]);
+        assert.equal(message.template.components[1].parameters[0].text,
+            "T".repeat(43));
+      });
+
+  it("falls back to 'your package' and caps the text", () => {
+    const none = pr.photoAskTemplateTexts(request({photoAsk: {pieceIds: []}}));
+    assert.deepEqual(none, {en: "your package", fr: "votre colis"});
+    const long = pr.photoAskTemplateTexts(request({photoAsk: {
+      pieceIds: ["p1"], note: "x".repeat(200)}}));
+    assert.ok(long.en.length <= 300);
+  });
+});
+
+describe("send now, add the photo later", () => {
+  const pieces = [
+    {id: "p1", kind: "barrel"},
+    {id: "p2", kind: "box", description: "Clothes", photoPaths: ["a.jpg"]},
+    {id: "p3", kind: "box", description: "Shoes", photoPaths: []},
+    {id: "p4", kind: "other", description: "Sofa"},
+    {id: "p5", kind: "box", estimateCents: 5000},
+  ];
+  const later = () => pr.photoLaterAsk(pieces, NOW);
+
+  it("asks for the box / other pieces with no photo and no price", () => {
+    assert.deepEqual(later(), {askedAtMs: NOW, askedByUid: "",
+      askedByName: "", note: "", pieceIds: ["p3", "p4"], count: 0,
+      doneAtMs: null, source: "customer", reminders: 0,
+      nextReminderAtMs: NOW + 3 * HOUR});
+  });
+
+  it("is ignored when no piece needs a photo", () => {
+    assert.equal(pr.photoLaterAsk([pieces[0], pieces[1], pieces[4]], NOW),
+        null);
+    assert.equal(pr.photoLaterAsk([], NOW), null);
+    assert.equal(pr.photoLaterAsk(undefined, NOW), null);
+  });
+
+  it("writes one history line, and none when there is no ask", () => {
+    const h = pr.photoLaterHistory([], later(), "Fatou");
+    assert.equal(h.at(-1).action, "photo_later");
+    assert.equal(h.at(-1).reason, "p3, p4");
+    assert.deepEqual(pr.photoLaterHistory([], null, "Fatou"), []);
+  });
+
+  it("does not start the business's 30-minute wait", () => {
+    const request = {status: "new", pieces, history: [], photoAsk: later()};
+    const who = {nowMs: NOW + 60 * 1000, uid: "s1", name: "Mariama"};
+    const d = pr.photoAskDecision(request, {}, who);
+    assert.equal(d.code, undefined);
+    assert.equal(d.patch.photoAsk.source, "business");
+    assert.equal(d.patch.photoAsk.count, 1);
+    // Now the business's own ask holds for 30 minutes.
+    const again = pr.photoAskDecision({...request,
+      photoAsk: d.patch.photoAsk}, {}, {...who, nowMs: who.nowMs + 60000});
+    assert.equal(again.code, "photo_ask_too_soon");
+  });
+
+  it("is matched by a WhatsApp picture like any open ask", () => {
+    const target = pr.photoAskTargetForPhone([{id: "r1", status: "new",
+      sender: {phoneE164: "+16465550101"}, pieces, photoAsk: later()}], NOW,
+    "+16465550101");
+    assert.equal(target.requestId, "r1");
+    assert.equal(target.pieceId, "p3");
+  });
+
+  it("tells the customer's page who asked", () => {
+    const view = pr.publicPhotoAsk({status: "new", photoAsk: later()});
+    assert.equal(view.source, "customer");
+    assert.equal(pr.publicPhotoAsk({status: "new", photoAsk: {
+      ...later(), source: undefined}}).source, "business");
+  });
+
+  it("says it in its own words on WhatsApp", () => {
+    const request = {businessName: "Dala", code: "R-1", language: "en",
+      sender: {name: "Fatou"}, photoAsk: later()};
+    const own = pr.photoAskSessionText(request, "https://x/e/t");
+    assert.match(own.body, /as soon as it sees your photo/);
+    assert.doesNotMatch(own.body, /asked for a photo/);
+    const theirs = pr.photoAskSessionText({...request,
+      photoAsk: {...later(), source: "business"}}, "https://x/e/t");
+    assert.match(theirs.body, /asked for a photo/);
+  });
+
+  it("matches the same piece of another business by place and kind", () => {
+    const a = [{id: "p1", kind: "box"}, {id: "p2", kind: "other"}];
+    const b = [{id: "q1", kind: "box"}, {id: "q2", kind: "other"}];
+    assert.equal(pr.siblingPieceId(a, "p2", b), "q2");
+    assert.equal(pr.siblingPieceId(a, "p1", [{id: "q1", kind: "other"}]), "");
+    assert.equal(pr.siblingPieceId(a, "p9", b), "");
+    assert.equal(pr.siblingPieceId(a, "p2", [b[0]]), "");
+  });
+
+  it("closing the ask clears its reminder timer", () => {
+    const request = {status: "new", pieces: [{id: "p3", kind: "box"}],
+      history: [], photoAsk: {...later(), pieceIds: ["p3"]}};
+    const d = pr.addPhotoDecision(request, {pieceId: "p3"},
+        {nowMs: NOW, path: "x.jpg"});
+    assert.equal(d.doneNow, true);
+    assert.equal(d.patch.photoAsk.nextReminderAtMs, null);
+  });
+});
+
+describe("photo reminders", () => {
+  // Tuesday 3 PM NY. The ask was made at 12:00 PM, so #1 is due at 3 PM.
+  const ask = (extra = {}) => ({status: "new", timeZone: NY,
+    businessName: "Dala", history: [],
+    pieces: [{id: "p1", kind: "box"}],
+    photoAsk: {askedAtMs: NOW - 3 * HOUR, pieceIds: ["p1"], count: 0,
+      doneAtMs: null, source: "customer", reminders: 0,
+      nextReminderAtMs: NOW, ...extra}});
+
+  it("does nothing before it is due, or when there is no timer", () => {
+    assert.equal(pr.photoReminderDecision(ask({nextReminderAtMs: NOW + 1}),
+        NOW).action, "none");
+    assert.equal(pr.photoReminderDecision({status: "new"}, NOW).action,
+        "none");
+    assert.equal(pr.photoReminderDecision(ask({nextReminderAtMs: null}),
+        NOW).action, "none");
+  });
+
+  it("sends #1 and plans #2 for 10 AM the next day", () => {
+    const d = pr.photoReminderDecision(ask(), NOW);
+    assert.equal(d.action, "send");
+    assert.equal(d.number, 1);
+    assert.equal(d.patch.photoAsk.reminders, 1);
+    // Wednesday, October 21, 10:00 AM in New York.
+    assert.equal(d.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 9, 21, 14, 0, 0));
+    assert.equal(d.patch.history.at(-1).action, "photo_reminder");
+    assert.equal(d.patch.history.at(-1).reason, "#1");
+  });
+
+  it("keeps #2 at least 12 hours after #1", () => {
+    // #1 goes out at 8 PM: the next 10 AM is 14 h later, fine.
+    const at8pm = Date.UTC(2026, 9, 21, 0, 0, 0);
+    const d = pr.photoReminderDecision(ask({nextReminderAtMs: at8pm}), at8pm);
+    assert.equal(d.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 9, 21, 14, 0, 0));
+    // #1 at 9:30 AM would be 24.5 h; and one just before 10 AM the day
+    // before's rule never lands under 12 h.
+    const at930 = Date.UTC(2026, 9, 21, 13, 30, 0);
+    const e = pr.photoReminderDecision(ask({nextReminderAtMs: at930}), at930);
+    assert.ok(e.patch.photoAsk.nextReminderAtMs - at930 >= 12 * HOUR);
+  });
+
+  it("sends #2 and then stops for good", () => {
+    const d = pr.photoReminderDecision(ask({reminders: 1}), NOW);
+    assert.equal(d.action, "send");
+    assert.equal(d.number, 2);
+    assert.equal(d.patch.photoAsk.nextReminderAtMs, null);
+    const after = pr.photoReminderDecision(ask({reminders: 2}), NOW);
+    assert.equal(after.action, "stop");
+    assert.equal(after.patch.photoAsk.nextReminderAtMs, null);
+  });
+
+  it("never between 9 PM and 9 AM: waits for 9 AM", () => {
+    const night = Date.UTC(2026, 9, 21, 2, 0, 0); // 10 PM Tuesday
+    const d = pr.photoReminderDecision(ask({nextReminderAtMs: night}), night);
+    assert.equal(d.action, "defer");
+    assert.equal(d.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 9, 21, 13, 0, 0));
+    assert.equal(d.patch.photoAsk.reminders, 0);
+    const early = Date.UTC(2026, 9, 21, 10, 0, 0); // 6 AM Wednesday
+    const e = pr.photoReminderDecision(ask({nextReminderAtMs: early}), early);
+    assert.equal(e.action, "defer");
+    assert.equal(e.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 9, 21, 13, 0, 0));
+    // 9:00 AM sharp is allowed.
+    const nine = Date.UTC(2026, 9, 21, 13, 0, 0);
+    assert.equal(pr.photoReminderDecision(ask({nextReminderAtMs: nine}),
+        nine).action, "send");
+  });
+
+  it("uses the business's own zone", () => {
+    // 3 PM NY is noon in Los Angeles: allowed; 9 PM NY is 6 PM there.
+    const la = {...ask(), timeZone: "America/Los_Angeles"};
+    const nineNy = Date.UTC(2026, 9, 21, 1, 0, 0);
+    la.photoAsk.nextReminderAtMs = nineNy;
+    assert.equal(pr.photoReminderDecision(la, nineNy).action, "send");
+  });
+
+  it("stops when answered or when the request moved on", () => {
+    assert.equal(pr.photoReminderDecision(ask({doneAtMs: NOW - 1}), NOW)
+        .action, "stop");
+    for (const status of ["confirmed", "cancelled", "declined"]) {
+      assert.equal(pr.photoReminderDecision({...ask(), status}, NOW).action,
+          "stop");
+    }
+    assert.equal(pr.photoReminderDecision({...ask(), status: "estimate_sent"},
+        NOW).action, "send");
+  });
+
+  it("counts business asks the same way", () => {
+    const d = pr.photoReminderDecision(ask({source: "business"}), NOW);
+    assert.equal(d.action, "send");
+  });
+
+  it("writes the same number only once (a re-run sees the bump)", () => {
+    const first = pr.photoReminderDecision(ask(), NOW);
+    const written = {...ask(), ...first.patch};
+    assert.equal(pr.photoReminderDecision(written, NOW).action, "none");
+  });
+
+  it("words the push for both languages", () => {
+    const request = {businessName: "Dala", pieces: [
+      {id: "p1", kind: "box", description: "Shoes"}], photoAsk: {
+      pieceIds: ["p1"]}};
+    const en = pr.photoReminderPushText(request, "en");
+    assert.equal(en.title, "Add your photo to get your price");
+    assert.match(en.body, /Dala needs a photo of Shoes/);
+    const fr = pr.photoReminderPushText(request, "fr");
+    assert.equal(fr.title, "Ajoutez votre photo pour recevoir votre prix");
+    assert.match(fr.body, /Dala a besoin d'une photo/);
+  });
+
+  it("DST: 10 AM stays 10 AM local across the clock change", () => {
+    // Saturday, Oct 31, 2026 4 PM EDT; the next 10 AM is Sunday Nov 1,
+    // after the clocks went back at 2 AM (UTC-5).
+    const sat = Date.UTC(2026, 9, 31, 20, 0, 0);
+    const d = pr.photoReminderDecision(ask({nextReminderAtMs: sat}), sat);
+    assert.equal(d.patch.photoAsk.nextReminderAtMs,
+        Date.UTC(2026, 10, 1, 15, 0, 0));
   });
 });

@@ -45,6 +45,7 @@ const PackageStaffView = dynamic(
 import { recallGuestContact } from "@/lib/guest-contact";
 import { packageCodeFrom, packageStaffCandidate } from "@/lib/package-staff";
 import { GetAppBanner } from "@/components/get-app-banner";
+import { LanguageSwitch } from "@/components/language-switch";
 import { askTokenFromLocation, estimateTokenFromLocation, requestSlugFromLocation } from "@/lib/package-requests";
 import type { CustomerService } from "@/lib/customer-service-intent";
 import type { UserProfile } from "@/types/admin";
@@ -140,6 +141,8 @@ export function CustomerServiceEntry({
   });
   // Freight is part of Send a package: an old freight link is already
   // mapped to "barrel" (customer-service-intent.ts).
+  // One door (ONE_DOOR_CARS): the old car transport link opens the same form
+  // with a car already added; CustomerShippingServices maps "transport" to it.
   const shippingService:
     | "barrel"
     | "transport"
@@ -176,7 +179,7 @@ export function CustomerServiceEntry({
   return (
     <div className="customer-entry-shell">
       <header className="customer-entry-header">
-        <a className="customer-entry-brand" href="https://laawoldigital.com">
+        <a aria-label="Laawol Digital" className="customer-entry-brand" href="https://laawoldigital.com">
           <span className="brand-badge">Laawol Digital</span>
           <span>
             <strong>Prepare your service request</strong>
@@ -196,6 +199,7 @@ export function CustomerServiceEntry({
             <ArrowLeft aria-hidden="true" size={16} />
             Explore services
           </a>
+          <LanguageSwitch />
           {authenticated ? (
             <a className="secondary-button" href="/">
               Open my workspace
@@ -281,6 +285,9 @@ export function CustomerServiceEntry({
             offerApp={!staffCandidate}
           />
         )}
+        <nav className="customer-other-services">
+          <a className="text-button" href="https://laawoldigital.com/services.html">Other services</a>
+        </nav>
       </main>
 
       {authOpen && (

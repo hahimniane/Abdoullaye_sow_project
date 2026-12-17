@@ -1,6 +1,10 @@
 "use client";
 
-import { SavingNote } from "@/components/price-clarity";
+import { AskPhotoUpload } from "@/components/ask-photo-upload";
+import { paymentNote } from "@/lib/package-form-copy";
+import { LinkNotWorking } from "@/components/link-not-working";
+import { linkIsDead } from "@/lib/link-not-working";
+import { ForAllNote, SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, MapPin, Phone, RefreshCw, Star, Store } from "lucide-react";
@@ -32,7 +36,8 @@ import {
   chosenPlanText,
   chosenSteps,
   endedText,
-  heldUntilText,
+  answerByText,
+  chooseUntilText,
   isoMs,
   loadPayload,
   mayChoose,
@@ -58,6 +63,7 @@ import {
   type OfferSort,
 } from "@/lib/package-ask";
 import { pieceSummaryText } from "@/lib/line-pieces";
+import { carName } from "@/lib/package-cars";
 import {
   REQUEST_ERROR_MESSAGES,
   countryName,
@@ -89,7 +95,10 @@ async function call<T>(name: string, data: Record<string, unknown>): Promise<T> 
 type Busy = "" | "choose" | "ask_again" | "cancel" | `answer:${string}`;
 
 function itemsText(view: AskView, lang: Lang): string {
-  return pieceSummaryText(view.pieces, lang) || piecesCountText(view.pieces.length, lang);
+  const summary = pieceSummaryText(view.pieces, lang) || piecesCountText(view.pieces.length, lang);
+  // The cars by name ("2015 Toyota Camry"), after the counts.
+  const cars = view.pieces.map((piece) => (piece.car ? carName(piece.car) : "")).filter(Boolean);
+  return cars.length ? `${summary} (${cars.join(", ")})` : summary;
 }
 
 function modeText(view: AskView): string {
@@ -118,6 +127,7 @@ export function PackageAskPage({ token }: { token: string }) {
   const [choosingId, setChoosingId] = useState("");
   const [when, setWhen] = useState<ChooseWhen>(EMPTY_WHEN);
   const [switching, setSwitching] = useState(false);
+  const [dead, setDead] = useState(false);
   const [busy, setBusy] = useState<Busy>("");
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
@@ -140,7 +150,10 @@ export function PackageAskPage({ token }: { token: string }) {
         const result = await call<{ ask?: unknown }>("getPackageRequestByToken", loadPayload(token));
         const next = readAskView(result?.ask);
         if (!next) {
-          if (!quiet) setLoadError(REQUEST_ERROR_MESSAGES.ask_not_found);
+          if (!quiet) {
+            setDead(true);
+            setLoadError(REQUEST_ERROR_MESSAGES.ask_not_found);
+          }
           return;
         }
         setView(next);
@@ -148,6 +161,7 @@ export function PackageAskPage({ token }: { token: string }) {
       } catch (err) {
         if (!quiet) {
           const failure = requestFailure(err);
+          setDead(linkIsDead(failure.reason, token));
           setLoadError(failure.reason === "ask_not_found" ? REQUEST_ERROR_MESSAGES.ask_not_found : failure.message);
         }
       } finally {
@@ -279,6 +293,7 @@ export function PackageAskPage({ token }: { token: string }) {
       </div>
     );
   }
+  if (dead || !token.trim()) return <LinkNotWorking />;
   if (loadError || !view) {
     return (
       <section className="pkr-card pkr-notice" role="alert">
@@ -310,7 +325,9 @@ export function PackageAskPage({ token }: { token: string }) {
         <h1 className="pkr-ask-title" data-no-translate ref={headingRef} tabIndex={-1}>{whenHeadingText(view.handoff, choosing.businessName, lang)}</h1>
         <p className="pkr-sent-total" data-no-translate>{offerPriceText(choosing, lang)}</p>
         <SavingNote clarity={choosing.clarity} lang={lang} totalCents={choosing.totalCents} />
-        {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
+        <ForAllNote clarity={choosing.clarity} />
+        {view.photoAskOpen && <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} />}
+      {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
         {!collect && choosing.when.locations.length > 1 && (
           <label className="pkr-field">
             <span>Drop-off location</span>
@@ -380,7 +397,7 @@ export function PackageAskPage({ token }: { token: string }) {
             )}
           </div>
         )}
-        <p className="pkr-hint">You pay when the business takes your goods. Nothing is paid now.</p>
+        <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
         {errorLine}
         <div className="pkr-actions">
           <button className="primary-button" data-loading={busy === "choose"} disabled={busy !== "" || !ready} onClick={() => void choose()} type="button">
@@ -406,11 +423,11 @@ export function PackageAskPage({ token }: { token: string }) {
             <p><span>Total</span> <strong data-no-translate>{moneyText(chosen.totalCents, lang)}</strong></p>
           )}
           <p><span>Request code</span> <strong data-no-translate>{chosen.code}</strong></p>
-          <p className="pkr-hint">{view.handoff === "collect" ? "Pay when it is picked up." : "Pay when you drop it off."}</p>
+          <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
         </div>
         <h2>What happens next</h2>
         <ol className="pkr-steps">
-          {chosenSteps(chosen.businessName, view.count, lang).map((step) => (
+          {chosenSteps(chosen.businessName, lang).map((step) => (
             <li key={step.title}>
               <strong data-no-translate>{step.title}</strong>
               <span data-no-translate>{step.text}</span>
@@ -491,7 +508,8 @@ export function PackageAskPage({ token }: { token: string }) {
       <header className="pkr-ask-head">
         <h1 className="pkr-ask-title" ref={headingRef} tabIndex={-1}>Your prices</h1>
         <p className="pkr-lede" data-no-translate>{answeredText(view, lang)}</p>
-        <p className="pkr-hint" data-no-translate>{[itemsText(view, lang), country, heldUntilText(endsMs, lang)].filter(Boolean).join(" · ")}</p>
+        <p className="pkr-hint" data-no-translate>{[itemsText(view, lang), country].filter(Boolean).join(" · ")}</p>
+        <p className="pkr-hint" data-no-translate>{[answerByText(isoMs(view.answerBy), lang), chooseUntilText(endsMs, lang)].filter(Boolean).join(" ")}</p>
         {left && (
           <p className="pkr-ask-left"><Clock3 aria-hidden="true" size={16} /> <span data-no-translate>{left}</span></p>
         )}
@@ -532,6 +550,7 @@ export function PackageAskPage({ token }: { token: string }) {
                   <span className="pkr-compare-total">
                     <strong data-no-translate>{offerPriceText(offer, lang)}</strong>
                     <SavingNote clarity={offer.clarity} lang={lang} totalCents={offer.totalCents} />
+                    <ForAllNote clarity={offer.clarity} />
                     {pickup && <small data-no-translate>{pickup}</small>}
                   </span>
                 ) : (
@@ -589,7 +608,8 @@ export function PackageAskPage({ token }: { token: string }) {
           );
         })}
       </ul>
-      <p className="pkr-hint">Nothing is paid now. When you choose, the other businesses are told for you.</p>
+      <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
+      <p className="pkr-hint">When you choose, the other businesses are told for you.</p>
       {errorLine}
       {view.canCancel && !cancelling && (
         <div className="pkr-actions">

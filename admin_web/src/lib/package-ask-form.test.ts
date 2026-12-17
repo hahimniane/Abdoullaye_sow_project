@@ -10,12 +10,14 @@ import {
   askPayload,
   askSendLabel,
   askedNames,
+  askedPlaces,
+  soleBusinessId,
   compareButton,
   effectiveTicks,
   namesText,
   readAskSent,
   selectAllIds,
-  selectedCountText,
+  allSelectedText,
   sentHeading,
   sentPricesText,
   skippedNames,
@@ -138,10 +140,10 @@ test("a blocked row is never ticked", () => {
   assert.ok(!tickedRows(blocked, ["a", "b"]).some((r) => r.businessId === "a"));
 });
 
-test("the count text, in both languages", () => {
-  assert.equal(selectedCountText(2, 4, "en"), "2 of 4 selected");
-  assert.equal(selectedCountText(1, 4, "fr"), "1 sur 4 sélectionnée");
-  assert.equal(selectedCountText(3, 4, "fr"), "3 sur 4 sélectionnées");
+test("the state line carries no number, in both languages", () => {
+  assert.equal(allSelectedText("en"), "All selected");
+  assert.equal(allSelectedText("fr"), "Toutes sélectionnées");
+  for (const lang of ["en", "fr"] as const) assert.doesNotMatch(allSelectedText(lang), /\d/);
 });
 
 test("the compare button follows contract 8.1", () => {
@@ -154,20 +156,29 @@ test("the compare button follows contract 8.1", () => {
   assert.match(one.helper, /already has a price for this: \$188\.00/);
   const quoted = compareButton([quote("Company C")], 4, "en");
   assert.deepEqual([quoted.action, quoted.label], ["single", "Ask Company C for its price"]);
-  assert.equal(compareButton(all.slice(0, 4), 4, "en").label, "Ask all 4 for their price");
-  assert.equal(compareButton(all.slice(0, 3), 4, "en").label, "Ask 3 businesses for their price");
+  assert.equal(compareButton(all.slice(0, 4), 4, "en").label, "Ask these businesses for their price");
+  assert.equal(compareButton(all.slice(0, 3), 4, "en").label, "Ask the selected businesses for their price");
   assert.equal(compareButton(all.slice(0, 3), 4, "en").action, "ask");
-  assert.equal(compareButton(all.slice(0, 4), 4, "fr").label, "Demander le prix aux 4");
-  assert.equal(compareButton(all.slice(0, 2), 4, "fr").label, "Demander le prix à 2 entreprises");
+  assert.equal(compareButton(all.slice(0, 4), 4, "fr").label, "Demander leur prix à ces entreprises");
+  assert.equal(compareButton(all.slice(0, 2), 4, "fr").label, "Demander leur prix aux entreprises choisies");
+  // No number of businesses in any button or helper, in either language.
+  for (const lang of ["en", "fr"] as const) {
+    for (const n of [0, 2, 3, 4]) {
+      const b = compareButton(all.slice(0, n), 4, lang);
+      assert.doesNotMatch(`${b.label} ${b.helper}`, /\d/);
+    }
+  }
   assert.equal(compareButton([quote("Company C")], 4, "fr").label, "Demander son prix à Company C");
   assert.equal(compareButton([], 4, "fr").label, "Choisissez d’abord une entreprise");
 });
 
 test("ask labels and names, in both languages", () => {
-  assert.equal(askSendLabel(4, "en"), "Send to 4 businesses");
-  assert.equal(askSendLabel(4, "fr"), "Envoyer à 4 entreprises");
-  assert.equal(askHeading(3, "en"), "Ask 3 businesses");
-  assert.equal(sentHeading(4, "en"), "Sent to 4 businesses");
+  assert.equal(askSendLabel("en"), "Send my request");
+  assert.equal(askSendLabel("fr"), "Envoyer ma demande");
+  assert.equal(askHeading("en"), "Ask these businesses");
+  assert.equal(askHeading("fr"), "Demander à ces entreprises");
+  assert.equal(sentHeading("en"), "Request sent");
+  assert.equal(sentHeading("fr"), "Demande envoyée");
   assert.equal(namesText(["Company A", "Company B", "Company C"], "en"), "Company A, Company B and Company C");
   assert.equal(namesText(["A", "B"], "fr"), "A et B");
   assert.equal(namesText(["A"], "en"), "A");
@@ -182,6 +193,9 @@ test("the ask payload: a basket per business, no day or time, the address only f
   assert.deepEqual(Object.keys(payload.piecesByBusiness).sort(), ["a", "b"]);
   assert.deepEqual(payload.piecesByBusiness.a, [{ kind: "barrel" }]);
   assert.equal(payload.photoBusinessId, "b");
+  assert.equal("photoLater" in payload, false, "only when the customer chose it");
+  const later = askPayload(draft, ticked, { lang: "en", idempotencyKey: "web-key", photoLater: true });
+  assert.equal(later.photoLater, true);
   assert.equal(payload.channel, "web");
   assert.equal(payload.idempotencyKey, "web-key");
   assert.deepEqual(payload.sender, { name: "Aminata", phoneE164: "+17185550199" });
@@ -213,9 +227,11 @@ test("who was asked and who was skipped", () => {
 });
 
 test("the prices so far line", () => {
-  assert.equal(sentPricesText({ count: 4, pricedCount: 0, lowestCents: null }, "en"), "No price yet");
-  assert.equal(sentPricesText({ count: 4, pricedCount: 2, lowestCents: 18800 }, "en"), "2 of 4 have a price · lowest $188.00");
-  assert.match(sentPricesText({ count: 4, pricedCount: 2, lowestCents: 18800 }, "fr"), /^2 sur 4 ont un prix · le plus bas /);
+  assert.equal(sentPricesText({ pricedCount: 0, lowestCents: null }, "en"), "No price yet");
+  assert.equal(sentPricesText({ pricedCount: 2, lowestCents: 18800 }, "en"), "2 have a price · lowest $188.00");
+  assert.equal(sentPricesText({ pricedCount: 1, lowestCents: null }, "en"), "1 has a price");
+  assert.match(sentPricesText({ pricedCount: 2, lowestCents: 18800 }, "fr"), /^2 ont un prix · le plus bas /);
+  assert.doesNotMatch(sentPricesText({ pricedCount: 2, lowestCents: 18800 }, "en"), /\bof\b/);
 });
 
 test("a refusal sends the customer back to its step; a day or time field has no step in an ask", () => {
@@ -234,4 +250,38 @@ test("every new refusal code has an English sentence and a French one", () => {
     assert.ok(message, code);
     assert.notEqual(translateValue(message, "fr"), message, `${code} needs a French entry`);
   }
+});
+
+test("Select all ticks only what is on screen until the list is expanded", () => {
+  const all = rows();
+  const visible = all.slice(0, 2).map((r) => r.businessId);
+  const open = selectAllIds(all.filter((r) => !r.blocked));
+  assert.ok(open.length > visible.length);
+  assert.deepEqual(selectAllIds(all, visible).sort(), visible.filter((id) => open.includes(id)).sort());
+  assert.deepEqual(effectiveTicks(all, null, visible).sort(), selectAllIds(all, visible).sort());
+  // Clearing and re-selecting stays inside the scope.
+  const cleared = toggleAllTicks(all, null, visible);
+  assert.deepEqual(effectiveTicks(all, cleared, visible), []);
+  assert.deepEqual(effectiveTicks(all, toggleAllTicks(all, cleared, visible), visible).sort(), selectAllIds(all, visible).sort());
+  assert.equal(allTicked(all, null, visible), true);
+  // Expanded (no scope): everything again.
+  assert.deepEqual(selectAllIds(all, null).sort(), open.sort());
+});
+
+test("the businesses asked come with where they are, never a count", () => {
+  const ticked = [
+    { businessId: "a", businessName: "Atlantic", option: { area: { city: "Bronx", state: "NY" } } },
+    { businessId: "b", businessName: "Cedar", option: { area: { city: "Dallas", state: "TX" } } },
+    { businessId: "c", businessName: "Delta", option: { area: null } },
+  ];
+  const places = askedPlaces(ticked, { skipped: [{ businessId: "b", reason: "x" }] } as never);
+  assert.deepEqual(places, [{ name: "Atlantic", area: "Bronx, NY" }, { name: "Delta", area: "" }]);
+});
+
+test("the only business that can take it is chosen already, blocked rows aside", () => {
+  assert.equal(soleBusinessId([{ businessId: "a", blocked: false }]), "a");
+  assert.equal(soleBusinessId([{ businessId: "a", blocked: true }, { businessId: "b", blocked: false }]), "b");
+  assert.equal(soleBusinessId([{ businessId: "a", blocked: false }, { businessId: "b", blocked: false }]), "");
+  assert.equal(soleBusinessId([{ businessId: "a", blocked: true }]), "");
+  assert.equal(soleBusinessId([]), "");
 });

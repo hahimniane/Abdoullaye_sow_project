@@ -198,6 +198,8 @@ function askSignature(pieces) {
     let key = "other";
     if (piece?.kind === "barrel") {
       key = "barrel";
+    } else if (piece?.kind === "car") {
+      key = "car";
     } else if (piece?.kind === "box") {
       key = `box:${plain(piece.boxSize) || "custom"}`;
     } else if (plain(piece?.price?.label)) {
@@ -669,6 +671,7 @@ function askView(ask, children, extras, nowMs) {
       boxSize: plain(p.boxSize).slice(0, 10),
       dimsIn: p.dimsIn || null,
       photoCount: Array.isArray(p.photoPaths) ? p.photoPaths.length : 0,
+      ...requests().carView(p.car),
     })),
     count: Number(ask.count) || list.length,
     answeredCount: list.filter(isAnswered).length,
@@ -699,6 +702,10 @@ function askView(ask, children, extras, nowMs) {
         label: plain(chosenChild.location.label).slice(0, 120),
         address: plain(chosenChild.location.address).slice(0, 300)} : null,
     } : null,
+    // The customer said "add the photo later" and no photo has been given
+    // yet for some business of the ask: the page offers the upload.
+    photoAskOpen: phase === ASK_STATUS.OPEN && list.some((c) =>
+      c.photoAsk && !c.photoAsk.doneAtMs && c.photoAsk.source === "customer"),
     canChoose: phase === ASK_STATUS.OPEN && offers.some((o) => o.choosable),
     canSwitch,
     canAskAgain: (phase === ASK_STATUS.ENDED ||

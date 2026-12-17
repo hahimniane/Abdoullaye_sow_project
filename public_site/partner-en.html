@@ -12,19 +12,27 @@
   <link rel="alternate" hreflang="en" href="https://laawoldigital.com/partner-en.html" />
   <link rel="alternate" hreflang="fr" href="https://laawoldigital.com/partner.html" />
   <link rel="alternate" hreflang="x-default" href="https://laawoldigital.com/partner-en.html" />
-  <script src="assets/analytics.js?v=4" defer></script>
+  <link rel="icon" href="favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <script src="assets/analytics.js?v=6" defer></script>
   <meta property="og:site_name" content="Laawol" />
   <meta property="og:type" content="website" />
+  <meta property="og:locale" content="en_US" />
   <meta property="og:title" content="List your business — Laawol Digital" />
   <meta property="og:description" content="Apply to offer package shipping, cars and more on Laawol. Register your business, choose your services, and customers see you once you are approved." />
   <meta property="og:url" content="https://laawoldigital.com/partner-en.html" />
-  <meta property="og:image" content="https://laawoldigital.com/assets/home/delivery-conakry.jpg" />
+  <meta property="og:image" content="https://laawoldigital.com/assets/home/share-1200x630.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A delivery person hands a blue barrel to a customer at her house in Conakry." />
+  <meta name="twitter:card" content="summary_large_image" />
   <!-- seo:end -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/styles.css?v=34" /><link rel="stylesheet" href="assets/theme.css?v=2w" />
-  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="stylesheet" href="assets/styles.css?v=36" /><link rel="stylesheet" href="assets/theme.css?v=2z" />
   <style>
     /* Partner application — scoped styles layered on top of the shared form CSS */
     .apply-inner{max-width:760px; margin:0 auto}
@@ -40,9 +48,9 @@
     .partner-service-choice{position:relative; display:flex; min-height:78px; gap:12px; align-items:flex-start; border:1.5px solid var(--line); border-radius:14px; padding:14px; cursor:pointer; background:var(--bg); transition:border-color .15s ease, background .15s ease, box-shadow .15s ease}
     .partner-service-choice:hover{border-color:var(--teal)}
     .partner-service-choice.on{border-color:var(--teal); background:rgba(3,35,70,.06); box-shadow:0 0 0 3px rgba(3,35,70,.08)}
-    .partner-service-choice input{flex:0 0 auto; margin-top:3px; width:18px; height:18px; accent-color:var(--teal)}
+    .partner-service-choice input{flex:0 0 24px; margin:0; width:24px; height:24px; accent-color:var(--teal)}
     .partner-service-text b{display:block; color:var(--ink); font-size:15px; line-height:1.25}
-    .partner-service-text span{display:block; color:var(--ink-soft); font-size:13.5px; line-height:1.35; margin-top:3px}
+    .partner-service-text span{display:block; color:var(--ink-soft); font-size:14px; line-height:1.4; margin-top:3px}
     .logo-row{display:flex; align-items:center; gap:16px}
     .logo-prev{width:64px; height:64px; border-radius:14px; object-fit:cover; border:1px solid var(--line); background:var(--bg); display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:22px}
     .form-msg{display:none; padding:13px 15px; border-radius:12px; font-size:14px; font-weight:600; margin-bottom:16px}
@@ -53,13 +61,13 @@
     .apply-success h2{font-size:24px; color:var(--ink)}
     .apply-success p{color:var(--ink-soft); max-width:460px; margin:12px auto 0}
     .apply-success .btn{margin-top:22px}
-    .hint{color:var(--muted); font-size:12px; margin-top:6px}
+    .hint{color:var(--muted); font-size:14px; margin-top:6px}
     .req{color:#dc2626}
     .signed-note{background:rgba(3,35,70,.06); border:1px solid rgba(3,35,70,.25); border-radius:12px; padding:12px 14px; font-size:14px; color:var(--ink-soft); margin-bottom:16px}
-    .consent-row{display:flex; align-items:flex-start; gap:10px; font-size:14px; color:var(--ink-soft); cursor:pointer; margin-bottom:14px}
+    .consent-row{display:flex; align-items:flex-start; gap:12px; min-height:44px; padding:10px 0; font-size:14px; color:var(--ink-soft); cursor:pointer; margin-bottom:4px}
     .consent-row:last-child{margin-bottom:0}
-    .consent-row input{flex:0 0 auto; margin-top:3px; width:18px; height:18px; accent-color:var(--teal)}
-    .consent-row a{color:var(--teal); font-weight:600}
+    .consent-row input{flex:0 0 24px; margin:0; width:24px; height:24px; accent-color:var(--teal)}
+    .consent-row a{color:var(--teal); font-weight:600; padding:12px 2px}
     @media (max-width:680px){ .apply-card .field-row,.partner-service-list{grid-template-columns:1fr} }
   </style>
 </head>
@@ -67,7 +75,7 @@
   <header class="site-header">
     <div class="container nav">
       <a class="brand" href="index-en.html" aria-label="Laawol Digital home">
-        <span class="brand-mark" aria-hidden="true"><img src="assets/logo.png" alt="Laawol" width="36" height="36" style="border-radius:9px;display:block" /></span>
+        <span class="brand-mark" aria-hidden="true"><img src="assets/logo-96.png" alt="Laawol" width="36" height="36" style="border-radius:9px;display:block" /></span>
         <span class="brand-text">Laawol<span>Digital</span></span>
       </a>
       <nav class="nav-links" aria-label="Primary">
@@ -79,8 +87,8 @@
         <a href="contact-en.html">Contact</a>
       </nav>
       <div class="nav-cta">
-        <a class="h-signin" href="https://customer.laawoldigital.com">Log in</a>
-        <a class="h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel">Send a package</a>
+        <a class="h-signin" href="https://customer.laawoldigital.com/?lang=en">Log in</a>
+        <a class="h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel&amp;lang=en">Send a package</a>
       </div>
       <button class="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
     </div>
@@ -93,8 +101,7 @@
       <a href="contact-en.html">Contact</a>
       <a href="partner-en.html" class="active">For businesses</a>
       <a href="app-en.html">Get the app</a>
-      <a class="btn h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel">Send a package</a>
-      <a class="btn btn-primary" href="https://customer.laawoldigital.com">Use Laawol online</a>
+      <a class="btn h-btn-amber" href="https://customer.laawoldigital.com/?service=barrel&amp;lang=en">Send a package</a>
     </div>
   </header>
 
@@ -118,8 +125,8 @@
     <div class="apply-success" id="applySuccess">
       <span class="tick" aria-hidden="true">✓</span>
       <h2>Application submitted</h2>
-      <p>Thanks! Your business application is now pending platform approval. You can sign in to the admin console to set up destinations, listings, and staff right away — customers will see you once you're approved.</p>
-      <a class="btn btn-primary btn-lg" href="https://admin.laawoldigital.com" id="goAdmin">Open the admin console</a>
+      <p>Thanks! Your business application is now pending platform approval. You can sign in to your business console to set up destinations, listings, and staff right away — customers will see you once you're approved.</p>
+      <a class="btn btn-primary btn-lg" href="https://business.laawoldigital.com" id="goAdmin">Sign in to your business console</a>
     </div>
 
     <!-- Application form -->
@@ -233,14 +240,14 @@
   <footer class="site-footer">
     <div class="container footer-grid">
       <div class="footer-brand">
-        <a class="brand" href="index-en.html"><span class="brand-mark"><img src="assets/logo.png" alt="Laawol" width="32" height="32" style="border-radius:8px;display:block" /></span><span class="brand-text light">Laawol<span>Digital</span></span></a>
+        <a class="brand" href="index-en.html"><span class="brand-mark"><img src="assets/logo-96.png" alt="Laawol" width="32" height="32" style="border-radius:8px;display:block" /></span><span class="brand-text light">Laawol<span>Digital</span></span></a>
         <p>A trusted platform for the African diaspora: registered businesses offer package and barrel shipping, car sales, transport, and parking — with clear prices and real tracking.</p>
       </div>
       <div class="footer-col"><h4>Explore</h4>
         <a href="services-en.html">Services</a><a href="tracking-en.html">Order tracking</a><a href="app-en.html">The app</a><a href="about-en.html">About</a>
       </div>
       <div class="footer-col"><h4>Company</h4>
-        <a href="about-en.html">Our story</a><a href="partner-en.html">List your business</a><a href="contact-en.html">Contact</a><a href="https://admin.laawoldigital.com">Admin console</a>
+        <a href="about-en.html">Our story</a><a href="partner-en.html">List your business</a><a href="contact-en.html">Contact</a>
       </div>
       <div class="footer-col"><h4>Get the app</h4>
         <a href="https://apps.apple.com/app/laawol/id6791795025" target="_blank" rel="noopener">iOS — App Store</a><a href="https://play.google.com/store/apps/details?id=com.laawoldigital.app" target="_blank" rel="noopener">Android — Google Play</a><a href="contact-en.html" data-cms-contact="supportEmail" data-cms-contact-href="supportEmail">Support</a>
@@ -249,17 +256,16 @@
     <div class="container footer-bottom">
       <span>© <span id="year"></span> Laawol Digital. All rights reserved.</span>
       <span class="footer-legal"><a href="privacy-en.html">Privacy</a><span aria-hidden="true"> · </span><a href="terms-en.html">Terms of Service</a></span>
-      <span class="footer-tag">“Laawol” means “the road” in Pular. Laawol — the road home.</span>
     </div>
   </footer>
 
-  <script src="assets/script.js?v=13"></script>
-  <script src="assets/mailto.js?v=2" defer></script>
+  <script src="assets/script.js?v=14"></script>
+  <script src="assets/mailto.js?v=3" defer></script>
   <script src="assets/site-config.js?v=3"></script>
-  <script src="assets/chat.js?v=7" defer></script>
-  <script src="assets/i18n.js?v=21"></script>
+  <script src="assets/chat.js?v=8" defer></script>
+  <script src="assets/i18n.js?v=24"></script>
   <script src="assets/country-catalog.js?v=1"></script>
-  <script src="assets/content.js?v=12"></script><script src="assets/site.js?v=2" defer></script>
+  <script src="assets/content.js?v=13"></script><script src="assets/site.js?v=3" defer></script>
 
   <script type="module">
     import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";

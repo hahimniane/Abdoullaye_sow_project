@@ -30,16 +30,29 @@ const priceList = require("./package_price_list");
 const packageRequests = require("./package_requests");
 const media = require("./whatsapp_flow_media");
 const {BOX_SIZE_IMAGES} = require("./box_size_images");
+const countryWaitlist = require("./country_waitlist");
 
 // Flow JSON 6.0 covers everything used: PhotoPicker (4.0), pictures on
 // Dropdown items (5.0, 100 KB each from 6.0). The Flow itself is a new
 // version in Meta (ops/whatsapp/package_flow.py new-version); FLOW_REVISION
 // counts this file's layout so a deploy can tell which one it serves.
 const FLOW_VERSION = "6.0";
-const FLOW_REVISION = 4;
+// 5: the WAITLIST screen ("My country is not listed").
+const FLOW_REVISION = 5;
 const DATA_API_VERSION = "3.0";
 const SCREENS = Object.freeze(["WHERE", "ITEMS", "AMOUNTS", "BOXES", "HOW",
-  "PICK", "WHEN", "PEOPLE", "REVIEW"]);
+  "PICK", "WHEN", "PEOPLE", "REVIEW", "WAITLIST"]);
+/** WHERE's last row: nobody ships to mine yet (docs/COUNTRY_WAITLIST.md). */
+const NOT_LISTED = "not-listed";
+/** WAITLIST's own "type it below" row. */
+const OTHER_COUNTRY = "other";
+const WAITLIST_KINDS = Object.freeze([
+  Object.freeze({id: "barrel", en: "Barrel", fr: "Baril"}),
+  Object.freeze({id: "packages", en: "Boxes or packages",
+    fr: "Cartons ou colis"}),
+  Object.freeze({id: "car", en: "Car", fr: "Voiture"}),
+  Object.freeze({id: "other", en: "Something else", fr: "Autre chose"}),
+]);
 const SLOTS = 4;
 const ASK_ROWS = Object.freeze([
   Object.freeze({id: "box", en: "Box", fr: "Carton"}),
@@ -157,12 +170,26 @@ const T = Object.freeze({
       "one, then pick the day and time.",
     errAskOpen: "You already asked businesses for a price for this " +
       "country. Check your WhatsApp messages for the prices.",
-    errAskFew: "Fewer than 2 of these businesses can take it now. Go back " +
-      "and choose again.",
+    errAskFew: "Not enough of these businesses can take it right now. Go " +
+      "back and choose again.",
     errAskMany: "Too many businesses. Go back and tick 20 at most.",
     errAskOff: "Asking several businesses is not available now. Go back " +
       "and choose one business.",
     errBusy: "Too many tries. Wait a little and try again.",
+    notListed: "My country is not listed",
+    notListedHelp: "My country is not listed",
+    waitTitle: "Tell me when", waitIntro: "No company ships there yet. We " +
+      "are vetting trusted shipping companies. Tell us your country and we " +
+      "will message you here on WhatsApp as soon as one is available.",
+    waitCountry: "Your country", waitOther: "Other country",
+    waitOtherHelp: "Only if you chose Other country above",
+    waitKind: "You are sending", waitNext: "Tell me",
+    otherCountry: "Other country", defaultName: "WhatsApp customer",
+    errWaitCountry: "Choose your country.",
+    errWaitUnknown: "We could not find that country. Check the spelling.",
+    errWaitKind: "Choose what you are sending.",
+    errWaitServed: "Good news, companies already ship there. Go back and " +
+      "choose it in the list.",
   },
   fr: {
     whereTitle: "Envoyer un colis", country: "Pays", mode: "Par",
@@ -249,12 +276,27 @@ const T = Object.freeze({
       "Vous en choisissez une, puis le jour et l'heure.",
     errAskOpen: "Vous avez déjà demandé un prix pour ce pays. Regardez " +
       "vos messages WhatsApp pour les prix.",
-    errAskFew: "Moins de 2 de ces entreprises peuvent le prendre " +
-      "maintenant. Revenez en arrière et choisissez à nouveau.",
+    errAskFew: "Pas assez de ces entreprises peuvent le prendre en ce " +
+      "moment. Revenez en arrière et choisissez à nouveau.",
     errAskMany: "Trop d'entreprises. Revenez en arrière : 20 au plus.",
     errAskOff: "Demander à plusieurs entreprises n'est pas disponible " +
       "maintenant. Revenez en arrière et choisissez une entreprise.",
     errBusy: "Trop d'essais. Attendez un peu et réessayez.",
+    notListed: "Mon pays n’est pas listé",
+    notListedHelp: "Mon pays n’est pas dans la liste",
+    waitTitle: "Prévenez-moi", waitIntro: "Aucune entreprise n’expédie " +
+      "encore là-bas. Nous vérifions des entreprises de confiance. Dites-" +
+      "nous votre pays et nous vous écrirons ici sur WhatsApp dès qu’une " +
+      "est disponible.",
+    waitCountry: "Votre pays", waitOther: "Autre pays",
+    waitOtherHelp: "Seulement si vous avez choisi Autre pays",
+    waitKind: "Vous envoyez", waitNext: "Prévenez-moi",
+    otherCountry: "Autre pays", defaultName: "Client WhatsApp",
+    errWaitCountry: "Choisissez votre pays.",
+    errWaitUnknown: "Pays introuvable. Vérifiez l’orthographe.",
+    errWaitKind: "Choisissez ce que vous envoyez.",
+    errWaitServed: "Bonne nouvelle, des entreprises expédient déjà là-bas. " +
+      "Revenez en arrière et choisissez-le dans la liste.",
   },
 });
 /**
@@ -266,25 +308,24 @@ function words(lang) {
 }
 
 /**
- * The send button of an ask (Meta's Footer limit is 35 characters; 20
- * businesses is the most).
+ * The send button of an ask (Meta's Footer limit is 35 characters). It
+ * never says how many businesses (owner, 2026-12-15).
  *
- * @param {number} count How many businesses.
  * @param {string} lang "en" | "fr".
- * @return {string} "Ask 3 businesses for their price".
+ * @return {string} "Ask these businesses for a price".
  */
-function askSendLabel(count, lang) {
-  return lang === "fr" ? `Demander leur prix à ${count} entreprises` :
-    `Ask ${count} businesses for their price`;
+function askSendLabel(lang) {
+  return lang === "fr" ? "Demander un prix à ces entreprises" :
+    "Ask these businesses for a price";
 }
 
 /**
  * The chat message after an ask was sent (WhatsApp, both languages apart).
  *
- * @param {object} args {count, pricedCount, lowestCents, lang, link}.
+ * @param {object} args {pricedCount, lowestCents, lang, link}.
  * @return {string} The text.
  */
-function askDoneText({count, pricedCount, lowestCents, lang, link}) {
+function askDoneText({pricedCount, lowestCents, lang, link}) {
   const fr = lang === "fr";
   const priced = Number(pricedCount) || 0;
   const first = priced > 0 && Number.isFinite(Number(lowestCents)) ?
@@ -292,10 +333,10 @@ function askDoneText({count, pricedCount, lowestCents, lang, link}) {
       `: ${money(lowestCents, lang)}.` : ` ${priced} price${priced > 1 ?
       "s" : ""} already in, lowest ${money(lowestCents, lang)}.`) : "";
   return fr ?
-    `Votre demande est partie chez ${count} entreprises ✅ Leurs prix ` +
-      `arrivent ici sur WhatsApp.${first}${link ? ` Détails : ${link}` : ""}` :
-    `Your request went to ${count} businesses ✅ Their prices will arrive ` +
-      `here on WhatsApp.${first}${link ? ` Details: ${link}` : ""}`;
+    "Votre demande est envoyée ✅ Les prix arrivent ici sur WhatsApp." +
+      `${first}${link ? ` Détails : ${link}` : ""}` :
+    "Your request was sent ✅ The prices will arrive here on WhatsApp." +
+      `${first}${link ? ` Details: ${link}` : ""}`;
 }
 
 const clip = (value, max) => {
@@ -424,11 +465,11 @@ function flowJson() {
     version: FLOW_VERSION,
     data_api_version: DATA_API_VERSION,
     routing_model: {
-      WHERE: ["ITEMS"], ITEMS: ["AMOUNTS", "BOXES", "HOW"],
+      WHERE: ["ITEMS", "WAITLIST"], ITEMS: ["AMOUNTS", "BOXES", "HOW"],
       AMOUNTS: ["BOXES", "HOW"], BOXES: ["HOW"],
       HOW: ["PICK", "WHEN"],
       PICK: ["WHEN", "PEOPLE"], WHEN: ["PEOPLE"], PEOPLE: ["REVIEW"],
-      REVIEW: [],
+      REVIEW: [], WAITLIST: [],
     },
     screens: [
       {id: "WHERE", title: "Laawol", data: {
@@ -558,6 +599,27 @@ function flowJson() {
         {type: "TextCaption", text: "${data.l_pay}",
           visible: "${data.show_pay}"},
         footer("REVIEW", {}),
+      ]}},
+      // Nobody ships to the customer's country yet: leave a country and
+      // what they send; the number and name are the chat's own.
+      {id: "WAITLIST", title: "Laawol", terminal: true, data: {
+        l_title: str("Tell me when"), l_intro: str("No company ships yet"),
+        l_country: str("Your country"), l_other: str("Other country"),
+        l_other_help: str("Only if you chose Other"),
+        l_kind: str("You are sending"), l_next: str("Tell me"),
+        wl_countries: list(), wl_kinds: list()},
+      layout: {type: "SingleColumnLayout", children: [
+        {type: "TextHeading", text: "${data.l_title}"},
+        {type: "TextBody", text: "${data.l_intro}"},
+        {type: "Dropdown", name: "wl_country", label: "${data.l_country}",
+          "data-source": "${data.wl_countries}", required: true},
+        {type: "TextInput", name: "wl_other", label: "${data.l_other}",
+          "helper-text": "${data.l_other_help}", "input-type": "text",
+          required: false, "max-chars": 60},
+        {type: "Dropdown", name: "wl_kind", label: "${data.l_kind}",
+          "data-source": "${data.wl_kinds}", required: true},
+        footer("WAITLIST", {country: "${form.wl_country}",
+          other: "${form.wl_other}", kind: "${form.wl_kind}"}),
       ]}},
     ],
   };
@@ -1129,6 +1191,11 @@ function labels(screen, lang) {
     case "REVIEW":
       return {l_title: w.reviewTitle, l_pay: w.pay, l_next: w.send,
         show_pay: true};
+    case "WAITLIST":
+      return {l_title: w.waitTitle, l_intro: w.waitIntro,
+        l_country: w.waitCountry, l_other: w.waitOther,
+        l_other_help: w.waitOtherHelp, l_kind: w.waitKind,
+        l_next: w.waitNext};
     default:
       return {};
   }
@@ -1267,6 +1334,15 @@ function createPackageFlow(deps) {
           .sort((a, b) => a[1].localeCompare(b[1]))
           .map(([id, name]) => ({id, title: clip(name, 30),
             description: ""}));
+      // The last row: a country nobody ships to yet (not on a business's own
+      // link, where the list is that business's).
+      // Only once the published Flow has the WAITLIST screen
+      // (deps.waitlistEnabled): an older Flow cannot open it.
+      if (!business && typeof deps.waitlistEnabled === "function" &&
+          await deps.waitlistEnabled()) {
+        countries.push({id: NOT_LISTED, title: w.notListed,
+          description: w.notListedHelp});
+      }
       if (countries.length === 0) {
         countries.push({id: "none", title: "—", description: ""});
       }
@@ -1314,6 +1390,20 @@ function createPackageFlow(deps) {
     if (screen === "WHERE") {
       const country = String(data.country || "");
       const mode = data.mode === "air" ? "air" : "sea";
+      if (country === NOT_LISTED && !business) {
+        const served = countryWaitlist.servedCountryIds(options);
+        const rows = countryWaitlist.africanCountries()
+            .filter((c) => !served.has(c.id))
+            .map((c) => ({id: c.id, title: clip(
+                countryWaitlist.countryNameIn(c.id, lang), 30),
+            description: ""}))
+            .sort((a, b) => a.title.localeCompare(b.title, lang));
+        rows.push({id: OTHER_COUNTRY, title: w.otherCountry,
+          description: ""});
+        return screenOut(token, session, "WAITLIST", {wl_countries: rows,
+          wl_kinds: WAITLIST_KINDS.map((k) => ({id: k.id,
+            title: k[lang], description: ""}))});
+      }
       const here = options.filter((o) => o.country.id === country);
       if (!here.length) return fail(session, "WHERE", w.noBusinesses);
       if (mode === "air" && !here.some((o) => o.shipsByAir)) {
@@ -1329,6 +1419,37 @@ function createPackageFlow(deps) {
       const items = catalog.length ? itemRows(catalog) :
         [{id: "none", title: w.something, description: w.otherHelp}];
       return screenOut(token, {...session, country, mode}, "ITEMS", {items});
+    }
+
+    if (screen === "WAITLIST") {
+      const picked = String(data.country || "").trim();
+      const entry = picked === OTHER_COUNTRY ?
+        countryWaitlist.countryByTypedName(data.other) :
+        countryWaitlist.countryById(picked);
+      if (!picked) return fail(session, "WAITLIST", w.errWaitCountry);
+      if (!entry) return fail(session, "WAITLIST", w.errWaitUnknown);
+      const kind = String(data.kind || "").trim();
+      if (!WAITLIST_KINDS.some((k) => k.id === kind)) {
+        return fail(session, "WAITLIST", w.errWaitKind);
+      }
+      if (typeof deps.joinWaitlist !== "function") {
+        return fail(session, "WAITLIST", w.errSend);
+      }
+      try {
+        await deps.joinWaitlist({countryId: entry.id,
+          name: clip(session.profileName || "", 80) || w.defaultName,
+          phone: session.phone, fromText: countryWaitlist.DEFAULT_FROM,
+          itemKind: kind, lang, consent: true});
+      } catch (error) {
+        const reason = String(error?.details?.reason || "");
+        return fail(session, "WAITLIST", reason === "country_served" ?
+          w.errWaitServed : reason === "rate_limited" ? w.errBusy :
+            w.errSend);
+      }
+      await deps.saveSession(token, {waitlistCountry: entry.id,
+        doneAtMs: deps.nowMs()});
+      return {screen: "SUCCESS", data: {extension_message_response: {
+        params: {flow_token: token, waitlist_country: entry.id}}}};
     }
 
     if (screen === "ITEMS") {
@@ -1612,7 +1733,7 @@ function createPackageFlow(deps) {
         if (session.other) lineTexts.push(session.other);
         const photoCount = (session.boxPhotos || []).length;
         const summary = [
-          askSendLabel(asked.length, lang),
+          askSendLabel(lang),
           asked.map((o) => o.businessName).join(", "),
           `${session.countryName || ""} · ${session.mode === "air" ?
             w.air : w.sea}`,
@@ -1625,8 +1746,7 @@ function createPackageFlow(deps) {
         await deps.saveSession(token, {senderName: sender,
           receiverName: receiver, receiverPhone: phone});
         return screenOut(token, session, "REVIEW", {summary: clip(summary,
-            4000), l_pay: w.askPay, l_next: askSendLabel(asked.length,
-            lang)});
+            4000), l_pay: w.askPay, l_next: askSendLabel(lang)});
       }
       const option = countryOptions(session, options)
           .find((o) => o.businessId === session.businessId);
@@ -1809,6 +1929,9 @@ module.exports = {
   FLOW_VERSION,
   FLOW_REVISION,
   SCREENS,
+  NOT_LISTED,
+  OTHER_COUNTRY,
+  WAITLIST_KINDS,
   SESSION_MS,
   OPEN_WORDS,
   flowJson,

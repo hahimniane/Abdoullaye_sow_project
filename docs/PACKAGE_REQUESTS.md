@@ -579,6 +579,16 @@ Open requests only (`request_closed` otherwise; idempotent when already
 `customer_declined`). Card-paid requests: `card_order` (cancel the card
 order instead).
 
+`confirmPackageEstimate` also takes `action: "send_less"` (the customer
+sends fewer items than a discount "for everything" covered): see
+`docs/DISCOUNT_FOR_EVERYTHING.md`.
+
+Accepting the price is also what gives the business the customer's number
+on a request found on Laawol: see `docs/REQUEST_CONTACT.md`. Until then
+`sender.phoneE164` and `receiver.phoneE164` are empty and the request has
+`contactSealed: true`; `confirmPackageRequestByPhone` answers
+`contact_hidden`.
+
 ### 8.6 Business callables
 
 #### `setPackageRequestSettings` (owner or admin only)
@@ -829,3 +839,296 @@ every client read and write.
 The Flutter request form follows the website's form-clarity rules: no count of businesses anywhere a customer sees (checkmarks, not numbers; five rows then "Show more"), one payment sentence (`pfcPaymentNote`), a trust line above Send, "Step N of M" progress from the real path, a device-only draft (7 days, never photos, `laawol.pkr.draft.v1.<uid>.<slug>`), and the "Add a photo first?" sheet. Pure logic lives in `lib/services/package_form_clarity.dart`, `package_request_draft.dart` and `car_form_lists.dart`.
 
 Payload fields the app sends beyond the older contract: top-level `photoLater: true` on both `submitPackageRequest` payloads (single and `ask: true`) when the customer picks "Send now, add the photo later" (the server stores `photoAsk.source = "customer"`), and car `make` / `model` as trimmed free text of 1 to 40 characters when the customer picks "Other (type it)". A national leading 0 is dropped once a calling code is chosen (not for +1, +39, +378).
+
+## 10. Ask for a photo
+
+The business can ask the customer for a photo of the pieces that have none,
+while the request waits for its price. Server + website only (the Flutter
+app does not show it yet; an old app keeps working because no status is
+added).
+
+**Data.** No new status. The request gets
+`photoAsk: {askedAtMs, askedByUid, askedByName, note, pieceIds, count,
+doneAtMs | null}`. "Waiting for photo" is derived, never stored: `photoAsk`
+exists, `doneAtMs` is empty, status is `new`. History gets `photo_asked` and,
+per photo, `photo_added_by_customer`. `publicRequestView` exposes only
+`photoAsk: {note, pieceIds, done, askedAt}` (open requests). All writes are
+server-side (admin SDK); `firestore.rules` and `storage.rules` are untouched
+(request writes are `allow write: if false`; staff already read
+`packageRequestPhotos/{businessId}/**` through `canReadBusinessContainers`).
+
+**Callables** (pure rules in `package_requests.js`: `photoAskDecision`,
+`addPhotoDecision`, `cleanPhotoUpload`):
+
+- `askPackageRequestPhoto` (staff, containers section, same checks as
+  `startPackageEstimate`): `{businessId, requestId, pieceIds?, note?}`.
+  Status must be `new`; note at most 200 characters; at most one ask per 30
+  minutes per request (server enforced, `photo_ask_too_soon` with
+  `retryAtMs`); default pieces = every piece with no photo. Writes `photoAsk`
+  and history in a transaction, then tells the customer. Returns
+  `{success, whatsapp: "sent" | "not_sent", reason, push: "sent" |
+  "not_sent", pieceIds, askedAtMs, retryAtMs}`. The push never fails the ask
+  (see "App push" below).
+- `addPackageRequestPhotoByToken` (public, by the /e/ token, 20 an hour):
+  `{token, pieceId, imageBase64}`. The link, the app and WhatsApp all end in
+  one internal body, `storePackageRequestPhoto` (index.js), so the rules
+  below are the same on all three. The bytes must be a real JPEG, PNG or WebP
+  (magic bytes), under 2 MB decoded (the ceiling of every request photo); the request must be `new` or
+  `estimate_sent`; the piece must be one that was asked for and hold fewer
+  than 5 photos. The file is stored at
+  `packageRequestPhotos/{businessId}/link/{fileId}.{ext}`, its path is added to
+  the piece, `doneAtMs` is set when every asked piece has a photo, history is
+  appended, and the first photo of a piece alerts the staff (push + bell,
+  event `photo_added`, "<customer> added the photo you asked for — request
+  <code>", English or French by recipient).
+- `addPackageRequestPhoto` (the app's request page, 20 an hour):
+  `{requestId, pieceId, imageBase64}`, same answer `{success, pieceId, done,
+  photoCount}`. No sign-in is needed (changed 2026-12-16): the app opens the
+  WhatsApp button `/e/<token>`, reads the request through the token and sends
+  back only the id it was given there, and that customer is usually not
+  signed in. The id is handed out only by `getPackageRequestByToken` and to
+  the business, so holding it is holding the link. The customer who owns the
+  request (`packageRequestOwnerUid`: the signed-in sender `sender.uid`, else
+  the account of the sender's verified phone) has the file stored at
+  `packageRequestPhotos/{businessId}/{uid}/{fileId}.{ext}`; anyone else
+  holding the id has it stored as the link does, under `link/`. An unknown
+  id gets `request_not_found`. Every other rule is the link's (only asked
+  pieces, only while the request is open, 5 photos a piece).
+
+**App push.** When the business asks, the customer's account (owner above)
+gets a push + bell through `sendPreferenceNotification` (category
+`shipmentActivity`), in the language saved on the account (else the
+request's): "<Business> asked for a photo" / "Add a photo of <pieces> so they
+can send your price." (French: "<Business> demande une photo" / "Ajoutez une
+photo de <pièces> pour recevoir votre prix."; pieces = the template's text
+without the note, `photoAskPushText`). Data (all strings): `type:
+"package_photo_ask"`, `event: "photo_ask"`, `requestId`, `businessId`,
+`code`, `relatedCollection: "packageRequests"`, `relatedId`. `push` is
+"not_sent" when the sender has no account (anonymous web sender) or the
+person switched the category off. The app opens the request and its photo
+picker from `requestId`, then calls `addPackageRequestPhoto`.
+
+**By WhatsApp.** A customer who answers the ask by replying with a picture
+(`whatsapp_conversations.js`, `photoAskStep`, after the message is stored in
+the inbox): an `image` message (not a sticker or a file) from a phone that has
+an open ask is attached, through the same body, with uploader folder
+`whatsapp`. Matching (`photoAskTargetForPhone`): requests whose sender phone
+is the inbound phone, status `new` or `estimate_sent`, `photoAsk` present and
+not done; the most recently asked wins; inside it the first asked piece (in
+`photoAsk.pieceIds` order) with no photo, else the first asked piece under 5
+photos; none means no target. No target: nothing changes (the message goes to
+the two-way inbox exactly as before, with its usual automatic reply). With a
+target the message still appears in the inbox, a system note "Photo filed on
+request <code>" is added, and the customer gets one free-form answer (it
+replaces the usual automatic reply, `photoAskReplyText`): "Got your photo of
+<piece>. Please also send a photo of: <remaining>." or "Got your photo.
+<Business> will send your price." (French "Merci ! Photo reçue ..."), in the
+request's language. A picture over 2 MB is never attached and never dropped
+silently: the answer asks the customer to use the "Add a photo" button or a
+smaller picture (no resize library is installed); a file that is not a
+JPEG, PNG or WebP (by magic bytes) gets the same kind of answer. The picture
+stays in the inbox either way. Redelivery: the webhook's
+`whatsappInbound/{wamid}` claim stops a repeated message first, and the stored
+file's name is the hash of the message id, so `addPhotoDecision` refuses the
+same path twice (`photo_duplicate`). The session message gains one line,
+"You can also reply to this message with the photo." / "Vous pouvez aussi
+répondre à ce message avec la photo."; the approved template body is
+untouched.
+
+**Redeploy** (functions): `askPackageRequestPhoto`,
+`addPackageRequestPhotoByToken`, `addPackageRequestPhoto` (new),
+`whatsappWebhook`. `getPackageRequestByToken` is unchanged by this part.
+Emulator suites: `test:requests`, `test:whatsapp`.
+
+**Telling the customer.** Inside the customer's 24-hour WhatsApp window
+(`whatsappContacts/{phone}.lastInboundAtMs`): a session message with an "Add a
+photo" button to `https://customer.laawoldigital.com/e/<token>`. Otherwise the
+approved template, only while the gate is on:
+
+- Gate: Firestore `appConfig/packagePhotoAsk` `{templateEnabled: true}`
+  (default off; read on each ask). Turn it on once Meta approves the template.
+- When nothing could be sent the answer is `whatsapp: "not_sent"` and the
+  console shows the customer link with "Copy link" and an "Open WhatsApp"
+  (wa.me) button with the message filled in.
+
+**Template** `package_photo_request_2lang` (language `en`, category UTILITY,
+one bilingual body, one URL button "Add photo · Ajouter photo" to
+`https://customer.laawoldigital.com/e/{{1}}`, the request token):
+
+```
+Hello / Bonjour {{1}},
+
+{{2}} needs a photo of your package to prepare your estimate: {{3}}
+
+{{4}} a besoin d'une photo de votre colis pour préparer votre devis : {{5}}
+
+Tap below to add it. / Touchez ci-dessous pour l'ajouter.
+```
+
+Variables: 1 customer name, 2 business, 3 asked pieces (titles joined with
+", ") and, when there is a note, ". " + the note, 4 business, 5 the same in
+French. Whitespace is collapsed, each of 3 and 5 is capped at 300 characters,
+and "your package" / "votre colis" fills in when no title exists.
+
+**Pages.** Console: the "Photo asked for" box in the estimate window (pieces
+with no photo, optional note, Ask / Ask again, "Asked <date>"), and a
+"Waiting for photo" tag on the request card. Customer: a block at the top of
+the /e/ page, "<Business> asked for a photo of: ...", the note, and an "Add a
+photo" control per asked piece; after the upload it shows the thumbnail and
+"Sent. The business will send your price."
+
+## 11. Form clarity (2026-12-15)
+
+The customer's "Send a package or a car" form (`package-request-form.tsx`).
+Website only; the Flutter app is untouched.
+
+**No counts, ever.** Nothing a customer reads may say or imply how many
+shipping businesses Laawol has (owner: "people shouldn't be able to tell how
+many shipping businesses we have"). Rules, all pure in `lib/` and tested:
+
+- The compare step names who is taking requests, never how many:
+  `acceptingText` ("<Name> is accepting requests for <Country> right now." for
+  one row; "These businesses are accepting requests for <Country> right now."
+  for several). With exactly one row the heading is `acceptingHeading`
+  ("Accepting requests for <Country>"), the sort / "Show only" tools and
+  "Select all" are hidden, and that business is the chosen one (derived, so
+  Continue just works) unless it is blocked.
+- No digit about businesses in any heading, button, helper or status:
+  `askHeading` "Ask these businesses", `askSendLabel` "Send my request",
+  `sentHeading` "Request sent", `selectedCountText` "3 selected" (the
+  customer's own count, never "of N"), `compareButton` ("Ask these businesses
+  for their price" / "Ask the selected businesses for their price"),
+  `sentPricesText` "2 have a price", the ask page's `answeredText`
+  ("3 businesses have answered") and `othersToldText` ("The other businesses
+  are told for you"). `ask_too_many` no longer states the cap of 20.
+- More than 5 businesses (non-blocked rows): the first 5 in the current sort,
+  then a "Show more" button with no count (`limitedRows`, `showMoreText`).
+  A business that is chosen or ticked is never hidden. In ask mode "Select
+  all" (and the default ticks) cover only what is on screen until expanded
+  (`scope` argument of `selectAllIds` / `effectiveTicks` / `toggleAllTicks`).
+- Public site: the barrel pages said "published by 3 companies" and, for
+  Sierra Leone, "published by the company shipping to Sierra Leone" (a
+  one-company statement). Both now read "Barrel price(s) published on Laawol"
+  (`public_site/seo-routes.mjs`; regenerate with `node public_site/build-seo.mjs`).
+- The business console and admin console may count; this rule is for what
+  customers see.
+
+**Where each business is.** `listPackageRequestOptions` rows carry
+`area: {city, state}` (`areaOf` in `package_requests.js`): the main drop-off
+location's own structured `city`/`state` when it has them, else the business
+document's `city`/`state`; `state` is the 2-letter code (a full US state name
+is mapped, anything else is ""); never a street or postal code. The web shows
+it under the business name (`areaText` -> "Bronx, NY", "Atlanta" when only a
+city is known, nothing when unknown), on compare rows, the header of the
+when / people steps and the sent screen. An older server sends no `area`: no
+place shows.
+
+**Photo reminder (only when a photo changes the price).** A piece needs a photo
+for its price when it is a `box` or `other` line with no photo AND the chosen
+business (in an ask: at least one ticked business) has no listed price for it:
+`lineWaitsForPrice` (the rule behind each row's "waiting for a price" list and
+`piecesToQuote`) in `package-compare.ts`, applied by `linesNeedingPhoto` in
+`package-photo-reminder.ts`. Barrels, weighed lines and cars never count. Where
+no business is known (items step) any box / other line with no photo counts.
+- Items step: those lines show "Add a photo. The business can price it right
+  away when it can see it." above the strip, "Only the business sees them."
+  below; the photo stays optional (no validation error).
+- On Send (single or ask) with any such piece, a dialog (`photo-reminder-dialog.tsx`,
+  in the look of the confirmation dialog: focus trapped and returned, Escape
+  closes, `aria-modal`, page scroll locked) asks "Add a photo first?". "Add a
+  photo" returns to the items step on the first such piece with its button
+  focused (one piece: its picker opens from that very tap, see below); "Send
+  without a photo" sends as today and the request never blocks again; the third,
+  tertiary action is "Send now, add the photo later" (below).
+- One piece: the dialog's primary button itself calls `click()` on one hidden
+  file input that lives at the form root (not in the dialog, not in an effect:
+  iOS Safari opens a picker only from the tap itself); the chosen file is added
+  to that piece. Several pieces: back to the items step on the first one.
+
+**The form survives a reload (device only).** `lib/package-draft-store.ts`
+keeps the draft in `localStorage` under `laawol.pkr.draft.v1.<business id | all>`:
+everything but photos, the step, `savedAtMs`. Saved ~500 ms after a change and
+when the tab is hidden; never when the form is empty (no country, no lines);
+cleared on a successful send and on "Start over". Ignored and deleted when
+older than 7 days, of another version or scope, or when any field fails
+validation; every storage call is in try/catch. On load, a kept draft is
+offered, never restored silently: "Continue where you left off?" with
+"Continue" / "Start over"; not offered when the URL carries another intent (a
+different `to=` country, or the car link when the draft has no car). The
+customer's own new work while the offer shows replaces the kept draft.
+"Continue" re-validates against what is offered now (`restoreDraft`): a
+country no longer offered starts over; lines no longer priced are dropped;
+a business that no longer takes it and days already past are cleared; the step
+is the saved one or the earliest step before it that needs an answer (a pickup
+comes back at the hand-off step to fetch its fees again). When the draft had
+photos, "Add your photos again." shows. An ask's ticks are not kept: a draft
+saved on the ask's last step comes back at "compare".
+
+### 11.1 Send now, add the photo later (owner, 2026-12-15)
+
+"When a customer has no photo yet, the request goes to the business right
+away, marked Photo coming." It reuses section 10 (no parallel machinery).
+
+- **Dialog.** Under "Add a photo" (primary) and "Send without a photo"
+  (secondary): "Send now, add the photo later" / "Envoyer maintenant, ajouter la
+  photo plus tard". Sends with `photoLater: true` (single and ask). The flag
+  counts only while a piece still needs a photo (`photoLaterLines`).
+- **Server** (`createPackageRequest`, `createPackageAsk`; pure
+  `photoLaterAsk(pieces, nowMs)`). The pieces asked for are the `box` / `other`
+  pieces with no photo and no price of their own (`estimateCents`). With none,
+  the flag is ignored. Each created request (each child of an ask) gets
+  `photoAsk = {askedAtMs: now, askedByUid: "", askedByName: "", note: "",
+  pieceIds, count: 0, doneAtMs: null, source: "customer", reminders: 0,
+  nextReminderAtMs: now + 3 h}` and a history line `photo_later`. Nothing is
+  pushed or messaged at creation. `source` is "customer" here and "business"
+  for a business's ask (or absent on older asks = business).
+- **The 30-minute wait** (`photoAskDecision`) applies only after a business's
+  own ask. A business may ask at once over a customer's "later"; its ask
+  overwrites `source` with "business" and counts from 1.
+- **Business console.** A waiting request with `source: "customer"` wears the
+  tag "Photo coming" / "Photo à venir" instead of "Waiting for photo"; its
+  photo box says "The customer said they will add a photo." and "Ask for a
+  photo" stays (a normal ask, no "You can ask again in").
+- **Customer.** The sent screen (single and ask) shows "Add the photo when you
+  have it": for a single request the same upload control as /e/ (`PhotoAskBlock`
+  after `getPackageRequestByToken`; if that cannot load, "Add it from your
+  request page" -> /e/<token>), and for both "Send the photo on WhatsApp" ->
+  `wa.me/<Laawol number>?text=Photo for my request R-XXXXX` (no code for an
+  ask). The number is `LAAWOL_WHATSAPP_DIGITS` in `package-photo-ask.ts`, the
+  one the public site's "Send a package on WhatsApp" button opens. /e/ for a
+  customer ask: "Add your photo" and "<Business> can send your price as soon as
+  it sees it." instead of "<Business> asked for a photo of...".
+- **WhatsApp.** `photoAskTargetForPhone` already matches any open ask, so a
+  picture from the customer's phone lands on the right piece. The session text
+  for a customer ask reads "<Business> can send your price ... as soon as it
+  sees your photo", never "asked".
+- **An ask (several businesses).** The photo added to one request is stored
+  for every sibling request of the same ask that waits for it, the same piece
+  by position and kind (`sharePhotoWithAskSiblings`, `siblingPieceId`), each
+  in its own business's folder. It never fails the photo just stored.
+
+**Reminders (both sources).** `photoReminderDecision(request, nowMs)` is pure;
+the hourly `sweepPackageRequests` runs `sweepPhotoReminders`: a bounded query
+(50 a run) on `photoAsk.nextReminderAtMs <= now` (a single-field index, no
+composite). Each due request is decided and bumped in a transaction BEFORE
+anything is sent, so a re-run never sends twice. At most 2: #1 at ask + 3 h,
+#2 the next day at 10:00 in the business's time zone (`timeZone`, default
+America/New_York), and at least 12 h after #1. Never between 9 PM and 9 AM
+local (moved to 9 AM). Stops (`nextReminderAtMs = null`) when the photo is
+done, when the request leaves new / estimate_sent, and after #2. Channels: an
+app push ("Add your photo to get your price" / "Ajoutez votre photo pour
+recevoir votre prix", data type `package_photo_ask`) and, only inside the
+customer's open 24-hour window, the free WhatsApp session message; never a
+template. History: `photo_reminder` "#1" / "#2". Asks made before this shipped
+have no `nextReminderAtMs` and get no reminders.
+
+**WhatsApp flow wording.** `whatsapp_package_flow.js` no longer says how many:
+"Ask these businesses for a price" (the 35-character footer limit; "Demander
+un prix à ces entreprises"), "Your request was sent" and "Not enough of these
+businesses can take it right now."
+
+Redeploy: `submitPackageRequest`, `listPackageRequestOptions`,
+`addPackageRequestPhotoByToken`, `addPackageRequestPhoto`,
+`askPackageRequestPhoto`, `sweepPackageRequests`, `whatsappWebhook` (it also serves the
+WhatsApp form). Emulator suites: `test:requests`, `test:asks`,
+`test:whatsapp`, `test:pay-now`.

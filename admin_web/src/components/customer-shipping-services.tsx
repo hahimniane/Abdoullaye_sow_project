@@ -39,6 +39,7 @@ import { PaymentHoldNotice } from "@/components/payment-hold-notice";
 import { RecipientNameField } from "@/components/recipient-name-field";
 import { ServiceRequestForm } from "@/components/service-request-form";
 import { PackageRequestForm } from "@/components/package-request-form";
+import { ONE_DOOR_CARS } from "@/lib/package-cars";
 import type { RequestOption } from "@/lib/package-requests";
 import { SearchableSelect } from "@/components/searchable-select";
 import { confirmImportantAction } from "@/lib/action-confirmation";
@@ -259,6 +260,8 @@ type CustomerShippingServicesProps = {
   }) => void;
   /** `/r/<slug>`: the request form opens on that business. */
   requestSlug?: string;
+  /** The old car transport link: the one form opens with a car already added. */
+  startWithCar?: boolean;
 };
 
 const SENT_QUOTE_REQUEST_KEY = "laawol:sent-freight-quote-request";
@@ -522,8 +525,13 @@ export function CustomerShippingServices({
   onAuthenticationRequired,
   onTransportCreated,
   requestSlug = "",
+  startWithCar = false,
 }: CustomerShippingServicesProps) {
-  const [service, setService] = useState<OfferedService>(initialService);
+  // One door: a NEW car transport request is made in "Send a package or a car"
+  // (ONE_DOOR_CARS in lib/package-cars.ts). The transport form below stays for
+  // when the switch is turned back.
+  const oneDoorCar = ONE_DOOR_CARS && initialService === "transport";
+  const [service, setService] = useState<OfferedService>(oneDoorCar ? "barrel" : initialService);
   const [destinationOptions, setDestinationOptions] = useState<
     DestinationOption[]
   >([]);
@@ -563,6 +571,11 @@ export function CustomerShippingServices({
     }
 
     async function loadTransportOptions() {
+      // The old transport form's providers are not needed in the one door.
+      if (ONE_DOOR_CARS) {
+        setLoadingTransportOptions(false);
+        return;
+      }
       setLoadingTransportOptions(true);
       setTransportOptionsError("");
       try {
@@ -660,14 +673,11 @@ export function CustomerShippingServices({
         <div>
           <span className="customer-service-kicker">Shipping services</span>
           <h2>Move what matters, with a business you choose</h2>
-          <p>
-            Compare approved providers, review every detail, and pay securely
-            when payment is required.
-          </p>
         </div>
         <PackageCheck aria-hidden="true" size={42} />
       </header>
 
+      {!ONE_DOOR_CARS && (
       <div className="customer-service-switcher" role="tablist">
         <ServiceTab
           active={service === "barrel"}
@@ -684,6 +694,7 @@ export function CustomerShippingServices({
           onClick={() => setService("transport")}
         />
       </div>
+      )}
 
       {loadingOptions ? (
         <div className="customer-service-loading">
@@ -711,8 +722,11 @@ export function CustomerShippingServices({
               onAuthenticationRequired={onAuthenticationRequired}
               profile={profile}
               requestSlug={requestSlug}
+              startWithCar={startWithCar || oneDoorCar}
             />
           )}
+          {/* A car transport request made before the one door stays here, with its quotes and booking. */}
+          {ONE_DOOR_CARS && authenticated && <ExistingTransportRequests authenticated={authenticated} profile={profile} />}
           {service === "transport" && (
             <TransportRequestForm
               authenticated={authenticated}
@@ -744,6 +758,7 @@ function BarrelRequestEntry({
   onAuthenticationRequired,
   profile,
   requestSlug,
+  startWithCar = false,
 }: {
   authenticated: boolean;
   barrelOptions: DestinationOption[];
@@ -751,6 +766,7 @@ function BarrelRequestEntry({
   onAuthenticationRequired?: () => void | boolean | Promise<boolean | void>;
   profile: UserProfile;
   requestSlug: string;
+  startWithCar?: boolean;
 }) {
   const [card, setCard] = useState<RequestOption | null>(null);
   if (card) {
@@ -766,7 +782,7 @@ function BarrelRequestEntry({
           onClick={() => setCard(null)}
           type="button"
         >
-          Back to pay at drop-off or pickup
+          Back to the request form
         </button>
         <BarrelOrderForm
           authenticated={authenticated}
@@ -785,7 +801,35 @@ function BarrelRequestEntry({
       senderName={signedIn ? text(profile.fullName, "") : ""}
       senderPhone={signedIn ? text(profile.phone, "") : ""}
       slug={requestSlug}
+      startWithCar={startWithCar}
     />
+  );
+}
+
+/**
+ * The customer's car transport requests made before the one door: their
+ * quotes, the carrier choice and booking, exactly as the old form showed them
+ * under its own request form. Nothing when the customer has none.
+ */
+function ExistingTransportRequests({ authenticated, profile }: { authenticated: boolean; profile: UserProfile }) {
+  const customerUid = authenticated ? text(profile.id, "") : "";
+  const requests = useCustomerTransportRequests(customerUid, authenticated);
+  const [activeRequestId, setActiveRequestId] = useState("");
+  const activeRequest = requests.rows.find((request) => request.id === activeRequestId) ?? requests.rows[0] ?? null;
+  const quotes = useTransportQuotes(activeRequest?.id ?? "", authenticated && Boolean(activeRequest));
+  if (!authenticated || requests.rows.length === 0) return null;
+  return (
+    <div className="customer-transport-marketplace">
+      <CustomerTransportQuotes
+        activeRequest={activeRequest}
+        activeRequestId={activeRequestId}
+        error={requests.error}
+        loading={requests.loading}
+        onRequestChange={setActiveRequestId}
+        quotes={quotes}
+        requests={requests.rows}
+      />
+    </div>
   );
 }
 

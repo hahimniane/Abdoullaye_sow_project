@@ -14,6 +14,22 @@
  * strings live in the components and french-dom.ts.
  */
 
+import { paymentNote } from "./package-form-copy.ts";
+import {
+  MAX_CARS,
+  addCarLine,
+  carCount,
+  carDescription,
+  carLineProblems,
+  carPieceFor,
+  businessTakesBasket,
+  linesForOption,
+  optionCarsOnly,
+  optionTakesCars,
+  packagesLeftOut,
+  type CarLine,
+  type CarPiece,
+} from "./package-cars.ts";
 import { boxLineProblems, boxLineSize, boxPieceFor, boxSizeLabel, newBoxLine, type BoxLine } from "./package-box.ts";
 import {
   CATEGORIES,
@@ -186,7 +202,8 @@ export type BasketLine =
   | { key: string; type: "barrel"; quantity: number }
   | { key: string; type: "weight"; categoryId: string; weightLb: string; weightUnit: WeightUnit; sizePreset: string }
   | { key: string; type: "other"; kind: "box" | "other"; description: string; photos: PhotoDraft[] }
-  | BoxLine;
+  | BoxLine
+  | CarLine;
 
 let lineSerial = 0;
 export function newLineKey(): string {
@@ -235,6 +252,11 @@ export function addOtherLine(lines: readonly BasketLine[], kind: "box" | "other"
 /** A Sea box: a size card, optional inches, a quantity and up to 3 photos (docs/PACKAGE_BOX_SIZES_PAY_NOW.md). */
 export function addBoxLine(lines: readonly BasketLine[]): BasketLine[] {
   return [...lines, newBoxLine(newLineKey())];
+}
+
+/** A car (up to 3 a request): make, model and year from the car catalog, runs or not, optional VIN and transport. */
+export function addCar(lines: readonly BasketLine[]): BasketLine[] {
+  return addCarLine(lines, newLineKey()) as BasketLine[];
 }
 
 /** A size button: fills the weight with the preset's, in the line's unit (still editable). */
@@ -287,7 +309,9 @@ export function itemsProblems(lines: readonly BasketLine[]): string[] {
   };
   if (lines.length === 0) add("pieces_required");
   if (pieceCount(lines) > REQUEST_LIMITS.pieces) add("too_many_pieces");
+  if (carCount(lines) > MAX_CARS) add("too_many_cars");
   for (const line of lines) {
+    if (line.type === "car") carLineProblems(line).forEach(add);
     if (line.type === "item" && !(line.quantity >= 1 && line.quantity <= PRICE_LIMIT.QUANTITY)) add("quantity_invalid");
     if (line.type === "weight" && readWeight(line.weightLb, line.weightUnit) === null) add(line.weightUnit === "kg" ? "weight_kg_invalid" : "weight_invalid");
     if (line.type === "box") boxLineProblems(line).forEach(add);
@@ -314,11 +338,13 @@ export type SendPiece = {
   weightLb?: number;
   weightUnit?: WeightUnit;
   sizePreset?: string;
-  kind?: "barrel" | "box" | "other";
+  kind?: "barrel" | "box" | "other" | "car";
   description?: string;
   photoPaths?: string[];
   boxSize?: string;
   dimsIn?: { l: number; w: number; h: number };
+  /** A car piece (kind "car"): always priced on request. */
+  car?: CarPiece["car"];
 };
 
 /**
@@ -329,8 +355,12 @@ export type SendPiece = {
 export function piecesFor(lines: readonly BasketLine[], option: RequestOption, mode: ShipMode): SendPiece[] {
   const route = option.routes?.[mode] ?? null;
   const pieces: SendPiece[] = [];
-  for (const line of lines) {
-    if (line.type === "item") {
+  // A business that does not take cars is never sent one (the form tells the
+  // customer before it gets here: `singleBusinessCarProblem`).
+  for (const line of linesForOption(option, lines)) {
+    if (line.type === "car") {
+      pieces.push(carPieceFor(line));
+    } else if (line.type === "item") {
       const item = (route?.items ?? []).find((row) => itemKey(row.categoryId, row.label) === line.catalogKey);
       pieces.push(item
         ? { priceItemId: item.id, quantity: line.quantity, label: item.label }
@@ -407,6 +437,18 @@ export type CompareRow = {
   reviewCount: number;
   departure: NextDepartureResult;
   departureKey: string;
+  /** This business takes cars (the server's `takesCars`). */
+  takesCars: boolean;
+  /** Cars in the basket this business does not take: its price covers the rest only. */
+  carsLeftOut: number;
+  /** This business ships cars only (the server's `carsOnly`): it is priced and sent the car alone. */
+  carsOnlyBusiness: boolean;
+  /** Items of the basket that are not cars, which a cars-only business leaves behind. */
+  packagesLeftOut: number;
+  /** No opening hours of its own: the hand-over is arranged, there is no day or time to pick. */
+  handoffToArrange: boolean;
+  /** The basket holds a car this business will price on request. */
+  hasCar: boolean;
   /** Often slow to answer an ask (docs/ASK_BUSINESSES.md): last in "Best match", never ticked by "Select all". */
   slow: boolean;
   answerRate: number | null;
@@ -419,12 +461,26 @@ function lineName(line: BasketLine): { en: string; fr: string; quantity: number 
     case "item": return both(line.label, line.label, line.quantity);
     case "barrel": return both("Barrel", "Baril", line.quantity);
     case "weight": return both(categoryLabel(line.categoryId, "en"), categoryLabel(line.categoryId, "fr"), 1);
+    case "car": {
+      const name = carDescription(line);
+      return both(name || "Car", name || "Voiture", 1);
+    }
     case "box": return both(boxSizeLabel(boxLineSize(line), "en"), boxSizeLabel(boxLineSize(line), "fr"), line.quantity);
     default: {
       const said = line.description.trim();
       return both(said || "Other", said || "Autre", 1);
     }
   }
+}
+
+/**
+ * Whether one business has no listed price for a basket line (the piece waits
+ * for its price): the same rule that fills a row's "waiting for a price"
+ * list (`priceNotes`) and `piecesToQuote`. The photo reminder reads it
+ * (package-photo-reminder.ts).
+ */
+export function lineWaitsForPrice(option: RequestOption, line: BasketLine, mode: ShipMode): boolean {
+  return !basketFor(option, [line], mode).allPriced;
 }
 
 /** Splits the basket, line by line, into what this business prices and what waits for its price. */
@@ -443,8 +499,8 @@ export function priceNotes(
     if (part.allPriced) pricedItems.push({ ...named, cents: part.pricedCents, kind: "piece" });
     else waitingItems.push({ ...named, cents: null, kind: "piece" });
   }
-  if (pickupFeeCents !== null && pickupFeeCents > 0) pricedItems.push({ en: "Pickup", fr: "Ramassage", quantity: 1, cents: pickupFeeCents, kind: "pickup" });
-  if (pickupToQuote) waitingItems.push({ en: "Pickup", fr: "Ramassage", quantity: 1, cents: null, kind: "pickup" });
+  if (pickupFeeCents !== null && pickupFeeCents > 0) pricedItems.push({ en: "Pickup", fr: "Collecte", quantity: 1, cents: pickupFeeCents, kind: "pickup" });
+  if (pickupToQuote) waitingItems.push({ en: "Pickup", fr: "Collecte", quantity: 1, cents: null, kind: "pickup" });
   return { pricedItems, waitingItems };
 }
 
@@ -457,6 +513,8 @@ export function compareRows(
 ): CompareRow[] {
   const rows: CompareRow[] = [];
   for (const option of modeOptions(options, input.countryId, input.mode)) {
+    // A cars-only request lists only the businesses that take cars.
+    if (!businessTakesBasket(option, input.lines)) continue;
     if (input.handoff === "bring_in" && !option.bringIn.available) continue;
     if (input.handoff === "collect" && !option.collect.available) continue;
     const quote = input.handoff === "collect" ? input.quotes.find((row) => row.businessId === option.businessId) ?? null : null;
@@ -464,7 +522,9 @@ export function compareRows(
     const feeKnown = input.handoff === "collect" && quote !== null && quote.available && quote.priced && Number.isInteger(quote.feeCents);
     const pickupFeeCents = feeKnown ? (quote?.feeCents as number) : null;
     const pickupToQuote = input.handoff === "collect" && !blocked && !feeKnown;
-    const basket = basketFor(option, input.lines, input.mode, pickupFeeCents);
+    // A business that does not take cars is priced on the rest of the basket.
+    const lines = linesForOption(option, input.lines);
+    const basket = basketFor(option, lines, input.mode, pickupFeeCents);
     const allPriced = basket.allPriced && !pickupToQuote;
     const departure = option.departures?.[input.mode] ?? NO_DEPARTURE;
     rows.push({
@@ -474,7 +534,7 @@ export function compareRows(
       allPriced,
       unpricedCount: basket.unpricedCount + (pickupToQuote ? 1 : 0),
       piecesToQuote: basket.unpricedCount,
-      ...priceNotes(option, input.lines, input.mode, pickupFeeCents, pickupToQuote),
+      ...priceNotes(option, lines, input.mode, pickupFeeCents, pickupToQuote),
       totalCents: allPriced ? basket.totalCents : null,
       pricedCents: basket.pricedCents,
       weighsAtCounter: basket.weighsAtCounter,
@@ -487,6 +547,12 @@ export function compareRows(
       reviewCount: Number(option.reviewCount) > 0 ? Number(option.reviewCount) : 0,
       departure,
       departureKey: departure.dateKey,
+      takesCars: optionTakesCars(option),
+      carsLeftOut: carCount(input.lines) - carCount(lines),
+      carsOnlyBusiness: optionCarsOnly(option),
+      packagesLeftOut: packagesLeftOut(option, input.lines),
+      handoffToArrange: arrangesHandover(option, input.handoff),
+      hasCar: carCount(lines) > 0,
       slow: option.ask?.slow === true,
       answerRate: typeof option.ask?.answerRate === "number" ? option.ask.answerRate : null,
     });
@@ -504,9 +570,36 @@ export function visibleRows(rows: readonly CompareRow[], sort: SortKey, filters:
     (!filters.coversLoss || row.coversLoss) &&
     (!filters.rated || (row.rating !== null && row.reviewCount > 0)));
   return {
-    shown: rankOptions(kept.filter((row) => !row.blocked), sort),
+    // A business that would leave the car behind comes after those that take everything.
+    shown: ((ranked) => [
+      ...ranked.filter((row) => row.carsLeftOut === 0 && row.packagesLeftOut === 0),
+      ...ranked.filter((row) => row.carsLeftOut > 0 || row.packagesLeftOut > 0),
+    ])(
+      rankOptions(kept.filter((row) => !row.blocked), sort)),
     blocked: kept.filter((row) => row.blocked).sort((a, b) => a.businessName.localeCompare(b.businessName)),
   };
+}
+
+/** Fewer rows than this and sorting and filtering are noise. */
+export const COMPARE_TOOLS_MIN_ROWS = 3;
+
+export type CompareTools = { show: boolean; sorts: SortKey[]; filters: (keyof RowFilters)[] };
+
+/**
+ * The sort options and "Show only" filters worth offering: none below 3 rows, and never one no row has
+ * data for (no ratings: no "Highest rated" and no "Has a rating"; no departure dates: no "Soonest departure").
+ */
+export function compareTools(rows: readonly CompareRow[], handoff: Handoff | ""): CompareTools {
+  const open = rows.filter((row) => !row.blocked);
+  if (rows.length < COMPARE_TOOLS_MIN_ROWS) return { show: false, sorts: ["best"], filters: [] };
+  const sorts: SortKey[] = ["best", "price"];
+  if (open.some((row) => row.rating !== null && row.reviewCount > 0)) sorts.push("rating");
+  if (open.some((row) => row.departureKey !== "")) sorts.push("soonest");
+  const filters: (keyof RowFilters)[] = [];
+  if (handoff !== "collect" && open.some((row) => row.picksUp)) filters.push("picksUp");
+  if (open.some((row) => row.coversLoss)) filters.push("coversLoss");
+  if (open.some((row) => row.rating !== null && row.reviewCount > 0)) filters.push("rated");
+  return { show: sorts.length > 1 || filters.length > 0, sorts, filters };
 }
 
 // ---------------------------------------------------------------------------
@@ -518,10 +611,57 @@ export function piecesCountText(count: number, lang: Lang): string {
   return lang === "fr" ? `${count} colis` : `${count} ${count === 1 ? "piece" : "pieces"}`;
 }
 
-/** "3 businesses ship there" / "3 entreprises expédient vers cette destination". */
-export function businessesCountText(count: number, lang: Lang): string {
-  if (lang === "fr") return `${count} ${count === 1 ? "entreprise expédie" : "entreprises expédient"} vers cette destination`;
-  return `${count} ${count === 1 ? "business ships" : "businesses ship"} there`;
+/**
+ * Says who is taking requests for the country, never how many businesses
+ * there are (owner, 2026-12-15: "people shouldn't be able to tell how many
+ * shipping businesses we have"). One row: "<Name> is accepting requests for
+ * <Country> right now."; several: "These businesses are accepting requests
+ * for <Country> right now." Never a number.
+ */
+export function acceptingText(rows: readonly Pick<CompareRow, "businessName">[], country: string, lang: Lang): string {
+  const fr = lang === "fr";
+  if (rows.length === 1) {
+    const name = rows[0].businessName;
+    // French puts the country first: its article differs per country, so "pour <pays>" is never built.
+    return fr ? `${country} : ${name} accepte les demandes en ce moment.` : `${name} is accepting requests for ${country} right now.`;
+  }
+  return fr ? `${country} : ces entreprises acceptent les demandes en ce moment.` : `These businesses are accepting requests for ${country} right now.`;
+}
+
+/** The compare step's heading when exactly one business is on it (the sentence under it names the country and the business). */
+export function acceptingHeading(_country: string, lang: Lang): string {
+  return lang === "fr" ? "Votre entreprise d’expédition" : "Your shipping business";
+}
+
+/** The button that reveals the rest of a long list: no count on it. */
+export function showMoreText(lang: Lang): string {
+  return lang === "fr" ? "Voir plus" : "Show more";
+}
+
+/** How many businesses the compare step shows before "Show more" (the rest are one tap away, never counted). */
+export const COMPARE_ROWS_LIMIT = 5;
+
+/**
+ * The rows the compare step renders. With more than `COMPARE_ROWS_LIMIT`
+ * businesses that can be chosen, only the first ones (in the current sort)
+ * show until the customer taps "Show more"; the blocked ones go with the
+ * rest. A business that is already chosen (or ticked) is never hidden. No
+ * number of hidden businesses is ever reported.
+ */
+export function limitedRows(
+  visible: { shown: CompareRow[]; blocked: CompareRow[] },
+  expanded: boolean,
+  keepIds: readonly string[] = [],
+  limit: number = COMPARE_ROWS_LIMIT,
+): { shown: CompareRow[]; blocked: CompareRow[]; hasMore: boolean; visibleIds: string[] } {
+  const hasMore = visible.shown.length > limit;
+  const keep = new Set(keepIds);
+  const open = expanded || (hasMore && visible.shown.slice(limit).some((row) => keep.has(row.businessId)));
+  if (!hasMore || open) {
+    return { shown: visible.shown, blocked: visible.blocked, hasMore: false, visibleIds: visible.shown.map((row) => row.businessId) };
+  }
+  const shown = visible.shown.slice(0, limit);
+  return { shown, blocked: [], hasMore: true, visibleIds: shown.map((row) => row.businessId) };
 }
 
 /** "$140.00", "about $140.00" when everything is priced; the known part ("$100.00") when only some is; "" when nothing is. */
@@ -553,7 +693,7 @@ export function priceBreakdown(
   const waiting = row.waitingItems.map((note) => noteName(note, lang)).join(", ");
   return {
     priced: priced ? `${fr ? "Prix connu" : "Priced"}${fr ? " : " : ": "}${priced}` : "",
-    waiting: waiting ? `${fr ? "En attente de prix" : "Waiting for a price"}${fr ? " : " : ": "}${waiting}` : "",
+    waiting: waiting ? `${fr ? "L’entreprise enverra un prix pour" : "The business will send a price for"}${fr ? " : " : ": "}${waiting}` : "",
   };
 }
 
@@ -576,6 +716,24 @@ export function departureText(departure: NextDepartureResult, mode: ShipMode, la
 /** "★ 4.6 (23)". */
 export function ratingText(rating: number | null, reviewCount: number): string {
   return rating === null || reviewCount <= 0 ? "" : `★ ${rating.toFixed(1)} (${reviewCount})`;
+}
+
+/** "Pickup fee: $12.00" / "Pickup fee: the business will confirm it" (French: "Frais de collecte : ..."), the whole line. */
+export function pickupFeeLine(row: Pick<CompareRow, "pickupFeeCents" | "pickupToQuote">, lang: Lang): string {
+  const fr = lang === "fr";
+  const head = fr ? "Frais de collecte : " : "Pickup fee: ";
+  if (row.pickupFeeCents !== null) return `${head}${moneyText(row.pickupFeeCents, lang)}`;
+  return row.pickupToQuote ? `${head}${fr ? "à confirmer par l’entreprise" : "the business will confirm it"}` : "";
+}
+
+/**
+ * "Picks up in: Bronx, Queens" / "Collecte à : Bronx, Queens": where the business collects, in its own words,
+ * under its name when the customer chose "Collect from me". "" when it states no areas.
+ */
+export function pickupAreasLine(areas: string | null | undefined, lang: Lang): string {
+  const text = String(areas ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!text) return "";
+  return `${lang === "fr" ? "Collecte à : " : "Picks up in: "}${text}`;
 }
 
 /** "Pickup fee $12.00" / "Pickup fee to quote" for a row of a pickup comparison. */
@@ -703,6 +861,19 @@ export function dayChoices(hours: WeekHours | null | undefined, zone: string, la
   return out;
 }
 
+/**
+ * The days to offer: today is left out when it is open but no window is left (the last window already
+ * started), so the list starts at the first day with a free window. Closed days stay (shown as closed).
+ */
+export function offerableDays(
+  days: DayChoice[],
+  input: { handoff: Handoff; hours: WeekHours | null | undefined; zone: string },
+  nowMs = Date.now(),
+): DayChoice[] {
+  const today = todayKeyIn(input.zone, nowMs);
+  return days.filter((day) => !(day.key === today && day.open && windowsForDay({ ...input, dateKey: day.key }, nowMs).length === 0));
+}
+
 /** The windows offered on a drop-off day (the location's hours) or a pickup day (07:00-21:00); today's past windows are hidden. */
 export function windowsForDay(
   input: { handoff: Handoff; hours: WeekHours | null | undefined; dateKey: string; zone: string },
@@ -804,6 +975,8 @@ export function handoffProblems(draft: Pick<SendDraft, "handoff" | "pickupAddres
 /** When the goods come: the day and window, as the server will check them. */
 export function whenProblems(draft: SendDraft, option: RequestOption | null, nowMs = Date.now()): string[] {
   const errors: string[] = [];
+  // A business with no hours of its own: nothing to pick, it contacts the customer.
+  if (arrangesHandover(option, draft.handoff)) return errors;
   const zone = option?.timeZone || DEFAULT_TIME_ZONE;
   const { min, max } = pickableDays(zone, nowMs);
   const inRange = (key: string) => dateKeyValid(key) && key >= min && key <= max;
@@ -821,6 +994,11 @@ export function whenProblems(draft: SendDraft, option: RequestOption | null, now
     errors.push("handoff_invalid");
   }
   return errors;
+}
+
+/** A bring-in to a business with no opening hours of its own: no day or time, the business arranges it. */
+export function arrangesHandover(option: Pick<RequestOption, "handoffToArrange"> | null | undefined, handoff: string): boolean {
+  return option?.handoffToArrange === true && handoff === "bring_in";
 }
 
 export function peopleProblems(draft: Pick<SendDraft, "senderName" | "senderPhone" | "receiverName" | "receiverPhone">): string[] {
@@ -855,7 +1033,7 @@ export function pickupQuotePayloads(address: string, options: readonly RequestOp
 export function submitPayload(
   draft: SendDraft,
   option: RequestOption,
-  extra: { lang: Lang; idempotencyKey: string; viaBusiness: boolean },
+  extra: { lang: Lang; idempotencyKey: string; viaBusiness: boolean; photoLater?: boolean },
 ) {
   const location = selectedLocation(option, draft);
   const window = parseWindow(draft.plannedWindow);
@@ -866,7 +1044,9 @@ export function submitPayload(
     shipMode: draft.shipMode,
     channel: "web" as const,
     foundVia: extra.viaBusiness ? ("business" as const) : ("laawol" as const),
-    ...(draft.handoff === "bring_in"
+    ...(arrangesHandover(option, draft.handoff)
+      ? { locationId: option.bringIn.mainLocation?.id ?? "" }
+      : draft.handoff === "bring_in"
       ? {
           locationId: location?.id ?? draft.locationId,
           plannedDate: draft.plannedDate,
@@ -883,6 +1063,8 @@ export function submitPayload(
     sender: { name: draft.senderName.trim(), phoneE164: e164(draft.senderPhone) },
     receiver: { name: draft.receiverName.trim(), phoneE164: e164(draft.receiverPhone) },
     pieces: piecesFor(draft.lines, option, draft.shipMode),
+    // "Send now, add the photo later": the server ignores it when no piece needs a photo.
+    ...(extra.photoLater ? { photoLater: true as const } : {}),
     language: extra.lang,
     idempotencyKey: extra.idempotencyKey,
   };
@@ -918,6 +1100,8 @@ export function sentView(
     place: string;
     totalCents: number | null;
     weighs: boolean;
+    /** Part of the request is priced, the rest waits for the business ("the rest of your price"). */
+    partPriced?: boolean;
   },
   lang: Lang,
 ): SentView {
@@ -926,21 +1110,25 @@ export function sentView(
   const confirmed = input.status === "confirmed";
   const place = input.place ? (fr ? ` à ${input.place}` : ` to ${input.place}`) : "";
   const at = input.place ? (fr ? ` à ${input.place}` : ` at ${input.place}`) : "";
-  const plan = bring
+  // No day was chosen: the business has no hours saved and arranges it.
+  const arrange = bring && !input.when.trim();
+  const plan = arrange
+    ? `${arrangeHandoverText(lang)}.`
+    : bring
     ? fr ? `Vous l’apportez ${input.when}${place}.` : `You bring it ${input.when}${place}.`
     : fr ? `${input.businessName} vient le chercher ${input.when}${at}.` : `${input.businessName} picks it up ${input.when}${at}.`;
   const title = confirmed
     ? bring
       ? fr ? `Tout est prêt — apportez-le ${input.when}${place}` : `You’re all set — bring it ${input.when}${place}`
       : fr ? `Tout est prêt — ${input.businessName} vient le chercher ${input.when}${at}` : `You’re all set — ${input.businessName} will pick it up ${input.when}${at}`
-    : fr ? `${input.businessName} vous enverra sur WhatsApp le prix des articles à estimer` : `${input.businessName} will send the price for the items to quote on WhatsApp`;
+    : input.partPriced
+      ? fr ? `${input.businessName} vous enverra le reste de votre prix sur WhatsApp.` : `${input.businessName} will send the rest of your price on WhatsApp.`
+      : fr ? `${input.businessName} vous enverra votre prix sur WhatsApp.` : `${input.businessName} will send your price on WhatsApp.`;
   const totalLine = confirmed && input.totalCents !== null
     ? (input.weighs ? (fr ? `Total : environ ${moneyText(input.totalCents, lang)}` : `Total: about ${moneyText(input.totalCents, lang)}`) : fr ? `Total : ${moneyText(input.totalCents, lang)}` : `Total: ${moneyText(input.totalCents, lang)}`)
     : "";
-  const moment = bring ? (fr ? "au dépôt" : "when you drop it off") : fr ? "à la collecte" : "when it is picked up";
-  const payNote = fr
-    ? `Vous payez ${moment}${input.weighs ? " ; le prix final est fixé au comptoir (articles pesés)." : "."}`
-    : `Pay ${moment}${input.weighs ? "; the final price is set at the counter (weighed items)." : "."}`;
+  // One payment sentence everywhere in the customer form (package-form-copy.ts), drop-off or pickup.
+  const payNote = paymentNote(lang);
   return { title, plan: confirmed ? "" : plan, totalLine, payNote };
 }
 
@@ -999,8 +1187,32 @@ export function reschedulePayload(token: string, plannedDate: string, plannedWin
   return { token, action: "reschedule" as const, plannedDate, plannedWindow: window ?? { from: "", to: "" } };
 }
 
+/** "The business will contact you to arrange the hand-over", in the page's language. */
+export function arrangeHandoverText(lang: Lang): string {
+  return lang === "fr" ? "L’entreprise vous contactera pour organiser la remise" : "The business will contact you to arrange the hand-over";
+}
+
 /** The plan a request page shows: "Thu, Nov 6, 2–4 PM" for a drop-off, the pickup day and window for a collection. */
-export function requestPlanText(request: Pick<PublicRequest, "handoff" | "plannedDate" | "plannedWindow" | "pickup">, lang: Lang): string {
+export function requestPlanText(request: Pick<PublicRequest, "handoff" | "plannedDate" | "plannedWindow" | "pickup"> & { handoffToArrange?: boolean }, lang: Lang): string {
+  if (request.handoff === "bring_in" && request.handoffToArrange === true) return arrangeHandoverText(lang);
   if (request.handoff === "collect") return request.pickup?.date ? whenText(request.pickup.date, request.pickup.window, lang) : "";
   return request.plannedDate ? whenText(request.plannedDate, request.plannedWindow, lang) : "";
+}
+
+/**
+ * Whether the pickup comparison silently leaves out a business only because it does not pick up: one that ships
+ * there and takes these goods, but offers no collection. No count is ever shown, only the fact.
+ */
+export function pickupLeavesOutBusinesses(
+  options: readonly RequestOption[],
+  input: { countryId: string; mode: ShipMode; lines: readonly BasketLine[]; handoff: Handoff },
+): boolean {
+  if (input.handoff !== "collect") return false;
+  return modeOptions(options, input.countryId, input.mode).some((option) => businessTakesBasket(option, input.lines) && option.bringIn.available && !option.collect.available);
+}
+
+export function pickupLeftOutText(lang: Lang): { line: string; action: string } {
+  return lang === "fr"
+    ? { line: "Les entreprises qui ne font pas de collecte ne sont pas affichées. Pour les voir, choisissez ", action: "« Je le dépose sur place »." }
+    : { line: "Businesses that don’t pick up are not shown. To see them, choose ", action: "“Bring it in”." };
 }

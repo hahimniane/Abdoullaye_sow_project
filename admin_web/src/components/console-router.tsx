@@ -5,6 +5,7 @@ import { prefetchPackageOptions, type PackageOptionsAnswer } from "@/lib/package
 import { requestSlugFromLocation } from "@/lib/package-requests";
 import { effectiveProfile } from "@/lib/full-access";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { CONSOLE_TITLES } from "@/lib/document-title";
 import dynamic from "next/dynamic";
 import {
   User,
@@ -35,6 +36,7 @@ import {
 } from "@/lib/social-sign-in-client";
 import { consoleAccessLost, resolveConsoleKind, serviceEntryApplies } from "@/lib/console-routing";
 import { customerServiceFromLocation } from "@/lib/customer-service-intent";
+import { effectiveServiceIntent, isPlainAddress } from "@/lib/customer-default-service";
 import { BusinessCardPage } from "@/components/business-card-page";
 import { ItemTagPage } from "@/components/item-tag-page";
 import { StaffInvitePage } from "@/components/staff-invite-page";
@@ -289,9 +291,23 @@ export function ConsoleRouter() {
   const [previewConsole, setPreviewConsole] = useState<"admin" | "business" | "customer">("admin");
   const [previewStripeState, setPreviewStripeState] = useState<PreviewStripeState>("none");
   const [profileRetry, setProfileRetry] = useState(0);
-  const [serviceIntent, setServiceIntent] = useState(
+  const [addressIntent, setServiceIntent] = useState(
     null as ReturnType<typeof customerServiceFromLocation>,
   );
+  const [hostKind, setHostKind] = useState<ReturnType<typeof consoleHostKind>>("business");
+  const [plainAddress, setPlainAddress] = useState(false);
+  useEffect(() => {
+    setHostKind(consoleHostKind(window.location.hostname));
+    setPlainAddress(isPlainAddress(window.location.search));
+  }, []);
+  // A signed-out visitor on the customer host with no service lands on the send form, not a sign-in wall.
+  const serviceIntent = effectiveServiceIntent({
+    intent: addressIntent,
+    host: hostKind,
+    signedIn: Boolean(firebaseUser && !firebaseUser.isAnonymous),
+    ready: !booting && !previewMode,
+    plainAddress,
+  });
 
   useEffect(() => {
     // Came from our ChatGPT ad: kept on this device until a request is sent.
@@ -881,6 +897,15 @@ function RoleSignInCard({
     if (host !== "customer") {
       setMode((current) => (current === "sign-up" ? "sign-in" : current));
     }
+    // The shared static page carries the customer site's title ("Send a
+    // barrel..."): the business and admin sign-in tabs say what they are.
+    if (host === "customer") return undefined;
+    const apply = () => {
+      document.title = CONSOLE_TITLES[host];
+    };
+    apply();
+    const frame = requestAnimationFrame(apply);
+    return () => cancelAnimationFrame(frame);
   }, []);
   const customerSignUp = consoleHost === "customer";
   const phoneSignInOffered = offersPhoneSignIn(consoleHost);

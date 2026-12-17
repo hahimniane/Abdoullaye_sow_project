@@ -49,13 +49,18 @@ export function boxSizeExample(id: string, lang: Lang): string {
   return spec ? (lang === "fr" ? spec.exampleFr : spec.exampleEn) : "";
 }
 
-/** "Up to 24 × 18 × 18 in" / "Jusqu’à 24 × 18 × 18 po"; Extra large is "Bigger than Large". */
+/** Inches to whole centimetres, as shown beside the inches. */
+function cm(inches: number): number {
+  return Math.round(inches * 2.54);
+}
+
+/** "Up to 24 × 18 × 18 in (61 × 46 × 46 cm)" / "Jusqu’à 24 × 18 × 18 po (61 × 46 × 46 cm)"; Extra large is "Bigger than Large". */
 export function boxSizeLimit(id: string, lang: Lang): string {
   const spec = specOf(id);
   if (!spec) return "";
-  if (!spec.maxIn) return lang === "fr" ? "Plus grande que Grande" : "Bigger than Large";
+  if (!spec.maxIn) return lang === "fr" ? "Plus grande que la grande boîte" : "Bigger than Large";
   const [l, w, h] = spec.maxIn;
-  return `${lang === "fr" ? "Jusqu’à" : "Up to"} ${dimsText({ l, w, h }, lang)}`;
+  return `${lang === "fr" ? "Jusqu’à" : "Up to"} ${dimsText({ l, w, h }, lang)} (${cm(l)} × ${cm(w)} × ${cm(h)} cm)`;
 }
 
 /** The picture of a size, drawn once for the app, the website and WhatsApp. */
@@ -265,4 +270,18 @@ export function requestBoxText(box: RequestBox, lang: Lang): string {
   const label = boxSizeLabel(box.size, lang);
   const name = box.quantity > 1 ? `${box.quantity} × ${label}` : label;
   return box.dims ? `${name} · ${dimsText(box.dims, lang)}` : name;
+}
+
+/**
+ * Whether a piece's own description line adds anything beside its box line. A box piece's description is just
+ * its size name ("Small box"), which the box line already says once, so the description is hidden then.
+ */
+export function pieceDescriptionAddsToBox(piece: unknown, description: string, lang: Lang): boolean {
+  const box = requestBoxOf(piece, lang);
+  const text = String(description ?? "").trim();
+  if (!text) return false;
+  if (!box) return true;
+  const said = [requestBoxText(box, lang), requestBoxText(box, lang === "fr" ? "en" : "fr"), boxSizeLabel(box.size, "en"), boxSizeLabel(box.size, "fr")].map((value) => value.toLowerCase());
+  const lower = text.toLowerCase();
+  return !said.some((value) => lower === value || lower.startsWith(value));
 }

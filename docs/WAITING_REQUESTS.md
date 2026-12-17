@@ -11,6 +11,26 @@ answers.
 - A request waiting on the customer (`estimate_sent`, a business question to
   the customer) never counts. Customers do not send questions to the
   business; questions only go from the business to the customer.
+- **A photo the business asked for** (owner, 12/16/2026: Nensona asked at
+  1:45 PM and was still told "1 customer is waiting for your price"). While
+  `photoAsk` is open and the business made it (`source` is not `customer`),
+  the request waits on the customer: no pop-up, no red bar, no 1 h or 4 h
+  push, not on Laawol's "Waiting too long". The request list still shows it
+  with "Waiting for photo".
+  - When the photo comes (`photoAsk.doneAtMs`), it waits for the business
+    again and the wait counts **from the photo's arrival**: "Waiting 2 h",
+    and new 1 h and 4 h pushes from then (one sent before the ask does not
+    use up the one after).
+  - The customer's own "Send now, add the photo later" (`source: customer`)
+    holds nothing back: it counts from the request's arrival, as before.
+  - A price comparison's "2 hours left" push is still sent: that deadline is
+    real with or without the photo.
+  - A customer who never sends the photo: they get the photo reminders, and
+    the business still gets the 3-day alert before the request expires.
+  - One rule, three places: `businessWaitsForPhoto` + `waitingSinceMs` in
+    `package_requests.js`, `isWaitingForBusiness` in
+    `admin_web/src/lib/waiting-requests.ts`, `waitingForBusiness` in the
+    app's `lib/services/waiting_requests.dart`.
 
 ## 1. Business console (website)
 

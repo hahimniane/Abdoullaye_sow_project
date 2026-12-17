@@ -462,6 +462,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // People waiting for a country nobody ships to yet (phone numbers):
+    // only the server writes (joinCountryWaitlist, the WhatsApp form);
+    // platform admins may read. The console reads through
+    // listCountryWaitlist.
+    match /countryWaitlist/{entryId} {
+      allow read: if request.auth != null && isAdmin(request.auth.uid);
+      allow write: if false;
+    }
+
     match /websiteContent/{docId} {
       allow read: if true;
       allow write: if request.auth != null && canManageWebsite(request.auth.uid);

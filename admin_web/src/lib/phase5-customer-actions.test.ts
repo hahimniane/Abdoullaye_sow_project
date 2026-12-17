@@ -77,7 +77,9 @@ test("the shared public-site script adds a clear customer login without duplicat
   assert.match(source, /https:\/\/customer\.laawoldigital\.com/);
   assert.match(source, /data-customer-login/);
   assert.ok(source.includes(`[data-customer-login="true"]`));
-  assert.match(source, /a\[href="https:\/\/customer\.laawoldigital\.com"\]/);
+  // The login link carries the language, so an existing one is found by prefix.
+  assert.match(source, /a\[href\^="https:\/\/customer\.laawoldigital\.com"\]:not\(\[href\*="service="\]\)/);
+  assert.match(source, /customer\.laawoldigital\.com\/\?lang=/);
   assert.match(source, /\? "Log in"\s*: "Se connecter"/);
   assert.doesNotMatch(source, /Customer workspace|Espace client/);
 });
@@ -85,12 +87,13 @@ test("the shared public-site script adds a clear customer login without duplicat
 test("every public HTML page loads the shared customer CTA mechanism", () => {
   const pages = readdirSync("../public_site").filter((file) =>
     // Google Search Console's one-line ownership file is not a page.
-    file.endsWith(".html") && !/^google[0-9a-f]{16}\.html$/.test(file),
+    // The error page stands alone on purpose (no shared scripts).
+    file.endsWith(".html") && file !== "404.html" && !/^google[0-9a-f]{16}\.html$/.test(file),
   );
   assert.ok(pages.length >= 10);
   for (const page of pages) {
     const html = readFileSync(`../public_site/${page}`, "utf8");
-    assert.match(html, /assets\/script\.js\?v=13/, page);
+    assert.match(html, /assets\/script\.js\?v=14/, page);
   }
 });
 
@@ -102,7 +105,8 @@ test("public service cards expose a visible action and keyboard focus state", ()
   assert.match(styles, /\.a-card\{[^}]*display:flex/);
   assert.match(styles, /\.a-card-link\{[^}]*min-height:44px/);
   assert.match(styles, /\.a-card:focus-visible/);
-  // Five cards: Freight folded into Send a package.
-  assert.equal((services.match(/class="a-card"/g) ?? []).length, 5);
-  assert.equal((services.match(/class="a-card-link"/g) ?? []).length, 5);
+  // Four cards: Freight folded into Send a package; the paused shared-barrels
+  // card (it only lived on in an HTML comment) removed 2026-12-16.
+  assert.equal((services.match(/class="a-card"/g) ?? []).length, 4);
+  assert.equal((services.match(/class="a-card-link"/g) ?? []).length, 4);
 });
