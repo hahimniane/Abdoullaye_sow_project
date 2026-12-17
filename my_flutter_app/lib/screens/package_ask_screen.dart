@@ -1467,6 +1467,7 @@ class AskOfferCard extends StatelessWidget {
                         clarity: offer.clarity,
                         totalCents: offer.totalCents,
                       ),
+                    if (hasPrice) ForAllNote(clarity: offer.clarity),
                   ],
                 ),
               ),

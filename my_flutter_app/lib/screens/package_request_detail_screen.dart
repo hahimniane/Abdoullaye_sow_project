@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/eastern_clock.dart' show easternWall;
+import '../services/estimate_display.dart' show sendLessOf;
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
@@ -24,6 +25,7 @@ import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
+import '../widgets/send_less_block.dart';
 import 'package_request_form_screen.dart'
     show PickedRequestPhoto, RequestPhotoPicker, pickRequestPhoto;
 
@@ -293,6 +295,50 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     }
   }
 
+  /// "I will send less": the price shown before the tap is the one the
+  /// server writes (`expectTotalCents`); when something moved meanwhile the
+  /// page is read again and says so.
+  Future<void> _sendLess(
+    PackageRequest request,
+    List<({String id, int quantity})> pieces,
+    int totalCents,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy.isNotEmpty || _token.isEmpty) return;
+    setState(() => _busy = 'less');
+    try {
+      await _service.sendLess(
+        token: _token,
+        version: request.version,
+        pieces: pieces,
+        expectTotalCents: totalCents,
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      setState(() => _changed = false);
+      await _fetch();
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      const moved = [
+        'estimate_changed',
+        'price_changed',
+        'send_less_unavailable',
+        'request_closed',
+      ];
+      if (moved.any(failure.refusal.has)) {
+        if (!failure.refusal.has('request_closed')) {
+          showErrorSnackBar(context, l10n.dfeErrPriceChanged);
+        }
+      } else {
+        showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+      }
+      await _fetch();
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
   Future<void> _decline() async {
     final l10n = AppLocalizations.of(context)!;
     if (_busy.isNotEmpty || _token.isEmpty) return;
@@ -551,6 +597,15 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     final state = customerStateOf(request);
     final business = request.businessName;
     final answering = customerCanAnswer(request);
+    // "I will send less": offered by the server only when the price is for
+    // everything and the list can change (`estimate.sendLess`).
+    final sendLessOptions =
+        (request.status == requestStatusEstimateSent ||
+                request.status == requestStatusConfirmed) &&
+            !request.isCardOrder &&
+            _token.isNotEmpty
+        ? sendLessOf(request.estimate?.raw['sendLess'])
+        : null;
     final waitingForPhoto = isWaitingForPhoto(request) && !_photoDone;
     final photoDone =
         request.photoAsk != null &&
@@ -607,6 +662,30 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
         ),
         RequestSectionTitle(l10n.prqPieces),
         RequestCard(child: RequestPriceTable(request: request, explain: true)),
+        // The customer took things off a list whose discount was for
+        // everything: this is the normal price (docs/DISCOUNT_FOR_EVERYTHING.md).
+        if (request.isOpen && requestListChange(request) != null)
+          RequestBanner(
+            key: const Key('request-list-changed'),
+            text: l10n.dfeListChanged,
+            icon: Icons.update,
+            color: AppColors.warn,
+          ),
+        if (sendLessOptions != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            // A new estimate version is a new block, back at everything kept.
+            child: SendLessBlock(
+              key: ValueKey('send-less:${request.version}'),
+              options: sendLessOptions,
+              names: {
+                for (final p in request.pieces)
+                  p.id: requestPieceTitle(l10n, p),
+              },
+              busy: _busy == 'less',
+              onSend: (pieces, total) => _sendLess(request, pieces, total),
+            ),
+          ),
         CustomerPayNowCard(
           request: request,
           busy: _busy == 'pay',

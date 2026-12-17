@@ -224,8 +224,54 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
     _total.text = total == null ? '' : requestCentsToInput(total);
   }
 
+  // A discount "only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md):
+  // once a requested piece is taken off, what came opens at the normal price.
+  // Staff may keep the discount; a price they typed is never touched.
+  late final int _forAllSaved = requestForAllSavedCents(widget.request);
+  bool _keepDiscount = false;
+
+  /// Whether the prices in the form are the normal ones (`partial`), the
+  /// basis they were last written on.
+  bool _normalBasis = false;
+
+  /// A requested piece (not a car) is no longer in the list.
+  bool get _someMissing {
+    if (_forAllSaved <= 0 || _carsOnly) return false;
+    final kept = _pieces.pieceIds.toSet();
+    return widget.request.pieces.any((p) => !p.isCar && !kept.contains(p.id));
+  }
+
+  /// Moves the prices the form wrote itself between the estimate's and the
+  /// normal ones; one staff typed differently stays as typed.
+  void _applyPriceBasis() {
+    if (_forAllSaved <= 0) return;
+    final want = _someMissing && !_keepDiscount;
+    if (want == _normalBasis) return;
+    final from = receivePrefillCents(widget.request, partial: _normalBasis);
+    final to = receivePrefillCents(widget.request, partial: want);
+    // Set first: writing a price calls back into this method.
+    _normalBasis = want;
+    final kept = _pieces.pieceIds.where((id) => id.isNotEmpty).toList();
+    if (_pieces.isPackageMode) {
+      int sumOf(Map<String, int?> prices) =>
+          kept.fold(0, (sum, id) => sum + (prices[id] ?? 0));
+      if (_pieces.onePriceCents == sumOf(from)) {
+        _pieces.packagePrice.text = requestCentsToInput(sumOf(to));
+      }
+      return;
+    }
+    for (final row in _pieces.rows) {
+      final before = from[row.id];
+      final after = to[row.id];
+      if (before == null || after == null || before == after) continue;
+      if (row.priceCents != before) continue;
+      row.price.text = requestCentsToInput(after);
+    }
+  }
+
   void _edited() {
     if (!mounted) return;
+    _applyPriceBasis();
     setState(() {
       _syncTotal();
       _errors = {};
@@ -384,6 +430,54 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
     return cents == null || cents <= 0 ? l10n.pcsErrPriceRequired : null;
   }
 
+  /// "The discount was only for everything on the list" and its one button.
+  Widget _forAllNote(AppLocalizations l10n) => Container(
+    key: const Key('receive-for-all-note'),
+    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+    padding: const EdgeInsets.all(AppSpacing.md),
+    decoration: BoxDecoration(
+      color: AppColors.parchment,
+      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      border: Border.all(color: AppColors.rule),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.dfeReceivedTitle,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _keepDiscount ? l10n.dfeReceivedKept : l10n.dfeReceivedNormal,
+          key: const Key('receive-for-all-state'),
+          style: const TextStyle(fontSize: 13, color: AppColors.muted),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton(
+          key: const Key('receive-keep-discount'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+          ),
+          onPressed: _busy
+              ? null
+              : () {
+                  setState(() => _keepDiscount = !_keepDiscount);
+                  _applyPriceBasis();
+                  _edited();
+                },
+          child: Text(
+            _keepDiscount ? l10n.dfeUseNormalPrice : l10n.dfeKeepDiscount,
+          ),
+        ),
+      ],
+    ),
+  );
+
   /// "Cars": each car's VIN (the customer's prefilled) and price; each
   /// becomes a line of its own with its own tracking code.
   List<Widget> _carsSection(AppLocalizations l10n) => [
@@ -473,6 +567,7 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
           ],
           if (_carBase.isNotEmpty) ..._carsSection(l10n),
           if (!_carsOnly) ...[
+            if (_someMissing) _forAllNote(l10n),
             PiecesEditor(
               controller: _pieces,
               describe: (code) => containerErrorText(l10n, code),

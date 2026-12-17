@@ -109,6 +109,10 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   final Map<String, TextEditingController> _normals = {};
   bool _oneTotal = false;
   bool _oneTotalTouched = false;
+
+  /// "Only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md): on
+  /// unless the last discount was sent without it.
+  bool _forAll = true;
   final _total = TextEditingController();
   StreamSubscription<String>? _modeSub;
   final _pickupFee = TextEditingController();
@@ -253,6 +257,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     final estimate = request.estimate;
     final sentByPerson = estimate != null && !estimate.auto;
     _free = sentByPerson ? {...estimate.freeIds} : {};
+    _forAll = estimateForAllDefault(request);
     for (final piece in request.pieces) {
       final normal = sentByPerson ? estimate.normalCentsById[piece.id] : null;
       (_normals[piece.id] ??= TextEditingController()).text = normal == null
@@ -464,6 +469,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           check: check,
           note: _note.text,
           pickupSchedule: schedule,
+          // The tick only shows (and counts) when a discount is shown; the
+          // server keeps it only then too.
+          forAll: _forAll && estimateDiscountPreview(request, check) != null,
         ),
       );
       if (!mounted) return;
@@ -933,18 +941,50 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             if (preview == null) return const SizedBox.shrink();
             return Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Text(
-                l10n.pclPreviewDiscount(
-                  formatRequestCents(preview.normalCents),
-                  formatRequestCents(preview.itemsCents),
-                  formatRequestCents(preview.savedCents),
-                ),
-                key: const Key('estimate-discount-preview'),
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.sage,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.pclPreviewDiscount(
+                      formatRequestCents(preview.normalCents),
+                      formatRequestCents(preview.itemsCents),
+                      formatRequestCents(preview.savedCents),
+                    ),
+                    key: const Key('estimate-discount-preview'),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.sage,
+                    ),
+                  ),
+                  // Only when there is a discount: a tick that sends
+                  // `forAll`, on by default (docs/DISCOUNT_FOR_EVERYTHING.md).
+                  CheckboxListTile(
+                    key: const Key('estimate-for-all'),
+                    value: _forAll,
+                    onChanged: editing && _busy.isEmpty
+                        ? (on) => setState(() => _forAll = on ?? false)
+                        : null,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(
+                      l10n.dfeOnlyIfAll,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    subtitle: Text(
+                      l10n.dfeOnlyIfAllHint,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.3,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
           },
@@ -1326,6 +1366,7 @@ class _CustomerFacts extends StatelessWidget {
             ),
           ),
           RequestPickupNote(request: request),
+          RequestListChangeLine(request: request),
           if (request.whatsappUnreachable)
             Padding(
               padding: const EdgeInsets.only(top: 6),

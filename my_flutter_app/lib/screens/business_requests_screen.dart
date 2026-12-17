@@ -706,6 +706,7 @@ class BusinessRequestCard extends StatelessWidget {
                         RequestPickupNote(request: request),
                         if (request.contactSealed)
                           const RequestContactLockLine(),
+                        RequestListChangeLine(request: request),
                       ],
                       if (asking)
                         Padding(

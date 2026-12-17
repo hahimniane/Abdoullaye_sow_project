@@ -316,6 +316,9 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'vin_already_loaded' => l10n.prqErrVinAlreadyLoaded,
       'request_changed' => l10n.prqErrRequestChanged,
       'contact_hidden' => l10n.rctErrContactHidden,
+      'send_less_unavailable' => l10n.dfeErrSendLessUnavailable,
+      'nothing_changed' => l10n.dfeErrNothingChanged,
+      'price_changed' => l10n.dfeErrPriceChanged,
       'too_many_cars' => l10n.odrTooManyCars,
       'piece_kind_invalid' => l10n.prqErrPieceKind,
       'piece_description_required' => l10n.prqErrPieceDescription,
@@ -468,6 +471,33 @@ class RequestContactLockLine extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "The customer is sending less. The price is back to normal. You can still
+/// send a discount." (docs/DISCOUNT_FOR_EVERYTHING.md): on a request whose
+/// customer took items off a list whose discount was for everything.
+class RequestListChangeLine extends StatelessWidget {
+  const RequestListChangeLine({super.key, required this.request});
+
+  final PackageRequest request;
+
+  @override
+  Widget build(BuildContext context) {
+    if (requestListChange(request) == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        AppLocalizations.of(context)!.dfeBizSendingLess,
+        key: const Key('request-list-change'),
+        style: const TextStyle(
+          fontSize: 12.5,
+          height: 1.3,
+          fontWeight: FontWeight.w600,
+          color: AppColors.warn,
+        ),
       ),
     );
   }

@@ -44537,6 +44537,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only the customer can accept this price. Their number appears when they do.'**
   String get rctErrContactHidden;
+
+  /// No description provided for @dfeOnlyIfAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Only if they send everything'**
+  String get dfeOnlyIfAll;
+
+  /// No description provided for @dfeOnlyIfAllHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If they bring less, the price goes back to normal. You can still keep the discount.'**
+  String get dfeOnlyIfAllHint;
+
+  /// No description provided for @dfeBizSendingLess.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer is sending less. The price is back to normal. You can still send a discount.'**
+  String get dfeBizSendingLess;
+
+  /// No description provided for @dfeReceivedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The discount was only for everything on the list.'**
+  String get dfeReceivedTitle;
+
+  /// No description provided for @dfeReceivedKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Some items did not come. You kept the discount.'**
+  String get dfeReceivedKept;
+
+  /// No description provided for @dfeReceivedNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Some items did not come, so the price is back to normal.'**
+  String get dfeReceivedNormal;
+
+  /// No description provided for @dfeUseNormalPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the normal price'**
+  String get dfeUseNormalPrice;
+
+  /// No description provided for @dfeKeepDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the discount'**
+  String get dfeKeepDiscount;
+
+  /// No description provided for @dfeForAllLine.
+  ///
+  /// In en, this message translates to:
+  /// **'This price is for everything on your list.'**
+  String get dfeForAllLine;
+
+  /// No description provided for @dfeSendingLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending less? The price can change.'**
+  String get dfeSendingLess;
+
+  /// No description provided for @dfeIWillSendLess.
+  ///
+  /// In en, this message translates to:
+  /// **'I will send less'**
+  String get dfeIWillSendLess;
+
+  /// No description provided for @dfeWhatWillYouSend.
+  ///
+  /// In en, this message translates to:
+  /// **'What will you send?'**
+  String get dfeWhatWillYouSend;
+
+  /// No description provided for @dfeNotSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sending'**
+  String get dfeNotSending;
+
+  /// No description provided for @dfeOneLess.
+  ///
+  /// In en, this message translates to:
+  /// **'One less'**
+  String get dfeOneLess;
+
+  /// No description provided for @dfeOneMore.
+  ///
+  /// In en, this message translates to:
+  /// **'One more'**
+  String get dfeOneMore;
+
+  /// No description provided for @dfeNewPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'New price'**
+  String get dfeNewPrice;
+
+  /// No description provided for @dfeDiscountWasForAll.
+  ///
+  /// In en, this message translates to:
+  /// **'The discount was for everything on your list.'**
+  String get dfeDiscountWasForAll;
+
+  /// No description provided for @dfeKeepOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one thing, or tap No thanks below.'**
+  String get dfeKeepOne;
+
+  /// No description provided for @dfeSendOnlyThese.
+  ///
+  /// In en, this message translates to:
+  /// **'Send only these'**
+  String get dfeSendOnlyThese;
+
+  /// No description provided for @dfeListChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'You changed your list. The discount was for everything, so this is the normal price.'**
+  String get dfeListChanged;
+
+  /// No description provided for @dfeErrSendLessUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This list cannot be changed here. Message the business.'**
+  String get dfeErrSendLessUnavailable;
+
+  /// No description provided for @dfeErrNothingChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was taken off the list.'**
+  String get dfeErrNothingChanged;
+
+  /// No description provided for @dfeErrPriceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The price changed. Look at the new price first.'**
+  String get dfeErrPriceChanged;
 }
 
 class _AppLocalizationsDelegate

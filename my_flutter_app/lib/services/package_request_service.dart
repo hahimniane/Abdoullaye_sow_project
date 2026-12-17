@@ -106,6 +106,17 @@ abstract interface class PackageRequestService {
   });
   Future<void> declineEstimate({required String token, String reason = ''});
 
+  /// "I will send less" (docs/DISCOUNT_FOR_EVERYTHING.md):
+  /// `confirmPackageEstimate {action: "send_less"}`. [expectTotalCents] is
+  /// the new price the customer saw; the server refuses (`price_changed`) if
+  /// it would be another.
+  Future<void> sendLess({
+    required String token,
+    required int version,
+    required List<({String id, int quantity})> pieces,
+    required int expectTotalCents,
+  });
+
   /// What each business charges to pick up from [address]
   /// (`listPackageRequestOptions {action: "pickup_quote"}`), by business id;
   /// a business the server did not answer for is absent.
@@ -383,6 +394,24 @@ class FirebasePackageRequestService implements PackageRequestService {
       confirmedVersion: (m['confirmedVersion'] as num?)?.toInt() ?? version,
       alreadyConfirmed: m['alreadyConfirmed'] == true,
     );
+  }
+
+  @override
+  Future<void> sendLess({
+    required String token,
+    required int version,
+    required List<({String id, int quantity})> pieces,
+    required int expectTotalCents,
+  }) async {
+    await _call('confirmPackageEstimate', {
+      'token': token,
+      'action': 'send_less',
+      'version': version,
+      'pieces': [
+        for (final p in pieces) {'id': p.id, 'quantity': p.quantity},
+      ],
+      'expectTotalCents': expectTotalCents,
+    });
   }
 
   @override

@@ -21,6 +21,8 @@ import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import '../utils/callable_data.dart' show callableMap;
 import '../utils/money_input.dart' show parseMoneyCents;
 import 'eastern_clock.dart';
+import 'estimate_display.dart'
+    show discountIsForAll, estimateSavings, normalPriceOfRow;
 import 'line_pieces.dart' as lp;
 import 'lot_ledger.dart' show formatLotCents;
 import 'package_cars.dart';
@@ -2807,6 +2809,7 @@ Map<String, Object?> sendEstimatePayload({
   required EstimateCheck check,
   String note = '',
   RequestSchedule? pickupSchedule,
+  bool forAll = false,
 }) => {
   'businessId': businessId,
   'requestId': request.id,
@@ -2823,6 +2826,8 @@ Map<String, Object?> sendEstimatePayload({
   ],
   if (check.oneTotal) 'oneTotal': true,
   if (check.oneTotal) 'itemsCents': check.itemsCents,
+  // The server keeps it only when the customer is shown a saving.
+  if (forAll) 'forAll': true,
   if (request.isCollect && check.pickupFeeCents != null)
     'pickupFeeCents': check.pickupFeeCents,
   if (request.isCollect && pickupSchedule != null)
@@ -2868,9 +2873,64 @@ class EstimateSent {
 /// reads "Barrel $90 · Box $40 · Pickup fee $20 · Total $150". Mirrors
 /// `receivePrefillCents` in functions/request_receive.js and the console's
 /// package-requests.ts.
-Map<String, int?> receivePrefillCents(PackageRequest request) => {
-  for (final piece in request.pieces) piece.id: request.priceOf(piece),
-};
+///
+/// With [partial] (a requested piece did not come) and a discount "only if
+/// they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md), what came opens
+/// at the normal price. A price staff typed is never touched by this.
+Map<String, int?> receivePrefillCents(
+  PackageRequest request, {
+  bool partial = false,
+}) {
+  final stored = request.estimate?.raw;
+  final normals = <String, int>{};
+  if (partial && discountIsForAll(stored)) {
+    final oneTotal = stored?['oneTotal'] == true;
+    for (final raw in _list(stored?['pieces'])) {
+      final row = _map(raw);
+      normals[_text(row['id'])] = normalPriceOfRow(row, oneTotal);
+    }
+  }
+  return {
+    for (final piece in request.pieces)
+      piece.id: normals[piece.id] ?? request.priceOf(piece),
+  };
+}
+
+/// What the discount "only if they send everything" is worth, in cents; 0
+/// when the price is not for everything.
+int requestForAllSavedCents(PackageRequest request) {
+  final stored = request.estimate?.raw;
+  return discountIsForAll(stored) ? estimateSavings(stored).savedCents : 0;
+}
+
+/// Whether the business's estimate form opens with "Only if they send
+/// everything" ticked: on, unless the last price was a discount sent without
+/// it (the web's `estimateDraftExtras`).
+bool estimateForAllDefault(PackageRequest request) {
+  final estimate = request.estimate;
+  if (estimate == null) return true;
+  final sent = estimate.version > 0 && !estimate.auto;
+  return !(sent &&
+      estimate.raw['forAll'] != true &&
+      estimateSavings(estimate.raw).savedCents > 0);
+}
+
+/// The customer took items off a list whose discount was for everything
+/// (`estimate.listChange`): what the business is shown until it sends a new
+/// price. Null when the current price is not that automatic one.
+({int savedCents, int fromTotalCents, int totalCents})? requestListChange(
+  PackageRequest request,
+) {
+  final estimate = request.estimate;
+  final change = estimate?.raw['listChange'];
+  if (estimate == null || change is! Map) return null;
+  final m = _map(change);
+  return (
+    savedCents: _int(m['savedCents']),
+    fromTotalCents: _int(m['fromTotalCents']),
+    totalCents: estimate.totalCents,
+  );
+}
 
 /// The pickup fee the Received sheet opens on: the estimate's, for a
 /// collected request; a request brought in has none (and no field). Mirrors

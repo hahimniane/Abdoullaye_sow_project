@@ -109,6 +109,22 @@ class FakePackageRequests implements PackageRequestService {
   }
 
   @override
+  Future<void> sendLess({
+    required String token,
+    required int version,
+    required List<({String id, int quantity})> pieces,
+    required int expectTotalCents,
+  }) => _record('confirmPackageEstimate', {
+    'token': token,
+    'action': 'send_less',
+    'version': version,
+    'pieces': [
+      for (final p in pieces) {'id': p.id, 'quantity': p.quantity},
+    ],
+    'expectTotalCents': expectTotalCents,
+  });
+
+  @override
   Future<void> declineEstimate({required String token, String reason = ''}) =>
       _record('declinePackageEstimate', {'token': token, 'reason': reason});
 

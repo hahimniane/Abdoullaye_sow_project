@@ -27006,4 +27006,82 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get rctErrContactHidden =>
       'Seul le client peut accepter ce prix. Son numéro apparaît à ce moment-là.';
+
+  @override
+  String get dfeOnlyIfAll => 'Seulement s’il envoie tout';
+
+  @override
+  String get dfeOnlyIfAllHint =>
+      'S’il apporte moins, le prix redevient normal. Vous pouvez quand même garder la remise.';
+
+  @override
+  String get dfeBizSendingLess =>
+      'Le client envoie moins. Le prix est redevenu normal. Vous pouvez encore envoyer une remise.';
+
+  @override
+  String get dfeReceivedTitle =>
+      'La remise était seulement pour toute la liste.';
+
+  @override
+  String get dfeReceivedKept =>
+      'Des articles ne sont pas venus. Vous avez gardé la remise.';
+
+  @override
+  String get dfeReceivedNormal =>
+      'Des articles ne sont pas venus, donc le prix est redevenu normal.';
+
+  @override
+  String get dfeUseNormalPrice => 'Utiliser le prix normal';
+
+  @override
+  String get dfeKeepDiscount => 'Garder la remise';
+
+  @override
+  String get dfeForAllLine => 'Ce prix est pour toute votre liste.';
+
+  @override
+  String get dfeSendingLess => 'Vous envoyez moins ? Le prix peut changer.';
+
+  @override
+  String get dfeIWillSendLess => 'J’envoie moins';
+
+  @override
+  String get dfeWhatWillYouSend => 'Qu’allez-vous envoyer ?';
+
+  @override
+  String get dfeNotSending => 'Pas envoyé';
+
+  @override
+  String get dfeOneLess => 'Un de moins';
+
+  @override
+  String get dfeOneMore => 'Un de plus';
+
+  @override
+  String get dfeNewPrice => 'Nouveau prix';
+
+  @override
+  String get dfeDiscountWasForAll => 'La remise était pour toute votre liste.';
+
+  @override
+  String get dfeKeepOne =>
+      'Gardez au moins une chose, ou touchez Non merci plus bas.';
+
+  @override
+  String get dfeSendOnlyThese => 'Envoyer seulement ça';
+
+  @override
+  String get dfeListChanged =>
+      'Vous avez changé votre liste. La remise était pour tout, donc c’est le prix normal.';
+
+  @override
+  String get dfeErrSendLessUnavailable =>
+      'Cette liste ne peut pas être changée ici. Écrivez à l’entreprise.';
+
+  @override
+  String get dfeErrNothingChanged => 'Rien n’a été retiré de la liste.';
+
+  @override
+  String get dfeErrPriceChanged =>
+      'Le prix a changé. Regardez d’abord le nouveau prix.';
 }
