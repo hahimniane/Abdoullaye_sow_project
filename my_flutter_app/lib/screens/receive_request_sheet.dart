@@ -105,6 +105,13 @@ class ReceiveRequestSheet extends StatefulWidget {
 }
 
 class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
+  /// The one package price the form opens on (every requested piece's
+  /// estimate added up); null when a piece has no estimate.
+  late final int? _openingOnePriceCents = packagePriceFromEstimates([
+    for (final piece in widget.request.pieces)
+      if (!piece.isCar) widget.request.priceOf(piece),
+  ]);
+
   // A collected request's pickup fee is its own field, prefilled from the
   // estimate and inside the total, never in the piece prices (owner
   // decision 2026-10-18); a request brought in has none.
@@ -117,10 +124,7 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
     priceMode: widget.priceMode,
     // One price for everything opens on the estimate's total (the pieces'
     // estimates added up, never the pickup fee) when every piece has one.
-    packagePriceCents: packagePriceFromEstimates([
-      for (final piece in widget.request.pieces)
-        if (!piece.isCar) widget.request.priceOf(piece),
-    ]),
+    packagePriceCents: _openingOnePriceCents,
     // A piece the business's list prices by weight asks for its weighed
     // pounds and fills its price from the list (docs/PACKAGE_PRICE_LIST.md).
     priceSnapshots: {
@@ -255,7 +259,13 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
     if (_pieces.isPackageMode) {
       int sumOf(Map<String, int?> prices) =>
           kept.fold(0, (sum, id) => sum + (prices[id] ?? 0));
-      if (_pieces.onePriceCents == sumOf(from)) {
+      // Replaced only while it is still a number this form wrote: the price
+      // it opened on (for every requested piece), or the kept pieces' sum on
+      // the basis it last wrote. One staff typed stays (same rule as the
+      // console's Received window).
+      final current = _pieces.onePriceCents;
+      if (current != null &&
+          (current == _openingOnePriceCents || current == sumOf(from))) {
         _pieces.packagePrice.text = requestCentsToInput(sumOf(to));
       }
       return;

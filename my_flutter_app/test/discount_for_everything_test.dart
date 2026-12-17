@@ -138,7 +138,8 @@ void main() {
 
   group('Received prices (receivePrefillCents)', () {
     final request = _requestFrom(
-      ((cases['sendLess'] as List)[0] as Map)['request'] as Map<String, dynamic>,
+      ((cases['sendLess'] as List)[0] as Map)['request']
+          as Map<String, dynamic>,
     );
 
     test('with a piece missing the form opens at the normal prices', () {
@@ -155,7 +156,8 @@ void main() {
         extra: {
           'estimate': {
             ...(((cases['sendLess'] as List)[0] as Map)['request']
-                as Map)['estimate'] as Map<String, dynamic>,
+                    as Map)['estimate']
+                as Map<String, dynamic>,
             'forAll': false,
           },
         },
@@ -172,7 +174,8 @@ void main() {
         extra: {
           'estimate': {
             ...(((cases['sendLess'] as List)[0] as Map)['request']
-                as Map)['estimate'] as Map<String, dynamic>,
+                    as Map)['estimate']
+                as Map<String, dynamic>,
             'forAll': false,
           },
         },
@@ -207,7 +210,12 @@ void main() {
       'destinationCountryName': 'Guinea',
       'status': 'new',
       'pieces': [
-        {'id': 'p1', 'kind': 'barrel', 'listCents': 10000, 'estimateCents': 10000},
+        {
+          'id': 'p1',
+          'kind': 'barrel',
+          'listCents': 10000,
+          'estimateCents': 10000,
+        },
       ],
     });
 
@@ -388,9 +396,14 @@ void main() {
         extra: {
           'estimate': {
             ...(((cases['sendLess'] as List)[1] as Map)['request']
-                as Map)['estimate'] as Map<String, dynamic>,
+                    as Map)['estimate']
+                as Map<String, dynamic>,
             'forAll': false,
-            'listChange': {'fromVersion': 2, 'fromTotalCents': 25000, 'savedCents': 3000},
+            'listChange': {
+              'fromVersion': 2,
+              'fromTotalCents': 25000,
+              'savedCents': 3000,
+            },
           },
         },
       );
@@ -417,8 +430,19 @@ void main() {
       'destinationCountryName': 'Guinea',
       'status': 'confirmed',
       'pieces': [
-        {'id': 'p1', 'kind': 'barrel', 'estimateCents': 9000, 'listCents': 10000},
-        {'id': 'p2', 'kind': 'box', 'description': 'Big box', 'estimateCents': 9000, 'listCents': 10000},
+        {
+          'id': 'p1',
+          'kind': 'barrel',
+          'estimateCents': 9000,
+          'listCents': 10000,
+        },
+        {
+          'id': 'p2',
+          'kind': 'box',
+          'description': 'Big box',
+          'estimateCents': 9000,
+          'listCents': 10000,
+        },
       ],
       'estimate': {
         'version': 1,
@@ -489,6 +513,80 @@ void main() {
       );
     });
 
+    testWidgets('one price for the package: a piece left out moves it to the '
+        'normal price of what came, Keep the discount brings it back', (
+      tester,
+    ) async {
+      // Found in review 2026-12-17: the one price stayed at the discounted
+      // total of EVERY requested piece after one was taken off.
+      String one() => tester
+          .widget<TextField>(find.byKey(const Key('pieces-package-price')))
+          .controller!
+          .text;
+      await _pump(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              key: const Key('open-receive'),
+              onPressed: () => showReceiveRequestSheet(
+                context,
+                businessId: 'b1',
+                request: request(),
+                service: FakePackageRequests(),
+                priceMode: 'package',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await _tap(tester, 'open-receive');
+      expect(one(), '180');
+      await _tap(tester, 'piece-remove-1');
+      expect(find.byKey(const Key('receive-for-all-note')), findsOneWidget);
+      expect(one(), '100');
+      await _tap(tester, 'receive-keep-discount');
+      expect(one(), '90');
+    });
+
+    testWidgets('one price for the package: a price staff typed stays', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              key: const Key('open-receive'),
+              onPressed: () => showReceiveRequestSheet(
+                context,
+                businessId: 'b1',
+                request: request(),
+                service: FakePackageRequests(),
+                priceMode: 'package',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await _tap(tester, 'open-receive');
+      await tester.enterText(
+        find.byKey(const Key('pieces-package-price')),
+        '150',
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, 'piece-remove-1');
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('pieces-package-price')))
+            .controller!
+            .text,
+        '150',
+      );
+    });
+
     testWidgets('a price staff typed is never touched', (tester) async {
       await open(tester, request());
       await tester.enterText(find.byKey(const Key('piece-price-0')), '77');
@@ -510,12 +608,14 @@ void main() {
         'status': 'confirmed',
         'pieces': [
           {'id': 'p1', 'kind': 'barrel', 'estimateCents': 9000},
-          {'id': 'p2', 'kind': 'box', 'description': 'Big box', 'estimateCents': 9000},
+          {
+            'id': 'p2',
+            'kind': 'box',
+            'description': 'Big box',
+            'estimateCents': 9000,
+          },
         ],
-        'estimate': {
-          ...base.estimate!.raw,
-          'forAll': false,
-        },
+        'estimate': {...base.estimate!.raw, 'forAll': false},
       });
       await open(tester, plain);
       await _tap(tester, 'piece-remove-1');
@@ -527,23 +627,44 @@ void main() {
   testWidgets('send_less refusals read in both languages', (tester) async {
     late AppLocalizations en;
     late AppLocalizations fr;
-    await _pump(tester, Builder(builder: (c) {
-      en = AppLocalizations.of(c)!;
-      return const SizedBox();
-    }));
-    await _pump(tester, Builder(builder: (c) {
-      fr = AppLocalizations.of(c)!;
-      return const SizedBox();
-    }), locale: const Locale('fr'));
-    expect(requestReasonText(en, 'price_changed'),
-        'The price changed. Look at the new price first.');
-    expect(requestReasonText(fr, 'price_changed'),
-        'Le prix a changé. Regardez d’abord le nouveau prix.');
-    expect(requestReasonText(en, 'send_less_unavailable'),
-        'This list cannot be changed here. Message the business.');
-    expect(requestReasonText(en, 'nothing_changed'),
-        'Nothing was taken off the list.');
-    expect(requestReasonText(fr, 'nothing_changed'),
-        'Rien n’a été retiré de la liste.');
+    await _pump(
+      tester,
+      Builder(
+        builder: (c) {
+          en = AppLocalizations.of(c)!;
+          return const SizedBox();
+        },
+      ),
+    );
+    await _pump(
+      tester,
+      Builder(
+        builder: (c) {
+          fr = AppLocalizations.of(c)!;
+          return const SizedBox();
+        },
+      ),
+      locale: const Locale('fr'),
+    );
+    expect(
+      requestReasonText(en, 'price_changed'),
+      'The price changed. Look at the new price first.',
+    );
+    expect(
+      requestReasonText(fr, 'price_changed'),
+      'Le prix a changé. Regardez d’abord le nouveau prix.',
+    );
+    expect(
+      requestReasonText(en, 'send_less_unavailable'),
+      'This list cannot be changed here. Message the business.',
+    );
+    expect(
+      requestReasonText(en, 'nothing_changed'),
+      'Nothing was taken off the list.',
+    );
+    expect(
+      requestReasonText(fr, 'nothing_changed'),
+      'Rien n’a été retiré de la liste.',
+    );
   });
 }
