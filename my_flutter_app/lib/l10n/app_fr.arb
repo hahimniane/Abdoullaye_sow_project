@@ -15339,5 +15339,8 @@
   "cwlChooseAnother": "Choisir un autre pays",
   "pfcWindowHint": "Choisissez un créneau de 2 heures pendant les heures d’ouverture.",
   "pfcPhoneInternational": "Numéro international : {number}",
-  "@pfcPhoneInternational": {"placeholders": {"number": {"type": "String"}}}
+  "@pfcPhoneInternational": {"placeholders": {"number": {"type": "String"}}},
+  "rctLockLine": "Le numéro apparaît quand le client accepte le prix",
+  "rctNotReachableYet": "Client pas encore joignable sur WhatsApp",
+  "rctErrContactHidden": "Seul le client peut accepter ce prix. Son numéro apparaît à ce moment-là."
 }

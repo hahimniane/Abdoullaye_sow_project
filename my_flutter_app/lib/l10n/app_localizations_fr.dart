@@ -26995,4 +26995,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String pfcPhoneInternational(String number) {
     return 'Numéro international : $number';
   }
+
+  @override
+  String get rctLockLine =>
+      'Le numéro apparaît quand le client accepte le prix';
+
+  @override
+  String get rctNotReachableYet => 'Client pas encore joignable sur WhatsApp';
+
+  @override
+  String get rctErrContactHidden =>
+      'Seul le client peut accepter ce prix. Son numéro apparaît à ce moment-là.';
 }

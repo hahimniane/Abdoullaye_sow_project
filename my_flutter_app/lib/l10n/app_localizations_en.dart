@@ -26600,4 +26600,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String pfcPhoneInternational(String number) {
     return 'International number: $number';
   }
+
+  @override
+  String get rctLockLine =>
+      'The number appears when the customer accepts the price';
+
+  @override
+  String get rctNotReachableYet => 'Customer not reachable on WhatsApp yet';
+
+  @override
+  String get rctErrContactHidden =>
+      'Only the customer can accept this price. Their number appears when they do.';
 }

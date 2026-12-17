@@ -1075,7 +1075,8 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         ],
         if (request.status == requestStatusEstimateSent &&
             request.estimate != null &&
-            !isOpenAskChild(request))
+            !isOpenAskChild(request) &&
+            !request.contactSealed)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: OutlinedButton.icon(
@@ -1281,7 +1282,7 @@ class _CustomerFacts extends StatelessWidget {
               RequestStatusPill(status: request.status),
             ],
           ),
-          if (request.senderPhone.isNotEmpty)
+          if (request.senderPhone.isNotEmpty && !request.contactSealed)
             InkWell(
               key: const Key('estimate-call-customer'),
               onTap: () => onCall(request.senderPhone),
@@ -1310,9 +1311,10 @@ class _CustomerFacts extends StatelessWidget {
             ),
           if (request.receiverName.isNotEmpty)
             Text(
-              '→ ${[request.receiverName, request.receiverPhone, request.destinationCountryName].where((s) => s.isNotEmpty).join(' · ')}',
+              '→ ${[request.receiverName, if (!request.contactSealed) request.receiverPhone, request.destinationCountryName].where((s) => s.isNotEmpty).join(' · ')}',
               style: muted(),
             ),
+          if (request.contactSealed) const RequestContactLockLine(),
           const SizedBox(height: 4),
           Text(
             [when, if (where.isNotEmpty) where].join(' · '),
@@ -1330,7 +1332,9 @@ class _CustomerFacts extends StatelessWidget {
               child: RequestBadge(
                 key: const Key('estimate-unreachable'),
                 icon: Icons.phone_disabled_outlined,
-                label: l10n.prqNotReachable,
+                label: request.contactSealed
+                    ? l10n.rctNotReachableYet
+                    : l10n.prqNotReachable,
                 color: AppColors.errorRed,
               ),
             ),

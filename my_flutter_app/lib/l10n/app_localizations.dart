@@ -44519,6 +44519,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'International number: {number}'**
   String pfcPhoneInternational(String number);
+
+  /// No description provided for @rctLockLine.
+  ///
+  /// In en, this message translates to:
+  /// **'The number appears when the customer accepts the price'**
+  String get rctLockLine;
+
+  /// No description provided for @rctNotReachableYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer not reachable on WhatsApp yet'**
+  String get rctNotReachableYet;
+
+  /// No description provided for @rctErrContactHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the customer can accept this price. Their number appears when they do.'**
+  String get rctErrContactHidden;
 }
 
 class _AppLocalizationsDelegate

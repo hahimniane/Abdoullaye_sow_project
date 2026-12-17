@@ -1062,6 +1062,7 @@ class PackageRequest {
     this.lines = const [],
     this.handoffToArrange = false,
     this.photoAsk,
+    this.contactSealed = false,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -1154,8 +1155,14 @@ class PackageRequest {
       lines: receivedLinesFrom(d['lines'] ?? d['receivedLines']),
       handoffToArrange: _bool(d['handoffToArrange']),
       photoAsk: RequestPhotoAsk.fromMap(d['photoAsk']),
+      contactSealed: d['contactSealed'] == true,
     );
   }
+
+  /// The customer's number is hidden until they accept the price
+  /// (docs/REQUEST_CONTACT.md): `sender.phoneE164` and `receiver.phoneE164`
+  /// are empty while this is true. Names stay.
+  final bool contactSealed;
 
   /// A business asked the customer for a photo of some pieces; null when
   /// none did.

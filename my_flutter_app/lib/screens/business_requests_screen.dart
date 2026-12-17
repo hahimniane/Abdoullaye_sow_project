@@ -704,6 +704,8 @@ class BusinessRequestCard extends StatelessWidget {
                           ),
                         ),
                         RequestPickupNote(request: request),
+                        if (request.contactSealed)
+                          const RequestContactLockLine(),
                       ],
                       if (asking)
                         Padding(
@@ -766,7 +768,9 @@ class BusinessRequestCard extends StatelessWidget {
                       RequestBadge(
                         key: const Key('request-card-unreachable'),
                         icon: Icons.phone_disabled_outlined,
-                        label: l10n.prqNotReachable,
+                        label: request.contactSealed
+                            ? l10n.rctNotReachableYet
+                            : l10n.prqNotReachable,
                         color: AppColors.errorRed,
                       ),
                   ],
@@ -824,7 +828,8 @@ class BusinessRequestCard extends StatelessWidget {
             if (!asking &&
                 request.status == requestStatusEstimateSent &&
                 request.estimate != null &&
-                !request.isCardOrder)
+                !request.isCardOrder &&
+                !request.contactSealed)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(

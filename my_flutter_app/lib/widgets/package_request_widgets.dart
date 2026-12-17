@@ -315,6 +315,7 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'vin_duplicate' => l10n.prqErrVinDuplicate,
       'vin_already_loaded' => l10n.prqErrVinAlreadyLoaded,
       'request_changed' => l10n.prqErrRequestChanged,
+      'contact_hidden' => l10n.rctErrContactHidden,
       'too_many_cars' => l10n.odrTooManyCars,
       'piece_kind_invalid' => l10n.prqErrPieceKind,
       'piece_description_required' => l10n.prqErrPieceDescription,
@@ -436,6 +437,41 @@ String requestErrorText(AppLocalizations l10n, Object error) =>
 // ---------------------------------------------------------------------------
 // Small pieces of UI.
 // ---------------------------------------------------------------------------
+
+/// In place of the customer's number while it is hidden
+/// (docs/REQUEST_CONTACT.md; the web's `ContactLockLine`).
+class RequestContactLockLine extends StatelessWidget {
+  const RequestContactLockLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(Icons.lock_outline, size: 13, color: AppColors.muted),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              l10n.rctLockLine,
+              key: const Key('request-contact-lock'),
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.3,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class RequestStatusPill extends StatelessWidget {
   const RequestStatusPill({

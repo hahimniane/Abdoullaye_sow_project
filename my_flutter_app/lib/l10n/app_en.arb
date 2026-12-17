@@ -15388,5 +15388,8 @@
   "cwlChooseAnother": "Choose another country",
   "pfcWindowHint": "Pick a 2-hour window during opening hours.",
   "pfcPhoneInternational": "International number: {number}",
-  "@pfcPhoneInternational": {"placeholders": {"number": {"type": "String"}}}
+  "@pfcPhoneInternational": {"placeholders": {"number": {"type": "String"}}},
+  "rctLockLine": "The number appears when the customer accepts the price",
+  "rctNotReachableYet": "Customer not reachable on WhatsApp yet",
+  "rctErrContactHidden": "Only the customer can accept this price. Their number appears when they do."
 }
