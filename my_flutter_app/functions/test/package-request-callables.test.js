@@ -1950,3 +1950,149 @@ describe("ask for a photo", () => {
           m.type === "template").length, 0);
       });
 });
+
+describe("the number stays hidden until the customer accepts " +
+    "(docs/REQUEST_CONTACT.md)", () => {
+  const contactDoc = async (id) =>
+    (await db.collection("packageRequestContacts").doc(id).get()).data();
+  // Found on Laawol, one piece the business must price: it waits as `new`.
+  const fromLaawol = (extra = {}) => submit({channel: "web",
+    foundVia: "laawol", plannedWindow: {from: "10:00", to: "12:00"},
+    ...extra});
+
+  after(() => disconnectWhatsApp());
+
+  it("keeps both numbers off a request found on Laawol", async () => {
+    const data = submission({channel: "web", foundVia: "laawol",
+      plannedWindow: {from: "10:00", to: "12:00"}});
+    const sent = await call("submitPackageRequest", data, "anon-seal-1",
+        ANON);
+    assert.equal(sent.status, "new");
+    const row = await requestDoc(sent.requestId);
+    assert.equal(row.contactSealed, true);
+    assert.equal(row.sender.phoneE164, "");
+    assert.equal(row.receiver.phoneE164, "");
+    assert.equal(row.sender.name, "Fatou Diallo", "the name still shows");
+    assert.equal(row.receiver.name, "Mariama Bah");
+    const contact = await contactDoc(sent.requestId);
+    assert.equal(contact.sender.phoneE164, data.sender.phoneE164);
+    assert.equal(contact.receiver.phoneE164, "+224620000000");
+    assert.equal(contact.businessId, BIZ);
+    // Nothing the business reads carries the number.
+    assert.ok(!JSON.stringify(row).includes(
+        data.sender.phoneE164.replace(/\D/g, "")));
+  });
+
+  it("leaves the business's own link and older clients as they were",
+      async () => {
+        const own = await submit({channel: "web", foundVia: "business",
+          plannedWindow: {from: "10:00", to: "12:00"}});
+        const ownRow = await requestDoc(own.requestId);
+        assert.equal(ownRow.contactSealed, undefined);
+        assert.match(ownRow.sender.phoneE164, /^\+1646555/);
+        assert.equal(await contactDoc(own.requestId), undefined);
+        const old = await submit();
+        const oldRow = await requestDoc(old.requestId);
+        assert.equal(oldRow.contactSealed, undefined);
+        assert.match(oldRow.sender.phoneE164, /^\+1646555/);
+      });
+
+  it("still messages the customer, with no number on the row the " +
+      "business can read", async () => {
+    connectWhatsApp();
+    const data = submission({channel: "web", foundVia: "laawol",
+      plannedWindow: {from: "10:00", to: "12:00"}});
+    const {requestId} = await call("submitPackageRequest", data,
+        "anon-seal-2", ANON);
+    const rowId = `req_${requestId}_request_received`;
+    const queued = (await db.collection("containerUpdates").doc(rowId)
+        .get()).data();
+    assert.equal(queued.status, "queued");
+    assert.equal(queued.phone, "");
+    assert.equal(queued.contactSealed, true);
+    fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.SEAL1"}]}});
+    await deliver(rowId);
+    assert.equal(whatsappCalls.length, 1);
+    assert.equal(String(whatsappCalls[0].to).replace(/\D/g, ""),
+        data.sender.phoneE164.replace(/\D/g, ""));
+    const stored = await requestDoc(requestId);
+    assert.equal(stored.whatsapp.status, "sent");
+    assert.equal(stored.whatsappUnreachable, false);
+    assert.equal(stored.sender.phoneE164, "", "still hidden after a send");
+    // The price goes out the same way.
+    await staff("sendPackageEstimate", {requestId, baseVersion: 0,
+      pieces: [{id: "p1", cents: 15000}, {id: "p2", cents: 4000}]},
+    MARIAMA);
+    const estimateRow = `req_${requestId}_estimate_v1`;
+    assert.equal((await db.collection("containerUpdates").doc(estimateRow)
+        .get()).data().phone, "");
+    fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.SEAL2"}]}});
+    await deliver(estimateRow);
+    assert.equal(whatsappCalls.length, 1);
+    assert.equal(String(whatsappCalls[0].to).replace(/\D/g, ""),
+        data.sender.phoneE164.replace(/\D/g, ""));
+    disconnectWhatsApp();
+  });
+
+  it("shows the numbers the moment the customer accepts, and never on " +
+      "staff's word", async () => {
+    const data = submission({channel: "web", foundVia: "laawol",
+      plannedWindow: {from: "10:00", to: "12:00"}});
+    const {requestId, token} = await call("submitPackageRequest", data,
+        "anon-seal-3", ANON);
+    await staff("sendPackageEstimate", {requestId, baseVersion: 0,
+      pieces: [{id: "p1", cents: 15000}, {id: "p2", cents: 4000}]},
+    MARIAMA);
+    let row = await requestDoc(requestId);
+    assert.equal(row.status, "estimate_sent");
+    assert.equal(row.sender.phoneE164, "", "a price sent shows nothing");
+    // "Customer agreed by phone" would hand the number over for free.
+    assert.equal(await reasonOf(staff("confirmPackageRequestByPhone",
+        {requestId, version: 1}, MARIAMA)), "contact_hidden");
+    assert.equal((await requestDoc(requestId)).status, "estimate_sent");
+    await call("confirmPackageEstimate", {token, version: 1});
+    row = await requestDoc(requestId);
+    assert.equal(row.status, "confirmed");
+    assert.equal(row.contactSealed, false);
+    assert.equal(row.sender.phoneE164, data.sender.phoneE164);
+    assert.equal(row.receiver.phoneE164, "+224620000000");
+    assert.equal(row.sender.name, "Fatou Diallo");
+    assert.ok(row.contactShownAtMs > 0);
+    // Confirming again changes nothing.
+    const again = await call("confirmPackageEstimate", {token, version: 1});
+    assert.equal(again.alreadyConfirmed, true);
+    assert.equal((await requestDoc(requestId)).sender.phoneE164,
+        data.sender.phoneE164);
+  });
+
+  it("a customer who never accepts never gives the number away",
+      async () => {
+        const {requestId} = await fromLaawol();
+        await staff("declinePackageRequest", {requestId,
+          reason: "We do not ship this"}, MARIAMA);
+        const row = await requestDoc(requestId);
+        assert.equal(row.status, "declined");
+        assert.equal(row.contactSealed, true);
+        assert.equal(row.sender.phoneE164, "");
+      });
+
+  it("a package received at the counter carries the numbers on its line",
+      async () => {
+        const data = submission({channel: "web", foundVia: "laawol",
+          plannedWindow: {from: "10:00", to: "12:00"}});
+        const {requestId} = await call("submitPackageRequest", data,
+            "anon-seal-4", ANON);
+        const received = await staff("receivePackageRequest", {requestId,
+          pieces: [{id: "p1", priceCents: 15000},
+            {id: "p2", priceCents: 4000}]}, MARIAMA);
+        assert.equal(received.alreadyReceived, false);
+        const line = (await db.collection("containerLines")
+            .doc(received.lineId).get()).data();
+        assert.equal(line.customerPhone, data.sender.phoneE164);
+        assert.equal(line.receiverPhone, "+224620000000");
+        const row = await requestDoc(requestId);
+        assert.equal(row.status, "received");
+        assert.equal(row.contactSealed, false);
+        assert.equal(row.sender.phoneE164, data.sender.phoneE164);
+      });
+});

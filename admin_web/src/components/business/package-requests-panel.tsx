@@ -94,6 +94,7 @@ import {
   receivePrefillOnePrice,
   receivePrefillCents,
   requestForAllSavedCents,
+  requestContactSealed,
   requestListChange,
   receivedLineStubs,
   receiveCarDraftsFrom,
@@ -223,6 +224,10 @@ function WhenLine({ row }: { row: Row }) {
 }
 
 function WhatsAppLine({ row }: { row: Row }) {
+  // No number to call while it is hidden.
+  if (row.whatsappUnreachable === true && requestContactSealed(row)) {
+    return <small className="pkq-warn"><Phone aria-hidden="true" size={13} /> Customer not reachable on WhatsApp yet.</small>;
+  }
   if (row.whatsappUnreachable === true) {
     return <small className="pkq-warn"><Phone aria-hidden="true" size={13} /> Customer not reachable on WhatsApp — call them.</small>;
   }
@@ -241,11 +246,13 @@ function WhatsAppLine({ row }: { row: Row }) {
 function PersonLines({ row, withMessage = false }: { row: Row; withMessage?: boolean }) {
   const sender = asRow(row.sender);
   const receiver = asRow(row.receiver);
+  const sealed = requestContactSealed(row);
   return (
     <span className="pkq-people">
       <strong data-no-translate>{str(sender.name)}</strong>
-      <small data-no-translate>{str(sender.phoneE164)}</small>
+      {!sealed && <small data-no-translate>{str(sender.phoneE164)}</small>}
       {str(receiver.name) && <small data-no-translate>→ {str(receiver.name)}{str(receiver.phoneE164) ? ` · ${str(receiver.phoneE164)}` : ""}</small>}
+      {sealed && <ContactLockLine />}
       {/* Never inside the clickable request card (a button in a button). */}
       {withMessage && <MessageCustomerButton row={row} />}
     </span>
@@ -455,6 +462,11 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
 function ListChangeLine({ row }: { row: Row }) {
   if (!requestListChange(row)) return null;
   return <small className="pkq-listchange">The customer is sending less. The price is back to normal. You can still send a discount.</small>;
+}
+
+/** A request found on Laawol: the numbers come when the customer accepts the price (docs/REQUEST_CONTACT.md). */
+function ContactLockLine() {
+  return <small className="pkq-lock"><Lock aria-hidden="true" size={13} /> <span>The number appears when the customer accepts the price</span></small>;
 }
 
 function AskLockLine() {
@@ -966,7 +978,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
         </div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost danger" disabled={Boolean(busy)} onClick={() => setClosing(true)} type="button"><XCircle size={16} aria-hidden="true" /> {isAsk ? "Not for us" : status === "confirmed" ? "Cancel request" : "Decline request"}</button>
-          {status === "estimate_sent" && estimate && !isAsk && (
+          {status === "estimate_sent" && estimate && !isAsk && !requestContactSealed(row) && (
             <button className="lst-btn ghost" data-loading={busy === "phone"} disabled={Boolean(busy)} onClick={() => void agreedByPhone()} type="button"><Phone size={16} aria-hidden="true" /> Customer agreed by phone</button>
           )}
           <button className="lst-add" data-loading={busy === "send"} disabled={!editable || Boolean(busy)} onClick={() => void send()} type="button">

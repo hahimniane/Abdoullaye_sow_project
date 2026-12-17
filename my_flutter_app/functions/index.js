@@ -254,6 +254,7 @@ const {
 } = require("./package_pay_now_handlers");
 const packageFlow = require("./whatsapp_package_flow");
 const requestReceive = require("./request_receive");
+const requestContact = require("./request_contact");
 const {
   TEMPLATE: WHATSAPP_TEMPLATE,
   loginCodeTemplateMessage,
@@ -51719,6 +51720,46 @@ async function readBusinessRequestIn(tx, ref, businessId) {
 }
 
 /**
+ * The numbers of a request the business may not see yet
+ * (docs/REQUEST_CONTACT.md), read outside a transaction.
+ *
+ * @param {object} db Firestore.
+ * @param {string} requestId The request.
+ * @param {object} request The request as stored.
+ * @return {Promise<?object>} The contact document; null when the request
+ *   is not sealed or has none.
+ */
+async function loadRequestContact(db, requestId, request) {
+  if (!requestContact.isSealed(request)) return null;
+  const snap = await db.collection(requestContact.COLLECTION)
+      .doc(String(requestId || "-")).get();
+  return snap.exists ? snap.data() || {} : null;
+}
+
+/**
+ * Inside a transaction, before any write: the request with its numbers,
+ * and the fields that put them on the request for the business to see.
+ * Called where the customer accepts the price and where the package is
+ * received.
+ *
+ * @param {object} tx The transaction.
+ * @param {object} db Firestore.
+ * @param {object} ref The request.
+ * @param {object} row The request as read in this transaction.
+ * @param {number} nowMs Now.
+ * @return {Promise<{row: object, patch: object}>} The request to work
+ *   from and what to add to its update ({} when nothing was hidden).
+ */
+async function showRequestContactIn(tx, db, ref, row, nowMs) {
+  if (!requestContact.isSealed(row)) return {row, patch: {}};
+  const snap = await tx.get(db.collection(requestContact.COLLECTION)
+      .doc(ref.id));
+  const contact = snap.exists ? snap.data() || {} : null;
+  return {row: requestContact.withContact(row, contact),
+    patch: requestContact.unsealPatch(row, contact, nowMs)};
+}
+
+/**
  * Finds a request by its /e/ token.
  *
  * @param {object} db Firestore.
@@ -51758,7 +51799,14 @@ async function queuePackageRequestMessage(db, {requestId, update, rowKey}) {
       const [requestDoc, rowDoc] = await tx.getAll(requestRef, rowRef);
       if (!requestDoc.exists || rowDoc.exists) return;
       const request = requestDoc.data() || {};
-      const phone = packageRequests.e164(request.sender?.phoneE164);
+      // A number the business may not see yet is not written on the row
+      // either (the business reads its rows): the sender of the row reads
+      // it at send time.
+      const sealed = requestContact.isSealed(request);
+      const contactDoc = sealed ? await tx.get(
+          db.collection(requestContact.COLLECTION).doc(requestId)) : null;
+      const phone = packageRequests.e164(requestContact.senderPhone(request,
+          contactDoc?.exists ? contactDoc.data() : null));
       if (!phone) {
         tx.update(requestRef, {
           whatsapp: {update, status: "skipped", error: "no_phone",
@@ -51775,7 +51823,8 @@ async function queuePackageRequestMessage(db, {requestId, update, rowKey}) {
         update,
         role: "sender",
         name: String(request.sender?.name || ""),
-        phone,
+        phone: sealed ? "" : phone,
+        ...(sealed ? {contactSealed: true} : {}),
         trackingCode: String(request.code || ""),
         businessName: String(request.businessName || ""),
         status,
@@ -51862,8 +51911,12 @@ async function deliverPackageRequestMessage(db, rowRef, row, claim) {
   const businessDoc = await db.collection("businesses")
       .doc(String(request.businessId || "-")).get();
   const settings = packageRequests.requestSettingsOf(businessDoc.data() || {});
+  // A row queued while the number was hidden carries none.
+  const phone = String(row.phone || "") || packageRequests.e164(
+      requestContact.senderPhone(request,
+          await loadRequestContact(db, row.requestId, request)));
   const message = requestTemplateMessage({
-    phone: row.phone,
+    phone,
     update: row.update,
     values: packageRequests.requestMessageValues(request, {
       update: row.update,
@@ -54067,6 +54120,10 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
       totalCents: automatic.totalCents + pickupFeeCents} : null) :
     automatic;
   const confirmedByForm = Boolean(estimate && fromPriceList);
+  // Found on Laawol and not agreed yet: the business does not get the
+  // numbers until the customer accepts (docs/REQUEST_CONTACT.md).
+  const sealContact = requestContact.shouldSeal(checked.record,
+      {confirmedByForm});
   // "Send now, add the photo later": no ask when nothing needs a photo.
   const photoLater = data.photoLater === true ?
     packageRequests.photoLaterAsk(checked.record.pieces, nowMs) : null;
@@ -54137,8 +54194,16 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
           requestId: requestRef.id, createdAt:
             FirestoreFieldValue.serverTimestamp(),
         });
-        tx.create(requestRef, {...record,
-          ...requestTimerFields(record)});
+        const stored = sealContact ? requestContact.seal(record) :
+          {record, contact: null};
+        tx.create(requestRef, {...stored.record,
+          ...requestTimerFields(stored.record)});
+        if (stored.contact) {
+          tx.create(db.collection(requestContact.COLLECTION)
+              .doc(requestRef.id), {...stored.contact,
+            requestId: requestRef.id, createdAtMs: nowMs,
+            createdAt: FirestoreFieldValue.serverTimestamp()});
+        }
         if (keyRef) {
           tx.set(keyRef, {requestId: requestRef.id, createdAtMs: nowMs,
             expiresAt: FirestoreTimestamp.fromMillis(nowMs +
@@ -54397,7 +54462,11 @@ exports.confirmPackageEstimate = onCall(
         if (decision.action === "already") {
           return {already: true, row};
         }
+        // The customer accepts: the business now gets the numbers.
+        const shown = await showRequestContactIn(tx, db, doc.ref, row,
+            nowMs);
         tx.update(doc.ref, requestPatch(row, {
+          ...shown.patch,
           status: packageRequests.STATUS.CONFIRMED,
           confirmedVersion: version,
           confirmedAt: FirestoreTimestamp.fromMillis(nowMs),
@@ -54417,6 +54486,11 @@ exports.confirmPackageEstimate = onCall(
           businessId: String(outcome.row.businessId), requestId: doc.id,
           request: outcome.row, event: "confirmed"});
         await packagePayNowHandlers.syncRequest(doc.id);
+        // The numbers are on the request now: the sender's and receiver's
+        // accounts (docs/PHONE_ACCOUNTS.md §3.1).
+        if (requestContact.isSealed(outcome.row)) {
+          await phoneAccounts.afterRecordWrite(PACKAGE_REQUESTS, doc.id);
+        }
       }
       const confirmedVersion = outcome.already ?
         outcome.row.confirmedVersion : version;
@@ -55060,7 +55134,8 @@ async function packagePhotoAskTemplateEnabled(db) {
  */
 async function sendPackagePhotoAsk(db, requestId, request,
     {sessionOnly = false} = {}) {
-  const phone = packageRequests.e164(request.sender?.phoneE164);
+  const phone = packageRequests.e164(requestContact.senderPhone(request,
+      await loadRequestContact(db, requestId, request)));
   if (!phone) return {whatsapp: "not_sent", reason: "no_phone"};
   if (!containerWhatsAppConfigured()) {
     return {whatsapp: "not_sent", reason: "whatsapp_not_configured"};
@@ -55165,7 +55240,7 @@ exports.askPackageRequestPhoto = onCall(
 async function pushPackagePhotoAsk(db, requestId, request,
     wordsOf = packageRequests.photoAskPushText) {
   try {
-    const uid = await packageRequestOwnerUid(db, request);
+    const uid = await packageRequestOwnerUid(db, request, requestId);
     if (!uid) return "not_sent";
     const user = (await db.collection("users").doc(uid).get()).data() || {};
     const saved = ["preferredLanguage", "language", "locale"]
@@ -55386,7 +55461,7 @@ exports.addPackageRequestPhoto = onCall(
         throw requestError("not-found", "request_not_found");
       }
       const own = Boolean(uid) &&
-        (await packageRequestOwnerUid(db, snap.data())) === uid;
+        (await packageRequestOwnerUid(db, snap.data(), requestId)) === uid;
       const upload = packageRequests.cleanPhotoUpload(data.imageBase64);
       if (upload.code) throw requestInvalid([upload.code]);
       const done = await storePackageRequestPhoto(db, {ref, row: snap.data(),
@@ -55414,8 +55489,18 @@ async function attachWhatsAppPhotoToAsk({phone, buffer, wamid, nowMs}) {
   if (!e164) return null;
   const snap = await db.collection(PACKAGE_REQUESTS)
       .where("sender.phoneE164", "==", e164).limit(50).get();
+  // Requests whose number the business cannot see yet are found by their
+  // contact document (docs/REQUEST_CONTACT.md).
+  const hidden = await db.collection(requestContact.COLLECTION)
+      .where("sender.phoneE164", "==", e164).limit(50).get();
+  const hiddenDocs = await Promise.all(hidden.docs.map((d) =>
+    db.collection(PACKAGE_REQUESTS).doc(d.id).get()));
+  const hiddenRows = hiddenDocs.flatMap((d, i) =>
+    d.exists && requestContact.isSealed(d.data()) ? [{id: d.id,
+      ...requestContact.withContact(d.data(), hidden.docs[i].data())}] : []);
   const target = packageRequests.photoAskTargetForPhone(
-      snap.docs.map((d) => ({id: d.id, ...d.data()})), nowMs, e164);
+      [...snap.docs.map((d) => ({id: d.id, ...d.data()})), ...hiddenRows],
+      nowMs, e164);
   if (!target) return null;
   const row = target.request;
   const language = row.language === "fr" ? "fr" : "en";
@@ -55470,6 +55555,10 @@ exports.confirmPackageRequestByPhone = onCall(
       const already = await db.runTransaction(async (tx) => {
         const row = await readBusinessRequestIn(tx, ref, businessId);
         requireAskChosen(row);
+        // No number to have called: only the customer can accept.
+        if (requestContact.isSealed(row)) {
+          throw requestError("failed-precondition", "contact_hidden");
+        }
         const decision = packageRequests.confirmDecision(row, data.version);
         if (decision.action === "refuse") {
           throw requestError("failed-precondition", decision.code,
@@ -55716,7 +55805,13 @@ exports.receivePackageRequest = onCall(
       }));
       const name = requestStaffName(user);
       const receive = () => db.runTransaction(async (tx) => {
-        const row = await readBusinessRequestIn(tx, ref, businessId);
+        const storedRow = await readBusinessRequestIn(tx, ref, businessId);
+        // The package is at the counter: the lines made here carry the
+        // customer's numbers, and the request shows them from now on
+        // (docs/REQUEST_CONTACT.md).
+        const shown = await showRequestContactIn(tx, db, ref, storedRow,
+            nowMs);
+        const row = shown.row;
         if (row.status === packageRequests.STATUS.RECEIVED && row.lineId) {
           return {already: true, lineId: row.lineId,
             trackingCode: String(row.trackingCode || ""),
@@ -55857,6 +55952,7 @@ exports.receivePackageRequest = onCall(
           id: money[i].payNow.ref.id, lineId: one.ref.id,
           amountCents: money[i].payNow.record.amountCents}] : []);
         tx.update(ref, requestPatch(row, {
+          ...shown.patch,
           // A link nobody paid closes with the request (the counter takes
           // the money); a paid one remembers which line payment(s) it
           // became.
@@ -57245,7 +57341,8 @@ async function pointsOwnerOf(db, requestId) {
   const snap = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
   if (!snap.exists) return {uid: "", request: null};
   const request = snap.data() || {};
-  return {uid: await packageRequestOwnerUid(db, request), request};
+  return {uid: await packageRequestOwnerUid(db, request, requestId),
+    request};
 }
 
 /**
@@ -57255,12 +57352,15 @@ async function pointsOwnerOf(db, requestId) {
  *
  * @param {object} db Firestore.
  * @param {object} request The stored request.
+ * @param {string} [requestId] Its id: needed to find the account while
+ *   the request's number is hidden (docs/REQUEST_CONTACT.md).
  * @return {Promise<string>} The uid, or "" when no account owns it.
  */
-async function packageRequestOwnerUid(db, request) {
+async function packageRequestOwnerUid(db, request, requestId = "") {
   const direct = String(request?.sender?.uid || "").trim();
   if (direct) return direct;
-  const digits = String(request?.sender?.phoneE164 || "")
+  const digits = requestContact.senderPhone(request, requestId ?
+    await loadRequestContact(db, requestId, request) : null)
       .replace(/\D/g, "");
   if (!digits) return "";
   // Only the account that proved this number with a code: anyone can type

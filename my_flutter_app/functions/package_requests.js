@@ -207,6 +207,8 @@ const REQUEST_MESSAGES = Object.freeze({
     "business.",
   nothing_changed: "Nothing was taken off the list.",
   price_changed: "The price changed. Look at the new price first.",
+  contact_hidden: "Only the customer can accept this price. Their number " +
+    "appears when they do.",
   weight_invalid: "Enter the weight in pounds (0.1 to 2,000).",
   weight_kg_invalid: "Enter the weight in kilos (0.1 to 900).",
   unit_invalid: "Choose pounds or kilos.",

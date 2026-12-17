@@ -583,6 +583,12 @@ order instead).
 sends fewer items than a discount "for everything" covered): see
 `docs/DISCOUNT_FOR_EVERYTHING.md`.
 
+Accepting the price is also what gives the business the customer's number
+on a request found on Laawol: see `docs/REQUEST_CONTACT.md`. Until then
+`sender.phoneE164` and `receiver.phoneE164` are empty and the request has
+`contactSealed: true`; `confirmPackageRequestByPhone` answers
+`contact_hidden`.
+
 ### 8.6 Business callables
 
 #### `setPackageRequestSettings` (owner or admin only)

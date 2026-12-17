@@ -662,6 +662,7 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   send_less_unavailable: "This list cannot be changed here. Message the business.",
   nothing_changed: "Nothing was taken off the list.",
   price_changed: "The price changed. Look at the new price first.",
+  contact_hidden: "Only the customer can accept this price. Their number appears when they do.",
   estimate_missing: "There is no estimate to confirm yet.",
   estimate_locked: "Someone else is writing the estimate.",
   estimate_stale: "Someone sent a newer estimate. Reload it first.",
@@ -1142,6 +1143,15 @@ export function requestForAllSavedCents(row: unknown): number {
  * (`estimate.listChange`): what the business is shown until it sends a new
  * price. Null when the current price is not that automatic one.
  */
+/**
+ * A request the customer found on Laawol keeps the customer's and the
+ * receiver's numbers off the request until the customer accepts the price
+ * (docs/REQUEST_CONTACT.md): the server stores them aside and sets this.
+ */
+export function requestContactSealed(row: unknown): boolean {
+  return Boolean(row && typeof row === "object" && (row as Record<string, unknown>).contactSealed === true);
+}
+
 export function requestListChange(row: unknown): { savedCents: number; fromTotalCents: number; totalCents: number } | null {
   const estimate = asRow(asRow(row).estimate);
   const change = estimate.listChange;
