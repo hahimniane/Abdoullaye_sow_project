@@ -323,6 +323,8 @@ export type MyShipmentItem = {
   pieceCount: number;
   parts: MyShipmentPart[];
   shipping: MyShipmentShipping | null;
+  /** "air" for a package that flies (its stage words say flight, not container); absent for sea or an older server. */
+  mode?: "air";
   /** A parked car by name ("2018 Toyota RAV4"); "" for anything else or an older server. */
   vehicleLabel: string;
   /** A parked car's stay: parked | left | cancelled | voided; "" when unknown (the card keeps the stage word). */
@@ -391,6 +393,7 @@ function parseItem(value: unknown): MyShipmentItem | null {
     pieceCount: wholeNumber(row.pieceCount),
     parts,
     shipping: parseShipping(row.shipping),
+    ...(row.mode === "air" ? {mode: "air" as const} : {}),
     vehicleLabel: cleanString(row.vehicleLabel, 240),
     parkingState: PARKING_STATES.includes(String(row.parkingState)) ? (row.parkingState as ParkingState) : "",
     createdAtMs,

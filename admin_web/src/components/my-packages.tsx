@@ -390,7 +390,7 @@ export function PackageCard({
   const statusWord =
     item.service === "parking" && item.parkingState
       ? PARKING_STATE_LABEL[item.parkingState]
-      : shipmentStageLabel(item.service, item.stage, shipping?.mode);
+      : shipmentStageLabel(item.service, item.stage, item.mode);
   return (
     <article className={`my-package-card${href ? " openable" : ""}`}>
       <div className="my-package-head">
@@ -455,7 +455,7 @@ export function PackageCard({
           {item.parts.map((part) => (
             <li key={part.trackingCode}>
               <code className="ctn-code" data-no-translate>{part.trackingCode}</code>
-              <span className="status-pill compact">{shipmentStageLabel(item.service, part.stage, shipping?.mode)}</span>
+              <span className="status-pill compact">{shipmentStageLabel(item.service, part.stage, item.mode)}</span>
               <small data-no-translate>{guestPiecesText(part.pieceCount, lang)}</small>
             </li>
           ))}
