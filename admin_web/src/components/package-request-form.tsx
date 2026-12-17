@@ -128,6 +128,7 @@ import {
 import { markerFor, markerOf, moveToStep, popToEntry, startHistory, type StepHistory } from "@/lib/package-step-history";
 import { DRAFT_STEPS } from "@/lib/package-draft-store";
 import { progressText, stableProgress, type ProgressMemo } from "@/lib/package-progress";
+import { gapTitle, modeAfterCountry, modeGap, modeIsAsked, nearbyLabel, nearbyNote, otherModeLabel } from "@/lib/ship-mode-choice";
 import { airOnlyNote, shipModeLine, paymentNote, receiverPhoneHelp, trustLine, whatIsItError } from "@/lib/package-form-copy";
 import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
 import { carsOnly,
@@ -276,6 +277,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const [sort, setSort] = useState<SortKey>("best");
   const [filters, setFilters] = useState<RowFilters>(NO_FILTERS);
   const [tried, setTried] = useState<Step | "">("");
+  // The customer's own answer to "Sea or Air?" (docs/SHIP_MODE_CHOICE.md): never assumed, and kept when it is not offered
+  // to the chosen country so the form can say so and offer a way out.
+  const [wanted, setWanted] = useState<ShipMode | "">("");
   const [serverErrors, setServerErrors] = useState<string[]>([]);
   const [error, setError] = useState("");
   // The server's refusal, shown on the step it sent the customer back to.
@@ -415,6 +419,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if (draft.countryId && draft.shipMode === "sea" && !seaOk && airOk) setDraft((d) => (d.shipMode === "sea" ? { ...d, shipMode: "air" } : d));
   }, [draft.countryId, draft.shipMode, seaOk, airOk]);
   const modeOpts = useMemo(() => modeOptions(options, draft.countryId, draft.shipMode), [options, draft.countryId, draft.shipMode]);
+  const modeAsked = modeIsAsked({ countryId: draft.countryId, waiting, viaBusiness, airOffered: airOk, seaOffered: seaOk });
+  const gap = useMemo(() => (modeAsked ? modeGap(options, draft.countryId, wanted, lang) : null), [modeAsked, options, draft.countryId, wanted, lang]);
   // The unit the weights are asked in: the business's own on its own link, pounds when comparing
   // (each business then prices the customer's number in its own unit).
   const weightUnit = useMemo(() => catalogWeightUnit(modeOpts, viaBusiness ? onlyBusinessId : ""), [modeOpts, viaBusiness, onlyBusinessId]);
@@ -567,6 +573,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setError("");
     setTried("");
     setDraft(restored.draft);
+    // A form saved past the first screen already answered "Sea or Air?".
+    setWanted(restored.step === "where" ? "" : restored.draft.shipMode);
     setStep(restored.step);
     setPhotosAgain(saved.hadPhotos);
     setResume(null);
@@ -665,9 +673,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setDraft((d) => {
       const fresh = chooseCountry(d, countryId, onlyBusinessId);
       // Nobody ships by sea there: start on Air, as Sea is not offered.
-      const mode = startMode(options, countryId);
+      // The customer's own Sea / Air answer stays when the new country has it.
+      const mode = modeAfterCountry(options, countryId, wanted, startMode(options, countryId));
       return mode === fresh.shipMode ? fresh : { ...fresh, shipMode: mode };
     });
+  }
+
+  /** "Sea or Air?": an answer that is offered there becomes the request's mode; one that is not shows the way out. */
+  function chooseWanted(mode: ShipMode) {
+    setWanted(mode);
+    setTried("");
+    if (modeOptions(options, draft.countryId, mode).length > 0) pickMode(mode);
   }
 
   function pickMode(mode: ShipMode) {
@@ -713,7 +729,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   }
 
   function continueFromWhere() {
-    if (!draft.countryId || modeOpts.length === 0) {
+    if (!draft.countryId || modeOpts.length === 0 || (modeAsked && (!wanted || gap !== null))) {
       setTried("where");
       return;
     }
@@ -1160,6 +1176,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   if (step === "where") {
     const showWhereError = tried === "where" && (!draft.countryId || modeOpts.length === 0);
+    const whereName = choices.served.find((c) => c.id === draft.countryId)?.name ?? "";
     const notTaking = business && (!business.acceptRequests || options.length === 0);
     return (
       <section className="pkr-card" ref={cardRef}>
@@ -1202,17 +1219,36 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 seedPhone={draft.senderPhone}
               />
             )}
-            {!waiting && draft.countryId && airOk && seaOk && (
-              <fieldset className="pkr-segments">
+            {modeAsked && (
+              <fieldset className="pkr-handoff pkr-travel">
                 <legend>How should it travel?</legend>
                 {SHIP_MODES.map((mode) => (
-                  <label className={draft.shipMode === mode ? "active" : ""} key={mode}>
-                    <input checked={draft.shipMode === mode} name="pkr-mode" onChange={() => pickMode(mode)} type="radio" />
-                    {mode === "air" ? <Plane aria-hidden="true" size={14} /> : <Ship aria-hidden="true" size={14} />}
-                    <span>{mode === "air" ? "Air" : "Sea"}</span>
+                  <label className={`pkr-handoff-card ${wanted === mode ? "active" : ""}`} key={mode}>
+                    <input checked={wanted === mode} name="pkr-mode" onChange={() => chooseWanted(mode)} type="radio" />
+                    {mode === "air" ? <Plane aria-hidden="true" size={28} /> : <Ship aria-hidden="true" size={28} />}
+                    <strong>{mode === "air" ? "Air" : "Sea"}</strong>
+                    <small>{mode === "air" ? "Phones, laptops and small boxes" : "Barrels, big boxes and cars"}</small>
                   </label>
                 ))}
               </fieldset>
+            )}
+            {modeAsked && tried === "where" && !wanted && <p className="customer-field-error" role="alert">Choose Sea or Air.</p>}
+            {gap && (
+              <div className="pkr-gap" role="status">
+                <p data-no-translate><strong>{gapTitle(gap.mode, whereName, lang)}</strong></p>
+                <p className="pkr-hint">You can still send it another way:</p>
+                {gap.nearby.map((near) => (
+                  <button className="pkr-gap-choice" key={near.id} onClick={() => pickCountry(near.id)} type="button">
+                    <span data-no-translate>{nearbyLabel(gap.mode, near.name, lang)}</span>
+                    <small data-no-translate>{nearbyNote(near.name, lang)}</small>
+                  </button>
+                ))}
+                {gap.otherMode && (
+                  <button className="pkr-gap-choice" data-no-translate onClick={() => chooseWanted(gap.otherMode as ShipMode)} type="button">
+                    {otherModeLabel(gap.otherMode, whereName, lang)}
+                  </button>
+                )}
+              </div>
             )}
             {!waiting && showWhereError && <p className="customer-field-error" role="alert">Choose a country.</p>}
             {!waiting && errorFor("where") && <p className="customer-field-error" role="alert">{errorFor("where")}</p>}
@@ -1728,6 +1764,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </div>
           <button className="text-button" disabled={sending} onClick={() => go("compare")} type="button">Change</button>
         </div>
+        <div className="pkr-ask-box">
+          <div>
+            <small>Travels</small>
+            <strong className="pkr-review-mode">
+              {draft.shipMode === "air" ? <Plane aria-hidden="true" size={18} /> : <Ship aria-hidden="true" size={18} />}
+              <span>{draft.shipMode === "air" ? "By air" : "By sea"}</span>
+              <span data-no-translate>· {countryLabel}</span>
+            </strong>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go("where")} type="button">Change</button>
+        </div>
         <div className="pkr-ask-box column">
           <small>What they will see</small>
           <strong data-no-translate>{piecesCountText(pieceCount(draft.lines), lang)}</strong>
@@ -1894,13 +1941,47 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       <button className="text-button pkr-back" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? (viaBusiness ? "handoff" : "compare") : "when")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
       {header}
       {summary}
-      <p className="pkr-hint" data-no-translate>
-        {arrangesHandover(option, handoff)
-          ? arrangeHandoverText(lang)
-          : handoff === "collect"
-            ? whenText(draft.pickupDate, draft.pickupWindow, lang)
-            : whenText(draft.plannedDate, draft.plannedWindow, lang)}
-      </p>
+      {/* The last look before sending (docs/SHIP_MODE_CHOICE.md §3): each answer with its own way back. */}
+      <div className="pkr-review">
+        <strong className="pkr-review-title">Check your request</strong>
+        <div className="pkr-review-row">
+          <div>
+            <small>Travels</small>
+            <span className="pkr-review-mode">
+              {draft.shipMode === "air" ? <Plane aria-hidden="true" size={18} /> : <Ship aria-hidden="true" size={18} />}
+              <span>{draft.shipMode === "air" ? "By air" : "By sea"}</span>
+            </span>
+          </div>
+          {modeAsked && <button className="text-button" disabled={sending} onClick={() => go("where")} type="button">Change</button>}
+        </div>
+        <div className="pkr-review-row">
+          <div>
+            <small>Going to</small>
+            <span data-no-translate>{countryName(option.country, lang)}</span>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go("where")} type="button">Change</button>
+        </div>
+        <div className="pkr-review-row">
+          <div>
+            <small>What you are sending</small>
+            <span data-no-translate>{piecesCountText(pieceCount(draft.lines), lang)}</span>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go("items")} type="button">Change</button>
+        </div>
+        <div className="pkr-review-row">
+          <div>
+            <small>{handoff === "collect" ? "The business picks it up" : "You bring it in"}</small>
+            <span data-no-translate>
+              {arrangesHandover(option, handoff)
+                ? arrangeHandoverText(lang)
+                : handoff === "collect"
+                  ? whenText(draft.pickupDate, draft.pickupWindow, lang)
+                  : whenText(draft.plannedDate, draft.plannedWindow, lang)}
+            </span>
+          </div>
+          <button className="text-button" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? "handoff" : "when")} type="button">Change</button>
+        </div>
+      </div>
       {peopleFields}
       <FieldError codes={shownPeople} show={["text_too_long"]} />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
