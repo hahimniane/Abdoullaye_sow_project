@@ -1275,10 +1275,10 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           )}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
           {estimate && status === "confirmed" && <p className="lst-hint">The customer confirmed <span data-no-translate>{moneyText(Number(row.confirmedTotalCents) || 0, l)}</span>. A higher total asks them to confirm again; a lower one is only told.</p>}
+          <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
           <HistoryList row={row} />
           {error && <div className="lst-form-error" ref={errorRef} role="alert">{error}</div>}
         </div>
-        <div className="lst-modal-body" style={{ paddingTop: 0 }}><BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} /></div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost danger" disabled={Boolean(busy)} onClick={() => setClosing(true)} type="button"><XCircle size={16} aria-hidden="true" /> {isAsk ? "Not for us" : status === "confirmed" ? "Cancel request" : "Decline request"}</button>
           {status === "estimate_sent" && estimate && !isAsk && !requestContactSealed(row) && (
@@ -1584,8 +1584,8 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
           </div>
           {estimate && <p className="pkq-total"><span>Estimated total</span> <strong data-no-translate>{moneyText(estimate.totalCents, l)}</strong></p>}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
+          <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
         </div>
-        <div className="lst-modal-body" style={{ paddingTop: 0 }}><BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} /></div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost" onClick={onClose} type="button">Close</button>
         </footer>

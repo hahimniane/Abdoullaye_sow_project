@@ -27,6 +27,7 @@ import {
   readMessages,
   reasonOf,
   talkWithText,
+  typeMessageText,
   textPayload,
   textProblem,
   voicePayload,
@@ -71,7 +72,7 @@ export type ConversationProps = {
   onSent?: () => void;
 };
 
-function Composer({ viewer, base, onSent, onClosed }: { viewer: Viewer; base: Record<string, unknown>; onSent: () => void; onClosed: () => void }) {
+function Composer({ viewer, base, lang, onSent, onClosed }: { viewer: Viewer; base: Record<string, unknown>; lang: Lang; onSent: () => void; onClosed: () => void }) {
   const recorder = useVoiceRecorder(VOICE_MAX_MS);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -145,12 +146,12 @@ function Composer({ viewer, base, onSent, onClosed }: { viewer: Viewer; base: Re
           </div>
         ) : (
           <textarea
-            aria-label="Type a message"
+            aria-label={typeMessageText(lang)}
             className="rvm-field rvm-text"
             disabled={busy}
             maxLength={TEXT_MAX}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Type a message"
+            placeholder={typeMessageText(lang)}
             rows={1}
             value={text}
           />
@@ -265,6 +266,7 @@ export function RequestConversation({ viewer, businessName, base, lang, hidePhon
       ) : (
         <Composer
           base={base}
+          lang={lang}
           onClosed={() => setState((old) => (old ? { ...old, open: false, canSend: false } : old))}
           onSent={() => {
             void load();

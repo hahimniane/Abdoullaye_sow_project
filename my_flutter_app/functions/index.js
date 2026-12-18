@@ -55695,7 +55695,24 @@ async function requestMessagesContext(db, request, nowMs) {
 }
 
 /**
- * The messages of a request, oldest first, with signed URLs for voice.
+ * A Firebase download link for a voice file (the same kind of link the
+ * WhatsApp inbox uses): works without a signing key, also on the emulator.
+ *
+ * @param {string} bucketName The bucket.
+ * @param {string} path The file path.
+ * @param {string} token The file's firebaseStorageDownloadTokens value.
+ * @return {string} The link.
+ */
+function voiceDownloadUrl(bucketName, path, token) {
+  const host = process.env.FIREBASE_STORAGE_EMULATOR_HOST ?
+    `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}` :
+    "https://firebasestorage.googleapis.com";
+  return `${host}/v0/b/${bucketName}/o/${encodeURIComponent(String(path))}` +
+    `?alt=media&token=${encodeURIComponent(String(token))}`;
+}
+
+/**
+ * The messages of a request, oldest first, with download links for voice.
  *
  * @param {object} ref The request.
  * @return {Promise<object[]>} Message views.
@@ -55708,13 +55725,10 @@ async function requestMessageViews(ref) {
     const m = doc.data() || {};
     let url = "";
     if (m.kind === "voice" && m.expired !== true && m.audioPath) {
-      try {
-        [url] = await bucket.file(String(m.audioPath)).getSignedUrl({
-          action: "read",
-          expires: Date.now() + requestMessages.LIMIT.SIGNED_URL_MS});
-      } catch (error) {
-        logger.warn("Voice link not made", {path: m.audioPath,
-          error: String(error?.message || error)});
+      url = m.audioToken ? voiceDownloadUrl(bucket.name, m.audioPath,
+          m.audioToken) : "";
+      if (!url) {
+        logger.warn("Voice link not made", {path: m.audioPath});
       }
     }
     return requestMessages.messageView(doc.id, m, url);
@@ -55902,13 +55916,17 @@ exports.requestMessages = onCall(
       const message = checked.message;
       const messageRef = requestMessagesOf(ctx.ref).doc();
       let path = "";
+      let audioToken = "";
       const bucket = requestPhotoBucket();
       if (message.kind === "voice") {
         path = requestMessages.audioPath(String(ctx.row.businessId),
             ctx.ref.id, messageRef.id, message.ext);
+        audioToken = crypto.randomUUID();
         await bucket.file(path).save(
             Buffer.from(String(data.audioBase64), "base64"),
-            {contentType: message.mime, resumable: false});
+            {contentType: message.mime, resumable: false,
+              metadata: {metadata: {firebaseStorageDownloadTokens:
+                audioToken}}});
       }
       let doc;
       try {
@@ -55918,8 +55936,9 @@ exports.requestMessages = onCall(
           if (!requestMessages.conversationState(row, nowMs).open) {
             throw messageRefusal(requestMessages.REASON.CLOSED);
           }
-          const stored = requestMessages.messageDoc({from: ctx.side,
-            uid: ctx.uid, name: ctx.name, message, path, nowMs});
+          const stored = {...requestMessages.messageDoc({from: ctx.side,
+            uid: ctx.uid, name: ctx.name, message, path, nowMs}),
+          ...(audioToken ? {audioToken} : {})};
           tx.create(messageRef, stored);
           tx.update(ctx.ref, {messages: requestMessages.summaryAfterSend(
               row.messages, ctx.side, nowMs)});
@@ -55931,7 +55950,8 @@ exports.requestMessages = onCall(
       }
       await tellRequestMessage(db, ctx, message);
       return {success: true, message: requestMessages.messageView(
-          messageRef.id, doc, "")};
+          messageRef.id, doc, audioToken ?
+            voiceDownloadUrl(bucket.name, path, audioToken) : "")};
     },
 );
 

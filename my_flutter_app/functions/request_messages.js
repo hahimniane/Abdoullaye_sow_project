@@ -292,7 +292,7 @@ function messageDoc({from, uid, name, message, path, nowMs}) {
  * @return {object} The update that expires it: the file is gone.
  */
 function expiredPatch(message) {
-  return {expired: true, audioPath: "", expireAtMs: 0,
+  return {expired: true, audioPath: "", audioToken: "", expireAtMs: 0,
     sizeBytes: count(message?.sizeBytes)};
 }
 

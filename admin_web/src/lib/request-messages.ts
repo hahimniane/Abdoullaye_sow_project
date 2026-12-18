@@ -178,6 +178,13 @@ export function talkWithText(business: string, lang: Lang): string {
   return lang === "fr" ? `Parler avec ${business}` : `Talk with ${business}`;
 }
 
+const TYPE_MESSAGE: Record<Lang, string> = { en: "Type a message", fr: "Tapez un message" };
+
+/** The text box's placeholder: the page translator skips text boxes. */
+export function typeMessageText(lang: Lang): string {
+  return TYPE_MESSAGE[lang] ?? TYPE_MESSAGE.en;
+}
+
 export function sentByText(name: string, lang: Lang): string {
   return lang === "fr" ? `Envoyé par ${name}` : `Sent by ${name}`;
 }
