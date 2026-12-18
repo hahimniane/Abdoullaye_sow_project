@@ -94,7 +94,7 @@ async function fetchDetails(
     const callable = httpsCallable<
       { placeId: string; sessionToken: string },
       Partial<AddressSuggestion>
-    >(functions, "pickupAddressDetails");
+    >(functions, "suggestPickupAddresses");
     const response = await callWithTimeout(
       callable({ placeId: prediction.placeId, sessionToken }),
     );

@@ -1559,7 +1559,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                   setPickupParts(parts);
                   update({ pickupAddress: composeAddressLine(parts) });
                 }}
-                streetLabel={lang === "fr" ? "Adresse de collecte" : "Pickup address"}
+                streetLabel="Pickup address"
                 suggestionsEnabled
                 value={pickupParts}
               />

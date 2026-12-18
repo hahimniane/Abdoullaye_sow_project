@@ -28,9 +28,9 @@ The request is `{input, sessionToken, fast: true}`.
 Without `fast`, the callable behaves exactly as today, because app 1.0.43 is in
 the stores.
 
-### New callable `pickupAddressDetails`
+### Details on pick: `suggestPickupAddresses({placeId, sessionToken})`
 
-The request is `{placeId, sessionToken}`.
+The request is `{placeId, sessionToken}` to the same callable (a new function would break the reserved-CPU budget in test/scaling-contract.test.js).
 
 - It makes one Details call with the same `sessiontoken`, so Google bills one
   session.
@@ -38,7 +38,6 @@ The request is `{placeId, sessionToken}`.
   (`pickupSuggestionFromPlace`): description, placeId, borough, postalCode,
   lat/lng, streetNumber, route, streetLine, apartment, city, state,
   stateCode, country…
-- Its auth, App Check and rate limit match `suggestPickupAddresses`.
 - Refusals:
   - an unknown or bad `placeId` gives `address_not_found`;
   - an address with no street number gives `address_needs_number`, with the
@@ -62,7 +61,7 @@ The request is `{placeId, sessionToken}`.
 
 ### Picked
 
-- Tapping a row calls `pickupAddressDetails` and fills street, city, state
+- Tapping a row calls `suggestPickupAddresses({placeId, sessionToken})` and fills street, city, state
   and ZIP.
 - The field turns into a confirmed card:
   - a pin, "3184 Webster Ave" (bold) and "Bronx, NY 10467";
