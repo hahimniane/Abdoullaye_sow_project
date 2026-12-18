@@ -24,7 +24,7 @@ import {
 
 import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
 import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-ask-box";
-import { pieceDescriptionAddsToBox } from "@/lib/package-box";
+import { pieceDescriptionAddsToBox, requestSummaryText } from "@/lib/package-box";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
 import { RequestCarDetail } from "@/components/request-car-detail";
 import { lineTotalTexts, openRowDrafts, quotedRowQuantity, rowModeWords, rowSumText, type RowMode } from "@/lib/estimate-row-price";
@@ -89,7 +89,6 @@ import {
   filterRequests,
   lockView,
   moneyText,
-  pieceSummaryText,
   plannedDayText,
   readDollars,
   receiveDraftsFrom,
@@ -267,7 +266,7 @@ function RequestTitle({ row }: { row: Row }) {
   const pieces = requestPieces(row);
   return (
     <span className="pkq-title">
-      <strong data-no-translate>{pieceSummaryText(pieces, l)}</strong>
+      <strong data-no-translate>{requestSummaryText(pieces, l)}</strong>
       {/* Which car: the business sees it before it opens the request. */}
       {pieces.filter((piece) => piece.kind === "car").map((piece) => (
         <span className="pkq-car-line" data-no-translate key={piece.id}>{carPieceLine(piece, l)}</span>

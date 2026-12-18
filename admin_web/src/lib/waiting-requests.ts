@@ -6,7 +6,7 @@
  *
  * Pure: no Firebase, no React.
  */
-import { pieceSummaryText } from "./line-pieces.ts";
+import { requestSummaryText } from "./package-box.ts";
 import { askedPhotoCameMs, businessWaitsForPhoto } from "./package-photo-ask.ts";
 
 type Lang = "en" | "fr";
@@ -57,7 +57,7 @@ export function waitingItems(rows: readonly unknown[], lang: Lang): WaitingItem[
         id: str(row.id, 120),
         code: str(row.code, 20),
         who: str(asRow(row.sender).name, 60),
-        what: pieceSummaryText(row.pieces, lang),
+        what: requestSummaryText(row.pieces, lang),
         sinceMs: Math.max(millis(row.createdAtMs) || millis(row.createdAt), askedPhotoCameMs(row)),
         answerByMs: isAsk ? millis(ask.answerByMs) : 0,
         isAsk,

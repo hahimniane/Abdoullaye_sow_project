@@ -17,6 +17,7 @@
 import { dimsOf, dimsText, type Dims } from "./box-designer.ts";
 import { BOX_LABELS, BOX_PRICED_IDS as PRICED_IDS, BOX_SIZES, LIMIT, boxSizeFor, type BoxSize, type BoxSizeId } from "./package-price-list.ts";
 import { moneyText, type Lang, type PhotoDraft } from "./package-requests.ts";
+import { pieceSummaryText } from "./line-pieces.ts";
 
 export type { BoxSizeId };
 
@@ -263,6 +264,22 @@ export function requestBoxOf(piece: unknown, lang: Lang): RequestBox | null {
   const fromText = /^(\d{1,2}) ×/.exec(String(row.description ?? ""));
   const quantity = Number.isInteger(fromPrice) && fromPrice >= 1 ? fromPrice : fromText ? Number(fromText[1]) : 1;
   return { size, label: boxSizeLabel(size, lang), dims: dimsOf(row.dimsIn), quantity };
+}
+
+/**
+ * What a REQUEST holds, for its card and its lists: "50 boxes, Glove". A request's box line stands for several
+ * boxes ("50 × Large box" is one line), so each line counts for what it holds; `pieceSummaryText` alone counts
+ * lines and said "1 box" (R-WB2SJ, 2026-12-18: a business priced 50 boxes as one). Packages keep
+ * `pieceSummaryText`: there every piece is one physical thing.
+ */
+export function requestSummaryText(pieces: unknown, lang: Lang = "en"): string {
+  const rows: unknown[] = [];
+  for (const piece of Array.isArray(pieces) ? pieces : []) {
+    const row = piece && typeof piece === "object" ? (piece as Record<string, unknown>) : {};
+    const count = row.kind === "box" ? Math.min(Math.max(requestBoxOf(row, lang)?.quantity ?? 1, 1), LIMIT.QUANTITY) : 1;
+    for (let i = 0; i < count; i += 1) rows.push(piece);
+  }
+  return pieceSummaryText(rows, lang);
 }
 
 /** "Medium box · 20 × 16 × 14 in" (the inches only when the customer typed them). */

@@ -153,3 +153,12 @@ Rules (pure, `admin_web/src/lib/estimate-row-price.ts`, tested):
   any other as "All N together".
 
 The app's price screen owes the same choice (next store build).
+
+## A request's card counts boxes, not lines (2026-12-18)
+
+A request's box line stands for several boxes ("50 × Large box" is one piece row with
+`price.quantity` 50). The card, the waiting pop-up and the customer's prices page used
+`pieceSummaryText`, which counts rows, and said "1 box". A business priced 50 boxes as one
+(R-WB2SJ). They now use `requestSummaryText` (`admin_web/src/lib/package-box.ts`; the app:
+`requestSummaryPieces` in `package_requests.dart`), which counts each box line for what it
+holds. Packages and containers keep `pieceSummaryText`: there every piece is one physical thing.
