@@ -30,6 +30,13 @@ const {agreedFreightPrice} = require("./agreed_freight_price");
 const {resumableFreightSetup} = require("./resume_freight_setup");
 const {humanStatusLabel} = require("./status_label");
 const {
+  ADDRESS_ERROR_MESSAGES,
+  cleanSearchInput,
+  cleanSessionToken,
+  mapFastPredictions,
+  validateDetailsRequest,
+} = require("./address_search");
+const {
   guestRateLimitKeys,
   isAnonymousCaller,
   resolveBookingContact,
@@ -36793,12 +36800,35 @@ exports.suggestPickupAddresses = onCall(
         limit: 30,
         windowSeconds: 60,
       });
-      const input = String(request.data?.input || "").trim();
+      if (request.data?.placeId !== undefined) {
+        return pickupAddressDetailsFor(request.data);
+      }
+      const input = cleanSearchInput(request.data?.input);
+      if (input === null) {
+        throw new HttpsError("invalid-argument", "Address is too long");
+      }
       if (!input) {
         return [];
       }
 
       const key = googleMapsApiKey.value();
+      if (request.data?.fast === true) {
+        // Fast mode: one Autocomplete call, predictions only, no Details.
+        const sessionToken = cleanSessionToken(request.data?.sessionToken);
+        if (sessionToken === null) {
+          throw new HttpsError("invalid-argument", "Bad session token");
+        }
+        const fastParams = new URLSearchParams({
+          input,
+          key,
+          types: "address",
+          components: "country:us",
+        });
+        if (sessionToken) fastParams.set("sessiontoken", sessionToken);
+        const fastData = await googlePlacesJson("autocomplete", fastParams);
+        return mapFastPredictions(fastData.predictions);
+      }
+
       const params = new URLSearchParams({
         input,
         key,
@@ -36831,6 +36861,58 @@ exports.suggestPickupAddresses = onCall(
           .slice(0, 6);
     },
 );
+
+// One Details call for the prediction the customer picked
+// (suggestPickupAddresses with {placeId}). Same session token as the
+// Autocomplete calls, so Google bills a single session. Folded into the
+// existing callable: a new function would break the reserved-CPU budget.
+async function pickupAddressDetailsFor(data) {
+  const parsed = validateDetailsRequest(data);
+  if (!parsed.ok) {
+    throw new HttpsError(
+            parsed.error === "bad_session_token" ?
+              "invalid-argument" : "not-found",
+            ADDRESS_ERROR_MESSAGES[parsed.error] || "Bad session token",
+            {code: parsed.error},
+    );
+  }
+  const detailParams = new URLSearchParams({
+    place_id: parsed.placeId,
+    key: googleMapsApiKey.value(),
+    fields: "place_id,formatted_address,address_component,geometry",
+  });
+  if (parsed.sessionToken) {
+    detailParams.set("sessiontoken", parsed.sessionToken);
+  }
+  let detail;
+  try {
+    detail = await googlePlacesJson("details", detailParams);
+  } catch (error) {
+    // Google answers INVALID_REQUEST / NOT_FOUND for an unknown placeId.
+    throw new HttpsError(
+        "not-found",
+        ADDRESS_ERROR_MESSAGES.address_not_found,
+        {code: "address_not_found"},
+    );
+  }
+  const place = detail.result;
+  if (!place || !place.address_components) {
+    throw new HttpsError(
+        "not-found",
+        ADDRESS_ERROR_MESSAGES.address_not_found,
+        {code: "address_not_found"},
+    );
+  }
+  const suggestion = pickupSuggestionFromPlace(place);
+  if (!suggestion) {
+    throw new HttpsError(
+        "failed-precondition",
+        ADDRESS_ERROR_MESSAGES.address_needs_number,
+        {code: "address_needs_number"},
+    );
+  }
+  return suggestion;
+}
 
 // Public, rate-limited barrel pickup quote. The server resolves the address
 // and recomputes the same fee again during checkout, so clients never choose
