@@ -19752,3 +19752,56 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
   padding: 20px;
   width: calc(100% - 32px);
 }
+
+/* Air: "What is inside?" pictures (docs/PACKAGE_INSIDE.md, boards 18-20). */
+.pkr-inside { display: flex; flex-direction: column; gap: 12px; }
+.pkr-inside-head { display: flex; flex-direction: column; gap: 2px; }
+.pkr-inside-head strong { font-size: 16px; }
+.pkr-inside-head small { color: #6a6a6a; font-size: 14px; }
+.pkr-inside-grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 560px) { .pkr-inside-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pkr-inside-tile {
+  align-items: center;
+  background: #fff;
+  border: 2px solid #dddddd;
+  border-radius: 10px;
+  color: #222;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  gap: 6px;
+  justify-content: center;
+  min-height: 88px;
+  padding: 10px 6px;
+  position: relative;
+}
+.pkr-inside-tile span { font-size: 14px; font-weight: 600; line-height: 1.2; text-align: center; }
+.pkr-inside-tile svg { color: #032346; }
+.pkr-inside-tile.active { background: #eef3f9; border-color: #032346; }
+.pkr-inside-tile:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+.pkr-inside-tick {
+  align-items: center;
+  background: #032346;
+  border-radius: 50%;
+  color: #fff;
+  display: flex;
+  height: 22px;
+  justify-content: center;
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 22px;
+}
+.pkr-inside-tick svg { color: #fff; }
+.pkr-inside-item { background: #f7f7f7; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.pkr-inside-row { align-items: center; display: flex; font-size: 14px; gap: 12px; justify-content: space-between; min-height: 44px; }
+.pkr-money { align-items: center; display: flex; gap: 6px; }
+.pkr-money > span { font-weight: 600; }
+.pkr-money input { flex: 1; min-width: 0; }
+.pkr-inside-weight { display: flex; flex-direction: column; gap: 8px; }
+.pkr-inside-weight .pkr-field small { color: #6a6a6a; font-weight: 400; }
+.pkq-inside { background: #f4f7fb; border-radius: 8px; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 10px 12px; }
+.pkq-inside-title { color: #6a6a6a; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.pkq-inside-line { display: flex; flex-direction: column; gap: 2px; }
+.pkq-inside-line strong { font-size: 14px; }

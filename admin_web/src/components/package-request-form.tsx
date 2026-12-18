@@ -3,7 +3,7 @@
 import { deviceStorage, loadPackageOptions, readCachedPackageOptions } from "@/lib/package-request-options";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, Box, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, X } from "lucide-react";
 
 import { CarLineCard } from "@/components/car-line-card";
 import { CountryWaitlistForm } from "@/components/country-waitlist-form";
@@ -14,6 +14,8 @@ import { QuantityStepper } from "@/components/quantity-stepper";
 import { PhotoLaterBlock } from "@/components/photo-later-block";
 import { PhotoReminderDialog } from "@/components/photo-reminder-dialog";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
+import { PackageInsidePicker } from "@/components/package-inside-picker";
+import { emptyInside } from "@/lib/package-inside";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { functions } from "@/lib/firebase";
 import { phoneCountryForDestination } from "@/lib/container-manifest";
@@ -158,7 +160,6 @@ import {
   hoursLines,
   linkedCountryId,
   newIdempotencyKey,
-  pieceKindLabel,
   requestCountries,
   requestFailure,
   selectedLocation,
@@ -483,7 +484,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     () => (handoff ? windowsForDay({ handoff, hours: location?.hours, dateKey, zone }) : []),
     [handoff, location, dateKey, zone],
   );
-  const itemErrors = itemsProblems(draft.lines);
+  const itemErrors = itemsProblems(draft.lines, draft.shipMode);
   const handoffErrors = handoffProblems(draft);
   const whenErrors = whenProblems(draft, option);
   const peopleErrors = peopleProblems(draft);
@@ -1448,43 +1449,45 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
         {!sea && !catalog.barrel && catalog.items.length === 0 && <p className="pkr-hint" data-no-translate>{airOnlyNote(lang)}</p>}
         <div className="pkr-group">
-          <h3>Something else</h3>
-          <p className="pkr-hint">Anything not listed. The business sends you its price on WhatsApp.</p>
+          {/* Air: what is inside, as pictures; Sea: say what it is (docs/PACKAGE_INSIDE.md). */}
+          <h3>{sea ? "Something else" : "Packages"}</h3>
+          <p className="pkr-hint">{sea ? "By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp." : "Tap what is inside each package. The business sends you its price on WhatsApp."}</p>
           {otherLines.map((line) => (
             <article className="pkr-piece" key={line.key}>
               <header>
-                <strong>Something else</strong>
+                <strong>{sea ? "Something else" : "Package"}</strong>
                 <button aria-label="Remove this piece" className="icon-button" disabled={sending} onClick={() => setLines((lines) => lines.filter((row) => row.key !== line.key))} type="button">
                   <Trash2 size={16} aria-hidden="true" />
                 </button>
               </header>
-              {!sea && (
-              <div className="pkr-segments" role="radiogroup" aria-label="What is it?">
-                {(["box", "other"] as const).map((kind) => (
-                  <label className={line.kind === kind ? "active" : ""} key={kind}>
-                    <input checked={line.kind === kind} name={`pkr-kind-${line.key}`} onChange={() => updateLine(line.key, (row) => (row.type === "other" ? { ...row, kind } : row))} type="radio" />
-                    <Box size={14} aria-hidden="true" />
-                    <span data-no-translate>{pieceKindLabel(kind, lang)}</span>
-                  </label>
-                ))}
-              </div>
-              )}
-              <label className="pkr-field">
-                <span>What is it?</span>
-                <input
-                  maxLength={REQUEST_LIMITS.description}
-                  onChange={(event) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))}
-                  placeholder="e.g. clothes, a TV, a generator"
-                  value={line.description}
-                  {...fieldFlags(line.description.trim() === "" ? shownItems : [], ["piece_description_required"], `pkr-what-${line.key}-error`)}
+              {sea ? (
+                <label className="pkr-field">
+                  <span>What is it?</span>
+                  <input
+                    maxLength={REQUEST_LIMITS.description}
+                    onChange={(event) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))}
+                    placeholder="e.g. a TV, a generator, a mattress"
+                    value={line.description}
+                    {...fieldFlags(line.description.trim() === "" ? shownItems : [], ["piece_description_required"], `pkr-what-${line.key}-error`)}
+                  />
+                  <small>Write the name of the thing.</small>
+                  {line.description.trim() === "" && shownItems.includes("piece_description_required") && (
+                    <small className="customer-field-error" data-no-translate id={`pkr-what-${line.key}-error`} role="alert">{whatIsItError(lang)}</small>
+                  )}
+                </label>
+              ) : (
+                <PackageInsidePicker
+                  disabled={sending}
+                  lang={lang}
+                  lineKey={line.key}
+                  onChange={(inside) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, inside } : row))}
+                  showErrors={tried === "items"}
+                  value={line.inside ?? emptyInside(weightUnit)}
                 />
-                {line.description.trim() === "" && shownItems.includes("piece_description_required") && (
-                  <small className="customer-field-error" data-no-translate id={`pkr-what-${line.key}-error`} role="alert">{whatIsItError(lang)}</small>
-                )}
-              </label>
+              )}
               <RequestPhotoStrip
                 disabled={sending}
-                hint="Optional, up to 5 photos. Only the business sees them."
+                hint={sea ? "A photo, if you can. With a photo the business can give its price faster." : "Optional, up to 5 photos. Only the business sees them."}
                 limit={REQUEST_LIMITS.photosPerPiece}
                 lineKey={line.key}
                 remind
@@ -1495,11 +1498,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             </article>
           ))}
           <button className="secondary-button pkr-add" disabled={sending} onClick={() => setLines((lines) => addOtherLine(lines, sea ? "other" : "box"))} type="button">
-            <Plus size={16} aria-hidden="true" /> Add something else
+            <Plus size={16} aria-hidden="true" /> {sea ? "Add something else" : "Add a package"}
           </button>
         </div>
 
-        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
+        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "inside_empty", "inside_invalid", "inside_quantity_invalid", "inside_paid_required", "inside_paid_invalid", "inside_other_required", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
         {count > 0 && <p className="pkr-hint" data-no-translate>{piecesCountText(count, lang)}</p>}
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <div className="pkr-actions">

@@ -1,0 +1,212 @@
+/**
+ * "What is inside?" on an air package (docs/PACKAGE_INSIDE.md).
+ *
+ * Air prices two ways (owner, 2026-12-18): phones and other electronics on
+ * the price the customer paid for them, everything else by weight at
+ * drop-off. So an air "something else" says what is inside as picks:
+ * electronics with how many and the price paid for one, the rest as plain
+ * picks (weighed), "Other" with a few words, and an optional weight the
+ * customer may know so the business can price before drop-off.
+ *
+ * Facts only, never a price of ours. Not freight_contents.js: that is the
+ * freight booking's declaration (categories + payback table, no price paid).
+ *
+ * Mirrored by admin_web/src/lib/package-inside.ts and
+ * my_flutter_app/lib/services/package_inside.dart.
+ */
+
+const ELECTRONICS = Object.freeze(["phone", "laptop", "tablet", "electronics"]);
+const GOODS = Object.freeze(
+    ["clothes", "shoes", "food", "beauty", "medicine", "other"]);
+
+const LABELS = Object.freeze({
+  phone: {en: "Phone", fr: "Téléphone"},
+  laptop: {en: "Laptop", fr: "Ordinateur portable"},
+  tablet: {en: "Tablet", fr: "Tablette"},
+  electronics: {en: "Other electronics", fr: "Autre électronique"},
+  clothes: {en: "Clothes", fr: "Vêtements"},
+  shoes: {en: "Shoes", fr: "Chaussures"},
+  food: {en: "Food", fr: "Nourriture"},
+  beauty: {en: "Beauty products", fr: "Produits de beauté"},
+  medicine: {en: "Medicine", fr: "Médicaments"},
+  other: {en: "Other", fr: "Autre"},
+});
+
+const INSIDE_LIMIT = Object.freeze({
+  QUANTITY: 50,
+  // $100,000 for one item: far above any phone, below a typo of extra zeros.
+  PAID_CENTS: 10000000,
+  OTHER_TEXT: 60,
+  WEIGHT_LB: 2000,
+  WEIGHT_KG: 900,
+});
+
+/**
+ * @param {*} value Any value.
+ * @param {number} max Longest kept.
+ * @return {string} Trimmed text, cut to max.
+ */
+function words(value, max) {
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/**
+ * A weight the customer typed (a number or "10,5"), to a tenth.
+ *
+ * @param {*} raw The typed weight: {value, unit}.
+ * @return {object} {weight: {value, unit} or null, error}.
+ */
+function cleanWeight(raw) {
+  if (raw === undefined || raw === null || raw === "") {
+    return {weight: null, error: ""};
+  }
+  const unit = raw && raw.unit === "kg" ? "kg" : "lb";
+  const typed = raw && typeof raw === "object" ? raw.value : raw;
+  if (typed === undefined || typed === null || String(typed).trim() === "") {
+    return {weight: null, error: ""};
+  }
+  const text = String(typed).trim().replace(",", ".");
+  const value = /^\d+(\.\d+)?$/.test(text) ?
+    Math.round(Number(text) * 10) / 10 : NaN;
+  const max = unit === "kg" ? INSIDE_LIMIT.WEIGHT_KG : INSIDE_LIMIT.WEIGHT_LB;
+  if (!(value >= 0.1 && value <= max)) {
+    return {weight: null,
+      error: unit === "kg" ? "weight_kg_invalid" : "weight_invalid"};
+  }
+  return {weight: {value, unit}, error: ""};
+}
+
+/**
+ * What a client sent as `inside`, cleaned. Absent is not an error here: a
+ * client from before this existed (app 1.0.43) sends a description only.
+ *
+ * @param {*} raw What the client sent: electronics [{id, quantity,
+ *   paidCents}], goods [id], otherText, weight {value, unit}.
+ * @return {object} {inside: the cleaned inside or null, errors}.
+ */
+function cleanInside(raw) {
+  const errors = [];
+  const add = (code) => {
+    if (!errors.includes(code)) errors.push(code);
+  };
+  if (raw === undefined || raw === null) return {inside: null, errors};
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    return {inside: null, errors: ["inside_invalid"]};
+  }
+  const electronics = [];
+  const elecRaw = Array.isArray(raw.electronics) ? raw.electronics : [];
+  if (elecRaw.length > ELECTRONICS.length) add("inside_invalid");
+  for (const row of elecRaw.slice(0, ELECTRONICS.length)) {
+    const id = words(row?.id, 20);
+    if (!ELECTRONICS.includes(id) || electronics.some((e) => e.id === id)) {
+      add("inside_invalid");
+      continue;
+    }
+    const quantity = Number(row?.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 ||
+        quantity > INSIDE_LIMIT.QUANTITY) {
+      add("inside_quantity_invalid");
+      continue;
+    }
+    const paid = row?.paidCents;
+    if (paid === undefined || paid === null || paid === "") {
+      add("inside_paid_required");
+      continue;
+    }
+    if (!Number.isInteger(paid) || paid < 1 ||
+        paid > INSIDE_LIMIT.PAID_CENTS) {
+      add("inside_paid_invalid");
+      continue;
+    }
+    electronics.push({id, quantity, paidCents: paid});
+  }
+  const goods = [];
+  const goodsRaw = Array.isArray(raw.goods) ? raw.goods : [];
+  if (goodsRaw.length > GOODS.length) add("inside_invalid");
+  for (const value of goodsRaw.slice(0, GOODS.length)) {
+    const id = words(value, 20);
+    if (!GOODS.includes(id) || goods.includes(id)) {
+      add("inside_invalid");
+      continue;
+    }
+    goods.push(id);
+  }
+  const otherTyped = String(raw.otherText ?? "").trim();
+  if (otherTyped.length > INSIDE_LIMIT.OTHER_TEXT) add("text_too_long");
+  const otherText = goods.includes("other") ?
+    words(otherTyped, INSIDE_LIMIT.OTHER_TEXT) : "";
+  if (goods.includes("other") && !otherText) add("inside_other_required");
+  const {weight, error} = cleanWeight(raw.weight);
+  if (error) add(error);
+  if (electronics.length === 0 && goods.length === 0 &&
+      !errors.some((code) => code.startsWith("inside_"))) {
+    add("inside_empty");
+  }
+  if (errors.length > 0) return {inside: null, errors};
+  return {
+    inside: {
+      electronics,
+      goods,
+      ...(otherText ? {otherText} : {}),
+      ...(weight ? {weight} : {}),
+    },
+    errors,
+  };
+}
+
+/**
+ * @param {number} cents Whole cents.
+ * @return {string} "$900" or "$12.50".
+ */
+function dollars(cents) {
+  const whole = cents % 100 === 0;
+  const value = (cents / 100).toLocaleString("en-US", {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  });
+  return `$${value}`;
+}
+
+/**
+ * The words a business reads where it reads a description: "Phone, bought
+ * for $900 · Clothes, Shoes · about 40 lb". In the customer's language,
+ * like any description the customer types.
+ *
+ * @param {object|null} inside A cleaned inside.
+ * @param {string} lang "en" | "fr".
+ * @return {string}
+ */
+function insideSummary(inside, lang) {
+  if (!inside) return "";
+  const fr = lang === "fr";
+  const label = (id) => (LABELS[id] || LABELS.other)[fr ? "fr" : "en"];
+  const parts = [];
+  for (const row of inside.electronics || []) {
+    const name = row.quantity > 1 ? `${row.quantity} × ${label(row.id)}` :
+      label(row.id);
+    const paid = dollars(row.paidCents);
+    parts.push(fr ?
+      `${name}, acheté${row.quantity > 1 ? "s" : ""} ${paid}${
+        row.quantity > 1 ? " chacun" : ""}` :
+      `${name}, bought for ${paid}${row.quantity > 1 ? " each" : ""}`);
+  }
+  const goods = (inside.goods || []).map((id) =>
+    id === "other" && inside.otherText ? inside.otherText : label(id));
+  if (goods.length > 0) parts.push(goods.join(", "));
+  if (inside.weight) {
+    const value = fr ? String(inside.weight.value).replace(".", ",") :
+      String(inside.weight.value);
+    parts.push(fr ? `environ ${value} ${inside.weight.unit}` :
+      `about ${value} ${inside.weight.unit}`);
+  }
+  return parts.join(" · ");
+}
+
+module.exports = {
+  ELECTRONICS,
+  GOODS,
+  LABELS,
+  INSIDE_LIMIT,
+  cleanInside,
+  insideSummary,
+};

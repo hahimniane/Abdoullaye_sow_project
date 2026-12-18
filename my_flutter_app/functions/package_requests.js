@@ -16,6 +16,7 @@
 
 const {isInternationalPhone} = require("./container_manifest");
 const priceList = require("./package_price_list");
+const packageInside = require("./package_inside");
 const priceMode = require("./package_price_mode");
 const estimateDisplay = require("./estimate_display");
 // package_asks.js loads package_requests.js only inside its functions, so
@@ -172,6 +173,13 @@ const REQUEST_MESSAGES = Object.freeze({
     "items or choose another business.",
   piece_kind_invalid: "Choose what each piece is.",
   piece_description_required: "Say what each box or item is.",
+  inside_invalid: "Tap what is inside again.",
+  inside_empty: "Tap what is inside each package.",
+  inside_quantity_invalid: "Say how many, from 1 to 50.",
+  inside_paid_required:
+    "Write the price you paid for each phone or electronic item.",
+  inside_paid_invalid: "Write the price you paid, in dollars.",
+  inside_other_required: "Say what the other thing is.",
   text_too_long: "One of the answers is too long.",
   size_invalid: "Sizes are inches, all three or none.",
   box_size_invalid: "Choose a box size.",
@@ -1031,9 +1039,18 @@ function cleanPieces(raw, ctx = {}) {
         {...piece, kind}, {barrelPriceCents: ctx.barrelPriceCents,
           lang: ctx.lang});
     if (priced.error) add(priced.error);
-    const description = (descriptionRaw || priced.description)
+    // Air: what is inside (docs/PACKAGE_INSIDE.md). Sea never asks; a sea
+    // piece that sends it anyway keeps only its description.
+    const insideRead = ctx.shipMode === "air" && !fromList &&
+      kind !== "barrel" ? packageInside.cleanInside(piece.inside) :
+      {inside: null, errors: []};
+    insideRead.errors.forEach(add);
+    const inside = insideRead.inside;
+    const description = (descriptionRaw || priced.description ||
+      packageInside.insideSummary(inside, ctx.lang))
         .slice(0, LIMIT.DESCRIPTION);
-    if (kind !== "barrel" && !description && !fromList && !priced.error) {
+    if (kind !== "barrel" && !description && !fromList && !priced.error &&
+        insideRead.errors.length === 0) {
       add("piece_description_required");
     }
     const {size, ok} = cleanSize(piece.sizeIn);
@@ -1069,6 +1086,7 @@ function cleanPieces(raw, ctx = {}) {
       ...(Number.isInteger(priced.estimateCents) ?
         {listCents: priced.estimateCents} : {}),
       ...(box.boxSize ? {boxSize: box.boxSize, dimsIn: box.dimsIn} : {}),
+      ...(inside ? {inside} : {}),
       ...(fromList || priced.price ? {
         price: priced.price,
         sizePreset: preset ? preset.id : "",
@@ -1344,6 +1362,7 @@ function validateSubmission(input, ctx) {
     businessId: ctx.businessId,
     uid: ctx.uid,
     lang: text(data.language, 5),
+    shipMode,
     takesCars: option.takesCars === true,
     carsOnly: option.carsOnly === true,
     // Waived for "ask again": that request's pieces were accepted when it was
@@ -3322,6 +3341,7 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       dimsIn: p.dimsIn || null,
       photoCount: Array.isArray(p.photoPaths) ? p.photoPaths.length : 0,
       ...carView(p.car),
+      ...(p.inside && typeof p.inside === "object" ? {inside: p.inside} : {}),
       // How the price list priced it (docs/PACKAGE_PRICE_LIST.md): the
       // page explains "up to 2 lb each" and "weighed at drop-off".
       price: p.price && typeof p.price === "object" ? {

@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { translateValue } from "./french-dom.ts";
+import { addOtherLine, emptySendDraft, itemsProblems, piecesFor, priceNotes, type BasketLine } from "./package-compare.ts";
+import { parseDraft, serializeDraft } from "./package-draft-store.ts";
+import {
+  emptyInside,
+  insideLines,
+  insidePayload,
+  insideProblems,
+  readInside,
+  readPaidCents,
+  togglePick,
+  type InsideDraft,
+} from "./package-inside.ts";
+import { REQUEST_ERROR_MESSAGES } from "./package-requests.ts";
+import { photoLineTitles } from "./package-photo-reminder.ts";
+
+const phoneAndClothes = (): InsideDraft => {
+  let d = togglePick(togglePick(emptyInside(), "phone"), "clothes");
+  d = { ...d, counts: { phone: 2 }, paid: { phone: "$900" }, weight: "40,5" };
+  return d;
+};
+
+test("prices paid read like a person types them", () => {
+  assert.equal(readPaidCents("900"), 90000);
+  assert.equal(readPaidCents("$1,200"), 120000);
+  assert.equal(readPaidCents("450,50"), 45050);
+  assert.equal(readPaidCents("450.5"), 45050);
+  for (const bad of ["", "abc", "0", "-5", "1.234", "100001"]) assert.equal(readPaidCents(bad), null, bad);
+});
+
+test("an electronic item needs its price; Other needs a word; weight is optional", () => {
+  assert.deepEqual(insideProblems(emptyInside()), ["inside_empty"]);
+  assert.deepEqual(insideProblems(togglePick(emptyInside(), "laptop")), ["inside_paid_required"]);
+  assert.deepEqual(insideProblems({ ...togglePick(emptyInside(), "laptop"), paid: { laptop: "lots" } }), ["inside_paid_invalid"]);
+  assert.deepEqual(insideProblems(togglePick(emptyInside(), "other")), ["inside_other_required"]);
+  assert.deepEqual(insideProblems(togglePick(emptyInside(), "food")), []);
+  assert.deepEqual(insideProblems({ ...togglePick(emptyInside(), "food"), weight: "5000" }), ["weight_invalid"]);
+  assert.deepEqual(insideProblems({ ...togglePick(emptyInside("kg"), "food"), weight: "950" }), ["weight_kg_invalid"]);
+  assert.deepEqual(insideProblems(phoneAndClothes()), []);
+  // Tapping a picture again takes it off.
+  assert.deepEqual(togglePick(togglePick(emptyInside(), "shoes"), "shoes").picks, []);
+});
+
+test("the payload is the server's shape, in picture order", () => {
+  const d = togglePick(phoneAndClothes(), "other");
+  assert.deepEqual(insidePayload({ ...d, otherText: "  rice   cooker " }), {
+    electronics: [{ id: "phone", quantity: 2, paidCents: 90000 }],
+    goods: ["clothes", "other"],
+    otherText: "rice cooker",
+    weight: { value: 40.5, unit: "lb" },
+  });
+});
+
+const option = { businessId: "b", routes: { air: null, sea: null } } as unknown as Parameters<typeof piecesFor>[1];
+
+test("air: a package is checked by its pictures and sends them; sea is unchanged", () => {
+  const [line] = addOtherLine([], "box") as Extract<BasketLine, { type: "other" }>[];
+  assert.deepEqual(itemsProblems([line], "air"), ["inside_empty"]);
+  assert.deepEqual(itemsProblems([line], "sea"), ["piece_description_required"]);
+  const air = { ...line, description: "old words", inside: phoneAndClothes() };
+  assert.deepEqual(itemsProblems([air], "air"), []);
+  const [piece] = piecesFor([air], option, "air");
+  assert.equal(piece.description, "", "the server writes the words");
+  assert.deepEqual(piece.inside?.electronics, [{ id: "phone", quantity: 2, paidCents: 90000 }]);
+  const named = priceNotes(option, [{ ...air, description: "" }], "air", null, false).waitingItems[0];
+  assert.deepEqual([named.en, named.fr], ["Phone, Clothes", "Téléphone, Vêtements"], "the business will price: what is inside, not Other");
+  const [seaPiece] = piecesFor([{ ...air, kind: "other" }], option, "sea");
+  assert.equal(seaPiece.description, "old words");
+  assert.equal(seaPiece.inside, undefined);
+});
+
+test("a kept draft keeps what is inside", () => {
+  const [line] = addOtherLine([], "box") as Extract<BasketLine, { type: "other" }>[];
+  const draft = { ...emptySendDraft({ name: "Fatou", phone: "+16465550100" }), countryId: "guinea", shipMode: "air" as const, lines: [{ ...line, inside: phoneAndClothes() }] };
+  const text = serializeDraft(draft, "items", "all", 1_000_000);
+  assert.ok(text);
+  const back = parseDraft(text, "all", 1_000_500);
+  const kept = back?.draft.lines[0];
+  assert.ok(kept && kept.type === "other");
+  assert.deepEqual(kept.inside?.picks, ["phone", "clothes"]);
+  assert.equal(kept.inside?.paid.phone, "$900");
+  assert.equal(kept.inside?.counts.phone, 2);
+  assert.equal(kept.inside?.weight, "40,5");
+});
+
+test("staff read what is inside, in English and French", () => {
+  const inside = readInside({ electronics: [{ id: "phone", quantity: 1, paidCents: 90000 }, { id: "gold", quantity: 1, paidCents: 1 }], goods: ["clothes", "shoes"], weight: { value: 40, unit: "lb" } });
+  assert.ok(inside);
+  assert.deepEqual(insideLines(inside, "en"), { electronics: ["Phone · bought for $900"], goods: "Clothes, Shoes", weight: "Customer says about 40 lb" });
+  assert.deepEqual(insideLines(inside, "fr"), { electronics: ["Téléphone · acheté $900"], goods: "Vêtements, Chaussures", weight: "Le client dit environ 40 lb" });
+  assert.equal(readInside({ electronics: [], goods: [] }), null);
+  assert.equal(readInside("phone"), null);
+});
+
+test("every new code has words, and every new string has French", () => {
+  for (const code of ["inside_invalid", "inside_empty", "inside_quantity_invalid", "inside_paid_required", "inside_paid_invalid", "inside_other_required"]) {
+    const words = (REQUEST_ERROR_MESSAGES as Record<string, string>)[code];
+    assert.ok(words, code);
+    assert.notEqual(translateValue(words, "fr"), words, `French for ${code}`);
+  }
+  const sources = [
+    readFileSync(new URL("../components/package-inside-picker.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../components/business/request-inside-detail.tsx", import.meta.url), "utf8"),
+  ].join("\n");
+  for (const english of [
+    "What is inside?", "Tap every picture that fits.", "Phones and electronics", "Priced on the price you bought it for.",
+    "What price did you buy it for?", "What price did you buy one for?", "Everything else", "Weighed when you bring it.",
+    "What is the other thing?", "Do you know the weight?", "(optional)", "If you write it, the business can tell you the price before you come.",
+    "Tap what is inside.", "Write the price you paid.", "Inside", "Price it on the value.", "Weigh it at drop-off.",
+    "The price you paid when you bought it. The business needs it to give you its price.",
+  ]) {
+    assert.ok(sources.includes(english), `still used: ${english}`);
+    assert.notEqual(translateValue(english, "fr"), english, `French for: ${english}`);
+  }
+});
+
+test("the photo reminder names an air package by its pictures, not 'Box'", () => {
+  const [line] = addOtherLine([], "box") as Extract<BasketLine, { type: "other" }>[];
+  const air = { ...line, inside: phoneAndClothes() };
+  assert.deepEqual(photoLineTitles([air], "fr").map((t) => t.title), ["Téléphone, Vêtements"]);
+  assert.deepEqual(photoLineTitles([air], "en").map((t) => t.title), ["Phone, Clothes"]);
+});

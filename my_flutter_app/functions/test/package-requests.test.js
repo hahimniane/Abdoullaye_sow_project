@@ -1182,6 +1182,70 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
     assert.ok(pr.automaticEstimate(r.pieces, NOW));
   });
 
+  it("air: what is inside becomes the piece's facts and its words", () => {
+    const out = check(submission({shipMode: "air", language: "en",
+      pieces: [{kind: "box", description: "", inside: {
+        electronics: [{id: "phone", quantity: 2, paidCents: 90000}],
+        goods: ["clothes", "other"], otherText: " rice  cooker ",
+        weight: {value: "40,5", unit: "lb"}}}]}));
+    assert.deepEqual(out.errors, []);
+    const piece = out.record.pieces[0];
+    assert.deepEqual(piece.inside, {
+      electronics: [{id: "phone", quantity: 2, paidCents: 90000}],
+      goods: ["clothes", "other"], otherText: "rice cooker",
+      weight: {value: 40.5, unit: "lb"}});
+    assert.equal(piece.description,
+        "2 × Phone, bought for $900 each · Clothes, rice cooker · " +
+        "about 40.5 lb");
+    assert.equal(piece.estimateCents, null, "priced by the business");
+  });
+
+  it("air: inside in French, and a typed description wins", () => {
+    const fr = check(submission({shipMode: "air", language: "fr",
+      pieces: [{kind: "box", inside: {electronics: [{id: "laptop",
+        quantity: 1, paidCents: 45050}], goods: ["shoes"]}}]}));
+    assert.deepEqual(fr.errors, []);
+    assert.equal(fr.record.pieces[0].description,
+        "Ordinateur portable, acheté $450.50 · Chaussures");
+    const typed = check(submission({shipMode: "air", pieces: [{kind: "box",
+      description: "Gifts", inside: {goods: ["food"]}}]}));
+    assert.equal(typed.record.pieces[0].description, "Gifts");
+    assert.deepEqual(typed.record.pieces[0].inside, {electronics: [],
+      goods: ["food"]});
+  });
+
+  it("air: refuses an electronic item without its price, and bad picks", () => {
+    const codes = (inside) => check(submission({shipMode: "air",
+      pieces: [{kind: "box", inside}]})).errors;
+    assert.deepEqual(codes({electronics: [{id: "phone", quantity: 1}]}),
+        ["inside_paid_required"]);
+    assert.deepEqual(codes({electronics: [{id: "phone", quantity: 1,
+      paidCents: 0}]}), ["inside_paid_invalid"]);
+    assert.deepEqual(codes({electronics: [{id: "phone", quantity: 0,
+      paidCents: 100}]}), ["inside_quantity_invalid"]);
+    assert.deepEqual(codes({goods: ["gold"]}), ["inside_invalid"]);
+    assert.deepEqual(codes({goods: ["clothes", "clothes"]}),
+        ["inside_invalid"]);
+    assert.deepEqual(codes({goods: ["other"]}), ["inside_other_required"]);
+    assert.deepEqual(codes({}), ["inside_empty"]);
+    assert.deepEqual(codes({goods: ["food"], weight: {value: "abc"}}),
+        ["weight_invalid"]);
+    assert.deepEqual(codes({goods: ["food"], weight: {value: "950",
+      unit: "kg"}}), ["weight_kg_invalid"]);
+    assert.deepEqual(codes("phone"), ["inside_invalid"]);
+  });
+
+  it("air without inside (app 1.0.43) and sea with inside keep working", () => {
+    const old = check(submission({shipMode: "air", pieces: [{kind: "box",
+      description: "Clothes"}]}));
+    assert.deepEqual(old.errors, []);
+    assert.equal(old.record.pieces[0].inside, undefined);
+    const sea = check(submission({pieces: [{kind: "other",
+      description: "TV", inside: {goods: ["gold"]}}]}));
+    assert.deepEqual(sea.errors, []);
+    assert.equal(sea.record.pieces[0].inside, undefined);
+  });
+
   it("an older client keeps sea, no window and no found-via", () => {
     const out = check(submission());
     assert.deepEqual(out.errors, []);

@@ -14,6 +14,7 @@
  * strings live in the components and french-dom.ts.
  */
 
+import { INSIDE_LABELS, emptyInside, insidePayload, insideProblems, type Inside, type InsideDraft } from "./package-inside.ts";
 import { paymentNote } from "./package-form-copy.ts";
 import {
   MAX_CARS,
@@ -201,7 +202,7 @@ export type BasketLine =
   | { key: string; type: "item"; catalogKey: string; label: string; categoryId: string; quantity: number }
   | { key: string; type: "barrel"; quantity: number }
   | { key: string; type: "weight"; categoryId: string; weightLb: string; weightUnit: WeightUnit; sizePreset: string }
-  | { key: string; type: "other"; kind: "box" | "other"; description: string; photos: PhotoDraft[] }
+  | { key: string; type: "other"; kind: "box" | "other"; description: string; photos: PhotoDraft[]; inside?: InsideDraft }
   | BoxLine
   | CarLine;
 
@@ -308,7 +309,7 @@ export function photosStillUploading(lines: readonly BasketLine[]): boolean {
 }
 
 /** What is wrong with the items step, as the server's codes. */
-export function itemsProblems(lines: readonly BasketLine[]): string[] {
+export function itemsProblems(lines: readonly BasketLine[], mode: ShipMode = "sea"): string[] {
   const errors: string[] = [];
   const add = (code: string) => {
     if (!errors.includes(code)) errors.push(code);
@@ -322,7 +323,9 @@ export function itemsProblems(lines: readonly BasketLine[]): string[] {
     if (line.type === "weight" && readWeight(line.weightLb, line.weightUnit) === null) add(line.weightUnit === "kg" ? "weight_kg_invalid" : "weight_invalid");
     if (line.type === "box") boxLineProblems(line).forEach(add);
     if (line.type === "other") {
-      if (!line.description.trim()) add("piece_description_required");
+      // Air: the pictures say what is inside (docs/PACKAGE_INSIDE.md).
+      if (mode === "air") insideProblems(line.inside ?? emptyInside()).forEach(add);
+      else if (!line.description.trim()) add("piece_description_required");
       if (line.description.trim().length > REQUEST_LIMITS.description) add("text_too_long");
       if (line.photos.length > REQUEST_LIMITS.photosPerPiece) add("too_many_photos");
       if (line.photos.some((photo) => photo.status === "error")) add("photo_invalid");
@@ -351,6 +354,8 @@ export type SendPiece = {
   dimsIn?: { l: number; w: number; h: number };
   /** A car piece (kind "car"): always priced on request. */
   car?: CarPiece["car"];
+  /** Air: what is inside (docs/PACKAGE_INSIDE.md). */
+  inside?: Inside;
 };
 
 /**
@@ -384,8 +389,10 @@ export function piecesFor(lines: readonly BasketLine[], option: RequestOption, m
     } else {
       pieces.push({
         kind: line.kind,
-        description: line.description.trim(),
+        // Air: the server writes the words from what is inside.
+        description: mode === "air" && line.inside ? "" : line.description.trim(),
         photoPaths: line.photos.filter((photo) => photo.status === "ready" && photo.path).map((photo) => photo.path),
+        ...(mode === "air" && line.inside ? { inside: insidePayload(line.inside) } : {}),
       });
     }
   }
@@ -474,7 +481,10 @@ function lineName(line: BasketLine): { en: string; fr: string; quantity: number 
     case "box": return both(boxSizeLabel(boxLineSize(line), "en"), boxSizeLabel(boxLineSize(line), "fr"), line.quantity);
     default: {
       const said = line.description.trim();
-      return both(said || "Other", said || "Autre", 1);
+      // Air: the pictures tapped name it (docs/PACKAGE_INSIDE.md).
+      const picks = said ? [] : (line.inside?.picks ?? []);
+      const named = (lang: "en" | "fr") => picks.map((id) => (id === "other" && line.inside?.otherText.trim() ? line.inside.otherText.trim() : INSIDE_LABELS[id][lang])).join(", ");
+      return both(said || named("en") || "Other", said || named("fr") || "Autre", 1);
     }
   }
 }

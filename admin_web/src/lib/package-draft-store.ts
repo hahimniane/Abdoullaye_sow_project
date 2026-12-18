@@ -13,6 +13,7 @@
  * the storage does (private mode, full disk, hand-edited values).
  */
 
+import { INSIDE_ELECTRONICS, INSIDE_LIMIT, isInsideId, type InsideDraft } from "./package-inside.ts";
 import { isBoxSizeId } from "./package-box.ts";
 import {
   buildCatalog,
@@ -144,7 +145,8 @@ function readLine(raw: unknown): BasketLine | null {
     case "other": {
       const description = str(raw.description);
       if (description === null || (raw.kind !== "box" && raw.kind !== "other")) return null;
-      return { key, type: "other", kind: raw.kind, description, photos: [] };
+      const inside = readInsideDraft(raw.inside);
+      return { key, type: "other", kind: raw.kind, description, photos: [], ...(inside ? { inside } : {}) };
     }
     case "box": {
       const quantity = int(raw.quantity, 1, 999);
@@ -166,6 +168,28 @@ function readLine(raw: unknown): BasketLine | null {
     default:
       return null;
   }
+}
+
+/** A kept "what is inside" read back; anything that does not read is dropped (the customer taps again). */
+function readInsideDraft(raw: unknown): InsideDraft | null {
+  if (!isRow(raw) || !Array.isArray(raw.picks)) return null;
+  const picks = raw.picks.filter(isInsideId).filter((id, i, all) => all.indexOf(id) === i);
+  const counts: InsideDraft["counts"] = {};
+  const paid: InsideDraft["paid"] = {};
+  for (const id of INSIDE_ELECTRONICS) {
+    const n = isRow(raw.counts) ? int(raw.counts[id], 1, INSIDE_LIMIT.quantity) : null;
+    if (n !== null) counts[id] = n;
+    const typed = isRow(raw.paid) ? str(raw.paid[id]) : null;
+    if (typed !== null) paid[id] = typed;
+  }
+  return {
+    picks,
+    counts,
+    paid,
+    otherText: str(raw.otherText) ?? "",
+    weight: str(raw.weight) ?? "",
+    weightUnit: raw.weightUnit === "kg" ? "kg" : "lb",
+  };
 }
 
 /** The text read back as a checked draft, or null (too old, another version or scope, or not a draft). */
@@ -367,7 +391,7 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   // The earliest step that needs an answer, up to the one the customer was on.
   const satisfied: Record<DraftStep, boolean> = {
     where: true,
-    items: !dropped && itemsProblems(draft.lines).length === 0,
+    items: !dropped && itemsProblems(draft.lines, draft.shipMode).length === 0,
     handoff: handoffProblems(draft).length === 0,
     compare: Boolean(ctx.onlyBusinessId) || Boolean(chosenRow),
     when: Boolean(option) && whenProblems(draft, option, ctx.nowMs).length === 0,
