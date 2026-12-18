@@ -230,8 +230,48 @@ describe("a car piece", () => {
     ["car_not_offered"]);
   });
 
+  // Owner, 2026-12-17: a request for a car that did not exist rang three
+  // businesses. The website's form attaches the photo, so a website car
+  // with none is refused; the app's form cannot yet, so it still passes.
+  it("a website car needs a photo; the app and WhatsApp are not asked " +
+      "yet", () => {
+    const photo = "packageRequestPhotos/a/anon-1/0123456789abcdef.jpg";
+    assert.deepEqual(pr.CAR_PHOTO_CHANNELS, ["web"]);
+    assert.deepEqual(
+        validate(submission([carPiece()], {channel: "web"})).errors,
+        ["car_photo_required"]);
+    assert.deepEqual(validate(submission([carPiece({}, {photoPaths: []})],
+        {channel: "web"})).errors, ["car_photo_required"]);
+    const withPhoto = validate(submission(
+        [carPiece({}, {photoPaths: [photo]})], {channel: "web"}));
+    assert.deepEqual(withPhoto.errors, []);
+    assert.deepEqual(withPhoto.record.pieces[0].photoPaths, [photo]);
+    assert.deepEqual(withPhoto.photoPaths, [photo]);
+    for (const channel of ["app", "whatsapp", undefined]) {
+      assert.deepEqual(validate(submission([carPiece()],
+          channel ? {channel} : {})).errors, [], String(channel));
+    }
+    // Each car needs its own: one with, one without, is refused.
+    assert.deepEqual(validate(submission(
+        [carPiece({}, {photoPaths: [photo]}), carPiece({model: "Corolla"})],
+        {channel: "web"})).errors, ["car_photo_required"]);
+    // A photo in someone else's folder says photo_invalid, not "add one".
+    assert.deepEqual(validate(submission(
+        [carPiece({}, {photoPaths: ["packageRequestPhotos/b/x/0.jpg"]})],
+        {channel: "web"})).errors, ["photo_invalid"]);
+    // "Ask again" on a request sent before the rule still goes through.
+    assert.deepEqual(pr.validateSubmission(
+        submission([carPiece()], {channel: "web"}),
+        {option: option(), business: business(), businessId: "a",
+          uid: "anon-1", nowMs: NOW, carPhotoWaived: true}).errors, []);
+    // Barrels and boxes are untouched by the rule.
+    assert.deepEqual(validate(submission([{kind: "barrel"}],
+        {channel: "web"})).errors, []);
+  });
+
   it("has a message for each refusal", () => {
-    for (const code of ["car_invalid", "car_not_offered", "too_many_cars"]) {
+    for (const code of ["car_invalid", "car_not_offered", "too_many_cars",
+      "car_photo_required"]) {
       assert.ok(pr.REQUEST_MESSAGES[code], code);
     }
   });

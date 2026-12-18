@@ -48,6 +48,7 @@ import {
   handoffProblems,
   includedLbText,
   itemQuantity,
+  hasPhotos,
   itemsProblems,
   limitedRows,
   modeOptions,
@@ -79,6 +80,7 @@ import {
   windowsForDay,
   type BasketLine,
   type CompareRow,
+  type PhotoCarryingLine,
   type PickupQuote,
   type RowFilters,
   type SendDraft,
@@ -133,6 +135,7 @@ import { airOnlyNote, shipModeLine, paymentNote, receiverPhoneHelp, trustLine, w
 import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
 import { carsOnly,
   MAX_CARS,
+  CAR_PHOTO_LIMIT,
   ONE_DOOR_CARS,
   type CarLine,
   carCount,
@@ -611,7 +614,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   function dialogPhotoChosen(files: FileList | null) {
     const line = draft.lines.find((row) => row.key === dialogPhotoKey.current);
     dialogPhotoKey.current = "";
-    if (line && (line.type === "box" || line.type === "other")) addPhotos(line, files);
+    if (line && hasPhotos(line)) addPhotos(line, files);
   }
 
   function sendWithoutPhoto() {
@@ -859,19 +862,19 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     go("people");
   }
 
-  function addPhotos(line: Extract<BasketLine, { type: "other" | "box" }>, files: FileList | null) {
+  function addPhotos(line: PhotoCarryingLine, files: FileList | null) {
     if (!files) return;
-    const room = (line.type === "box" ? BOX_PHOTO_LIMIT : REQUEST_LIMITS.photosPerPiece) - line.photos.length;
+    const room = (line.type === "box" ? BOX_PHOTO_LIMIT : line.type === "car" ? CAR_PHOTO_LIMIT : REQUEST_LIMITS.photosPerPiece) - line.photos.length;
     const added = Array.from(files).slice(0, Math.max(0, room)).map((file) => {
       const key = `${line.key}-photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       photoFiles.current[key] = file;
       return { key, path: "", previewUrl: URL.createObjectURL(file), status: "ready" as const };
     });
-    updateLine(line.key, (current) => (current.type === "other" || current.type === "box" ? { ...current, photos: [...current.photos, ...added] } : current));
+    updateLine(line.key, (current) => (hasPhotos(current) ? { ...current, photos: [...current.photos, ...added] } : current));
   }
 
   function removePhoto(lineKey: string, photoKey: string) {
-    updateLine(lineKey, (row) => (row.type === "other" || row.type === "box" ? { ...row, photos: row.photos.filter((p) => p.key !== photoKey) } : row));
+    updateLine(lineKey, (row) => (hasPhotos(row) ? { ...row, photos: row.photos.filter((p) => p.key !== photoKey) } : row));
   }
 
   /** Uploads the photos not yet in the chosen business's folder; the lines, with their paths. */
@@ -879,7 +882,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     let next = lines;
     let failed = false;
     for (const line of lines) {
-      if (line.type !== "other" && line.type !== "box") continue;
+      if (!hasPhotos(line)) continue;
       for (const photo of line.photos) {
         if (photo.status !== "ready" || (photo.path && uploadedFor.current[photo.key] === businessId)) continue;
         const file = photoFiles.current[photo.key];
@@ -895,7 +898,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           failed = true;
         }
         next = next.map((row) =>
-          row.key === line.key && (row.type === "other" || row.type === "box")
+          row.key === line.key && hasPhotos(row)
             ? { ...row, photos: row.photos.map((p) => (p.key === photo.key ? { ...p, ...outcome } : p)) }
             : row,
         );
@@ -926,7 +929,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       let lines = draft.lines;
       // One folder for every photo: the first business's. The server copies them to the others.
       const photoBusinessId = askRows[0].businessId;
-      if (lines.some((line) => (line.type === "other" || line.type === "box") && line.photos.length > 0)) {
+      if (lines.some((line) => hasPhotos(line) && line.photos.length > 0)) {
         setUploadingPhotos(true);
         const uploaded = await uploadPhotos(lines, photoBusinessId);
         setUploadingPhotos(false);
@@ -997,7 +1000,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     try {
       await ensureRequestSession();
       let lines = draft.lines;
-      if (lines.some((line) => (line.type === "other" || line.type === "box") && line.photos.length > 0)) {
+      if (lines.some((line) => hasPhotos(line) && line.photos.length > 0)) {
         setUploadingPhotos(true);
         const uploaded = await uploadPhotos(lines, option.businessId);
         setUploadingPhotos(false);
@@ -1431,8 +1434,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 errors={tried === "items" ? carLineProblems(line) : []}
                 key={line.key}
                 line={line}
+                onAddPhotos={(files) => addPhotos(line, files)}
                 onChange={(next) => updateLine(line.key, () => next)}
                 onRemove={() => setLines((lines) => lines.filter((row) => row.key !== line.key))}
+                onRemovePhoto={(photoKey) => removePhoto(line.key, photoKey)}
               />
             ))}
             <button className="secondary-button pkr-add" disabled={sending || carLines.length >= MAX_CARS} onClick={() => setLines((lines) => addCar(lines))} type="button">
@@ -2014,7 +2019,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   };
 
   const photoCopy = photoReminder ? photoReminderCopy(photoReminder.titles, lang) : null;
-  const anyPhoto = draft.lines.some((line) => (line.type === "other" || line.type === "box") && line.photos.length > 0);
+  const anyPhoto = draft.lines.some((line) => hasPhotos(line) && line.photos.length > 0);
   return (
     <>
       {resume && step !== "sent" && (

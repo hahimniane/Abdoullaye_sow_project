@@ -55,6 +55,10 @@ const CONFIRMED_VIA = Object.freeze({
   LINK: "link", STAFF_PHONE: "staff_phone", CARD: "card", FORM: "form"});
 const SHIP_MODES = Object.freeze(["sea", "air"]);
 const CHANNELS = Object.freeze(["web", "app", "whatsapp"]);
+// The channels whose form can attach a car's photo, where a car with none is
+// refused (car_photo_required). The website can since 2026-12-17; add "app"
+// once the store build that has the car photo is the minimum version.
+const CAR_PHOTO_CHANNELS = Object.freeze(["web"]);
 // A drop-off or pickup window (docs/PACKAGE_PRICE_LIST.md decision 6): up
 // to two hours; a pickup inside the day's working hours below.
 const WINDOW_MIN_MINUTES = 30;
@@ -161,6 +165,7 @@ const REQUEST_MESSAGES = Object.freeze({
   car_invalid: "Check the car: year, make, model and whether it runs.",
   car_not_offered: "This business does not take cars to that country.",
   too_many_cars: "A request can hold at most 3 cars.",
+  car_photo_required: "Add a photo of each car.",
   vin_required: "Enter the VIN of each car.",
   vin_duplicate: "Two of the cars have the same VIN.",
   packages_not_offered: "This business ships cars only. Remove the other " +
@@ -979,6 +984,12 @@ function cleanPieces(raw, ctx = {}) {
         keptPaths.push(path);
         photoPaths.push(path);
       }
+      // A car needs a photo where the form can take one (CAR_PHOTO_CHANNELS):
+      // a request for a car that did not exist rang three businesses
+      // (owner, 2026-12-17). A bad path already said photo_invalid.
+      if (ctx.carPhotoRequired === true && carPaths.length === 0) {
+        add("car_photo_required");
+      }
       pieces.push({
         id: `p${index + 1}`,
         kind: "car",
@@ -1321,6 +1332,10 @@ function validateSubmission(input, ctx) {
     lang: text(data.language, 5),
     takesCars: option.takesCars === true,
     carsOnly: option.carsOnly === true,
+    // Waived for "ask again": that request's pieces were accepted when it was
+    // first sent, and its page has nowhere to add a photo.
+    carPhotoRequired: CAR_PHOTO_CHANNELS.includes(channelRaw) &&
+      ctx.carPhotoWaived !== true,
     nowMs: ctx.nowMs,
   });
   pieceErrors.forEach(add);
@@ -3431,6 +3446,7 @@ module.exports = {
   comparisonFields,
   SHIP_MODES,
   CHANNELS,
+  CAR_PHOTO_CHANNELS,
   pieceCounts,
   validateSubmission,
   automaticEstimate,

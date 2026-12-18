@@ -15861,6 +15861,8 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
 .pkr-cars-list li { font-size: 14px; }
 .pkr-car-detail { color: var(--muted); display: block; font-size: 13px; overflow-wrap: anywhere; }
 .pkr-car-line { overflow-wrap: anywhere; }
+/* The car's photo is a needed field: when it is missing at Continue, its add button carries the same red outline as an empty field. */
+.pkr-car-photos.pkr-invalid-group .pkr-photo-add { border-color: #b91c1c; box-shadow: 0 0 0 1px #b91c1c; }
 
 .pkr-sent { justify-items: center; text-align: center; }
 .pkr-sent-icon { color: var(--money); }
@@ -16010,6 +16012,7 @@ button.pkq-card:hover { border-color: var(--brand); }
 .pkq-card.expected { background: #fffbeb; border-color: #fcd34d; }
 .pkq-card small { color: var(--muted); }
 .pkq-title, .pkq-people { display: grid; gap: 2px; }
+.pkq-car-line { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .pkq-when { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 4px; }
 /* The customer's pickup note: their words, on every card that shows a pickup. */
 .pkq-note { color: var(--ink) !important; overflow-wrap: anywhere; }

@@ -1107,6 +1107,40 @@ describe("choosing and switching", () => {
         assert.equal((await children(second.askId)).length, 3);
       });
 
+  // Owner, 2026-12-17: a request for a car that did not exist rang three
+  // businesses. A website car needs its photo; a car sent before the rule
+  // can still be asked again from its page, which has nowhere to add one.
+  it("refuses a website car without a photo, and still asks an older car " +
+      "again", async () => {
+    const gn = (shop) => db.collection("businesses").doc(ID[shop])
+        .collection("destinationCountries").doc("gn");
+    await Promise.all(["A", "B"].map((shop) =>
+      gn(shop).update({carTransportAvailable: true})));
+    try {
+      const car = {kind: "car",
+        car: {year: 2019, make: "Toyota", model: "Camry", runs: true}};
+      const cars = (extra = {}) => asksFor(["A", "B"], {
+        piecesByBusiness: {[ID.A]: [car], [ID.B]: [car]}, ...extra});
+      assert.deepEqual(await reasonsOf(call("submitPackageRequest", cars(),
+          "anon-car-1")), ["car_photo_required"]);
+      // The app's form cannot attach a car photo yet: not asked there.
+      const sent = await call("submitPackageRequest",
+          cars({channel: "app"}), "anon-car-2");
+      assert.equal(sent.count, 2);
+      // As if the website had sent it before the rule.
+      await db.collection("packageAsks").doc(sent.askId)
+          .update({channel: "web"});
+      await age(sent.askId, 49 * HOUR);
+      const second = await act(sent.token, {action: "ask_again"});
+      assert.equal(second.ask, true);
+      assert.equal(second.count, 2);
+      assert.equal((await askDoc(second.askId)).channel, "web");
+    } finally {
+      await Promise.all(["A", "B"].map((shop) => gn(shop).update(
+          {carTransportAvailable: admin.firestore.FieldValue.delete()})));
+    }
+  });
+
   it("cancels an ask nobody was chosen in", async () => {
     const sent = await ask(["A", "B", "C"]);
     const done = await act(sent.token, {action: "cancel"});

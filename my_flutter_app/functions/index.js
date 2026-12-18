@@ -53039,6 +53039,9 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
       ...(data.pickup ? {pickup: {address: data.pickup.address}} : {}),
     }, {option: entry.option, business: entry.business,
       businessId: photoBusinessId, uid, nowMs, deferWhen: true,
+      // "Ask again" re-sends a request that was already accepted: a car
+      // sent before the photo rule (2026-12-17) is not refused now.
+      carPhotoWaived: previousAskId !== "",
       priceListDoc: entry.option ? entry.option.priceListDoc : null});
     if (checked.precondition) {
       skipped.push({businessId: entry.businessId,

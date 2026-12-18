@@ -27,6 +27,7 @@ import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-a
 import { pieceDescriptionAddsToBox } from "@/lib/package-box";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
 import { RequestCarDetail } from "@/components/request-car-detail";
+import { carPieceLine } from "@/lib/package-cars";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
 import { PiecesEditor } from "@/components/business/pieces-editor";
@@ -262,9 +263,14 @@ function PersonLines({ row, withMessage = false }: { row: Row; withMessage?: boo
 function RequestTitle({ row }: { row: Row }) {
   const l = lang();
   const destination = { id: str(row.destinationCountryId, 60), name: str(row.destinationCountryName, 120) };
+  const pieces = requestPieces(row);
   return (
     <span className="pkq-title">
-      <strong data-no-translate>{pieceSummaryText(requestPieces(row), l)}</strong>
+      <strong data-no-translate>{pieceSummaryText(pieces, l)}</strong>
+      {/* Which car: the business sees it before it opens the request. */}
+      {pieces.filter((piece) => piece.kind === "car").map((piece) => (
+        <span className="pkq-car-line" data-no-translate key={piece.id}>{carPieceLine(piece, l)}</span>
+      ))}
       <small>
         <span data-no-translate>{str(row.code, 20)}</span>
         {destination.id && <span data-no-translate>{` · ${countryName(destination, l)}`}</span>}

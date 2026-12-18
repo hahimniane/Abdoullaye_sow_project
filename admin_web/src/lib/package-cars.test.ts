@@ -4,6 +4,7 @@ import test from "node:test";
 import { translateValue } from "./french-dom.ts";
 import { askPayload } from "./package-ask-form.ts";
 import {
+  CAR_PHOTO_LIMIT,
   MAX_CARS,
   ONE_DOOR_CARS,
   addCarLine,
@@ -12,6 +13,7 @@ import {
   carDetailLines,
   carLineProblems,
   carPieceFor,
+  carPieceLine,
   carSummaryLines,
   carsCountText,
   carsGoOnlyToText,
@@ -39,6 +41,7 @@ import {
   compareRows,
   emptySendDraft,
   itemsProblems,
+  photosStillUploading,
   piecesFor,
   setBarrelQuantity,
   submitPayload,
@@ -81,8 +84,11 @@ const CARS = option({ businessId: "cars", businessName: "Cars & Cargo", takesCar
 const PACKAGES = option({ businessId: "pkg", businessName: "Packages Only" });
 const OLDER = option({ businessId: "old", businessName: "Older Server", takesCars: undefined });
 
+const PHOTO = { key: "ph-1", path: "packageRequestPhotos/cars/u1/a.jpg", previewUrl: "blob:a", status: "ready" as const };
+
+/** A complete car: make, model, year and its one needed photo. */
 function car(extra: Partial<CarLine> = {}): CarLine {
-  return { ...newCarLine("car-1"), make: "Toyota", model: "Camry", year: "2015", ...extra };
+  return { ...newCarLine("car-1"), make: "Toyota", model: "Camry", year: "2015", photos: [PHOTO], ...extra };
 }
 
 const draftWith = (lines: BasketLine[]) => ({ ...emptySendDraft(), countryId: "guinea", handoff: "bring_in" as const, lines });
@@ -117,12 +123,42 @@ test("a VIN is 17 letters and digits without I, O or Q, and optional", () => {
 });
 
 test("a car piece carries what the server takes, VIN and transport only when given", () => {
-  assert.deepEqual(carPieceFor(car()), { kind: "car", car: { year: 2015, make: "Toyota", model: "Camry", runs: true } });
+  assert.deepEqual(carPieceFor(car()), { kind: "car", car: { year: 2015, make: "Toyota", model: "Camry", runs: true }, photoPaths: [PHOTO.path] });
   assert.deepEqual(carPieceFor(car({ runs: false, vin: "1hgcm82633a004352", transport: "enclosed" })), {
     kind: "car",
     car: { year: 2015, make: "Toyota", model: "Camry", runs: false, vin: "1HGCM82633A004352", transport: "enclosed" },
+    photoPaths: [PHOTO.path],
   });
   assert.equal(carDescription(car()), "2015 Toyota Camry");
+});
+
+// Owner, 2026-12-17: a request for a car that did not exist rang three businesses. A car needs one photo.
+test("a car needs at least one photo before it can be sent", () => {
+  assert.deepEqual(carLineProblems(newCarLine("c"), 2026), ["car_invalid", "car_photo_required"], "a new car starts with no photo");
+  assert.deepEqual(carLineProblems(car({ photos: [] }), 2026), ["car_photo_required"]);
+  assert.deepEqual(carLineProblems(car({ photos: [PHOTO] }), 2026), []);
+  const five = Array.from({ length: CAR_PHOTO_LIMIT }, (_, i) => ({ ...PHOTO, key: `ph-${i}` }));
+  assert.deepEqual(carLineProblems(car({ photos: five }), 2026), []);
+  assert.deepEqual(carLineProblems(car({ photos: [...five, { ...PHOTO, key: "ph-x" }] }), 2026), ["too_many_photos"]);
+  assert.deepEqual(carLineProblems(car({ photos: [{ ...PHOTO, status: "error" }] }), 2026), ["photo_invalid"], "a photo that did not upload does not count as sent");
+  assert.deepEqual(itemsProblems([car({ photos: [] })]), ["car_photo_required"], "the items step stops on it");
+  assert.equal(REQUEST_ERROR_STEP.car_photo_required, "items");
+  assert.equal(typeof REQUEST_ERROR_MESSAGES.car_photo_required, "string");
+});
+
+test("a car's photos travel as their uploaded paths; one still uploading or failed is left out", () => {
+  const photos = [PHOTO, { ...PHOTO, key: "ph-2", path: "", status: "uploading" as const }, { ...PHOTO, key: "ph-3", path: "x", status: "error" as const }];
+  assert.deepEqual(carPieceFor(car({ photos })).photoPaths, [PHOTO.path]);
+  assert.equal(photosStillUploading([car({ photos })]), true);
+  assert.equal(photosStillUploading([car()]), false);
+});
+
+test("a request card names the car, not just \"1 car\"", () => {
+  const details = readCarDetails({ kind: "car", car: { year: 2019, make: "Toyota", model: "Camry", runs: false, vin: "1HGCM82633A004352" } });
+  assert.equal(carPieceLine({ description: "2019 Toyota Camry", car: details }, "en"), "2019 Toyota Camry · Runs: No · VIN 1HGCM82633A004352");
+  assert.equal(carPieceLine({ description: "", car: details }, "fr"), "2019 Toyota Camry · Roule : non · VIN 1HGCM82633A004352");
+  assert.equal(carPieceLine({ description: "", car: null }, "en"), "Car");
+  assert.equal(carPieceLine({ car: null }, "fr"), "Voiture");
 });
 
 test("at most 3 cars; the basket shows the limit to the server too", () => {
@@ -188,7 +224,7 @@ test("an ask omits the car for businesses that do not take it", () => {
   const payload = askPayload(draftWith(lines), rows, { lang: "en", idempotencyKey: "key-12345678" });
   assert.deepEqual(payload.piecesByBusiness.cars.map((piece) => piece.kind), ["barrel", "car"]);
   assert.deepEqual(payload.piecesByBusiness.pkg.map((piece) => piece.kind), ["barrel"]);
-  assert.deepEqual(payload.piecesByBusiness.cars[1], { kind: "car", car: { year: 2015, make: "Toyota", model: "Camry", runs: false } });
+  assert.deepEqual(payload.piecesByBusiness.cars[1], { kind: "car", car: { year: 2015, make: "Toyota", model: "Camry", runs: false }, photoPaths: [PHOTO.path] });
 });
 
 test("a single request to a business without cars is flagged, never silently dropped", () => {

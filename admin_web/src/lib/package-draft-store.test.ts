@@ -169,7 +169,7 @@ test("a link to another country, or the car link without a car, is a different i
   assert.equal(draftConflictsWithUrl(saved, { linkedCountryId: "guinea", startWithCar: false }), false);
   assert.equal(draftConflictsWithUrl(saved, { linkedCountryId: "sierra", startWithCar: false }), true);
   assert.equal(draftConflictsWithUrl(saved, { linkedCountryId: "", startWithCar: true }), true);
-  const withCar = { draft: draftWith({ lines: [{ key: "c", type: "car", make: "A", model: "B", year: "2015", runs: true, vin: "", transport: "" }] }) };
+  const withCar = { draft: draftWith({ lines: [{ key: "c", type: "car", make: "A", model: "B", year: "2015", runs: true, vin: "", transport: "", photos: [] }] }) };
   assert.equal(draftConflictsWithUrl(withCar, { linkedCountryId: "", startWithCar: true }), false);
 });
 

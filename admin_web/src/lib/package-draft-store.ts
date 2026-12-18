@@ -87,7 +87,7 @@ export function draftIsOnlyFirstStep(loaded: { step: string; draft: Pick<SendDra
 
 /** A line as stored: its photos are dropped (they are files on this tab only). */
 function lineForStorage(line: BasketLine): BasketLine {
-  return line.type === "other" || line.type === "box" ? { ...line, photos: [] } : line;
+  return line.type === "other" || line.type === "box" || line.type === "car" ? { ...line, photos: [] } : line;
 }
 
 function hasPhotos(lines: readonly BasketLine[]): boolean {
@@ -161,7 +161,7 @@ function readLine(raw: unknown): BasketLine | null {
       const make = str(raw.make), model = str(raw.model), year = str(raw.year), vin = str(raw.vin);
       if (make === null || model === null || year === null || vin === null || typeof raw.runs !== "boolean") return null;
       if (raw.transport !== "" && raw.transport !== "open" && raw.transport !== "enclosed") return null;
-      return { key, type: "car", make, model, year, runs: raw.runs, vin, transport: raw.transport };
+      return { key, type: "car", make, model, year, runs: raw.runs, vin, transport: raw.transport, photos: [] };
     }
     default:
       return null;

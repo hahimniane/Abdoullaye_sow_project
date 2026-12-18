@@ -3,8 +3,12 @@
  * car, or several at once, in ONE request).
  *
  * Contract with the server (submitPackageRequest): a car is a piece
- * `{kind: "car", car: {year, make, model, runs, vin?, transport?}}`, at most 3
- * per request, always priced on request (never an instant price). Every
+ * `{kind: "car", car: {year, make, model, runs, vin?, transport?}, photoPaths}`,
+ * at most 3 per request, always priced on request (never an instant price).
+ * A car needs at least one photo (owner, 2026-12-17: a request for a car that
+ * does not exist rang three businesses; a real owner or buyer has a picture,
+ * the seller's or the auction's counts). The server refuses a website car
+ * with no photo (`car_photo_required`). Every
  * business option carries `takesCars` (missing reads as false); a multi-business
  * ask must leave the car out of the businesses that do not take it.
  *
@@ -13,12 +17,14 @@
  * the components and french-dom.ts.
  */
 
-import type { Lang } from "./package-requests.ts";
+import type { Lang, PhotoDraft } from "./package-requests.ts";
 
 /** The server's cap on cars in one request. */
 export const MAX_CARS = 3;
 /** The oldest model year a car may have (the server's own bound). */
 export const OLDEST_CAR_YEAR = 1950;
+/** The most photos one car may carry (the server's per-piece cap). */
+export const CAR_PHOTO_LIMIT = 5;
 
 /**
  * The single switch for the one door. `true`: the customer page shows ONE
@@ -41,12 +47,15 @@ export type CarLine = {
   runs: boolean;
   vin: string;
   transport: CarTransport;
+  /** At least one is needed before the request can go; they are uploaded at Send like any piece's photos. */
+  photos: PhotoDraft[];
 };
 
 /** The piece a car becomes in the request. */
 export type CarPiece = {
   kind: "car";
   car: { year: number; make: string; model: string; runs: boolean; vin?: string; transport?: "open" | "enclosed" };
+  photoPaths: string[];
 };
 
 /** What a stored or public car piece carries, read defensively. */
@@ -55,7 +64,7 @@ export type CarDetails = { year: number; make: string; model: string; runs: bool
 const text = (value: unknown, max = 200): string => String(value ?? "").trim().slice(0, max);
 
 export function newCarLine(key: string): CarLine {
-  return { key, type: "car", make: "", model: "", year: "", runs: true, vin: "", transport: "" };
+  return { key, type: "car", make: "", model: "", year: "", runs: true, vin: "", transport: "", photos: [] };
 }
 
 /** Adds a blank car unless the request already holds the most it can. */
@@ -88,7 +97,7 @@ export function carDescription(car: { year: string | number; make: string; model
   return [text(car.year, 6), text(car.make, 60), text(car.model, 80)].filter(Boolean).join(" ");
 }
 
-/** What is wrong with one car, as the server's codes (`car_invalid`) plus `car_vin_invalid`. */
+/** What is wrong with one car, as the server's codes (`car_invalid`, `car_photo_required`, `too_many_photos`, `photo_invalid`) plus `car_vin_invalid`. */
 export function carLineProblems(line: CarLine, nowYear = new Date().getFullYear()): string[] {
   const errors: string[] = [];
   const year = Number(line.year);
@@ -102,10 +111,13 @@ export function carLineProblems(line: CarLine, nowYear = new Date().getFullYear(
     year <= nowYear + 1;
   if (!complete) errors.push("car_invalid");
   if (vinProblem(line.vin)) errors.push("car_vin_invalid");
+  if (line.photos.length === 0) errors.push("car_photo_required");
+  if (line.photos.length > CAR_PHOTO_LIMIT) errors.push("too_many_photos");
+  if (line.photos.some((photo) => photo.status === "error")) errors.push("photo_invalid");
   return errors;
 }
 
-/** The car as the piece the server takes. The VIN and the transport are left out unless given. */
+/** The car as the piece the server takes. The VIN and the transport are left out unless given; the photos go as their uploaded paths. */
 export function carPieceFor(line: CarLine): CarPiece {
   const vin = line.vin.trim().toUpperCase();
   return {
@@ -118,6 +130,7 @@ export function carPieceFor(line: CarLine): CarPiece {
       ...(vin ? { vin } : {}),
       ...(line.transport ? { transport: line.transport } : {}),
     },
+    photoPaths: line.photos.filter((photo) => photo.status === "ready" && photo.path).map((photo) => photo.path),
   };
 }
 
@@ -248,6 +261,18 @@ export function carDetailLines(details: CarDetails, lang: Lang): string[] {
 /** The car's name from its details, "2015 Toyota Camry" (a blank year is left out). */
 export function carName(details: CarDetails): string {
   return carDescription({ year: details.year > 0 ? details.year : "", make: details.make, model: details.model });
+}
+
+/**
+ * One line for a stored car piece, as a business reads it on a request card:
+ * "2019 Toyota Camry · Runs: Yes · VIN ...". The card used to say only
+ * "1 car" (owner, 2026-12-17: a business could not tell what car it was asked
+ * about before opening the request). `description` is the server's own name
+ * for the piece; the details fill it in when it is missing.
+ */
+export function carPieceLine(piece: { description?: string; car: CarDetails | null }, lang: Lang): string {
+  const name = text(piece.description, 200) || (piece.car ? carName(piece.car) : "") || (lang === "fr" ? "Voiture" : "Car");
+  return [name, ...(piece.car ? carDetailLines(piece.car, lang) : [])].join(" · ");
 }
 
 /** One line per car of the basket: "2015 Toyota Camry · Runs: Yes · VIN ..." (for the review and the sent screen). */

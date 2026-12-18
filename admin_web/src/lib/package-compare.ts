@@ -297,8 +297,14 @@ export function pieceCount(lines: readonly BasketLine[]): number {
   return lines.reduce((sum, line) => sum + (line.type === "barrel" ? line.quantity : 1), 0);
 }
 
+/** A line that carries photos: a box, a "something else", or a car. */
+export type PhotoCarryingLine = Extract<BasketLine, { type: "other" | "box" | "car" }>;
+export function hasPhotos(line: BasketLine): line is PhotoCarryingLine {
+  return line.type === "other" || line.type === "box" || line.type === "car";
+}
+
 export function photosStillUploading(lines: readonly BasketLine[]): boolean {
-  return lines.some((line) => (line.type === "other" || line.type === "box") && line.photos.some((photo) => photo.status === "uploading"));
+  return lines.some((line) => hasPhotos(line) && line.photos.some((photo) => photo.status === "uploading"));
 }
 
 /** What is wrong with the items step, as the server's codes. */
