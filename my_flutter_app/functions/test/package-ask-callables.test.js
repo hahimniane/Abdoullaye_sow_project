@@ -1508,3 +1508,192 @@ describe("the WhatsApp form's finish", () => {
     }
   });
 });
+
+// "Ask for a better price" (docs/ASK_DISCOUNT.md): the customer types the
+// price they want once; the business says yes, a counter, or best price.
+describe("asking for a better price", () => {
+  const when = () => ({locationId: "default", plannedDate: todayPlus(3),
+    plannedWindow: {from: "10:00", to: "12:00"}});
+  const askFor = (token, requestId, cents) => call("askBetterPrice",
+      {askToken: token, requestId, cents}, "anon-bargain");
+  const answer = (shop, requestId, data) => staff(shop,
+      "answerBetterPrice", {requestId, ...data});
+  const offerOf = async (token, requestId) => (await view(token)).offers
+      .find((o) => o.requestId === requestId);
+
+  it("asks, the business says yes, the total is lowered and the " +
+      "customer can choose it", async () => {
+    const sent = await ask(["A", "B"]);
+    const a = await childOf(sent.askId, "A");
+    const total = a.estimate.totalCents;
+    const floor = Math.ceil(total * 0.9);
+    // Not lower, below the floor, not a number: refused.
+    assert.equal(await reasonOf(askFor(sent.token, a.id, total)),
+        "bargain_not_lower");
+    assert.equal(await reasonOf(askFor(sent.token, a.id, floor - 1)),
+        "bargain_too_low");
+    assert.equal(await reasonOf(askFor(sent.token, a.id, 0)),
+        "bargain_too_low");
+    // The wrong ask link is not the customer of this request.
+    assert.equal(await reasonOf(call("askBetterPrice", {askToken:
+      "z".repeat(43), requestId: a.id, cents: floor}, "anon-bargain")),
+    "ask_not_found");
+    const open = await offerOf(sent.token, a.id);
+    assert.equal(open.bargainOpen, true);
+    assert.equal(open.bargainFloorCents, floor);
+    assert.equal(open.bargainMaxPercent, 10);
+    assert.equal(open.bargainClosedReason, "");
+    const asked = await askFor(sent.token, a.id, floor + 100);
+    assert.equal(asked.ok, true);
+    assert.equal(asked.bargain.state, "waiting");
+    assert.equal(asked.bargain.askedCents, floor + 100);
+    assert.equal(asked.bargain.fromCents, total);
+    assert.equal(await reasonOf(askFor(sent.token, a.id, floor + 200)),
+        "bargain_used");
+    // The customer's page: waiting, no second ask, the old price stays
+    // choosable, the other business is not told.
+    const waiting = await offerOf(sent.token, a.id);
+    assert.equal(waiting.bargain.state, "waiting");
+    assert.equal(waiting.bargain.answeredByUid, undefined);
+    assert.equal(waiting.bargainOpen, false);
+    assert.equal(waiting.bargainClosedReason, "used");
+    assert.equal(waiting.choosable, true);
+    const b = await childOf(sent.askId, "B");
+    assert.equal(b.bargain, undefined);
+    assert.equal((await offerOf(sent.token, b.id)).bargainOpen, true);
+    // The business answers: a counter must sit strictly between.
+    assert.equal(await reasonOf(answer("A", a.id, {answer: "counter",
+      cents: floor + 100})), "bargain_counter_invalid");
+    assert.equal(await reasonOf(answer("A", a.id, {answer: "counter",
+      cents: total})), "bargain_counter_invalid");
+    const yes = await answer("A", a.id, {answer: "yes"});
+    assert.equal(yes.ok, true);
+    assert.equal(yes.totalCents, floor + 100);
+    assert.equal(yes.bargain.state, "yes");
+    assert.equal(await reasonOf(answer("A", a.id, {answer: "best"})),
+        "bargain_answered");
+    const stored = await childOf(sent.askId, "A");
+    assert.equal(stored.estimate.totalCents, floor + 100);
+    assert.equal(stored.estimate.version, 2);
+    assert.equal(stored.estimate.oneTotal, true);
+    assert.equal(stored.estimateHistory.at(-1).totalCents, floor + 100);
+    assert.equal(stored.bargain.answeredCents, floor + 100);
+    assert.ok(stored.history.some((h) => h.action === "bargain_asked"));
+    assert.ok(stored.history.some((h) => h.action === "bargain_answered"));
+    // The customer is told the offer changed.
+    assert.ok((await rowsOf(sent.askId)).some((r) =>
+      r.update === "ask_changed"));
+    const shown = await offerOf(sent.token, a.id);
+    assert.equal(shown.totalCents, floor + 100);
+    assert.equal(shown.version, 2);
+    assert.equal(shown.bargain.state, "yes");
+    assert.equal(shown.bargain.answeredCents, floor + 100);
+    assert.equal(shown.clarity.savedCents, total - (floor + 100));
+    // The old version is refused; the new one can be chosen.
+    assert.equal(await reasonOf(act(sent.token, {action: "choose",
+      requestId: a.id, version: 1, when: when()})), "estimate_changed");
+    const chosen = await act(sent.token, {action: "choose",
+      requestId: a.id, version: 2, when: when()});
+    assert.equal(chosen.success, true);
+    assert.equal((await childOf(sent.askId, "A"))
+        .confirmedTotalCents, floor + 100);
+    // Agreed: the other business can no longer be asked.
+    assert.equal(await reasonOf(askFor(sent.token, b.id, floor)),
+        "bargain_agreed");
+  });
+
+  it("accepts the ask page token with the ask id, as the app sends it",
+      async () => {
+        const sent = await ask(["A", "B"]);
+        const a = await childOf(sent.askId, "A");
+        const floor = Math.ceil(a.estimate.totalCents * 0.9);
+        try {
+          await call("askBetterPrice", {requestId: a.id, token: sent.token,
+            askId: sent.askId, cents: floor - 1}, "anon-bargain");
+          assert.fail("should refuse");
+        } catch (error) {
+          assert.equal(error.details.reason, "bargain_too_low");
+          assert.equal(error.details.floorCents, floor);
+        }
+        assert.equal(await reasonOf(call("askBetterPrice", {requestId: a.id,
+          token: sent.token, askId: "other-ask", cents: floor},
+        "anon-bargain")), "ask_not_found");
+        const ok = await call("askBetterPrice", {requestId: a.id,
+          token: sent.token, askId: sent.askId, cents: floor},
+        "anon-bargain");
+        assert.equal(ok.bargain.state, "waiting");
+      });
+
+  it("counters, keeps the best price, hides in the last 2 hours and " +
+      "obeys the business's setting", async () => {
+    const sent = await ask(["A", "B"]);
+    const a = await childOf(sent.askId, "A");
+    const b = await childOf(sent.askId, "B");
+    const total = a.estimate.totalCents;
+    const floor = Math.ceil(total * 0.9);
+    await askFor(sent.token, a.id, floor);
+    const counter = await answer("A", a.id, {answer: "counter",
+      cents: floor + 300});
+    assert.equal(counter.totalCents, floor + 300);
+    assert.equal((await childOf(sent.askId, "A")).estimate.totalCents,
+        floor + 300);
+    // "This is my best price": nothing changes but the answer.
+    const bTotal = b.estimate.totalCents;
+    await askFor(sent.token, b.id, Math.ceil(bTotal * 0.9));
+    const best = await answer("B", b.id, {answer: "best"});
+    assert.equal(best.totalCents, bTotal);
+    assert.equal(best.bargain.state, "best");
+    const after = await childOf(sent.askId, "B");
+    assert.equal(after.estimate.version, 1);
+    assert.equal(after.bargain.answeredCents, undefined);
+    // Too late: the last 2 hours of the comparison.
+    const sent2 = await ask(["A", "B"]);
+    const a2 = await childOf(sent2.askId, "A");
+    await db.collection("packageRequests").doc(a2.id).update(
+        {"ask.endsAtMs": Date.now() + HOUR});
+    assert.equal(await reasonOf(askFor(sent2.token, a2.id,
+        Math.ceil(a2.estimate.totalCents * 0.95))), "bargain_late");
+    assert.equal((await offerOf(sent2.token, a2.id)).bargainClosedReason,
+        "late");
+    // The business's setting: invalid refused; off hides; 20% moves floor.
+    const settings = (bargain) => call("setPackageRequestSettings",
+        {businessId: ID.B, acceptRequests: true, openingHours:
+          {default: WEEK}, pickup: {enabled: true, areas: "Bronx, Queens"},
+        cardBarrelBooking: false, ...(bargain ? {bargain} : {})},
+        OWNER.B, {});
+    assert.equal(await reasonOf(settings({on: true, maxPercent: 3})),
+        "bargain_setting_invalid");
+    await settings({on: false, maxPercent: 10});
+    const sent3 = await ask(["A", "B"]);
+    const b3 = await childOf(sent3.askId, "B");
+    assert.equal(await reasonOf(askFor(sent3.token, b3.id,
+        Math.ceil(b3.estimate.totalCents * 0.95))), "bargain_off");
+    assert.equal((await offerOf(sent3.token, b3.id)).bargainClosedReason,
+        "off");
+    // An older page saves without `bargain`: the setting is kept.
+    await settings(null);
+    assert.equal((await db.collection("businesses").doc(ID.B).get())
+        .data().packageRequestSettings.bargain.on, false);
+    await settings({on: true, maxPercent: 20});
+    const sent4 = await ask(["A", "B"]);
+    const b4 = await childOf(sent4.askId, "B");
+    const seen = await offerOf(sent4.token, b4.id);
+    assert.equal(seen.bargainMaxPercent, 20);
+    assert.equal(seen.bargainFloorCents,
+        Math.ceil(b4.estimate.totalCents * 0.8));
+    await settings({on: true, maxPercent: 10});
+  });
+
+  it("a new price while the customer waits is the answer", async () => {
+    const sent = await ask(["A", "B"]);
+    const a = await childOf(sent.askId, "A");
+    const total = a.estimate.totalCents;
+    const target = Math.ceil(total * 0.9);
+    await askFor(sent.token, a.id, target);
+    await staff("A", "sendPackageEstimate", {requestId: a.id,
+      baseVersion: 1, pieces: [{id: "p1", cents: target - 100}]});
+    const stored = await childOf(sent.askId, "A");
+    assert.equal(stored.bargain.state, "yes");
+    assert.equal(stored.bargain.answeredCents, target - 100);
+  });
+});

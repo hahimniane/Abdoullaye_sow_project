@@ -14,6 +14,7 @@
  */
 
 const requests = () => require("./package_requests");
+const packageBargain = require("./package_bargain");
 const {estimateClarityView} = require("./estimate_display");
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -845,6 +846,8 @@ function askView(ask, children, extras, nowMs) {
         sentAt: estimate ? iso(estimate.sentAtMs ||
           requests().toMillis(estimate.sentAt)) : "",
         choosable: action === "choose" || action === "switch",
+        // "Ask for a better price" (docs/ASK_DISCOUNT.md).
+        ...packageBargain.bargainView(child, option.bargain, nowMs),
         questions: (child.ask?.questions || []).map((q) => ({
           id: plain(q.id).slice(0, 40),
           text: plain(q.text).slice(0, ASK_TIMER.QUESTION_MAX),

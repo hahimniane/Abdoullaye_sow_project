@@ -22,6 +22,7 @@ const estimateDisplay = require("./estimate_display");
 // package_asks.js loads package_requests.js only inside its functions, so
 // this top-level require never meets a half-built module.
 const {ASK_MESSAGES} = require("./package_asks");
+const packageBargain = require("./package_bargain");
 const {resolveServicePickup} = require("./pickup_plan");
 const carOffer = require("./car_offer");
 
@@ -566,9 +567,20 @@ function validateRequestSettings(input, ctx = {}) {
   const slug = data.requestSlug === undefined || data.requestSlug === null ?
     "" : String(data.requestSlug).trim().toLowerCase();
   if (slug && !slugValid(slug)) errors.push("slug_invalid");
+  // "Bargaining" (docs/ASK_DISCOUNT.md): saved when sent, else what the
+  // business already had (an older page never sends it).
+  let bargain = null;
+  if (data.bargain !== undefined && data.bargain !== null) {
+    const checked = packageBargain.validateBargainSetting(data.bargain);
+    if (checked.error) errors.push(checked.error);
+    else bargain = checked.setting;
+  } else if (ctx.bargain && typeof ctx.bargain === "object") {
+    bargain = packageBargain.bargainSettingsOf(ctx.bargain);
+  }
   return {
     settings: {
       acceptRequests: data.acceptRequests === true,
+      ...(bargain ? {bargain} : {}),
       openingHours,
       pickup,
       cardBarrelBooking: data.cardBarrelBooking === true,
@@ -606,6 +618,8 @@ function requestSettingsOf(business) {
     },
     cardBarrelBooking: raw.cardBarrelBooking === true,
     timeZone: businessTimeZone(raw.timeZone),
+    // A business that never set it: {on: true, maxPercent: 10}.
+    bargain: packageBargain.bargainSettingsOf(raw.bargain),
   };
 }
 
@@ -3290,7 +3304,8 @@ const iso = (value) => {
  * @param {string} id The request id.
  * @param {object} request The stored request.
  * @param {object} business The business document (or {}).
- * @param {object} [extra] {hours} the drop-off location's current hours.
+ * @param {object} [extra] {hours} the drop-off location's current hours;
+ *   {bargain, nowMs} the business's bargain setting and now.
  * @return {object} The PublicRequest of §8.5.
  */
 function publicRequestView(id, request, business = {}, extra = {}) {
@@ -3404,6 +3419,9 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     lines: receivedLinesView(request.receivedLines),
     receivedAt: iso(request.receivedAtMs || request.receivedAt),
     timeZone: businessTimeZone(request.timeZone),
+    // "Ask for a better price" (docs/ASK_DISCOUNT.md).
+    ...packageBargain.bargainView(request, extra.bargain,
+        Number(extra.nowMs) || Date.now()),
   };
 }
 
@@ -3647,7 +3665,8 @@ module.exports = {
   PHOTO_ROOT,
   PHOTO_CONTENT_TYPES,
   PHOTO_MAX_BYTES,
-  REQUEST_MESSAGES: Object.freeze({...REQUEST_MESSAGES, ...ASK_MESSAGES}),
+  REQUEST_MESSAGES: Object.freeze({...REQUEST_MESSAGES, ...ASK_MESSAGES,
+    ...packageBargain.BARGAIN_MESSAGES}),
   e164,
   isOpenStatus,
   REQUEST_RECEIVED_UPDATE,

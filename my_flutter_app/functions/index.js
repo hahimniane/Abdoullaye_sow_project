@@ -245,6 +245,7 @@ const {
 const requestRing = require("./request_ring");
 // Asking several businesses for a price (docs/ASK_BUSINESSES.md).
 const packageAsks = require("./package_asks");
+const packageBargain = require("./package_bargain");
 const packagePriceList = require("./package_price_list");
 // Pay now on package requests (docs/PACKAGE_BOX_SIZES_PAY_NOW.md §3): the
 // pure rules, and the glue that index.js wires further down.
@@ -53393,6 +53394,7 @@ async function packageAskPage(db, askDoc, nowMs, {partialAware = false} =
       slow: packageAsks.isSlow(stats.get(child.businessId)),
       timeZone: option ? option.timeZone : child.timeZone,
       locations: option ? option.bringIn.locations : [],
+      bargain: packageRequests.requestSettingsOf(business).bargain,
     };
   }));
   let nextAskToken = "";
@@ -54410,7 +54412,8 @@ exports.getPackageRequestByToken = onCall(
       }
       return {request: {...packageRequests.publicRequestView(doc.id, row,
           business, {hours: settings.openingHours[
-              String(row.locationId || "")] || null}), payNow}};
+              String(row.locationId || "")] || null,
+          bargain: settings.bargain, nowMs: Date.now()}), payNow}};
     },
 );
 
@@ -54944,7 +54947,8 @@ exports.setPackageRequestSettings = onCall(
       const checked = packageRequests.validateRequestSettings({
         ...data,
         timeZone: business.packageRequestSettings?.timeZone,
-      }, {locationIds: locations.map((loc) => String(loc.id))});
+      }, {locationIds: locations.map((loc) => String(loc.id)),
+        bargain: business.packageRequestSettings?.bargain});
       if (checked.errors.length > 0) throw requestInvalid(checked.errors);
       // Pay now is the old card switch extended to every priced item: one
       // switch, both fields always the same value.
@@ -55173,6 +55177,10 @@ exports.sendPackageEstimate = onCall(
         const version = packageRequests.estimateVersion(row) + 1;
         const after = packageRequests.statusAfterEstimate(row,
             body.totalCents);
+        // A new price while a customer waits for an answer to "a better
+        // price" is the answer (docs/ASK_DISCOUNT.md).
+        const bargainAnswered = packageBargain.implicitAnswer(row.bargain,
+            body.totalCents, {uid, nowMs});
         const estimate = {
           ...body,
           version,
@@ -55199,6 +55207,7 @@ exports.sendPackageEstimate = onCall(
               {listCents: lists.get(p.id)} : {})})),
           priceDropped: after.priceDropped,
           lock: null,
+          ...(bargainAnswered ? {bargain: bargainAnswered} : {}),
           ...(asked ? {ask: {...row.ask, listPriceAuto: false}} : {}),
           history: packageRequests.appendHistory(row.history, {
             atMs: nowMs, action: "estimate_sent", byUid: uid, byName: name,
@@ -55232,6 +55241,245 @@ exports.sendPackageEstimate = onCall(
         totalCents: sent.totalCents,
         reconfirmRequired: sent.reconfirmRequired,
         priceDropped: sent.priceDropped};
+    },
+);
+
+// ---------------------------------------------------------------------------
+// "Ask for a better price" (docs/ASK_DISCOUNT.md): the customer types the
+// price they want once; the business answers yes, a counter or "best price".
+// ---------------------------------------------------------------------------
+
+/**
+ * The customer's app notification when the business keeps its price ("This
+ * is my best price"): their own account, in the language saved there. Never
+ * fails the answer.
+ *
+ * @param {object} db Firestore.
+ * @param {string} requestId The business's request.
+ * @param {object} row The request as stored.
+ * @return {Promise<"sent"|"not_sent">} Whether the customer was notified.
+ */
+async function pushBargainBest(db, requestId, row) {
+  try {
+    let ask = null;
+    if (row.askId) {
+      const snap = await db.collection(PACKAGE_ASKS)
+          .doc(String(row.askId)).get();
+      ask = snap.exists ? {id: snap.id, ...snap.data()} : null;
+    }
+    const uid = ask ? await packageRequestOwnerUid(db,
+        {sender: ask.sender || {}}) :
+      await packageRequestOwnerUid(db, row, requestId);
+    if (!uid) return "not_sent";
+    const user = (await db.collection("users").doc(uid).get()).data() || {};
+    const saved = ["preferredLanguage", "language", "locale"]
+        .some((key) => String(user[key] || "").trim());
+    const fallback = (ask || row).language === "fr" ? "fr" : "en";
+    const language = saved ? recipientLanguage(user) : fallback;
+    const businessName = String(row.businessName || (await db
+        .collection("businesses").doc(String(row.businessId)).get())
+        .data()?.name || "");
+    const words = packageBargain.bestPriceText(businessName,
+        Number(row.estimate?.totalCents) || 0, language);
+    const stored = await sendPreferenceNotification({
+      uid,
+      preferenceKey: "shipmentActivity",
+      title: words.title,
+      body: words.body,
+      data: ask ? {type: "package_ask", event: "bargain_best",
+        askToken: String(ask.token || ""), requestId} :
+        {type: "package_request", event: "bargain_best", requestId,
+          businessId: String(row.businessId || ""),
+          code: String(row.code || ""),
+          ...relatedRecordFields(PACKAGE_REQUESTS, requestId)},
+    });
+    return stored ? "sent" : "not_sent";
+  } catch (error) {
+    logger.warn("Best price push failed",
+        {requestId, error: String(error?.message || error)});
+    return "not_sent";
+  }
+}
+
+exports.askBetterPrice = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+    },
+    async (request) => {
+      await enforceCallableRateLimit(request, {
+        name: "askBetterPrice",
+        limit: 30,
+        windowSeconds: 60 * 60,
+      });
+      const db = admin.firestore();
+      const data = request.data || {};
+      const nowMs = Date.now();
+      const requestId = String(data.requestId || "").trim();
+      // The customer is authorised as for choosing that price: the token of
+      // the ask for a child of an ask, the request's own token otherwise.
+      // Clients send the ask page's token as `token` with the ask's `askId`
+      // (or as `askToken`); an `askId` alone is read as the ask's token.
+      const askId = String(data.askId || "").trim();
+      const askToken = String(data.askToken ||
+        (askId ? data.token || askId : "")).trim();
+      let askDoc = null;
+      let doc;
+      if (askToken) {
+        askDoc = await packageAskByToken(db, askToken);
+        if (askId && askId !== askToken && askDoc.id !== askId) {
+          throw requestError("not-found", "ask_not_found");
+        }
+        if (!requestId || requestId.includes("/")) {
+          throw requestError("failed-precondition", "ask_offer_unavailable");
+        }
+        await processPackageAsk(db, askDoc.id, nowMs);
+        doc = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+        if (!doc.exists || String(doc.data()?.askId) !== askDoc.id) {
+          throw requestError("failed-precondition", "ask_offer_unavailable");
+        }
+      } else {
+        doc = await requestByToken(db, data.token);
+        if (requestId && requestId !== doc.id) {
+          throw requestError("not-found", "request_not_found");
+        }
+      }
+      const first = doc.data() || {};
+      const businessDoc = await db.collection("businesses")
+          .doc(String(first.businessId || "-")).get();
+      const settings = packageRequests.requestSettingsOf(
+          businessDoc.data() || {});
+      const outcome = await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(doc.ref);
+        const row = fresh.data() || {};
+        if (!askDoc) requireAskChosen(row);
+        const decision = packageBargain.askDecision(row, settings.bargain,
+            data.cents, nowMs);
+        if (decision.code) {
+          throw requestError("failed-precondition", decision.code,
+              decision.details || {});
+        }
+        tx.update(doc.ref, requestPatch(row, {
+          bargain: decision.bargain,
+          history: packageRequests.appendHistory(row.history, {
+            atMs: nowMs, action: "bargain_asked", byUid: "",
+            byName: String(row.sender?.name || ""),
+            totalCents: decision.bargain.askedCents,
+            fromCents: decision.bargain.fromCents}),
+        }));
+        return {row, bargain: decision.bargain};
+      });
+      // At once, the way a new request is told: a push to everyone who may
+      // answer (a bargain waiting is a request waiting for an answer).
+      await notifyPackageRequestStaff(db, {
+        businessId: String(outcome.row.businessId), requestId: doc.id,
+        request: {...outcome.row, bargain: outcome.bargain},
+        event: "bargain",
+        words: (language) => packageBargain.businessPushText(
+            outcome.bargain, language)});
+      return {ok: true, success: true,
+        bargain: packageBargain.publicBargain(outcome.bargain)};
+    },
+);
+
+exports.answerBetterPrice = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      secrets: [whatsappAccessToken, whatsappPhoneNumberId, stripeSecretKey],
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const db = admin.firestore();
+      const data = request.data || {};
+      const {ref, user, businessId} =
+        await loadStaffPackageRequest(db, uid, data);
+      const name = requestStaffName(user);
+      const nowMs = Date.now();
+      const first = (await ref.get()).data() || {};
+      if (first.askId) await processPackageAsk(db, String(first.askId), nowMs);
+      const done = await db.runTransaction(async (tx) => {
+        const row = await readBusinessRequestIn(tx, ref, businessId);
+        const decision = packageBargain.answerDecision(row, data,
+            {uid, nowMs});
+        if (decision.code === "bargain_counter_invalid") {
+          throw requestInvalid([decision.code]);
+        }
+        if (decision.code) {
+          throw requestError("failed-precondition", decision.code);
+        }
+        const answeredEntry = {atMs: nowMs, action: "bargain_answered",
+          byUid: uid, byName: name, answer: decision.bargain.state,
+          totalCents: decision.totalCents ??
+            (Number(row.estimate?.totalCents) || 0)};
+        if (decision.totalCents === null) {
+          tx.update(ref, requestPatch(row, {
+            bargain: decision.bargain,
+            history: packageRequests.appendHistory(row.history,
+                answeredEntry),
+          }));
+          return {row: {...row, bargain: decision.bargain}, changed: false,
+            bargain: decision.bargain,
+            totalCents: Number(row.estimate?.totalCents) || 0};
+        }
+        // yes / counter: the whole price is lowered (a new estimate version).
+        const lock = packageRequests.lockState(row, nowMs);
+        if (lock.live && lock.uid !== uid) {
+          throw requestError("failed-precondition", "estimate_locked",
+              {lockedByName: lock.name, untilMs: lock.untilMs});
+        }
+        const body = packageBargain.loweredEstimate(row.estimate,
+            decision.totalCents);
+        if (!body) throw requestInvalid(["bargain_counter_invalid"]);
+        const version = packageRequests.estimateVersion(row) + 1;
+        const after = packageRequests.statusAfterEstimate(row,
+            body.totalCents);
+        const estimate = {
+          ...body, version, sentByUid: uid, sentByName: name,
+          sentAtMs: nowMs, sentAt: FirestoreTimestamp.fromMillis(nowMs),
+          auto: false,
+        };
+        const cents = new Map(body.pieces.map((p) => [p.id, p.cents]));
+        const patch = {
+          status: after.status,
+          estimate,
+          estimateHistory: [...(Array.isArray(row.estimateHistory) ?
+            row.estimateHistory : []), estimate].slice(-50),
+          pieces: (row.pieces || []).map((p) => ({...p,
+            estimateCents: cents.has(p.id) ? cents.get(p.id) :
+              p.estimateCents})),
+          priceDropped: after.priceDropped,
+          lock: null,
+          bargain: decision.bargain,
+          ...(row.askId ? {ask: {...row.ask, listPriceAuto: false}} : {}),
+          history: packageRequests.appendHistory(
+              packageRequests.appendHistory(row.history, answeredEntry), {
+                atMs: nowMs, action: "estimate_sent", byUid: uid,
+                byName: name, version, totalCents: body.totalCents}),
+        };
+        tx.update(ref, requestPatch(row, patch));
+        return {row: {...row, ...patch}, changed: true, version,
+          bargain: decision.bargain, totalCents: body.totalCents};
+      });
+      if (done.changed) {
+        if (done.row.askId) {
+          // The ask's own messages tell the customer of the new price.
+          await processPackageAsk(db, String(done.row.askId), nowMs);
+          await tellPackageAskOfferChanged(db, String(done.row.askId),
+              ref.id, nowMs);
+        } else {
+          await queuePackageRequestMessage(db, {requestId: ref.id,
+            update: `estimate_v${done.version}`});
+          await packagePayNowHandlers.syncRequest(ref.id);
+        }
+      } else {
+        await pushBargainBest(db, ref.id, done.row);
+      }
+      return {ok: true, success: true,
+        bargain: packageBargain.publicBargain(done.bargain),
+        totalCents: done.totalCents};
     },
 );
 
