@@ -983,6 +983,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Photo of the car": "Photo de la voiture",
   "Add a photo of the car.": "Ajoutez une photo de la voiture.",
   "Add a photo of each car.": "Ajoutez une photo de chaque voiture.",
+  "Price for one or for all": "Prix pour un ou pour tous",
   "One photo is needed, up to 5. A picture from the seller works too. Only the business sees them.": "Il faut une photo, 5 au plus. Une photo du vendeur convient aussi. Seule l’entreprise les voit.",
   "This business does not ship cars. Remove the car or choose another business.": "Cette entreprise n’expédie pas de voitures. Retirez la voiture ou choisissez une autre entreprise.",
   "A request can hold at most 3 cars.": "Une demande peut contenir au plus 3 voitures.",

@@ -16082,6 +16082,10 @@ button.pkq-card:hover { border-color: var(--brand); }
 .pkq-piece.needs { border-color: var(--warning); background: #fffbeb; }
 .pkq-price-col { display: grid; gap: 6px; justify-items: stretch; min-width: 140px; }
 .pkq-free { align-items: center; cursor: pointer; display: inline-flex; font-size: 13px; gap: 6px; }
+/* A quoted line of several: priced per piece or for the whole line. */
+.pkq-row-mode { display: flex; flex-wrap: wrap; gap: 6px; }
+.pkq-row-mode .segment { flex: 1 1 auto; font-size: 14px; justify-content: center; min-height: 44px; padding: 8px 12px; }
+.pkq-row-sum { color: var(--ink, #0f172a); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .pkq-saving { color: var(--muted); margin: -6px 0 12px; text-align: right; }
 .pkq-forall {
   align-items: flex-start;

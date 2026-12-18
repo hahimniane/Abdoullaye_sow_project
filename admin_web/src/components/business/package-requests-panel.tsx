@@ -27,6 +27,7 @@ import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-a
 import { pieceDescriptionAddsToBox } from "@/lib/package-box";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
 import { RequestCarDetail } from "@/components/request-car-detail";
+import { lineTotalTexts, openRowDrafts, quotedRowQuantity, rowModeWords, rowSumText, type RowMode } from "@/lib/estimate-row-price";
 import { carPieceLine } from "@/lib/package-cars";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
@@ -685,14 +686,21 @@ function HistoryList({ row }: { row: Row }) {
 function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose, onFlash }: { businessId: string; row: Row; canRefund: boolean; oneTotalByDefault: boolean; onClose: () => void; onFlash: (m: string) => void }) {
   const l = lang();
   const requestId = str(row.id);
-  const [prices, setPrices] = useState<Record<string, string>>(() => estimateDraftPrices(row, l));
+  // A quoted line of several ("3 × Large box") is typed per box or for the
+  // whole line (estimate-row-price.ts): the saved totals open divided when
+  // they divide evenly.
+  const [opened] = useState(() => {
+    const start = estimateDraftExtras(row, oneTotalByDefault, l);
+    const rows = openRowDrafts(Array.isArray(row.pieces) ? row.pieces : [], requestListPrices(row), estimateDraftPrices(row, l), start.normals, l);
+    return { prices: rows.prices, modes: rows.modes, start: { ...start, normals: rows.normals } };
+  });
+  const [prices, setPrices] = useState<Record<string, string>>(opened.prices);
+  const [rowModes, setRowModes] = useState<Record<string, RowMode>>(opened.modes);
   // docs/PRICE_CLARITY.md: one price for everything, Free lines, the normal
   // price of quoted lines.
-  const [draft, setDraft] = useState<EstimateDraftExtras>(() => {
-    const start = estimateDraftExtras(row, oneTotalByDefault, l);
+  const [draft, setDraft] = useState<EstimateDraftExtras>(() =>
     // One item: "one price for everything" is just its price.
-    return requestPieces(row).length > 1 ? start : { ...start, oneTotal: false };
-  });
+    requestPieces(row).length > 1 ? opened.start : { ...opened.start, oneTotal: false });
   const listPrices = useMemo(() => requestListPrices(row), [row]);
   const [pickupFee, setPickupFee] = useState(() => centsToInput(requestEstimate(row)?.pickupFeeCents || null, l));
   const [note, setNote] = useState(() => requestEstimate(row)?.note ?? "");
@@ -717,8 +725,12 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   const pieces = requestPieces(row);
   const rawPieces: unknown[] = Array.isArray(row.pieces) ? row.pieces : [];
   const estimate = requestEstimate(row);
-  const total = draftTotalCents(row, prices, pickupFee, draft);
-  const savings = draftSavings(row, prices, draft);
+  // What is typed, as whole-line totals: the total, the discount and the
+  // payload all read these.
+  const linePrices = lineTotalTexts(rawPieces, listPrices, prices, rowModes, l);
+  const lineDraft: EstimateDraftExtras = { ...draft, normals: lineTotalTexts(rawPieces, listPrices, draft.normals, rowModes, l) };
+  const total = draftTotalCents(row, linePrices, pickupFee, lineDraft);
+  const savings = draftSavings(row, linePrices, lineDraft);
   const collect = str(row.handoff) === "collect";
   const status = requestStatus(row);
 
@@ -761,7 +773,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   }, [businessId, requestId]);
 
   async function send() {
-    const { payload, error: problem } = sendEstimatePayload(businessId, row, prices, { pickupFee, note, schedule, draft });
+    const { payload, error: problem } = sendEstimatePayload(businessId, row, linePrices, { pickupFee, note, schedule, draft: lineDraft });
     if (!payload) {
       setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.amount_invalid);
       return;
@@ -854,6 +866,10 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               const free = !draft.oneTotal && draft.free[piece.id] === true;
               const typed = readDollars(prices[piece.id] ?? "");
               const needs = listCents === null && !draft.oneTotal && !free && !(typed !== null && typed > 0);
+              const several = quotedRowQuantity(rawPieces[index], listCents, l);
+              const mode: RowMode = rowModes[piece.id] ?? "each";
+              const words = rowModeWords(several, l);
+              const sum = several > 1 && !free ? rowSumText(prices[piece.id] ?? "", mode, several, l) : null;
               return (
                 <div className={`pkq-piece${needs ? " needs" : ""}`} key={piece.id}>
                   <span>
@@ -869,12 +885,31 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                     <RequestPhotos paths={piece.photoPaths} />
                   </span>
                   <span className="pkq-price-col">
+                    {several > 1 && (
+                      <div aria-label="Price for one or for all" className="service-segments pkq-row-mode" role="radiogroup">
+                        {(["each", "all"] as const).map((choice) => (
+                          <button
+                            aria-checked={mode === choice}
+                            className={`segment${mode === choice ? " active" : ""}`}
+                            data-no-translate
+                            disabled={!editable || (free && !draft.oneTotal)}
+                            key={choice}
+                            onClick={() => setRowModes((current) => ({ ...current, [piece.id]: choice }))}
+                            role="radio"
+                            type="button"
+                          >
+                            {choice === "each" ? words.each : words.all}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {!draft.oneTotal && (
                       <label className="lst-field pkq-price">
-                        <span>Price ($)</span>
+                        {several > 1 ? <span data-no-translate>{mode === "each" ? words.priceEach : words.priceAll}</span> : <span>Price ($)</span>}
                         <input disabled={!editable || free} inputMode="decimal" onChange={(event) => setPrices((p) => ({ ...p, [piece.id]: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={free ? "" : (prices[piece.id] ?? "")} />
                       </label>
                     )}
+                    {!draft.oneTotal && sum && <small className="pkq-row-sum" data-no-translate>{sum}</small>}
                     {!draft.oneTotal && (
                       <label className="pkq-free">
                         <input checked={free} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, free: { ...d.free, [piece.id]: event.target.checked } }))} type="checkbox" />
@@ -883,7 +918,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                     )}
                     {listCents === null && (
                       <label className="lst-field pkq-price">
-                        <span>Normal price ($, optional)</span>
+                        {several > 1 ? <span data-no-translate>{mode === "each" ? words.normalEach : words.normalAll}</span> : <span>Normal price ($, optional)</span>}
                         <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, normals: { ...d.normals, [piece.id]: event.target.value } }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.normals[piece.id] ?? ""} />
                       </label>
                     )}
