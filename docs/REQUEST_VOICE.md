@@ -23,10 +23,9 @@ owner OKs boards 35-40.
    For an ask child: once the customer chose ANOTHER business, that child's
    conversation is closed (read-only). Closed = `messagesClosedReason`:
    `"chosen_other" | "done" | ""`.
-5. Typed phone numbers are refused until the customer has chosen THIS
-   business (or this is a single request already accepted). Detection: 7+
-   digits after removing spaces, dots, dashes, parentheses and a leading +.
-   Refusal code `message_has_number`. Voice is not checked.
+5. Typed phone numbers are allowed at any time (owner 2026-12-18: "Lets
+   remove the filtering of a phone number"). No number check, no
+   `message_has_number`.
 6. Voice files are deleted 12 months after they were sent; the message stays
    with `expired: true` (shows "Voice message (expired)"). Text is kept.
 7. Phone number of the customer stays hidden from the business before
@@ -65,7 +64,7 @@ super admin (list only).
    caller side's unread as 0.
 - `action: "send"`, `{kind:"text", text}` or `{kind:"voice", audioBase64,
    mime, durationMs}` -> `{message}`. Errors (HttpsError failed-precondition,
-   `details.reason`): `message_closed`, `message_has_number`,
+   `details.reason`): `message_closed`,
    `message_too_long` (text > 1000), `message_empty`, `voice_too_long`
    (> 300000 ms or > 10 MB), `voice_too_short` (< 1000 ms),
    `message_not_allowed`. Rate limit 60 sends / hour per caller.
@@ -115,9 +114,7 @@ Notifications on send:
 
 - "Messages with the customer" block on the request (board 37), same
   bubbles; business bubbles show the staff name ("Sent by Fatou").
-  Record (web: click to start/stop; app: hold) + text + Send. Refusal
-  text for numbers: "Numbers are shared once the customer chooses a
-  business. Remove the number to send."
+  Record (web: click to start/stop; app: hold) + text + Send.
 - Waiting bar / list: a request with an unread customer message shows
   "New message from the customer".
 - Reuse the recorder/player: app `PackageVoiceNoteRecorder` + player in
@@ -138,6 +135,5 @@ then gen-l10n). French: "Parler avec {business}", "Tapez un message",
 "Jusqu'à 5:00", "Message vocal (expiré)", "Seuls vous et {business} voyez
 ceci.", "Votre numéro reste caché jusqu'à ce que vous choisissiez une
 entreprise.", "Vous avez choisi {business}. Cette conversation est fermée.
-Vous pouvez toujours la lire.", "Les numéros sont partagés une fois que le
-client a choisi une entreprise. Retirez le numéro pour envoyer.",
+Vous pouvez toujours la lire.",
 "Autorisez le micro pour envoyer un message vocal."
