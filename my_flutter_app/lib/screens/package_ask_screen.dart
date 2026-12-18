@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
+import '../services/package_bargain.dart';
 import '../services/package_cars.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
@@ -19,6 +20,7 @@ import '../widgets/app_snackbars.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
+import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/price_clarity.dart';
@@ -641,6 +643,42 @@ class _PackageAskScreenState extends State<PackageAskScreen>
     await _fetch();
   }
 
+  /// "Ask for a better price" (docs/ASK_DISCOUNT.md): one business, once.
+  Future<void> _askBetter(AskOffer offer) async {
+    final l10n = AppLocalizations.of(context)!;
+    final ask = _ask;
+    final total = offer.totalCents;
+    if (_busy.isNotEmpty || ask == null || total == null) return;
+    final view = offer.bargain;
+    final cents = await showBargainAskSheet(
+      context,
+      totalCents: total,
+      floorCents: view.floorCents ?? bargainFloorOf(total, view.maxPercent),
+    );
+    if (cents == null || !mounted) return;
+    setState(() => _busy = 'bargain');
+    try {
+      await _service.askBetterPrice(
+        askBetterPricePayload(
+          requestId: offer.requestId,
+          cents: cents,
+          token: widget.token,
+          askId: ask.id,
+        ),
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.brgSentDone);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+    if (mounted) await _fetch();
+  }
+
   Future<void> _cancel() async {
     final l10n = AppLocalizations.of(context)!;
     if (_busy.isNotEmpty) return;
@@ -979,6 +1017,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           onChoose: () => _choose(offer),
           onAnswer: (q) => _sendAnswer(offer, q),
           onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
+          onBargain: () => _askBetter(offer),
         ),
       const SizedBox(height: AppSpacing.sm),
       Text(
@@ -1234,6 +1273,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
               onChoose: () => _choose(offer),
               onAnswer: (q) => _sendAnswer(offer, q),
               onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
+              onBargain: () => _askBetter(offer),
             ),
         ],
       ],
@@ -1438,8 +1478,12 @@ class AskOfferCard extends StatelessWidget {
     required this.answerField,
     required this.onAnswer,
     this.onQuestionPhoto,
+    this.onBargain,
     this.busy = '',
   });
+
+  /// "Ask for a better price" (docs/ASK_DISCOUNT.md): opens the sheet.
+  final VoidCallback? onBargain;
 
   /// "Add a photo" under a question that asked for one
   /// (docs/REQUEST_FIXES.md §1).
@@ -1695,6 +1739,15 @@ class AskOfferCard extends StatelessWidget {
               ),
           ],
           if (question != null) _questionBox(l10n, question),
+          if (hasPrice && !chosen)
+            KeyedSubtree(
+              key: Key('ask-bargain:${offer.requestId}'),
+              child: BargainCustomerBlock(
+                view: offer.bargain,
+                busy: busy.isNotEmpty,
+                onAsk: onBargain,
+              ),
+            ),
           if (canChoose && offer.choosable && hasPrice && !chosen)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.md),

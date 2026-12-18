@@ -7,6 +7,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
+import 'package_bargain.dart';
 import 'business_activity_queries.dart'
     show
         packageAskOutcomesSpec,
@@ -159,6 +160,13 @@ abstract interface class PackageRequestService {
 
   /// `sendPackageEstimate {action: "question"}`: the business's question.
   Future<void> askQuestion(Map<String, Object?> payload);
+
+  /// "Ask for a better price" (docs/ASK_DISCOUNT.md): `askBetterPrice`.
+  /// Answers the `bargain` the server stored.
+  Future<Bargain?> askBetterPrice(Map<String, Object?> payload);
+
+  /// The business's answer: `answerBetterPrice` (yes / counter / best).
+  Future<BargainAnswered> answerBetterPrice(Map<String, Object?> payload);
 
   /// The signed-in customer's own asks, newest first.
   Stream<List<AskSummary>> watchMyAsks(String uid);
@@ -505,6 +513,18 @@ class FirebasePackageRequestService implements PackageRequestService {
   Future<void> askQuestion(Map<String, Object?> payload) async {
     await _call('sendPackageEstimate', payload);
   }
+
+  @override
+  Future<Bargain?> askBetterPrice(Map<String, Object?> payload) async {
+    final data = await _call('askBetterPrice', payload);
+    return Bargain.fromMap(data is Map ? data['bargain'] : null);
+  }
+
+  @override
+  Future<BargainAnswered> answerBetterPrice(
+    Map<String, Object?> payload,
+  ) async =>
+      BargainAnswered.fromResponse(await _call('answerBetterPrice', payload));
 
   @override
   Stream<List<AskSummary>> watchMyAsks(String uid) => packageAsksMineSpec(uid)

@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/estimate_display.dart' show sendLessOf;
+import '../services/package_bargain.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
@@ -21,6 +22,7 @@ import '../widgets/app_snackbars.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/guest_tracking_lookup.dart';
 import '../widgets/lot_sheets.dart';
+import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
@@ -293,6 +295,40 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     } finally {
       if (mounted) setState(() => _busy = '');
     }
+  }
+
+  /// "Ask for a better price" (docs/ASK_DISCOUNT.md).
+  Future<void> _askBetter(PackageRequest request) async {
+    final l10n = AppLocalizations.of(context)!;
+    final total = request.totalCents;
+    if (_busy.isNotEmpty || _token.isEmpty || total == null) return;
+    final view = request.bargain;
+    final cents = await showBargainAskSheet(
+      context,
+      totalCents: total,
+      floorCents: view.floorCents ?? bargainFloorOf(total, view.maxPercent),
+    );
+    if (cents == null || !mounted) return;
+    setState(() => _busy = 'bargain');
+    try {
+      await _service.askBetterPrice(
+        askBetterPricePayload(
+          requestId: request.id,
+          cents: cents,
+          token: _token,
+        ),
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.brgSentDone);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+    if (mounted) await _fetch();
   }
 
   /// "I will send less": the price shown before the tap is the one the
@@ -685,6 +721,15 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
               busy: _busy == 'less',
               onSend: (pieces, total) => _sendLess(request, pieces, total),
             ),
+          ),
+        // "Ask for a better price" (docs/ASK_DISCOUNT.md): under a price the
+        // customer has not agreed to; the server says when it may show.
+        if (answering && _token.isNotEmpty && request.estimate != null)
+          BargainCustomerBlock(
+            key: ValueKey('bargain:${request.version}'),
+            view: request.bargain,
+            busy: _busy.isNotEmpty,
+            onAsk: () => _askBetter(request),
           ),
         CustomerPayNowCard(
           request: request,

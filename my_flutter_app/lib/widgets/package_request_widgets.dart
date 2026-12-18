@@ -338,6 +338,18 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'too_many_cars' => l10n.odrTooManyCars,
       'piece_kind_invalid' => l10n.prqErrPieceKind,
       'piece_description_required' => l10n.prqErrPieceDescription,
+      'bargain_used' => l10n.brgErrUsed,
+      'bargain_not_lower' => l10n.brgErrNotLower,
+      'bargain_too_low' => l10n.brgErrTooLow,
+      'bargain_off' => l10n.brgErrOff,
+      'bargain_late' => l10n.brgErrLate,
+      'bargain_no_price' => l10n.brgErrNoPrice,
+      'bargain_agreed' => l10n.brgErrAgreed,
+      'bargain_none' => l10n.brgErrNone,
+      'bargain_answered' => l10n.brgErrAnswered,
+      'bargain_counter_invalid' => l10n.brgErrCounterInvalid,
+      'bargain_setting_invalid' => l10n.brgErrSettingInvalid,
+      'bargain_amount_required' => l10n.brgErrAmount,
       'inside_invalid' => l10n.insErrInvalid,
       'inside_empty' => l10n.insErrEmptyAll,
       'inside_quantity_invalid' => l10n.insErrQuantity,
@@ -446,6 +458,9 @@ String requestRefusalText(AppLocalizations l10n, RequestRefusal refusal) {
   }
   if (refusal.has('vin_already_loaded') && refusal.vin.isNotEmpty) {
     return l10n.prqErrVinAlreadyLoadedNamed(refusal.vin);
+  }
+  if (refusal.has('bargain_too_low') && refusal.floorCents != null) {
+    return l10n.brgErrTooLowAt(formatRequestCents(refusal.floorCents!));
   }
   for (final reason in refusal.reasons) {
     final text =

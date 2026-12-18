@@ -27139,4 +27139,151 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get insPhotoHint =>
       'A photo, if you can. With a photo the business can give its price faster.';
+
+  @override
+  String get brgAskButton => 'Ask for a better price';
+
+  @override
+  String get brgSheetTitle => 'Ask for a better price';
+
+  @override
+  String get brgFieldLabel => 'What price would work for you?';
+
+  @override
+  String brgLowest(String amount) {
+    return 'Lowest you can ask: $amount';
+  }
+
+  @override
+  String get brgSend => 'Send';
+
+  @override
+  String get brgSentDone => 'Sent. The business will answer.';
+
+  @override
+  String brgWaiting(String amount) {
+    return 'You asked for $amount. Waiting for the business.';
+  }
+
+  @override
+  String brgWas(String was, String now) {
+    return 'Was $was, now $now';
+  }
+
+  @override
+  String get brgBest => 'This is their best price.';
+
+  @override
+  String get brgTooLate =>
+      'Too late to bargain. You can still choose this price.';
+
+  @override
+  String get brgErrUsed =>
+      'You already asked this business for a better price.';
+
+  @override
+  String get brgErrNotLower => 'Type a price lower than the one shown.';
+
+  @override
+  String get brgErrTooLow =>
+      'That is too low. Type a price at or above the lowest shown.';
+
+  @override
+  String get brgErrOff => 'This business does not take price requests.';
+
+  @override
+  String get brgErrLate =>
+      'Too late to bargain. You can still choose this price.';
+
+  @override
+  String get brgErrNoPrice => 'There is no price to bargain on yet.';
+
+  @override
+  String get brgErrAgreed => 'You already chose this price.';
+
+  @override
+  String get brgErrAnswered => 'This request was already answered.';
+
+  @override
+  String get brgErrCounterInvalid =>
+      'Your price must be between the customer’s price and yours.';
+
+  @override
+  String get brgErrSettingInvalid =>
+      'That bargaining setting is not allowed. Pick 5% to 50%.';
+
+  @override
+  String get brgErrAmount => 'Type a price.';
+
+  @override
+  String brgCardTitle(String asked, String from) {
+    return 'The customer asks for $asked (your price $from)';
+  }
+
+  @override
+  String brgYes(String amount) {
+    return 'Yes, $amount';
+  }
+
+  @override
+  String get brgCounterButton => 'I can do …';
+
+  @override
+  String get brgCounterTitle => 'I can do';
+
+  @override
+  String get brgCounterField => 'Your price';
+
+  @override
+  String brgCounterRange(String low, String high) {
+    return 'Between $low and $high';
+  }
+
+  @override
+  String get brgBestButton => 'This is my best price';
+
+  @override
+  String get brgAnswerSent => 'Answer sent.';
+
+  @override
+  String brgYouSaidYes(String amount) {
+    return 'You said yes: $amount';
+  }
+
+  @override
+  String brgYouOffered(String amount) {
+    return 'You offered $amount';
+  }
+
+  @override
+  String get brgYouSaidBest => 'You said this is your best price.';
+
+  @override
+  String get brgSettingTitle => 'Bargaining';
+
+  @override
+  String get brgSettingNote => 'Customers can ask you for a lower price.';
+
+  @override
+  String get brgPercentLabel => 'Customers may ask for up to';
+
+  @override
+  String brgPercentItem(int percent) {
+    return '$percent% off';
+  }
+
+  @override
+  String get brgNotice =>
+      'Customers can now ask you for up to 10% off. Change it or switch it off here.';
+
+  @override
+  String get brgNoticeDismiss => 'Got it';
+
+  @override
+  String get brgErrNone => 'Nothing was asked on this request.';
+
+  @override
+  String brgErrTooLowAt(String amount) {
+    return 'That is too low. Lowest you can ask: $amount';
+  }
 }

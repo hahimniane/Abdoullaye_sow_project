@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/office_location.dart';
 import '../services/office_location_service.dart';
+import '../services/package_bargain.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../services/pay_now_payouts.dart';
@@ -87,6 +89,11 @@ class _PackageRequestSettingsScreenState
   bool _payNow = false;
   String _payNowChargeType = '';
   PackageProofSettings _proof = const PackageProofSettings();
+  BargainSettings _bargain = const BargainSettings();
+
+  /// The launch notice (docs/ASK_DISCOUNT.md) is shown until it is dismissed
+  /// on this device; hidden until the device answers.
+  bool _noticeShown = false;
   final _slug = TextEditingController();
 
   Set<String> _errors = {};
@@ -95,6 +102,7 @@ class _PackageRequestSettingsScreenState
   @override
   void initState() {
     super.initState();
+    unawaited(_loadNotice());
     _safety = Timer(const Duration(seconds: 20), () {
       if (mounted && !_loaded) {
         setState(() {
@@ -138,6 +146,24 @@ class _PackageRequestSettingsScreenState
     super.dispose();
   }
 
+  Future<void> _loadNotice() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final gone = prefs.getBool(bargainNoticeKey(widget.businessId)) ?? false;
+      if (mounted && !gone) setState(() => _noticeShown = true);
+    } catch (_) {
+      // No storage (a test): the notice stays hidden.
+    }
+  }
+
+  Future<void> _dismissNotice() async {
+    setState(() => _noticeShown = false);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(bargainNoticeKey(widget.businessId), true);
+    } catch (_) {}
+  }
+
   void _onSettings(PackageRequestSettings settings) {
     if (!mounted) return;
     final first = _saved == null;
@@ -152,6 +178,7 @@ class _PackageRequestSettingsScreenState
         _areas.text = settings.pickupAreas;
         _payNow = settings.payNow;
         _proof = settings.proof;
+        _bargain = settings.bargain;
         _slug.text = settings.requestSlug;
       } else if (_slug.text.isEmpty) {
         _slug.text = settings.requestSlug;
@@ -259,6 +286,7 @@ class _PackageRequestSettingsScreenState
           slug: slug,
           currentSlug: currentSlug,
           proof: _proof,
+          bargain: _bargain,
         ),
       );
       if (!mounted) return;
@@ -664,6 +692,76 @@ class _PackageRequestSettingsScreenState
             businessId: widget.businessId,
             service: widget.payouts,
           ),
+        // Bargaining (docs/ASK_DISCOUNT.md): on/off and how far down a
+        // customer may ask.
+        RequestSectionTitle(l10n.brgSettingTitle),
+        if (_noticeShown)
+          RequestBanner(
+            key: const Key('settings-bargain-notice'),
+            text: l10n.brgNotice,
+            icon: Icons.sell_outlined,
+            action: IconButton(
+              key: const Key('settings-bargain-notice-dismiss'),
+              tooltip: l10n.brgNoticeDismiss,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              onPressed: _dismissNotice,
+              icon: const Icon(Icons.close, size: 20),
+            ),
+          ),
+        RequestCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SwitchListTile.adaptive(
+                key: const Key('settings-bargain'),
+                contentPadding: EdgeInsets.zero,
+                value: _bargain.on,
+                onChanged: edit
+                    ? (v) => setState(() => _bargain = _bargain.copyWith(on: v))
+                    : null,
+                title: Text(
+                  l10n.brgSettingTitle,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  l10n.brgSettingNote,
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
+              if (_bargain.on) ...[
+                const SizedBox(height: AppSpacing.sm),
+                DropdownButtonFormField<int>(
+                  key: const Key('settings-bargain-percent'),
+                  initialValue:
+                      bargainPercentOptions.contains(_bargain.maxPercent)
+                      ? _bargain.maxPercent
+                      : null,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: l10n.brgPercentLabel),
+                  items: [
+                    for (final p in bargainPercentOptions)
+                      DropdownMenuItem(
+                        value: p,
+                        child: Text(l10n.brgPercentItem(p)),
+                      ),
+                  ],
+                  onChanged: edit
+                      ? (v) {
+                          if (v != null) {
+                            setState(
+                              () => _bargain = _bargain.copyWith(maxPercent: v),
+                            );
+                          }
+                        }
+                      : null,
+                ),
+              ],
+            ],
+          ),
+        ),
         // Proof at every step (docs/AIR_PACKAGES.md §1.3): three switches,
         // all off by default, saved with the rest as `proof`.
         RequestSectionTitle(l10n.proofSettingTitle),
@@ -699,8 +797,9 @@ class _PackageRequestSettingsScreenState
                 title: l10n.proofSettingPickupCode,
                 note: l10n.proofSettingPickupCodeNote,
                 onChanged: edit
-                    ? (v) =>
-                          setState(() => _proof = _proof.copyWith(pickupCode: v))
+                    ? (v) => setState(
+                        () => _proof = _proof.copyWith(pickupCode: v),
+                      )
                     : null,
               ),
               if (_errors.contains('proof_settings_invalid'))

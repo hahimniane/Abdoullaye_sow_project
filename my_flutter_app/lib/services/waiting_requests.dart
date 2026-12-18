@@ -23,6 +23,11 @@ bool businessWaitsForPhoto(PackageRequest request) {
 /// When the business's wait began: when the request arrived, or later, when
 /// the photo it asked for came in. Null when the arrival is not known yet.
 DateTime? waitingSince(PackageRequest request) {
+  // A customer's "better price" ask starts a new wait (docs/ASK_DISCOUNT.md).
+  if (requestHasWaitingBargain(request)) {
+    final at = request.bargain.bargain!.askedAtMs;
+    if (at > 0) return DateTime.fromMillisecondsSinceEpoch(at);
+  }
   final created = request.createdAt;
   if (created == null) return null;
   final ask = request.photoAsk;
@@ -37,7 +42,11 @@ DateTime? waitingSince(PackageRequest request) {
 /// asked for; the longest wait first: the one to answer first.
 List<PackageRequest> waitingForBusiness(Iterable<PackageRequest> requests) {
   final out = requests
-      .where((r) => r.status == requestStatusNew && !businessWaitsForPhoto(r))
+      .where(
+        (r) =>
+            (r.status == requestStatusNew && !businessWaitsForPhoto(r)) ||
+            requestHasWaitingBargain(r),
+      )
       .toList();
   out.sort((a, b) {
     final at = waitingSince(a), bt = waitingSince(b);

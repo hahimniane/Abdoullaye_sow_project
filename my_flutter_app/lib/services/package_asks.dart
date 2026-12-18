@@ -15,6 +15,7 @@ library;
 import 'estimate_display.dart';
 import 'eastern_clock.dart' show easternWall;
 import 'package_request_compare.dart' show ComparisonRow;
+import 'package_bargain.dart';
 import 'package_requests.dart';
 
 // ---------------------------------------------------------------------------
@@ -337,6 +338,7 @@ class AskOffer {
     this.takesCount = 0,
     this.takesOf = 0,
     this.raises = const [],
+    this.bargain = BargainView.none,
   });
 
   factory AskOffer.fromMap(Object? value) {
@@ -377,8 +379,12 @@ class AskOffer {
       takesCount: _int(_map(m['takes'])['count']),
       takesOf: _int(_map(m['takes'])['of']),
       raises: AskPriceRaise.listOf(m['raises']),
+      bargain: BargainView.fromMap(m),
     );
   }
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md) on this business's price.
+  final BargainView bargain;
 
   /// The lines this business cannot take: its price is for the rest only.
   final List<AskDeclinedLine> declined;

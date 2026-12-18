@@ -27535,4 +27535,153 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get insPhotoHint =>
       'Une photo, si vous pouvez. Avec une photo, l’entreprise donne son prix plus vite.';
+
+  @override
+  String get brgAskButton => 'Demander un meilleur prix';
+
+  @override
+  String get brgSheetTitle => 'Demander un meilleur prix';
+
+  @override
+  String get brgFieldLabel => 'Quel prix vous irait ?';
+
+  @override
+  String brgLowest(String amount) {
+    return 'Prix le plus bas à demander : $amount';
+  }
+
+  @override
+  String get brgSend => 'Envoyer';
+
+  @override
+  String get brgSentDone => 'Envoyé. L’entreprise va répondre.';
+
+  @override
+  String brgWaiting(String amount) {
+    return 'Vous avez demandé $amount. En attente de l’entreprise.';
+  }
+
+  @override
+  String brgWas(String was, String now) {
+    return 'Avant $was, maintenant $now';
+  }
+
+  @override
+  String get brgBest => 'C’est leur meilleur prix.';
+
+  @override
+  String get brgTooLate =>
+      'Trop tard pour négocier. Vous pouvez encore choisir ce prix.';
+
+  @override
+  String get brgErrUsed =>
+      'Vous avez déjà demandé un meilleur prix à cette entreprise.';
+
+  @override
+  String get brgErrNotLower => 'Tapez un prix plus bas que celui affiché.';
+
+  @override
+  String get brgErrTooLow =>
+      'C’est trop bas. Tapez un prix égal ou supérieur au plus bas affiché.';
+
+  @override
+  String get brgErrOff =>
+      'Cette entreprise n’accepte pas les demandes de prix.';
+
+  @override
+  String get brgErrLate =>
+      'Trop tard pour négocier. Vous pouvez encore choisir ce prix.';
+
+  @override
+  String get brgErrNoPrice => 'Il n’y a pas encore de prix à négocier.';
+
+  @override
+  String get brgErrAgreed => 'Vous avez déjà choisi ce prix.';
+
+  @override
+  String get brgErrAnswered => 'Cette demande a déjà reçu une réponse.';
+
+  @override
+  String get brgErrCounterInvalid =>
+      'Votre prix doit être entre le prix du client et le vôtre.';
+
+  @override
+  String get brgErrSettingInvalid =>
+      'Ce réglage n’est pas permis. Choisissez de 5 % à 50 %.';
+
+  @override
+  String get brgErrAmount => 'Tapez un prix.';
+
+  @override
+  String brgCardTitle(String asked, String from) {
+    return 'Le client demande $asked (votre prix $from)';
+  }
+
+  @override
+  String brgYes(String amount) {
+    return 'Oui, $amount';
+  }
+
+  @override
+  String get brgCounterButton => 'Je peux faire …';
+
+  @override
+  String get brgCounterTitle => 'Je peux faire';
+
+  @override
+  String get brgCounterField => 'Votre prix';
+
+  @override
+  String brgCounterRange(String low, String high) {
+    return 'Entre $low et $high';
+  }
+
+  @override
+  String get brgBestButton => 'C’est mon meilleur prix';
+
+  @override
+  String get brgAnswerSent => 'Réponse envoyée.';
+
+  @override
+  String brgYouSaidYes(String amount) {
+    return 'Vous avez dit oui : $amount';
+  }
+
+  @override
+  String brgYouOffered(String amount) {
+    return 'Vous avez proposé $amount';
+  }
+
+  @override
+  String get brgYouSaidBest => 'Vous avez dit que c’est votre meilleur prix.';
+
+  @override
+  String get brgSettingTitle => 'Négociation';
+
+  @override
+  String get brgSettingNote =>
+      'Les clients peuvent vous demander un prix plus bas.';
+
+  @override
+  String get brgPercentLabel => 'Les clients peuvent demander jusqu’à';
+
+  @override
+  String brgPercentItem(int percent) {
+    return '$percent % de moins';
+  }
+
+  @override
+  String get brgNotice =>
+      'Les clients peuvent maintenant vous demander jusqu’à 10 % de moins. Changez-le ou désactivez-le ici.';
+
+  @override
+  String get brgNoticeDismiss => 'Compris';
+
+  @override
+  String get brgErrNone => 'Rien n’a été demandé sur cette demande.';
+
+  @override
+  String brgErrTooLowAt(String amount) {
+    return 'C’est trop bas. Prix le plus bas à demander : $amount';
+  }
 }

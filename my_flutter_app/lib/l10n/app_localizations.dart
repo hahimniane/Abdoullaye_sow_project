@@ -45455,6 +45455,246 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A photo, if you can. With a photo the business can give its price faster.'**
   String get insPhotoHint;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a better price'**
+  String get brgAskButton;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a better price'**
+  String get brgSheetTitle;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What price would work for you?'**
+  String get brgFieldLabel;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lowest you can ask: {amount}'**
+  String brgLowest(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get brgSend;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. The business will answer.'**
+  String get brgSentDone;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You asked for {amount}. Waiting for the business.'**
+  String brgWaiting(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Was {was}, now {now}'**
+  String brgWas(String was, String now);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This is their best price.'**
+  String get brgBest;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Too late to bargain. You can still choose this price.'**
+  String get brgTooLate;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You already asked this business for a better price.'**
+  String get brgErrUsed;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type a price lower than the one shown.'**
+  String get brgErrNotLower;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That is too low. Type a price at or above the lowest shown.'**
+  String get brgErrTooLow;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This business does not take price requests.'**
+  String get brgErrOff;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Too late to bargain. You can still choose this price.'**
+  String get brgErrLate;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'There is no price to bargain on yet.'**
+  String get brgErrNoPrice;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You already chose this price.'**
+  String get brgErrAgreed;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This request was already answered.'**
+  String get brgErrAnswered;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price must be between the customer’s price and yours.'**
+  String get brgErrCounterInvalid;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That bargaining setting is not allowed. Pick 5% to 50%.'**
+  String get brgErrSettingInvalid;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type a price.'**
+  String get brgErrAmount;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The customer asks for {asked} (your price {from})'**
+  String brgCardTitle(String asked, String from);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, {amount}'**
+  String brgYes(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I can do …'**
+  String get brgCounterButton;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I can do'**
+  String get brgCounterTitle;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price'**
+  String get brgCounterField;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Between {low} and {high}'**
+  String brgCounterRange(String low, String high);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This is my best price'**
+  String get brgBestButton;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Answer sent.'**
+  String get brgAnswerSent;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You said yes: {amount}'**
+  String brgYouSaidYes(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You offered {amount}'**
+  String brgYouOffered(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You said this is your best price.'**
+  String get brgYouSaidBest;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bargaining'**
+  String get brgSettingTitle;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customers can ask you for a lower price.'**
+  String get brgSettingNote;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customers may ask for up to'**
+  String get brgPercentLabel;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off'**
+  String brgPercentItem(int percent);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customers can now ask you for up to 10% off. Change it or switch it off here.'**
+  String get brgNotice;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get brgNoticeDismiss;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was asked on this request.'**
+  String get brgErrNone;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That is too low. Lowest you can ask: {amount}'**
+  String brgErrTooLowAt(String amount);
 }
 
 class _AppLocalizationsDelegate

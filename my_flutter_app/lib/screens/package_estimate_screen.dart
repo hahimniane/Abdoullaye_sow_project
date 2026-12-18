@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../services/package_asks.dart';
+import '../services/package_bargain.dart';
 import '../services/package_cars.dart';
 import '../services/package_price_mode.dart';
 import '../services/package_price_mode_source.dart';
@@ -23,6 +24,7 @@ import '../widgets/app_snackbars.dart';
 import '../widgets/box_size_widgets.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/package_ask_widgets.dart';
+import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
@@ -566,6 +568,35 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     }
   }
 
+  /// The business answers a customer's "better price" ask
+  /// (docs/ASK_DISCOUNT.md): yes, a counter price, or "my best price". The
+  /// request document then carries the answer and the new total.
+  Future<void> _answerBargain(String answer, int? cents) async {
+    final l10n = AppLocalizations.of(context)!;
+    final request = _request;
+    if (request == null || _busy.isNotEmpty) return;
+    setState(() => _busy = 'bargain');
+    try {
+      await _service.answerBetterPrice(
+        answerBetterPricePayload(
+          businessId: widget.businessId,
+          requestId: request.id,
+          answer: answer,
+          cents: cents,
+        ),
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.brgAnswerSent);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
   void _onRefusal(RequestRefusal refusal) {
     final l10n = AppLocalizations.of(context)!;
     setState(() {
@@ -993,6 +1024,13 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             !isOpenAskChild(request) &&
             !isChosenAskChild(request))
           AskOutcomeCard(request: request),
+        if (request.bargain.bargain != null && request.totalCents != null)
+          BargainBusinessCard(
+            bargain: request.bargain.bargain,
+            totalCents: request.totalCents!,
+            busy: _busy.isNotEmpty,
+            onAnswer: _answerBargain,
+          ),
         BusinessPayNowSection(
           request: request,
           canRefund: _canRefund,

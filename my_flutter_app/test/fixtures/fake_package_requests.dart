@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:my_flutter_app/services/business_price_list.dart';
 import 'package:my_flutter_app/services/package_asks.dart';
+import 'package:my_flutter_app/services/package_bargain.dart';
 import 'package:my_flutter_app/services/package_request_service.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
 
@@ -320,6 +321,24 @@ class FakePackageRequests implements PackageRequestService {
   @override
   Future<void> askQuestion(Map<String, Object?> payload) =>
       _record('sendPackageEstimate', payload);
+
+  /// What `askBetterPrice` / `answerBetterPrice` answer.
+  Bargain? bargainAsked;
+  BargainAnswered bargainAnswered = const BargainAnswered();
+
+  @override
+  Future<Bargain?> askBetterPrice(Map<String, Object?> payload) async {
+    await _record('askBetterPrice', payload);
+    return bargainAsked;
+  }
+
+  @override
+  Future<BargainAnswered> answerBetterPrice(
+    Map<String, Object?> payload,
+  ) async {
+    await _record('answerBetterPrice', payload);
+    return bargainAnswered;
+  }
 
   final myAsks = StreamController<List<AskSummary>>.broadcast();
   List<AskSummary>? initialMyAsks;

@@ -18,6 +18,8 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
+import 'package_bargain.dart';
+
 import '../utils/callable_data.dart' show callableMap;
 import '../utils/money_input.dart' show parseMoneyCents;
 import 'eastern_clock.dart';
@@ -1086,6 +1088,7 @@ class PackageRequest {
     this.handoffToArrange = false,
     this.photoAsk,
     this.contactSealed = false,
+    this.bargain = BargainView.none,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -1179,8 +1182,13 @@ class PackageRequest {
       handoffToArrange: _bool(d['handoffToArrange']),
       photoAsk: RequestPhotoAsk.fromMap(d['photoAsk']),
       contactSealed: d['contactSealed'] == true,
+      bargain: BargainView.fromMap(d),
     );
   }
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md): the customer's ask and
+  /// the business's answer, and whether the customer may ask now.
+  final BargainView bargain;
 
   /// The customer's number is hidden until they accept the price
   /// (docs/REQUEST_CONTACT.md): `sender.phoneE164` and `receiver.phoneE164`
@@ -2440,9 +2448,17 @@ enum BusinessRequestStage {
   closed,
 }
 
+/// A price is out but the customer asked for a better one and the business
+/// has not answered (docs/ASK_DISCOUNT.md): it needs the business again.
+bool requestHasWaitingBargain(PackageRequest request) =>
+    request.status == requestStatusEstimateSent &&
+    bargainNeedsAnswer(request.bargain.bargain);
+
 BusinessRequestStage businessStageOf(PackageRequest request) =>
     switch (request.status) {
       requestStatusNew => BusinessRequestStage.needsEstimate,
+      requestStatusEstimateSent when requestHasWaitingBargain(request) =>
+        BusinessRequestStage.needsEstimate,
       requestStatusEstimateSent => BusinessRequestStage.waitingForCustomer,
       requestStatusConfirmed => BusinessRequestStage.expected,
       _ => BusinessRequestStage.closed,
@@ -3655,7 +3671,11 @@ class RequestRefusal {
     this.status = '',
     this.vin = '',
     this.retryAtMs,
+    this.floorCents,
   });
+
+  /// `bargain_too_low`: `details.floorCents`, the lowest price allowed.
+  final int? floorCents;
 
   /// `details.retryAtMs`: when "Ask again" for a photo opens.
   final int? retryAtMs;
@@ -3700,6 +3720,7 @@ RequestRefusal parseRequestRefusal(
   }
   return RequestRefusal(
     retryAtMs: _intOrNull(d['retryAtMs']),
+    floorCents: _intOrNull(d['floorCents']),
     code: code.trim().toLowerCase(),
     reasons: reasons,
     currentVersion: _intOrNull(d['currentVersion']),
@@ -4064,6 +4085,7 @@ class PackageRequestSettings {
     this.requestSlug = '',
     this.requestSlugEdits = 0,
     this.proof = const PackageProofSettings(),
+    this.bargain = const BargainSettings(),
   });
 
   /// From the `businesses/{id}` document.
@@ -4088,8 +4110,13 @@ class PackageRequestSettings {
       requestSlug: _text(business['requestSlug']),
       requestSlugEdits: _int(business['requestSlugEdits']),
       proof: PackageProofSettings.fromBusiness(business),
+      bargain: BargainSettings.fromBusiness(business),
     );
   }
+
+  /// "Bargaining" (docs/ASK_DISCOUNT.md): on and up to N% off; a business
+  /// that never set it reads as on, 10%.
+  final BargainSettings bargain;
 
   final bool acceptRequests;
   final Map<String, RequestWeekHours> openingHours;
@@ -4156,6 +4183,7 @@ Map<String, Object?> requestSettingsPayload({
   String slug = '',
   String currentSlug = '',
   PackageProofSettings? proof,
+  BargainSettings? bargain,
 }) {
   final s = slug.trim().toLowerCase();
   return {
@@ -4171,5 +4199,6 @@ Map<String, Object?> requestSettingsPayload({
     if (s.isNotEmpty && s != currentSlug) 'requestSlug': s,
     // Left out, the server keeps the switches as they are.
     if (proof != null) 'proof': proof.toMap(),
+    if (bargain != null) 'bargain': bargain.toMap(),
   };
 }
