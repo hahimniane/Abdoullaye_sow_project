@@ -45179,6 +45179,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a photo'**
   String get rfxAddPhoto;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get insPhone;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laptop'**
+  String get insLaptop;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tablet'**
+  String get insTablet;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other electronics'**
+  String get insElectronics;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Clothes'**
+  String get insClothes;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Shoes'**
+  String get insShoes;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Food'**
+  String get insFood;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Beauty products'**
+  String get insBeauty;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Medicine'**
+  String get insMedicine;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get insOther;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What is inside?'**
+  String get insTitle;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap every picture that fits.'**
+  String get insTapHint;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Phones and electronics'**
+  String get insElecTitle;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Priced on the price you bought it for.'**
+  String get insElecNote;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'How many?'**
+  String get insHowMany;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What price did you buy it for?'**
+  String get insPaidOne;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What price did you buy one for?'**
+  String get insPaidEach;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The price you paid when you bought it. The business needs it to give you its price.'**
+  String get insPaidHelp;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price you paid.'**
+  String get insErrPaid;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price you paid, in dollars.'**
+  String get insErrPaidBad;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Everything else'**
+  String get insGoodsTitle;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weighed when you bring it.'**
+  String get insGoodsNote;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What is the other thing?'**
+  String get insOtherLabel;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. a rice cooker'**
+  String get insOtherHint;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say what the other thing is.'**
+  String get insErrOther;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Do you know the weight? (optional)'**
+  String get insWeightLabel;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'If you write it, the business can tell you the price before you come.'**
+  String get insWeightHelp;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap what is inside.'**
+  String get insErrEmpty;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap what is inside each package.'**
+  String get insErrEmptyAll;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap what is inside again.'**
+  String get insErrInvalid;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say how many, from 1 to 50.'**
+  String get insErrQuantity;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price you paid for each phone or electronic item.'**
+  String get insErrPaidAll;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Packages'**
+  String get insPackagesTitle;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap what is inside each package. The business sends you its price on WhatsApp.'**
+  String get insPackagesNote;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Package'**
+  String get insPackage;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Add a package'**
+  String get insAddPackage;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Inside'**
+  String get insInside;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · bought for {price}'**
+  String insBought(String name, String price);
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · bought for {price} each'**
+  String insBoughtEach(String name, String price);
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price it on the value.'**
+  String get insPriceOnValue;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customer says about {weight} {unit}'**
+  String insCustomerSays(String weight, String unit);
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weigh it at drop-off.'**
+  String get insWeighAtDropoff;
+
+  /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
+  ///
+  /// In en, this message translates to:
+  /// **'By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp.'**
+  String get insSeaNote;
+
+  /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the name of the thing.'**
+  String get insSeaWriteName;
+
+  /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. a TV, a generator, a mattress'**
+  String get insSeaHint;
+
+  /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
+  ///
+  /// In en, this message translates to:
+  /// **'A photo, if you can. With a photo the business can give its price faster.'**
+  String get insPhotoHint;
 }
 
 class _AppLocalizationsDelegate

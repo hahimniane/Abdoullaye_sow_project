@@ -1,0 +1,252 @@
+// "What is inside?" on an air package (docs/PACKAGE_INSIDE.md): the app's
+// rules mirror functions/package_inside.js.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_flutter_app/l10n/app_localizations.dart';
+import 'package:my_flutter_app/services/package_inside.dart';
+import 'package:my_flutter_app/services/package_request_compare.dart';
+import 'package:my_flutter_app/services/package_request_draft.dart';
+import 'package:my_flutter_app/services/package_requests.dart';
+import 'package:my_flutter_app/widgets/package_inside_picker.dart';
+
+String _en(String id) =>
+    const {
+      'phone': 'Phone',
+      'laptop': 'Laptop',
+      'clothes': 'Clothes',
+      'other': 'Other',
+    }[id] ??
+    id;
+
+void main() {
+  group('reading the price paid', () {
+    test('dollars, commas and cents', () {
+      expect(readPaidCents('900'), 90000);
+      expect(readPaidCents(r'$1,200'), 120000);
+      expect(readPaidCents('450,50'), 45050);
+      expect(readPaidCents(' 12.5 '), 1250);
+    });
+    test('refuses what is not a price', () {
+      expect(readPaidCents(''), isNull);
+      expect(readPaidCents('0'), isNull);
+      expect(readPaidCents('abc'), isNull);
+      expect(readPaidCents('100001'), isNull); // over $100,000
+    });
+    test('weight in lb and kg', () {
+      expect(readInsideWeight('40,5', 'lb'), 40.5);
+      expect(readInsideWeight('2001', 'lb'), isNull);
+      expect(readInsideWeight('901', 'kg'), isNull);
+      expect(readInsideWeight('900', 'kg'), 900);
+    });
+  });
+
+  group('the draft', () {
+    test('nothing tapped', () {
+      expect(InsideDraft().problems(), ['inside_empty']);
+    });
+    test('a phone needs the price paid; other needs words', () {
+      final d = InsideDraft()
+        ..toggle('phone')
+        ..toggle('other');
+      expect(d.problems(), ['inside_paid_required', 'inside_other_required']);
+      d.paid['phone'] = 'lots';
+      expect(d.problems(), contains('inside_paid_invalid'));
+      d
+        ..paid['phone'] = '900'
+        ..otherText = 'rice cooker';
+      expect(d.problems(), isEmpty);
+    });
+    test('a bad weight is named in its unit', () {
+      final d = InsideDraft(weightUnit: 'kg')
+        ..toggle('clothes')
+        ..weight = '1000';
+      expect(d.problems(), ['weight_kg_invalid']);
+      d.weight = '';
+      expect(d.problems(), isEmpty, reason: 'the weight is optional');
+    });
+    test('the payload is the server shape, in picture order', () {
+      final d = InsideDraft()
+        ..toggle('clothes')
+        ..toggle('laptop')
+        ..toggle('phone')
+        ..counts['phone'] = 2
+        ..paid['phone'] = '900'
+        ..paid['laptop'] = r'$1,200'
+        ..weight = '40.5';
+      expect(d.toPayload(), {
+        'electronics': [
+          {'id': 'phone', 'quantity': 2, 'paidCents': 90000},
+          {'id': 'laptop', 'quantity': 1, 'paidCents': 120000},
+        ],
+        'goods': ['clothes'],
+        'weight': {'value': 40.5, 'unit': 'lb'},
+      });
+      expect(d.names(_en), 'Phone, Laptop, Clothes');
+    });
+    test('untapping a picture drops it', () {
+      final d = InsideDraft()
+        ..toggle('phone')
+        ..toggle('phone');
+      expect(d.picks, isEmpty);
+    });
+  });
+
+  group('on a request', () {
+    RequestDraft draft(RequestPieceDraft piece) => RequestDraft(
+      businessId: 'b1',
+      destinationCountryId: 'guinea',
+      handoff: requestHandoffBringIn,
+      pieces: [piece],
+    );
+
+    test('an air package with pictures needs no words', () {
+      const piece = RequestPieceDraft(
+        kind: requestPieceOther,
+        inside: {
+          'electronics': [],
+          'goods': ['clothes'],
+        },
+      );
+      expect(pieceNeedsDescription(piece), isFalse);
+      final body = submitRequestPayload(draft(piece));
+      final sent = (body['pieces'] as List).single as Map;
+      expect(sent['inside'], {
+        'electronics': [],
+        'goods': ['clothes'],
+      });
+      expect(sent.containsKey('description'), isFalse);
+    });
+
+    test('sea keeps asking for words', () {
+      const piece = RequestPieceDraft(kind: requestPieceOther);
+      expect(pieceNeedsDescription(piece), isTrue);
+    });
+
+    test('the inside codes point at the items', () {
+      for (final code in const [
+        'inside_empty',
+        'inside_paid_required',
+        'inside_paid_invalid',
+        'inside_other_required',
+        'inside_quantity_invalid',
+        'inside_invalid',
+      ]) {
+        expect(firstProblemSection([code]), RequestFormSection.items);
+      }
+    });
+
+    test('the basket sends the pictures, and names the row by them', () {
+      final basket = RequestBasket(
+        others: const [
+          BasketOther(
+            inside: {
+              'electronics': [],
+              'goods': ['clothes'],
+            },
+            insideNames: 'Clothes',
+          ),
+        ],
+      );
+      expect(basket.others.single.valid, isTrue);
+      expect(basket.others.single.name, 'Clothes');
+    });
+
+    test('staff read what the server stored', () {
+      final piece = RequestPiece.fromMap({
+        'id': 'p1',
+        'kind': 'box',
+        'description': '2 × Phone, bought for \$900 each · Clothes',
+        'inside': {
+          'electronics': [
+            {'id': 'phone', 'quantity': 2, 'paidCents': 90000},
+          ],
+          'goods': ['clothes', 'other'],
+          'otherText': 'rice cooker',
+          'weight': {'value': 40.5, 'unit': 'lb'},
+        },
+      });
+      final view = InsideView.from(piece.inside)!;
+      expect(InsideView.itemName(view.electronics.single, _en), '2 × Phone');
+      expect(InsideView.dollars(view.electronics.single.paidCents), r'$900');
+      expect(view.goodsLine(_en), 'Clothes, rice cooker');
+      expect(view.weightText('fr'), '40,5');
+      expect(
+        InsideView.from({
+          'goods': ['gold'],
+        }),
+        isNull,
+      );
+    });
+  });
+
+  group('a saved form', () {
+    test('keeps the pictures, the counts and what was typed', () {
+      final inside = InsideDraft(weightUnit: 'kg')
+        ..toggle('phone')
+        ..toggle('other')
+        ..counts['phone'] = 3
+        ..paid['phone'] = '450,50'
+        ..otherText = 'rice cooker'
+        ..weight = '12';
+      final now = DateTime.utc(2026, 12, 18, 12).millisecondsSinceEpoch;
+      final text = RequestFormDraft(
+        countryId: 'guinea',
+        mode: 'air',
+        others: const [''],
+        othersInside: [inside.toJson()],
+      ).serialize(now)!;
+      final back = RequestFormDraft.parse(text, nowMs: now)!;
+      final again = InsideDraft.fromJson(back.othersInside.single);
+      expect(again.toPayload(), inside.toPayload());
+      expect(again.paid['phone'], '450,50');
+      expect(again.weightUnit, 'kg');
+    });
+    test('an older saved form, or a broken one, gives empty pictures', () {
+      expect(InsideDraft.fromJson(null).picks, isEmpty);
+      final odd = InsideDraft.fromJson({
+        'picks': ['gold', 'phone', 'phone', 3],
+        'counts': {'phone': 999},
+        'paid': {'gold': '1'},
+        'weightUnit': 'stone',
+      });
+      expect(odd.picks, ['phone']);
+      expect(odd.countOf('phone'), insideMaxQuantity);
+      expect(odd.paid, isEmpty);
+      expect(odd.weightUnit, 'lb');
+    });
+  });
+
+  group('the words', () {
+    for (final locale in const [Locale('en'), Locale('fr')]) {
+      testWidgets('every picture has a name in ${locale.languageCode}', (
+        tester,
+      ) async {
+        late AppLocalizations l10n;
+        await tester.pumpWidget(
+          Localizations(
+            locale: locale,
+            delegates: AppLocalizations.localizationsDelegates,
+            child: Builder(
+              builder: (context) {
+                l10n = AppLocalizations.of(context)!;
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        final names = {
+          for (final id in [...insideElectronics, ...insideGoods])
+            insideName(l10n, id),
+        };
+        expect(names, hasLength(10), reason: 'no two pictures share a name');
+        if (locale.languageCode == 'fr') {
+          expect(insideName(l10n, 'phone'), 'Téléphone');
+          expect(
+            l10n.insBought('Téléphone', r'$900'),
+            r'Téléphone · acheté $900',
+          );
+        }
+      });
+    }
+  });
+}

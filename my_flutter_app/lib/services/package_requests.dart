@@ -482,6 +482,7 @@ class RequestPiece {
     this.dimsIn,
     this.car,
     this.said = '',
+    this.inside,
   });
 
   factory RequestPiece.fromMap(Object? value) {
@@ -513,8 +514,13 @@ class RequestPiece {
       dimsIn: RequestSize.fromMap(m['dimsIn']),
       car: _text(m['kind']) == requestPieceCar ? readCarDetails(m) : null,
       said: _text(m['said']),
+      inside: m['inside'] is Map ? _map(m['inside']) : null,
     );
   }
+
+  /// Air: what is inside (docs/PACKAGE_INSIDE.md), the server's map; read
+  /// it with `InsideView.from`.
+  final Map<String, dynamic>? inside;
 
   /// What the customer answered when a business asked about this item
   /// (docs/REQUEST_FIXES.md §1): shared with every business asked.
@@ -1835,6 +1841,7 @@ class RequestPieceDraft {
     this.boxSize = '',
     this.dimsIn,
     this.car,
+    this.inside,
   });
 
   /// A car: `{kind: "car", car: {year, make, model, runs, vin?, transport?}}`
@@ -1851,7 +1858,8 @@ class RequestPieceDraft {
       weightUnit = 'lb',
       sizePreset = '',
       boxSize = '',
-      dimsIn = null;
+      dimsIn = null,
+      inside = null;
 
   /// A box of a size (or typed inches, which decide the size), [quantity]
   /// of it: `{kind: "box", boxSize, dimsIn?, quantity, photoPaths?}`
@@ -1869,7 +1877,8 @@ class RequestPieceDraft {
        weightLb = null,
        weightUnit = 'lb',
        sizePreset = '',
-       car = null;
+       car = null,
+       inside = null;
 
   /// An item from the business's price list, [quantity] of it.
   const RequestPieceDraft.item({
@@ -1887,7 +1896,8 @@ class RequestPieceDraft {
        sizePreset = '',
        boxSize = '',
        dimsIn = null,
-       car = null;
+       car = null,
+       inside = null;
 
   /// A category priced by the weight: [weightLb] is the number typed, in
   /// [weightUnit] ("lb" or "kg"; the name is legacy), which always travels
@@ -1905,7 +1915,8 @@ class RequestPieceDraft {
        quantity = null,
        boxSize = '',
        dimsIn = null,
-       car = null;
+       car = null,
+       inside = null;
 
   final String kind;
   final String description;
@@ -1932,6 +1943,9 @@ class RequestPieceDraft {
 
   /// The car, for a `kind: "car"` piece.
   final BasketCar? car;
+
+  /// Air: what is inside (docs/PACKAGE_INSIDE.md), the server's shape.
+  final Map<String, Object?>? inside;
 
   bool get isCar => kind == requestPieceCar && car != null;
 
@@ -1961,6 +1975,7 @@ class RequestPieceDraft {
     boxSize: boxSize,
     dimsIn: dimsIn,
     car: car,
+    inside: inside,
   );
 }
 
@@ -2187,6 +2202,9 @@ List<String> validateRequestDraft(
               weight <= (kilos ? requestMaxWeightKg : requestMaxWeightLb))) {
         add(kilos ? 'weight_kg_invalid' : 'weight_invalid');
       }
+    } else if (piece.inside != null) {
+      // Air: the pictures say what it is; the server checks them
+      // (docs/PACKAGE_INSIDE.md) and writes the words.
     } else if (piece.kind != requestPieceBarrel && description.isEmpty) {
       add('piece_description_required');
     }
@@ -2209,6 +2227,7 @@ bool _inchesOk(double side) => side.isFinite && side >= 1 && side <= 120;
 /// Which piece fields a reason code points at, for the form to flag them.
 bool pieceNeedsDescription(RequestPieceDraft piece) =>
     !piece.fromList &&
+    piece.inside == null &&
     piece.kind != requestPieceBarrel &&
     piece.description.trim().isEmpty;
 
@@ -2293,6 +2312,7 @@ Map<String, Object?> requestPiecePayload(RequestPieceDraft p) {
     'kind': p.kind,
     if (p.description.trim().isNotEmpty) 'description': p.description.trim(),
     if (p.photoPaths.isNotEmpty) 'photoPaths': p.photoPaths,
+    if (p.inside != null) 'inside': p.inside,
   };
 }
 
@@ -2520,6 +2540,12 @@ const _sectionOfReason = <String, RequestFormSection>{
   'too_many_pieces': RequestFormSection.items,
   'piece_kind_invalid': RequestFormSection.items,
   'piece_description_required': RequestFormSection.items,
+  'inside_invalid': RequestFormSection.items,
+  'inside_empty': RequestFormSection.items,
+  'inside_quantity_invalid': RequestFormSection.items,
+  'inside_paid_required': RequestFormSection.items,
+  'inside_paid_invalid': RequestFormSection.items,
+  'inside_other_required': RequestFormSection.items,
   'quantity_invalid': RequestFormSection.items,
   'category_invalid': RequestFormSection.items,
   'weight_invalid': RequestFormSection.items,
@@ -2693,7 +2719,9 @@ bool estimateIsRaise({
 /// Null when the reason can be sent; else the server's code.
 String? estimateRaiseProblem(EstimateRaise? raise) {
   if (raise == null || raise.reason.isEmpty) return 'raise_reason_required';
-  if (!requestRaiseReasons.contains(raise.reason)) return 'raise_reason_invalid';
+  if (!requestRaiseReasons.contains(raise.reason)) {
+    return 'raise_reason_invalid';
+  }
   final words = raise.text.trim();
   if (words.length > requestRaiseTextMax) return 'raise_reason_invalid';
   if (raise.reason == 'other' && words.isEmpty) return 'raise_reason_required';
@@ -2988,8 +3016,7 @@ Map<String, Object?> sendEstimatePayload({
         {
           'id': piece.id,
           'cents': check.oneTotal ? 0 : (check.pieceCents[piece.id] ?? 0),
-          if (!check.oneTotal && check.freeIds.contains(piece.id))
-            'free': true,
+          if (!check.oneTotal && check.freeIds.contains(piece.id)) 'free': true,
           if (check.normalCents[piece.id] case final int normal)
             'normalCents': normal,
         },

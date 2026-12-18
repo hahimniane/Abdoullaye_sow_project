@@ -16,6 +16,7 @@ import '../services/package_price_list.dart' show priceCategoryOf;
 import '../services/estimate_display.dart';
 import '../services/package_asks.dart' show AskPriceRaise;
 import '../services/package_request_service.dart';
+import '../services/package_inside.dart' show InsideView;
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -148,7 +149,20 @@ String? requestPieceNote(AppLocalizations l10n, RequestPiece piece) {
   final car = piece.car == null
       ? null
       : carDetailLines(piece.car!, carWords(l10n)).join(' · ');
-  final parts = [?car, ?inches, if (note != null && note.isNotEmpty) note];
+  // Air: how each part of the package is priced (docs/PACKAGE_INSIDE.md).
+  final inside = InsideView.from(piece.inside);
+  final insideNote = inside == null
+      ? null
+      : [
+          if (inside.electronics.isNotEmpty) l10n.insPriceOnValue,
+          if (inside.goods.isNotEmpty) l10n.insWeighAtDropoff,
+        ].join(' ');
+  final parts = [
+    ?car,
+    ?inches,
+    if (note != null && note.isNotEmpty) note,
+    if (insideNote != null && insideNote.isNotEmpty) insideNote,
+  ];
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
@@ -324,6 +338,12 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'too_many_cars' => l10n.odrTooManyCars,
       'piece_kind_invalid' => l10n.prqErrPieceKind,
       'piece_description_required' => l10n.prqErrPieceDescription,
+      'inside_invalid' => l10n.insErrInvalid,
+      'inside_empty' => l10n.insErrEmptyAll,
+      'inside_quantity_invalid' => l10n.insErrQuantity,
+      'inside_paid_required' => l10n.insErrPaidAll,
+      'inside_paid_invalid' => l10n.insErrPaidBad,
+      'inside_other_required' => l10n.insErrOther,
       'text_too_long' => l10n.prqErrTextTooLong,
       'size_invalid' => l10n.wpkErrSizeInvalid,
       'too_many_photos' => l10n.prqErrTooManyPhotos,

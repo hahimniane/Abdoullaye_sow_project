@@ -21,6 +21,7 @@ import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
 import '../services/package_cars.dart';
 import '../services/package_form_clarity.dart';
+import '../services/package_inside.dart';
 import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
@@ -42,6 +43,7 @@ import '../widgets/package_form_clarity_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/ship_mode_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/package_inside_picker.dart';
 import '../widgets/request_car_card.dart';
 import '../widgets/structured_address_fields.dart';
 import 'package_ask_screen.dart';
@@ -187,18 +189,25 @@ class _CarLine {
   set value(BasketCar next) => _typed = next;
 }
 
-/// "Something else": described in words, with photos.
+/// "Something else": described in words, with photos. On air, what is
+/// inside as pictures instead (docs/PACKAGE_INSIDE.md).
 class _ElsePiece {
+  _ElsePiece({InsideDraft? inside}) : inside = inside ?? InsideDraft();
+
   final description = TextEditingController();
   final photos = <_Photo>[];
+  final InsideDraft inside;
 
-  BasketOther get value => BasketOther(
-    description: description.text,
-    photoPaths: [
-      for (final p in photos)
-        if (p.path.isNotEmpty) p.path,
-    ],
-  );
+  BasketOther valueFor({required bool air, required InsideLabel label}) =>
+      BasketOther(
+        description: air ? '' : description.text,
+        photoPaths: [
+          for (final p in photos)
+            if (p.path.isNotEmpty) p.path,
+        ],
+        inside: air ? inside.toPayload() : null,
+        insideNames: air ? inside.names(label) : '',
+      );
 }
 
 /// "Send a package": country, Sea or Air, what is being sent, how it gets to
@@ -504,6 +513,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           ),
       ],
       others: [for (final o in _others) o.description.text],
+      othersInside: [for (final o in _others) o.inside.toJson()],
       cars: [
         for (final c in _cars)
           DraftCar(
@@ -633,8 +643,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           }
           if (_cars.isNotEmpty) _startCarDone = true;
         }
-        for (final text in d.others) {
-          _others.add(_ElsePiece()..description.text = text);
+        for (var i = 0; i < d.others.length; i++) {
+          _others.add(
+            _ElsePiece(
+              inside: i < d.othersInside.length
+                  ? InsideDraft.fromJson(d.othersInside[i])
+                  : null,
+            )..description.text = d.others[i],
+          );
         }
         final offered = _offered;
         if (d.handoff == requestHandoffBringIn &&
@@ -736,6 +752,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     return _catalog;
   }
 
+  /// A picture's name in the reader's language (docs/PACKAGE_INSIDE.md).
+  String _insideLabel(String id) =>
+      insideName(AppLocalizations.of(context)!, id);
+
+  /// Air: what is wrong with the pictures of each package, as the server's
+  /// codes (the server checks them too).
+  List<String> _insideReasons() => _mode != 'air'
+      ? const []
+      : {for (final o in _others) ...o.inside.problems()}.toList();
+
   RequestBasket get _basket => RequestBasket(
     items: {
       for (final e in _qty.entries)
@@ -744,7 +770,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     weights: [for (final w in _weights) w.value],
     barrels: _barrels,
     boxes: [for (final b in _boxes) b.value],
-    others: [for (final o in _others) o.value],
+    others: [
+      for (final o in _others)
+        o.valueFor(air: _mode == 'air', label: _insideLabel),
+    ],
     cars: [for (final c in _cars) c.value],
   );
 
@@ -1588,12 +1617,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     }
     final option = row.option;
     final draft = _draft(option);
-    final reasons = validateRequestDraft(
-      draft,
-      option: option,
-      today: _today,
-      requireWindow: true,
-    );
+    final reasons = {
+      ...validateRequestDraft(
+        draft,
+        option: option,
+        today: _today,
+        requireWindow: true,
+      ),
+      ..._insideReasons(),
+    }.toList();
     if (reasons.isNotEmpty) {
       AppHaptics.refuse();
       setState(() {
@@ -2480,10 +2512,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   }
 
   List<Widget> _elsePieces(AppLocalizations l10n) {
+    final air = _mode == 'air';
     return [
-      RequestSectionTitle(l10n.spkElseTitle),
+      RequestSectionTitle(air ? l10n.insPackagesTitle : l10n.spkElseTitle),
       Text(
-        l10n.spkElseNote,
+        air ? l10n.insPackagesNote : l10n.insSeaNote,
         style: const TextStyle(
           fontSize: 14,
           height: 1.4,
@@ -2503,7 +2536,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                   _clear(const ['pieces_required']);
                 })
               : null,
-          label: Text(l10n.spkElseAdd),
+          label: Text(air ? l10n.insAddPackage : l10n.spkElseAdd),
         ),
       ),
     ];
@@ -2518,41 +2551,74 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             description: piece.description.text,
           ),
         );
+    final air = _mode == 'air';
+    final remove = IconButton(
+      key: Key('request-remove-else:$index'),
+      tooltip: l10n.prqRemovePiece,
+      visualDensity: VisualDensity.compact,
+      onPressed: () => setState(() {
+        _others.removeAt(index).description.dispose();
+      }),
+      icon: const Icon(Icons.close, size: 18, color: AppColors.muted),
+    );
     return RequestCard(
       key: ObjectKey(piece),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: Key('request-else-description:$index'),
-                  controller: piece.description,
-                  maxLength: requestMaxDescription,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setState(
-                    () => _clear(const ['piece_description_required']),
-                  ),
-                  decoration: InputDecoration(
-                    labelText: l10n.prqWhatIsIt,
-                    hintText: l10n.prqWhatIsItHint,
-                    counterText: '',
-                    errorText: bad ? l10n.prqErrPieceDescription : null,
+          if (air) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.insPackage,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
+                remove,
+              ],
+            ),
+            PackageInsidePicker(
+              key: Key('request-inside:$index'),
+              keyPrefix: 'request-inside:$index',
+              draft: piece.inside,
+              showErrors: _errors.any((e) => e.startsWith('inside_')),
+              onChanged: () => setState(
+                () => _clear(const [
+                  'inside_empty',
+                  'inside_paid_required',
+                  'inside_paid_invalid',
+                  'inside_other_required',
+                ]),
               ),
-              IconButton(
-                key: Key('request-remove-else:$index'),
-                tooltip: l10n.prqRemovePiece,
-                visualDensity: VisualDensity.compact,
-                onPressed: () => setState(() {
-                  _others.removeAt(index).description.dispose();
-                }),
-                icon: const Icon(Icons.close, size: 18, color: AppColors.muted),
-              ),
-            ],
-          ),
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: Key('request-else-description:$index'),
+                    controller: piece.description,
+                    maxLength: requestMaxDescription,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) => setState(
+                      () => _clear(const ['piece_description_required']),
+                    ),
+                    decoration: InputDecoration(
+                      labelText: l10n.prqWhatIsIt,
+                      hintText: l10n.insSeaHint,
+                      helperText: l10n.insSeaWriteName,
+                      counterText: '',
+                      errorText: bad ? l10n.prqErrPieceDescription : null,
+                    ),
+                  ),
+                ),
+                remove,
+              ],
+            ),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.sm,
@@ -2574,6 +2640,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 ),
             ],
           ),
+          if (piece.photos.isEmpty && !air)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l10n.insPhotoHint,
+                style: const TextStyle(fontSize: 14, color: AppColors.muted),
+              ),
+            ),
           if (piece.photos.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -3564,7 +3638,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       AppHaptics.refuse();
       return;
     }
-    final reasons = <String>{};
+    final reasons = <String>{..._insideReasons()};
     for (final row in picked) {
       reasons.addAll(
         validateRequestDraft(

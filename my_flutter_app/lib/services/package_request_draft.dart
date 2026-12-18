@@ -113,6 +113,7 @@ class RequestFormDraft {
     this.barrels = 0,
     this.boxes = const [],
     this.others = const [],
+    this.othersInside = const [],
     this.cars = const [],
     this.handoff = '',
     this.pickupStreet = '',
@@ -143,6 +144,10 @@ class RequestFormDraft {
   final int barrels;
   final List<DraftBox> boxes;
   final List<String> others;
+
+  /// Air: each "other" line's pictures (`InsideDraft.toJson`), by position;
+  /// missing in drafts saved before docs/PACKAGE_INSIDE.md.
+  final List<Map<String, Object?>> othersInside;
   final List<DraftCar> cars;
   final String handoff;
   final String pickupStreet;
@@ -184,6 +189,7 @@ class RequestFormDraft {
     'barrels': barrels,
     'boxes': [for (final b in boxes) b.toJson()],
     'others': others,
+    'othersInside': othersInside,
     'cars': [for (final c in cars) c.toJson()],
     'handoff': handoff,
     'pickupStreet': pickupStreet,
@@ -230,8 +236,7 @@ class RequestFormDraft {
       if (nowMs - saved > requestDraftMaxAge.inMilliseconds) return null;
       if (saved > nowMs + 60000) return null;
 
-      String? text(Object? v) =>
-          v is String && v.length <= _maxText ? v : null;
+      String? text(Object? v) => v is String && v.length <= _maxText ? v : null;
       int? whole(Object? v, int min, int max) =>
           v is int && v >= min && v <= max ? v : null;
 
@@ -341,6 +346,13 @@ class RequestFormDraft {
         if (t == null) return null;
         others.add(t);
       }
+      final othersInside = <Map<String, Object?>>[];
+      final rawInside = m['othersInside'];
+      if (rawInside is List && rawInside.length <= 50) {
+        for (final o in rawInside) {
+          othersInside.add(o is Map ? Map<String, Object?>.from(o) : {});
+        }
+      }
 
       final cars = <DraftCar>[];
       final rawCars = m['cars'];
@@ -383,6 +395,7 @@ class RequestFormDraft {
         barrels: barrels,
         boxes: boxes,
         others: others,
+        othersInside: othersInside,
         cars: cars,
         handoff: fields['handoff']!,
         pickupStreet: fields['pickupStreet']!,

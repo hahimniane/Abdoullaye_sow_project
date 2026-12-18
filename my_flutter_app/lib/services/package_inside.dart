@@ -1,0 +1,263 @@
+/// "What is inside?" on an air package (docs/PACKAGE_INSIDE.md).
+///
+/// Mirrors functions/package_inside.js and admin_web/src/lib/package-inside.ts:
+/// phones and other electronics say how many and the price paid for one (air
+/// prices them on value); everything else is a plain pick, weighed at
+/// drop-off, with an optional weight the customer may know.
+library;
+
+const insideElectronics = ['phone', 'laptop', 'tablet', 'electronics'];
+const insideGoods = ['clothes', 'shoes', 'food', 'beauty', 'medicine', 'other'];
+
+const insideMaxQuantity = 50;
+const insideMaxPaidCents = 10000000;
+const insideMaxOtherText = 60;
+const insideMaxWeightLb = 2000.0;
+const insideMaxWeightKg = 900.0;
+
+bool isInsideElectronic(String id) => insideElectronics.contains(id);
+
+/// Names a picture in the reader's language (the form passes its l10n).
+typedef InsideLabel = String Function(String id);
+
+/// "900", "$1,200", "450,50" to cents, or null when it does not read as a
+/// price.
+int? readPaidCents(String typed) {
+  var raw = typed.replaceAll(RegExp(r'[$\s]'), '');
+  raw = raw.replaceFirstMapped(RegExp(r',(\d{1,2})$'), (m) => '.${m[1]}');
+  raw = raw.replaceAll(',', '');
+  if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(raw)) return null;
+  final cents = (double.parse(raw) * 100).round();
+  return cents >= 1 && cents <= insideMaxPaidCents ? cents : null;
+}
+
+/// A typed weight ("10", "10,5") to a tenth, or null when blank or out of
+/// range.
+double? readInsideWeight(String typed, String unit) {
+  final raw = typed.trim().replaceFirst(',', '.');
+  if (!RegExp(r'^\d+(\.\d+)?$').hasMatch(raw)) return null;
+  final value = (double.parse(raw) * 10).round() / 10;
+  final max = unit == 'kg' ? insideMaxWeightKg : insideMaxWeightLb;
+  return value >= 0.1 && value <= max ? value : null;
+}
+
+/// What the customer tapped and typed, as the form keeps it.
+class InsideDraft {
+  InsideDraft({this.weightUnit = 'lb'});
+
+  final picks = <String>[];
+  final counts = <String, int>{};
+  final paid = <String, String>{};
+  String otherText = '';
+  String weight = '';
+  String weightUnit;
+
+  /// Kept in a saved form (package_request_draft.dart): what was typed,
+  /// as typed.
+  Map<String, Object?> toJson() => {
+    'picks': [...picks],
+    'counts': {...counts},
+    'paid': {...paid},
+    'otherText': otherText,
+    'weight': weight,
+    'weightUnit': weightUnit,
+  };
+
+  /// A saved one back; anything unreadable is left out, never a crash.
+  static InsideDraft fromJson(Object? raw) {
+    final d = InsideDraft();
+    if (raw is! Map) return d;
+    final known = {...insideElectronics, ...insideGoods};
+    final picks = raw['picks'];
+    if (picks is List) {
+      for (final p in picks) {
+        if (known.contains(p) && !d.picks.contains(p)) d.picks.add(p as String);
+      }
+    }
+    final counts = raw['counts'];
+    if (counts is Map) {
+      counts.forEach((k, v) {
+        if (isInsideElectronic('$k') && v is int) {
+          d.counts['$k'] = v.clamp(1, insideMaxQuantity);
+        }
+      });
+    }
+    final paid = raw['paid'];
+    if (paid is Map) {
+      paid.forEach((k, v) {
+        if (isInsideElectronic('$k') && v is String && v.length <= 20) {
+          d.paid['$k'] = v;
+        }
+      });
+    }
+    String text(Object? v, int max) =>
+        v is String ? (v.length > max ? v.substring(0, max) : v) : '';
+    d
+      ..otherText = text(raw['otherText'], insideMaxOtherText)
+      ..weight = text(raw['weight'], 10)
+      ..weightUnit = raw['weightUnit'] == 'kg' ? 'kg' : 'lb';
+    return d;
+  }
+
+  bool picked(String id) => picks.contains(id);
+
+  void toggle(String id) {
+    if (!picks.remove(id)) picks.add(id);
+  }
+
+  int countOf(String id) {
+    final n = counts[id];
+    return n != null && n >= 1 ? n : 1;
+  }
+
+  bool get hasGoods => insideGoods.any(picks.contains);
+
+  /// What is wrong, as the server's codes (empty when it can be sent).
+  List<String> problems() {
+    final out = <String>[];
+    void add(String code) {
+      if (!out.contains(code)) out.add(code);
+    }
+
+    if (picks.isEmpty) add('inside_empty');
+    for (final id in picks) {
+      if (!isInsideElectronic(id)) continue;
+      final typed = (paid[id] ?? '').trim();
+      if (typed.isEmpty) {
+        add('inside_paid_required');
+      } else if (readPaidCents(typed) == null) {
+        add('inside_paid_invalid');
+      }
+    }
+    if (picks.contains('other') && otherText.trim().isEmpty) {
+      add('inside_other_required');
+    }
+    if (otherText.trim().length > insideMaxOtherText) add('text_too_long');
+    if (weight.trim().isNotEmpty &&
+        readInsideWeight(weight, weightUnit) == null) {
+      add(weightUnit == 'kg' ? 'weight_kg_invalid' : 'weight_invalid');
+    }
+    return out;
+  }
+
+  /// The `inside` a piece sends, picks in the order of the pictures.
+  Map<String, Object?> toPayload() {
+    final goods = [
+      for (final id in insideGoods)
+        if (picks.contains(id)) id,
+    ];
+    final other = goods.contains('other')
+        ? otherText.replaceAll(RegExp(r'\s+'), ' ').trim()
+        : '';
+    final w = readInsideWeight(weight, weightUnit);
+    return {
+      'electronics': [
+        for (final id in insideElectronics)
+          if (picks.contains(id))
+            {
+              'id': id,
+              'quantity': countOf(id),
+              'paidCents': readPaidCents(paid[id] ?? '') ?? 0,
+            },
+      ],
+      'goods': goods,
+      if (other.isNotEmpty)
+        'otherText': other.length > insideMaxOtherText
+            ? other.substring(0, insideMaxOtherText)
+            : other,
+      if (w != null) 'weight': {'value': w, 'unit': weightUnit},
+    };
+  }
+
+  /// "Phone, Clothes": what a row or a reminder calls this package.
+  String names(InsideLabel label) => [
+    for (final id in [...insideElectronics, ...insideGoods])
+      if (picks.contains(id))
+        id == 'other' && otherText.trim().isNotEmpty
+            ? otherText.trim()
+            : label(id),
+  ].join(', ');
+}
+
+/// A stored `inside` as staff read it.
+class InsideView {
+  const InsideView({
+    required this.electronics,
+    required this.goods,
+    this.otherText = '',
+    this.weight,
+    this.weightUnit = 'lb',
+  });
+
+  final List<({String id, int quantity, int paidCents})> electronics;
+  final List<String> goods;
+  final String otherText;
+  final double? weight;
+  final String weightUnit;
+
+  /// Null when there is nothing readable.
+  static InsideView? from(Object? raw) {
+    if (raw is! Map) return null;
+    final electronics = <({String id, int quantity, int paidCents})>[];
+    for (final e
+        in raw['electronics'] is List ? raw['electronics'] as List : const []) {
+      if (e is! Map) continue;
+      final id = (e['id'] ?? '').toString();
+      final q = e['quantity'];
+      final p = e['paidCents'];
+      if (isInsideElectronic(id) && q is num && p is num) {
+        electronics.add((id: id, quantity: q.toInt(), paidCents: p.toInt()));
+      }
+    }
+    final goods = [
+      for (final g in raw['goods'] is List ? raw['goods'] as List : const [])
+        if (insideGoods.contains(g.toString())) g.toString(),
+    ];
+    if (electronics.isEmpty && goods.isEmpty) return null;
+    final w = raw['weight'];
+    return InsideView(
+      electronics: electronics,
+      goods: goods,
+      otherText: (raw['otherText'] ?? '').toString(),
+      weight: w is Map && w['value'] is num
+          ? (w['value'] as num).toDouble()
+          : null,
+      weightUnit: w is Map && w['unit'] == 'kg' ? 'kg' : 'lb',
+    );
+  }
+
+  static String _dollars(int cents) {
+    final whole = cents % 100 == 0;
+    final dollars = cents ~/ 100;
+    final grouped = dollars.toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+$)'),
+      (m) => '${m[1]},',
+    );
+    return whole
+        ? '\$$grouped'
+        : '\$$grouped.${(cents % 100).toString().padLeft(2, '0')}';
+  }
+
+  /// "\$900", "\$1,200.50".
+  static String dollars(int cents) => _dollars(cents);
+
+  /// "2 × Phone" or "Phone".
+  static String itemName(
+    ({String id, int quantity, int paidCents}) row,
+    InsideLabel label,
+  ) => row.quantity > 1 ? '${row.quantity} × ${label(row.id)}' : label(row.id);
+
+  /// "Clothes, Shoes".
+  String goodsLine(InsideLabel label) => [
+    for (final id in goods)
+      id == 'other' && otherText.isNotEmpty ? otherText : label(id),
+  ].join(', ');
+
+  /// The weight number as the reader writes it ("40.5" / "40,5"), or ''.
+  String weightText(String lang) {
+    final w = weight;
+    if (w == null) return '';
+    final s = w == w.roundToDouble() ? w.toInt().toString() : w.toString();
+    return lang == 'fr' ? s.replaceAll('.', ',') : s;
+  }
+}

@@ -26989,4 +26989,154 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rfxAddPhoto => 'Add a photo';
+
+  @override
+  String get insPhone => 'Phone';
+
+  @override
+  String get insLaptop => 'Laptop';
+
+  @override
+  String get insTablet => 'Tablet';
+
+  @override
+  String get insElectronics => 'Other electronics';
+
+  @override
+  String get insClothes => 'Clothes';
+
+  @override
+  String get insShoes => 'Shoes';
+
+  @override
+  String get insFood => 'Food';
+
+  @override
+  String get insBeauty => 'Beauty products';
+
+  @override
+  String get insMedicine => 'Medicine';
+
+  @override
+  String get insOther => 'Other';
+
+  @override
+  String get insTitle => 'What is inside?';
+
+  @override
+  String get insTapHint => 'Tap every picture that fits.';
+
+  @override
+  String get insElecTitle => 'Phones and electronics';
+
+  @override
+  String get insElecNote => 'Priced on the price you bought it for.';
+
+  @override
+  String get insHowMany => 'How many?';
+
+  @override
+  String get insPaidOne => 'What price did you buy it for?';
+
+  @override
+  String get insPaidEach => 'What price did you buy one for?';
+
+  @override
+  String get insPaidHelp =>
+      'The price you paid when you bought it. The business needs it to give you its price.';
+
+  @override
+  String get insErrPaid => 'Write the price you paid.';
+
+  @override
+  String get insErrPaidBad => 'Write the price you paid, in dollars.';
+
+  @override
+  String get insGoodsTitle => 'Everything else';
+
+  @override
+  String get insGoodsNote => 'Weighed when you bring it.';
+
+  @override
+  String get insOtherLabel => 'What is the other thing?';
+
+  @override
+  String get insOtherHint => 'e.g. a rice cooker';
+
+  @override
+  String get insErrOther => 'Say what the other thing is.';
+
+  @override
+  String get insWeightLabel => 'Do you know the weight? (optional)';
+
+  @override
+  String get insWeightHelp =>
+      'If you write it, the business can tell you the price before you come.';
+
+  @override
+  String get insErrEmpty => 'Tap what is inside.';
+
+  @override
+  String get insErrEmptyAll => 'Tap what is inside each package.';
+
+  @override
+  String get insErrInvalid => 'Tap what is inside again.';
+
+  @override
+  String get insErrQuantity => 'Say how many, from 1 to 50.';
+
+  @override
+  String get insErrPaidAll =>
+      'Write the price you paid for each phone or electronic item.';
+
+  @override
+  String get insPackagesTitle => 'Packages';
+
+  @override
+  String get insPackagesNote =>
+      'Tap what is inside each package. The business sends you its price on WhatsApp.';
+
+  @override
+  String get insPackage => 'Package';
+
+  @override
+  String get insAddPackage => 'Add a package';
+
+  @override
+  String get insInside => 'Inside';
+
+  @override
+  String insBought(String name, String price) {
+    return '$name · bought for $price';
+  }
+
+  @override
+  String insBoughtEach(String name, String price) {
+    return '$name · bought for $price each';
+  }
+
+  @override
+  String get insPriceOnValue => 'Price it on the value.';
+
+  @override
+  String insCustomerSays(String weight, String unit) {
+    return 'Customer says about $weight $unit';
+  }
+
+  @override
+  String get insWeighAtDropoff => 'Weigh it at drop-off.';
+
+  @override
+  String get insSeaNote =>
+      'By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp.';
+
+  @override
+  String get insSeaWriteName => 'Write the name of the thing.';
+
+  @override
+  String get insSeaHint => 'e.g. a TV, a generator, a mattress';
+
+  @override
+  String get insPhotoHint =>
+      'A photo, if you can. With a photo the business can give its price faster.';
 }

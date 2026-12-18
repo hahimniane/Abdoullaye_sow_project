@@ -253,6 +253,11 @@ void main() {
       await _tap(tester, 'request-bring-in');
       // Day and window, then people.
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('request-send')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.byKey(const Key('request-send')), findsOneWidget);
     });
 

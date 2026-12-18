@@ -208,14 +208,28 @@ class BasketWeight {
           (weightUnit == 'kg' ? PriceLimit.weightKg : PriceLimit.weightLb);
 }
 
-/// "Something else": described in words, priced by staff.
+/// "Something else": described in words, priced by staff. On air it says
+/// what is inside as pictures instead (docs/PACKAGE_INSIDE.md): [inside] is
+/// the server's shape and [insideNames] what a row calls it ("Phone,
+/// Clothes").
 class BasketOther {
-  const BasketOther({this.description = '', this.photoPaths = const []});
+  const BasketOther({
+    this.description = '',
+    this.photoPaths = const [],
+    this.inside,
+    this.insideNames = '',
+  });
 
   final String description;
   final List<String> photoPaths;
+  final Map<String, Object?>? inside;
+  final String insideNames;
 
-  bool get valid => description.trim().isNotEmpty;
+  bool get valid => inside != null || description.trim().isNotEmpty;
+
+  /// The words a row shows for it.
+  String get name =>
+      description.trim().isNotEmpty ? description.trim() : insideNames;
 }
 
 /// A line of boxes: [quantity] of one size, picked from the size pictures or
@@ -401,7 +415,7 @@ List<Map<String, Object?>> basketPricingPieces(
     if (b.valid) out.add(b.toPricingPiece());
   }
   for (final o in basket.others) {
-    if (o.valid) out.add({'kind': 'other', 'description': o.description});
+    if (o.valid) out.add({'kind': 'other', 'description': o.name});
   }
   // A car has no list price: it waits for the business's own.
   for (final c in basket.cars) {
@@ -466,7 +480,7 @@ List<PieceTag> basketPieceTags(
   }
   for (final o in basket.others) {
     if (o.valid) {
-      final text = o.description.trim();
+      final text = o.name;
       out.add(PieceTag(text.isEmpty ? names.other : text));
     }
   }
@@ -604,8 +618,10 @@ List<RequestPieceDraft> basketDrafts(
     out.add(
       RequestPieceDraft(
         kind: requestPieceOther,
-        description: o.description,
+        // Air: the server writes the words from what is inside.
+        description: o.inside != null ? '' : o.description,
         photoPaths: o.photoPaths,
+        inside: o.inside,
       ),
     );
   }
