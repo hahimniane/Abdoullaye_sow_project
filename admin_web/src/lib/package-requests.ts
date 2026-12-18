@@ -737,6 +737,7 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   question_required: "Choose a question or write one.",
   answer_required: "Write your answer.",
   estimate_all_declined: "You cannot take any item. Use Not for us instead.",
+  decline_after_agreed: "The customer already agreed. Take the item off when you receive the package, or cancel the request.",
   raise_reason_required: "The price is higher than the one you sent. Choose why.",
   raise_reason_invalid: "Say why the price is higher, in a few words.",
   ask_not_chosen: "The customer has not chosen you yet.",

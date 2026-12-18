@@ -7631,6 +7631,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "That item is not on the request any more. Close this and open it again.": "Cet article n’est plus sur la demande. Fermez puis rouvrez.",
   "Write your answer.": "Écrivez votre réponse.",
   "You cannot take any item. Use Not for us instead.": "Vous ne prenez aucun article. Utilisez plutôt Pas pour nous.",
+  "The customer already agreed. Take the item off when you receive the package, or cancel the request.": "Le client a déjà accepté. Retirez l’article à la réception du colis, ou annulez la demande.",
   "The price is higher than the one you sent. Choose why.": "Le prix est plus élevé que celui que vous avez envoyé. Choisissez pourquoi.",
   "Say why the price is higher, in a few words.": "Dites en quelques mots pourquoi le prix est plus élevé.",
   "More items than I counted": "Plus d’articles que j’avais compté",
