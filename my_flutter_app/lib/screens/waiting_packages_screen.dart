@@ -1122,7 +1122,7 @@ class ExpectedRequestCard extends StatelessWidget {
                         [
                           containerPiecesSummary(
                             l10n,
-                            requestLinePieces(request),
+                            requestSummaryPieces(request),
                           ),
                           if (request.destinationCountryName.isNotEmpty)
                             request.destinationCountryName,

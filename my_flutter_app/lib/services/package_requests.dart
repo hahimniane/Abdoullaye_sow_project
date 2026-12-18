@@ -2963,6 +2963,38 @@ List<lp.LinePiece> requestLinePieces(
     ),
 ];
 
+final _boxCountInWords = RegExp(r'^(\d{1,2}) ×');
+
+/// How many boxes a sized box line of a request stands for ("50 × Large
+/// box" is one line): its price block's quantity, else the count its words
+/// open with, else 1. Any other piece is 1.
+int requestBoxQuantity(RequestPiece piece) {
+  if (!piece.isSizedBox) return 1;
+  final fromPrice = piece.price?['quantity'];
+  if (fromPrice is int && fromPrice >= 1) return fromPrice;
+  final match = _boxCountInWords.firstMatch(piece.description);
+  final fromWords = match == null ? 1 : int.tryParse(match.group(1)!) ?? 1;
+  return fromWords < 1 ? 1 : fromWords;
+}
+
+/// What a request holds, for its card and its lists ("50 boxes, Glove"):
+/// [requestLinePieces] with each box line counted for the boxes it holds. A
+/// card that counted lines said "1 box" for 50 (R-WB2SJ, 2026-12-18: a
+/// business priced 50 boxes as one). Only for the summary line: Received
+/// and labels keep [requestLinePieces].
+List<lp.LinePiece> requestSummaryPieces(PackageRequest request) {
+  final byId = {for (final piece in request.pieces) piece.id: piece};
+  return [
+    for (final line in requestLinePieces(request))
+      for (
+        var i = 0;
+        i < (byId[line.id] == null ? 1 : requestBoxQuantity(byId[line.id]!));
+        i++
+      )
+        line,
+  ];
+}
+
 /// Where the Received sheet starts, as phase 1's pieces editor takes it: the
 /// request's pieces, ids kept, priced by [receivePrefillCents].
 ///

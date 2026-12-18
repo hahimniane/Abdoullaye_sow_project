@@ -667,7 +667,7 @@ class BusinessRequestCard extends StatelessWidget {
                         Text(
                           containerPiecesSummary(
                             l10n,
-                            requestLinePieces(request),
+                            requestSummaryPieces(request),
                           ),
                           key: const Key('request-card-pieces'),
                           maxLines: 1,
@@ -718,7 +718,7 @@ class BusinessRequestCard extends StatelessWidget {
                           if (!asking)
                             containerPiecesSummary(
                               l10n,
-                              requestLinePieces(request),
+                              requestSummaryPieces(request),
                             ),
                           if (request.destinationCountryName.isNotEmpty)
                             request.destinationCountryName,

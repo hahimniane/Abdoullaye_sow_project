@@ -345,7 +345,7 @@ class _WaitingRow extends StatelessWidget {
     final who = request.senderName.trim().isEmpty
         ? l10n.wrqCustomer
         : request.senderName.trim();
-    final what = containerPiecesSummary(l10n, requestLinePieces(request));
+    final what = containerPiecesSummary(l10n, requestSummaryPieces(request));
     final label = [
       who,
       what,

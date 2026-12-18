@@ -47,6 +47,32 @@ void main() {
     );
   });
 
+  test('a request card counts the boxes in a line, not the lines', () {
+    // R-WB2SJ: "50 × Large box" read "1 box" on the card.
+    final request = PackageRequest.fromMap('a', {
+      'businessId': 'b1',
+      'status': 'new',
+      'pieces': [
+        {
+          'id': 'p1',
+          'kind': 'box',
+          'boxSize': 'large',
+          'description': '50 × Large box',
+          'price': {'boxSize': 'large', 'quantity': 50},
+        },
+        {'id': 'p2', 'kind': 'other', 'description': 'Glove'},
+        {'id': 'p3', 'kind': 'barrel'},
+      ],
+    });
+    final summary = requestSummaryPieces(request);
+    expect(summary.where((p) => p.kind == 'box').length, 50);
+    expect(summary.where((p) => p.kind == 'other').length, 1);
+    expect(summary.where((p) => p.kind == 'barrel').length, 1);
+    // Received and labels still get one row per line.
+    expect(requestLinePieces(request).length, 3);
+    expect(requestBoxQuantity(threeLarge), 3);
+  });
+
   test('the price of one is multiplied; the price of all is taken as it is', () {
     expect(rowTotalCents('40', RowPriceMode.each, 3), 12000);
     expect(rowTotalCents('40', RowPriceMode.all, 3), 4000);

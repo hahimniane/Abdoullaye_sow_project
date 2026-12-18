@@ -13,19 +13,11 @@ import 'package_requests.dart';
 
 enum RowPriceMode { each, all }
 
-final _countInDescription = RegExp(r'^(\d{1,2}) ×');
-
 /// How many identical things a line the business prices itself holds: a
 /// sized box line's quantity when it is more than one, else 1. A line priced
 /// from the price list ([listCents] not null) is never typed, so it is 1.
-int quotedRowQuantity(RequestPiece piece, int? listCents) {
-  if (listCents != null || !piece.isSizedBox) return 1;
-  final fromPrice = piece.price?['quantity'];
-  if (fromPrice is int && fromPrice >= 1) return fromPrice > 1 ? fromPrice : 1;
-  final match = _countInDescription.firstMatch(piece.description);
-  final fromText = match == null ? 1 : int.tryParse(match.group(1)!) ?? 1;
-  return fromText > 1 ? fromText : 1;
-}
+int quotedRowQuantity(RequestPiece piece, int? listCents) =>
+    listCents != null ? 1 : requestBoxQuantity(piece);
 
 /// What the typed number makes for the whole line, in cents; null when it
 /// cannot be read.
