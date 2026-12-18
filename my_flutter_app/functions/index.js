@@ -53359,7 +53359,8 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
  * @param {number} nowMs Now.
  * @return {Promise<object>} {ask: view}.
  */
-async function packageAskPage(db, askDoc, nowMs) {
+async function packageAskPage(db, askDoc, nowMs, {partialAware = false} =
+{}) {
   await processPackageAsk(db, askDoc.id, nowMs);
   const fresh = await askDoc.ref.get();
   const ask = {id: fresh.id, ...fresh.data()};
@@ -53401,7 +53402,7 @@ async function packageAskPage(db, askDoc, nowMs) {
   }
   return {ask: packageAsks.askView(ask, children, {options,
     chosenBusinessPhone: phones[ask.chosenBusinessId] || "",
-    nextAskToken}, nowMs)};
+    nextAskToken, partialAware}, nowMs)};
 }
 
 /**
@@ -53462,6 +53463,9 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
     const ranks = packageAsks.ranks(children);
     const total = Number(chosen.estimate?.totalCents) || 0;
     const version = packageRequests.estimateVersion(chosen);
+    // A price that leaves items out: those items go off this business's
+    // request (kept in removedPieces); the customer was shown which.
+    const taken = packageRequests.takenPlan(chosen, nowMs);
     const sender = {name: String(ask.sender?.name || ""),
       phoneE164: String(ask.sender?.phoneE164 || ""),
       ...(ask.sender?.uid ? {uid: ask.sender.uid} : {})};
@@ -53500,6 +53504,7 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
       sender,
       receiver,
       ...where,
+      ...(taken || {}),
       ask: {...chosen.ask, state: packageAsks.ASK_STATE.CHOSEN,
         rank: ranks[chosen.id] || null, closedAtMs: 0},
       history: packageRequests.appendHistory(chosen.history, {
@@ -53573,7 +53578,8 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
     tx.create(db.collection(PACKAGE_ASK_PRICES).doc(), {
       countryId: String(ask.destinationCountryId || ""),
       shipMode: shipModeOf(ask.shipMode),
-      signature: packageAsks.askSignature(chosen.pieces),
+      signature: packageAsks.askSignature(taken ? taken.pieces :
+        chosen.pieces),
       itemsCents: Math.max(0, total - (Number(chosen.estimate?.
           pickupFeeCents) || 0)),
       businessId: chosen.businessId,
@@ -53742,9 +53748,11 @@ async function answerPackageAskQuestion(db, askDoc, data, nowMs) {
   }
   const ref = db.collection(PACKAGE_REQUESTS).doc(requestId);
   const result = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const child = snap.exists ? {id: snap.id, ...snap.data()} : null;
-    if (!child || child.askId !== askDoc.id) {
+    const kids = await tx.get(db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", askDoc.id));
+    const children = kids.docs.map((doc) => ({id: doc.id, ...doc.data()}));
+    const child = children.find((c) => c.id === requestId) || null;
+    if (!child) {
       throw requestError("failed-precondition", "ask_offer_unavailable");
     }
     if (child.ask?.state !== packageAsks.ASK_STATE.OPEN) {
@@ -53756,16 +53764,41 @@ async function answerPackageAskQuestion(db, askDoc, data, nowMs) {
     if (!found) {
       throw requestError("failed-precondition", "ask_offer_unavailable");
     }
-    if (found.answer) return {already: true, child};
-    const patch = {ask: {...child.ask, questions: questions.map((q) =>
-      q.id === questionId ? {...q, answer: body, answeredAtMs: nowMs} : q)},
-    updatedAt: FirestoreFieldValue.serverTimestamp()};
-    tx.update(ref, patch);
-    return {already: false, child: askChildAfter(child, patch)};
+    if (found.answer) return {already: true, child, others: []};
+    let next = {...child, ask: {...child.ask, questions: questions.map((q) =>
+      q.id === questionId ? {...q, answer: body,
+        answeredAtMs: Number(q.answeredAtMs) || nowMs} : q)}};
+    // About one item: the item says it for every business still asked, and
+    // their own open question about the same item is answered too.
+    const own = packageAsks.shareAnswerPatch(next, found.pieceId, body,
+        nowMs);
+    if (own) next = {...next, pieces: own.pieces, ask: own.ask};
+    tx.update(ref, {ask: next.ask,
+      ...(own ? {pieces: next.pieces} : {}),
+      updatedAt: FirestoreFieldValue.serverTimestamp()});
+    const others = [];
+    if (found.pieceId) {
+      for (const sibling of children) {
+        if (sibling.id === child.id ||
+            sibling.ask?.state !== packageAsks.ASK_STATE.OPEN) continue;
+        const target = packageRequests.siblingPieceId(child.pieces,
+            String(found.pieceId), sibling.pieces);
+        const shared = target ? packageAsks.shareAnswerPatch(sibling, target,
+            body, nowMs) : null;
+        if (!shared) continue;
+        tx.update(db.collection(PACKAGE_REQUESTS).doc(sibling.id), {
+          pieces: shared.pieces, ask: shared.ask,
+          updatedAt: FirestoreFieldValue.serverTimestamp()});
+        if (shared.answered) {
+          others.push({...sibling, pieces: shared.pieces, ask: shared.ask});
+        }
+      }
+    }
+    return {already: false, child: next, others};
   });
   if (!result.already) {
-    await notifyPackageAskBusiness(db, "ask_answer", result.child,
-        {answer: body});
+    await Promise.all([result.child, ...result.others].map((row) =>
+      notifyPackageAskBusiness(db, "ask_answer", row, {answer: body})));
   }
   return {success: true};
 }
@@ -53805,28 +53838,110 @@ async function packageAskAction(db, data, mapsKey) {
  * @param {object} args {ref, businessId, user, data {text}, nowMs}.
  * @return {Promise<object>} {success, questionId}.
  */
-async function sendPackageAskQuestion(db, {ref, businessId, user, data,
-  nowMs}) {
+async function sendPackageAskQuestion(db, {ref, businessId, user, uid,
+  data, nowMs}) {
   const name = requestStaffName(user);
   const result = await db.runTransaction(async (tx) => {
     const row = await readBusinessRequestIn(tx, ref, businessId);
-    const refusal = packageAsks.questionRefusal(row, data.text);
+    const refusal = packageAsks.questionRefusal(row, data.text,
+        {pieceId: data.pieceId, asks: data.asks});
     if (refusal) {
-      if (["question_required", "text_too_long", "ask_no_contact"]
-          .includes(refusal)) {
+      if (["question_required", "text_too_long", "ask_no_contact",
+        "question_piece_unknown"].includes(refusal)) {
         throw requestInvalid([refusal]);
       }
       throw requestError("failed-precondition", refusal);
     }
     const id = crypto.randomBytes(5).toString("hex");
-    tx.update(ref, requestPatch(row, {ask: {...row.ask, questions: [
-      ...row.ask.questions, {id, text: String(data.text).trim(),
-        byName: name, askedAtMs: nowMs, answer: "", answeredAtMs: 0}]}}));
+    const question = packageAsks.newQuestion(row, data,
+        {id, byName: name, nowMs});
+    const questions = [...(Array.isArray(row.ask.questions) ?
+      row.ask.questions : []), question];
+    // "Send a photo" of an item: the customer's next photo (the page, the
+    // app or a WhatsApp reply) lands on that item.
+    const photoAsk = question.asks.includes("photo") ?
+      packageRequests.questionPhotoAsk(row, question.pieceId,
+          {nowMs, uid: String(uid || ""), name}) : null;
+    tx.update(ref, requestPatch(row, {
+      ask: {...row.ask, questions},
+      ...(photoAsk ? {photoAsk} : {})}));
     return {id, askId: String(row.askId)};
   });
   await queuePackageAskMessage(db, {askId: result.askId,
     update: `ask_question_${result.id}`});
   return {success: true, questionId: result.id};
+}
+
+/**
+ * A business changed an offer the customer may already have seen (a new
+ * price, or an item it cannot take): an app notification every time, and
+ * the WhatsApp prices message at most once an hour for the ask. Before the
+ * first prices message has gone out, that message says it all. Never fails
+ * the price that was just sent.
+ *
+ * @param {object} db Firestore.
+ * @param {string} askId The ask.
+ * @param {string} requestId The business's request.
+ * @param {number} nowMs Now.
+ * @return {Promise<void>}
+ */
+async function tellPackageAskOfferChanged(db, askId, requestId, nowMs) {
+  try {
+    const askRef = db.collection(PACKAGE_ASKS).doc(askId);
+    const snap = await askRef.get();
+    if (!snap.exists) return;
+    const ask = {id: snap.id, ...snap.data()};
+    if (!(Number(ask.messages?.firstAtMs) > 0)) return;
+    await pushPackageAskChanged(db, ask, requestId);
+    const claimed = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(askRef);
+      const last = Number(fresh.data()?.messages?.changedAtMs) || 0;
+      if (!fresh.exists || nowMs - last < ASK_RESEND_GAP_MS) return false;
+      tx.update(askRef, {"messages.changedAtMs": nowMs});
+      return true;
+    });
+    if (claimed) {
+      await queuePackageAskMessage(db, {askId, update: "ask_changed",
+        rowKey: `ask_changed_${nowMs}`});
+    }
+  } catch (error) {
+    logger.warn("Offer change not told to the customer",
+        {askId, requestId, error: String(error?.message || error)});
+  }
+}
+
+/**
+ * The app notification of a changed offer, to the customer's own account
+ * (signed in when they asked, else the account of their verified number).
+ *
+ * @param {object} db Firestore.
+ * @param {object} ask The ask ({id, ...data}).
+ * @param {string} requestId The business's request.
+ * @return {Promise<"sent"|"not_sent">}
+ */
+async function pushPackageAskChanged(db, ask, requestId) {
+  const uid = await packageRequestOwnerUid(db, {sender: ask.sender || {}});
+  if (!uid) return "not_sent";
+  const user = (await db.collection("users").doc(uid).get()).data() || {};
+  const saved = ["preferredLanguage", "language", "locale"]
+      .some((key) => String(user[key] || "").trim());
+  const language = saved ? recipientLanguage(user) :
+    (ask.language === "fr" ? "fr" : "en");
+  const words = packageAsks.askChangedPushText(ask, language,
+      containerDestinationName(ask, null, "fr"));
+  const stored = await sendPreferenceNotification({
+    uid,
+    preferenceKey: "shipmentActivity",
+    title: words.title,
+    body: words.body,
+    data: {
+      type: "package_ask",
+      event: "ask_changed",
+      askToken: String(ask.token || ""),
+      requestId: String(requestId || ""),
+    },
+  });
+  return stored ? "sent" : "not_sent";
 }
 
 /**
@@ -54277,7 +54392,8 @@ exports.getPackageRequestByToken = onCall(
       // The page of an ask (docs/ASK_BUSINESSES.md §5.3).
       if (request.data?.askToken) {
         return packageAskPage(db, await packageAskByToken(db,
-            request.data.askToken), Date.now());
+            request.data.askToken), Date.now(),
+        {partialAware: request.data.partialAware === true});
       }
       const doc = await requestByToken(db, request.data?.token);
       const row = doc.data() || {};
@@ -54470,6 +54586,8 @@ exports.confirmPackageEstimate = onCall(
             nowMs);
         tx.update(doc.ref, requestPatch(row, {
           ...shown.patch,
+          // The items the business cannot take go off the request.
+          ...(packageRequests.takenPlan(row, nowMs) || {}),
           status: packageRequests.STATUS.CONFIRMED,
           confirmedVersion: version,
           confirmedAt: FirestoreTimestamp.fromMillis(nowMs),
@@ -55017,7 +55135,7 @@ exports.sendPackageEstimate = onCall(
         await processPackageAsk(db, String(first.askId), nowMs);
       }
       if (data.action === "question") {
-        return sendPackageAskQuestion(db, {ref, businessId, user, data,
+        return sendPackageAskQuestion(db, {ref, businessId, user, uid, data,
           nowMs});
       }
       const sent = await db.runTransaction(async (tx) => {
@@ -55032,6 +55150,13 @@ exports.sendPackageEstimate = onCall(
           packageRequests.cleanEstimateInput(data, row, nowMs);
         if (errors.length > 0) throw requestInvalid(errors);
         const asked = packageRequests.askIsOpen(row);
+        // A higher price says why (docs/REQUEST_FIXES.md): needed on a
+        // request open to several businesses, kept whenever it is given.
+        const raised = packageRequests.raiseDecision(row, body, data, {
+          required: asked, hasContact: asked ? packageAsks.hasContact : null});
+        if (raised.code) throw requestInvalid([raised.code]);
+        if (raised.raise) body.raise = raised.raise;
+        const sentBefore = Number(row.estimate?.totalCents) > 0;
         if (asked) {
           const late = packageAsks.priceSendRefusal(row, body.totalCents,
               nowMs);
@@ -55079,12 +55204,21 @@ exports.sendPackageEstimate = onCall(
             atMs: nowMs, action: "estimate_sent", byUid: uid, byName: name,
             version, totalCents: body.totalCents}),
         }));
+        // The customer is told when an offer they may have seen changes: a
+        // different total, or a different set of items taken.
+        const changed = sentBefore && (
+          body.totalCents !== Number(row.estimate.totalCents) ||
+          packageRequests.declinedPieceIds(body).join() !==
+            packageRequests.declinedPieceIds(row.estimate).join());
         return {version, ...after, totalCents: body.totalCents, asked,
-          askId: String(row.askId || "")};
+          askId: String(row.askId || ""), changed};
       });
       if (sent.asked) {
         // The ask's own messages tell the customer (no message per price).
         await processPackageAsk(db, sent.askId, nowMs);
+        if (sent.changed) {
+          await tellPackageAskOfferChanged(db, sent.askId, ref.id, nowMs);
+        }
         return {success: true, version: sent.version, status: sent.status,
           totalCents: sent.totalCents,
           reconfirmRequired: sent.reconfirmRequired,
@@ -55284,19 +55418,22 @@ async function pushPackagePhotoAsk(db, requestId, request,
  * @return {Promise<void>} Resolves when done.
  */
 async function sharePhotoWithAskSiblings(db, {ref, row, pieceId, upload,
-  uploader, fileId, nowMs}) {
+  uploader, fileId, nowMs, forQuestion = false}) {
   const ask = row.photoAsk;
-  if (!row.askId || ask?.source !== packageRequests.PHOTO_ASK.SOURCE_CUSTOMER) {
-    return;
-  }
+  const later = ask?.source === packageRequests.PHOTO_ASK.SOURCE_CUSTOMER;
+  // A photo a business asked for in a question goes to every business still
+  // in the ask: they price the same item.
+  if (!row.askId || (!later && !forQuestion)) return;
   try {
     const siblings = await db.collection(PACKAGE_REQUESTS)
         .where("askId", "==", row.askId).get();
     for (const doc of siblings.docs) {
       if (doc.id === ref.id) continue;
       const sibling = doc.data() || {};
-      const open = sibling.photoAsk && !sibling.photoAsk.doneAtMs &&
+      const waiting = sibling.photoAsk && !sibling.photoAsk.doneAtMs &&
         sibling.photoAsk.source === packageRequests.PHOTO_ASK.SOURCE_CUSTOMER;
+      const open = forQuestion ?
+        sibling.ask?.state === packageAsks.ASK_STATE.OPEN : waiting;
       const target = open ? packageRequests.siblingPieceId(row.pieces,
           pieceId, sibling.pieces) : "";
       if (!target) continue;
@@ -55304,7 +55441,7 @@ async function sharePhotoWithAskSiblings(db, {ref, row, pieceId, upload,
         await storePackageRequestPhoto(db, {ref: doc.ref, row: sibling,
           pieceId: target, upload, uploader,
           fileId: `${fileId}-${doc.id.slice(0, 8)}`, nowMs,
-          propagate: false});
+          propagate: false, shared: forQuestion});
       } catch (error) {
         logger.warn("Photo not shared with a sibling request",
             {requestId: doc.id, error: String(error?.message || error)});
@@ -55329,14 +55466,15 @@ async function sharePhotoWithAskSiblings(db, {ref, row, pieceId, upload,
  * @return {Promise<object>} {success, pieceId, done, photoCount}.
  */
 async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
-  uploader, fileId, nowMs, propagate = true}) {
+  uploader, fileId, nowMs, propagate = true, shared = false}) {
   const first = row || {};
   // Where the business console already reads: the business's folder.
   const path = `${packageRequests.PHOTO_ROOT}/` +
     `${String(first.businessId)}/${uploader}/${fileId}.${upload.ext}`;
   const data = {pieceId};
   // Refuse before storing anything when the decision is already no.
-  const early = packageRequests.addPhotoDecision(first, data, {nowMs, path});
+  const early = packageRequests.addPhotoDecision(first, data,
+      {nowMs, path, shared});
   if (early.code) {
     throw requestError("failed-precondition", early.code, early.details);
   }
@@ -55349,13 +55487,18 @@ async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
       const snap = await tx.get(ref);
       const current = snap.data() || {};
       const decision = packageRequests.addPhotoDecision(current, data,
-          {nowMs, path});
+          {nowMs, path, shared});
       if (decision.code) {
         throw requestError("failed-precondition", decision.code,
             decision.details);
       }
-      tx.update(ref, requestPatch(current, decision.patch));
-      return {...decision, row: {...current, ...decision.patch}};
+      // A photo of an item a business asked about answers that question.
+      const asked = current.askId ? packageAsks.questionPhotoPatch(current,
+          pieceId, nowMs) : null;
+      const patch = {...decision.patch, ...(asked ? {ask: asked} : {})};
+      tx.update(ref, requestPatch(current, patch));
+      return {...decision, row: {...current, ...patch},
+        forQuestion: Boolean(asked)};
     });
   } catch (error) {
     // A duplicate means the file is the one already attached: keep it.
@@ -55364,14 +55507,17 @@ async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
     }
     throw error;
   }
-  if (outcome.firstForPiece) {
+  if (outcome.forQuestion) {
+    await notifyPackageAskBusiness(db, "ask_answer",
+        {...outcome.row, id: ref.id}, {photo: true});
+  } else if (outcome.firstForPiece) {
     await notifyPackageRequestStaff(db, {
       businessId: String(outcome.row.businessId), requestId: ref.id,
       request: outcome.row, event: "photo_added"});
   }
   if (propagate) {
     await sharePhotoWithAskSiblings(db, {ref, row: outcome.row, pieceId,
-      upload, uploader, fileId, nowMs});
+      upload, uploader, fileId, nowMs, forQuestion: outcome.forQuestion});
   }
   return {success: true, pieceId,
     done: Boolean(outcome.row.photoAsk?.doneAtMs),
@@ -55403,8 +55549,14 @@ exports.addPackageRequestPhotoByToken = onCall(
         const askUpload = packageRequests.cleanPhotoUpload(data.imageBase64);
         if (askUpload.code) throw requestInvalid([askUpload.code]);
         const children = await packageAskChildren(db, askDoc.id);
-        const target = packageRequests.photoAskTargetForPhone(children,
-            Date.now());
+        // From a question's own answer box the page names the item; else
+        // the first asked item still without a photo.
+        const named = data.requestId && data.pieceId ?
+          children.find((c) => c.id === String(data.requestId) &&
+            c.ask?.state === packageAsks.ASK_STATE.OPEN) : null;
+        const target = named ? {requestId: named.id,
+          pieceId: String(data.pieceId).slice(0, 10), request: named} :
+          packageRequests.photoAskTargetForPhone(children, Date.now());
         if (!target) {
           throw requestError("failed-precondition", "photo_not_asked");
         }
@@ -55569,6 +55721,7 @@ exports.confirmPackageRequestByPhone = onCall(
         }
         if (decision.action === "already") return true;
         tx.update(ref, requestPatch(row, {
+          ...(packageRequests.takenPlan(row, nowMs) || {}),
           status: packageRequests.STATUS.CONFIRMED,
           confirmedVersion: data.version,
           confirmedAt: FirestoreTimestamp.fromMillis(nowMs),

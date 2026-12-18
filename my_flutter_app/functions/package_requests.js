@@ -234,7 +234,19 @@ const REQUEST_MESSAGES = Object.freeze({
   photo_duplicate: "That photo is already on the request.",
   photo_piece_unknown: "That piece is not on the request.",
   photo_bytes_invalid: "Use a JPEG, PNG or WebP photo under 2 MB.",
+  estimate_all_declined: "You take none of the items. Use \"Not for us\" " +
+    "instead.",
+  raise_reason_required: "Say why the new price is higher.",
+  raise_reason_invalid: "Choose a reason from the list, and write a few " +
+    "words for another reason (120 characters at most).",
 });
+
+// Why a business raised a price it had already sent (owner, 2026-12-18:
+// "when a business raises the price they should tell a reason"). The
+// customer is shown the old price, the new one and the reason.
+const RAISE_REASONS = Object.freeze(["more_items", "bigger", "typo",
+  "other"]);
+const RAISE_TEXT_MAX = 120;
 
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
 const isText = (value) => typeof value === "string";
@@ -1455,6 +1467,13 @@ function cleanEstimateInput(input, request, nowMs) {
       add("estimate_piece_unknown");
       continue;
     }
+    // "We cannot take this" (owner, 2026-12-18): the line has no price, is
+    // left out of the total and the customer is told.
+    if (row?.declined === true) {
+      given.set(id, {cents: 0, free: false, normalCents: null,
+        declined: true});
+      continue;
+    }
     const free = !oneTotal && row?.free === true;
     let normalCents = null;
     if (row?.normalCents !== undefined && row?.normalCents !== null) {
@@ -1488,8 +1507,15 @@ function cleanEstimateInput(input, request, nowMs) {
       const before = Array.isArray(request.estimate?.pieces) ?
         request.estimate.pieces.map((r) => ({id: r.id, priceCents: r.cents})) :
         null;
-      shares = priceMode.packagePiecePrices(data.itemsCents,
-          (request.pieces || []).map((p) => p.id), before);
+      // Only the pieces the business takes share the total.
+      const taken = (request.pieces || []).map((p) => p.id)
+          .filter((id) => given.get(id)?.declined !== true);
+      const split = priceMode.packagePiecePrices(data.itemsCents, taken,
+          before ? before.filter((r) => taken.includes(r.id)) : null);
+      shares = (request.pieces || []).map((p) => {
+        const at = taken.indexOf(p.id);
+        return at < 0 ? 0 : (split[at] ?? 0);
+      });
     }
   }
   const rows = [];
@@ -1499,6 +1525,10 @@ function cleanEstimateInput(input, request, nowMs) {
       return;
     }
     const line = given.get(piece.id);
+    if (line.declined) {
+      rows.push({id: piece.id, cents: 0, declined: true});
+      return;
+    }
     const listCents = estimateDisplay.listCentsOf(request, piece);
     if (line.normalCents !== null && listCents === null &&
         !oneTotal && line.normalCents < line.cents) {
@@ -1534,6 +1564,10 @@ function cleanEstimateInput(input, request, nowMs) {
   }
   const note = String(data.note ?? "").trim();
   if (note.length > LIMIT.NOTE) add("text_too_long");
+  // Refusing every line is "Not for us", not a price.
+  if (rows.length > 0 && rows.every((row) => row.declined === true)) {
+    add("estimate_all_declined");
+  }
   if (errors.length > 0) return {estimate: null, errors};
   const body = {
     totalCents: rows.reduce((sum, row) => sum + row.cents, 0) +
@@ -1551,6 +1585,120 @@ function cleanEstimateInput(input, request, nowMs) {
     body.forAll = true;
   }
   return {errors, estimate: body};
+}
+
+/**
+ * @param {?object} estimate A stored estimate.
+ * @return {string[]} The ids of the lines the business cannot take.
+ */
+function declinedPieceIds(estimate) {
+  return (Array.isArray(estimate?.pieces) ? estimate.pieces : [])
+      .filter((row) => row?.declined === true)
+      .map((row) => text(row.id, 10));
+}
+
+/**
+ * Whether a new price is a raise that needs a reason, and the reason to
+ * keep with it. A total that is higher only because the business now takes
+ * a line it had refused is not a raise.
+ *
+ * @param {object} request The stored request (its last estimate).
+ * @param {object} body The new estimate body (cleanEstimateInput).
+ * @param {object} input The callable data ({raise: {reason, text}}).
+ * @param {object} [args] {required: a raise without a reason is refused
+ *   (an ask to several businesses); hasContact: a check on the words}.
+ * @return {{code: ?string, raise: ?object}} `raise` {fromCents, reason,
+ *   text} to store on the estimate, null when the price did not go up.
+ */
+function raiseDecision(request, body, input, args = {}) {
+  const before = Number(request?.estimate?.totalCents) || 0;
+  const now = Number(body?.totalCents) || 0;
+  if (!(before > 0) || now <= before) return {code: null, raise: null};
+  const wasDeclined = new Set(declinedPieceIds(request.estimate));
+  const takesMore = (body.pieces || []).some((row) =>
+    row.declined !== true && wasDeclined.has(row.id));
+  if (takesMore) return {code: null, raise: null};
+  const given = input?.raise && typeof input.raise === "object" ?
+    input.raise : null;
+  if (!given) {
+    return args.required ? {code: "raise_reason_required", raise: null} :
+      {code: null, raise: {fromCents: before, reason: "", text: ""}};
+  }
+  const reason = text(given.reason, 20);
+  const words = String(given.text ?? "").trim();
+  if (!RAISE_REASONS.includes(reason) || words.length > RAISE_TEXT_MAX ||
+      (reason === "other" && !words)) {
+    return {code: "raise_reason_invalid", raise: null};
+  }
+  if (typeof args.hasContact === "function" && args.hasContact(words)) {
+    return {code: "ask_no_contact", raise: null};
+  }
+  return {code: null, raise: {fromCents: before, reason, text: words}};
+}
+
+/**
+ * The raises of a request's price the customer is shown, oldest first.
+ *
+ * @param {object} request A stored request.
+ * @return {object[]} [{fromCents, toCents, reason, text, atMs}], 5 at most.
+ */
+function raisesOf(request) {
+  const history = Array.isArray(request?.estimateHistory) ?
+    request.estimateHistory : [];
+  return history.filter((e) => e?.raise && Number(e.raise.fromCents) > 0)
+      .map((e) => ({
+        fromCents: Number(e.raise.fromCents),
+        toCents: Number(e.totalCents) || 0,
+        reason: RAISE_REASONS.includes(e.raise.reason) ? e.raise.reason : "",
+        text: text(e.raise.text, RAISE_TEXT_MAX),
+        atMs: Number(e.sentAtMs) || 0,
+      })).slice(-5);
+}
+
+/**
+ * What a request becomes once the customer accepts a price that leaves
+ * lines out: the refused pieces go off the request (kept in
+ * `removedPieces`, never thrown away) and the estimate keeps its rows, so
+ * the customer page can still say what was not taken.
+ *
+ * @param {object} request The stored request.
+ * @param {number} nowMs Now.
+ * @return {?object} The fields to write ({pieces, the piece counts,
+ *   removedPieces}); null when the estimate takes every piece.
+ */
+function takenPlan(request, nowMs) {
+  const declined = new Set(declinedPieceIds(request?.estimate));
+  const pieces = Array.isArray(request?.pieces) ? request.pieces : [];
+  const gone = pieces.filter((p) => declined.has(text(p.id, 10)));
+  if (gone.length === 0 || gone.length === pieces.length) return null;
+  const kept = pieces.filter((p) => !declined.has(text(p.id, 10)));
+  return {
+    pieces: kept,
+    ...pieceCounts(kept),
+    removedPieces: [...(Array.isArray(request.removedPieces) ?
+      request.removedPieces : []), ...gone.map((piece) => ({
+      ...piece, removedAtMs: nowMs, removedBy: "business"}))].slice(-60),
+  };
+}
+
+/**
+ * The lines a business does not take, for the customer: from the estimate's
+ * refused rows, named from the request's pieces (or the ones already taken
+ * off after the customer accepted).
+ *
+ * @param {object} request A stored request.
+ * @return {object[]} [{id, kind, description}].
+ */
+function declinedView(request) {
+  const ids = declinedPieceIds(request?.estimate);
+  if (ids.length === 0) return [];
+  const known = [...(Array.isArray(request.pieces) ? request.pieces : []),
+    ...(Array.isArray(request.removedPieces) ? request.removedPieces : [])];
+  return ids.map((id) => {
+    const piece = known.find((p) => text(p?.id, 10) === id) || {};
+    return {id, kind: text(piece.kind, 20),
+      description: text(piece.description, 120)};
+  });
 }
 
 /**
@@ -1698,7 +1846,10 @@ function sendLessOptions(request) {
   }
   const pieces = Array.isArray(request.pieces) ? request.pieces : [];
   const rows = new Map((estimate.pieces || []).map((row) => [row?.id, row]));
-  if (pieces.length < 1 || pieces.some((p) => !rows.has(p.id))) return null;
+  if (pieces.length < 1 || pieces.some((p) => !rows.has(p.id) ||
+      rows.get(p.id)?.declined === true)) {
+    return null;
+  }
   const oneTotal = estimate.oneTotal === true;
   return {
     pickupFeeCents: Number.isInteger(estimate.pickupFeeCents) ?
@@ -2111,6 +2262,45 @@ function photoLaterAsk(pieces, nowMs) {
 }
 
 /**
+ * "Send a photo" in a question about one item of an ask: the photo ask that
+ * makes the customer's next photo land on that item. An ask already open
+ * keeps its source and gains the item (first, so it is served first).
+ *
+ * @param {object} request The stored child request.
+ * @param {string} pieceId The item.
+ * @param {object} args {nowMs, uid, name}.
+ * @return {?object} The photoAsk to store; null when the item is unknown or
+ *   already has all the photos it can hold.
+ */
+function questionPhotoAsk(request, pieceId, args) {
+  const id = text(pieceId, 10);
+  const pieces = Array.isArray(request?.pieces) ? request.pieces : [];
+  const piece = pieces.find((p) => text(p.id, 10) === id);
+  if (!id || !piece) return null;
+  if ((piece.photoPaths || []).length >= LIMIT.PHOTOS_PER_PIECE) return null;
+  const nowMs = Number(args?.nowMs) || 0;
+  const previous = request.photoAsk && typeof request.photoAsk === "object" ?
+    request.photoAsk : null;
+  if (previous && !previous.doneAtMs) {
+    const others = (Array.isArray(previous.pieceIds) ? previous.pieceIds :
+      []).filter((other) => text(other, 10) !== id);
+    return {...previous, askedAtMs: nowMs, pieceIds: [id, ...others]};
+  }
+  return {
+    askedAtMs: nowMs,
+    askedByUid: text(args?.uid, 128),
+    askedByName: text(args?.name, 120),
+    note: "",
+    pieceIds: [id],
+    count: (Number(previous?.count) || 0) + 1,
+    doneAtMs: null,
+    source: PHOTO_ASK.SOURCE_BUSINESS,
+    reminders: 0,
+    nextReminderAtMs: nowMs + PHOTO_ASK.REMINDER_FIRST_MS,
+  };
+}
+
+/**
  * @param {object[]} history The stored history.
  * @param {?object} photoAsk What photoLaterAsk returned.
  * @param {string} name The customer's name.
@@ -2280,7 +2470,11 @@ function addPhotoDecision(request, data, args) {
   const ask = request.photoAsk && typeof request.photoAsk === "object" ?
     request.photoAsk : null;
   const asked = Array.isArray(ask?.pieceIds) ? ask.pieceIds : [];
-  if (!ask || !asked.includes(pieceId)) return {code: "photo_not_asked"};
+  // `shared`: the customer's photo for one business of an ask is handed to
+  // the others too, asked or not (they price the same item).
+  if (args?.shared !== true && (!ask || !asked.includes(pieceId))) {
+    return {code: "photo_not_asked"};
+  }
   const existing = Array.isArray(piece.photoPaths) ? piece.photoPaths : [];
   // The same stored file twice (a WhatsApp message delivered again): once.
   if (args?.path && pieces.some((p) => Array.isArray(p.photoPaths) &&
@@ -2294,7 +2488,7 @@ function addPhotoDecision(request, data, args) {
     {...p, photoPaths: [...existing, String(args.path)]} : p);
   const everyAskedHasPhoto = asked.every((id) => pieceHasPhoto(
       nextPieces.find((p) => text(p.id, 10) === id)));
-  const doneNow = !ask.doneAtMs && everyAskedHasPhoto;
+  const doneNow = Boolean(ask) && !ask.doneAtMs && everyAskedHasPhoto;
   const patch = {
     pieces: nextPieces,
     history: appendHistory(request.history, {
@@ -3138,8 +3332,13 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     estimate: estimate ? {
       version: estimateVersion(request),
       totalCents: Number(estimate.totalCents) || 0,
-      pieces: (estimate.pieces || []).map((row) => ({id: text(row.id, 10),
+      pieces: (estimate.pieces || []).filter((row) =>
+        row?.declined !== true).map((row) => ({id: text(row.id, 10),
         cents: Number(row.cents) || 0})),
+      // "We cannot take this" and a raised price with its reason
+      // (docs/REQUEST_FIXES.md).
+      declined: declinedView(request),
+      raises: raisesOf(request),
       // docs/PRICE_CLARITY.md: Free lines, quoted lines, the normal price
       // and what the customer saves; one total hides the line prices.
       clarity: estimateDisplay.estimateClarityView(estimate),
@@ -3382,6 +3581,14 @@ function requestNotificationText(event, request, language) {
 }
 
 module.exports = {
+  questionPhotoAsk,
+  RAISE_REASONS,
+  RAISE_TEXT_MAX,
+  declinedPieceIds,
+  raiseDecision,
+  raisesOf,
+  takenPlan,
+  declinedView,
   sendLessOptions,
   sendLessPlan,
   receivedLinesView,

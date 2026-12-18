@@ -176,6 +176,9 @@ const VARIABLE = Object.freeze({
   ENDS_EN: "endsEn",
   ENDS_FR: "endsFr",
   QUESTION: "question",
+  // The French half of a question about one item (the same words as
+  // QUESTION for a question a business typed itself).
+  QUESTION_FR: "questionFr",
   // Parked cars (docs/PARKING_WHATSAPP.md): the car ("2014 Toyota
   // Corolla"), the day it was parked, its daily rate, a payment's amount,
   // what has been paid in all, the balance sentence ("Balance owed: $45.00"
@@ -497,6 +500,8 @@ const FALLBACK = Object.freeze({
   [VARIABLE.ENDS_FR]: {fr: "bientôt"},
   [VARIABLE.QUESTION]: {en: "a question", fr: "une question",
     both: "a question / une question"},
+  [VARIABLE.QUESTION_FR]: {en: "une question", fr: "une question",
+    both: "une question"},
   // Never reached in practice: a parked car always has a make, a day and a
   // rate. These keep a blank from being refused.
   [VARIABLE.CAR_EN]: {en: "car"},
@@ -573,6 +578,7 @@ const MAX_PARAMETER = {
   [VARIABLE.ENDS_EN]: 40,
   [VARIABLE.ENDS_FR]: 40,
   [VARIABLE.QUESTION]: 300,
+  [VARIABLE.QUESTION_FR]: 300,
   [VARIABLE.CAR_EN]: 100,
   [VARIABLE.CAR_FR]: 100,
   [VARIABLE.CARS_EN]: 160,
@@ -981,7 +987,7 @@ const ASK_TEMPLATE_VARIABLES = Object.freeze({
   [ASK_TEMPLATE.QUESTION_2LANG]: Object.freeze([
     VARIABLE.NAME,
     VARIABLE.BUSINESS, VARIABLE.QUESTION,
-    VARIABLE.BUSINESS, VARIABLE.QUESTION,
+    VARIABLE.BUSINESS, VARIABLE.QUESTION_FR,
   ]),
 });
 
@@ -993,7 +999,7 @@ const ASK_TEMPLATE_VARIABLES = Object.freeze({
 function askTemplateForUpdate(update) {
   const value = String(update ?? "").trim();
   if (value === "ask_first" || value === "ask_summary" ||
-      value === "ask_resend") {
+      value === "ask_resend" || /^ask_changed(_|$)/.test(value)) {
     return ASK_TEMPLATE.PRICES_2LANG;
   }
   if (value === "ask_no_prices") return ASK_TEMPLATE.NO_PRICE_2LANG;
@@ -1012,7 +1018,11 @@ function askTemplateForUpdate(update) {
 function askTemplateMessage(args) {
   const template = askTemplateForUpdate(args?.update);
   if (!template) return null;
-  const values = args.values || {};
+  // A question a business typed itself reads the same in both halves.
+  const values = {...(args.values || {})};
+  if (!String(values[VARIABLE.QUESTION_FR] ?? "").trim()) {
+    values[VARIABLE.QUESTION_FR] = values[VARIABLE.QUESTION];
+  }
   const parameter = (value) => ({type: "text", text: value});
   return {
     messaging_product: "whatsapp",

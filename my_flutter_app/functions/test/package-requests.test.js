@@ -2088,3 +2088,178 @@ describe("photo reminders", () => {
         Date.UTC(2026, 10, 1, 15, 0, 0));
   });
 });
+
+// ---------------------------------------------------------------------------
+// docs/REQUEST_FIXES.md (owner, 2026-12-18): "the business should be able to
+// say they can deliver the first item and not the second", and "when a
+// business raises the price they should tell a reason".
+// ---------------------------------------------------------------------------
+
+describe("a line the business cannot take", () => {
+  const stored = () => ({...validate(submission()).record, status: "new"});
+
+  it("is left out of the total and needs no price", () => {
+    const ok = pr.cleanEstimateInput({pieces: [{id: "p1", cents: 15000},
+      {id: "p2", declined: true}]}, stored(), NOW);
+    assert.deepEqual(ok.errors, []);
+    assert.equal(ok.estimate.totalCents, 15000);
+    assert.deepEqual(ok.estimate.pieces[1], {id: "p2", cents: 0,
+      declined: true});
+    assert.deepEqual(pr.declinedPieceIds(ok.estimate), ["p2"]);
+  });
+
+  it("refusing every line is Not for us, not a price", () => {
+    assert.deepEqual(pr.cleanEstimateInput({pieces: [
+      {id: "p1", declined: true}, {id: "p2", declined: true}]}, stored(),
+    NOW).errors, ["estimate_all_declined"]);
+  });
+
+  it("one total is shared only by the lines taken", () => {
+    const ok = pr.cleanEstimateInput({oneTotal: true, itemsCents: 9000,
+      pieces: [{id: "p1"}, {id: "p2", declined: true}]}, stored(), NOW);
+    assert.deepEqual(ok.errors, []);
+    assert.deepEqual(ok.estimate.pieces.map((r) => [r.id, r.cents,
+      r.declined === true]), [["p1", 9000, false], ["p2", 0, true]]);
+    assert.equal(ok.estimate.totalCents, 9000);
+  });
+
+  it("is not part of the savings or the lines the customer is shown", () => {
+    const request = {...stored(), status: "estimate_sent", estimate: {
+      version: 1, totalCents: 15000, pickupFeeCents: 0,
+      pieces: [{id: "p1", cents: 15000}, {id: "p2", cents: 0,
+        declined: true}]}};
+    const view = pr.publicRequestView("r1", request).estimate;
+    assert.deepEqual(view.pieces, [{id: "p1", cents: 15000}]);
+    assert.equal(view.clarity.pieces.length, 1);
+    assert.equal(view.declined.length, 1);
+    assert.equal(view.declined[0].id, "p2");
+    assert.equal(pr.sendLessOptions({...request,
+      estimate: {...request.estimate, forAll: true}}), null);
+  });
+
+  it("goes off the request when the customer accepts, and is kept", () => {
+    const request = {...stored(), status: "estimate_sent", estimate: {
+      version: 1, totalCents: 15000, pickupFeeCents: 0,
+      pieces: [{id: "p1", cents: 15000}, {id: "p2", cents: 0,
+        declined: true}]}};
+    const plan = pr.takenPlan(request, NOW);
+    assert.deepEqual(plan.pieces.map((p) => p.id), ["p1"]);
+    assert.equal(plan.pieceCount, 1);
+    assert.deepEqual(plan.removedPieces.map((p) => [p.id, p.removedBy,
+      p.removedAtMs]), [["p2", "business", NOW]]);
+    // The page still says what was not taken, after the pieces are gone.
+    const after = {...request, ...plan};
+    assert.deepEqual(pr.declinedView(after).map((d) => d.id), ["p2"]);
+    assert.equal(pr.takenPlan(after, NOW), null);
+    // Nothing refused: nothing to do.
+    assert.equal(pr.takenPlan({...request, estimate: {
+      ...request.estimate, pieces: [{id: "p1", cents: 1},
+        {id: "p2", cents: 1}]}}, NOW), null);
+  });
+});
+
+describe("a raised price says why", () => {
+  const sent = (totalCents, pieces) => ({estimate: {version: 1, totalCents,
+    pieces: pieces || [{id: "p1", cents: totalCents}]},
+  estimateHistory: [{version: 1, totalCents, sentAtMs: NOW - HOUR}]});
+  const body = (totalCents, pieces) => ({totalCents,
+    pieces: pieces || [{id: "p1", cents: totalCents}]});
+
+  it("a first price, the same price and a lower price need nothing", () => {
+    assert.deepEqual(pr.raiseDecision({}, body(5000), {}, {required: true}),
+        {code: null, raise: null});
+    assert.deepEqual(pr.raiseDecision(sent(5000), body(5000), {},
+        {required: true}), {code: null, raise: null});
+    assert.deepEqual(pr.raiseDecision(sent(5000), body(4000), {},
+        {required: true}), {code: null, raise: null});
+  });
+
+  it("a higher price is refused without a reason where one is required",
+      () => {
+        assert.equal(pr.raiseDecision(sent(7500), body(101500), {},
+            {required: true}).code, "raise_reason_required");
+        // A request of one business from an older app: kept, no reason.
+        assert.deepEqual(pr.raiseDecision(sent(7500), body(101500), {}),
+            {code: null, raise: {fromCents: 7500, reason: "", text: ""}});
+      });
+
+  it("keeps the reason with the old price", () => {
+    assert.deepEqual(pr.raiseDecision(sent(7500), body(101500),
+        {raise: {reason: "more_items"}}, {required: true}),
+    {code: null, raise: {fromCents: 7500, reason: "more_items", text: ""}});
+    assert.deepEqual(pr.raiseDecision(sent(7500), body(8000),
+        {raise: {reason: "other", text: " Customs fee went up "}},
+        {required: true}).raise,
+    {fromCents: 7500, reason: "other", text: "Customs fee went up"});
+  });
+
+  it("refuses an unknown reason, another reason with no words, long words " +
+      "and contact details", () => {
+    const check = (raise, args = {required: true}) =>
+      pr.raiseDecision(sent(7500), body(8000), {raise}, args).code;
+    assert.equal(check({reason: "because"}), "raise_reason_invalid");
+    assert.equal(check({reason: "other", text: "  "}),
+        "raise_reason_invalid");
+    assert.equal(check({reason: "typo", text: "x".repeat(121)}),
+        "raise_reason_invalid");
+    assert.equal(check({reason: "other", text: "call 6465550100"},
+        {required: true, hasContact: (t) => /\d{7}/.test(t)}),
+    "ask_no_contact");
+  });
+
+  it("taking a line that was refused before is not a raise", () => {
+    const before = sent(5000, [{id: "p1", cents: 5000},
+      {id: "p2", cents: 0, declined: true}]);
+    assert.deepEqual(pr.raiseDecision(before, body(7000, [
+      {id: "p1", cents: 5000}, {id: "p2", cents: 2000}]), {},
+    {required: true}), {code: null, raise: null});
+  });
+
+  it("the customer is shown every raise, oldest first", () => {
+    const request = {estimateHistory: [
+      {version: 1, totalCents: 7500, sentAtMs: NOW - 3 * HOUR},
+      {version: 2, totalCents: 9000, sentAtMs: NOW - 2 * HOUR,
+        raise: {fromCents: 7500, reason: "typo", text: ""}},
+      {version: 3, totalCents: 8000, sentAtMs: NOW - HOUR},
+      {version: 4, totalCents: 101500, sentAtMs: NOW,
+        raise: {fromCents: 8000, reason: "other", text: "50 boxes"}}]};
+    assert.deepEqual(pr.raisesOf(request), [
+      {fromCents: 7500, toCents: 9000, reason: "typo", text: "",
+        atMs: NOW - 2 * HOUR},
+      {fromCents: 8000, toCents: 101500, reason: "other", text: "50 boxes",
+        atMs: NOW}]);
+    assert.deepEqual(pr.raisesOf({}), []);
+  });
+});
+
+describe("a photo asked for in a question about one item", () => {
+  const stored = () => ({...validate(submission()).record, status: "new"});
+
+  it("opens a photo ask for that item", () => {
+    const ask = pr.questionPhotoAsk(stored(), "p2",
+        {nowMs: NOW, uid: "u1", name: "Awa"});
+    assert.deepEqual([ask.pieceIds, ask.source, ask.doneAtMs, ask.count],
+        [["p2"], "business", null, 1]);
+    assert.equal(pr.questionPhotoAsk(stored(), "p9", {nowMs: NOW}), null);
+  });
+
+  it("joins an ask that is already open, served first", () => {
+    const request = {...stored(), photoAsk: {askedAtMs: NOW - HOUR,
+      pieceIds: ["p1"], source: "customer", doneAtMs: null, count: 0}};
+    const ask = pr.questionPhotoAsk(request, "p2", {nowMs: NOW});
+    assert.deepEqual([ask.pieceIds, ask.source, ask.askedAtMs],
+        [["p2", "p1"], "customer", NOW]);
+  });
+
+  it("a photo shared from another business of the ask needs no ask", () => {
+    const request = stored();
+    assert.equal(pr.addPhotoDecision(request, {pieceId: "p2"},
+        {nowMs: NOW, path: "a/b.jpg"}).code, "photo_not_asked");
+    const shared = pr.addPhotoDecision(request, {pieceId: "p2"},
+        {nowMs: NOW, path: "a/b.jpg", shared: true});
+    assert.equal(shared.code, undefined);
+    assert.deepEqual(shared.patch.pieces.find((p) => p.id === "p2")
+        .photoPaths.slice(-1), ["a/b.jpg"]);
+    assert.equal(shared.doneNow, false);
+  });
+});

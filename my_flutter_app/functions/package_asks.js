@@ -39,7 +39,9 @@ const ASK_TIMER = Object.freeze({
   ANSWER_MS: 24 * HOUR_MS,
   HOLD_MS: 48 * HOUR_MS,
   REMIND_BEFORE_MS: 6 * HOUR_MS,
-  QUESTIONS_PER_BUSINESS: 2,
+  // A question is about one item now (owner, 2026-12-18): one open question
+  // per item, 6 in all per business.
+  QUESTIONS_PER_BUSINESS: 6,
   QUESTION_MAX: 300,
   ANSWER_MAX: 500,
   MAX_BUSINESSES: 20,
@@ -70,8 +72,11 @@ const ASK_MESSAGES = Object.freeze({
   ask_price_higher: "A new price cannot be higher than the one you sent.",
   ask_no_contact: "Do not write phone numbers, links or emails. " +
     "The customer sees your name once they choose you.",
-  ask_question_limit: "You can ask the customer 2 questions at most.",
-  question_required: "Write your question.",
+  ask_question_limit: "You can ask the customer 6 questions at most.",
+  ask_question_open: "You already asked about this item. Wait for the " +
+    "customer's answer.",
+  question_piece_unknown: "That item is not on the request.",
+  question_required: "Choose what you need to know, or write your question.",
   ask_not_chosen: "The customer has not chosen this business yet.",
 });
 
@@ -401,7 +406,7 @@ function chooseDecision(ask, children, requestId, version, nowMs) {
  * @param {object} child The child request.
  * @param {number} totalCents The new total.
  * @param {number} nowMs Now.
- * @return {?string} ask_closed | ask_answer_late | ask_price_higher | null.
+ * @return {?string} ask_closed | ask_answer_late | null.
  */
 function priceSendRefusal(child, totalCents, nowMs) {
   if (child?.ask?.state !== ASK_STATE.OPEN) return "ask_closed";
@@ -412,30 +417,189 @@ function priceSendRefusal(child, totalCents, nowMs) {
   if (!sentBefore && answerBy && nowMs >= answerBy) {
     return "ask_answer_late";
   }
-  if (sentBefore && Number(totalCents) > Number(child.estimate.totalCents)) {
-    return "ask_price_higher";
+  // A higher price is allowed until the customer chooses, with a reason
+  // (owner, 2026-12-18; packageRequests.raiseDecision). `ask_price_higher`
+  // is no longer returned.
+  return null;
+}
+
+// What a business may ask about one item with a tap, and its words.
+const QUESTION_ASKS = Object.freeze(["what", "photo", "count", "size"]);
+const QUESTION_WORDS = Object.freeze({
+  en: {what: "What is it?", photo: "Please send a photo.",
+    count: "How many are there?", size: "What size is it?"},
+  fr: {what: "C'est quoi ?", photo: "Merci d'envoyer une photo.",
+    count: "Combien y en a-t-il ?", size: "Quelle est sa taille ?"},
+});
+
+/**
+ * @param {*} value What the caller sent as `asks`.
+ * @return {string[]} The known ready questions, in their fixed order.
+ */
+function cleanQuestionAsks(value) {
+  const given = Array.isArray(value) ? value.map((v) => plain(v)) : [];
+  return QUESTION_ASKS.filter((code) => given.includes(code));
+}
+
+/**
+ * @param {object} question A stored question.
+ * @return {boolean} Whether the customer answered it (words or a photo).
+ */
+function questionAnswered(question) {
+  return Boolean(plain(question?.answer)) ||
+    Number(question?.answeredAtMs) > 0;
+}
+
+/**
+ * Whether a business may ask the customer a question, about the whole
+ * request or about one item.
+ *
+ * @param {object} child The child request.
+ * @param {string} value The business's own words.
+ * @param {object} [about] {pieceId, asks}: the item and the ready questions.
+ * @return {?string} ask_closed | ask_question_limit | question_piece_unknown
+ *   | ask_question_open | question_required | text_too_long |
+ *   ask_no_contact | null.
+ */
+function questionRefusal(child, value, about = {}) {
+  if (child?.ask?.state !== ASK_STATE.OPEN) return "ask_closed";
+  const questions = Array.isArray(child.ask.questions) ?
+    child.ask.questions : [];
+  if (questions.length >= ASK_TIMER.QUESTIONS_PER_BUSINESS) {
+    return "ask_question_limit";
   }
+  const pieceId = plain(about?.pieceId).slice(0, 10);
+  if (pieceId) {
+    if (!(child.pieces || []).some((p) => plain(p?.id) === pieceId)) {
+      return "question_piece_unknown";
+    }
+    if (questions.some((q) => plain(q.pieceId) === pieceId &&
+        !questionAnswered(q))) {
+      return "ask_question_open";
+    }
+  }
+  const body = plain(value);
+  if (!body && cleanQuestionAsks(about?.asks).length === 0) {
+    return "question_required";
+  }
+  if (body.length > ASK_TIMER.QUESTION_MAX) return "text_too_long";
+  if (hasContact(body)) return "ask_no_contact";
   return null;
 }
 
 /**
- * Whether a business may ask the customer a question.
+ * The words of a question in one language: the item it is about, the ready
+ * questions, then the business's own words. One line, 300 characters at
+ * most (the WhatsApp template's limit).
+ *
+ * @param {object} args {pieceTitle, asks, text}.
+ * @param {"en"|"fr"} language The language.
+ * @return {string} "Glove: What is it? Please send a photo."
+ */
+function questionWords({pieceTitle, asks, text}, language) {
+  const fr = language === "fr";
+  const words = QUESTION_WORDS[fr ? "fr" : "en"];
+  const ready = cleanQuestionAsks(asks).map((code) => words[code]);
+  const own = plain(text).replace(/\s+/g, " ");
+  const title = plain(pieceTitle).replace(/\s+/g, " ").slice(0, 60);
+  const body = [...ready, own].filter(Boolean).join(" ");
+  const line = title ? (fr ? `« ${title} » : ${body}` :
+    `"${title}": ${body}`) : body;
+  return line.slice(0, ASK_TIMER.QUESTION_MAX);
+}
+
+/**
+ * A photo came in for an item: the open question about that item that asked
+ * for one is answered by it.
  *
  * @param {object} child The child request.
- * @param {string} value The question.
- * @return {?string} ask_closed | ask_question_limit | question_required |
- *   text_too_long | ask_no_contact | null.
+ * @param {string} pieceId The item that got the photo.
+ * @param {number} nowMs Now.
+ * @return {?object} The child's `ask` with the question marked, or null.
  */
-function questionRefusal(child, value) {
-  if (child?.ask?.state !== ASK_STATE.OPEN) return "ask_closed";
-  const asked = Array.isArray(child.ask.questions) ?
-    child.ask.questions.length : 0;
-  if (asked >= ASK_TIMER.QUESTIONS_PER_BUSINESS) return "ask_question_limit";
-  const body = plain(value);
-  if (!body) return "question_required";
-  if (body.length > ASK_TIMER.QUESTION_MAX) return "text_too_long";
-  if (hasContact(body)) return "ask_no_contact";
-  return null;
+function questionPhotoPatch(child, pieceId, nowMs) {
+  const questions = Array.isArray(child?.ask?.questions) ?
+    child.ask.questions : [];
+  const id = plain(pieceId);
+  const hit = questions.find((q) => plain(q.pieceId) === id &&
+    cleanQuestionAsks(q.asks).includes("photo") && !(Number(q.photoAtMs) > 0));
+  if (!id || !hit) return null;
+  return {...child.ask, questions: questions.map((q) => q === hit ?
+    {...q, photoAtMs: nowMs,
+      answeredAtMs: Number(q.answeredAtMs) || nowMs} : q)};
+}
+
+/**
+ * The customer's words about an item reach every business still in the ask:
+ * the item says them ("said"), and an open question a business had about
+ * the same item is answered by them.
+ *
+ * @param {object} child A child request of the ask.
+ * @param {string} pieceId The item in THIS child ("" for a question about
+ *   the whole request: nothing is shared).
+ * @param {string} answer The customer's words.
+ * @param {number} nowMs Now.
+ * @return {?{pieces: object[], ask: object, answered: boolean}} What to
+ *   write on the child, null when nothing changes. `answered`: one of its
+ *   own open questions was answered by this.
+ */
+function shareAnswerPatch(child, pieceId, answer, nowMs) {
+  const id = plain(pieceId);
+  const words = plain(answer).slice(0, ASK_TIMER.ANSWER_MAX);
+  const pieces = Array.isArray(child?.pieces) ? child.pieces : [];
+  if (!id || !words || !pieces.some((p) => plain(p?.id) === id)) return null;
+  const questions = Array.isArray(child.ask?.questions) ?
+    child.ask.questions : [];
+  let answered = false;
+  const nextQuestions = questions.map((q) => {
+    if (plain(q.pieceId) !== id || plain(q.answer)) return q;
+    answered = true;
+    return {...q, answer: words,
+      answeredAtMs: Number(q.answeredAtMs) || nowMs};
+  });
+  return {
+    pieces: pieces.map((p) => plain(p?.id) === id ? {...p, said: words} : p),
+    ask: {...child.ask, questions: nextQuestions},
+    answered,
+  };
+}
+
+/**
+ * The question to store: its words in both languages (old apps and the
+ * WhatsApp message show them as they are), the item and the ready
+ * questions.
+ *
+ * @param {object} child The child request.
+ * @param {object} data {text, pieceId, asks}.
+ * @param {object} meta {id, byName, nowMs}.
+ * @return {object} The stored question.
+ */
+function newQuestion(child, data, meta) {
+  const pr = requests();
+  const pieceId = plain(data?.pieceId).slice(0, 10);
+  const piece = pieceId ? (child.pieces || []).find((p) =>
+    plain(p?.id) === pieceId) : null;
+  const asks = piece ? cleanQuestionAsks(data?.asks) : [];
+  const own = plain(data?.text);
+  // An item with no description is called by its kind ("Barrel").
+  const cap = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+  const title = (language) => plain(piece.description) ?
+    pr.pieceTitle(piece, language) : cap(pr.pieceTitle(piece, language));
+  const words = (language) => questionWords({
+    pieceTitle: piece ? title(language) : "", asks, text: own}, language);
+  return {
+    id: plain(meta.id),
+    text: words("en"),
+    textFr: words("fr"),
+    words: own,
+    pieceId: piece ? pieceId : "",
+    asks,
+    byName: plain(meta.byName),
+    askedAtMs: Number(meta.nowMs) || 0,
+    answer: "",
+    answeredAtMs: 0,
+    photoAtMs: 0,
+  };
 }
 
 /**
@@ -559,6 +723,52 @@ function isSlow(stats) {
 const iso = (ms) => Number(ms) > 0 ? new Date(Number(ms)).toISOString() : "";
 
 /**
+ * A business's note as the customer reads it. A page or app that does not
+ * know about refused lines yet (it did not say `partialAware`) gets them as
+ * a first sentence of the note, so no version shows a price that leaves
+ * items out without saying so.
+ *
+ * @param {string} note The business's note.
+ * @param {object[]} declined declinedView rows.
+ * @param {boolean} aware Whether the reader shows refused lines itself.
+ * @param {string} language The ask's language.
+ * @return {string} The note, 300 characters at most.
+ */
+function offerNote(note, declined, aware, language) {
+  const own = plain(note);
+  if (aware || !declined || declined.length === 0) return own.slice(0, 300);
+  const fr = language === "fr";
+  const names = declined.map((d) => plain(d.description) ||
+    (fr ? "un article" : "one item")).join(", ");
+  const lead = fr ? `Ne prend pas : ${names}.` : `Cannot take: ${names}.`;
+  return `${lead} ${own}`.trim().slice(0, 300);
+}
+
+/**
+ * The app notification a customer gets when a business changes an offer
+ * they may already have looked at (a new price, or an item it cannot take).
+ *
+ * @param {object} ask The ask.
+ * @param {"en"|"fr"} language The reader's language.
+ * @param {string} [destinationFr] The destination's French name.
+ * @return {{title: string, body: string}}
+ */
+function askChangedPushText(ask, language, destinationFr = "") {
+  const fr = language === "fr";
+  const to = fr ? plain(destinationFr || ask?.destinationCountryName) :
+    plain(ask?.destinationCountryName);
+  return fr ? {
+    title: "Une offre a changé",
+    body: `Une entreprise a modifié son offre pour votre envoi` +
+      `${to ? ` vers ${to}` : ""}. Touchez pour voir le nouveau prix.`,
+  } : {
+    title: "An offer changed",
+    body: `A business changed its offer for your package` +
+      `${to ? ` to ${to}` : ""}. Tap to see the new price.`,
+  };
+}
+
+/**
  * The customer's view of an ask (the token is the capability). A business's
  * price, rating and answers only; never another customer's data and never a
  * business's phone before it is chosen.
@@ -591,8 +801,14 @@ function askView(ask, children, extras, nowMs) {
     const fee = estimate ? Number(estimate.pickupFeeCents) || 0 : null;
     const action = decisionFor(child).action;
     const rating = Number(option.rating);
+    // "We cannot take this": the lines this business leaves out, so its
+    // price is never compared with one for everything as if they were equal.
+    const declined = estimate ? requests().declinedView(child) : [];
+    const lines = estimate ? (estimate.pieces || []).filter((row) =>
+      row?.declined !== true) : [];
     return {
       sortCents: hasPrice(child) ? Number(child.estimate.totalCents) : null,
+      partial: declined.length > 0,
       order: position(child),
       offer: {
         requestId: child.id,
@@ -612,22 +828,36 @@ function askView(ask, children, extras, nowMs) {
         totalCents: total,
         itemsCents: estimate ? Math.max(0, total - fee) : null,
         pickupFeeCents: fee,
-        pieces: estimate ? (estimate.pieces || []).map((row) => ({
-          id: plain(row.id).slice(0, 10), cents: Number(row.cents) || 0})) :
-          [],
+        pieces: lines.map((row) => ({
+          id: plain(row.id).slice(0, 10), cents: Number(row.cents) || 0})),
+        declined,
+        takes: estimate ? {count: lines.length,
+          of: lines.length + declined.length} : null,
+        // A price that went up: old price, new price and the reason.
+        raises: estimate ? requests().raisesOf(child).map((r) => ({
+          fromCents: r.fromCents, toCents: r.toCents, reason: r.reason,
+          text: r.text, at: iso(r.atMs)})) : [],
         // docs/PRICE_CLARITY.md: Free / quoted lines, normal price, saving.
         clarity: estimate ?
           estimateClarityView(estimate) : null,
-        note: estimate ? plain(estimate.note).slice(0, 300) : "",
+        note: estimate ? offerNote(estimate.note, declined,
+            extras?.partialAware === true, ask.language) : "",
         sentAt: estimate ? iso(estimate.sentAtMs ||
           requests().toMillis(estimate.sentAt)) : "",
         choosable: action === "choose" || action === "switch",
         questions: (child.ask?.questions || []).map((q) => ({
           id: plain(q.id).slice(0, 40),
           text: plain(q.text).slice(0, ASK_TIMER.QUESTION_MAX),
+          textFr: plain(q.textFr || q.text).slice(0,
+              ASK_TIMER.QUESTION_MAX),
+          words: plain(q.words).slice(0, ASK_TIMER.QUESTION_MAX),
+          pieceId: plain(q.pieceId).slice(0, 10),
+          asks: cleanQuestionAsks(q.asks),
           askedAt: iso(q.askedAtMs),
           answer: plain(q.answer).slice(0, ASK_TIMER.ANSWER_MAX),
           answeredAt: iso(q.answeredAtMs),
+          photo: Number(q.photoAtMs) > 0,
+          answered: questionAnswered(q),
         })),
         when: {
           timeZone: requests().businessTimeZone(option.timeZone),
@@ -638,10 +868,12 @@ function askView(ask, children, extras, nowMs) {
       },
     };
   });
-  const rank = (row) => row.sortCents !== null ? 0 :
-    (row.offer.state === "waiting" ? 1 : 2);
+  // Prices for everything first (lowest first), then prices that leave
+  // items out, then the businesses still to answer.
+  const rank = (row) => row.sortCents !== null ? (row.partial ? 1 : 0) :
+    (row.offer.state === "waiting" ? 2 : 3);
   rows.sort((a, b) => rank(a) - rank(b) ||
-    (rank(a) === 0 ? a.sortCents - b.sortCents : 0) || a.order - b.order ||
+    (rank(a) <= 1 ? a.sortCents - b.sortCents : 0) || a.order - b.order ||
     a.offer.requestId.localeCompare(b.offer.requestId));
   const offers = rows.map((row) => row.offer);
   const pricedRows = rows.filter((row) => row.sortCents !== null);
@@ -671,6 +903,8 @@ function askView(ask, children, extras, nowMs) {
       boxSize: plain(p.boxSize).slice(0, 10),
       dimsIn: p.dimsIn || null,
       photoCount: Array.isArray(p.photoPaths) ? p.photoPaths.length : 0,
+      // What the customer answered about this item (every business sees it).
+      said: plain(p.said).slice(0, ASK_TIMER.ANSWER_MAX),
       ...requests().carView(p.car),
     })),
     count: Number(ask.count) || list.length,
@@ -704,8 +938,10 @@ function askView(ask, children, extras, nowMs) {
     } : null,
     // The customer said "add the photo later" and no photo has been given
     // yet for some business of the ask: the page offers the upload.
+    // ... or a business asked for a photo of an item in a question.
     photoAskOpen: phase === ASK_STATUS.OPEN && list.some((c) =>
-      c.photoAsk && !c.photoAsk.doneAtMs && c.photoAsk.source === "customer"),
+      c.photoAsk && !c.photoAsk.doneAtMs && (c.photoAsk.source === "customer" ||
+        c.ask?.state === ASK_STATE.OPEN)),
     canChoose: phase === ASK_STATUS.OPEN && offers.some((o) => o.choosable),
     canSwitch,
     canAskAgain: (phase === ASK_STATUS.ENDED ||
@@ -805,6 +1041,13 @@ function rankText(rank, language) {
  */
 function pricesText(priced, asked, answered, update, language) {
   const fr = language === "fr";
+  if (update === "ask_changed") {
+    const ready = fr ? (priced === 1 ? "1 prix est prêt" :
+      `${priced} prix sont prêts`) : (priced === 1 ? "1 price is ready" :
+      `${priced} prices are ready`);
+    return fr ? `une entreprise a modifié son offre (${ready})` :
+      `a business changed its offer (${ready})`;
+  }
   if (update === "ask_summary") {
     const prices = fr ? `${priced} prix` :
       `${priced} price${priced === 1 ? "" : "s"}`;
@@ -837,7 +1080,11 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
   const pr = requests();
   const list = children || [];
   const priced = list.filter(hasPrice);
-  const lowest = priced.length ? Math.min(...priced
+  // "The lowest estimate" is a price for everything when there is one: a
+  // business that leaves items out is not the cheapest for the same load.
+  const whole = priced.filter((c) =>
+    pr.declinedPieceIds(c.estimate).length === 0);
+  const lowest = priced.length ? Math.min(...(whole.length ? whole : priced)
       .map((c) => Number(c.estimate.totalCents))) : 0;
   const asked = Number(ask.count) || list.length;
   const answered = list.filter(isAnswered).length;
@@ -845,6 +1092,7 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
   const questionId = String(update).startsWith("ask_question_") ?
     String(update).slice("ask_question_".length) : "";
   let question = "";
+  let questionFr = "";
   let business = "";
   if (questionId) {
     for (const child of list) {
@@ -852,6 +1100,7 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
           .find((q) => q.id === questionId);
       if (found) {
         question = plain(found.text);
+        questionFr = plain(found.textFr || found.text);
         business = plain(child.businessName);
         break;
       }
@@ -862,6 +1111,7 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
     name: plain(ask.sender?.name).slice(0, 60),
     business,
     question,
+    questionFr,
     pricesEn: pricesText(priced.length, asked, answered, update, "en"),
     pricesFr: pricesText(priced.length, asked, answered, update, "fr"),
     countEn: `${asked} businesses`,
@@ -914,8 +1164,8 @@ function askNotificationText(event, child, language, extra = {}) {
         title: fr ? "Votre prix de liste a été envoyé" :
           "Your list price was sent",
         body: join(what, area, pr.moneyText(child?.estimate?.totalCents,
-            lang), by && (fr ? `Baissez-le avant ${by}` :
-          `You can lower it until ${by}`)),
+            lang), by && (fr ? `Modifiez-le avant ${by}` :
+          `You can change it until ${by}`)),
       };
     case "ask_won":
       return {title: fr ? "Le client vous a choisi" :
@@ -932,7 +1182,8 @@ function askNotificationText(event, child, language, extra = {}) {
     case "ask_answer":
       return {title: fr ? "Le client a répondu à votre question" :
         "The customer answered your question",
-      body: join(plain(extra?.answer).slice(0, 120), what)};
+      body: join(extra?.photo ? (fr ? "Photo ajoutée" : "Photo added") :
+        plain(extra?.answer).slice(0, 120), what)};
     case "ask_missed":
       return {title: fr ? "Vous n'avez pas répondu à temps" :
         "You did not answer in time",
@@ -960,6 +1211,14 @@ module.exports = {
   chooseDecision,
   priceSendRefusal,
   questionRefusal,
+  QUESTION_ASKS,
+  cleanQuestionAsks,
+  questionAnswered,
+  questionWords,
+  newQuestion,
+  questionPhotoPatch,
+  shareAnswerPatch,
+  askChangedPushText,
   ranks,
   usualRange,
   statsPatch,
