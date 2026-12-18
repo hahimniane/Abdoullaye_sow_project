@@ -189,10 +189,104 @@ void main() {
       expect(askAnswerProblem('55 inches'), isNull);
     });
 
-    test('a new price may not be above the last one', () {
-      expect(askPriceHigher(newTotalCents: 101, lastSentCents: 100), isTrue);
-      expect(askPriceHigher(newTotalCents: 100, lastSentCents: 100), isFalse);
-      expect(askPriceHigher(newTotalCents: 999, lastSentCents: null), isFalse);
+    test('a business may ask six questions', () {
+      expect(askQuestionsPerBusiness, 6);
+    });
+  });
+
+  // docs/REQUEST_FIXES.md.
+  group('request fixes on the compare page', () {
+    Map<String, dynamic> partial(String id, int cents) => {
+      ..._offer(id, 'priced', total: cents),
+      'declined': [
+        {'id': 'p2', 'kind': 'other', 'description': 'Glove'},
+      ],
+      'takes': {'count': 1, 'of': 2},
+    };
+
+    test('reads the lines left out, the raises and an item question', () {
+      final offer = AskOffer.fromMap({
+        ...partial('a', 7500),
+        'raises': [
+          {'fromCents': 5000, 'toCents': 6000, 'reason': 'typo', 'text': ''},
+          {'fromCents': 0, 'toCents': 1, 'reason': 'typo'},
+          {'fromCents': 6000, 'toCents': 7500, 'reason': 'made_up'},
+        ],
+        'questions': [
+          {
+            'id': 'q1',
+            'text': '"Glove": What is it? Please send a photo.',
+            'textFr': '« Glove » : C\'est quoi ? Merci d\'envoyer une photo.',
+            'pieceId': 'p2',
+            'asks': ['what', 'photo', 'nonsense'],
+            'photo': false,
+          },
+        ],
+      });
+      expect(offer.partial, isTrue);
+      expect(offer.declined.single.description, 'Glove');
+      expect((offer.takesCount, offer.takesOf), (1, 2));
+      expect(offer.raises.length, 2);
+      expect(offer.raises.last.reason, '');
+      expect(offer.raise?.fromCents, 6000);
+      final q = offer.questions.single;
+      expect(q.asks, ['what', 'photo']);
+      expect(q.textFor('fr'), startsWith('« Glove »'));
+      expect(q.textFor('en'), startsWith('"Glove"'));
+      expect(q.wantsPhoto, isTrue);
+      expect(q.wantsWords, isTrue);
+      expect(q.answered, isFalse);
+    });
+
+    test('a photo answers a photo question; words still wanted otherwise', () {
+      final photoOnly = AskQuestion.fromMap({
+        'id': 'q',
+        'text': 'x',
+        'pieceId': 'p1',
+        'asks': ['photo'],
+      })!;
+      expect(photoOnly.wantsWords, isFalse);
+      expect(photoOnly.wantsPhoto, isTrue);
+      final sent = AskQuestion.fromMap({
+        'id': 'q',
+        'text': 'x',
+        'pieceId': 'p1',
+        'asks': ['photo'],
+        'photo': true,
+      })!;
+      expect(sent.answered, isTrue);
+      expect(sent.wantsPhoto, isFalse);
+      // A question a person typed has no French half: the same words.
+      final typed = AskQuestion.fromMap({'id': 'q', 'text': 'How big?'})!;
+      expect(typed.textFor('fr'), 'How big?');
+      expect(typed.wantsPhoto, isFalse);
+    });
+
+    test('a raise shows only while the price stands above it', () {
+      const raises = [AskPriceRaise(fromCents: 5000, toCents: 7500)];
+      expect(currentPriceRaise(raises, 7500)?.fromCents, 5000);
+      expect(currentPriceRaise(raises, 5000), isNull);
+      expect(currentPriceRaise(raises, 4000), isNull);
+      expect(currentPriceRaise(raises, null), isNull);
+    });
+
+    test('a price for everything ranks before a price for some of it', () {
+      final offers = [
+        AskOffer.fromMap(partial('part', 5000)),
+        AskOffer.fromMap(_offer('whole', 'priced', total: 9000)),
+        AskOffer.fromMap(_offer('dear', 'priced', total: 9500)),
+      ];
+      expect(
+        [for (final o in sortOffers(offers)) o.requestId],
+        ['r-whole', 'r-dear', 'r-part'],
+      );
+      expect(AskHighlights.of(offers).lowest, 'r-whole');
+      // Only partial prices: the lowest of them.
+      final onlyPartial = [
+        AskOffer.fromMap(partial('p1', 6000)),
+        AskOffer.fromMap(partial('p2', 5000)),
+      ];
+      expect(AskHighlights.of(onlyPartial).lowest, 'r-p2');
     });
   });
 

@@ -29,7 +29,7 @@ const askQuestionMax = 300;
 
 /// The customer's answer.
 const askAnswerMax = 500;
-const askQuestionsPerBusiness = 2;
+const askQuestionsPerBusiness = 6;
 
 /// Every price is held this long from the moment the customer asked.
 const askHold = Duration(hours: 48);
@@ -53,11 +53,18 @@ const askRefusalReasons = <String>[
   'ask_switch_closed',
   'ask_paid',
   'ask_answer_late',
-  'ask_price_higher',
   'ask_no_contact',
   'ask_question_limit',
   'question_required',
   'ask_not_chosen',
+  // docs/REQUEST_FIXES.md
+  'ask_question_open',
+  'question_piece_unknown',
+  'answer_required',
+  'estimate_all_declined',
+  'decline_after_agreed',
+  'raise_reason_required',
+  'raise_reason_invalid',
 ];
 
 // ---------------------------------------------------------------------------
@@ -145,6 +152,10 @@ class AskQuestion {
     this.askedAt,
     this.answer = '',
     this.answeredAt,
+    this.textFr = '',
+    this.pieceId = '',
+    this.asks = const [],
+    this.photo = false,
   });
 
   static AskQuestion? fromMap(Object? value) {
@@ -158,6 +169,13 @@ class AskQuestion {
       askedAt: requestTime(m['askedAt']),
       answer: _text(m['answer']),
       answeredAt: requestTime(m['answeredAt']),
+      textFr: _text(m['textFr']),
+      pieceId: _text(m['pieceId']),
+      asks: [
+        for (final a in _list(m['asks']))
+          if (requestQuestionAsks.contains(_text(a))) _text(a),
+      ],
+      photo: _bool(m['photo']),
     );
   }
 
@@ -167,7 +185,95 @@ class AskQuestion {
   final String answer;
   final DateTime? answeredAt;
 
-  bool get answered => answer.isNotEmpty;
+  /// The question in French: a question about one item is written in both
+  /// languages by the server (docs/REQUEST_FIXES.md §1).
+  final String textFr;
+
+  /// The item it is about, or ''.
+  final String pieceId;
+
+  /// The ready questions the business ticked ([requestQuestionAsks]).
+  final List<String> asks;
+
+  /// The customer sent the photo it asked for.
+  final bool photo;
+
+  /// The words for a reader in [languageCode].
+  String textFor(String languageCode) =>
+      languageCode == 'fr' && textFr.isNotEmpty ? textFr : text;
+
+  /// It asks for a photo of one item, and none came yet.
+  bool get wantsPhoto => pieceId.isNotEmpty && asks.contains('photo') && !photo;
+
+  /// It still needs words: not answered, and not a photo-only question.
+  bool get wantsWords =>
+      answer.isEmpty &&
+      !(pieceId.isNotEmpty && asks.length == 1 && asks.first == 'photo');
+
+  /// Answered by words, or by the photo it asked for.
+  bool get answered => answer.isNotEmpty || photo;
+}
+
+/// A line a business cannot take (docs/REQUEST_FIXES.md §3).
+class AskDeclinedLine {
+  const AskDeclinedLine({
+    required this.id,
+    this.kind = '',
+    this.description = '',
+  });
+
+  static List<AskDeclinedLine> listOf(Object? value) => [
+    for (final d in _list(value))
+      if (d is Map && _text(d['id']).isNotEmpty)
+        AskDeclinedLine(
+          id: _text(d['id']),
+          kind: _text(d['kind']),
+          description: _text(d['description']),
+        ),
+  ];
+
+  final String id;
+  final String kind;
+  final String description;
+}
+
+/// A price that went up: old price, new price and why
+/// (docs/REQUEST_FIXES.md §2).
+class AskPriceRaise {
+  const AskPriceRaise({
+    required this.fromCents,
+    required this.toCents,
+    this.reason = '',
+    this.text = '',
+  });
+
+  static List<AskPriceRaise> listOf(Object? value) => [
+    for (final r in _list(value))
+      if (r is Map && (_intOrNull(r['fromCents']) ?? 0) > 0)
+        AskPriceRaise(
+          fromCents: _int(r['fromCents']),
+          toCents: _int(r['toCents']),
+          reason: requestRaiseReasons.contains(_text(r['reason']))
+              ? _text(r['reason'])
+              : '',
+          text: _text(r['text']),
+        ),
+  ];
+
+  final int fromCents;
+  final int toCents;
+  final String reason;
+  final String text;
+}
+
+/// The raise shown beside a price: the latest one the price still stands
+/// above (a price lowered back under it is no longer "corrected").
+AskPriceRaise? currentPriceRaise(List<AskPriceRaise> raises, int? totalCents) {
+  if (totalCents == null) return null;
+  for (var i = raises.length - 1; i >= 0; i -= 1) {
+    if (raises[i].fromCents < totalCents) return raises[i];
+  }
+  return null;
 }
 
 class AskOfferPiece {
@@ -227,6 +333,10 @@ class AskOffer {
     this.questions = const [],
     this.when = const AskWhen(),
     this.clarity,
+    this.declined = const [],
+    this.takesCount = 0,
+    this.takesOf = 0,
+    this.raises = const [],
   });
 
   factory AskOffer.fromMap(Object? value) {
@@ -263,8 +373,28 @@ class AskOffer {
       ],
       when: AskWhen.fromMap(m['when']),
       clarity: clarityOf(m['clarity']),
+      declined: AskDeclinedLine.listOf(m['declined']),
+      takesCount: _int(_map(m['takes'])['count']),
+      takesOf: _int(_map(m['takes'])['of']),
+      raises: AskPriceRaise.listOf(m['raises']),
     );
   }
+
+  /// The lines this business cannot take: its price is for the rest only.
+  final List<AskDeclinedLine> declined;
+
+  /// "Takes [takesCount] of [takesOf] items".
+  final int takesCount;
+  final int takesOf;
+
+  /// Its price went up: old price, new price and the reason.
+  final List<AskPriceRaise> raises;
+
+  /// Its price leaves items out.
+  bool get partial => declined.isNotEmpty;
+
+  /// The raise to show beside its price now.
+  AskPriceRaise? get raise => currentPriceRaise(raises, totalCents);
 
   /// What the customer saves on this price (docs/PRICE_CLARITY.md), when the
   /// server sends it.
@@ -587,7 +717,12 @@ List<AskOffer> sortOffers(Iterable<AskOffer> offers, {String sort = 'price'}) {
         return c != 0 ? c : total(a) - total(b);
       };
     default:
-      within = (a, b) => total(a) - total(b);
+      // A price for everything before a price for some of it
+      // (docs/REQUEST_FIXES.md §3): they are not the same offer.
+      within = (a, b) {
+        final c = (a.partial ? 1 : 0) - (b.partial ? 1 : 0);
+        return c != 0 ? c : total(a) - total(b);
+      };
   }
   final indexed = [for (final (i, o) in list.indexed) (i, o)];
   indexed.sort((a, b) {
@@ -614,7 +749,12 @@ class AskHighlights {
         if (o.hasPrice) o,
     ];
     if (priced.length < 2) return const AskHighlights();
-    final lowest = priced.reduce(
+    // "Lowest price" goes to a price for everything when there is one.
+    final whole = [
+      for (final o in priced)
+        if (!o.partial) o,
+    ];
+    final lowest = (whole.isEmpty ? priced : whole).reduce(
       (a, b) => (b.totalCents ?? 1 << 52) < (a.totalCents ?? 1 << 52) ? b : a,
     );
     final withDeparture = [
@@ -1077,12 +1217,6 @@ String? askAnswerProblem(String text) {
   if (t.length > askAnswerMax) return 'text_too_long';
   return null;
 }
-
-/// A new price may not be above the last one sent on an open ask.
-bool askPriceHigher({
-  required int newTotalCents,
-  required int? lastSentCents,
-}) => lastSentCents != null && newTotalCents > lastSentCents;
 
 // ---------------------------------------------------------------------------
 // The customer's asks (`packageAsks`, read by `sender.uid`).

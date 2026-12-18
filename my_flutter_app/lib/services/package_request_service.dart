@@ -203,6 +203,8 @@ abstract interface class PackageRequestService {
   Future<void> addAskPhoto({
     required String askToken,
     required Uint8List bytes,
+    String requestId = '',
+    String pieceId = '',
   });
 
   /// The business asks the customer for a photo
@@ -461,7 +463,12 @@ class FirebasePackageRequestService implements PackageRequestService {
 
   @override
   Future<PackageAsk> getAskByToken(String token) async {
-    final data = await _call('getPackageRequestByToken', {'askToken': token});
+    // partialAware: this app shows refused lines itself, so the server
+    // keeps "Cannot take: X." out of the note (docs/REQUEST_FIXES.md §3).
+    final data = await _call('getPackageRequestByToken', {
+      'askToken': token,
+      'partialAware': true,
+    });
     final m = data is Map ? data : const {};
     final ask = m['ask'];
     if (ask is! Map) {
@@ -617,10 +624,16 @@ class FirebasePackageRequestService implements PackageRequestService {
   Future<void> addAskPhoto({
     required String askToken,
     required Uint8List bytes,
+    String requestId = '',
+    String pieceId = '',
   }) async {
     await _call('addPackageRequestPhotoByToken', {
       'askToken': askToken,
       'imageBase64': base64Encode(bytes),
+      // The photo a question about one item asked for
+      // (docs/REQUEST_FIXES.md §1): the server puts it on that item.
+      if (requestId.isNotEmpty && pieceId.isNotEmpty) 'requestId': requestId,
+      if (requestId.isNotEmpty && pieceId.isNotEmpty) 'pieceId': pieceId,
     });
   }
 

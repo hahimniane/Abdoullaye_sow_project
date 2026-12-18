@@ -118,6 +118,12 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   /// "Only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md): on
   /// unless the last discount was sent without it.
   bool _forAll = true;
+
+  /// docs/REQUEST_FIXES.md: lines the business cannot take, and why a
+  /// higher price is higher.
+  Set<String> _declined = {};
+  String _raiseReason = '';
+  final _raiseText = TextEditingController();
   final _total = TextEditingController();
   StreamSubscription<String>? _modeSub;
   final _pickupFee = TextEditingController();
@@ -218,6 +224,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       c.dispose();
     }
     _total.dispose();
+    _raiseText.dispose();
     _pickupFee.dispose();
     _note.dispose();
     super.dispose();
@@ -262,6 +269,13 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     final estimate = request.estimate;
     final sentByPerson = estimate != null && !estimate.auto;
     _free = sentByPerson ? {...estimate.freeIds} : {};
+    _declined = estimate == null ? {} : {...estimate.declinedIds};
+    // A refused line was stored at $0: its field opens empty.
+    for (final id in _declined) {
+      _prices[id]?.text = '';
+    }
+    _raiseReason = '';
+    _raiseText.text = '';
     _forAll = estimateForAllDefault(request);
     for (final piece in request.pieces) {
       final normal = sentByPerson ? estimate.normalCentsById[piece.id] : null;
@@ -457,7 +471,20 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     normalInputs: _lineTotals(request, _normals),
     oneTotal: _oneTotal && request.pieces.length > 1,
     totalInput: _total.text,
+    declinedIds: _declined,
   );
+
+  /// The new total is above the last one sent: it needs a reason.
+  bool _raising(PackageRequest request, EstimateCheck check) =>
+      check.ok &&
+      estimateIsRaise(
+        request: request,
+        newTotalCents: check.totalCents,
+        declinedIds: _declined,
+      );
+
+  EstimateRaise get _raise =>
+      EstimateRaise(reason: _raiseReason, text: _raiseText.text);
 
   Future<void> _send() async {
     final l10n = AppLocalizations.of(context)!;
@@ -478,16 +505,15 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       if (words != null) showErrorSnackBar(context, words);
       return;
     }
-    if (isOpenAskChild(request) &&
-        askPriceHigher(
-          newTotalCents: check.totalCents,
-          lastSentCents: request.estimate?.totalCents,
-        )) {
+    // A higher price says why (docs/REQUEST_FIXES.md §2).
+    final raising = _raising(request, check);
+    final raiseProblem = raising ? estimateRaiseProblem(_raise) : null;
+    if (raiseProblem != null) {
       AppHaptics.refuse();
-      setState(() => _errors = {'ask_price_higher'});
+      setState(() => _errors = {raiseProblem});
       showErrorSnackBar(
         context,
-        l10n.askLowerOnly(formatRequestCents(request.estimate!.totalCents)),
+        _clarityRefusalText(l10n, [raiseProblem]) ?? l10n.prqErrGeneric,
       );
       return;
     }
@@ -514,6 +540,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           // The tick only shows (and counts) when a discount is shown; the
           // server keeps it only then too.
           forAll: _forAll && estimateDiscountPreview(request, check) != null,
+          raise: raising ? _raise : null,
         ),
       );
       if (!mounted) return;
@@ -569,6 +596,14 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
 
   /// The price-clarity refusals (docs/PRICE_CLARITY.md), in words.
   String? _clarityRefusalText(AppLocalizations l10n, Iterable<String> codes) {
+    if (codes.contains('estimate_all_declined')) return l10n.rfxNoneTaken;
+    if (codes.contains('decline_after_agreed')) {
+      return l10n.rfxDeclineAfterAgreed;
+    }
+    if (codes.contains('raise_reason_required')) {
+      return l10n.rfxRaiseErrRequired;
+    }
+    if (codes.contains('raise_reason_invalid')) return l10n.rfxRaiseErrInvalid;
     if (codes.contains('piece_price_required')) return l10n.pclErrPieceRequired;
     if (codes.contains('total_required')) return l10n.pclErrTotalRequired;
     if (codes.contains('normal_price_below')) return l10n.pclErrNormalBelow;
@@ -661,6 +696,42 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       if (!mounted) return;
       AppHaptics.commit();
       showSuccessSnackBar(context, l10n.askQuestionSentDone);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      _onRefusal(failure.refusal);
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  /// "Ask about this item" (docs/REQUEST_FIXES.md §1): ready questions to
+  /// tap, optional words. The answer comes back on the line.
+  Future<void> _askAboutItem(RequestPiece piece) async {
+    final l10n = AppLocalizations.of(context)!;
+    final request = _request;
+    if (request == null || _busy.isNotEmpty) return;
+    final asked = await askAboutRequestItem(
+      context,
+      itemName: piece.description.isNotEmpty
+          ? piece.description
+          : requestPieceKindLabel(l10n, piece.kind),
+    );
+    if (asked == null || !mounted) return;
+    setState(() => _busy = 'question');
+    try {
+      await _service.askQuestion(
+        itemQuestionPayload(
+          businessId: widget.businessId,
+          requestId: request.id,
+          pieceId: piece.id,
+          asks: asked.asks,
+          text: asked.text,
+        ),
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.rfxQuestionSent);
     } on RequestFailure catch (failure) {
       if (!mounted) return;
       AppHaptics.refuse();
@@ -896,8 +967,16 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           _AskFacts(request: request, locale: locale),
           if (isOpenAskChild(request) && _usual != null)
             _UsualBox(usual: _usual!),
-          if (isOpenAskChild(request) && request.ask!.questions.isNotEmpty)
-            AskQuestionsBlock(questions: request.ask!.questions),
+          // Questions about one item show on that item's line.
+          if (isOpenAskChild(request) &&
+              request.ask!.questions.any((q) => q.pieceId.isEmpty))
+            AskQuestionsBlock(
+              questions: [
+                for (final q in request.ask!.questions)
+                  if (q.pieceId.isEmpty) q,
+              ],
+              languageCode: locale,
+            ),
         ] else
           _CustomerFacts(request: request, locale: locale, onCall: _call),
         if (!isOpenAskChild(request))
@@ -938,6 +1017,29 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             controller: _prices[piece.id] ??= TextEditingController(),
             enabled: editing && _busy.isEmpty,
             service: _service,
+            declined: _declined.contains(piece.id),
+            onDeclined:
+                editing && _busy.isEmpty && requestMayDeclineLines(request)
+                ? (on) => setState(() {
+                    _declined = {..._declined};
+                    on ? _declined.add(piece.id) : _declined.remove(piece.id);
+                    _missing = {..._missing}..remove(piece.id);
+                    _zero = {..._zero}..remove(piece.id);
+                    _invalid = {..._invalid}..remove(piece.id);
+                    _errors = {..._errors}..remove('estimate_all_declined');
+                  })
+                : null,
+            questions: requestQuestionsAbout(request, piece.id),
+            languageCode: locale,
+            onAsk:
+                _busy.isEmpty &&
+                    requestMayAskAbout(
+                      request,
+                      piece.id,
+                      limit: askQuestionsPerBusiness,
+                    )
+                ? () => _askAboutItem(piece)
+                : null,
             listCents: requestListCents(request, piece),
             oneTotal: _oneTotal && request.pieces.length > 1,
             several: _several(request, piece),
@@ -964,7 +1066,32 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
                 ? l10n.prqPriceInvalid
                 : null,
           ),
-        if (_oneTotal && request.pieces.length > 1)
+        if (_declined.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Text(
+              _declined.length >= request.pieces.length
+                  ? l10n.rfxNoneTaken
+                  : l10n.rfxTakenOf(
+                      request.pieces.length - _declined.length,
+                      request.pieces.length,
+                    ),
+              key: const Key('estimate-taken'),
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.3,
+                fontWeight: _declined.length >= request.pieces.length
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+                color: _declined.length >= request.pieces.length
+                    ? AppColors.errorRed
+                    : AppColors.muted,
+              ),
+            ),
+          ),
+        if (_oneTotal &&
+            request.pieces.length > 1 &&
+            _declined.length < request.pieces.length)
           _TotalRow(
             controller: _total,
             enabled: editing && _busy.isEmpty,
@@ -1093,6 +1220,35 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
               ),
             ),
         ],
+        if (editing)
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              _total,
+              _pickupFee,
+              ..._prices.values,
+            ]),
+            builder: (context, _) {
+              final check = _check(request);
+              if (!_raising(request, check)) return const SizedBox.shrink();
+              return _RaiseBox(
+                lastTotal: formatRequestCents(request.estimate!.totalCents),
+                reason: _raiseReason,
+                text: _raiseText,
+                enabled: _busy.isEmpty,
+                error: _errors.contains('raise_reason_required')
+                    ? l10n.rfxRaiseErrRequired
+                    : _errors.contains('raise_reason_invalid')
+                    ? l10n.rfxRaiseErrInvalid
+                    : null,
+                onReason: (value) => setState(() {
+                  _raiseReason = value;
+                  _errors = {..._errors}
+                    ..remove('raise_reason_required')
+                    ..remove('raise_reason_invalid');
+                }),
+              );
+            },
+          ),
         const SizedBox(height: AppSpacing.md),
         TextField(
           key: const Key('estimate-note'),
@@ -1135,7 +1291,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: Text(
-              '${l10n.askNeverSee} ${l10n.askHeld48}',
+              '${l10n.askNeverSee} ${l10n.askHeld48} ${l10n.rfxCorrectNote}',
               key: const Key('ask-private-note'),
               style: const TextStyle(
                 fontSize: 12.5,
@@ -1563,7 +1719,21 @@ class _PiecePriceRow extends StatelessWidget {
     this.several = 1,
     this.mode = RowPriceMode.each,
     this.onMode,
+    this.declined = false,
+    this.onDeclined,
+    this.questions = const [],
+    this.languageCode = 'en',
+    this.onAsk,
   });
+
+  /// docs/REQUEST_FIXES.md: "We cannot take this" (null = not offered),
+  /// the questions asked about this item, and "Ask about this item"
+  /// (null = not offered now).
+  final bool declined;
+  final ValueChanged<bool>? onDeclined;
+  final List<RequestAskQuestion> questions;
+  final String languageCode;
+  final VoidCallback? onAsk;
 
   /// How many boxes this quoted line holds; above one it is priced "Each"
   /// or "All N together" ([mode]).
@@ -1590,6 +1760,46 @@ class _PiecePriceRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final many = several > 1;
     final each = mode == RowPriceMode.each;
+    if (declined) {
+      // A refused line: its name, and the way back.
+      return RequestCard(
+        key: Key('estimate-declined:${piece.id}'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              piece.description.isNotEmpty
+                  ? piece.description
+                  : requestPieceKindLabel(l10n, piece.kind),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.muted,
+                decoration: TextDecoration.lineThrough,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              l10n.rfxNotTakenByYou,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.errorRed,
+              ),
+            ),
+            if (onDeclined != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: OutlinedButton(
+                  key: Key('estimate-undo-decline:${piece.id}'),
+                  onPressed: () => onDeclined!(false),
+                  child: Text(l10n.rfxUndo),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return RequestCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1808,6 +2018,139 @@ class _PiecePriceRow extends StatelessWidget {
               ],
             ),
           ],
+          if (piece.said.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: Text(
+                l10n.rfxCustomerSays(piece.said),
+                key: Key('estimate-said:${piece.id}'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.cobaltDeep,
+                ),
+              ),
+            ),
+          if (questions.isNotEmpty)
+            ItemQuestionLines(questions: questions, languageCode: languageCode),
+          if (onAsk != null || onDeclined != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  if (onAsk != null)
+                    OutlinedButton.icon(
+                      key: Key('estimate-ask-item:${piece.id}'),
+                      onPressed: onAsk,
+                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                      label: Text(l10n.rfxAskAboutItem),
+                    ),
+                  if (onDeclined != null)
+                    OutlinedButton(
+                      key: Key('estimate-decline-item:${piece.id}'),
+                      onPressed: () => onDeclined!(true),
+                      child: Text(l10n.rfxCannotTake),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A price above the last one sent: why (docs/REQUEST_FIXES.md §2). A list
+/// to pick from, and words (needed for "Another reason").
+class _RaiseBox extends StatelessWidget {
+  const _RaiseBox({
+    required this.lastTotal,
+    required this.reason,
+    required this.text,
+    required this.onReason,
+    this.enabled = true,
+    this.error,
+  });
+
+  final String lastTotal;
+  final String reason;
+  final TextEditingController text;
+  final ValueChanged<String> onReason;
+  final bool enabled;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    String label(String code) => switch (code) {
+      'more_items' => l10n.rfxRaiseMoreItems,
+      'bigger' => l10n.rfxRaiseBigger,
+      'typo' => l10n.rfxRaiseTypo,
+      _ => l10n.rfxRaiseOther,
+    };
+    return Container(
+      key: const Key('estimate-raise'),
+      margin: const EdgeInsets.only(top: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.warn.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        border: Border.all(color: AppColors.warn),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.rfxRaiseTitle(lastTotal),
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            l10n.rfxRaiseLede,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.3,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          DropdownButtonFormField<String>(
+            key: const Key('estimate-raise-reason'),
+            initialValue: reason.isEmpty ? null : reason,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: l10n.rfxRaiseWhy,
+              errorText: error,
+              errorMaxLines: 3,
+            ),
+            hint: Text(l10n.rfxRaiseChoose),
+            items: [
+              for (final code in requestRaiseReasons)
+                DropdownMenuItem(value: code, child: Text(label(code))),
+            ],
+            onChanged: enabled ? (value) => onReason(value ?? '') : null,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            key: const Key('estimate-raise-text'),
+            controller: text,
+            enabled: enabled,
+            maxLength: requestRaiseTextMax,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              labelText: reason == 'other'
+                  ? l10n.rfxRaiseSayWhy
+                  : l10n.rfxRaiseDetails,
+              counterText: '',
+            ),
+          ),
         ],
       ),
     );

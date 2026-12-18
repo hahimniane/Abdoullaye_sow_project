@@ -14564,9 +14564,8 @@
   "askErrSwitchClosed": "It’s too late to change: the package was picked up or dropped off, or the prices ended.",
   "askErrPaid": "This request was paid by card, so it can’t be changed here.",
   "askErrAnswerLate": "The time to answer this request is over.",
-  "askErrPriceHigher": "A new price can’t be higher than the last one you sent.",
   "askErrNoContact": "Leave out phone numbers, links and emails. The customer’s details are shared when they choose you.",
-  "askErrQuestionLimit": "You can ask the customer two questions for each request.",
+  "askErrQuestionLimit": "You already asked this customer six questions.",
   "askErrQuestionRequired": "Type something first.",
   "askErrNotChosen": "The customer hasn’t chosen you yet.",
   "askOpenTo": "Open to {count} businesses",
@@ -14628,12 +14627,6 @@
   "askUsualNote": "From prices customers chose in the last 90 days. Not from this request.",
   "askNeverSee": "Other businesses never see your price.",
   "askHeld48": "Your price is held for 48 hours.",
-  "askLowerOnly": "You can only send a price at or below your last one: {total}.",
-  "@askLowerOnly": {
-    "placeholders": {
-      "total": {"type": "String"}
-    }
-  },
   "askChosenPill": "The customer chose you",
   "askClosedTitle": "Closed · {count}",
   "@askClosedTitle": {
@@ -15461,5 +15454,109 @@
   "smcWhatYouSend": "What you are sending",
   "smcBringIn": "You bring it in",
   "smcPickupBy": "The business picks it up",
-  "smcChange": "Change"
+  "smcChange": "Change",
+  "rfxAskAboutItem": "Ask about this item",
+  "rfxCannotTake": "We cannot take this",
+  "rfxUndo": "Undo",
+  "rfxNotTakenByYou": "You do not take this item",
+  "rfxCustomerSays": "The customer says: {words}",
+  "@rfxCustomerSays": {
+    "placeholders": {
+      "words": {"type": "String"}
+    }
+  },
+  "rfxYouAsked": "You asked: {question}",
+  "@rfxYouAsked": {
+    "placeholders": {
+      "question": {"type": "String"}
+    }
+  },
+  "rfxNoAnswerYet": "No answer yet",
+  "rfxCustomerAnswered": "The customer answered: {answer}",
+  "@rfxCustomerAnswered": {
+    "placeholders": {
+      "answer": {"type": "String"}
+    }
+  },
+  "rfxCustomerSentPhoto": "The customer sent the photo",
+  "rfxTakenOf": "For {count} of {of} items. The customer is told which items you do not take.",
+  "@rfxTakenOf": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "of": {"type": "int"}
+    }
+  },
+  "rfxNoneTaken": "You cannot take any item. Use Not for us instead.",
+  "rfxDeclineAfterAgreed": "The customer already agreed. Take the item off when you receive the package, or cancel the request.",
+  "rfxRaiseTitle": "This price is higher than the one you sent ({total})",
+  "@rfxRaiseTitle": {
+    "placeholders": {
+      "total": {"type": "String"}
+    }
+  },
+  "rfxRaiseLede": "The customer sees the old price, the new price and your reason.",
+  "rfxRaiseWhy": "Why is it higher?",
+  "rfxRaiseChoose": "Choose a reason",
+  "rfxRaiseMoreItems": "More items than I counted",
+  "rfxRaiseBigger": "Bigger or heavier than I thought",
+  "rfxRaiseTypo": "I typed the wrong number",
+  "rfxRaiseOther": "Another reason",
+  "rfxRaiseSayWhy": "Say why",
+  "rfxRaiseDetails": "More details (optional)",
+  "rfxRaiseErrRequired": "The price is higher than the one you sent. Choose why.",
+  "rfxRaiseErrInvalid": "Say why the price is higher, in a few words.",
+  "rfxCorrectNote": "You can correct your price until the customer chooses. A higher price needs a reason.",
+  "rfxQuestionLede": "What do you need to know?",
+  "rfxAskWhat": "What is it?",
+  "rfxAskPhoto": "Send a photo",
+  "rfxAskCount": "How many?",
+  "rfxAskSize": "What size?",
+  "rfxOwnWords": "Your own words (optional)",
+  "rfxQuestionHint": "Goes through Laawol’s WhatsApp, in the customer’s language. Do not write a phone number, link or email.",
+  "rfxSendQuestion": "Send question",
+  "rfxQuestionSent": "Question sent. The answer shows on this item.",
+  "rfxErrChooseQuestion": "Choose a question or write one.",
+  "rfxErrQuestionOpen": "You already asked about this item. Wait for the answer.",
+  "rfxErrPieceUnknown": "That item is not on the request any more. Close this and open it again.",
+  "rfxErrAnswerRequired": "Write your answer.",
+  "rfxTakes": "Takes {count} of {of} items. Not: {names}.",
+  "@rfxTakes": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "of": {"type": "int"},
+      "names": {"type": "String"}
+    }
+  },
+  "rfxLeavesOut": "{business} does not take: {names}. This price is for the rest only.",
+  "@rfxLeavesOut": {
+    "placeholders": {
+      "business": {"type": "String"},
+      "names": {"type": "String"}
+    }
+  },
+  "rfxNotTaken": "The business cannot take: {names}. This price is for the rest only.",
+  "@rfxNotTaken": {
+    "placeholders": {
+      "names": {"type": "String"}
+    }
+  },
+  "rfxNotTakenTag": "Not taken",
+  "rfxPriceCorrected": "Price corrected: was {from}, now {to}.",
+  "@rfxPriceCorrected": {
+    "placeholders": {
+      "from": {"type": "String"},
+      "to": {"type": "String"}
+    }
+  },
+  "rfxWhy": "Why: {reason}",
+  "@rfxWhy": {
+    "placeholders": {
+      "reason": {"type": "String"}
+    }
+  },
+  "rfxSeenMoreItems": "More items than first counted",
+  "rfxSeenBigger": "Bigger or heavier than first thought",
+  "rfxSeenTypo": "The first price was typed wrong",
+  "rfxPhotoSentThanks": "Photo sent. Thank you.",
+  "rfxAddPhoto": "Add a photo"
 }

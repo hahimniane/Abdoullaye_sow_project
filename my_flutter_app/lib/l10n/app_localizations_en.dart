@@ -24908,16 +24908,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askErrAnswerLate => 'The time to answer this request is over.';
 
   @override
-  String get askErrPriceHigher =>
-      'A new price can’t be higher than the last one you sent.';
-
-  @override
   String get askErrNoContact =>
       'Leave out phone numbers, links and emails. The customer’s details are shared when they choose you.';
 
   @override
   String get askErrQuestionLimit =>
-      'You can ask the customer two questions for each request.';
+      'You already asked this customer six questions.';
 
   @override
   String get askErrQuestionRequired => 'Type something first.';
@@ -25024,11 +25020,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askHeld48 => 'Your price is held for 48 hours.';
-
-  @override
-  String askLowerOnly(String total) {
-    return 'You can only send a price at or below your last one: $total.';
-  }
 
   @override
   String get askChosenPill => 'The customer chose you';
@@ -26822,4 +26813,180 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get smcChange => 'Change';
+
+  @override
+  String get rfxAskAboutItem => 'Ask about this item';
+
+  @override
+  String get rfxCannotTake => 'We cannot take this';
+
+  @override
+  String get rfxUndo => 'Undo';
+
+  @override
+  String get rfxNotTakenByYou => 'You do not take this item';
+
+  @override
+  String rfxCustomerSays(String words) {
+    return 'The customer says: $words';
+  }
+
+  @override
+  String rfxYouAsked(String question) {
+    return 'You asked: $question';
+  }
+
+  @override
+  String get rfxNoAnswerYet => 'No answer yet';
+
+  @override
+  String rfxCustomerAnswered(String answer) {
+    return 'The customer answered: $answer';
+  }
+
+  @override
+  String get rfxCustomerSentPhoto => 'The customer sent the photo';
+
+  @override
+  String rfxTakenOf(int count, int of) {
+    return 'For $count of $of items. The customer is told which items you do not take.';
+  }
+
+  @override
+  String get rfxNoneTaken =>
+      'You cannot take any item. Use Not for us instead.';
+
+  @override
+  String get rfxDeclineAfterAgreed =>
+      'The customer already agreed. Take the item off when you receive the package, or cancel the request.';
+
+  @override
+  String rfxRaiseTitle(String total) {
+    return 'This price is higher than the one you sent ($total)';
+  }
+
+  @override
+  String get rfxRaiseLede =>
+      'The customer sees the old price, the new price and your reason.';
+
+  @override
+  String get rfxRaiseWhy => 'Why is it higher?';
+
+  @override
+  String get rfxRaiseChoose => 'Choose a reason';
+
+  @override
+  String get rfxRaiseMoreItems => 'More items than I counted';
+
+  @override
+  String get rfxRaiseBigger => 'Bigger or heavier than I thought';
+
+  @override
+  String get rfxRaiseTypo => 'I typed the wrong number';
+
+  @override
+  String get rfxRaiseOther => 'Another reason';
+
+  @override
+  String get rfxRaiseSayWhy => 'Say why';
+
+  @override
+  String get rfxRaiseDetails => 'More details (optional)';
+
+  @override
+  String get rfxRaiseErrRequired =>
+      'The price is higher than the one you sent. Choose why.';
+
+  @override
+  String get rfxRaiseErrInvalid =>
+      'Say why the price is higher, in a few words.';
+
+  @override
+  String get rfxCorrectNote =>
+      'You can correct your price until the customer chooses. A higher price needs a reason.';
+
+  @override
+  String get rfxQuestionLede => 'What do you need to know?';
+
+  @override
+  String get rfxAskWhat => 'What is it?';
+
+  @override
+  String get rfxAskPhoto => 'Send a photo';
+
+  @override
+  String get rfxAskCount => 'How many?';
+
+  @override
+  String get rfxAskSize => 'What size?';
+
+  @override
+  String get rfxOwnWords => 'Your own words (optional)';
+
+  @override
+  String get rfxQuestionHint =>
+      'Goes through Laawol’s WhatsApp, in the customer’s language. Do not write a phone number, link or email.';
+
+  @override
+  String get rfxSendQuestion => 'Send question';
+
+  @override
+  String get rfxQuestionSent => 'Question sent. The answer shows on this item.';
+
+  @override
+  String get rfxErrChooseQuestion => 'Choose a question or write one.';
+
+  @override
+  String get rfxErrQuestionOpen =>
+      'You already asked about this item. Wait for the answer.';
+
+  @override
+  String get rfxErrPieceUnknown =>
+      'That item is not on the request any more. Close this and open it again.';
+
+  @override
+  String get rfxErrAnswerRequired => 'Write your answer.';
+
+  @override
+  String rfxTakes(int count, int of, String names) {
+    return 'Takes $count of $of items. Not: $names.';
+  }
+
+  @override
+  String rfxLeavesOut(String business, String names) {
+    return '$business does not take: $names. This price is for the rest only.';
+  }
+
+  @override
+  String rfxNotTaken(String names) {
+    return 'The business cannot take: $names. This price is for the rest only.';
+  }
+
+  @override
+  String get rfxNotTakenTag => 'Not taken';
+
+  @override
+  String rfxPriceCorrected(String from, String to) {
+    return 'Price corrected: was $from, now $to.';
+  }
+
+  @override
+  String rfxWhy(String reason) {
+    return 'Why: $reason';
+  }
+
+  @override
+  String get rfxSeenMoreItems => 'More items than first counted';
+
+  @override
+  String get rfxSeenBigger => 'Bigger or heavier than first thought';
+
+  @override
+  String get rfxSeenTypo => 'The first price was typed wrong';
+
+  @override
+  String get rfxPhotoSentThanks => 'Photo sent. Thank you.';
+
+  @override
+  String get rfxAddPhoto => 'Add a photo';
 }

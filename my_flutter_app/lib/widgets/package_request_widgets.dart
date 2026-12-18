@@ -14,6 +14,7 @@ import '../services/package_price_list.dart' show unitOf;
 import '../services/package_coming_today.dart' show requestWindowTextOf;
 import '../services/package_price_list.dart' show priceCategoryOf;
 import '../services/estimate_display.dart';
+import '../services/package_asks.dart' show AskPriceRaise;
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
@@ -333,7 +334,9 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'photo_not_asked' => l10n.prqErrPhotoNotAsked,
       'photo_limit' => l10n.prqErrPhotoLimit,
       'photo_ask_too_soon' => l10n.prqErrPhotoAskTooSoon,
-      'photo_ask_no_piece' || 'photo_ask_nothing_missing' || 'photo_ask_piece_unknown' => l10n.prqErrPhotoAskNoPiece,
+      'photo_ask_no_piece' ||
+      'photo_ask_nothing_missing' ||
+      'photo_ask_piece_unknown' => l10n.prqErrPhotoAskNoPiece,
       'photo_ask_not_new' => l10n.prqErrPhotoAskNotNew,
       'photo_ask_note_too_long' => l10n.prqErrPhotoAskNoteLong,
       'ship_mode_invalid' => l10n.spkErrShipMode,
@@ -393,7 +396,14 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'ask_switch_closed' => l10n.askErrSwitchClosed,
       'ask_paid' => l10n.askErrPaid,
       'ask_answer_late' => l10n.askErrAnswerLate,
-      'ask_price_higher' => l10n.askErrPriceHigher,
+      // docs/REQUEST_FIXES.md.
+      'ask_question_open' => l10n.rfxErrQuestionOpen,
+      'question_piece_unknown' => l10n.rfxErrPieceUnknown,
+      'answer_required' => l10n.rfxErrAnswerRequired,
+      'estimate_all_declined' => l10n.rfxNoneTaken,
+      'decline_after_agreed' => l10n.rfxDeclineAfterAgreed,
+      'raise_reason_required' => l10n.rfxRaiseErrRequired,
+      'raise_reason_invalid' => l10n.rfxRaiseErrInvalid,
       'ask_no_contact' => l10n.askErrNoContact,
       'ask_question_limit' => l10n.askErrQuestionLimit,
       'question_required' => l10n.askErrQuestionRequired,
@@ -1284,6 +1294,73 @@ class RequestLoadFailed extends StatelessWidget {
             onPressed: onRetry,
             child: Text(l10n.prqRetry),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Price corrected: was $75.00, now $1,015.00." and why
+/// (docs/REQUEST_FIXES.md §2), beside a price that went up.
+class PriceRaiseNote extends StatelessWidget {
+  const PriceRaiseNote({
+    super.key,
+    required this.raise,
+    required this.totalCents,
+  });
+
+  final AskPriceRaise raise;
+  final int totalCents;
+
+  /// The ready reason in the customer's words, then the business's own.
+  static String reasonText(AppLocalizations l10n, AskPriceRaise raise) {
+    final ready = switch (raise.reason) {
+      'more_items' => l10n.rfxSeenMoreItems,
+      'bigger' => l10n.rfxSeenBigger,
+      'typo' => l10n.rfxSeenTypo,
+      _ => '',
+    };
+    if (ready.isEmpty) return raise.text;
+    return raise.text.isEmpty ? ready : '$ready. ${raise.text}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final why = reasonText(l10n, raise);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.warn.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        border: Border.all(color: AppColors.warn),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.rfxPriceCorrected(
+              formatRequestCents(raise.fromCents),
+              formatRequestCents(totalCents),
+            ),
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          if (why.isNotEmpty)
+            Text(
+              l10n.rfxWhy(why),
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.3,
+                color: AppColors.ink,
+              ),
+            ),
         ],
       ),
     );

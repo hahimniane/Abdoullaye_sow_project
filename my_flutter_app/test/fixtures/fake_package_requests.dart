@@ -198,9 +198,13 @@ class FakePackageRequests implements PackageRequestService {
   Future<void> addAskPhoto({
     required String askToken,
     required Uint8List bytes,
+    String requestId = '',
+    String pieceId = '',
   }) => _record('addPackageRequestPhotoByToken', {
     'askToken': askToken,
     'bytes': bytes.length,
+    if (requestId.isNotEmpty) 'requestId': requestId,
+    if (pieceId.isNotEmpty) 'pieceId': pieceId,
   });
 
   /// What `addPackageRequestPhoto` answers.

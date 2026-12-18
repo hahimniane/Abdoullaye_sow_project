@@ -14554,9 +14554,8 @@
   "askErrSwitchClosed": "Il est trop tard pour changer : le colis a été récupéré ou déposé, ou les prix sont terminés.",
   "askErrPaid": "Cette demande a été payée par carte, elle ne peut pas être changée ici.",
   "askErrAnswerLate": "Le temps pour répondre à cette demande est écoulé.",
-  "askErrPriceHigher": "Un nouveau prix ne peut pas dépasser le dernier que vous avez envoyé.",
   "askErrNoContact": "N’indiquez ni numéro, ni lien, ni e-mail. Les coordonnées du client sont partagées quand il vous choisit.",
-  "askErrQuestionLimit": "Vous pouvez poser deux questions au client pour chaque demande.",
+  "askErrQuestionLimit": "Vous avez déjà posé six questions à ce client.",
   "askErrQuestionRequired": "Écrivez d’abord quelque chose.",
   "askErrNotChosen": "Le client ne vous a pas encore choisi.",
   "askOpenTo": "Ouverte à {count} entreprises",
@@ -14618,12 +14617,6 @@
   "askUsualNote": "D’après les prix choisis par les clients ces 90 derniers jours. Pas d’après cette demande.",
   "askNeverSee": "Les autres entreprises ne voient jamais votre prix.",
   "askHeld48": "Votre prix est garanti pendant 48 heures.",
-  "askLowerOnly": "Vous ne pouvez envoyer qu’un prix égal ou inférieur au dernier : {total}.",
-  "@askLowerOnly": {
-    "placeholders": {
-      "total": {"type": "String"}
-    }
-  },
   "askChosenPill": "Le client vous a choisi",
   "askClosedTitle": "Terminées · {count}",
   "@askClosedTitle": {
@@ -15412,5 +15405,109 @@
   "smcWhatYouSend": "Ce que vous envoyez",
   "smcBringIn": "Vous l’apportez",
   "smcPickupBy": "L’entreprise vient le chercher",
-  "smcChange": "Modifier"
+  "smcChange": "Modifier",
+  "rfxAskAboutItem": "Poser une question sur cet article",
+  "rfxCannotTake": "Nous ne pouvons pas le prendre",
+  "rfxUndo": "Annuler",
+  "rfxNotTakenByYou": "Vous ne prenez pas cet article",
+  "rfxCustomerSays": "Le client dit : {words}",
+  "@rfxCustomerSays": {
+    "placeholders": {
+      "words": {"type": "String"}
+    }
+  },
+  "rfxYouAsked": "Vous avez demandé : {question}",
+  "@rfxYouAsked": {
+    "placeholders": {
+      "question": {"type": "String"}
+    }
+  },
+  "rfxNoAnswerYet": "Pas encore de réponse",
+  "rfxCustomerAnswered": "Le client a répondu : {answer}",
+  "@rfxCustomerAnswered": {
+    "placeholders": {
+      "answer": {"type": "String"}
+    }
+  },
+  "rfxCustomerSentPhoto": "Le client a envoyé la photo",
+  "rfxTakenOf": "Pour {count} sur {of} articles. Le client est informé des articles que vous ne prenez pas.",
+  "@rfxTakenOf": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "of": {"type": "int"}
+    }
+  },
+  "rfxNoneTaken": "Vous ne prenez aucun article. Utilisez plutôt Pas pour nous.",
+  "rfxDeclineAfterAgreed": "Le client a déjà accepté. Retirez l’article à la réception du colis, ou annulez la demande.",
+  "rfxRaiseTitle": "Ce prix est plus élevé que celui que vous avez envoyé ({total})",
+  "@rfxRaiseTitle": {
+    "placeholders": {
+      "total": {"type": "String"}
+    }
+  },
+  "rfxRaiseLede": "Le client voit l’ancien prix, le nouveau prix et votre raison.",
+  "rfxRaiseWhy": "Pourquoi est-il plus élevé ?",
+  "rfxRaiseChoose": "Choisissez une raison",
+  "rfxRaiseMoreItems": "Plus d’articles que j’avais compté",
+  "rfxRaiseBigger": "Plus grand ou plus lourd que je pensais",
+  "rfxRaiseTypo": "J’ai tapé le mauvais chiffre",
+  "rfxRaiseOther": "Une autre raison",
+  "rfxRaiseSayWhy": "Dites pourquoi",
+  "rfxRaiseDetails": "Plus de détails (facultatif)",
+  "rfxRaiseErrRequired": "Le prix est plus élevé que celui que vous avez envoyé. Choisissez pourquoi.",
+  "rfxRaiseErrInvalid": "Dites en quelques mots pourquoi le prix est plus élevé.",
+  "rfxCorrectNote": "Vous pouvez corriger votre prix jusqu’à ce que le client choisisse. Un prix plus élevé demande une raison.",
+  "rfxQuestionLede": "Que voulez-vous savoir ?",
+  "rfxAskWhat": "Qu’est-ce que c’est ?",
+  "rfxAskPhoto": "Envoyer une photo",
+  "rfxAskCount": "Combien ?",
+  "rfxAskSize": "Quelle taille ?",
+  "rfxOwnWords": "Vos propres mots (facultatif)",
+  "rfxQuestionHint": "Passe par le WhatsApp de Laawol, dans la langue du client. N’écrivez pas de numéro, de lien ni d’e-mail.",
+  "rfxSendQuestion": "Envoyer la question",
+  "rfxQuestionSent": "Question envoyée. La réponse s’affiche sur cet article.",
+  "rfxErrChooseQuestion": "Choisissez une question ou écrivez-en une.",
+  "rfxErrQuestionOpen": "Vous avez déjà posé une question sur cet article. Attendez la réponse.",
+  "rfxErrPieceUnknown": "Cet article n’est plus sur la demande. Fermez puis rouvrez.",
+  "rfxErrAnswerRequired": "Écrivez votre réponse.",
+  "rfxTakes": "Prend {count} sur {of} articles. Ne prend pas : {names}.",
+  "@rfxTakes": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "of": {"type": "int"},
+      "names": {"type": "String"}
+    }
+  },
+  "rfxLeavesOut": "{business} ne prend pas : {names}. Ce prix est pour le reste seulement.",
+  "@rfxLeavesOut": {
+    "placeholders": {
+      "business": {"type": "String"},
+      "names": {"type": "String"}
+    }
+  },
+  "rfxNotTaken": "L’entreprise ne peut pas prendre : {names}. Ce prix est pour le reste seulement.",
+  "@rfxNotTaken": {
+    "placeholders": {
+      "names": {"type": "String"}
+    }
+  },
+  "rfxNotTakenTag": "Non pris",
+  "rfxPriceCorrected": "Prix corrigé : c’était {from}, maintenant {to}.",
+  "@rfxPriceCorrected": {
+    "placeholders": {
+      "from": {"type": "String"},
+      "to": {"type": "String"}
+    }
+  },
+  "rfxWhy": "Pourquoi : {reason}",
+  "@rfxWhy": {
+    "placeholders": {
+      "reason": {"type": "String"}
+    }
+  },
+  "rfxSeenMoreItems": "Plus d’articles que compté au départ",
+  "rfxSeenBigger": "Plus grand ou plus lourd que prévu",
+  "rfxSeenTypo": "Le premier prix était mal saisi",
+  "rfxPhotoSentThanks": "Photo envoyée. Merci.",
+  "rfxAddPhoto": "Ajouter une photo"
 }

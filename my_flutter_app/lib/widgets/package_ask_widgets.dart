@@ -253,9 +253,14 @@ class AskChosenPill extends StatelessWidget {
 
 /// The questions asked of the customer and what they answered.
 class AskQuestionsBlock extends StatelessWidget {
-  const AskQuestionsBlock({super.key, required this.questions});
+  const AskQuestionsBlock({
+    super.key,
+    required this.questions,
+    this.languageCode = 'en',
+  });
 
   final List<RequestAskQuestion> questions;
+  final String languageCode;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +279,7 @@ class AskQuestionsBlock extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    q.text,
+                    q.textFor(languageCode),
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -283,8 +288,10 @@ class AskQuestionsBlock extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    q.answered
+                    q.answer.isNotEmpty
                         ? l10n.askQuestionAnswer(q.answer)
+                        : q.answered
+                        ? l10n.rfxCustomerSentPhoto
                         : l10n.askQuestionWaiting,
                     key: Key('ask-question-state:${q.id}'),
                     style: TextStyle(
@@ -298,6 +305,215 @@ class AskQuestionsBlock extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// The questions asked about one item, on its line of the price form
+/// (docs/REQUEST_FIXES.md §1): what was asked, the answer, the photo.
+class ItemQuestionLines extends StatelessWidget {
+  const ItemQuestionLines({
+    super.key,
+    required this.questions,
+    this.languageCode = 'en',
+  });
+
+  final List<RequestAskQuestion> questions;
+  final String languageCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    const small = TextStyle(fontSize: 13, height: 1.3, color: AppColors.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final q in questions)
+          Container(
+            key: Key('item-question:${q.id}'),
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: AppSpacing.sm),
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.paper,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+              border: Border.all(color: AppColors.rule),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.rfxYouAsked(q.textFor(languageCode)),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.3,
+                    color: AppColors.ink,
+                  ),
+                ),
+                if (q.answer.isNotEmpty)
+                  Text(l10n.rfxCustomerAnswered(q.answer), style: small),
+                if (q.photoAtMs != null)
+                  Text(l10n.rfxCustomerSentPhoto, style: small),
+                if (!q.answered) Text(l10n.rfxNoAnswerYet, style: small),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// What "Ask about this item" sends: the ready questions ticked and the
+/// business's own words.
+class ItemQuestionDraft {
+  const ItemQuestionDraft({required this.asks, this.text = ''});
+
+  final Set<String> asks;
+  final String text;
+}
+
+/// Null when the draft can be sent; else the server's code.
+String? itemQuestionProblem(ItemQuestionDraft draft) {
+  final words = draft.text.trim();
+  if (draft.asks.isEmpty && words.isEmpty) return 'question_required';
+  if (words.length > askQuestionMax) return 'text_too_long';
+  if (askTextHasContact(words)) return 'ask_no_contact';
+  return null;
+}
+
+/// "Ask about this item": ready questions to tap, optional words. Answers
+/// the draft, or null when dismissed.
+Future<ItemQuestionDraft?> askAboutRequestItem(
+  BuildContext context, {
+  required String itemName,
+}) => showDialog<ItemQuestionDraft>(
+  context: context,
+  builder: (_) => _ItemQuestionDialog(itemName: itemName),
+);
+
+class _ItemQuestionDialog extends StatefulWidget {
+  const _ItemQuestionDialog({required this.itemName});
+
+  final String itemName;
+
+  @override
+  State<_ItemQuestionDialog> createState() => _ItemQuestionDialogState();
+}
+
+class _ItemQuestionDialogState extends State<_ItemQuestionDialog> {
+  final _controller = TextEditingController();
+  Set<String> _asks = {};
+  String _error = '';
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final l10n = AppLocalizations.of(context)!;
+    final draft = ItemQuestionDraft(asks: _asks, text: _controller.text);
+    final problem = itemQuestionProblem(draft);
+    if (problem != null) {
+      setState(
+        () => _error = problem == 'question_required'
+            ? l10n.rfxErrChooseQuestion
+            : requestReasonText(l10n, problem) ?? l10n.prqErrGeneric,
+      );
+      return;
+    }
+    Navigator.of(context).pop(draft);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    String label(String code) => switch (code) {
+      'what' => l10n.rfxAskWhat,
+      'photo' => l10n.rfxAskPhoto,
+      'count' => l10n.rfxAskCount,
+      _ => l10n.rfxAskSize,
+    };
+    return AlertDialog(
+      title: Text(l10n.rfxAskAboutItem),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.itemName,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.rfxQuestionLede,
+              style: const TextStyle(fontSize: 14, color: AppColors.ink),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final code in requestQuestionAsks)
+                  FilterChip(
+                    key: Key('item-question-ask:$code'),
+                    label: Text(label(code)),
+                    selected: _asks.contains(code),
+                    onSelected: (on) => setState(() {
+                      _asks = {..._asks};
+                      on ? _asks.add(code) : _asks.remove(code);
+                      _error = '';
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              key: const Key('item-question-field'),
+              controller: _controller,
+              maxLength: askQuestionMax,
+              minLines: 1,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) {
+                if (_error.isNotEmpty) setState(() => _error = '');
+              },
+              decoration: InputDecoration(
+                labelText: l10n.rfxOwnWords,
+                counterText: '',
+                errorText: _error.isEmpty ? null : _error,
+                errorMaxLines: 3,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.rfxQuestionHint,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.3,
+                color: AppColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const Key('item-question-send'),
+          onPressed: _send,
+          child: Text(l10n.rfxSendQuestion),
+        ),
       ],
     );
   }

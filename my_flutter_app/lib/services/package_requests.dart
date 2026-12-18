@@ -481,6 +481,7 @@ class RequestPiece {
     this.boxSize = '',
     this.dimsIn,
     this.car,
+    this.said = '',
   });
 
   factory RequestPiece.fromMap(Object? value) {
@@ -511,8 +512,13 @@ class RequestPiece {
           : _text(_map(m['price'])['boxSize']),
       dimsIn: RequestSize.fromMap(m['dimsIn']),
       car: _text(m['kind']) == requestPieceCar ? readCarDetails(m) : null,
+      said: _text(m['said']),
     );
   }
+
+  /// What the customer answered when a business asked about this item
+  /// (docs/REQUEST_FIXES.md §1): shared with every business asked.
+  final String said;
 
   final String id;
   final String kind;
@@ -876,6 +882,7 @@ class RequestEstimate {
     this.freeIds = const {},
     this.normalCentsById = const {},
     this.listCentsById = const {},
+    this.declinedIds = const {},
     this.raw = const {},
   });
 
@@ -912,6 +919,10 @@ class RequestEstimate {
           if (_intOrNull(_map(p)['listCents']) case final int c)
             _text(_map(p)['id']): c,
       },
+      declinedIds: {
+        for (final p in _list(m['pieces']))
+          if (_map(p)['declined'] == true) _text(_map(p)['id']),
+      },
       raw: m,
     );
   }
@@ -943,6 +954,10 @@ class RequestEstimate {
 
   /// A line's list price, by piece id.
   final Map<String, int> listCentsById;
+
+  /// Lines the business cannot take (docs/REQUEST_FIXES.md §3): out of the
+  /// total, and off the request once the customer accepts.
+  final Set<String> declinedIds;
 
   /// The stored map, for estimateSavings (lib/services/estimate_display.dart).
   final Map<String, dynamic> raw;
@@ -1310,6 +1325,10 @@ class RequestAskQuestion {
     this.askedAtMs,
     this.answer = '',
     this.answeredAtMs,
+    this.textFr = '',
+    this.pieceId = '',
+    this.asks = const [],
+    this.photoAtMs,
   });
 
   static RequestAskQuestion? fromMap(Object? value) {
@@ -1317,6 +1336,7 @@ class RequestAskQuestion {
     final m = _map(value);
     final id = _text(m['id']);
     if (id.isEmpty) return null;
+    final photoAt = _intOrNull(m['photoAtMs']);
     return RequestAskQuestion(
       id: id,
       text: _text(m['text']),
@@ -1324,8 +1344,32 @@ class RequestAskQuestion {
       askedAtMs: _intOrNull(m['askedAtMs']),
       answer: _text(m['answer']),
       answeredAtMs: _intOrNull(m['answeredAtMs']),
+      textFr: _text(m['textFr']),
+      pieceId: _text(m['pieceId']),
+      asks: [
+        for (final a in _list(m['asks']))
+          if (requestQuestionAsks.contains(_text(a))) _text(a),
+      ],
+      photoAtMs: photoAt != null && photoAt > 0 ? photoAt : null,
     );
   }
+
+  /// The question in French (a question about one item is written in both
+  /// languages by the server); empty for words a person typed.
+  final String textFr;
+
+  /// The item it is about (docs/REQUEST_FIXES.md §1), or ''.
+  final String pieceId;
+
+  /// The ready questions ticked: [requestQuestionAsks].
+  final List<String> asks;
+
+  /// When the customer sent the photo it asked for.
+  final int? photoAtMs;
+
+  /// The words for a reader in [languageCode].
+  String textFor(String languageCode) =>
+      languageCode == 'fr' && textFr.isNotEmpty ? textFr : text;
 
   final String id;
   final String text;
@@ -1334,7 +1378,8 @@ class RequestAskQuestion {
   final String answer;
   final int? answeredAtMs;
 
-  bool get answered => answer.isNotEmpty;
+  /// Answered by words, or by the photo it asked for.
+  bool get answered => answer.isNotEmpty || photoAtMs != null;
 }
 
 /// "2nd lowest of 3".
@@ -2609,6 +2654,98 @@ int? requestListCents(PackageRequest request, RequestPiece piece) {
 int? _readCents(String text) => parseMoneyCents(text);
 
 /// The estimate as typed: every piece's cents, the fee, and what is wrong.
+// ---------------------------------------------------------------------------
+// docs/REQUEST_FIXES.md: a question about one item, a refused line, a raise.
+// ---------------------------------------------------------------------------
+
+/// The ready questions of "Ask about this item", in the server's order.
+const requestQuestionAsks = <String>['what', 'photo', 'count', 'size'];
+
+/// Why a price went up, in the server's words.
+const requestRaiseReasons = <String>['more_items', 'bigger', 'typo', 'other'];
+
+/// The longest "say why".
+const requestRaiseTextMax = 120;
+
+/// The reason sent with a higher price.
+class EstimateRaise {
+  const EstimateRaise({required this.reason, this.text = ''});
+
+  final String reason;
+  final String text;
+}
+
+/// Whether sending [newTotalCents] is a raise that needs a reason: above
+/// the last total a person sent, unless it is higher only because a line
+/// refused before is taken now. Mirrors the server's `raiseDecision`.
+bool estimateIsRaise({
+  required PackageRequest request,
+  required int newTotalCents,
+  Set<String> declinedIds = const {},
+}) {
+  final last = request.estimate;
+  if (last == null || last.totalCents <= 0) return false;
+  if (newTotalCents <= last.totalCents) return false;
+  final takenBack = last.declinedIds.any((id) => !declinedIds.contains(id));
+  return !takenBack;
+}
+
+/// Null when the reason can be sent; else the server's code.
+String? estimateRaiseProblem(EstimateRaise? raise) {
+  if (raise == null || raise.reason.isEmpty) return 'raise_reason_required';
+  if (!requestRaiseReasons.contains(raise.reason)) return 'raise_reason_invalid';
+  final words = raise.text.trim();
+  if (words.length > requestRaiseTextMax) return 'raise_reason_invalid';
+  if (raise.reason == 'other' && words.isEmpty) return 'raise_reason_required';
+  return null;
+}
+
+/// A line may be refused when the request has several lines and the
+/// customer has not agreed yet (`decline_after_agreed`).
+bool requestMayDeclineLines(PackageRequest request) =>
+    request.pieces.length > 1 && request.status != requestStatusConfirmed;
+
+/// The questions asked about [pieceId], oldest first.
+List<RequestAskQuestion> requestQuestionsAbout(
+  PackageRequest request,
+  String pieceId,
+) => [
+  for (final q in request.ask?.questions ?? const <RequestAskQuestion>[])
+    if (q.pieceId == pieceId) q,
+];
+
+/// "Ask about this item" shows on an open ask, under the limit, while no
+/// question about that item waits for its answer (`ask_question_open`).
+bool requestMayAskAbout(
+  PackageRequest request,
+  String pieceId, {
+  required int limit,
+}) {
+  final ask = request.ask;
+  if (ask == null || !ask.isOpen) return false;
+  if (ask.questions.length >= limit) return false;
+  return !requestQuestionsAbout(request, pieceId).any((q) => !q.answered);
+}
+
+/// The `sendPackageEstimate` body of a question about one item.
+Map<String, Object?> itemQuestionPayload({
+  required String businessId,
+  required String requestId,
+  required String pieceId,
+  required Iterable<String> asks,
+  String text = '',
+}) => {
+  'businessId': businessId,
+  'requestId': requestId,
+  'action': 'question',
+  'pieceId': pieceId,
+  'asks': [
+    for (final a in requestQuestionAsks)
+      if (asks.contains(a)) a,
+  ],
+  if (text.trim().isNotEmpty) 'text': text.trim(),
+};
+
 class EstimateCheck {
   const EstimateCheck({
     required this.pieceCents,
@@ -2625,11 +2762,21 @@ class EstimateCheck {
     this.oneTotal = false,
     this.itemsCents,
     this.totalMissing = false,
+    this.declinedIds = const {},
+    this.allDeclined = false,
   });
 
   final Map<String, int> pieceCents;
   final Set<String> missing;
   final Set<String> invalid;
+
+  /// Lines the business cannot take (docs/REQUEST_FIXES.md §3): no price,
+  /// sent as `{id, declined: true}`.
+  final Set<String> declinedIds;
+
+  /// Every line is refused: the server's `estimate_all_declined` ("Not for
+  /// us" is the way to refuse a whole request).
+  final bool allDeclined;
 
   /// docs/PRICE_CLARITY.md: lines given away ("Free", sent as $0).
   final Set<String> freeIds;
@@ -2666,6 +2813,7 @@ class EstimateCheck {
 
   /// The server's codes for what is wrong, in its order.
   List<String> get reasons => [
+    if (allDeclined) 'estimate_all_declined',
     if (missing.isNotEmpty) 'estimate_piece_missing',
     if (invalid.isNotEmpty) 'amount_invalid',
     if (zero.isNotEmpty) 'piece_price_required',
@@ -2711,9 +2859,16 @@ EstimateCheck checkEstimate({
   Map<String, String> normalInputs = const {},
   bool oneTotal = false,
   String totalInput = '',
+  Set<String> declinedIds = const {},
 }) {
   // The server's cleanEstimateInput rules (docs/PRICE_CLARITY.md), checked
   // before sending.
+  final declined = {
+    for (final piece in request.pieces)
+      if (declinedIds.contains(piece.id)) piece.id,
+  };
+  final allDeclined =
+      request.pieces.isNotEmpty && declined.length == request.pieces.length;
   final cents = <String, int>{};
   final missing = <String>{};
   final invalid = <String>{};
@@ -2722,6 +2877,8 @@ EstimateCheck checkEstimate({
   final normals = <String, int>{};
   final normalBelow = <String>{};
   for (final piece in request.pieces) {
+    // A refused line has no price to check.
+    if (declined.contains(piece.id)) continue;
     final normalText = (normalInputs[piece.id] ?? '').trim();
     if (normalText.isNotEmpty) {
       final normal = _readCents(normalText);
@@ -2762,7 +2919,7 @@ EstimateCheck checkEstimate({
   }
   int? items;
   var totalMissing = false;
-  if (oneTotal) {
+  if (oneTotal && !allDeclined) {
     final text = totalInput.trim();
     final value = text.isEmpty ? null : _readCents(text);
     if (text.isNotEmpty && value == null) {
@@ -2793,6 +2950,8 @@ EstimateCheck checkEstimate({
     oneTotal: oneTotal,
     itemsCents: items,
     totalMissing: totalMissing,
+    declinedIds: declined,
+    allDeclined: allDeclined,
     pickupFeeCents: fee,
     pickupFeeInvalid: feeInvalid,
     noteTooLong: note.trim().length > requestMaxNote,
@@ -2816,20 +2975,31 @@ Map<String, Object?> sendEstimatePayload({
   String note = '',
   RequestSchedule? pickupSchedule,
   bool forAll = false,
+  EstimateRaise? raise,
 }) => {
   'businessId': businessId,
   'requestId': request.id,
   'baseVersion': baseVersion,
   'pieces': [
     for (final piece in request.pieces)
-      {
-        'id': piece.id,
-        'cents': check.oneTotal ? 0 : (check.pieceCents[piece.id] ?? 0),
-        if (!check.oneTotal && check.freeIds.contains(piece.id)) 'free': true,
-        if (check.normalCents[piece.id] case final int normal)
-          'normalCents': normal,
-      },
+      if (check.declinedIds.contains(piece.id))
+        {'id': piece.id, 'declined': true}
+      else
+        {
+          'id': piece.id,
+          'cents': check.oneTotal ? 0 : (check.pieceCents[piece.id] ?? 0),
+          if (!check.oneTotal && check.freeIds.contains(piece.id))
+            'free': true,
+          if (check.normalCents[piece.id] case final int normal)
+            'normalCents': normal,
+        },
   ],
+  // docs/REQUEST_FIXES.md §2: a higher price says why.
+  if (raise != null)
+    'raise': {
+      'reason': raise.reason,
+      if (raise.text.trim().isNotEmpty) 'text': raise.text.trim(),
+    },
   if (check.oneTotal) 'oneTotal': true,
   if (check.oneTotal) 'itemsCents': check.itemsCents,
   // The server keeps it only when the customer is shown a saving.

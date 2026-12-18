@@ -41946,12 +41946,6 @@ abstract class AppLocalizations {
   /// **'The time to answer this request is over.'**
   String get askErrAnswerLate;
 
-  /// No description provided for @askErrPriceHigher.
-  ///
-  /// In en, this message translates to:
-  /// **'A new price can’t be higher than the last one you sent.'**
-  String get askErrPriceHigher;
-
   /// No description provided for @askErrNoContact.
   ///
   /// In en, this message translates to:
@@ -41961,7 +41955,7 @@ abstract class AppLocalizations {
   /// No description provided for @askErrQuestionLimit.
   ///
   /// In en, this message translates to:
-  /// **'You can ask the customer two questions for each request.'**
+  /// **'You already asked this customer six questions.'**
   String get askErrQuestionLimit;
 
   /// No description provided for @askErrQuestionRequired.
@@ -42143,12 +42137,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your price is held for 48 hours.'**
   String get askHeld48;
-
-  /// No description provided for @askLowerOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'You can only send a price at or below your last one: {total}.'**
-  String askLowerOnly(String total);
 
   /// No description provided for @askChosenPill.
   ///
@@ -44897,6 +44885,300 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Change'**
   String get smcChange;
+
+  /// No description provided for @rfxAskAboutItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about this item'**
+  String get rfxAskAboutItem;
+
+  /// No description provided for @rfxCannotTake.
+  ///
+  /// In en, this message translates to:
+  /// **'We cannot take this'**
+  String get rfxCannotTake;
+
+  /// No description provided for @rfxUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get rfxUndo;
+
+  /// No description provided for @rfxNotTakenByYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You do not take this item'**
+  String get rfxNotTakenByYou;
+
+  /// No description provided for @rfxCustomerSays.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer says: {words}'**
+  String rfxCustomerSays(String words);
+
+  /// No description provided for @rfxYouAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked: {question}'**
+  String rfxYouAsked(String question);
+
+  /// No description provided for @rfxNoAnswerYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer yet'**
+  String get rfxNoAnswerYet;
+
+  /// No description provided for @rfxCustomerAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer answered: {answer}'**
+  String rfxCustomerAnswered(String answer);
+
+  /// No description provided for @rfxCustomerSentPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer sent the photo'**
+  String get rfxCustomerSentPhoto;
+
+  /// No description provided for @rfxTakenOf.
+  ///
+  /// In en, this message translates to:
+  /// **'For {count} of {of} items. The customer is told which items you do not take.'**
+  String rfxTakenOf(int count, int of);
+
+  /// No description provided for @rfxNoneTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'You cannot take any item. Use Not for us instead.'**
+  String get rfxNoneTaken;
+
+  /// No description provided for @rfxDeclineAfterAgreed.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer already agreed. Take the item off when you receive the package, or cancel the request.'**
+  String get rfxDeclineAfterAgreed;
+
+  /// No description provided for @rfxRaiseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This price is higher than the one you sent ({total})'**
+  String rfxRaiseTitle(String total);
+
+  /// No description provided for @rfxRaiseLede.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer sees the old price, the new price and your reason.'**
+  String get rfxRaiseLede;
+
+  /// No description provided for @rfxRaiseWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Why is it higher?'**
+  String get rfxRaiseWhy;
+
+  /// No description provided for @rfxRaiseChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a reason'**
+  String get rfxRaiseChoose;
+
+  /// No description provided for @rfxRaiseMoreItems.
+  ///
+  /// In en, this message translates to:
+  /// **'More items than I counted'**
+  String get rfxRaiseMoreItems;
+
+  /// No description provided for @rfxRaiseBigger.
+  ///
+  /// In en, this message translates to:
+  /// **'Bigger or heavier than I thought'**
+  String get rfxRaiseBigger;
+
+  /// No description provided for @rfxRaiseTypo.
+  ///
+  /// In en, this message translates to:
+  /// **'I typed the wrong number'**
+  String get rfxRaiseTypo;
+
+  /// No description provided for @rfxRaiseOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Another reason'**
+  String get rfxRaiseOther;
+
+  /// No description provided for @rfxRaiseSayWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Say why'**
+  String get rfxRaiseSayWhy;
+
+  /// No description provided for @rfxRaiseDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'More details (optional)'**
+  String get rfxRaiseDetails;
+
+  /// No description provided for @rfxRaiseErrRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'The price is higher than the one you sent. Choose why.'**
+  String get rfxRaiseErrRequired;
+
+  /// No description provided for @rfxRaiseErrInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Say why the price is higher, in a few words.'**
+  String get rfxRaiseErrInvalid;
+
+  /// No description provided for @rfxCorrectNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You can correct your price until the customer chooses. A higher price needs a reason.'**
+  String get rfxCorrectNote;
+
+  /// No description provided for @rfxQuestionLede.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you need to know?'**
+  String get rfxQuestionLede;
+
+  /// No description provided for @rfxAskWhat.
+  ///
+  /// In en, this message translates to:
+  /// **'What is it?'**
+  String get rfxAskWhat;
+
+  /// No description provided for @rfxAskPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a photo'**
+  String get rfxAskPhoto;
+
+  /// No description provided for @rfxAskCount.
+  ///
+  /// In en, this message translates to:
+  /// **'How many?'**
+  String get rfxAskCount;
+
+  /// No description provided for @rfxAskSize.
+  ///
+  /// In en, this message translates to:
+  /// **'What size?'**
+  String get rfxAskSize;
+
+  /// No description provided for @rfxOwnWords.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own words (optional)'**
+  String get rfxOwnWords;
+
+  /// No description provided for @rfxQuestionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Goes through Laawol’s WhatsApp, in the customer’s language. Do not write a phone number, link or email.'**
+  String get rfxQuestionHint;
+
+  /// No description provided for @rfxSendQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Send question'**
+  String get rfxSendQuestion;
+
+  /// No description provided for @rfxQuestionSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Question sent. The answer shows on this item.'**
+  String get rfxQuestionSent;
+
+  /// No description provided for @rfxErrChooseQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a question or write one.'**
+  String get rfxErrChooseQuestion;
+
+  /// No description provided for @rfxErrQuestionOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'You already asked about this item. Wait for the answer.'**
+  String get rfxErrQuestionOpen;
+
+  /// No description provided for @rfxErrPieceUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'That item is not on the request any more. Close this and open it again.'**
+  String get rfxErrPieceUnknown;
+
+  /// No description provided for @rfxErrAnswerRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Write your answer.'**
+  String get rfxErrAnswerRequired;
+
+  /// No description provided for @rfxTakes.
+  ///
+  /// In en, this message translates to:
+  /// **'Takes {count} of {of} items. Not: {names}.'**
+  String rfxTakes(int count, int of, String names);
+
+  /// No description provided for @rfxLeavesOut.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} does not take: {names}. This price is for the rest only.'**
+  String rfxLeavesOut(String business, String names);
+
+  /// No description provided for @rfxNotTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'The business cannot take: {names}. This price is for the rest only.'**
+  String rfxNotTaken(String names);
+
+  /// No description provided for @rfxNotTakenTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Not taken'**
+  String get rfxNotTakenTag;
+
+  /// No description provided for @rfxPriceCorrected.
+  ///
+  /// In en, this message translates to:
+  /// **'Price corrected: was {from}, now {to}.'**
+  String rfxPriceCorrected(String from, String to);
+
+  /// No description provided for @rfxWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Why: {reason}'**
+  String rfxWhy(String reason);
+
+  /// No description provided for @rfxSeenMoreItems.
+  ///
+  /// In en, this message translates to:
+  /// **'More items than first counted'**
+  String get rfxSeenMoreItems;
+
+  /// No description provided for @rfxSeenBigger.
+  ///
+  /// In en, this message translates to:
+  /// **'Bigger or heavier than first thought'**
+  String get rfxSeenBigger;
+
+  /// No description provided for @rfxSeenTypo.
+  ///
+  /// In en, this message translates to:
+  /// **'The first price was typed wrong'**
+  String get rfxSeenTypo;
+
+  /// No description provided for @rfxPhotoSentThanks.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo sent. Thank you.'**
+  String get rfxPhotoSentThanks;
+
+  /// No description provided for @rfxAddPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get rfxAddPhoto;
 }
 
 class _AppLocalizationsDelegate

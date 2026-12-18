@@ -748,6 +748,72 @@ class _PackageAskScreenState extends State<PackageAskScreen>
     if (mounted) await _fetch();
   }
 
+  /// The photo a question about one item asked for: it lands on that item
+  /// for every business still asked (docs/REQUEST_FIXES.md §1).
+  Future<void> _sendQuestionPhoto(AskOffer offer, AskQuestion question) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy.isNotEmpty) return;
+    final source = await pickLotOption<ImageSource>(
+      context,
+      title: l10n.rfxAddPhoto,
+      options: [
+        LotOption(ImageSource.camera, l10n.prqTakePhoto),
+        LotOption(ImageSource.gallery, l10n.prqChoosePhoto),
+      ],
+    );
+    if (source == null || !mounted) return;
+    PickedRequestPhoto? picked;
+    try {
+      picked = await widget.photoPicker(source);
+    } catch (_) {
+      picked = null;
+    }
+    if (picked == null || !mounted) return;
+    final problem = requestPhotoProblem(picked.bytes);
+    if (problem != null) {
+      AppHaptics.refuse();
+      showErrorSnackBar(
+        context,
+        problem == 'photo_too_large'
+            ? l10n.prqPhotoTooLarge
+            : l10n.prqPhotoNotImage,
+      );
+      return;
+    }
+    setState(() => _busy = 'photo:${question.id}');
+    // Never leaves a spinner behind: a call that does not answer is a
+    // failure the customer can try again.
+    try {
+      await _service
+          .addAskPhoto(
+            askToken: widget.token,
+            bytes: picked.bytes,
+            requestId: offer.requestId,
+            pieceId: question.pieceId,
+          )
+          .timeout(
+            const Duration(seconds: 75),
+            onTimeout: () => throw const RequestFailure(
+              RequestRefusal(code: 'deadline-exceeded'),
+            ),
+          );
+      if (!mounted) return;
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.rfxPhotoSentThanks);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+    } catch (_) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      showErrorSnackBar(context, l10n.prqErrGeneric);
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+    if (mounted) await _fetch();
+  }
+
   void _openChosenRequest(AskChosen chosen) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -912,6 +978,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           answerField: _answerField,
           onChoose: () => _choose(offer),
           onAnswer: (q) => _sendAnswer(offer, q),
+          onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
         ),
       const SizedBox(height: AppSpacing.sm),
       Text(
@@ -1166,6 +1233,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
               answerField: _answerField,
               onChoose: () => _choose(offer),
               onAnswer: (q) => _sendAnswer(offer, q),
+              onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
             ),
         ],
       ],
@@ -1369,8 +1437,13 @@ class AskOfferCard extends StatelessWidget {
     required this.onChoose,
     required this.answerField,
     required this.onAnswer,
+    this.onQuestionPhoto,
     this.busy = '',
   });
+
+  /// "Add a photo" under a question that asked for one
+  /// (docs/REQUEST_FIXES.md §1).
+  final ValueChanged<AskQuestion>? onQuestionPhoto;
 
   final AskOffer offer;
   final AskHighlights highlights;
@@ -1413,6 +1486,13 @@ class AskOfferCard extends StatelessWidget {
       for (final q in offer.questions)
         if (q.answered) q,
     ];
+    final raise = hasPrice ? offer.raise : null;
+    final declinedNames = [
+      for (final d in offer.declined)
+        d.description.isNotEmpty
+            ? d.description
+            : requestPieceKindLabel(l10n, d.kind),
+    ].join(', ');
     final muted = hasPrice || chosen ? AppColors.ink : AppColors.muted;
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -1550,6 +1630,32 @@ class AskOfferCard extends StatelessWidget {
                 ],
               ),
             ),
+          if (hasPrice && offer.partial)
+            Container(
+              key: Key('ask-offer-takes:${offer.requestId}'),
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: AppSpacing.sm),
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: AppColors.paper,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+              ),
+              child: Text(
+                l10n.rfxTakes(offer.takesCount, offer.takesOf, declinedNames),
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          if (raise != null)
+            PriceRaiseNote(
+              key: Key('ask-offer-raise:${offer.requestId}'),
+              raise: raise,
+              totalCents: offer.totalCents ?? 0,
+            ),
           if (hasPrice && offer.note.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -1563,14 +1669,31 @@ class AskOfferCard extends StatelessWidget {
                 ),
               ),
             ),
-          for (final q in answered)
+          for (final q in answered) ...[
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                '${q.text} ${l10n.askYourAnswer(q.answer)}',
-                style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                [
+                  q.textFor(locale),
+                  if (q.answer.isNotEmpty) l10n.askYourAnswer(q.answer),
+                  if (q.photo) l10n.rfxPhotoSentThanks,
+                ].join(' '),
+                key: Key('ask-answered:${q.id}'),
+                style: const TextStyle(fontSize: 13, color: AppColors.muted),
               ),
             ),
+            // Answered in words, and it also asked for a photo.
+            if (q.wantsPhoto && onQuestionPhoto != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton.icon(
+                  key: Key('ask-question-photo:${q.id}'),
+                  onPressed: busy.isEmpty ? () => onQuestionPhoto!(q) : null,
+                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                  label: Text(l10n.rfxAddPhoto),
+                ),
+              ),
+          ],
           if (question != null) _questionBox(l10n, question),
           if (canChoose && offer.choosable && hasPrice && !chosen)
             Padding(
@@ -1610,35 +1733,52 @@ class AskOfferCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            question.text,
+            question.textFor(locale),
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppColors.ink,
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            key: Key('ask-answer-field:${question.id}'),
-            controller: answerField(question.id),
-            maxLength: askAnswerMax,
-            minLines: 1,
-            maxLines: 3,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: l10n.askAnswerHint,
-              counterText: '',
-              isDense: true,
+          if (question.wantsPhoto && onQuestionPhoto != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              key: Key('ask-question-photo:${question.id}'),
+              onPressed: busy.isEmpty ? () => onQuestionPhoto!(question) : null,
+              icon: busy == 'photo:${question.id}'
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.photo_camera_outlined, size: 18),
+              label: Text(l10n.rfxAddPhoto),
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          RequestPrimaryButton(
-            key: Key('ask-answer-send:${question.id}'),
-            label: l10n.askAnswerSend,
-            busyLabel: l10n.prqSending,
-            busy: busy == key,
-            onTap: busy.isEmpty ? () => onAnswer(question) : null,
-          ),
+          ],
+          if (question.wantsWords) ...[
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              key: Key('ask-answer-field:${question.id}'),
+              controller: answerField(question.id),
+              maxLength: askAnswerMax,
+              minLines: 1,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: l10n.askAnswerHint,
+                counterText: '',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            RequestPrimaryButton(
+              key: Key('ask-answer-send:${question.id}'),
+              label: l10n.askAnswerSend,
+              busyLabel: l10n.prqSending,
+              busy: busy == key,
+              onTap: busy.isEmpty ? () => onAnswer(question) : null,
+            ),
+          ],
         ],
       ),
     );
@@ -1847,6 +1987,44 @@ class _ChooseWhenSheetState extends State<_ChooseWhenSheet> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Said before they confirm: this business leaves items out, and
+          // its price went up (docs/REQUEST_FIXES.md).
+          if (offer.partial)
+            Container(
+              key: const Key('ask-choose-leaves-out'),
+              margin: const EdgeInsets.only(bottom: AppSpacing.md),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.warn.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                border: Border.all(color: AppColors.warn),
+              ),
+              child: Text(
+                l10n.rfxLeavesOut(
+                  offer.businessName,
+                  [
+                    for (final d in offer.declined)
+                      d.description.isNotEmpty
+                          ? d.description
+                          : requestPieceKindLabel(l10n, d.kind),
+                  ].join(', '),
+                ),
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          if (offer.raise case final raise?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: PriceRaiseNote(
+                raise: raise,
+                totalCents: offer.totalCents ?? 0,
+              ),
+            ),
           if (!_collect) ...[
             if (locations.length > 1)
               LotPickerField(
