@@ -19805,3 +19805,157 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkq-inside-title { color: #6a6a6a; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .pkq-inside-line { display: flex; flex-direction: column; gap: 2px; }
 .pkq-inside-line strong { font-size: 14px; }
+
+/* Search-first address entry (docs/ADDRESS_ENTRY.md). One field style for the
+   search box, the manual fields and the apartment; 44px rows, 14px+ text. */
+.addr {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  position: relative;
+}
+.addr-search,
+.addr-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  position: relative;
+}
+.addr-pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.addr-label {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+.addr-control {
+  align-items: center;
+  background: var(--paper-soft);
+  border: 1px solid var(--rule-strong, #c8c8c8);
+  border-radius: 12px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 48px;
+  padding: 0 16px;
+}
+.addr-control:focus-within,
+.addr-input.plain:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(3, 35, 70, 0.16);
+}
+.addr-icon {
+  color: var(--brand);
+  flex: 0 0 auto;
+}
+.addr-input {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font-size: 16px;
+  min-height: 46px;
+  min-width: 0;
+  outline: none;
+  width: 100%;
+}
+.addr-input.plain {
+  background: var(--paper-soft);
+  border: 1px solid var(--rule-strong, #c8c8c8);
+  border-radius: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+}
+.addr-spinner {
+  height: 18px;
+  width: 18px;
+}
+.addr-list {
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.14);
+  display: grid;
+  left: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+}
+.addr-row {
+  align-items: center;
+  background: #fff;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 16px;
+}
+.addr-row:last-child {
+  border-bottom: 0;
+}
+.addr-row.active,
+.addr-row:hover {
+  background: #f4f6fa;
+}
+.addr-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.addr-row-text strong {
+  font-size: 15px;
+}
+.addr-row-text small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.addr-note {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.addr-note.error {
+  color: #b42318;
+}
+.addr-card {
+  align-items: center;
+  background: var(--paper-soft);
+  border: 1px solid var(--rule-strong, #c8c8c8);
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+}
+.addr-card .addr-row-text {
+  flex: 1 1 auto;
+}
+.addr-change,
+.addr-link {
+  background: transparent;
+  border: 0;
+  color: var(--brand);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.addr-link {
+  justify-self: start;
+}
+.addr-country {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+.lst-field.fleet-address-street .addr-label { color: var(--ink-soft, #0b2f5b); }

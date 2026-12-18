@@ -1,17 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { MapPin } from "lucide-react";
+import { MapPin, Search } from "lucide-react";
 
 import { COUNTRY_NAMES } from "@/lib/country-catalog";
 import { functions } from "@/lib/firebase";
 import { US_STATE_OPTIONS, withSelected } from "@/lib/us-locations";
 import {
   type StructuredAddress,
+  EMPTY_STRUCTURED_ADDRESS,
   structuredAddressFromLine,
   structuredAddressFromSuggestion,
 } from "@/lib/address-fields";
+import {
+  SEARCH_PAUSE_MS,
+  US_COUNTRY_NAME,
+  type AddressPrediction,
+  buildRows,
+  confirmedCardLines,
+  detailsFailureKind,
+  isConfirmed,
+  moveActive,
+  newSessionToken,
+  normalizePredictions,
+  normalizeZip,
+  predictionHasParts,
+  shouldSearch,
+  withCountry,
+} from "@/lib/address-search";
 
 const CALL_TIMEOUT_MS = 30_000;
 
@@ -22,7 +39,7 @@ export type AddressSuggestion = {
   formattedAddress?: string;
   latitude?: number;
   longitude?: number;
-  // Named parts from suggestPickupAddresses. Optional so a client build that
+  // Named parts from pickupAddressDetails. Optional so a client build that
   // is newer than the deployed callable degrades to the single line instead
   // of rendering an empty form.
   streetLine?: string;
@@ -35,15 +52,11 @@ export type AddressSuggestion = {
   countryCode?: string;
 };
 
-async function suggestPickupAddresses(input: string) {
-  const callable = httpsCallable<{ input: string }, AddressSuggestion[]>(
-    functions,
-    "suggestPickupAddresses",
-  );
+async function callWithTimeout<Result>(promise: Promise<Result>): Promise<Result> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const response = await Promise.race([
-      callable({ input }),
+    return await Promise.race([
+      promise,
       new Promise<never>((_, reject) => {
         timeoutId = setTimeout(
           () => reject(new Error("The request timed out. Try again.")),
@@ -51,15 +64,322 @@ async function suggestPickupAddresses(input: string) {
         );
       }),
     ]);
-    return response.data;
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }
 }
 
-// Google Places-backed address field shared by the customer checkout flow
-// and the business console (e.g. office-location addresses) so both get the
-// same reliable suggestion behavior instead of a plain text input.
+async function fetchPredictions(input: string, sessionToken: string) {
+  const callable = httpsCallable<
+    { input: string; sessionToken: string; fast: boolean },
+    unknown
+  >(functions, "suggestPickupAddresses");
+  const response = await callWithTimeout(
+    callable({ input, sessionToken, fast: true }),
+  );
+  return normalizePredictions(response.data);
+}
+
+// One Details call on a pick, with the same session token as the search, so
+// Google bills a single session. An older server that already sent the parts
+// needs no second call.
+async function fetchDetails(
+  prediction: AddressPrediction,
+  sessionToken: string,
+): Promise<AddressSuggestion> {
+  let found: Partial<AddressSuggestion>;
+  if (predictionHasParts(prediction)) {
+    found = prediction.source as Partial<AddressSuggestion>;
+  } else {
+    const callable = httpsCallable<
+      { placeId: string; sessionToken: string },
+      Partial<AddressSuggestion>
+    >(functions, "pickupAddressDetails");
+    const response = await callWithTimeout(
+      callable({ placeId: prediction.placeId, sessionToken }),
+    );
+    found = response.data ?? {};
+  }
+  return {
+    ...found,
+    placeId: prediction.placeId,
+    description: found.description || prediction.description,
+    streetLine: found.streetLine || prediction.mainText,
+  };
+}
+
+type PickProblem = "" | "needs_number" | "other";
+
+// The search field: search icon, spinner, one listbox of suggestions with
+// "Enter the address yourself" last. Shared by the whole-address component
+// and by callers that keep their own city/state fields.
+function AddressSearchBox({
+  autoFocus = false,
+  disabled = false,
+  id,
+  label,
+  onBlur,
+  onManual,
+  onPick,
+  onTextChange,
+  required,
+  searchOnMount = false,
+  suggestionsEnabled,
+  value,
+}: {
+  autoFocus?: boolean;
+  disabled?: boolean;
+  id: string;
+  label: string;
+  onBlur?: () => void;
+  onManual: () => void;
+  onPick: (suggestion: AddressSuggestion) => void;
+  onTextChange: (text: string) => void;
+  required: boolean;
+  searchOnMount?: boolean;
+  suggestionsEnabled: boolean;
+  value: string;
+}) {
+  const [predictions, setPredictions] = useState<AddressPrediction[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchedText, setSearchedText] = useState("");
+  const [pickProblem, setPickProblem] = useState<PickProblem>("");
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [touched, setTouched] = useState(false);
+  const sessionRef = useRef(newSessionToken());
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const requestRef = useRef(0);
+  const listboxId = `${id}-suggestions`;
+  const query = value.trim();
+  const rows = buildRows(predictions, { manual: true });
+  const showList =
+    open && suggestionsEnabled && shouldSearch(query) && searchedText === query;
+  const invalid = required && touched && query.length === 0;
+
+  function runSearch(text: string) {
+    clearTimeout(timerRef.current);
+    const clean = text.trim();
+    const request = ++requestRef.current;
+    if (!suggestionsEnabled || !shouldSearch(clean)) {
+      setPredictions([]);
+      setSearching(false);
+      setSearchFailed(false);
+      setSearchedText("");
+      setActiveIndex(-1);
+      return;
+    }
+    setSearching(true);
+    timerRef.current = setTimeout(() => {
+      void fetchPredictions(clean, sessionRef.current)
+        .then((result) => {
+          if (request !== requestRef.current) return;
+          setPredictions(result);
+          setSearchFailed(false);
+          setSearchedText(clean);
+          setActiveIndex(-1);
+        })
+        .catch(() => {
+          if (request !== requestRef.current) return;
+          setPredictions([]);
+          setSearchFailed(true);
+          setSearchedText(clean);
+          setActiveIndex(-1);
+        })
+        .finally(() => {
+          if (request === requestRef.current) setSearching(false);
+        });
+    }, SEARCH_PAUSE_MS);
+  }
+
+  useEffect(() => {
+    if (searchOnMount) {
+      setOpen(true);
+      runSearch(value);
+    }
+    return () => {
+      requestRef.current += 1;
+      clearTimeout(timerRef.current);
+    };
+    // Mount only: later searches start from typing, never from a value the
+    // caller sets after a pick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function pick(prediction: AddressPrediction) {
+    setOpen(false);
+    setActiveIndex(-1);
+    setPickProblem("");
+    setPicking(true);
+    requestRef.current += 1;
+    clearTimeout(timerRef.current);
+    setSearching(false);
+    try {
+      const suggestion = await fetchDetails(prediction, sessionRef.current);
+      // A new session starts after every pick.
+      sessionRef.current = newSessionToken();
+      setPredictions([]);
+      setSearchedText("");
+      onPick(suggestion);
+    } catch (error) {
+      setPickProblem(
+        detailsFailureKind(error) === "needs_number" ? "needs_number" : "other",
+      );
+      setOpen(true);
+    } finally {
+      setPicking(false);
+    }
+  }
+
+  function chooseRow(index: number) {
+    const row = rows[index];
+    if (!row) return;
+    if (row.kind === "prediction") {
+      void pick(row.prediction);
+    } else if (row.kind === "manual") {
+      setOpen(false);
+      setActiveIndex(-1);
+      onManual();
+    }
+  }
+
+  const statusLine = pickProblem === "needs_number"
+    ? "Add the building number."
+    : pickProblem === "other"
+      ? "We could not load that address. Try another or enter it yourself."
+      : searchFailed && showList
+        ? "No suggestions right now. You can type the address."
+        : "";
+
+  return (
+    <div className="addr-search">
+      <label className="addr-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="addr-control">
+        <Search aria-hidden="true" className="addr-icon" size={18} />
+        <input
+          aria-activedescendant={
+            showList && activeIndex >= 0
+              ? `${listboxId}-option-${activeIndex}`
+              : undefined
+          }
+          aria-autocomplete="list"
+          aria-busy={searching || picking}
+          aria-controls={suggestionsEnabled ? listboxId : undefined}
+          aria-describedby={invalid ? `${id}-error` : undefined}
+          aria-expanded={showList}
+          aria-haspopup="listbox"
+          aria-invalid={invalid}
+          autoComplete="off"
+          autoFocus={autoFocus}
+          className="addr-input"
+          disabled={disabled}
+          id={id}
+          onBlur={() => {
+            setTouched(true);
+            setOpen(false);
+            onBlur?.();
+          }}
+          onChange={(event) => {
+            setPickProblem("");
+            setOpen(true);
+            onTextChange(event.target.value);
+            runSearch(event.target.value);
+          }}
+          onFocus={() => {
+            if (shouldSearch(query)) setOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              if (!showList) return;
+              event.preventDefault();
+              setActiveIndex((current) =>
+                moveActive(current, event.key as "ArrowDown" | "ArrowUp", rows.length),
+              );
+            } else if (event.key === "Enter" && showList && activeIndex >= 0) {
+              event.preventDefault();
+              chooseRow(activeIndex);
+            } else if (event.key === "Escape" && showList) {
+              event.preventDefault();
+              setOpen(false);
+              setActiveIndex(-1);
+            }
+          }}
+          placeholder={
+            suggestionsEnabled ? "Start typing your address" : "Enter an address"
+          }
+          required={required}
+          role="combobox"
+          value={value}
+        />
+        {(searching || picking) && (
+          <span aria-hidden="true" className="loading-spinner addr-spinner" />
+        )}
+      </div>
+      {invalid && (
+        <small className="addr-note error" id={`${id}-error`}>
+          Enter a complete address.
+        </small>
+      )}
+      {showList && (
+        <div
+          aria-label="Address suggestions"
+          className="addr-list"
+          id={listboxId}
+          role="listbox"
+        >
+          {rows.map((row, index) => {
+            const optionId = `${listboxId}-option-${index}`;
+            const active = activeIndex === index;
+            return (
+              <div
+                aria-selected={active}
+                className={`addr-row${active ? " active" : ""}${row.kind === "manual" ? " manual" : ""}`}
+                id={optionId}
+                key={row.kind === "prediction" ? row.prediction.placeId : row.kind}
+                onClick={() => chooseRow(index)}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                role="option"
+              >
+                {row.kind === "prediction" ? (
+                  <>
+                    <MapPin aria-hidden="true" className="addr-icon" size={18} />
+                    <span className="addr-row-text">
+                      <strong>{row.prediction.mainText}</strong>
+                      {row.prediction.secondaryText && (
+                        <small>{row.prediction.secondaryText}</small>
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <span className="addr-row-text">
+                    <strong>Enter the address yourself</strong>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {statusLine && (
+        <small
+          className={`addr-note${pickProblem ? " error" : ""}`}
+          role="status"
+        >
+          {statusLine}
+        </small>
+      )}
+    </div>
+  );
+}
+
+// Address search for callers that keep their own city/state/ZIP fields (the
+// fleet pickers and the office-location editor): one search field whose pick
+// reports the full parts through onSelect.
 export function AddressAutocomplete({
   id,
   label = "Address",
@@ -79,197 +399,34 @@ export function AddressAutocomplete({
   suggestionsEnabled: boolean;
   value: string;
 }) {
-  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [suggestionError, setSuggestionError] = useState(false);
-  const [searchedQuery, setSearchedQuery] = useState("");
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const [selectedAddress, setSelectedAddress] = useState("");
-  const [touched, setTouched] = useState(false);
-  const addressInvalid = required && touched && value.trim().length === 0;
-  const query = value.trim();
-  const listboxId = `${id}-suggestions`;
-
-  function selectSuggestion(suggestion: AddressSuggestion) {
-    const resolved = suggestion.formattedAddress || suggestion.description;
-    setSelectedAddress(resolved);
-    setSuggestions([]);
-    setActiveIndex(-1);
-    onSelect(suggestion);
-  }
-
-  useEffect(() => {
-    if (
-      !suggestionsEnabled ||
-      query.length < 3 ||
-      query === selectedAddress
-    ) {
-      setSuggestions([]);
-      setLoading(false);
-      setSuggestionError(false);
-      setSearchedQuery("");
-      setActiveIndex(-1);
-      return;
-    }
-    let active = true;
-    const debounce = setTimeout(() => {
-      setLoading(true);
-      setSuggestionError(false);
-      void suggestPickupAddresses(query)
-        .then((result) => {
-          if (!active) return;
-          setSuggestions(Array.isArray(result) ? result : []);
-          setSearchedQuery(query);
-          setActiveIndex(-1);
-        })
-        .catch(() => {
-          if (!active) return;
-          setSuggestions([]);
-          setSearchedQuery(query);
-          setSuggestionError(true);
-          setActiveIndex(-1);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 250);
-    return () => {
-      active = false;
-      clearTimeout(debounce);
-    };
-  }, [query, selectedAddress, suggestionsEnabled]);
-
   return (
-    <div className="customer-address-field customer-form-span">
-      <label htmlFor={id}>{label}</label>
-      <div className="customer-address-control">
-        <MapPin aria-hidden="true" size={17} />
-        <input
-          aria-activedescendant={
-            activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined
-          }
-          aria-autocomplete="list"
-          aria-busy={loading}
-          aria-controls={suggestionsEnabled ? listboxId : undefined}
-          aria-describedby={addressInvalid ? `${id}-error` : undefined}
-          aria-expanded={suggestions.length > 0}
-          aria-invalid={addressInvalid}
-          autoComplete="off"
-          id={id}
-          required={required}
-          onBlur={() => {
-            setTouched(true);
-            onBlur?.();
-          }}
-          onChange={(event) => {
-            setSelectedAddress("");
-            setSuggestionError(false);
-            setSearchedQuery("");
-            setActiveIndex(-1);
-            onChange(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown" && suggestions.length > 0) {
-              event.preventDefault();
-              setActiveIndex((current) =>
-                Math.min(current + 1, suggestions.length - 1),
-              );
-            } else if (event.key === "ArrowUp" && suggestions.length > 0) {
-              event.preventDefault();
-              setActiveIndex((current) =>
-                current <= 0 ? suggestions.length - 1 : current - 1,
-              );
-            } else if (
-              event.key === "Enter" &&
-              activeIndex >= 0 &&
-              suggestions[activeIndex]
-            ) {
-              event.preventDefault();
-              selectSuggestion(suggestions[activeIndex]);
-            } else if (event.key === "Escape") {
-              setSuggestions([]);
-              setActiveIndex(-1);
-            }
-          }}
-          placeholder={
-            suggestionsEnabled
-              ? "Start typing an address"
-              : "Enter an address"
-          }
-          role="combobox"
-          value={value}
-        />
-        {loading && <span className="loading-spinner" />}
-      </div>
-      {addressInvalid && (
-        <small className="customer-field-error" id={`${id}-error`}>
-          Enter a complete address.
-        </small>
-      )}
-      {suggestions.length > 0 && (
-        <div
-          aria-label="Address suggestions"
-          className="customer-address-suggestions"
-          id={listboxId}
-          role="listbox"
-        >
-          {suggestions.map((suggestion, index) => (
-            <button
-              aria-selected={activeIndex === index}
-              className={activeIndex === index ? "active" : ""}
-              id={`${listboxId}-option-${index}`}
-              key={suggestion.placeId}
-              onClick={() => selectSuggestion(suggestion)}
-              onMouseEnter={() => setActiveIndex(index)}
-              onMouseDown={(event) => event.preventDefault()}
-              role="option"
-              type="button"
-            >
-              <MapPin size={15} />
-              <span>
-                <strong>{suggestion.description}</strong>
-                {suggestion.borough && <small>{suggestion.borough}</small>}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-      {loading && (
-        <small className="customer-address-status" role="status">
-          Searching addresses...
-        </small>
-      )}
-      {!loading &&
-        !suggestionError &&
-        query.length >= 3 &&
-        searchedQuery === query &&
-        suggestions.length === 0 && (
-          <small className="customer-address-status" role="status">
-            No matching addresses. Keep typing or enter the complete address.
-          </small>
-        )}
-      {suggestionError && (
-        <small className="customer-address-status error" role="status">
-          {
-            "Address suggestions are unavailable. Enter the complete address to continue."
-          }
-        </small>
-      )}
+    <div className="customer-address-field customer-form-span addr">
+      <AddressSearchBox
+        id={id}
+        label={label}
+        onBlur={onBlur}
+        // Without their own manual fields the caller types in the same box.
+        onManual={() => document.getElementById(id)?.focus()}
+        onPick={onSelect}
+        onTextChange={onChange}
+        required={required}
+        suggestionsEnabled={suggestionsEnabled}
+        value={value}
+      />
     </div>
   );
 }
 
-const US_COUNTRY_NAME = "United States";
-
-// The customer's address as separate, editable fields (backlog item 1).
+// The customer's address as separate, editable fields. Search first: one
+// field with suggestions; a pick becomes a confirmed card with "Change" and
+// an optional apartment; "Enter the address yourself" opens the manual
+// fields. Nothing forces the customer to accept a suggestion.
 //
-// Choosing a suggestion fills each field instead of pasting one opaque string
-// the customer cannot correct, and the apartment/unit is its own field that a
-// suggestion never overwrites - Google autocompletes buildings, not units, so
-// its subpremise is nearly always empty. Nothing here forces the customer to
-// accept a suggestion: the street box is a plain text input, and every other
-// field stays editable after a suggestion lands.
+// Pickups are in the United States, so there is no Country field (the text
+// "United States" shows instead). A caller that needs another country passes
+// allowOtherCountries and gets the previous country and free-text region.
 export function StructuredAddressFields({
+  allowOtherCountries = false,
   disabled = false,
   idPrefix,
   onBlur,
@@ -279,6 +436,7 @@ export function StructuredAddressFields({
   suggestionsEnabled,
   value,
 }: {
+  allowOtherCountries?: boolean;
   disabled?: boolean;
   idPrefix: string;
   onBlur?: () => void;
@@ -291,135 +449,242 @@ export function StructuredAddressFields({
   suggestionsEnabled: boolean;
   value: StructuredAddress;
 }) {
-  // A US address gets the canonical state picker; anywhere else has no
-  // canonical region catalog, so the field stays typed (and is pre-filled from
-  // the suggestion).
-  const isUnitedStates = value.country.trim() === US_COUNTRY_NAME;
+  const [manual, setManual] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [searchKey, setSearchKey] = useState(0);
+  const groupId = useId();
+  const confirmed = !manual && !changing && isConfirmed(value);
+  const isUnitedStates =
+    !allowOtherCountries || value.country.trim() === US_COUNTRY_NAME;
   const stateOptions = withSelected(
     US_STATE_OPTIONS.map((option) => option.code),
     value.state.trim(),
   );
 
-  return (
-    <>
-      <AddressAutocomplete
-        id={`${idPrefix}-street`}
-        label={streetLabel}
+  function emit(next: StructuredAddress, suggestion?: AddressSuggestion) {
+    onChange(withCountry(next, allowOtherCountries), suggestion);
+  }
+
+  const apartmentField = (
+    <div className="addr-field">
+      <label className="addr-label" htmlFor={`${idPrefix}-apartment`}>
+        Apt, suite, floor (optional)
+      </label>
+      <input
+        autoComplete="address-line2"
+        className="addr-input plain"
+        disabled={disabled}
+        id={`${idPrefix}-apartment`}
         onBlur={onBlur}
-        onChange={(streetLine) =>
-          onChange(structuredAddressFromLine(streetLine, value))
-        }
-        onSelect={(suggestion) =>
-          onChange(structuredAddressFromSuggestion(suggestion, value), suggestion)
-        }
-        required={required}
-        suggestionsEnabled={suggestionsEnabled}
-        value={value.streetLine}
+        onChange={(event) => emit({ ...value, apartment: event.target.value })}
+        type="text"
+        value={value.apartment}
       />
-      <label
-        className="customer-form-span"
-        htmlFor={`${idPrefix}-apartment`}
-      >
-        Apartment, suite, or unit (optional)
-        <input
-          autoComplete="address-line2"
-          disabled={disabled}
-          id={`${idPrefix}-apartment`}
-          onBlur={onBlur}
-          onChange={(event) =>
-            onChange({ ...value, apartment: event.target.value })
-          }
-          placeholder="Apt 4B"
-          type="text"
-          value={value.apartment}
-        />
-        <small>
-          Apartment numbers are rarely in the suggestion — add yours here.
-        </small>
-      </label>
-      <label htmlFor={`${idPrefix}-city`}>
-        City
-        <input
-          autoComplete="address-level2"
-          disabled={disabled}
-          id={`${idPrefix}-city`}
-          onBlur={onBlur}
-          onChange={(event) => onChange({ ...value, city: event.target.value })}
-          type="text"
-          value={value.city}
-        />
-      </label>
-      <label htmlFor={`${idPrefix}-state`}>
-        State or region
-        {isUnitedStates ? (
-          <select
-            disabled={disabled}
-            id={`${idPrefix}-state`}
-            onBlur={onBlur}
-            onChange={(event) =>
-              onChange({ ...value, state: event.target.value })
-            }
-            value={value.state.trim()}
-          >
-            <option value="">Select a state</option>
-            {stateOptions.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input
-            autoComplete="address-level1"
-            disabled={disabled}
-            id={`${idPrefix}-state`}
-            onBlur={onBlur}
-            onChange={(event) =>
-              onChange({ ...value, state: event.target.value })
-            }
-            type="text"
-            value={value.state}
-          />
-        )}
-      </label>
-      <label htmlFor={`${idPrefix}-postal-code`}>
-        ZIP or postal code
-        <input
-          autoComplete="postal-code"
-          disabled={disabled}
-          id={`${idPrefix}-postal-code`}
-          inputMode="numeric"
-          onBlur={onBlur}
-          onChange={(event) =>
-            onChange({ ...value, postalCode: event.target.value })
-          }
-          type="text"
-          value={value.postalCode}
-        />
-      </label>
-      <label htmlFor={`${idPrefix}-country`}>
-        Country
-        <select
-          disabled={disabled}
-          id={`${idPrefix}-country`}
-          onBlur={onBlur}
-          onChange={(event) =>
-            onChange({ ...value, country: event.target.value })
-          }
-          value={value.country.trim()}
-        >
-          <option value="">Select a country</option>
-          {/* Canonical 249-country catalog; a stored value outside it is
-              folded in so the picker never renders blank. */}
-          {withSelected([...COUNTRY_NAMES], value.country.trim()).map(
-            (country) => (
-              <option key={country} value={country}>
-                {country}
-              </option>
-            ),
+    </div>
+  );
+
+  return (
+    <div
+      aria-labelledby={`${groupId}-label`}
+      className="addr customer-form-span"
+      role="group"
+    >
+      <span className="addr-group-label" hidden id={`${groupId}-label`}>
+        {streetLabel}
+      </span>
+      {manual ? (
+        <>
+          <div className="addr-field">
+            <label className="addr-label" htmlFor={`${idPrefix}-street`}>
+              {streetLabel}
+            </label>
+            <input
+              autoComplete="address-line1"
+              className="addr-input plain"
+              disabled={disabled}
+              id={`${idPrefix}-street`}
+              onBlur={onBlur}
+              onChange={(event) =>
+                emit(structuredAddressFromLine(event.target.value, value))
+              }
+              required={required}
+              type="text"
+              value={value.streetLine}
+            />
+          </div>
+          {apartmentField}
+          <div className="addr-field">
+            <label className="addr-label" htmlFor={`${idPrefix}-city`}>
+              City
+            </label>
+            <input
+              autoComplete="address-level2"
+              className="addr-input plain"
+              disabled={disabled}
+              id={`${idPrefix}-city`}
+              onBlur={onBlur}
+              onChange={(event) => emit({ ...value, city: event.target.value })}
+              type="text"
+              value={value.city}
+            />
+          </div>
+          <div className="addr-pair">
+            <div className="addr-field">
+              <label className="addr-label" htmlFor={`${idPrefix}-state`}>
+                {isUnitedStates ? "State" : "State or region"}
+              </label>
+              {isUnitedStates ? (
+                <select
+                  autoComplete="address-level1"
+                  className="addr-input plain"
+                  disabled={disabled}
+                  id={`${idPrefix}-state`}
+                  onBlur={onBlur}
+                  onChange={(event) =>
+                    emit({ ...value, state: event.target.value })
+                  }
+                  value={value.state.trim()}
+                >
+                  <option value="">Select a state</option>
+                  {stateOptions.map((code) => (
+                    <option key={code} value={code}>
+                      {US_STATE_OPTIONS.find((option) => option.code === code)
+                        ?.name ?? code}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  autoComplete="address-level1"
+                  className="addr-input plain"
+                  disabled={disabled}
+                  id={`${idPrefix}-state`}
+                  onBlur={onBlur}
+                  onChange={(event) =>
+                    emit({ ...value, state: event.target.value })
+                  }
+                  type="text"
+                  value={value.state}
+                />
+              )}
+            </div>
+            <div className="addr-field">
+              <label className="addr-label" htmlFor={`${idPrefix}-postal-code`}>
+                {isUnitedStates ? "ZIP code" : "ZIP or postal code"}
+              </label>
+              <input
+                autoComplete="postal-code"
+                className="addr-input plain"
+                disabled={disabled}
+                id={`${idPrefix}-postal-code`}
+                inputMode="numeric"
+                maxLength={isUnitedStates ? 5 : undefined}
+                onBlur={onBlur}
+                onChange={(event) =>
+                  emit({
+                    ...value,
+                    postalCode: isUnitedStates
+                      ? normalizeZip(event.target.value)
+                      : event.target.value,
+                  })
+                }
+                type="text"
+                value={value.postalCode}
+              />
+            </div>
+          </div>
+          {allowOtherCountries ? (
+            <div className="addr-field">
+              <label className="addr-label" htmlFor={`${idPrefix}-country`}>
+                Country
+              </label>
+              <select
+                autoComplete="country-name"
+                className="addr-input plain"
+                disabled={disabled}
+                id={`${idPrefix}-country`}
+                onBlur={onBlur}
+                onChange={(event) =>
+                  emit({ ...value, country: event.target.value })
+                }
+                value={value.country.trim()}
+              >
+                <option value="">Select a country</option>
+                {withSelected([...COUNTRY_NAMES], value.country.trim()).map(
+                  (country) => (
+                    <option key={country} value={country}>
+                      {country}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
+          ) : (
+            <p className="addr-country">United States</p>
           )}
-        </select>
-      </label>
-    </>
+          <button
+            className="addr-link"
+            disabled={disabled}
+            onClick={() => {
+              setManual(false);
+              setChanging(true);
+              setSearchKey((key) => key + 1);
+            }}
+            type="button"
+          >
+            Search instead
+          </button>
+        </>
+      ) : confirmed ? (
+        <>
+          <div className="addr-card">
+            <MapPin aria-hidden="true" className="addr-icon" size={20} />
+            <span className="addr-row-text">
+              <strong>{confirmedCardLines(value).title}</strong>
+              <small>{confirmedCardLines(value).subtitle}</small>
+            </span>
+            <button
+              className="addr-change"
+              disabled={disabled}
+              onClick={() => {
+                setChanging(true);
+                setSearchKey((key) => key + 1);
+              }}
+              type="button"
+            >
+              Change
+            </button>
+          </div>
+          {apartmentField}
+        </>
+      ) : (
+        <AddressSearchBox
+          autoFocus={searchKey > 0}
+          disabled={disabled}
+          id={`${idPrefix}-street`}
+          key={searchKey}
+          label={streetLabel}
+          onBlur={onBlur}
+          onManual={() => setManual(true)}
+          onPick={(suggestion) => {
+            setChanging(false);
+            emit(structuredAddressFromSuggestion(suggestion, value), suggestion);
+          }}
+          // Typing again clears the old pick, so a stale city or ZIP never
+          // rides along with new text. The apartment stays.
+          onTextChange={(text) =>
+            emit({
+              ...EMPTY_STRUCTURED_ADDRESS,
+              apartment: value.apartment,
+              streetLine: text,
+            })
+          }
+          required={required}
+          searchOnMount={searchKey > 0}
+          suggestionsEnabled={suggestionsEnabled}
+          value={value.streetLine}
+        />
+      )}
+    </div>
   );
 }
