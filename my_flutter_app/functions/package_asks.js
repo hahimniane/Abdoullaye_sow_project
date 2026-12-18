@@ -14,6 +14,7 @@
  */
 
 const requests = () => require("./package_requests");
+const requestMessages = require("./request_messages");
 const packageBargain = require("./package_bargain");
 const {estimateClarityView} = require("./estimate_display");
 
@@ -813,6 +814,8 @@ function askView(ask, children, extras, nowMs) {
       order: position(child),
       offer: {
         requestId: child.id,
+        // The conversation with this business (docs/REQUEST_VOICE.md).
+        ...requestMessages.viewFields(child, nowMs),
         businessId: plain(child.businessId),
         businessName: plain(child.businessName ||
           ask.children?.[child.businessId]?.businessName).slice(0, 120),

@@ -864,6 +864,11 @@ service cloud.firestore {
             'containers') ||
         resource.data.get('sender', {}).get('uid', '') == request.auth.uid);
       allow write: if false;
+      // Voice and typed messages (docs/REQUEST_VOICE.md): only the
+      // requestMessages callable reads or writes them.
+      match /messages/{messageId} {
+        allow read, write: if false;
+      }
     }
     // One request sent to several businesses (docs/ASK_BUSINESSES.md §3).
     // The ask holds the customer's name, number and street until they choose

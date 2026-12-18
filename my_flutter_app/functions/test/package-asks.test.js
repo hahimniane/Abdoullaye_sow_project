@@ -901,7 +901,8 @@ describe("askView", () => {
       "bargainOpen", "businessId", "businessName",
       "choosable", "clarity",
       "coversLoss", "declined",
-      "departureKey", "itemsCents", "note", "pickupFeeCents", "pieces",
+      "departureKey", "itemsCents", "messages", "messagesClosedReason",
+      "messagesOpen", "note", "pickupFeeCents", "pieces",
       "profileImageUrl", "questions", "raises", "rating", "requestId",
       "reviewCount",
       "sentAt", "slow", "state", "takes", "totalCents", "version", "when"]);

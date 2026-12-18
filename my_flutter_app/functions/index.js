@@ -246,6 +246,7 @@ const requestRing = require("./request_ring");
 // Asking several businesses for a price (docs/ASK_BUSINESSES.md).
 const packageAsks = require("./package_asks");
 const packageBargain = require("./package_bargain");
+const requestMessages = require("./request_messages");
 const packagePriceList = require("./package_price_list");
 // Pay now on package requests (docs/PACKAGE_BOX_SIZES_PAY_NOW.md §3): the
 // pure rules, and the glue that index.js wires further down.
@@ -6922,6 +6923,9 @@ exports.syncSmsNotificationDeliveryStatus = onDocumentWritten(
 
 exports.retryNotificationDelivery = onCall(
     {
+      // A super admin's manual retry: one copy is plenty (and pays for
+      // requestMessages in the CPU budget, test/scaling-contract.test.js).
+      maxInstances: 1,
       enforceAppCheck: ENFORCE_APP_CHECK,
       cors: true,
     },
@@ -55502,6 +55506,354 @@ exports.answerBetterPrice = onCall(
 );
 
 // ---------------------------------------------------------------------------
+// Voice and typed messages on a request (docs/REQUEST_VOICE.md). One callable;
+// the rules are pure in request_messages.js. Clients never read the
+// messages subcollection or Storage: the server returns signed URLs.
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {object} requestRef A request.
+ * @return {object} Its messages collection.
+ */
+function requestMessagesOf(requestRef) {
+  return requestRef.collection("messages");
+}
+
+/**
+ * @param {string} code A request_messages REASON.
+ * @return {HttpsError} failed-precondition with details.reason.
+ */
+function messageRefusal(code) {
+  return new HttpsError("failed-precondition",
+      requestMessages.REASON_TEXT[code] || "The message was refused.",
+      {reason: code});
+}
+
+/**
+ * Who is calling and on which request: the customer (signed-in owner, or
+ * the holder of the request/ask token), the business's staff who answer
+ * requests, or a super admin (read only).
+ *
+ * @param {object} db Firestore.
+ * @param {object} request The callable request.
+ * @param {number} nowMs Now.
+ * @return {Promise<{side: string, ref: object, row: object, ask: ?object,
+ *   uid: string, name: string}>} side is customer | business | admin.
+ */
+async function requestMessagesContext(db, request, nowMs) {
+  const data = request.data || {};
+  const requestId = String(data.requestId || "").trim();
+  const askId = String(data.askId || "").trim();
+  const askToken = String(data.askToken ||
+    (askId ? data.token || askId : "")).trim();
+  const tokenGiven = Boolean(askToken || String(data.token || "").trim());
+  let doc;
+  let askDoc = null;
+  if (askToken) {
+    askDoc = await packageAskByToken(db, askToken);
+    if (askId && askId !== askToken && askDoc.id !== askId) {
+      throw requestError("not-found", "ask_not_found");
+    }
+    if (!requestId || requestId.includes("/")) {
+      throw requestError("not-found", "request_not_found");
+    }
+    doc = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+    if (!doc.exists || String(doc.data()?.askId) !== askDoc.id) {
+      throw requestError("not-found", "request_not_found");
+    }
+    await processPackageAsk(db, askDoc.id, nowMs);
+    doc = await doc.ref.get();
+  } else if (tokenGiven) {
+    doc = await requestByToken(db, data.token);
+    if (requestId && requestId !== doc.id) {
+      throw requestError("not-found", "request_not_found");
+    }
+  } else {
+    const uid = requireAuth(request);
+    if (!requestId || requestId.includes("/")) {
+      throw requestError("not-found", "request_not_found");
+    }
+    doc = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+    if (!doc.exists) throw requestError("not-found", "request_not_found");
+    const row = doc.data() || {};
+    const businessId = String(data.businessId || "").trim();
+    if (businessId) {
+      const user = await requireBusinessPermission(uid, businessId,
+          CONTAINER_SECTION);
+      if (String(row.businessId) !== businessId) {
+        throw requestError("not-found", "request_not_found");
+      }
+      return {side: requestMessages.SIDE.BUSINESS, ref: doc.ref, row,
+        ask: null, uid, name: requestStaffName(user)};
+    }
+    let ask = null;
+    if (row.askId) {
+      const snap = await db.collection(PACKAGE_ASKS)
+          .doc(String(row.askId)).get();
+      ask = snap.exists ? {id: snap.id, ...snap.data()} : null;
+    }
+    const owner = ask ? String(ask.sender?.uid || "") :
+      await packageRequestOwnerUid(db, row, doc.id);
+    if (owner && owner === uid) {
+      return {side: requestMessages.SIDE.CUSTOMER, ref: doc.ref, row, ask,
+        uid, name: ""};
+    }
+    const profile = await getUserProfile(uid);
+    if (data.action === "list" && platformAdminRole(profile) ===
+        "superAdmin") {
+      return {side: "admin", ref: doc.ref, row, ask, uid, name: ""};
+    }
+    throw messageRefusal(requestMessages.REASON.NOT_ALLOWED);
+  }
+  let ask = null;
+  if (askDoc) ask = {id: askDoc.id, ...(await askDoc.ref.get()).data()};
+  return {side: requestMessages.SIDE.CUSTOMER, ref: doc.ref,
+    row: doc.data() || {}, ask, uid: String(request.auth?.uid || ""),
+    name: ""};
+}
+
+/**
+ * The messages of a request, oldest first, with signed URLs for voice.
+ *
+ * @param {object} ref The request.
+ * @return {Promise<object[]>} Message views.
+ */
+async function requestMessageViews(ref) {
+  const snap = await requestMessagesOf(ref).orderBy("createdAtMs", "desc")
+      .limit(requestMessages.LIMIT.LIST_MAX).get();
+  const bucket = requestPhotoBucket();
+  const views = await Promise.all(snap.docs.reverse().map(async (doc) => {
+    const m = doc.data() || {};
+    let url = "";
+    if (m.kind === "voice" && m.expired !== true && m.audioPath) {
+      try {
+        [url] = await bucket.file(String(m.audioPath)).getSignedUrl({
+          action: "read",
+          expires: Date.now() + requestMessages.LIMIT.SIGNED_URL_MS});
+      } catch (error) {
+        logger.warn("Voice link not made", {path: m.audioPath,
+          error: String(error?.message || error)});
+      }
+    }
+    return requestMessages.messageView(doc.id, m, url);
+  }));
+  return views;
+}
+
+/**
+ * Tells the other side. Never fails the send.
+ *
+ * @param {object} db Firestore.
+ * @param {object} ctx The context of the send.
+ * @param {object} message The validated message.
+ * @return {Promise<void>}
+ */
+async function tellRequestMessage(db, ctx, message) {
+  try {
+    const {row, ref, ask} = ctx;
+    const businessId = String(row.businessId || "");
+    if (ctx.side === requestMessages.SIDE.CUSTOMER) {
+      // The new-request audience; not ringing.
+      await notifyPackageRequestStaff(db, {
+        businessId, requestId: ref.id, request: row, event: "message",
+        words: (language) => requestMessages.staffPushText(message.kind,
+            language)});
+      return;
+    }
+    const uid = ask ? String(ask.sender?.uid || "") :
+      await packageRequestOwnerUid(db, row, ref.id);
+    const businessName = String(row.businessName || "");
+    const link = ask ?
+      `https://customer.laawoldigital.com/a/${ask.token}` :
+      `https://customer.laawoldigital.com/e/${row.token}`;
+    let pushed = false;
+    if (uid) {
+      const tokens = await db.collection("users").doc(uid)
+          .collection("fcmTokens").where("enabled", "==", true)
+          .limit(1).get();
+      if (!tokens.empty) {
+        const user = (await db.collection("users").doc(uid).get()).data() ||
+          {};
+        const saved = ["preferredLanguage", "language", "locale"]
+            .some((key) => String(user[key] || "").trim());
+        const language = saved ? recipientLanguage(user) :
+          ((ask || row).language === "fr" ? "fr" : "en");
+        const words = requestMessages.customerPushText(businessName,
+            message.kind, language);
+        await sendPreferenceNotification({
+          uid, preferenceKey: "shipmentActivity",
+          title: words.title, body: words.body,
+          data: {type: ask ? "package_ask" : "package_request",
+            event: "message", requestId: ref.id, businessId,
+            askToken: ask ? String(ask.token || "") : "",
+            code: String(row.code || ""),
+            ...relatedRecordFields(PACKAGE_REQUESTS, ref.id)}});
+        pushed = true;
+      }
+    }
+    if (pushed) return;
+    // BUILT DARK: no WhatsApp until the owner OKs the Meta cost.
+    const gate = (await db.collection("platformConfig")
+        .doc("requestVoice").get()).data() || {};
+    if (gate.whatsapp !== true || !containerWhatsAppConfigured()) return;
+    const source = ask ? {sender: ask.sender} : row;
+    const phone = packageRequests.e164(requestContact.senderPhone(source,
+        ask ? null : await loadRequestContact(db, ref.id, row)));
+    if (!phone) return;
+    const contacts = await Promise.all([phone, phone.replace(/\D/g, "")]
+        .map((key) => db.collection("whatsappContacts").doc(key).get()));
+    const lastInboundAtMs = Math.max(...contacts.map((c) =>
+      Number(c.data()?.lastInboundAtMs) || 0));
+    // Outside the customer's 24 hours a template is needed.
+    // TODO: create the Meta template `request_voice_message`; until then
+    // nothing is sent outside the window.
+    if (!whatsappInbox.withinWindow(lastInboundAtMs, Date.now())) return;
+    const words = requestMessages.whatsappText(businessName, message.kind,
+        (ask || row).language === "fr" ? "fr" : "en");
+    await sendWhatsAppMessage({
+      messaging_product: "whatsapp", to: phone.replace(/\D/g, ""),
+      type: "interactive",
+      interactive: {type: "cta_url", body: {text: words.body},
+        action: {name: "cta_url", parameters: {
+          display_text: words.button, url: link}}}});
+  } catch (error) {
+    logger.warn("Request message not announced", {requestId: ctx.ref.id,
+      error: String(error?.message || error)});
+  }
+}
+
+/**
+ * Super admin: every conversation of one request or ask.
+ *
+ * @param {object} db Firestore.
+ * @param {object} data {requestId} or {askId}.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {conversations}.
+ */
+async function adminRequestConversations(db, data, nowMs) {
+  const askId = String(data.askId || "").trim();
+  const requestId = String(data.requestId || "").trim();
+  let docs = [];
+  if (askId && !askId.includes("/")) {
+    docs = (await db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", askId).get()).docs;
+  } else if (requestId && !requestId.includes("/")) {
+    const one = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+    if (one.exists) docs = [one];
+  }
+  if (!docs.length) throw requestError("not-found", "request_not_found");
+  const conversations = await Promise.all(docs.map(async (doc) => {
+    const row = doc.data() || {};
+    const state = requestMessages.conversationState(row, nowMs);
+    const messages = await requestMessageViews(doc.ref);
+    return {requestId: doc.id, businessId: String(row.businessId || ""),
+      businessName: String(row.businessName || ""),
+      chosen: row.askId ? row.ask?.state === "chosen" :
+        ["confirmed", "received"].includes(String(row.status)),
+      closedReason: state.closedReason,
+      count: messages.length, messages};
+  }));
+  return {conversations};
+}
+
+exports.requestMessages = onCall(
+    {
+      // Low traffic (one conversation per request); fits the CPU budget.
+      maxInstances: 2,
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      timeoutSeconds: 120,
+      memory: "512MiB",
+      secrets: [whatsappAccessToken, whatsappPhoneNumberId],
+    },
+    async (request) => {
+      const db = admin.firestore();
+      const data = request.data || {};
+      const action = String(data.action || "").trim();
+      const nowMs = Date.now();
+      if (action === "adminList") {
+        const uid = requireAuth(request);
+        requireSuperAdmin(await getUserProfile(uid),
+            "Only super admins can read every conversation");
+        return {success: true, ...(await adminRequestConversations(db, data,
+            nowMs))};
+      }
+      if (action !== "list" && action !== "send") {
+        throw new HttpsError("invalid-argument", "Unknown action");
+      }
+      await enforceCallableRateLimit(request, action === "send" ? {
+        name: "requestMessagesSend",
+        limit: requestMessages.LIMIT.SEND_PER_HOUR,
+        windowSeconds: 60 * 60,
+      } : {
+        name: "requestMessagesList", limit: 1200, windowSeconds: 60 * 60,
+      });
+      const ctx = await requestMessagesContext(db, request, nowMs);
+      if (action === "list") {
+        const state = requestMessages.conversationState(ctx.row, nowMs);
+        const messages = await requestMessageViews(ctx.ref);
+        const mine = ctx.side;
+        if (mine !== "admin" && requestMessages.summaryOf(ctx.row.messages)[
+            mine === "customer" ? "unreadForCustomer" :
+              "unreadForBusiness"] > 0) {
+          await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ctx.ref);
+            const next = requestMessages.summaryAfterRead(
+                snap.data()?.messages, mine);
+            tx.update(ctx.ref, {messages: next});
+          });
+        }
+        return {success: true, messages, open: state.open,
+          closedReason: state.closedReason,
+          canSend: state.open && mine !== "admin"};
+      }
+      // send
+      if (ctx.side === "admin") {
+        throw messageRefusal(requestMessages.REASON.NOT_ALLOWED);
+      }
+      const checked = requestMessages.validateSend(data);
+      if (!checked.ok) throw messageRefusal(checked.reason);
+      if (!requestMessages.conversationState(ctx.row, nowMs).open) {
+        throw messageRefusal(requestMessages.REASON.CLOSED);
+      }
+      const message = checked.message;
+      const messageRef = requestMessagesOf(ctx.ref).doc();
+      let path = "";
+      const bucket = requestPhotoBucket();
+      if (message.kind === "voice") {
+        path = requestMessages.audioPath(String(ctx.row.businessId),
+            ctx.ref.id, messageRef.id, message.ext);
+        await bucket.file(path).save(
+            Buffer.from(String(data.audioBase64), "base64"),
+            {contentType: message.mime, resumable: false});
+      }
+      let doc;
+      try {
+        doc = await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ctx.ref);
+          const row = snap.data() || {};
+          if (!requestMessages.conversationState(row, nowMs).open) {
+            throw messageRefusal(requestMessages.REASON.CLOSED);
+          }
+          const stored = requestMessages.messageDoc({from: ctx.side,
+            uid: ctx.uid, name: ctx.name, message, path, nowMs});
+          tx.create(messageRef, stored);
+          tx.update(ctx.ref, {messages: requestMessages.summaryAfterSend(
+              row.messages, ctx.side, nowMs)});
+          return stored;
+        });
+      } catch (error) {
+        if (path) await bucket.file(path).delete().catch(() => {});
+        throw error;
+      }
+      await tellRequestMessage(db, ctx, message);
+      return {success: true, message: requestMessages.messageView(
+          messageRef.id, doc, "")};
+    },
+);
+
+// ---------------------------------------------------------------------------
 // "Ask for a photo" (docs/PACKAGE_REQUESTS.md, "Ask for a photo").
 // ---------------------------------------------------------------------------
 
@@ -56856,6 +57208,32 @@ async function sweepPackagePhotos(db, nowMs) {
   return {visited: snap.size, cleaned};
 }
 
+/**
+ * Voice messages 12 months after they were sent (docs/REQUEST_VOICE.md,
+ * rule 6): the file goes, the message stays with `expired: true`. Reads the
+ * single field `expireAtMs` across every request's messages.
+ *
+ * @param {object} db Firestore.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {visited, cleaned}.
+ */
+async function sweepRequestVoice(db, nowMs) {
+  const snap = await db.collectionGroup("messages")
+      .where("expireAtMs", ">", 0).where("expireAtMs", "<", nowMs)
+      .limit(100).get();
+  const bucket = requestPhotoBucket();
+  let cleaned = 0;
+  for (const doc of snap.docs) {
+    const m = doc.data() || {};
+    if (m.audioPath) {
+      await bucket.file(String(m.audioPath)).delete().catch(() => {});
+    }
+    await doc.ref.update(requestMessages.expiredPatch(m));
+    cleaned += 1;
+  }
+  return {visited: snap.size, cleaned};
+}
+
 const PHOTO_REMINDER_PAGE = 50;
 
 /**
@@ -56950,6 +57328,14 @@ exports.sweepPackageRequests = onSchedule(
         if (swept.cleaned > 0) logger.info("Old package photos deleted", swept);
       } catch (error) {
         logger.warn("Package photo sweep failed",
+            {error: String(error?.message || error)});
+      }
+      // Voice messages on requests, 12 months old (docs/REQUEST_VOICE.md).
+      try {
+        const voice = await sweepRequestVoice(db, startedMs);
+        if (voice.cleaned > 0) logger.info("Old voice messages deleted", voice);
+      } catch (error) {
+        logger.warn("Voice message sweep failed",
             {error: String(error?.message || error)});
       }
       // From the 3rd (New York), monthly parking invoices nobody sent go out

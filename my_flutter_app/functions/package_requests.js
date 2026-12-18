@@ -25,6 +25,7 @@ const {ASK_MESSAGES} = require("./package_asks");
 const packageBargain = require("./package_bargain");
 const {resolveServicePickup} = require("./pickup_plan");
 const carOffer = require("./car_offer");
+const requestMessages = require("./request_messages");
 
 const STATUS = Object.freeze({
   NEW: "new",
@@ -3317,6 +3318,9 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     status: text(request.status, 40),
     handoff: text(request.handoff, 20),
     language: text(request.language, 5) || "en",
+    // Voice and typed messages (docs/REQUEST_VOICE.md): a summary and
+    // whether the conversation is still open.
+    ...requestMessages.viewFields(request, extra.nowMs || Date.now()),
     business: {
       id: text(request.businessId, 128),
       name: text(business.name || request.businessName, 120),
