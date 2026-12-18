@@ -3157,6 +3157,9 @@ exports.subscribeToContainerTracking = onCall(
 // equivalent of push updates.
 exports.pollContainerTracking = onSchedule(
     {
+      // A scheduled job runs one copy at a time; the CPU budget
+      // (test/scaling-contract.test.js) pays for customer paths instead.
+      maxInstances: 1,
       schedule: "every 4 hours",
       timeZone: "America/New_York",
       timeoutSeconds: 480,
@@ -9609,6 +9612,9 @@ async function runMonthlySubscriptionBilling(month, options = {}) {
 
 exports.chargeMonthlySubscriptions = onSchedule(
     {
+      // A scheduled job runs one copy at a time; the CPU budget
+      // (test/scaling-contract.test.js) pays for customer paths instead.
+      maxInstances: 1,
       // Hourly through the 1st: the first firing does the work, and any
       // later one resumes a run that hit its deadline. A finished month
       // makes the rest a single read.
@@ -55303,6 +55309,8 @@ async function pushBargainBest(db, requestId, row) {
 
 exports.askBetterPrice = onCall(
     {
+      // Low traffic (one ask per business per request); fits the CPU budget.
+      maxInstances: 2,
       enforceAppCheck: ENFORCE_APP_CHECK,
       cors: true,
       invoker: "public",
@@ -55385,6 +55393,8 @@ exports.askBetterPrice = onCall(
 
 exports.answerBetterPrice = onCall(
     {
+      // Low traffic (one ask per business per request); fits the CPU budget.
+      maxInstances: 2,
       enforceAppCheck: ENFORCE_APP_CHECK,
       cors: true,
       invoker: "public",
