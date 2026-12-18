@@ -5,6 +5,8 @@ import 'package:my_flutter_app/l10n/app_localizations_en.dart';
 import 'package:my_flutter_app/l10n/app_localizations_fr.dart';
 import 'package:my_flutter_app/services/package_asks.dart';
 import 'package:my_flutter_app/services/package_bargain.dart';
+import 'package:my_flutter_app/services/package_request_service.dart'
+    show RequestFailure;
 import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/services/waiting_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
@@ -34,65 +36,29 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
 
 void main() {
   waitingBargainTests();
-  group('floor', () {
-    test('rounds up to the cent', () {
-      expect(bargainFloorOf(100000, 10), 90000);
-      expect(bargainFloorOf(10001, 10), 9001); // 9000.9 -> 9001
-      expect(bargainFloorOf(999, 50), 500); // 499.5 -> 500
-      expect(bargainFloorOf(1, 50), 1);
-      expect(bargainFloorOf(0, 10), 0);
-    });
-  });
-
   group('ask checks', () {
-    int? floor() => null;
     test('empty and zero need a price', () {
       for (final typed in ['', ' ', 'abc', '0', '0.00']) {
         expect(
-          bargainAskProblem(
-            typed: typed,
-            totalCents: 100000,
-            floorCents: 90000,
-          ),
+          bargainAskProblem(typed: typed, totalCents: 100000),
           bargainAmountRequired,
           reason: typed,
         );
       }
-      expect(floor(), isNull);
     });
     test('not lower than the total', () {
       expect(
-        bargainAskProblem(typed: '1000', totalCents: 100000, floorCents: 90000),
+        bargainAskProblem(typed: '1000', totalCents: 100000),
         'bargain_not_lower',
       );
       expect(
-        bargainAskProblem(typed: '1200', totalCents: 100000, floorCents: 90000),
+        bargainAskProblem(typed: '1200', totalCents: 100000),
         'bargain_not_lower',
       );
     });
-    test('below the floor', () {
-      expect(
-        bargainAskProblem(
-          typed: '899.99',
-          totalCents: 100000,
-          floorCents: 90000,
-        ),
-        'bargain_too_low',
-      );
-    });
-    test('the floor itself and anything up to just under the total', () {
-      expect(
-        bargainAskProblem(typed: '900', totalCents: 100000, floorCents: 90000),
-        isNull,
-      );
-      expect(
-        bargainAskProblem(
-          typed: '999.99',
-          totalCents: 100000,
-          floorCents: 90000,
-        ),
-        isNull,
-      );
+    test('no floor on this phone: any lower price goes to the server', () {
+      expect(bargainAskProblem(typed: '5', totalCents: 100000), isNull);
+      expect(bargainAskProblem(typed: '999.99', totalCents: 100000), isNull);
     });
     test('reads "12,50" as twelve fifty', () {
       expect(readBargainCents('12,50'), 1250);
@@ -129,18 +95,13 @@ void main() {
       expect(v.open, isFalse);
       expect(v.canAsk, isFalse);
       expect(v.tooLate, isFalse);
-      expect(v.maxPercent, bargainDefaultPercent);
     });
     test('an open view', () {
       final v = BargainView.fromMap(const {
         'bargainOpen': true,
-        'bargainFloorCents': 90000,
         'bargainClosedReason': '',
-        'bargainMaxPercent': 15,
       });
       expect(v.canAsk, isTrue);
-      expect(v.floorCents, 90000);
-      expect(v.maxPercent, 15);
     });
     test('too late', () {
       final v = BargainView.fromMap(const {
@@ -181,7 +142,6 @@ void main() {
       final request = PackageRequest.fromMap('r1', const {
         'status': 'estimate_sent',
         'bargainOpen': true,
-        'bargainFloorCents': 9000,
         'bargain': {
           'askedCents': 9000,
           'fromCents': 10000,
@@ -194,11 +154,8 @@ void main() {
       final offer = AskOffer.fromMap(const {
         'requestId': 'c1',
         'bargainOpen': true,
-        'bargainFloorCents': 18000,
-        'bargainMaxPercent': 10,
       });
       expect(offer.bargain.canAsk, isTrue);
-      expect(offer.bargain.floorCents, 18000);
       expect(
         AskOffer.fromMap(const {'requestId': 'c2'}).bargain.canAsk,
         isFalse,
@@ -357,7 +314,7 @@ void main() {
       await _pump(
         tester,
         BargainCustomerBlock(
-          view: const BargainView(open: true, floorCents: 90000),
+          view: const BargainView(open: true),
           onAsk: () => asked++,
         ),
       );
@@ -436,8 +393,47 @@ void main() {
       expect(find.byKey(const Key('bargain-status')), findsNothing);
     });
 
-    testWidgets('the sheet refuses in words, then sends cents', (tester) async {
-      int? sent;
+    testWidgets('tries closed: their price stays, no ask button', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        const BargainCustomerBlock(
+          view: BargainView(closedReason: 'tries'),
+          onAsk: null,
+          businessName: 'Keren',
+          totalCents: 100000,
+        ),
+      );
+      expect(find.byKey(const Key('bargain-ask')), findsNothing);
+      expect(
+        find.text(
+          'That is too low for Keren. You can still choose their price of '
+          '\$1,000.00.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the sheet: no limit shown, too low keeps it open', (
+      tester,
+    ) async {
+      bool? sent;
+      final tried = <int>[];
+      final replies = <Object?>[
+        RequestFailure(
+          parseRequestRefusal('failed-precondition', {
+            'reason': 'bargain_too_low',
+            'triesLeft': 1,
+          }),
+        ),
+        RequestFailure(
+          parseRequestRefusal('failed-precondition', {
+            'reason': 'bargain_too_low',
+            'triesLeft': 0,
+          }),
+        ),
+      ];
       await _pump(
         tester,
         Builder(
@@ -446,7 +442,11 @@ void main() {
             onPressed: () async => sent = await showBargainAskSheet(
               context,
               totalCents: 100000,
-              floorCents: 90000,
+              businessName: 'Keren',
+              submit: (cents) async {
+                tried.add(cents);
+                if (replies.isNotEmpty) throw replies.removeAt(0)!;
+              },
             ),
             child: const Text('open'),
           ),
@@ -455,19 +455,71 @@ void main() {
       await tester.tap(find.byKey(const Key('open')));
       await tester.pumpAndSettle();
       expect(find.text('What price would work for you?'), findsOneWidget);
-      expect(find.text('Lowest you can ask: \$900.00'), findsOneWidget);
+      expect(find.textContaining('Lowest'), findsNothing);
+      expect(find.textContaining('%'), findsNothing);
+      expect(
+        find.text(
+          'You can ask Keren once. If they do not answer, their price stays '
+          'and you can still choose it.',
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('bargain-send')));
       await tester.pumpAndSettle();
       expect(find.text('Type a price.'), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('bargain-field')), '500');
+      await tester.enterText(find.byKey(const Key('bargain-field')), '1000');
       await tester.tap(find.byKey(const Key('bargain-send')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('too low'), findsOneWidget);
+      expect(
+        find.text('Type a price lower than the one shown.'),
+        findsOneWidget,
+      );
+      expect(tried, isEmpty);
+      await tester.enterText(find.byKey(const Key('bargain-field')), '100');
+      await tester.tap(find.byKey(const Key('bargain-send')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('That is too low for Keren. Try a higher price.'),
+        findsOneWidget,
+      );
+      expect(find.text('1 try left'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('bargain-field')), '200');
+      await tester.tap(find.byKey(const Key('bargain-send')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('You can still choose their price of \$1,000.00'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('bargain-field')), findsOneWidget);
+      expect(tried, [10000, 20000]);
       expect(sent, isNull);
+    });
+
+    testWidgets('the sheet pops true when the ask goes through', (
+      tester,
+    ) async {
+      bool? sent;
+      await _pump(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            key: const Key('open'),
+            onPressed: () async => sent = await showBargainAskSheet(
+              context,
+              totalCents: 100000,
+              businessName: 'Keren',
+              submit: (_) async {},
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('open')));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('bargain-field')), '920');
       await tester.tap(find.byKey(const Key('bargain-send')));
       await tester.pumpAndSettle();
-      expect(sent, 92000);
+      expect(sent, isTrue);
     });
   });
 
@@ -600,19 +652,17 @@ void waitingBargainTests() {
       final r = req('estimate_sent', at: 5000);
       expect(waitingSince(r), DateTime.fromMillisecondsSinceEpoch(5000));
     });
-    test('bargain_none has words and too_low names the floor', () {
+    test('bargain_none has words; too_low carries tries, not a floor', () {
       expect(
         requestReasonText(AppLocalizationsEn(), 'bargain_none'),
         isNotNull,
       );
       final refusal = parseRequestRefusal('failed-precondition', {
         'reason': 'bargain_too_low',
-        'floorCents': 90000,
+        'triesLeft': 2,
       });
-      expect(
-        requestRefusalText(AppLocalizationsFr(), refusal),
-        contains('900'),
-      );
+      expect(refusal.has('bargain_too_low'), isTrue);
+      expect(refusal.triesLeft, 2);
     });
   });
 }

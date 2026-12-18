@@ -41,6 +41,7 @@ const bargainClosedLate = 'late';
 const bargainClosedOff = 'off';
 const bargainClosedUsed = 'used';
 const bargainClosedAgreed = 'agreed';
+const bargainClosedTries = 'tries';
 
 /// Every refusal code the two callables add (docs/ASK_DISCOUNT.md section 1),
 /// plus [bargainAmountRequired], the one this phone raises itself for an
@@ -51,6 +52,7 @@ const bargainRefusalCodes = <String>[
   'bargain_used',
   'bargain_not_lower',
   'bargain_too_low',
+  'bargain_no_tries',
   'bargain_off',
   'bargain_late',
   'bargain_no_price',
@@ -83,7 +85,7 @@ class Bargain {
   const Bargain({
     required this.askedCents,
     required this.fromCents,
-    required this.floorCents,
+    this.floorCents = 0,
     this.askedAtMs = 0,
     this.state = bargainStateWaiting,
     this.answeredCents,
@@ -145,24 +147,17 @@ class BargainView {
   const BargainView({
     this.bargain,
     this.open = false,
-    this.floorCents,
     this.closedReason = '',
-    this.maxPercent = bargainDefaultPercent,
   });
 
   static const none = BargainView();
 
   /// Reads the `bargain*` fields of any map that carries them.
   factory BargainView.fromMap(Map<String, dynamic> d) {
-    final percent = _intOrNull(d['bargainMaxPercent']);
     return BargainView(
       bargain: Bargain.fromMap(d['bargain']),
       open: d['bargainOpen'] == true,
-      floorCents: _intOrNull(d['bargainFloorCents']),
       closedReason: _text(d['bargainClosedReason']),
-      maxPercent: percent != null && percent >= bargainMinPercent
-          ? percent.clamp(bargainMinPercent, bargainMaxPercent)
-          : bargainDefaultPercent,
     );
   }
 
@@ -171,12 +166,12 @@ class BargainView {
   /// The customer may ask now.
   final bool open;
 
-  /// "Lowest you can ask": only while [open].
-  final int? floorCents;
-
-  /// `late` / `off` / `used` / `agreed` / ''.
+  /// `late` / `off` / `used` / `agreed` / `tries` / ''.
   final String closedReason;
-  final int maxPercent;
+
+  /// Three too-low tries are used: "That is too low for {business}. You can
+  /// still choose their price of {price}."
+  bool get triesClosed => closedReason == bargainClosedTries && !open;
 
   /// "Too late to bargain. You can still choose this price."
   bool get tooLate => closedReason == bargainClosedLate && !open;
@@ -254,25 +249,20 @@ class BargainAnswered {
 // The rules, mirrored so a field is flagged before the round trip.
 // ---------------------------------------------------------------------------
 
-/// The lowest the customer may ask: `ceil(total * (100 - percent) / 100)`.
-int bargainFloorOf(int totalCents, int maxPercent) =>
-    (totalCents * (100 - maxPercent) + 99) ~/ 100;
-
 /// What typed text means in cents, or null (empty / unreadable).
 int? readBargainCents(String typed) => parseMoneyCents(typed);
 
 /// Why the customer's price cannot be sent, as a refusal code, or null.
 /// [typed] is read first; then it must be above $0, below the current
-/// [totalCents] and at least [floorCents].
+/// [totalCents]. The floor is never shown or checked here: the server
+/// refuses a price below it (`bargain_too_low`, with `triesLeft`).
 String? bargainAskProblem({
   required String typed,
   required int totalCents,
-  required int floorCents,
 }) {
   final cents = readBargainCents(typed);
   if (cents == null || cents <= 0) return bargainAmountRequired;
   if (cents >= totalCents) return 'bargain_not_lower';
-  if (cents < floorCents) return 'bargain_too_low';
   return null;
 }
 

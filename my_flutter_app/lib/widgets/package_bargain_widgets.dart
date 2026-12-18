@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/package_bargain.dart';
+import '../services/package_request_service.dart' show RequestFailure;
 import '../services/package_requests.dart' show formatRequestCents;
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -28,9 +29,15 @@ class BargainCustomerBlock extends StatelessWidget {
     required this.view,
     required this.onAsk,
     this.busy = false,
+    this.businessName = '',
+    this.totalCents,
   });
 
   final BargainView view;
+
+  /// For "That is too low for {business}..." once the tries are used.
+  final String businessName;
+  final int? totalCents;
 
   /// Opens the sheet; null disables the button.
   final VoidCallback? onAsk;
@@ -106,6 +113,20 @@ class BargainCustomerBlock extends StatelessWidget {
         ),
       );
     }
+    if (view.triesClosed && totalCents != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.sm),
+        child: Text(
+          l10n.brgTooLowClosed(businessName, formatRequestCents(totalCents!)),
+          key: const Key('bargain-tries-closed'),
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.35,
+            color: AppColors.muted,
+          ),
+        ),
+      );
+    }
     if (view.tooLate) {
       return Padding(
         padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -161,23 +182,34 @@ class _MoneyInput extends StatelessWidget {
   );
 }
 
-/// The customer's sheet. Pops the price in cents, or null when closed. The
-/// refusals this phone can tell before the round trip show in words under
-/// the field; the server's refusals show after (`requestRefusalText`).
-Future<int?> showBargainAskSheet(
+/// The customer's sheet. [submit] sends the price; when the server refuses
+/// the sheet stays open with the words (too low: "Try a higher price." and
+/// the tries left; no tries left: their price stays) and pops `true` only
+/// when the ask went through. The business's limit is never shown.
+Future<bool?> showBargainAskSheet(
   BuildContext context, {
   required int totalCents,
-  required int floorCents,
-}) => showLotSheet<int>(
+  required String businessName,
+  required Future<void> Function(int cents) submit,
+}) => showLotSheet<bool>(
   context,
-  _AskSheet(totalCents: totalCents, floorCents: floorCents),
+  _AskSheet(
+    totalCents: totalCents,
+    businessName: businessName,
+    submit: submit,
+  ),
 );
 
 class _AskSheet extends StatefulWidget {
-  const _AskSheet({required this.totalCents, required this.floorCents});
+  const _AskSheet({
+    required this.totalCents,
+    required this.businessName,
+    required this.submit,
+  });
 
   final int totalCents;
-  final int floorCents;
+  final String businessName;
+  final Future<void> Function(int cents) submit;
 
   @override
   State<_AskSheet> createState() => _AskSheetState();
@@ -187,28 +219,71 @@ class _AskSheetState extends State<_AskSheet> {
   final _controller = TextEditingController();
   String _problem = '';
 
+  /// Words from a server refusal; '' = none.
+  String _serverText = '';
+  int? _triesLeft;
+  bool _closed = false;
+  bool _sending = false;
+
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
-  void _send() {
+  void _clear() {
+    if (_problem.isNotEmpty || _serverText.isNotEmpty || _triesLeft != null) {
+      setState(() {
+        _problem = '';
+        _serverText = '';
+        _triesLeft = null;
+      });
+    }
+  }
+
+  Future<void> _send() async {
+    if (_sending || _closed) return;
+    final l10n = AppLocalizations.of(context)!;
     final problem = bargainAskProblem(
       typed: _controller.text,
       totalCents: widget.totalCents,
-      floorCents: widget.floorCents,
     );
     if (problem != null) {
       setState(() => _problem = problem);
       return;
     }
-    Navigator.of(context).pop(readBargainCents(_controller.text));
+    final navigator = Navigator.of(context);
+    setState(() => _sending = true);
+    try {
+      await widget.submit(readBargainCents(_controller.text)!);
+      if (mounted) navigator.pop(true);
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      final refusal = failure.refusal;
+      final tooLow = refusal.has('bargain_too_low');
+      final noTries = refusal.has('bargain_no_tries');
+      setState(() {
+        _sending = false;
+        if (noTries || (tooLow && refusal.triesLeft == 0)) {
+          _closed = true;
+          _serverText = l10n.brgTooLowClosed(
+            widget.businessName,
+            formatRequestCents(widget.totalCents),
+          );
+        } else if (tooLow) {
+          _triesLeft = refusal.triesLeft;
+          _serverText = l10n.brgTooLowTry(widget.businessName);
+        } else {
+          _serverText = requestRefusalText(l10n, refusal);
+        }
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final tries = _triesLeft;
     return LotSheetShell(
       title: l10n.brgSheetTitle,
       body: Column(
@@ -218,21 +293,44 @@ class _AskSheetState extends State<_AskSheet> {
             fieldKey: const Key('bargain-field'),
             controller: _controller,
             label: l10n.brgFieldLabel,
-            error: _problem.isEmpty
-                ? null
-                : requestReasonText(l10n, _problem) ?? l10n.prqErrGeneric,
-            onChanged: (_) {
-              if (_problem.isNotEmpty) setState(() => _problem = '');
-            },
+            error: _problem.isNotEmpty
+                ? requestReasonText(l10n, _problem) ?? l10n.prqErrGeneric
+                : null,
+            onChanged: (_) => _clear(),
             onSubmitted: _send,
           ),
+          if (_serverText.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _serverText,
+              key: const Key('bargain-server-error'),
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
+                color: AppColors.errorRed,
+              ),
+            ),
+          ],
+          if (tries != null && !_closed) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              tries == 1 ? l10n.brgTryLeftOne : l10n.brgTriesLeft(tries),
+              key: const Key('bargain-tries-left'),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.muted,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           Text(
-            l10n.brgLowest(formatRequestCents(widget.floorCents)),
-            key: const Key('bargain-lowest'),
+            l10n.brgAskNote(widget.businessName),
+            key: const Key('bargain-note'),
             style: const TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w600,
+              height: 1.35,
               color: AppColors.muted,
             ),
           ),
@@ -241,7 +339,8 @@ class _AskSheetState extends State<_AskSheet> {
       footer: RequestPrimaryButton(
         key: const Key('bargain-send'),
         label: l10n.brgSend,
-        onTap: _send,
+        busy: _sending,
+        onTap: _closed || _sending ? null : _send,
       ),
     );
   }

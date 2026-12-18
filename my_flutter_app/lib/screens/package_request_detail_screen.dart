@@ -302,33 +302,32 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     final l10n = AppLocalizations.of(context)!;
     final total = request.totalCents;
     if (_busy.isNotEmpty || _token.isEmpty || total == null) return;
-    final view = request.bargain;
-    final cents = await showBargainAskSheet(
+    // The sheet sends the price itself and stays open on a refusal.
+    final sent = await showBargainAskSheet(
       context,
       totalCents: total,
-      floorCents: view.floorCents ?? bargainFloorOf(total, view.maxPercent),
+      businessName: request.businessName,
+      submit: (cents) async {
+        try {
+          await _service.askBetterPrice(
+            askBetterPricePayload(
+              requestId: request.id,
+              cents: cents,
+              token: _token,
+            ),
+          );
+        } on RequestFailure {
+          AppHaptics.refuse();
+          rethrow;
+        }
+      },
     );
-    if (cents == null || !mounted) return;
-    setState(() => _busy = 'bargain');
-    try {
-      await _service.askBetterPrice(
-        askBetterPricePayload(
-          requestId: request.id,
-          cents: cents,
-          token: _token,
-        ),
-      );
-      if (!mounted) return;
+    if (!mounted) return;
+    if (sent == true) {
       AppHaptics.commit();
       showSuccessSnackBar(context, l10n.brgSentDone);
-    } on RequestFailure catch (failure) {
-      if (!mounted) return;
-      AppHaptics.refuse();
-      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
-    } finally {
-      if (mounted) setState(() => _busy = '');
     }
-    if (mounted) await _fetch();
+    await _fetch();
   }
 
   /// "I will send less": the price shown before the tap is the one the
@@ -728,6 +727,8 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
           BargainCustomerBlock(
             key: ValueKey('bargain:${request.version}'),
             view: request.bargain,
+            businessName: request.businessName,
+            totalCents: request.totalCents,
             busy: _busy.isNotEmpty,
             onAsk: () => _askBetter(request),
           ),

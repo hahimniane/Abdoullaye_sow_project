@@ -341,6 +341,7 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'bargain_used' => l10n.brgErrUsed,
       'bargain_not_lower' => l10n.brgErrNotLower,
       'bargain_too_low' => l10n.brgErrTooLow,
+      'bargain_no_tries' => l10n.brgErrTooLow,
       'bargain_off' => l10n.brgErrOff,
       'bargain_late' => l10n.brgErrLate,
       'bargain_no_price' => l10n.brgErrNoPrice,
@@ -458,9 +459,6 @@ String requestRefusalText(AppLocalizations l10n, RequestRefusal refusal) {
   }
   if (refusal.has('vin_already_loaded') && refusal.vin.isNotEmpty) {
     return l10n.prqErrVinAlreadyLoadedNamed(refusal.vin);
-  }
-  if (refusal.has('bargain_too_low') && refusal.floorCents != null) {
-    return l10n.brgErrTooLowAt(formatRequestCents(refusal.floorCents!));
   }
   for (final reason in refusal.reasons) {
     final text =

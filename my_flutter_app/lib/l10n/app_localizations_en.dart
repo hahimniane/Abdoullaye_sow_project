@@ -27150,11 +27150,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get brgFieldLabel => 'What price would work for you?';
 
   @override
-  String brgLowest(String amount) {
-    return 'Lowest you can ask: $amount';
-  }
-
-  @override
   String get brgSend => 'Send';
 
   @override
@@ -27185,8 +27180,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get brgErrNotLower => 'Type a price lower than the one shown.';
 
   @override
-  String get brgErrTooLow =>
-      'That is too low. Type a price at or above the lowest shown.';
+  String get brgErrTooLow => 'That is too low. Try a higher price.';
 
   @override
   String get brgErrOff => 'This business does not take price requests.';
@@ -27283,8 +27277,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get brgErrNone => 'Nothing was asked on this request.';
 
   @override
-  String brgErrTooLowAt(String amount) {
-    return 'That is too low. Lowest you can ask: $amount';
+  String brgTooLowTry(String business) {
+    return 'That is too low for $business. Try a higher price.';
+  }
+
+  @override
+  String brgTriesLeft(int n) {
+    return '$n tries left';
+  }
+
+  @override
+  String get brgTryLeftOne => '1 try left';
+
+  @override
+  String brgTooLowClosed(String business, String price) {
+    return 'That is too low for $business. You can still choose their price of $price.';
+  }
+
+  @override
+  String brgAskNote(String business) {
+    return 'You can ask $business once. If they do not answer, their price stays and you can still choose it.';
   }
 
   @override

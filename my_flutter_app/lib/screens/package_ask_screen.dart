@@ -649,34 +649,33 @@ class _PackageAskScreenState extends State<PackageAskScreen>
     final ask = _ask;
     final total = offer.totalCents;
     if (_busy.isNotEmpty || ask == null || total == null) return;
-    final view = offer.bargain;
-    final cents = await showBargainAskSheet(
+    // The sheet sends the price itself and stays open on a refusal.
+    final sent = await showBargainAskSheet(
       context,
       totalCents: total,
-      floorCents: view.floorCents ?? bargainFloorOf(total, view.maxPercent),
+      businessName: offer.businessName,
+      submit: (cents) async {
+        try {
+          await _service.askBetterPrice(
+            askBetterPricePayload(
+              requestId: offer.requestId,
+              cents: cents,
+              token: widget.token,
+              askId: ask.id,
+            ),
+          );
+        } on RequestFailure {
+          AppHaptics.refuse();
+          rethrow;
+        }
+      },
     );
-    if (cents == null || !mounted) return;
-    setState(() => _busy = 'bargain');
-    try {
-      await _service.askBetterPrice(
-        askBetterPricePayload(
-          requestId: offer.requestId,
-          cents: cents,
-          token: widget.token,
-          askId: ask.id,
-        ),
-      );
-      if (!mounted) return;
+    if (!mounted) return;
+    if (sent == true) {
       AppHaptics.commit();
       showSuccessSnackBar(context, l10n.brgSentDone);
-    } on RequestFailure catch (failure) {
-      if (!mounted) return;
-      AppHaptics.refuse();
-      showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
-    } finally {
-      if (mounted) setState(() => _busy = '');
     }
-    if (mounted) await _fetch();
+    await _fetch();
   }
 
   Future<void> _cancel() async {
@@ -1744,6 +1743,8 @@ class AskOfferCard extends StatelessWidget {
               key: Key('ask-bargain:${offer.requestId}'),
               child: BargainCustomerBlock(
                 view: offer.bargain,
+                businessName: offer.businessName,
+                totalCents: offer.totalCents,
                 busy: busy.isNotEmpty,
                 onAsk: onBargain,
               ),

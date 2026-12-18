@@ -45477,12 +45477,6 @@ abstract class AppLocalizations {
   /// Ask for a better price (docs/ASK_DISCOUNT.md)
   ///
   /// In en, this message translates to:
-  /// **'Lowest you can ask: {amount}'**
-  String brgLowest(String amount);
-
-  /// Ask for a better price (docs/ASK_DISCOUNT.md)
-  ///
-  /// In en, this message translates to:
   /// **'Send'**
   String get brgSend;
 
@@ -45531,7 +45525,7 @@ abstract class AppLocalizations {
   /// Ask for a better price (docs/ASK_DISCOUNT.md)
   ///
   /// In en, this message translates to:
-  /// **'That is too low. Type a price at or above the lowest shown.'**
+  /// **'That is too low. Try a higher price.'**
   String get brgErrTooLow;
 
   /// Ask for a better price (docs/ASK_DISCOUNT.md)
@@ -45693,8 +45687,32 @@ abstract class AppLocalizations {
   /// Ask for a better price (docs/ASK_DISCOUNT.md)
   ///
   /// In en, this message translates to:
-  /// **'That is too low. Lowest you can ask: {amount}'**
-  String brgErrTooLowAt(String amount);
+  /// **'That is too low for {business}. Try a higher price.'**
+  String brgTooLowTry(String business);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{n} tries left'**
+  String brgTriesLeft(int n);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'1 try left'**
+  String get brgTryLeftOne;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That is too low for {business}. You can still choose their price of {price}.'**
+  String brgTooLowClosed(String business, String price);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask {business} once. If they do not answer, their price stays and you can still choose it.'**
+  String brgAskNote(String business);
 
   /// Address entry (docs/ADDRESS_ENTRY.md)
   ///

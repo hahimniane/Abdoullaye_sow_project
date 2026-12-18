@@ -3671,11 +3671,11 @@ class RequestRefusal {
     this.status = '',
     this.vin = '',
     this.retryAtMs,
-    this.floorCents,
+    this.triesLeft,
   });
 
-  /// `bargain_too_low`: `details.floorCents`, the lowest price allowed.
-  final int? floorCents;
+  /// `bargain_too_low`: `details.triesLeft`, too-low tries left (0 = closed).
+  final int? triesLeft;
 
   /// `details.retryAtMs`: when "Ask again" for a photo opens.
   final int? retryAtMs;
@@ -3720,7 +3720,7 @@ RequestRefusal parseRequestRefusal(
   }
   return RequestRefusal(
     retryAtMs: _intOrNull(d['retryAtMs']),
-    floorCents: _intOrNull(d['floorCents']),
+    triesLeft: _intOrNull(d['triesLeft']),
     code: code.trim().toLowerCase(),
     reasons: reasons,
     currentVersion: _intOrNull(d['currentVersion']),

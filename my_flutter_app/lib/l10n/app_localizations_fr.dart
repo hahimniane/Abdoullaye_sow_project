@@ -27546,11 +27546,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get brgFieldLabel => 'Quel prix vous irait ?';
 
   @override
-  String brgLowest(String amount) {
-    return 'Prix le plus bas à demander : $amount';
-  }
-
-  @override
   String get brgSend => 'Envoyer';
 
   @override
@@ -27581,8 +27576,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get brgErrNotLower => 'Tapez un prix plus bas que celui affiché.';
 
   @override
-  String get brgErrTooLow =>
-      'C’est trop bas. Tapez un prix égal ou supérieur au plus bas affiché.';
+  String get brgErrTooLow => 'C’est trop bas. Essayez un prix plus haut.';
 
   @override
   String get brgErrOff =>
@@ -27681,8 +27675,26 @@ class AppLocalizationsFr extends AppLocalizations {
   String get brgErrNone => 'Rien n’a été demandé sur cette demande.';
 
   @override
-  String brgErrTooLowAt(String amount) {
-    return 'C’est trop bas. Prix le plus bas à demander : $amount';
+  String brgTooLowTry(String business) {
+    return 'C’est trop bas pour $business. Essayez un prix plus haut.';
+  }
+
+  @override
+  String brgTriesLeft(int n) {
+    return 'Encore $n essais';
+  }
+
+  @override
+  String get brgTryLeftOne => 'Encore 1 essai';
+
+  @override
+  String brgTooLowClosed(String business, String price) {
+    return 'C’est trop bas pour $business. Vous pouvez toujours choisir leur prix de $price.';
+  }
+
+  @override
+  String brgAskNote(String business) {
+    return 'Vous pouvez demander une fois à $business. S’il ne répond pas, son prix reste et vous pouvez toujours le choisir.';
   }
 
   @override
