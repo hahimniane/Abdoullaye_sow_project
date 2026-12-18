@@ -1058,7 +1058,7 @@ test("shipping UI uses the canonical server option, quote, request, and checkout
     "utf8",
   );
   assert.match(addressAutocompleteSource, /"suggestPickupAddresses"/);
-  assert.match(addressAutocompleteSource, /"pickupAddressDetails"/);
+  assert.match(addressAutocompleteSource, /suggestPickupAddresses[\s\S]*placeId/);
   assert.match(source, /startCheckout\(\s*"barrelShipment"/);
   assert.match(source, /startCheckout\(\s*"barrelOrder"/);
   assert.match(source, /startCheckout\(\s*"freightShipment"/);
@@ -1084,7 +1084,7 @@ test("pickup address entry automatically exposes an accessible searchable sugges
     "utf8",
   );
   assert.match(source, /"suggestPickupAddresses"/);
-  assert.match(source, /"pickupAddressDetails"/);
+  assert.match(source, /suggestPickupAddresses[\s\S]*placeId/);
   assert.match(source, /aria-autocomplete="list"/);
   assert.match(source, /role="combobox"/);
   assert.match(source, /role="listbox"/);
