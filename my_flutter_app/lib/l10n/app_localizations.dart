@@ -45695,6 +45695,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That is too low. Lowest you can ask: {amount}'**
   String brgErrTooLowAt(String amount);
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup address'**
+  String get adrPickupLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Start typing your address'**
+  String get adrSearchHint;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Use my current location'**
+  String get adrUseCurrentLocation;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the address yourself'**
+  String get adrEnterYourself;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get adrChange;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Apt, suite, floor (optional)'**
+  String get adrAptLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'United States'**
+  String get adrUnitedStates;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No suggestions right now. You can type the address.'**
+  String get adrNoSuggestions;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Add the building number.'**
+  String get adrNeedsNumber;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Street address'**
+  String get adrStreetLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get adrCityLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get adrStateLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'ZIP code'**
+  String get adrZipLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Country'**
+  String get adrCountryLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Getting your location...'**
+  String get adrLocating;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Search for your address instead'**
+  String get adrSearchInstead;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Address suggestions'**
+  String get adrSuggestionsLabel;
 }
 
 class _AppLocalizationsDelegate

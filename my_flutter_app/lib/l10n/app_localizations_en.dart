@@ -27286,4 +27286,56 @@ class AppLocalizationsEn extends AppLocalizations {
   String brgErrTooLowAt(String amount) {
     return 'That is too low. Lowest you can ask: $amount';
   }
+
+  @override
+  String get adrPickupLabel => 'Pickup address';
+
+  @override
+  String get adrSearchHint => 'Start typing your address';
+
+  @override
+  String get adrUseCurrentLocation => 'Use my current location';
+
+  @override
+  String get adrEnterYourself => 'Enter the address yourself';
+
+  @override
+  String get adrChange => 'Change';
+
+  @override
+  String get adrAptLabel => 'Apt, suite, floor (optional)';
+
+  @override
+  String get adrUnitedStates => 'United States';
+
+  @override
+  String get adrNoSuggestions =>
+      'No suggestions right now. You can type the address.';
+
+  @override
+  String get adrNeedsNumber => 'Add the building number.';
+
+  @override
+  String get adrStreetLabel => 'Street address';
+
+  @override
+  String get adrCityLabel => 'City';
+
+  @override
+  String get adrStateLabel => 'State';
+
+  @override
+  String get adrZipLabel => 'ZIP code';
+
+  @override
+  String get adrCountryLabel => 'Country';
+
+  @override
+  String get adrLocating => 'Getting your location...';
+
+  @override
+  String get adrSearchInstead => 'Search for your address instead';
+
+  @override
+  String get adrSuggestionsLabel => 'Address suggestions';
 }

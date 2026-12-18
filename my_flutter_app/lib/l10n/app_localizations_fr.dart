@@ -27684,4 +27684,56 @@ class AppLocalizationsFr extends AppLocalizations {
   String brgErrTooLowAt(String amount) {
     return 'C’est trop bas. Prix le plus bas à demander : $amount';
   }
+
+  @override
+  String get adrPickupLabel => 'Adresse de ramassage';
+
+  @override
+  String get adrSearchHint => 'Commencez à taper votre adresse';
+
+  @override
+  String get adrUseCurrentLocation => 'Utiliser ma position actuelle';
+
+  @override
+  String get adrEnterYourself => 'Saisir l’adresse moi-même';
+
+  @override
+  String get adrChange => 'Modifier';
+
+  @override
+  String get adrAptLabel => 'Appartement, étage (facultatif)';
+
+  @override
+  String get adrUnitedStates => 'États-Unis';
+
+  @override
+  String get adrNoSuggestions =>
+      'Pas de suggestions pour l’instant. Vous pouvez taper l’adresse.';
+
+  @override
+  String get adrNeedsNumber => 'Ajoutez le numéro de l’immeuble.';
+
+  @override
+  String get adrStreetLabel => 'Adresse (rue)';
+
+  @override
+  String get adrCityLabel => 'Ville';
+
+  @override
+  String get adrStateLabel => 'État';
+
+  @override
+  String get adrZipLabel => 'Code postal (ZIP)';
+
+  @override
+  String get adrCountryLabel => 'Pays';
+
+  @override
+  String get adrLocating => 'Recherche de votre position...';
+
+  @override
+  String get adrSearchInstead => 'Chercher mon adresse à la place';
+
+  @override
+  String get adrSuggestionsLabel => 'Suggestions d’adresse';
 }

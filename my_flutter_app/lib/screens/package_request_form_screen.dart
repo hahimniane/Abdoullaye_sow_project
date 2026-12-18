@@ -2729,6 +2729,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           streetLabel: l10n.prqPickupAddress,
           streetHint: l10n.pfcPickupAddressHint,
           fetchSuggestions: _suggestions,
+          // The fast search + details pair, unless a test injected its own
+          // suggestions.
+          searchAddresses: widget.addressSuggestions == null
+              ? (query, token) =>
+                    BarrelShipmentService().searchAddresses(query, token)
+              : null,
+          addressDetails: widget.addressSuggestions == null
+              ? (id, token) =>
+                    BarrelShipmentService().addressDetails(id, token)
+              : null,
           onChanged: (address, _) => setState(() {
             _pickupAddressValue = address;
             _clear(const ['pickup_address_required']);

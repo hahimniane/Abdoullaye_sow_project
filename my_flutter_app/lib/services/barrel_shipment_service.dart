@@ -30,6 +30,34 @@ class BarrelPickupQuote {
   final String reason;
 }
 
+/// One fast-mode row from `suggestPickupAddresses` (`fast: true`): enough to
+/// draw the list, with no coordinates or parts. The parts come from
+/// [BarrelShipmentService.addressDetails] once the customer picks it
+/// (docs/ADDRESS_ENTRY.md).
+class AddressPrediction {
+  const AddressPrediction({
+    required this.placeId,
+    required this.description,
+    this.mainText = '',
+    this.secondaryText = '',
+  });
+
+  final String placeId;
+  final String description;
+  final String mainText;
+  final String secondaryText;
+
+  factory AddressPrediction.fromMap(Map<String, dynamic> data) {
+    final description = (data['description'] ?? '').toString();
+    return AddressPrediction(
+      placeId: (data['placeId'] ?? '').toString(),
+      description: description,
+      mainText: (data['mainText'] ?? '').toString(),
+      secondaryText: (data['secondaryText'] ?? '').toString(),
+    );
+  }
+}
+
 class BarrelAddressSuggestion {
   const BarrelAddressSuggestion({
     required this.description,
@@ -147,6 +175,42 @@ class BarrelShipmentService {
         .toList();
   }
 
+  /// Fast address search: one Places Autocomplete call, predictions only.
+  /// [sessionToken] ties the keystrokes to the pick that follows so Google
+  /// bills one session.
+  Future<List<AddressPrediction>> searchAddresses(
+    String query,
+    String sessionToken,
+  ) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return [];
+    final response = await _functions
+        .httpsCallable('suggestPickupAddresses')
+        .call({'input': trimmed, 'sessionToken': sessionToken, 'fast': true});
+    final raw = response.data;
+    if (raw is! List) return [];
+    return raw
+        .whereType<Map>()
+        .map((m) => AddressPrediction.fromMap(Map<String, dynamic>.from(m)))
+        .where((p) => p.placeId.isNotEmpty && p.description.isNotEmpty)
+        .toList();
+  }
+
+  /// The full parts (street, city, state, ZIP, coordinates) of a picked
+  /// prediction. Refusals reach the caller as a [FirebaseFunctionsException]
+  /// (`address_not_found`, `address_needs_number`).
+  Future<BarrelAddressSuggestion> addressDetails(
+    String placeId,
+    String sessionToken,
+  ) async {
+    final response = await _functions
+        .httpsCallable('pickupAddressDetails')
+        .call({'placeId': placeId, 'sessionToken': sessionToken});
+    return BarrelAddressSuggestion.fromMap(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
   /// Asks the server what this business charges to pick up from an address.
   /// Pickup belongs to the business: the geocoded address decides the fee,
   /// and a business without a configured plan is a refusal, not a default.
@@ -184,9 +248,9 @@ class BarrelShipmentService {
     final result = await FirebaseFunctions.instance
         .httpsCallable('cancelSecuredCustomerOrder')
         .call<Map<String, dynamic>>({
-      'orderType': orderType,
-      'recordId': recordId,
-    });
+          'orderType': orderType,
+          'recordId': recordId,
+        });
     return Map<String, dynamic>.from(result.data);
   }
 
