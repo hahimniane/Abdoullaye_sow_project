@@ -55365,8 +55365,12 @@ exports.askBetterPrice = onCall(
         const decision = packageBargain.askDecision(row, settings.bargain,
             data.cents, nowMs);
         if (decision.code) {
-          throw requestError("failed-precondition", decision.code,
-              decision.details || {});
+          // A typed price below the limit counts as a try: stored here,
+          // the refusal thrown after the transaction commits.
+          if (decision.countTooLow) {
+            tx.update(doc.ref, {bargainTooLowCount: decision.tooLowCount});
+          }
+          return {refused: decision};
         }
         tx.update(doc.ref, requestPatch(row, {
           bargain: decision.bargain,
@@ -55378,6 +55382,10 @@ exports.askBetterPrice = onCall(
         }));
         return {row, bargain: decision.bargain};
       });
+      if (outcome.refused) {
+        throw requestError("failed-precondition", outcome.refused.code,
+            outcome.refused.details || {});
+      }
       // At once, the way a new request is told: a push to everyone who may
       // answer (a bargain waiting is a request waiting for an answer).
       await notifyPackageRequestStaff(db, {

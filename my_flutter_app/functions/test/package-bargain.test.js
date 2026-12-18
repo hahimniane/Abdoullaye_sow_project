@@ -90,7 +90,7 @@ describe("the business setting", () => {
     for (const code of ["bargain_used", "bargain_not_lower",
       "bargain_too_low", "bargain_off", "bargain_late", "bargain_no_price",
       "bargain_agreed", "bargain_answered", "bargain_counter_invalid",
-      "bargain_setting_invalid"]) {
+      "bargain_setting_invalid", "bargain_no_tries"]) {
       assert.ok(pr.REQUEST_MESSAGES[code], code);
     }
   });
@@ -200,6 +200,37 @@ describe("the customer asks", () => {
         "bargain_too_low");
     assert.equal(decide(single(), 80000, {on: true, maxPercent: 20}).code,
         null);
+  });
+
+  it("a too-low price shows tries left, never the floor, and counts",
+      () => {
+        const first = decide(single(), 89999);
+        assert.equal(first.code, "bargain_too_low");
+        assert.deepEqual(first.details, {triesLeft: 2});
+        assert.equal(first.countTooLow, true);
+        assert.equal(first.tooLowCount, 1);
+        assert.equal(first.bargain, null);
+        const second = decide(single({bargainTooLowCount: 1}), 100);
+        assert.deepEqual(second.details, {triesLeft: 1});
+        const third = decide(single({bargainTooLowCount: 2}), 100);
+        assert.deepEqual(third.details, {triesLeft: 0});
+        assert.equal(third.tooLowCount, 3);
+        // The ask itself is not used up.
+        assert.equal(decide(single({bargainTooLowCount: 2}), 90000).code,
+            null);
+      });
+
+  it("the 4th try is closed: bargain_no_tries", () => {
+    const s = bargain.bargainState(single({bargainTooLowCount: 3}), undefined,
+        NOW);
+    assert.equal(s.open, false);
+    assert.equal(s.code, "bargain_no_tries");
+    assert.equal(s.reason, "tries");
+    const d = decide(single({bargainTooLowCount: 3}), 89999);
+    assert.equal(d.code, "bargain_no_tries");
+    assert.equal(d.bargain, null);
+    assert.equal(bargain.bargainState(single({bargainTooLowCount: 2}),
+        undefined, NOW).open, true);
   });
 
   it("is refused by the gate before the amount is judged", () => {
@@ -351,15 +382,20 @@ describe("the customer's view", () => {
         {nowMs: NOW});
     assert.equal(view.bargain, null);
     assert.equal(view.bargainOpen, true);
-    assert.equal(view.bargainFloorCents, 90000);
     assert.equal(view.bargainClosedReason, "");
-    assert.equal(view.bargainMaxPercent, 10);
+    assert.equal("bargainFloorCents" in view, false);
+    assert.equal("bargainMaxPercent" in view, false);
     const off = pr.publicRequestView("r1", single(), {name: "Dala"},
         {nowMs: NOW, bargain: {on: false, maxPercent: 20}});
     assert.equal(off.bargainOpen, false);
     assert.equal("bargainFloorCents" in off, false);
     assert.equal(off.bargainClosedReason, "off");
-    assert.equal(off.bargainMaxPercent, 20);
+    assert.equal("bargainMaxPercent" in off, false);
+    const closed = pr.publicRequestView("r1", single({bargainTooLowCount: 3}),
+        {name: "Dala"}, {nowMs: NOW});
+    assert.equal(closed.bargainOpen, false);
+    assert.equal(closed.bargainClosedReason, "tries");
+    assert.equal(JSON.stringify(closed).includes("floor"), false);
   });
 
   it("shows the bargain without who answered", () => {
@@ -368,7 +404,7 @@ describe("the customer's view", () => {
       askedAtMs: NOW, state: "yes", answeredCents: 90000,
       answeredAtMs: NOW + 1, answeredByUid: "staff1"}}), {}, {nowMs: NOW});
     assert.deepEqual(view.bargain, {askedCents: 90000, fromCents: 100000,
-      floorCents: 90000, askedAtMs: NOW, state: "yes",
+      askedAtMs: NOW, state: "yes",
       answeredCents: 90000, answeredAtMs: NOW + 1});
     assert.equal(view.bargainOpen, false);
     assert.equal(view.bargainClosedReason, "used");
@@ -389,12 +425,12 @@ describe("the customer's view", () => {
     const a = view.offers.find((o) => o.requestId === "a");
     const b = view.offers.find((o) => o.requestId === "b");
     assert.equal(a.bargainOpen, true);
-    assert.equal(a.bargainFloorCents, 80000);
-    assert.equal(a.bargainMaxPercent, 20);
+    assert.equal("bargainFloorCents" in a, false);
+    assert.equal("bargainMaxPercent" in a, false);
     assert.equal(b.bargainOpen, false);
     assert.equal(b.bargainClosedReason, "used");
     assert.equal(b.bargain.state, "waiting");
-    assert.equal(b.bargainMaxPercent, 10);
+    assert.equal("bargainMaxPercent" in b, false);
   });
 });
 

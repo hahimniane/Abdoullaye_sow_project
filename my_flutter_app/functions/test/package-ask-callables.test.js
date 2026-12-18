@@ -1540,8 +1540,8 @@ describe("asking for a better price", () => {
     "ask_not_found");
     const open = await offerOf(sent.token, a.id);
     assert.equal(open.bargainOpen, true);
-    assert.equal(open.bargainFloorCents, floor);
-    assert.equal(open.bargainMaxPercent, 10);
+    assert.equal("bargainFloorCents" in open, false);
+    assert.equal("bargainMaxPercent" in open, false);
     assert.equal(open.bargainClosedReason, "");
     const asked = await askFor(sent.token, a.id, floor + 100);
     assert.equal(asked.ok, true);
@@ -1613,7 +1613,8 @@ describe("asking for a better price", () => {
           assert.fail("should refuse");
         } catch (error) {
           assert.equal(error.details.reason, "bargain_too_low");
-          assert.equal(error.details.floorCents, floor);
+          assert.equal(error.details.triesLeft, 2);
+          assert.equal("floorCents" in error.details, false);
         }
         assert.equal(await reasonOf(call("askBetterPrice", {requestId: a.id,
           token: sent.token, askId: "other-ask", cents: floor},

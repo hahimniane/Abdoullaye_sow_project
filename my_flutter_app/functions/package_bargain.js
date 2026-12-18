@@ -25,6 +25,8 @@ const BARGAIN = Object.freeze({
   DEFAULT_PERCENT: 10,
   MIN_PERCENT: 5,
   MAX_PERCENT: 50,
+  // Too-low tries a customer gets per business per request.
+  MAX_TOO_LOW: 3,
   // The button hides in the last 2 hours before a comparison ends.
   LATE_MS: 2 * HOUR_MS,
 });
@@ -38,8 +40,10 @@ const ANSWERS = Object.freeze(["yes", "counter", "best"]);
 const BARGAIN_MESSAGES = Object.freeze({
   bargain_used: "You already asked this business for a better price.",
   bargain_not_lower: "Ask for a price lower than theirs.",
-  bargain_too_low: "That is lower than this business can go. " +
+  bargain_too_low: "That is too low for this business. " +
     "Try a higher price.",
+  bargain_no_tries: "That is too low for this business. You can still " +
+    "choose their price.",
   bargain_off: "This business does not take price requests.",
   bargain_late: "It is too late to ask. You can still choose this price.",
   bargain_no_price: "This business has not sent a price yet.",
@@ -143,6 +147,15 @@ function gateOf(request, nowMs) {
 }
 
 /**
+ * @param {object} request A stored request.
+ * @return {number} Too-low tries already used on it.
+ */
+function tooLowCountOf(request) {
+  const count = Number(request?.bargainTooLowCount);
+  return Number.isInteger(count) && count > 0 ? count : 0;
+}
+
+/**
  * What the customer's screen needs about bargaining on one price.
  *
  * @param {object} request A stored request (single, or child of an ask).
@@ -150,7 +163,7 @@ function gateOf(request, nowMs) {
  * @param {number} nowMs Now.
  * @return {{open: boolean, code: string, reason: string, floorCents:
  *   number, maxPercent: number}} `code` is the refusal when not open;
- *   `reason` is late | off | used | agreed | "".
+ *   `reason` is late | off | used | tries | agreed | "".
  */
 function bargainState(request, rawSettings, nowMs) {
   const settings = bargainSettingsOf(rawSettings);
@@ -159,6 +172,9 @@ function bargainState(request, rawSettings, nowMs) {
   if (gate.code) return {...base, open: false, ...gate};
   if (request.bargain && typeof request.bargain === "object") {
     return {...base, open: false, code: "bargain_used", reason: "used"};
+  }
+  if (tooLowCountOf(request) >= BARGAIN.MAX_TOO_LOW) {
+    return {...base, open: false, code: "bargain_no_tries", reason: "tries"};
   }
   if (!settings.on) {
     return {...base, open: false, code: "bargain_off", reason: "off"};
@@ -180,21 +196,25 @@ function bargainState(request, rawSettings, nowMs) {
  * @param {*} cents What the customer typed.
  * @param {number} nowMs Now.
  * @return {{code: ?string, bargain: ?object, details: ?object}} The refusal
- *   code (`bargain_too_low` carries {floorCents}), or the `bargain` object
- *   to store.
+ *   code (`bargain_too_low` carries {triesLeft}, never the floor; its
+ *   `countTooLow` is true when the caller must store
+ *   `bargainTooLowCount + 1` and then refuse), or the `bargain` to store.
  */
 function askDecision(request, rawSettings, cents, nowMs) {
   const state = bargainState(request, rawSettings, nowMs);
   if (!isInt(cents) || cents <= 0) {
-    return {code: "bargain_too_low", bargain: null,
-      details: {floorCents: state.floorCents}};
+    return {code: "bargain_too_low", bargain: null, countTooLow: false,
+      details: {triesLeft: Math.max(0,
+          BARGAIN.MAX_TOO_LOW - tooLowCountOf(request))}};
   }
   if (!state.open) return {code: state.code, bargain: null};
   const total = Number(request.estimate.totalCents) || 0;
   if (cents >= total) return {code: "bargain_not_lower", bargain: null};
   if (cents < state.floorCents) {
-    return {code: "bargain_too_low", bargain: null,
-      details: {floorCents: state.floorCents}};
+    const used = tooLowCountOf(request) + 1;
+    return {code: "bargain_too_low", bargain: null, countTooLow: true,
+      tooLowCount: used,
+      details: {triesLeft: Math.max(0, BARGAIN.MAX_TOO_LOW - used)}};
   }
   return {code: null, bargain: {
     askedCents: cents,
@@ -329,7 +349,6 @@ function publicBargain(bargain) {
   const out = {
     askedCents: Number(bargain.askedCents) || 0,
     fromCents: Number(bargain.fromCents) || 0,
-    floorCents: Number(bargain.floorCents) || 0,
     askedAtMs: Number(bargain.askedAtMs) || 0,
     state: ["waiting", "yes", "counter", "best"].includes(bargain.state) ?
       bargain.state : "waiting",
@@ -349,17 +368,15 @@ function publicBargain(bargain) {
  * @param {object} request A stored request.
  * @param {*} rawSettings The business's bargain setting.
  * @param {number} nowMs Now.
- * @return {object} {bargain, bargainOpen, bargainFloorCents (only when
- *   open), bargainClosedReason, bargainMaxPercent}.
+ * @return {object} {bargain, bargainOpen, bargainClosedReason}. Never the
+ *   floor or the percent: the customer is not shown the business's limit.
  */
 function bargainView(request, rawSettings, nowMs) {
   const state = bargainState(request, rawSettings, nowMs);
   return {
     bargain: publicBargain(request?.bargain),
     bargainOpen: state.open,
-    ...(state.open ? {bargainFloorCents: state.floorCents} : {}),
     bargainClosedReason: state.reason,
-    bargainMaxPercent: state.maxPercent,
   };
 }
 
@@ -432,6 +449,7 @@ module.exports = {
   floorCents,
   gateOf,
   bargainState,
+  tooLowCountOf,
   askDecision,
   loweredEstimate,
   answerDecision,

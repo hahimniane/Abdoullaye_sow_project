@@ -897,8 +897,8 @@ describe("askView", () => {
 
   it("exposes only the listed offer fields", () => {
     assert.deepEqual(Object.keys(view().offers[0]).sort(), [
-      "auto", "bargain", "bargainClosedReason", "bargainFloorCents",
-      "bargainMaxPercent", "bargainOpen", "businessId", "businessName",
+      "auto", "bargain", "bargainClosedReason",
+      "bargainOpen", "businessId", "businessName",
       "choosable", "clarity",
       "coversLoss", "declined",
       "departureKey", "itemsCents", "note", "pickupFeeCents", "pieces",
