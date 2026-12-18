@@ -100,8 +100,11 @@ Notifications on send:
   length, dates US style `12/18, 3:05 PM`. Note: "Only you and {business}
   see this. Your phone number stays hidden until you choose a business."
   (second sentence only before choosing). Bottom: text box "Type a message"
-  + big microphone (64 px): hold to talk, slide to cancel, let go to send,
-  timer with "Up to 5:00" (board 36). Web: click mic to start, click again
+  + microphone button (64 px): hold to talk, slide to cancel, let go to send
+  (board 36). While recording, the SAME slim row replaces the text box (owner:
+  "the recording seems too big"): red dot + timer + "Slide to cancel" inside
+  the box, the mic turns red, one small line under it "Let go to send · up to
+  5:00". No card, no big timer, nothing grows. Web: click mic to start, click again
   to send, Cancel button (hold is awkward with a mouse). If the mic is
   blocked: "Allow the microphone to send a voice message."
 - Closed (board 39): read-only with "You chose {business}. This conversation
