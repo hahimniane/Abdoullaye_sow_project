@@ -30,6 +30,7 @@ class RequestCarCard extends StatefulWidget {
     this.errors = const [],
     this.enabled = true,
     this.catalogLoader,
+    this.photos,
   });
 
   final int index;
@@ -44,6 +45,10 @@ class RequestCarCard extends StatefulWidget {
 
   /// Loads the car list; `CarCatalog.instance.load` when null.
   final Future<void> Function()? catalogLoader;
+
+  /// "Photo of the car": the form's own photo tiles and add button, shown
+  /// under the year. The form owns the photos (their bytes and uploads).
+  final Widget? photos;
 
   @override
   State<RequestCarCard> createState() => _RequestCarCardState();
@@ -368,6 +373,10 @@ class _RequestCarCardState extends State<RequestCarCard> {
                 ? (value) => widget.onChanged(car.copyWith(year: value ?? ''))
                 : null,
           ),
+          if (widget.photos != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            widget.photos!,
+          ],
           const SizedBox(height: AppSpacing.md),
           Text(
             l10n.odrRunsQuestion,

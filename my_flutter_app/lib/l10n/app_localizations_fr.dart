@@ -26592,6 +26592,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get odrTransportEnclosed => 'Transport fermé';
 
   @override
+  String get odrCarPhotoTitle => 'Photo de la voiture';
+
+  @override
+  String get odrCarPhotoHint =>
+      'Il faut une photo, 5 au plus. Une photo du vendeur convient aussi. Seule l’entreprise les voit.';
+
+  @override
+  String get odrCarPhotoMissing => 'Ajoutez une photo de la voiture.';
+
+  @override
+  String get odrCarPhotoEach => 'Ajoutez une photo de chaque voiture.';
+
+  @override
   String get odrCarInvalid =>
       'Choisissez la marque, le modèle et l’année de chaque voiture.';
 

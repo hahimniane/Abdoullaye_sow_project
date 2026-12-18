@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/data/car_catalog.dart';
@@ -63,7 +65,8 @@ PackageRequestFormScreen _form(
   customer: _customer,
   startWithCar: startWithCar,
   clock: () => DateTime.utc(2026, 10, 22, 16),
-  photoPicker: (_) async => null,
+  photoPicker: (_) async =>
+      PickedRequestPhoto(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3])),
   addressSuggestions: (_) async => const [],
 );
 
@@ -133,6 +136,10 @@ Future<String> _pickCar(WidgetTester tester, int i) async {
   await _pickDrop(tester, ValueKey('request-car-make:$i:'), make);
   await _pickDrop(tester, ValueKey('request-car-model:$i:$make:'), model);
   await _pickDrop(tester, ValueKey('request-car-year:$i:$make:$model:'), year);
+  // A car needs a photo before it can be sent.
+  await _tap(tester, 'request-car-photo:$i');
+  await tester.tap(find.text('Choose from photos'));
+  await tester.pumpAndSettle();
   return '$year $make $model';
 }
 
@@ -454,8 +461,14 @@ void main() {
             'vin': '1HGCM82633A004352',
             'transport': 'enclosed',
           },
+          // The car's photo, uploaded into the business's folder.
+          'photoPaths': [startsWith('packageRequestPhotos/yes/')],
         },
       ]);
+      expect(fake.of('uploadPhoto').single, {
+        'businessId': 'yes',
+        'type': 'image/jpeg',
+      });
       expect(find.byKey(const Key('request-sent-title')), findsOneWidget);
       expect(find.byKey(const Key('request-cars-list')), findsOneWidget);
     });
@@ -474,10 +487,64 @@ void main() {
       await _type(tester, 'request-receiver-phone', '621234567');
       await _tap(tester, 'request-send');
       expect(fake.of('submitPackageRequest'), isEmpty);
+      expect(find.text('Choose the make.'), findsOneWidget);
+    });
+
+    testWidgets('a car with no photo is flagged; with one it is sent', (
+      tester,
+    ) async {
+      await loadCars(tester);
+      final fake = FakePackageRequests()..options = _response([_cars]);
+      await _pump(tester, _form(fake));
+      await _tap(tester, 'request-add-car');
+      // Make, model and year, but no photo.
+      final catalog = CarCatalog.instance;
+      final make = catalog.getMakes().first;
+      final model = catalog.getModels(make).first;
+      final year = catalog.getYears(make, model).first;
+      await _pickDrop(tester, const ValueKey('request-car-make:0:'), make);
+      await _pickDrop(tester, ValueKey('request-car-model:0:$make:'), model);
+      await _pickDrop(
+        tester,
+        ValueKey('request-car-year:0:$make:$model:'),
+        year,
+      );
+      expect(find.text('Photo of the car'), findsOneWidget);
       expect(
-        find.text('Choose the make.'),
+        find.text(
+          'One photo is needed, up to 5. A picture from the seller works '
+          'too. Only the business sees them.',
+        ),
         findsOneWidget,
       );
+      await _tap(tester, 'request-bring-in');
+      await _pickDay(tester, 'request-planned-day', '24');
+      await _tap(tester, 'request-window:10:00-12:00');
+      await _type(tester, 'request-receiver-name', 'Mariama Bah');
+      await _type(tester, 'request-receiver-phone', '621234567');
+      await _tap(tester, 'request-send');
+      expect(fake.of('submitPackageRequest'), isEmpty);
+      expect(fake.of('uploadPhoto'), isEmpty);
+      expect(
+        find.byKey(const Key('request-car-photo-error:0')),
+        findsOneWidget,
+      );
+      expect(find.text('Add a photo of the car.'), findsOneWidget);
+
+      await _tap(tester, 'request-car-photo:0');
+      await tester.tap(find.text('Choose from photos'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('request-car-photo-error:0')), findsNothing);
+      await _tap(tester, 'request-send');
+      expect(fake.of('uploadPhoto').single, {
+        'businessId': 'yes',
+        'type': 'image/jpeg',
+      });
+      final piece =
+          (fake.of('submitPackageRequest').single['pieces'] as List).single
+              as Map;
+      expect(piece['kind'], 'car');
+      expect(piece['photoPaths'], hasLength(1));
     });
 
     testWidgets('an ask leaves the car out of the businesses without cars', (

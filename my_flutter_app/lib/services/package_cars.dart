@@ -24,6 +24,9 @@ const int maxRequestCars = 3;
 /// to 1950; the list and the check agree on 1960).
 const int oldestCarYear = 1960;
 
+/// The most photos one car carries (the server's per-piece cap).
+const int maxCarPhotos = 5;
+
 /// The piece kind a car travels as.
 const String requestPieceCar = 'car';
 
@@ -32,7 +35,9 @@ const List<String> carTransportChoices = ['open', 'enclosed'];
 
 /// A car the customer is adding, as typed: the picked make, model and year
 /// (strings, as the drop-downs give them), whether it drives, an optional VIN
-/// and an optional open / enclosed choice.
+/// and an optional open / enclosed choice, and its photos: how many are on
+/// the form ([photoCount], counted before they are uploaded) and the Storage
+/// paths of the ones already uploaded ([photoPaths]).
 class BasketCar {
   const BasketCar({
     this.make = '',
@@ -41,6 +46,8 @@ class BasketCar {
     this.runs = true,
     this.vin = '',
     this.transport = '',
+    this.photoCount = 0,
+    this.photoPaths = const [],
   });
 
   final String make;
@@ -50,6 +57,11 @@ class BasketCar {
   final String vin;
   final String transport;
 
+  /// A car needs at least one photo (docs/ONE_DOOR.md, "A car needs a
+  /// photo"): a made-up car makes real businesses do real work.
+  final int photoCount;
+  final List<String> photoPaths;
+
   BasketCar copyWith({
     String? make,
     String? model,
@@ -57,6 +69,8 @@ class BasketCar {
     bool? runs,
     String? vin,
     String? transport,
+    int? photoCount,
+    List<String>? photoPaths,
   }) => BasketCar(
     make: make ?? this.make,
     model: model ?? this.model,
@@ -64,6 +78,8 @@ class BasketCar {
     runs: runs ?? this.runs,
     vin: vin ?? this.vin,
     transport: transport ?? this.transport,
+    photoCount: photoCount ?? this.photoCount,
+    photoPaths: photoPaths ?? this.photoPaths,
   );
 
   /// "2015 Toyota Camry": what the server writes as the piece's description.
@@ -180,11 +196,13 @@ bool carLineComplete(BasketCar car, {int? nowYear}) {
       year <= latest;
 }
 
-/// What is wrong with one car: `car_invalid` (the server's code) and
-/// `car_vin_invalid` (the form's own).
+/// What is wrong with one car: `car_invalid` and `car_photo_required` (the
+/// server's codes), `too_many_photos`, and `car_vin_invalid` (the form's own).
 List<String> carLineProblems(BasketCar car, {int? nowYear}) => [
   if (!carLineComplete(car, nowYear: nowYear)) 'car_invalid',
   if (vinProblem(car.vin)) 'car_vin_invalid',
+  if (car.photoCount <= 0) 'car_photo_required',
+  if (car.photoCount > maxCarPhotos) 'too_many_photos',
 ];
 
 /// The cars of a request, checked together: each car's own problems and
@@ -203,13 +221,19 @@ List<String> carsProblems(List<BasketCar> cars, {int? nowYear}) {
 }
 
 /// The piece the server takes:
-/// `{kind: "car", car: {year, make, model, runs, vin?, transport?}}`. The VIN
-/// and the transport are left out unless given.
+/// `{kind: "car", car: {year, make, model, runs, vin?, transport?},
+/// photoPaths?}`. The VIN and the transport are left out unless given; the
+/// photos are the uploaded paths.
 Map<String, Object?> carPiecePayload(BasketCar car) {
   final vin = car.vin.trim().toUpperCase();
   final transport = carTransportOf(car.transport);
+  final photos = [
+    for (final path in car.photoPaths)
+      if (path.trim().isNotEmpty) path.trim(),
+  ];
   return {
     'kind': requestPieceCar,
+    if (photos.isNotEmpty) 'photoPaths': photos.take(maxCarPhotos).toList(),
     'car': {
       'year': int.tryParse(car.year.trim()) ?? 0,
       // The server takes 1-40 characters of free text for each (a make or

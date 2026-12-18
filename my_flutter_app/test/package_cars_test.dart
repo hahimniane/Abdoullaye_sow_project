@@ -13,6 +13,7 @@ const _camry = BasketCar(
   model: 'Camry',
   year: '2015',
   runs: true,
+  photoCount: 1,
 );
 
 Map<String, Object?> _option(
@@ -112,6 +113,7 @@ void main() {
       expect(carLineProblems(_camry, nowYear: 2026), isEmpty);
       expect(carLineProblems(const BasketCar(), nowYear: 2026), [
         'car_invalid',
+        'car_photo_required',
       ]);
       expect(carLineProblems(_camry.copyWith(vin: 'ABC'), nowYear: 2026), [
         'car_vin_invalid',
@@ -121,7 +123,33 @@ void main() {
       ]);
       expect(carsProblems([_camry, const BasketCar()], nowYear: 2026), [
         'car_invalid',
+        'car_photo_required',
       ]);
+    });
+
+    test('a car needs a photo, and holds five at most', () {
+      expect(carLineProblems(_camry.copyWith(photoCount: 0), nowYear: 2026), [
+        'car_photo_required',
+      ]);
+      expect(
+        carLineProblems(
+          _camry.copyWith(photoCount: maxCarPhotos),
+          nowYear: 2026,
+        ),
+        isEmpty,
+      );
+      expect(
+        carLineProblems(
+          _camry.copyWith(photoCount: maxCarPhotos + 1),
+          nowYear: 2026,
+        ),
+        ['too_many_photos'],
+      );
+      // Each car needs its own: one car's photo does not cover the next.
+      expect(
+        carsProblems([_camry, _camry.copyWith(photoCount: 0)], nowYear: 2026),
+        ['car_photo_required'],
+      );
     });
   });
 
@@ -145,6 +173,25 @@ void main() {
           'transport': 'enclosed',
         },
       });
+    });
+
+    test('the photos travel as their uploaded paths', () {
+      final piece = carPiecePayload(
+        _camry.copyWith(
+          photoCount: 2,
+          photoPaths: const [
+            'packageRequestPhotos/b1/u1/a.jpg',
+            ' ',
+            'p/b.jpg',
+          ],
+        ),
+      );
+      expect(piece['photoPaths'], [
+        'packageRequestPhotos/b1/u1/a.jpg',
+        'p/b.jpg',
+      ]);
+      // Nothing uploaded yet: no empty list is sent.
+      expect(carPiecePayload(_camry).containsKey('photoPaths'), isFalse);
     });
 
     test('the VIN and transport are left out unless given', () {

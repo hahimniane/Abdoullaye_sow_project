@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/data/car_catalog.dart';
@@ -161,6 +163,10 @@ Future<void> _pickCar(WidgetTester tester) async {
   await _pickDrop(tester, const ValueKey('request-car-make:0:'), make);
   await _pickDrop(tester, ValueKey('request-car-model:0:$make:'), model);
   await _pickDrop(tester, ValueKey('request-car-year:0:$make:$model:'), year);
+  // A car needs a photo before it can be sent.
+  await _tap(tester, 'request-car-photo:0');
+  await tester.tap(find.text('Choose from photos'));
+  await tester.pumpAndSettle();
 }
 
 PackageRequestFormScreen _form(FakePackageRequests fake) =>
@@ -168,7 +174,9 @@ PackageRequestFormScreen _form(FakePackageRequests fake) =>
       service: fake,
       customer: _customer,
       clock: () => DateTime.utc(2026, 10, 22, 16),
-      photoPicker: (_) async => null,
+      photoPicker: (_) async => PickedRequestPhoto(
+        Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]),
+      ),
       addressSuggestions: (_) async => const [],
     );
 
@@ -289,10 +297,7 @@ void main() {
       (tester) async {
         await _detail(tester, _mixed(arrange: true));
         expect(find.textContaining('You pay at drop-off'), findsNothing);
-        expect(
-          find.textContaining('Nothing to pay now.'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('Nothing to pay now.'), findsOneWidget);
         expect(
           find.text('The business will contact you to arrange the hand-over'),
           findsOneWidget,

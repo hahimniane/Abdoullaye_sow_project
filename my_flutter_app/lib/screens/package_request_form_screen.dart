@@ -169,8 +169,22 @@ class _BoxLine {
 class _CarLine {
   _CarLine();
 
-  BasketCar value = const BasketCar();
+  BasketCar _typed = const BasketCar();
   final vin = TextEditingController();
+
+  /// At least one is needed before the car can be sent.
+  final photos = <_Photo>[];
+
+  /// What was typed, with the photos as they stand now.
+  BasketCar get value => _typed.copyWith(
+    photoCount: photos.length,
+    photoPaths: [
+      for (final p in photos)
+        if (p.path.isNotEmpty) p.path,
+    ],
+  );
+
+  set value(BasketCar next) => _typed = next;
 }
 
 /// "Something else": described in words, with photos.
@@ -1272,6 +1286,86 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     }
   }
 
+  /// "Photo of the car": the tiles, the add button, what is asked and, after
+  /// a refused Send, the error on the car that has none.
+  Widget _carPhotos(AppLocalizations l10n, int index) {
+    final line = _cars[index];
+    final missing =
+        _errors.contains('car_photo_required') && line.photos.isEmpty;
+    return Column(
+      key: Key('request-car-photos:$index'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.odrCarPhotoTitle,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final photo in line.photos)
+              _PhotoTile(
+                photo: photo,
+                onRemove: () => setState(() => line.photos.remove(photo)),
+                onRetry: () => setState(() => photo.failed = false),
+              ),
+            if (line.photos.length < maxCarPhotos)
+              OutlinedButton.icon(
+                key: Key('request-car-photo:$index'),
+                style: missing
+                    ? OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.errorRed,
+                        side: const BorderSide(
+                          color: AppColors.errorRed,
+                          width: 2,
+                        ),
+                      )
+                    : null,
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await _addPhoto(line.photos, max: maxCarPhotos);
+                        if (!mounted) return;
+                        if (_cars.every((c) => c.photos.isNotEmpty)) {
+                          setState(() => _clear(const ['car_photo_required']));
+                        }
+                      },
+                icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                label: Text(l10n.prqAddPhoto),
+              ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: missing
+              ? Text(
+                  l10n.odrCarPhotoMissing,
+                  key: Key('request-car-photo-error:$index'),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.errorRed,
+                  ),
+                )
+              : Text(
+                  l10n.odrCarPhotoHint,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.35,
+                    color: AppColors.muted,
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
   // -------------------------------------------------------------------------
   // Photos.
   // -------------------------------------------------------------------------
@@ -1317,6 +1411,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final lists = [
       for (final b in _boxes) b.photos,
       for (final o in _others) o.photos,
+      for (final c in _cars) c.photos,
     ];
     for (final photos in lists) {
       for (final photo in photos) {
@@ -2337,6 +2432,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 !carLineComplete(_cars[i].value))
               'car_invalid',
           ],
+          photos: _carPhotos(l10n, i),
           onChanged: (next) => setState(() {
             _cars[i].value = next;
             _clear([
@@ -2348,7 +2444,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           }),
           onRemove: () => setState(() {
             _cars.removeAt(i).vin.dispose();
-            _clear(const ['car_invalid', 'car_vin_invalid', 'too_many_cars']);
+            _clear([
+              'car_invalid',
+              'car_vin_invalid',
+              'too_many_cars',
+              if (_cars.every((c) => c.photos.isNotEmpty)) 'car_photo_required',
+            ]);
             _reconcileBusiness();
           }),
         ),

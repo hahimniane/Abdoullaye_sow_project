@@ -309,6 +309,7 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'too_many_pieces' => l10n.prqErrTooManyPieces,
       'car_invalid' => l10n.odrCarInvalid,
       'car_vin_invalid' => l10n.odrVinBad,
+      'car_photo_required' => l10n.odrCarPhotoEach,
       'car_not_offered' => l10n.odrNotOffered,
       'packages_not_offered' => l10n.odrCarsOnlyNotice,
       'vin_required' => l10n.prqErrVinRequired,

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/data/car_catalog.dart';
@@ -80,7 +82,12 @@ final _arrange = _option(
   barrel: null,
 );
 
-const _camry = BasketCar(make: 'Toyota', model: 'Camry', year: '2015');
+const _camry = BasketCar(
+  make: 'Toyota',
+  model: 'Camry',
+  year: '2015',
+  photoCount: 1,
+);
 
 List<ComparisonRow> _rows(
   List<RequestOption> options,
@@ -392,6 +399,10 @@ void main() {
         ValueKey('request-car-year:0:$make:$model:'),
         year,
       );
+      // A car needs a photo before it can be sent.
+      await tap(tester, 'request-car-photo:0');
+      await tester.tap(find.text('Choose from photos'));
+      await tester.pumpAndSettle();
     }
 
     double top(WidgetTester tester, String id) => tester
@@ -407,7 +418,9 @@ void main() {
             phone: '+19175551234',
           ),
           clock: () => DateTime.utc(2026, 10, 22, 16),
-          photoPicker: (_) async => null,
+          photoPicker: (_) async => PickedRequestPhoto(
+            Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]),
+          ),
           addressSuggestions: (_) async => const [],
         );
 

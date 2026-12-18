@@ -2109,7 +2109,8 @@ List<String> validateRequestDraft(
     if (!requestPieceKinds.contains(piece.kind)) add('piece_kind_invalid');
     final description = piece.description.trim();
     if (piece.kind == requestPieceCar) {
-      // Checked above: a car has no description, weight or photos.
+      // Checked above (carsProblems): a car has no description or weight,
+      // and its photo is its own rule.
       continue;
     }
     if (piece.isBox) {
@@ -2479,6 +2480,7 @@ const _sectionOfReason = <String, RequestFormSection>{
   'size_invalid': RequestFormSection.items,
   'car_invalid': RequestFormSection.items,
   'car_vin_invalid': RequestFormSection.items,
+  'car_photo_required': RequestFormSection.items,
   'car_not_offered': RequestFormSection.items,
   'too_many_cars': RequestFormSection.items,
   'ship_mode_invalid': RequestFormSection.items,

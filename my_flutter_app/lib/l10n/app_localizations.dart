@@ -43908,6 +43908,30 @@ abstract class AppLocalizations {
   /// **'Enclosed transport'**
   String get odrTransportEnclosed;
 
+  /// No description provided for @odrCarPhotoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo of the car'**
+  String get odrCarPhotoTitle;
+
+  /// No description provided for @odrCarPhotoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One photo is needed, up to 5. A picture from the seller works too. Only the business sees them.'**
+  String get odrCarPhotoHint;
+
+  /// No description provided for @odrCarPhotoMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo of the car.'**
+  String get odrCarPhotoMissing;
+
+  /// No description provided for @odrCarPhotoEach.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo of each car.'**
+  String get odrCarPhotoEach;
+
   /// No description provided for @odrCarInvalid.
   ///
   /// In en, this message translates to:

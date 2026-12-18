@@ -26204,6 +26204,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get odrTransportEnclosed => 'Enclosed transport';
 
   @override
+  String get odrCarPhotoTitle => 'Photo of the car';
+
+  @override
+  String get odrCarPhotoHint =>
+      'One photo is needed, up to 5. A picture from the seller works too. Only the business sees them.';
+
+  @override
+  String get odrCarPhotoMissing => 'Add a photo of the car.';
+
+  @override
+  String get odrCarPhotoEach => 'Add a photo of each car.';
+
+  @override
   String get odrCarInvalid => 'Choose the make, model and year of each car.';
 
   @override
