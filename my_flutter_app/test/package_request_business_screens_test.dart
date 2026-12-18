@@ -348,8 +348,17 @@ void main() {
         service: fake,
       );
       await _type(tester, 'estimate-price:p2', '80');
+      // Every higher price says why (docs/REQUEST_FIXES.md §2), as on the
+      // website; nothing goes out without it.
       await _tap(tester, 'estimate-send');
-      expect(fake.of('sendPackageEstimate').single['baseVersion'], 1);
+      expect(fake.of('sendPackageEstimate'), isEmpty);
+      await _tap(tester, 'estimate-raise-reason');
+      await tester.tap(find.text('Bigger or heavier than I thought').last);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'estimate-send');
+      final sent = fake.of('sendPackageEstimate').single;
+      expect(sent['baseVersion'], 1);
+      expect(sent['raise'], {'reason': 'bigger'});
       expect(
         find.text(
           'Estimate sent. The total went up, so the customer must confirm again.',
