@@ -201,9 +201,7 @@ export type PublicRequest = {
   /** docs/ASK_DISCOUNT.md: the bargain view fields (raw; read with readBargainInfo). */
   bargain?: unknown;
   bargainOpen?: boolean;
-  bargainFloorCents?: number;
   bargainClosedReason?: string;
-  bargainMaxPercent?: number;
   declineReason: string;
   expiresAt: string;
   payment: { timing: string; paidCents: number };
@@ -686,7 +684,8 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   // docs/ASK_DISCOUNT.md: asking for a better price.
   bargain_price_required: "Type the price you want.",
   bargain_not_lower: "Type a price lower than the price now.",
-  bargain_too_low: "That is too low. Type a price at or above the lowest you can ask.",
+  bargain_too_low: "That is too low. Try a higher price.",
+  bargain_no_tries: "That is too low. You can still choose their price.",
   bargain_used: "You already asked this business for a better price.",
   bargain_off: "This business does not bargain.",
   bargain_late: "Too late to bargain. You can still choose this price.",

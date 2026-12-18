@@ -19,7 +19,7 @@ import { moneyText, readDollars, type Lang } from "./package-requests.ts";
 export const BARGAIN_STATES = ["waiting", "yes", "counter", "best"] as const;
 export type BargainState = (typeof BARGAIN_STATES)[number];
 
-export const BARGAIN_CLOSED_REASONS = ["late", "off", "used", "agreed"] as const;
+export const BARGAIN_CLOSED_REASONS = ["late", "off", "used", "agreed", "tries"] as const;
 export type BargainClosedReason = (typeof BARGAIN_CLOSED_REASONS)[number] | "";
 
 export type Bargain = {
@@ -36,12 +36,10 @@ export type Bargain = {
 export type BargainInfo = {
   bargain: Bargain | null;
   open: boolean;
-  floorCents: number | null;
   closedReason: BargainClosedReason;
-  maxPercent: number | null;
 };
 
-export const NO_BARGAIN: BargainInfo = { bargain: null, open: false, floorCents: null, closedReason: "", maxPercent: null };
+export const NO_BARGAIN: BargainInfo = { bargain: null, open: false, closedReason: "" };
 
 function row(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -70,40 +68,26 @@ export function readBargain(value: unknown): Bargain | null {
   };
 }
 
-/** The five view fields (`bargain`, `bargainOpen`, ...) off a customer view or an offer. An older server sends none: no bargaining. */
+/** The view fields (`bargain`, `bargainOpen`, ...) off a customer view or an offer. An older server sends none: no bargaining. */
 export function readBargainInfo(value: unknown): BargainInfo {
   const v = row(value);
   const reason = BARGAIN_CLOSED_REASONS.includes(v.bargainClosedReason as never) ? (v.bargainClosedReason as BargainClosedReason) : "";
-  const percent = cents(v.bargainMaxPercent);
   const open = v.bargainOpen === true;
-  return {
-    bargain: readBargain(v.bargain),
-    open,
-    floorCents: open ? cents(v.bargainFloorCents) : null,
-    closedReason: reason,
-    maxPercent: percent !== null && percent >= 5 && percent <= 50 ? percent : null,
-  };
+  return { bargain: readBargain(v.bargain), open, closedReason: reason };
 }
 
 // ---------------------------------------------------------------------------
-// The floor, and what was typed.
+// What was typed. The business's limit is never sent to or shown to the
+// customer; the server refuses a price that is too low (`bargain_too_low`).
 // ---------------------------------------------------------------------------
-
-/** The lowest price a customer may ask: ceil(total * (100 - maxPercent) / 100), whole cents. */
-export function floorCentsOf(totalCents: number, maxPercent: number): number {
-  const total = Math.max(0, Math.round(totalCents));
-  const percent = Math.min(100, Math.max(0, Math.round(maxPercent)));
-  return Math.floor((total * (100 - percent) + 99) / 100);
-}
 
 export type Reading = { cents: number | null; problem: string };
 
-/** The customer's typed price: money, above $0, lower than the price now, at least the floor. */
-export function askReading(typed: string, totalCents: number, floorCents: number): Reading {
+/** The customer's typed price: money, above $0, lower than the price now. */
+export function askReading(typed: string, totalCents: number): Reading {
   const value = readDollars(typed);
   if (value === null || value <= 0) return { cents: null, problem: "bargain_price_required" };
   if (value >= totalCents) return { cents: null, problem: "bargain_not_lower" };
-  if (value < floorCents) return { cents: null, problem: "bargain_too_low" };
   return { cents: value, problem: "" };
 }
 
@@ -143,20 +127,57 @@ export function answerPayload(businessId: string, requestId: string, answer: Bar
 // What the customer sees.
 // ---------------------------------------------------------------------------
 
-export type CustomerBargainView = "ask" | "waiting" | "answered" | "late" | "none";
+export type CustomerBargainView = "ask" | "waiting" | "answered" | "late" | "tries" | "none";
 
 /** One state for a price: the business's answer wins over the button. */
 export function customerBargainView(info: BargainInfo): CustomerBargainView {
   if (info.bargain) return info.bargain.state === "waiting" ? "waiting" : "answered";
   if (info.open) return "ask";
-  return info.closedReason === "late" ? "late" : "none";
+  return info.closedReason === "late" ? "late" : info.closedReason === "tries" ? "tries" : "none";
 }
 
 export const LATE_TEXT = "Too late to bargain. You can still choose this price.";
 export const BEST_TEXT_EN = "This is their best price.";
 
-export function lowestText(floorCents: number, lang: Lang): string {
-  return lang === "fr" ? `Prix le plus bas possible : ${moneyText(floorCents, lang)}` : `Lowest you can ask: ${moneyText(floorCents, lang)}`;
+export function theirPriceText(totalCents: number, lang: Lang): string {
+  return lang === "fr" ? `Leur prix : ${moneyText(totalCents, lang)}` : `Their price: ${moneyText(totalCents, lang)}`;
+}
+
+export function askOnceText(business: string, lang: Lang): string {
+  return lang === "fr"
+    ? `Vous pouvez demander à ${business} une seule fois. S’il ne répond pas, son prix reste et vous pouvez toujours le choisir.`
+    : `You can ask ${business} once. If they do not answer, their price stays and you can still choose it.`;
+}
+
+/** A refusal of the ask: the reason code, the words, and (too low) how many tries are left. */
+export type AskFailure = { reason: string; message: string; triesLeft: number | null };
+
+/** `details.triesLeft` of a `bargain_too_low` refusal, or null when absent. */
+export function triesLeftOf(details: unknown): number | null {
+  const n = row(details).triesLeft;
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 99 ? n : null;
+}
+
+/** Turn a callable failure into what the block needs. */
+export function askFailureOf(failure: { reason: string; message: string; details: unknown }): AskFailure {
+  return { reason: failure.reason, message: failure.message, triesLeft: failure.reason === "bargain_too_low" ? triesLeftOf(failure.details) : null };
+}
+
+/** "That is too low for Dala. Try a higher price." */
+export function tooLowText(business: string, lang: Lang): string {
+  return lang === "fr" ? `C’est trop bas pour ${business}. Essayez un prix plus haut.` : `That is too low for ${business}. Try a higher price.`;
+}
+
+/** "That is too low for Dala. You can still choose their price of $1,000.00." */
+export function noTriesText(business: string, totalCents: number, lang: Lang): string {
+  return lang === "fr"
+    ? `C’est trop bas pour ${business}. Vous pouvez toujours choisir leur prix de ${moneyText(totalCents, lang)}.`
+    : `That is too low for ${business}. You can still choose their price of ${moneyText(totalCents, lang)}.`;
+}
+
+/** "2 tries left" / "1 try left". */
+export function triesLeftText(n: number, lang: Lang): string {
+  return lang === "fr" ? `Encore ${n} ${n === 1 ? "essai" : "essais"}` : `${n} ${n === 1 ? "try" : "tries"} left`;
 }
 
 export function youAskedText(askedCents: number, lang: Lang): string {
@@ -230,7 +251,8 @@ export const BARGAIN_STRINGS: readonly string[] = [
   "Dismiss",
   "Type the price you want.",
   "Type a price lower than the price now.",
-  "That is too low. Type a price at or above the lowest you can ask.",
+  "That is too low. Try a higher price.",
+  "That is too low. You can still choose their price.",
   "You already asked this business for a better price.",
   "This business does not bargain.",
   "This business has not sent a price yet.",

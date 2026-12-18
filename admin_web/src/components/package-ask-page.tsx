@@ -5,7 +5,7 @@ import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
 import { BargainBlock } from "@/components/bargain-block";
-import { askPayload as bargainAskPayload } from "@/lib/package-bargain";
+import { askFailureOf, askPayload as bargainAskPayload, type AskFailure } from "@/lib/package-bargain";
 import { ForAllNote, PriceRaiseNote, SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
@@ -278,16 +278,16 @@ export function PackageAskPage({ token }: { token: string }) {
   }
 
   /** "Ask for a better price" to one business: "" when sent, else the refusal in words. */
-  async function askBetter(offer: AskOffer, cents: number): Promise<string> {
+  async function askBetter(offer: AskOffer, cents: number): Promise<AskFailure | null> {
     try {
       await call("askBetterPrice", bargainAskPayload({ requestId: offer.requestId, cents, token, askId: view?.id }));
       await load(true);
-      return "";
+      return null;
     } catch (err) {
       const failure = requestFailure(err);
       const refusal = askRefusal(failure.reason);
-      if (failure.reason.startsWith("bargain_") || refusal.reload) await load(true);
-      return refusal.message || failure.message;
+      if ((failure.reason.startsWith("bargain_") && failure.reason !== "bargain_too_low") || refusal.reload) await load(true);
+      return askFailureOf({ ...failure, message: refusal.message || failure.message });
     }
   }
 
@@ -586,7 +586,7 @@ export function PackageAskPage({ token }: { token: string }) {
               {offer.totalCents !== null && offer.state !== "declined" && <PriceRaiseNote lang={lang} raises={offer.raises} totalCents={offer.totalCents} />}
               {offer.note && <p className="pkr-note" data-no-translate>{offer.note}</p>}
               {offer.totalCents !== null && offer.state !== "declined" && offer.state !== "chosen" && view.status === "open" && (
-                <BargainBlock disabled={busy !== ""} info={offer.bargain} lang={lang} onAsk={(cents) => askBetter(offer, cents)} totalCents={offer.totalCents} />
+                <BargainBlock disabled={busy !== ""} businessName={offer.businessName} info={offer.bargain} lang={lang} onAsk={(cents) => askBetter(offer, cents)} totalCents={offer.totalCents} />
               )}
               {(badge || offer.state === "chosen" || mayChoose(view, offer)) && (
                 <div className="pkr-ask-card-foot">

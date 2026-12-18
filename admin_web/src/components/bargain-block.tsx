@@ -6,14 +6,19 @@ import { CheckCircle2, Clock3, Tag } from "lucide-react";
 import {
   LATE_TEXT,
   answerText,
+  askOnceText,
   askReading,
   customerBargainView,
-  lowestText,
+  noTriesText,
+  theirPriceText,
+  tooLowText,
+  triesLeftText,
   youAskedText,
+  type AskFailure,
   type BargainInfo,
 } from "@/lib/package-bargain";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
-import { REQUEST_ERROR_MESSAGES, centsToInput, type Lang } from "@/lib/package-requests";
+import { REQUEST_ERROR_MESSAGES, type Lang } from "@/lib/package-requests";
 
 /**
  * "Ask for a better price" under one price (docs/ASK_DISCOUNT.md section 6):
@@ -23,19 +28,23 @@ import { REQUEST_ERROR_MESSAGES, centsToInput, type Lang } from "@/lib/package-r
 export function BargainBlock({
   info,
   totalCents,
+  businessName,
   lang,
   disabled = false,
   onAsk,
 }: {
   info: BargainInfo | undefined;
   totalCents: number;
+  businessName: string;
   lang: Lang;
   disabled?: boolean;
-  onAsk: (cents: number) => Promise<string>;
+  onAsk: (cents: number) => Promise<AskFailure | null>;
 }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
+  const [triesLeft, setTriesLeft] = useState<number | null>(null);
+  const [noTries, setNoTries] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!info) return null;
   const view = customerBargainView(info);
@@ -52,11 +61,12 @@ export function BargainBlock({
     );
   }
   if (view === "late") return <p className="pkr-hint" role="status">{LATE_TEXT}</p>;
-
-  const floor = info.floorCents ?? 0;
+  if (view === "tries" || noTries) {
+    return <p className="pkr-hint" data-no-translate role="status">{noTriesText(businessName, totalCents, lang)}</p>;
+  }
 
   async function send() {
-    const reading = askReading(typed, totalCents, floor);
+    const reading = askReading(typed, totalCents);
     if (reading.cents === null) {
       setError(REQUEST_ERROR_MESSAGES[reading.problem] ?? "");
       return;
@@ -64,9 +74,20 @@ export function BargainBlock({
     setBusy(true);
     setError("");
     try {
-      const refusal = await onAsk(reading.cents);
-      if (refusal) setError(refusal);
-      else setOpen(false);
+      const failure = await onAsk(reading.cents);
+      if (!failure) {
+        setOpen(false);
+      } else if (failure.reason === "bargain_no_tries" || (failure.reason === "bargain_too_low" && failure.triesLeft === 0)) {
+        setNoTries(true);
+        setOpen(false);
+      } else if (failure.reason === "bargain_too_low") {
+        // The sheet stays open so they can type again.
+        setTriesLeft(failure.triesLeft);
+        setError(tooLowText(businessName, lang));
+      } else {
+        setTriesLeft(null);
+        setError(failure.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -74,7 +95,7 @@ export function BargainBlock({
 
   return (
     <div className="pkr-bargain">
-      <button className="secondary-button pkr-big" disabled={disabled} onClick={() => { setOpen(true); setTyped(""); setError(""); }} style={{ minHeight: 44 }} type="button">
+      <button className="secondary-button pkr-big" disabled={disabled} onClick={() => { setOpen(true); setTyped(""); setError(""); setTriesLeft(null); }} style={{ minHeight: 44 }} type="button">
         <Tag aria-hidden="true" size={16} /> Ask for a better price
       </button>
       {open && (
@@ -87,13 +108,14 @@ export function BargainBlock({
                 autoFocus
                 inputMode="decimal"
                 onChange={(event) => setTyped(event.target.value)}
-                placeholder={centsToInput(floor, lang)}
-                style={{ fontSize: 18, minHeight: 44 }}
+                                style={{ fontSize: 18, minHeight: 44 }}
                 value={typed}
               />
             </label>
-            <p className="pkr-hint" data-no-translate>{lowestText(floor, lang)}</p>
-            {error && <p className="customer-field-error" role="alert">{error}</p>}
+            <p className="pkr-hint" data-no-translate>{theirPriceText(totalCents, lang)}</p>
+            {error && <p className="customer-field-error" data-no-translate={triesLeft !== null ? true : undefined} role="alert">{error}</p>}
+            {triesLeft !== null && triesLeft > 0 && <p className="pkr-hint" data-no-translate role="status">{triesLeftText(triesLeft, lang)}</p>}
+            <p className="pkr-hint" data-no-translate>{askOnceText(businessName, lang)}</p>
             <div className="pkr-actions" style={{ marginTop: 12 }}>
               <button className="secondary-button" disabled={busy} onClick={() => setOpen(false)} style={{ minHeight: 44 }} type="button">Not now</button>
               <button className="primary-button" data-loading={busy} disabled={busy} onClick={() => void send()} style={{ minHeight: 44 }} type="button">

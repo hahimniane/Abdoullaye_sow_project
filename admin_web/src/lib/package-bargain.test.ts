@@ -20,8 +20,13 @@ import {
   counterReading,
   customerBargainView,
   dismissNotice,
-  floorCentsOf,
-  lowestText,
+  noTriesText,
+  askFailureOf,
+  askOnceText,
+  theirPriceText,
+  tooLowText,
+  triesLeftOf,
+  triesLeftText,
   noticeDismissed,
   readBargain,
   readBargainInfo,
@@ -33,22 +38,15 @@ import { REQUEST_ERROR_MESSAGES, requestSettingsDraft, requestSettingsPayload, r
 
 const WAITING = { askedCents: 90000, fromCents: 100000, floorCents: 90000, askedAtMs: 5, state: "waiting" };
 
-test("floor: ceil(total * (100 - percent) / 100)", () => {
-  assert.equal(floorCentsOf(100000, 10), 90000);
-  assert.equal(floorCentsOf(10001, 10), 9001, "rounds up to a whole cent");
-  assert.equal(floorCentsOf(999, 50), 500);
-  assert.equal(floorCentsOf(0, 10), 0);
-});
-
-test("customer's typed price: money, above $0, lower than now, at least the floor", () => {
-  assert.deepEqual(askReading("900", 100000, 90000), { cents: 90000, problem: "" });
-  assert.deepEqual(askReading("$950.50", 100000, 90000), { cents: 95050, problem: "" });
-  assert.equal(askReading("", 100000, 90000).problem, "bargain_price_required");
-  assert.equal(askReading("abc", 100000, 90000).problem, "bargain_price_required");
-  assert.equal(askReading("0", 100000, 90000).problem, "bargain_price_required");
-  assert.equal(askReading("1000", 100000, 90000).problem, "bargain_not_lower");
-  assert.equal(askReading("1200", 100000, 90000).problem, "bargain_not_lower");
-  assert.equal(askReading("899.99", 100000, 90000).problem, "bargain_too_low");
+test("customer's typed price: money, above $0, lower than now, no floor", () => {
+  assert.deepEqual(askReading("900", 100000), { cents: 90000, problem: "" });
+  assert.deepEqual(askReading("$950.50", 100000), { cents: 95050, problem: "" });
+  assert.equal(askReading("", 100000).problem, "bargain_price_required");
+  assert.equal(askReading("abc", 100000).problem, "bargain_price_required");
+  assert.equal(askReading("0", 100000).problem, "bargain_price_required");
+  assert.equal(askReading("1000", 100000).problem, "bargain_not_lower");
+  assert.equal(askReading("1200", 100000).problem, "bargain_not_lower");
+  assert.deepEqual(askReading("1", 100000), { cents: 100, problem: "" }, "no client floor");
 });
 
 test("business counter: strictly between the ask and the price", () => {
@@ -59,15 +57,14 @@ test("business counter: strictly between the ask and the price", () => {
 });
 
 test("views are read safely; an older server means no bargaining", () => {
-  assert.deepEqual(readBargainInfo({}), { bargain: null, open: false, floorCents: null, closedReason: "", maxPercent: null });
+  assert.deepEqual(readBargainInfo({}), { bargain: null, open: false, closedReason: "" });
   assert.equal(readBargain({ ...WAITING, state: "nope" }), null);
   const info = readBargainInfo({ bargainOpen: true, bargainFloorCents: 90000, bargainMaxPercent: 10, bargainClosedReason: "" });
   assert.equal(info.open, true);
-  assert.equal(info.floorCents, 90000);
-  assert.equal(readBargainInfo({ bargainOpen: false, bargainFloorCents: 90000 }).floorCents, null, "floor only when open");
+  assert.equal("floorCents" in info || "maxPercent" in info, false, "the customer never gets the limit");
   assert.equal(readBargainInfo({ bargainClosedReason: "late" }).closedReason, "late");
   assert.equal(readBargainInfo({ bargainClosedReason: "weird" }).closedReason, "");
-  assert.equal(readBargainInfo({ bargainMaxPercent: 99 }).maxPercent, null);
+  assert.equal(readBargainInfo({ bargainClosedReason: "tries" }).closedReason, "tries");
   assert.equal(readBargain(WAITING)?.state, "waiting");
 });
 
@@ -87,7 +84,21 @@ test("what the customer sees, in both languages", () => {
   assert.equal(customerBargainView(readBargainInfo({ bargain: { ...WAITING, state: "yes", answeredCents: 90000 } })), "answered");
   assert.equal(customerBargainView(readBargainInfo({ bargainClosedReason: "late" })), "late");
   assert.equal(customerBargainView(readBargainInfo({ bargainClosedReason: "used" })), "none");
-  assert.equal(lowestText(90000, "en"), "Lowest you can ask: $900.00");
+  assert.equal(customerBargainView(readBargainInfo({ bargainClosedReason: "tries" })), "tries");
+  assert.equal(theirPriceText(100000, "en"), "Their price: $1,000.00");
+  assert.equal(tooLowText("Dala", "en"), "That is too low for Dala. Try a higher price.");
+  assert.equal(tooLowText("Dala", "fr"), "C’est trop bas pour Dala. Essayez un prix plus haut.");
+  assert.equal(noTriesText("Dala", 100000, "en"), "That is too low for Dala. You can still choose their price of $1,000.00.");
+  assert.match(noTriesText("Dala", 100000, "fr"), /^C’est trop bas pour Dala\. Vous pouvez toujours choisir leur prix de /);
+  assert.equal(triesLeftText(2, "en"), "2 tries left");
+  assert.equal(triesLeftText(1, "en"), "1 try left");
+  assert.equal(triesLeftText(1, "fr"), "Encore 1 essai");
+  assert.equal(triesLeftText(2, "fr"), "Encore 2 essais");
+  assert.equal(askOnceText("Dala", "en"), "You can ask Dala once. If they do not answer, their price stays and you can still choose it.");
+  assert.equal(triesLeftOf({ triesLeft: 0 }), 0);
+  assert.equal(triesLeftOf({}), null);
+  assert.equal(askFailureOf({ reason: "bargain_too_low", message: "m", details: { triesLeft: 2 } }).triesLeft, 2);
+  assert.equal(askFailureOf({ reason: "bargain_used", message: "m", details: { triesLeft: 2 } }).triesLeft, null);
   assert.equal(youAskedText(90000, "en"), "You asked for $900.00. Waiting for the business.");
   const yes = readBargain({ ...WAITING, state: "yes", answeredCents: 90000 })!;
   assert.equal(answerText(yes, "en"), "Was $1,000.00, now $900.00");
@@ -143,7 +154,7 @@ test("launch notice: words in both languages, remembered on the device", () => {
 });
 
 test("every error code of the contract has words, and every new string has French", () => {
-  for (const code of ["bargain_used", "bargain_not_lower", "bargain_too_low", "bargain_off", "bargain_late", "bargain_no_price", "bargain_agreed", "bargain_answered", "bargain_none", "bargain_counter_invalid", "bargain_setting_invalid", "bargain_price_required"]) {
+  for (const code of ["bargain_used", "bargain_not_lower", "bargain_too_low", "bargain_no_tries", "bargain_off", "bargain_late", "bargain_no_price", "bargain_agreed", "bargain_answered", "bargain_none", "bargain_counter_invalid", "bargain_setting_invalid", "bargain_price_required"]) {
     assert.ok(REQUEST_ERROR_MESSAGES[code], code);
     assert.ok(BARGAIN_STRINGS.includes(REQUEST_ERROR_MESSAGES[code]), `${code} is in BARGAIN_STRINGS`);
   }
