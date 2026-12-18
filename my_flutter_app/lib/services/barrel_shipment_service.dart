@@ -204,7 +204,7 @@ class BarrelShipmentService {
     String sessionToken,
   ) async {
     final response = await _functions
-        .httpsCallable('pickupAddressDetails')
+        .httpsCallable('suggestPickupAddresses')
         .call({'placeId': placeId, 'sessionToken': sessionToken});
     return BarrelAddressSuggestion.fromMap(
       Map<String, dynamic>.from(response.data as Map),
