@@ -25951,6 +25951,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pclFree => 'Free';
 
   @override
+  String get pclRowEach => 'Each';
+
+  @override
+  String pclRowAll(int count) {
+    return 'All $count together';
+  }
+
+  @override
+  String get pclPriceForOne => 'Price for 1 (\$)';
+
+  @override
+  String pclPriceForAll(int count) {
+    return 'Price for all $count (\$)';
+  }
+
+  @override
+  String get pclNormalForOne => 'Normal price for 1 (\$, optional)';
+
+  @override
+  String pclNormalForAll(int count) {
+    return 'Normal price for all $count (\$, optional)';
+  }
+
+  @override
   String get pclNormalPrice => 'Normal price (\$, optional)';
 
   @override

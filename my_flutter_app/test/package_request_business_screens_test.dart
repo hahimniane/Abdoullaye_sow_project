@@ -216,6 +216,89 @@ void main() {
       return fake;
     }
 
+    testWidgets('three boxes are priced each or all together', (tester) async {
+      final boxes = _req('a', 'new', {
+        'pieces': [
+          {'id': 'p1', 'kind': 'barrel', 'estimateCents': 12000},
+          {
+            'id': 'p2',
+            'kind': 'box',
+            'boxSize': 'large',
+            'description': '3 × Large box',
+          },
+        ],
+      });
+      final fake = await open(tester, boxes);
+      // The choice names the count, and a business thinks per box first.
+      expect(find.text('Each'), findsOneWidget);
+      expect(find.text('All 3 together'), findsOneWidget);
+      expect(find.text('Price for 1 (\$)'), findsOneWidget);
+      expect(find.byKey(const Key('estimate-row-mode:p1')), findsNothing);
+      await _type(tester, 'estimate-price:p2', '40');
+      expect(
+        tester.widget<Text>(find.byKey(const Key('estimate-row-sum:p2'))).data,
+        '3 × \$40.00 = \$120.00',
+      );
+      // The same number for the whole line: nothing is multiplied.
+      await tester.tap(find.text('All 3 together'));
+      await tester.pumpAndSettle();
+      expect(find.text('Price for all 3 (\$)'), findsOneWidget);
+      expect(find.byKey(const Key('estimate-row-sum:p2')), findsNothing);
+      await tester.tap(find.text('Each'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'estimate-send');
+      expect(fake.of('sendPackageEstimate').single['pieces'], [
+        {'id': 'p1', 'cents': 12000},
+        {'id': 'p2', 'cents': 12000},
+      ]);
+    });
+
+    testWidgets('a saved line total reopens per box when it divides', (
+      tester,
+    ) async {
+      final boxes = _req('a', 'estimate_sent', {
+        'pieces': [
+          {'id': 'p1', 'kind': 'barrel', 'estimateCents': 12000},
+          {
+            'id': 'p2',
+            'kind': 'box',
+            'boxSize': 'large',
+            'description': '3 × Large box',
+            'estimateCents': 12000,
+          },
+        ],
+        'estimate': _estimate(1, 24000),
+        'version': 1,
+      });
+      await open(tester, boxes);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('estimate-price:p2')))
+            .controller!
+            .text,
+        '40',
+      );
+      expect(find.text('Price for 1 (\$)'), findsOneWidget);
+    });
+
+    testWidgets('the choice reads in French on a narrow phone', (tester) async {
+      final boxes = _req('a', 'new', {
+        'pieces': [
+          {
+            'id': 'p1',
+            'kind': 'box',
+            'boxSize': 'large',
+            'description': '3 × Grande boîte',
+          },
+        ],
+      });
+      await open(tester, boxes, locale: const Locale('fr'), width: 320);
+      expect(find.text('Chacun'), findsOneWidget);
+      expect(find.text('Les 3 ensemble'), findsOneWidget);
+      expect(find.text('Prix pour 1 (\$)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('takes the lock, prefills the barrel, sends every price',
         (tester) async {
       final fake = await open(tester, _req('a', 'new'));

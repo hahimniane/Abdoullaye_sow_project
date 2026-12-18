@@ -12,6 +12,7 @@ import '../services/package_cars.dart';
 import '../services/package_price_mode.dart';
 import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
+import '../services/estimate_row_price.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
@@ -107,6 +108,10 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   /// and one price for everything.
   Set<String> _free = {};
   final Map<String, TextEditingController> _normals = {};
+
+  /// A quoted line of several ("3 × Large box"): typed per box or for the
+  /// whole line (estimate_row_price.dart).
+  final Map<String, RowPriceMode> _rowModes = {};
   bool _oneTotal = false;
   bool _oneTotalTouched = false;
 
@@ -264,6 +269,19 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           ? ''
           : requestCentsToInput(normal);
     }
+    // A line of several opens per box when what is saved divides evenly.
+    _rowModes.clear();
+    for (final piece in request.pieces) {
+      final several = _several(request, piece);
+      if (several <= 1) continue;
+      final opened = rowDraftFromTotals([
+        _prices[piece.id]!.text,
+        _normals[piece.id]!.text,
+      ], several);
+      _rowModes[piece.id] = opened.mode;
+      _prices[piece.id]!.text = opened.typed[0];
+      _normals[piece.id]!.text = opened.typed[1];
+    }
     if (sentByPerson) {
       _oneTotal = estimate.oneTotal && request.pieces.length > 1;
       _oneTotalTouched = true;
@@ -402,17 +420,41 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     setState(() => _scheduleDate = requestDayKey(picked));
   }
 
+  /// How many boxes a line the business prices itself holds (1 for any
+  /// other line).
+  int _several(PackageRequest request, RequestPiece piece) =>
+      quotedRowQuantity(piece, requestListCents(request, piece));
+
+  /// What is typed in [fields], as whole-line totals: a per-box price times
+  /// its count. The check, the total and the payload all read these.
+  Map<String, String> _lineTotals(
+    PackageRequest request,
+    Map<String, TextEditingController> fields,
+  ) {
+    final several = {
+      for (final piece in request.pieces) piece.id: _several(request, piece),
+    };
+    return {
+      for (final e in fields.entries)
+        e.key: rowTotalText(
+          e.value.text,
+          _rowModes[e.key] ?? RowPriceMode.each,
+          several[e.key] ?? 1,
+        ),
+    };
+  }
+
   /// What is typed, checked as the server will (docs/PRICE_CLARITY.md).
   EstimateCheck _check(PackageRequest request) => checkEstimate(
     request: request,
-    inputs: {for (final e in _prices.entries) e.key: e.value.text},
+    inputs: _lineTotals(request, _prices),
     pickupFee: _pickupFee.text,
     note: _note.text,
     scheduleDate: _scheduleDate,
     scheduleWindow: _scheduleWindow,
     now: DateTime.fromMillisecondsSinceEpoch(_now),
     freeIds: _free,
-    normalInputs: {for (final e in _normals.entries) e.key: e.value.text},
+    normalInputs: _lineTotals(request, _normals),
     oneTotal: _oneTotal && request.pieces.length > 1,
     totalInput: _total.text,
   );
@@ -898,6 +940,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             service: _service,
             listCents: requestListCents(request, piece),
             oneTotal: _oneTotal && request.pieces.length > 1,
+            several: _several(request, piece),
+            mode: _rowModes[piece.id] ?? RowPriceMode.each,
+            onMode: (mode) => setState(() => _rowModes[piece.id] = mode),
             free: _free.contains(piece.id),
             onFree: (on) => setState(() {
               _free = {..._free};
@@ -1515,7 +1560,16 @@ class _PiecePriceRow extends StatelessWidget {
     this.free = false,
     this.error,
     this.normalError,
+    this.several = 1,
+    this.mode = RowPriceMode.each,
+    this.onMode,
   });
+
+  /// How many boxes this quoted line holds; above one it is priced "Each"
+  /// or "All N together" ([mode]).
+  final int several;
+  final RowPriceMode mode;
+  final ValueChanged<RowPriceMode>? onMode;
 
   final RequestPiece piece;
   final TextEditingController controller;
@@ -1534,6 +1588,8 @@ class _PiecePriceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final many = several > 1;
+    final each = mode == RowPriceMode.each;
     return RequestCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1590,7 +1646,8 @@ class _PiecePriceRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!oneTotal) ...[
+              // A line of several has its price under the choice below.
+              if (!oneTotal && !(many && !free)) ...[
                 const SizedBox(width: AppSpacing.sm),
                 SizedBox(
                   width: 112,
@@ -1618,6 +1675,59 @@ class _PiecePriceRow extends StatelessWidget {
               ],
             ],
           ),
+          if (many) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SegmentedButton<RowPriceMode>(
+              key: Key('estimate-row-mode:${piece.id}'),
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: RowPriceMode.each,
+                  label: Text(l10n.pclRowEach),
+                ),
+                ButtonSegment(
+                  value: RowPriceMode.all,
+                  label: Text(l10n.pclRowAll(several)),
+                ),
+              ],
+              selected: {mode},
+              onSelectionChanged: enabled && onMode != null
+                  ? (picked) => onMode!(picked.first)
+                  : null,
+            ),
+            if (!oneTotal && !free) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _MoneyField(
+                fieldKey: Key('estimate-price:${piece.id}'),
+                controller: controller,
+                enabled: enabled,
+                label: each
+                    ? l10n.pclPriceForOne
+                    : l10n.pclPriceForAll(several),
+                error: error,
+              ),
+              ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) {
+                  final sum = rowSum(controller.text, mode, several);
+                  if (sum == null) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '$several × ${formatRequestCents(sum.eachCents)} = '
+                      '${formatRequestCents(sum.totalCents)}',
+                      key: Key('estimate-row-sum:${piece.id}'),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
           if (!oneTotal || listCents == null)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -1649,12 +1759,16 @@ class _PiecePriceRow extends StatelessWidget {
                     ),
                   if (listCents == null)
                     SizedBox(
-                      width: 190,
+                      width: many ? 280 : 190,
                       child: _MoneyField(
                         fieldKey: Key('estimate-normal:${piece.id}'),
                         controller: normalController,
                         enabled: enabled,
-                        label: l10n.pclNormalPrice,
+                        label: !many
+                            ? l10n.pclNormalPrice
+                            : each
+                            ? l10n.pclNormalForOne
+                            : l10n.pclNormalForAll(several),
                         error: normalError,
                       ),
                     ),

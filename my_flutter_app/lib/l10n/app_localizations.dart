@@ -43464,6 +43464,42 @@ abstract class AppLocalizations {
   /// **'Free'**
   String get pclFree;
 
+  /// No description provided for @pclRowEach.
+  ///
+  /// In en, this message translates to:
+  /// **'Each'**
+  String get pclRowEach;
+
+  /// No description provided for @pclRowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All {count} together'**
+  String pclRowAll(int count);
+
+  /// No description provided for @pclPriceForOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Price for 1 (\$)'**
+  String get pclPriceForOne;
+
+  /// No description provided for @pclPriceForAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Price for all {count} (\$)'**
+  String pclPriceForAll(int count);
+
+  /// No description provided for @pclNormalForOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal price for 1 (\$, optional)'**
+  String get pclNormalForOne;
+
+  /// No description provided for @pclNormalForAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal price for all {count} (\$, optional)'**
+  String pclNormalForAll(int count);
+
   /// No description provided for @pclNormalPrice.
   ///
   /// In en, this message translates to:

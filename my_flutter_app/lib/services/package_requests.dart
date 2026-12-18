@@ -2449,6 +2449,10 @@ LockHolder lockHolderOf(
 // The estimate editor.
 // ---------------------------------------------------------------------------
 
+/// A typed price in cents ("45", "45.5", "45,50"), or null when it cannot
+/// be read: the reader every price field of the editor uses.
+int? readRequestCents(String text) => _readCents(text);
+
 /// "120" or "120.50" for a price field, from cents.
 String requestCentsToInput(int cents) =>
     cents % 100 == 0 ? '${cents ~/ 100}' : (cents / 100).toStringAsFixed(2);
