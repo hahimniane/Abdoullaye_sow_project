@@ -4,6 +4,8 @@ import { AskPhotoUpload } from "@/components/ask-photo-upload";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
+import { BargainBlock } from "@/components/bargain-block";
+import { askPayload as bargainAskPayload } from "@/lib/package-bargain";
 import { ForAllNote, PriceRaiseNote, SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
@@ -273,6 +275,20 @@ export function PackageAskPage({ token }: { token: string }) {
       setCancelling(false);
       await load(true);
     });
+  }
+
+  /** "Ask for a better price" to one business: "" when sent, else the refusal in words. */
+  async function askBetter(offer: AskOffer, cents: number): Promise<string> {
+    try {
+      await call("askBetterPrice", bargainAskPayload({ requestId: offer.requestId, cents, token, askId: view?.id }));
+      await load(true);
+      return "";
+    } catch (err) {
+      const failure = requestFailure(err);
+      const refusal = askRefusal(failure.reason);
+      if (failure.reason.startsWith("bargain_") || refusal.reload) await load(true);
+      return refusal.message || failure.message;
+    }
   }
 
   async function sendAnswer(offer: AskOffer, questionId: string) {
@@ -569,6 +585,9 @@ export function PackageAskPage({ token }: { token: string }) {
               )}
               {offer.totalCents !== null && offer.state !== "declined" && <PriceRaiseNote lang={lang} raises={offer.raises} totalCents={offer.totalCents} />}
               {offer.note && <p className="pkr-note" data-no-translate>{offer.note}</p>}
+              {offer.totalCents !== null && offer.state !== "declined" && offer.state !== "chosen" && view.status === "open" && (
+                <BargainBlock disabled={busy !== ""} info={offer.bargain} lang={lang} onAsk={(cents) => askBetter(offer, cents)} totalCents={offer.totalCents} />
+              )}
               {(badge || offer.state === "chosen" || mayChoose(view, offer)) && (
                 <div className="pkr-ask-card-foot">
                   {offer.state === "chosen" ? <span className="pkr-tag">Your choice</span> : badge ? <span className="pkr-tag">{OFFER_BADGE_TEXT[badge]}</span> : <span />}

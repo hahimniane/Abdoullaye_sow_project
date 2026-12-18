@@ -13,6 +13,7 @@
 import { clarityOf, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import { pieceKindLabel } from "./piece-drafts.ts";
+import { readBargainInfo, type BargainInfo } from "./package-bargain.ts";
 import {
   PICKUP_HOURS,
   parseWindow,
@@ -98,6 +99,8 @@ export type AskOffer = {
   choosable: boolean;
   questions: AskQuestion[];
   when: AskWhen;
+  /** docs/ASK_DISCOUNT.md: may the customer ask this business for a better price, and what came of it. */
+  bargain?: BargainInfo;
 };
 
 export type AskChosen = {
@@ -208,6 +211,7 @@ function readOffer(value: unknown): AskOffer {
     note: str(v.note, 600),
     sentAt: str(v.sentAt, 40),
     choosable: v.choosable === true,
+    bargain: readBargainInfo(v),
     questions: list(v.questions).map((q) => ({
       id: str(row(q).id, 80),
       text: str(row(q).text, 600),

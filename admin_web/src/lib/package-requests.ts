@@ -16,6 +16,7 @@ import { destinationCountryOptionForRow } from "./destination-countries.ts";
 import { centsToInput as ledgerCentsToInput, moneyText as ledgerMoneyText } from "./invoice-ledger.ts";
 import { pickupFeeOf, pieceSizeOf, piecesLineFields } from "./line-pieces.ts";
 import { payNowOn } from "./pay-now.ts";
+import { bargainIsWaiting, bargainSettingProblems, bargainSettingsOf, bargainSettingsPayload, type BargainSettings } from "./package-bargain-settings.ts";
 import { discountIsForAll, estimateSavings, listCentsOf, normalPriceOfRow, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import type { BoxSizeId, NextDepartureResult, PriceItem } from "./package-price-list.ts";
@@ -197,6 +198,12 @@ export type PublicRequest = {
   /** The optional card link: null until the price is final and the business turned Pay now on. */
   payNow?: { status: string; amountCents: number; linkUrl: string; paidCents: number; refundedCents: number } | null;
   priceDropped: boolean;
+  /** docs/ASK_DISCOUNT.md: the bargain view fields (raw; read with readBargainInfo). */
+  bargain?: unknown;
+  bargainOpen?: boolean;
+  bargainFloorCents?: number;
+  bargainClosedReason?: string;
+  bargainMaxPercent?: number;
   declineReason: string;
   expiresAt: string;
   payment: { timing: string; paidCents: number };
@@ -676,6 +683,19 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   request_not_found: "We could not find that request.",
   request_closed: "This request is closed.",
   estimate_changed: "This estimate changed. See the new one.",
+  // docs/ASK_DISCOUNT.md: asking for a better price.
+  bargain_price_required: "Type the price you want.",
+  bargain_not_lower: "Type a price lower than the price now.",
+  bargain_too_low: "That is too low. Type a price at or above the lowest you can ask.",
+  bargain_used: "You already asked this business for a better price.",
+  bargain_off: "This business does not bargain.",
+  bargain_late: "Too late to bargain. You can still choose this price.",
+  bargain_no_price: "This business has not sent a price yet.",
+  bargain_agreed: "You already chose this price.",
+  bargain_answered: "This was already answered.",
+  bargain_counter_invalid: "Your price must be lower than the price now and higher than what the customer asked.",
+  bargain_none: "The customer did not ask for a better price.",
+  bargain_setting_invalid: "Choose a percent from 5 to 50.",
   send_less_unavailable: "This list cannot be changed here. Message the business.",
   nothing_changed: "Nothing was taken off the list.",
   price_changed: "The price changed. Look at the new price first.",
@@ -809,7 +829,8 @@ export function requestFilterCounts(rows: readonly unknown[]): Record<RequestFil
   let waiting = 0;
   for (const row of rows) {
     const status = requestStatus(row);
-    if (status === "new") needs += 1;
+    // A customer asking for a better price needs this business's answer: it counts as needing it.
+    if (status === "new" || (status === "estimate_sent" && bargainIsWaiting(row))) needs += 1;
     else if (status === "estimate_sent") waiting += 1;
   }
   return { needs_estimate: needs, waiting_customer: waiting };
@@ -817,7 +838,11 @@ export function requestFilterCounts(rows: readonly unknown[]): Record<RequestFil
 
 export function filterRequests(rows: readonly Row[], filter: RequestFilter): Row[] {
   const status: RequestStatus = filter === "needs_estimate" ? "new" : "estimate_sent";
-  return rows.filter((row) => requestStatus(row) === status);
+  return rows.filter((row) => {
+    const s = requestStatus(row);
+    if (s === "estimate_sent" && bargainIsWaiting(row)) return filter === "needs_estimate";
+    return s === status;
+  });
 }
 
 /** The confirmed ones: Expected in the Waiting list. */
@@ -1589,6 +1614,8 @@ export type RequestSettingsDraft = {
   /** Pay now: the one card switch (it was "card payment for barrels"), now for every priced item. */
   payNow: boolean;
   proof: ProofSettings;
+  /** docs/ASK_DISCOUNT.md: may customers ask for a better price, and how much off. */
+  bargain: BargainSettings;
 };
 
 export function requestSettingsDraft(business: unknown, locations: readonly SettingsLocation[]): RequestSettingsDraft {
@@ -1606,6 +1633,7 @@ export function requestSettingsDraft(business: unknown, locations: readonly Sett
     pickupAreas: text(pickup.areas, REQUEST_LIMITS.areas),
     payNow: payNowOn(settings),
     proof: proofSettingsOf(business),
+    bargain: bargainSettingsOf(settings),
   };
 }
 
@@ -1645,6 +1673,7 @@ export function requestSettingsProblems(draft: RequestSettingsDraft): string[] {
   const slug = draft.slug.trim().toLowerCase();
   if (slug && (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug) || slug.includes("--"))) errors.push("slug_invalid");
   if (PROOF_SETTING_KEYS.some((key) => typeof asRow(draft.proof)[key] !== "boolean")) errors.push("proof_settings_invalid");
+  errors.push(...bargainSettingProblems(draft.bargain));
   return errors;
 }
 
@@ -1669,6 +1698,8 @@ export function requestSettingsPayload(businessId: string, draft: RequestSetting
       senderConfirm: draft.proof.senderConfirm === true,
       pickupCode: draft.proof.pickupCode === true,
     },
+    // Always sent, like `proof`: what the dialog shows is what is saved.
+    bargain: bargainSettingsPayload(draft.bargain),
     ...(slug && slug !== currentSlug ? { requestSlug: slug } : {}),
   };
 }

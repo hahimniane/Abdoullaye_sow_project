@@ -37,6 +37,8 @@ import {
   type Lang,
   type PublicRequest,
 } from "@/lib/package-requests";
+import { BargainBlock } from "@/components/bargain-block";
+import { askPayload as bargainAskPayload, readBargainInfo } from "@/lib/package-bargain";
 import { LinePrice, PriceRaiseNote, SavingLines } from "@/components/price-clarity";
 import { notTakenText, readDeclined, readRaises } from "@/lib/package-ask";
 import { clarityOf, sendLessOf } from "@/lib/estimate-display";
@@ -152,6 +154,20 @@ export function PackageEstimatePage({ token }: { token: string }) {
 
   // "I will send less" (docs/DISCOUNT_FOR_EVERYTHING.md): the rest goes back
   // to the normal price, which the customer saw before tapping.
+  /** "Ask for a better price": "" when sent, else the refusal in words. */
+  async function askBetter(cents: number): Promise<string> {
+    if (!request) return "";
+    try {
+      await call("askBetterPrice", bargainAskPayload({ requestId: request.id, cents, token }));
+      await load();
+      return "";
+    } catch (err) {
+      const failure = requestFailure(err);
+      if (failure.reason.startsWith("bargain_") || failure.reason === "estimate_changed") await load();
+      return failure.message;
+    }
+  }
+
   async function sendLess(pieces: { id: string; quantity: number }[], totalCents: number) {
     if (!request?.estimate) return;
     setBusy("less");
@@ -348,6 +364,9 @@ export function PackageEstimatePage({ token }: { token: string }) {
       </div>
       {notTaken.length > 0 && <p className="pkr-banner warn" data-no-translate role="status">{notTakenText(notTaken, lang)}</p>}
       {estimate && <PriceRaiseNote lang={lang} raises={raises} totalCents={estimate.totalCents} />}
+      {estimate && (state === "confirm" || state === "price_dropped") && (
+        <BargainBlock disabled={Boolean(busy)} info={readBargainInfo(request)} lang={lang} onAsk={askBetter} totalCents={estimate.totalCents} />
+      )}
       {estimate?.listChange && open && (
         <p className="pkr-banner warn" role="status"><span>You changed your list. The discount was for everything, so this is the normal price.</span></p>
       )}

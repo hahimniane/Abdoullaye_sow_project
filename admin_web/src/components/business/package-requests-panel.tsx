@@ -1,7 +1,7 @@
 "use client";
 
 import { confirmedWaitingAction, confirmedWaitingText } from "@/lib/confirmed-waiting-note";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import {
   CheckCircle2,
@@ -30,6 +30,19 @@ import { RequestInsideDetail, pieceInside } from "@/components/business/request-
 import { RequestCarDetail } from "@/components/request-car-detail";
 import { lineTotalTexts, openRowDrafts, quotedRowQuantity, rowModeWords, rowSumText, type RowMode } from "@/lib/estimate-row-price";
 import { carPieceLine } from "@/lib/package-cars";
+import {
+  BARGAIN_PERCENTS,
+  answerPayload as bargainAnswerPayload,
+  bargainCardTitle,
+  bargainNoticeText,
+  bargainSettingsOf,
+  counterReading,
+  dismissNotice,
+  noticeDismissed,
+  percentOptionText,
+  waitingBargainOf,
+  yesButtonText,
+} from "@/lib/package-bargain";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
 import { PiecesEditor } from "@/components/business/pieces-editor";
@@ -382,6 +395,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
         </span>
       </div>
       {tabs}
+      <BargainNotice business={business} onOpenSettings={() => setSettingsOpen(true)} />
       <div className="pkq-chips" role="tablist" aria-label="Request filters">
         {([
           ["needs_estimate", "Needs estimate", counts.needs_estimate],
@@ -412,24 +426,29 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
       ) : (
         <div className="pkq-cards">
           {shown.map((row) => {
+            const bargainCard = waitingBargainOf(row) ? <BargainCard businessId={businessId} enabled={enabled} key={`bargain-${str(row.id)}`} onFlash={onFlash} row={row} /> : null;
             if (isOpenAsk(row)) {
               return (
+                <Fragment key={str(row.id)}>
+                {bargainCard}
                 <AskRequestCard
                   enabled={enabled}
                   focus={str(row.id) === focusId}
-                  key={str(row.id)}
                   onAsk={() => setAsking(str(row.id))}
                   onDecline={() => setDeclining(str(row.id))}
                   onPrice={() => setOpenId(str(row.id))}
                   row={row}
                   timeZone={timeZone}
                 />
+                </Fragment>
               );
             }
             const lock = lockView(row, uid);
             const estimate = requestEstimate(row);
             return (
-              <button className={`pkq-card ${str(row.id) === focusId ? "focus" : ""}`} key={str(row.id)} onClick={() => setOpenId(str(row.id))} type="button">
+              <Fragment key={str(row.id)}>
+              {bargainCard}
+              <button className={`pkq-card ${str(row.id) === focusId ? "focus" : ""}`} onClick={() => setOpenId(str(row.id))} type="button">
                 <RequestTitle row={row} />
                 <PersonLines row={row} />
                 <WhenLine row={row} />
@@ -444,6 +463,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                 )}
                 <WhatsAppLine row={row} />
               </button>
+              </Fragment>
             );
           })}
         </div>
@@ -480,6 +500,95 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
  * (docs/DISCOUNT_FOR_EVERYTHING.md): the price shown is the normal one,
  * until the business sends its own.
  */
+// ---------------------------------------------------------------------------
+// "Ask for a better price" (docs/ASK_DISCOUNT.md section 6): the customer's ask, answered here.
+// ---------------------------------------------------------------------------
+
+/** The card on a request whose customer asked for a better price: yes, my own price, or my best price. */
+function BargainCard({ businessId, row, enabled, onFlash }: { businessId: string; row: Row; enabled: boolean; onFlash: (message: string) => void }) {
+  const l = lang();
+  const bargain = waitingBargainOf(row);
+  const [counting, setCounting] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  if (!bargain) return null;
+  const requestId = str(row.id);
+
+  async function answer(kind: "yes" | "counter" | "best", cents?: number) {
+    setBusy(kind);
+    setError("");
+    try {
+      await callRequest("answerBetterPrice", bargainAnswerPayload(businessId, requestId, kind, cents));
+      onFlash("Answer sent.");
+      setCounting(false);
+    } catch (err) {
+      setError(requestFailure(err).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function sendCounter() {
+    if (!bargain) return;
+    const reading = counterReading(typed, bargain.askedCents, bargain.fromCents);
+    if (reading.cents === null) {
+      setError(REQUEST_ERROR_MESSAGES[reading.problem] ?? "");
+      return;
+    }
+    void answer("counter", reading.cents);
+  }
+
+  return (
+    <div className="pkq-card bargain" id={`pkq-bargain-${requestId}`} role="group" aria-label="The customer asks for a better price" style={{ padding: 16 }}>
+      <RequestTitle row={row} />
+      <strong data-no-translate>{bargainCardTitle(bargain, l)}</strong>
+      <span className="pkq-actions">
+        <button className="lst-add" data-loading={busy === "yes"} disabled={!enabled || busy !== ""} onClick={() => void answer("yes")} style={{ minHeight: 44 }} type="button"><span data-no-translate>{yesButtonText(bargain.askedCents, l)}</span></button>
+        {!counting && <button className="lst-btn ghost" disabled={!enabled || busy !== ""} onClick={() => { setCounting(true); setTyped(""); setError(""); }} style={{ minHeight: 44 }} type="button">I can do...</button>}
+        <button className="lst-btn ghost" data-loading={busy === "best"} disabled={!enabled || busy !== ""} onClick={() => void answer("best")} style={{ minHeight: 44 }} type="button">This is my best price</button>
+      </span>
+      {counting && (
+        <div className="pkq-group">
+          <label className="lst-field">
+            <span>Your price</span>
+            <input autoFocus inputMode="decimal" onChange={(event) => setTyped(event.target.value)} style={{ minHeight: 44, fontSize: 16 }} value={typed} />
+          </label>
+          <small className="lst-hint">Between what the customer asks and your price.</small>
+          <button className="lst-add" data-loading={busy === "counter"} disabled={!enabled || busy !== ""} onClick={sendCounter} style={{ minHeight: 44 }} type="button">{busy === "counter" ? "Sending your answer..." : "Send my price"}</button>
+        </div>
+      )}
+      {error && <div className="lst-form-error" role="alert">{error}</div>}
+    </div>
+  );
+}
+
+/** The one-time notice after launch: customers may now ask for up to N% off. Remembered on this device. */
+function BargainNotice({ business, onOpenSettings }: { business: FirestoreRow | null; onOpenSettings: () => void }) {
+  const [gone, setGone] = useState(true);
+  useEffect(() => {
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { storage = null; }
+    setGone(noticeDismissed(storage));
+  }, []);
+  if (gone || !business) return null;
+  const settings = bargainSettingsOf(asRow(business.packageRequestSettings));
+  if (!settings.on) return null;
+  function dismiss() {
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { storage = null; }
+    dismissNotice(storage);
+    setGone(true);
+  }
+  return (
+    <p className="pkq-banner" role="status" style={{ padding: 16, gap: 12, flexWrap: "wrap" }}>
+      <span data-no-translate>{bargainNoticeText(settings.maxPercent, lang())}</span>
+      <button className="lst-btn ghost" onClick={() => { dismiss(); onOpenSettings(); }} style={{ minHeight: 44 }} type="button"><span>Open settings</span></button>
+      <button aria-label="Dismiss" className="lst-icon-btn" onClick={dismiss} style={{ minHeight: 44, minWidth: 44 }} type="button"><X aria-hidden="true" size={18} /></button>
+    </p>
+  );
+}
+
 function ListChangeLine({ row }: { row: Row }) {
   if (!requestListChange(row)) return null;
   return <small className="pkq-listchange">The customer is sending less. The price is back to normal. You can still send a discount.</small>;
@@ -2040,6 +2149,24 @@ function RequestSettingsDialog({ businessId, business, officeLocations, onClose,
                 ? "Stripe is connected: card payments go straight to your account."
                 : "Stripe is not connected: Laawol collects the card payments and pays you every Monday. See Laawol owes you under This month."}
             </small>
+          </section>
+
+          <section className="pkq-settings-block">
+            <h4>Bargaining</h4>
+            <label className="ctn-notify">
+              <input checked={draft.bargain.on} disabled={!isOwner} onChange={(event) => setDraft((d) => ({ ...d, bargain: { ...d.bargain, on: event.target.checked } }))} role="switch" type="checkbox" />
+              <span>Let customers ask for a better price</span>
+            </label>
+            {draft.bargain.on && (
+              <label className="lst-field">
+                <span>Customers may ask for up to this much off</span>
+                <select disabled={!isOwner} onChange={(event) => setDraft((d) => ({ ...d, bargain: { ...d.bargain, maxPercent: Number(event.target.value) } }))} style={{ minHeight: 44 }} value={draft.bargain.maxPercent}>
+                  {BARGAIN_PERCENTS.map((percent) => (
+                    <option data-no-translate key={percent} value={percent}>{percentOptionText(percent)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
           </section>
 
           {isOwner && <PackageReceiptsSetting business={business} businessId={businessId} />}

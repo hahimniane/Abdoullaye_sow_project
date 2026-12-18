@@ -6,6 +6,7 @@
  *
  * Pure: no Firebase, no React.
  */
+import { bargainAskedAtMs, bargainIsWaiting } from "./package-bargain-settings.ts";
 import { requestSummaryText } from "./package-box.ts";
 import { askedPhotoCameMs, businessWaitsForPhoto } from "./package-photo-ask.ts";
 
@@ -42,6 +43,7 @@ export type WaitingItem = {
  * business asked for (Nensona, 12/16/2026: asked at 1:45 PM, still told "1 customer is waiting for your price").
  */
 export function isWaitingForBusiness(row: unknown): boolean {
+  if (str(asRow(row).status, 40) === "estimate_sent") return bargainIsWaiting(row);
   return str(asRow(row).status, 40) === "new" && !businessWaitsForPhoto(row);
 }
 
@@ -58,7 +60,8 @@ export function waitingItems(rows: readonly unknown[], lang: Lang): WaitingItem[
         code: str(row.code, 20),
         who: str(asRow(row.sender).name, 60),
         what: requestSummaryText(row.pieces, lang),
-        sinceMs: Math.max(millis(row.createdAtMs) || millis(row.createdAt), askedPhotoCameMs(row)),
+        // A customer asking for a better price: the wait began when they asked.
+        sinceMs: bargainIsWaiting(row) ? bargainAskedAtMs(row) : Math.max(millis(row.createdAtMs) || millis(row.createdAt), askedPhotoCameMs(row)),
         answerByMs: isAsk ? millis(ask.answerByMs) : 0,
         isAsk,
         businessId: str(row.businessId, 120),
