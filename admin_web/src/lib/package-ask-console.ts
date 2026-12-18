@@ -17,7 +17,7 @@ const int = (value: unknown): number | null => (Number.isInteger(value) ? (value
 
 /** The server's limits (functions/package_asks.js ASK_TIMER). */
 export const ASK_QUESTION_MAX = 300;
-export const ASK_QUESTIONS_PER_BUSINESS = 2;
+export const ASK_QUESTIONS_PER_BUSINESS = 6;
 /** The Closed list: the last 14 days, at most 20. */
 export const CLOSED_DAYS = 14;
 export const CLOSED_LIMIT = 20;
@@ -115,21 +115,83 @@ export function isAutoPriced(request: unknown): boolean {
   return isOpenAsk(request) && askOf(request).listPriceAuto === true && str(row(request).status, 20) === "estimate_sent";
 }
 
-export type AskQuestionRow = { id: string; text: string; byName: string; askedAtMs: number; answer: string; answeredAtMs: number };
+/** The ready questions about one item (the server's `QUESTION_ASKS`), in the order the sheet shows them. */
+export const QUESTION_ASKS = ["what", "photo", "count", "size"] as const;
+export type QuestionAsk = (typeof QUESTION_ASKS)[number];
+export const QUESTION_ASK_LABELS: Record<QuestionAsk, string> = {
+  what: "What is it?",
+  photo: "Send a photo",
+  count: "How many?",
+  size: "What size?",
+};
+
+export type AskQuestionRow = {
+  id: string;
+  text: string;
+  /** The business's own words, without the ready questions. */
+  words: string;
+  /** The item it is about, or "". */
+  pieceId: string;
+  asks: QuestionAsk[];
+  byName: string;
+  askedAtMs: number;
+  answer: string;
+  answeredAtMs: number;
+  /** When the photo it asked for came in (0 = not yet). */
+  photoAtMs: number;
+};
 
 export function questionsOf(request: unknown): AskQuestionRow[] {
   const list = askOf(request).questions;
   return (Array.isArray(list) ? list : []).map((q) => ({
     id: str(row(q).id, 80),
     text: str(row(q).text, 600),
+    words: str(row(q).words, 600),
+    pieceId: str(row(q).pieceId, 10),
+    asks: (Array.isArray(row(q).asks) ? (row(q).asks as unknown[]) : []).filter((a): a is QuestionAsk => QUESTION_ASKS.includes(a as QuestionAsk)),
     byName: str(row(q).byName, 120),
     askedAtMs: int(row(q).askedAtMs) ?? 0,
     answer: str(row(q).answer, 600),
     answeredAtMs: int(row(q).answeredAtMs) ?? 0,
+    photoAtMs: int(row(q).photoAtMs) ?? 0,
   }));
 }
 
-/** Whether the card still offers "Ask the customer a question" (the server allows two per business). */
+/** Answered: the customer wrote back, or sent the photo it asked for (the server's `questionAnswered`). */
+export function questionIsAnswered(q: Pick<AskQuestionRow, "answer" | "asks" | "photoAtMs">): boolean {
+  return Boolean(q.answer) || (q.asks.includes("photo") && q.photoAtMs > 0);
+}
+
+/** The questions about one item, oldest first. */
+export function questionsAbout(request: unknown, pieceId: string): AskQuestionRow[] {
+  return questionsOf(request).filter((q) => q.pieceId === pieceId);
+}
+
+/**
+ * Whether "Ask about this item" is offered on a line: the request is still
+ * open to several businesses, the business has questions left and no question
+ * about this item is waiting for its answer (the server refuses a second).
+ */
+export function mayAskAbout(request: unknown, pieceId: string): boolean {
+  return mayAskQuestion(request) && !questionsAbout(request, pieceId).some((q) => !questionIsAnswered(q));
+}
+
+/** `sendPackageEstimate {action: "question", pieceId, asks}` (docs/REQUEST_FIXES.md §1). */
+export function itemQuestionPayload(businessId: string, requestId: string, pieceId: string, asks: readonly QuestionAsk[], value: string) {
+  const text = String(value ?? "").trim().slice(0, ASK_QUESTION_MAX);
+  return { action: "question" as const, businessId, requestId, pieceId, asks: QUESTION_ASKS.filter((a) => asks.includes(a)), ...(text ? { text } : {}) };
+}
+
+/** The first problem with a question about one item (a server code), or "". */
+export function itemQuestionProblem(asks: readonly QuestionAsk[], value: string): "question_required" | "text_too_long" | "ask_no_contact" | "" {
+  const text = String(value ?? "").trim();
+  if (!text && asks.length === 0) return "question_required";
+  if (text.length > ASK_QUESTION_MAX) return "text_too_long";
+  if (hasContactDetails(text)) return "ask_no_contact";
+  return "";
+}
+
+/** Whether the card still offers "Ask the customer a question" (the server allows six per business). */
 export function mayAskQuestion(request: unknown): boolean {
   return isOpenAsk(request) && questionsOf(request).length < ASK_QUESTIONS_PER_BUSINESS;
 }
@@ -167,15 +229,6 @@ export function questionPayload(businessId: string, requestId: string, value: st
 export function notForUsPayload(businessId: string, requestId: string, reason: string) {
   const text = String(reason ?? "").trim().slice(0, 300);
   return { businessId, requestId, ...(text ? { reason: text } : {}) };
-}
-
-/**
- * A new price may not be above the last one sent (server code
- * `ask_price_higher`); `null` when the guard does not apply.
- */
-export function priceHigherProblem(newTotalCents: number | null, lastSentCents: number | null): "ask_price_higher" | "" {
-  if (newTotalCents === null || lastSentCents === null) return "";
-  return newTotalCents > lastSentCents ? "ask_price_higher" : "";
 }
 
 /** The `usualRange` of `startPackageEstimate` (contract §5.5), or null. */

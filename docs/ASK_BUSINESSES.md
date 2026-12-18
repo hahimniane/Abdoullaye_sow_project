@@ -184,7 +184,7 @@ askStep(ask, children, nowMs)      what is due now: {expireChildren[], end: null
                                    messages: ["first"|"summary"|"no_prices"|"ending"], nextAction, nextActionAtMs}
 chooseDecision(ask, children, requestId, version, nowMs)
                                    {action: "choose"|"switch"|"already"|"refuse", code, from}
-priceSendRefusal(child, totalCents, nowMs)    ask_closed | ask_answer_late | ask_price_higher | null
+priceSendRefusal(child, totalCents, nowMs)    ask_closed | ask_answer_late | null
 questionRefusal(child, text)       ask_closed | ask_question_limit | question_required | text_too_long | ask_no_contact | null
 ranks(children)                    {requestId: {position, of}} among children with a price, lowest first, ties share
 usualRange(rows)                   {lowCents, highCents} | null
@@ -309,14 +309,18 @@ Offers come sorted: prices lowest first, then waiting, then the rest.
 ### 5.5 Business side (existing staff callables)
 
 - `sendPackageEstimate` on a child with `ask.state === "open"`: refusals
-  `ask_closed`, `ask_answer_late`, `ask_price_higher` (a new price may not
-  be above the last one sent), `ask_no_contact` (a note with a phone number,
-  link or email). No WhatsApp per price: the ask's own messages (§7) cover
-  it. First price: stats `priced`, streak 0.
+  `ask_closed`, `ask_answer_late`, `ask_no_contact` (a note with a phone
+  number, link or email). No WhatsApp per price: the ask's own messages (§7)
+  cover it. First price: stats `priced`, streak 0.
+  **Since 2026-12-18 (docs/REQUEST_FIXES.md)** a higher price is no longer
+  refused (`ask_price_higher` is gone): it needs `raise: {reason, text}`
+  (`raise_reason_required`, `raise_reason_invalid`), and a line can be sent
+  `declined: true`.
 - `sendPackageEstimate` with `action: "question"`: `{businessId, requestId,
-  text}`: at most 2 per business per ask, 300 characters, no contact
-  details. The customer gets the WhatsApp question with a button to the ask
-  page, where they answer.
+  text}`, and since 2026-12-18 `pieceId` + `asks` for a question about one
+  item (docs/REQUEST_FIXES.md §1): at most 6 per business per ask, one open
+  question per item, 300 characters, no contact details. The customer gets
+  the WhatsApp question with a button to the ask page, where they answer.
 - `declinePackageRequest` on an open child is "Not for us": the reason is
   optional; stats `declined`, streak 0.
 - `startPackageEstimate` answers `usualRange: {lowCents, highCents}|null`
@@ -398,8 +402,11 @@ Business (console `PackageRequestsPanel` + `ExpectedRequestsSection`; app
 
 `ask_unavailable`, `ask_too_few`, `ask_too_many`, `ask_open`,
 `ask_not_found`, `ask_closed`, `ask_offer_unavailable`, `ask_switch_closed`,
-`ask_paid`, `ask_answer_late`, `ask_price_higher`, `ask_no_contact`,
-`ask_question_limit`, `question_required`, `ask_not_chosen`.
+`ask_paid`, `ask_answer_late`, `ask_no_contact`, `ask_question_limit`,
+`question_required`, `ask_not_chosen`. Added 2026-12-18
+(docs/REQUEST_FIXES.md): `ask_question_open`, `question_piece_unknown`,
+`estimate_all_declined`, `decline_after_agreed`, `raise_reason_required`,
+`raise_reason_invalid`; `ask_price_higher` was removed.
 
 Each has an English sentence in `ASK_MESSAGES`, a French entry on the
 website (`french-dom.ts`) and both ARB files in the app.

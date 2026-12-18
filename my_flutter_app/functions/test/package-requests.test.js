@@ -2114,6 +2114,12 @@ describe("a line the business cannot take", () => {
     NOW).errors, ["estimate_all_declined"]);
   });
 
+  it("cannot be refused by a new price once the customer agreed", () => {
+    assert.deepEqual(pr.cleanEstimateInput({pieces: [{id: "p1", cents: 15000},
+      {id: "p2", declined: true}]}, {...stored(), status: "confirmed"},
+    NOW).errors, ["decline_after_agreed"]);
+  });
+
   it("one total is shared only by the lines taken", () => {
     const ok = pr.cleanEstimateInput({oneTotal: true, itemsCents: 9000,
       pieces: [{id: "p1"}, {id: "p2", declined: true}]}, stored(), NOW);

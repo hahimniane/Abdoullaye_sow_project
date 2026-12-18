@@ -84,6 +84,12 @@ import {
   estimateDraftExtras,
   estimateDraftPrices,
   requestListPrices,
+  isPriceRaise,
+  RAISE_REASONS,
+  RAISE_REASON_LABELS,
+  RAISE_TEXT_MAX,
+  type RaiseDraft,
+  type RaiseReason,
   type EstimateDraftExtras,
   expectedRequests,
   filterRequests,
@@ -136,11 +142,19 @@ import {
   isAutoPriced,
   isChosenAsk,
   isOpenAsk,
+  mayAskAbout,
   mayAskQuestion,
+  itemQuestionPayload,
+  itemQuestionProblem,
+  questionIsAnswered,
+  questionsAbout,
+  QUESTION_ASKS,
+  QUESTION_ASK_LABELS,
+  type AskQuestionRow,
+  type QuestionAsk,
   monthKeyIn,
   notForUsPayload,
   openToText,
-  priceHigherProblem,
   priceNoteProblem,
   priceWasText,
   questionPayload,
@@ -480,22 +494,26 @@ function AskLockLine() {
 }
 
 /** The questions this business asked, and what the customer answered. */
-function AskQuestions({ row }: { row: Row }) {
-  const questions = questionsOf(row);
+/** One question and what came back: words, the photo it asked for, or nothing yet. */
+function QuestionLine({ q }: { q: AskQuestionRow }) {
+  return (
+    <p>
+      <span>You asked:</span> <span data-no-translate>{q.text}</span>
+      <br />
+      {q.answer && <small><span>The customer answered:</span> <span data-no-translate>{q.answer}</span></small>}
+      {q.answer && q.photoAtMs > 0 && <br />}
+      {q.photoAtMs > 0 && <small>The customer sent the photo</small>}
+      {!questionIsAnswered(q) && <small className="pkq-muted">No answer yet</small>}
+    </p>
+  );
+}
+
+function AskQuestions({ row, pieceId }: { row: Row; pieceId?: string }) {
+  const questions = pieceId === undefined ? questionsOf(row) : questionsAbout(row, pieceId);
   if (questions.length === 0) return null;
   return (
     <div className="pkq-ask-questions">
-      {questions.map((q) => (
-        <p key={q.id}>
-          <span>You asked:</span> <span data-no-translate>{q.text}</span>
-          <br />
-          {q.answer ? (
-            <small><span>The customer answered:</span> <span data-no-translate>{q.answer}</span></small>
-          ) : (
-            <small className="pkq-muted">No answer yet</small>
-          )}
-        </p>
-      ))}
+      {questions.map((q) => <QuestionLine key={q.id} q={q} />)}
     </div>
   );
 }
@@ -624,6 +642,73 @@ function AskQuestionDialog({ businessId, requestId, onClose, onFlash }: { busine
   );
 }
 
+/**
+ * "Ask about this item" (docs/REQUEST_FIXES.md §1): ready questions to tap,
+ * own words optional. The customer's message names the item, in their language.
+ */
+function ItemQuestionDialog({ businessId, requestId, pieceId, title, onClose, onFlash }: { businessId: string; requestId: string; pieceId: string; title: string; onClose: () => void; onFlash: (message: string) => void }) {
+  const [asks, setAsks] = useState<QuestionAsk[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    const problem = itemQuestionProblem(asks, text);
+    if (problem) {
+      setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.text_too_long);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await callRequest("sendPackageEstimate", itemQuestionPayload(businessId, requestId, pieceId, asks, text));
+      onFlash("Question sent. The answer shows on this item.");
+      onClose();
+    } catch (err) {
+      setError(requestFailure(err).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="lst-modal-overlay" role="dialog" aria-modal="true" {...overlayDismiss(onClose)}>
+      <div className="lst-modal" onClick={(event) => event.stopPropagation()} style={{ maxWidth: 480 }}>
+        <header className="lst-modal-head">
+          <div>
+            <h3>Ask about this item</h3>
+            <p data-no-translate>{title}</p>
+          </div>
+          <button aria-label="Close" className="lst-icon-btn" onClick={onClose} type="button"><X size={18} /></button>
+        </header>
+        <div className="lst-modal-body">
+          <div aria-label="What do you need to know?" className="pkq-question-asks" role="group">
+            {QUESTION_ASKS.map((ask) => (
+              <button
+                aria-pressed={asks.includes(ask)}
+                className={asks.includes(ask) ? "active" : ""}
+                key={ask}
+                onClick={() => setAsks((all) => (all.includes(ask) ? all.filter((a) => a !== ask) : [...all, ask]))}
+                type="button"
+              >
+                {QUESTION_ASK_LABELS[ask]}
+              </button>
+            ))}
+          </div>
+          <label className="lst-field wide">
+            <span>Your own words (optional)</span>
+            <textarea maxLength={ASK_QUESTION_MAX} onChange={(event) => setText(event.target.value)} rows={2} value={text} />
+          </label>
+          <small className="pkq-muted">Goes through Laawol&apos;s WhatsApp, in the customer&apos;s language. Do not write a phone number, link or email.</small>
+          {error && <div className="lst-form-error" role="alert">{error}</div>}
+        </div>
+        <footer className="lst-modal-foot">
+          <button className="lst-btn ghost" disabled={busy} onClick={onClose} type="button">Back</button>
+          <button className="lst-add" data-loading={busy} disabled={busy || (asks.length === 0 && !text.trim())} onClick={() => void submit()} type="button">{busy ? "Sending..." : "Send question"}</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
 /** The asks that ended for this business in the last 14 days (docs/ASK_BUSINESSES.md §8 "Closed"). */
 function ClosedAsksSection({ rows, focusId }: { rows: FirestoreRow[]; focusId: string }) {
   const l = lang();
@@ -717,6 +802,10 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
   const [closing, setClosing] = useState(false);
+  // docs/REQUEST_FIXES.md: the item a question is being written about, and
+  // why a price went up.
+  const [askingAbout, setAskingAbout] = useState("");
+  const [raise, setRaise] = useState<RaiseDraft>({ reason: "", text: "" });
   // An ask to several businesses (docs/ASK_BUSINESSES.md §8): a price, not an estimate.
   const isAsk = isOpenAsk(row);
   const [usualRange, setUsualRange] = useState<{ lowCents: number; highCents: number } | null>(null);
@@ -732,6 +821,12 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   const savings = draftSavings(row, linePrices, lineDraft);
   const collect = str(row.handoff) === "collect";
   const status = requestStatus(row);
+  const declined = draft.declined ?? {};
+  const takenCount = pieces.filter((piece) => !declined[piece.id]).length;
+  // A line can be refused while the customer has not agreed, and never the only one.
+  const mayDecline = pieces.length > 1 && status !== "confirmed";
+  // Above the last price sent: it cannot go without a reason.
+  const raising = isPriceRaise(row, total, declined);
 
   const takeLock = useCallback(async () => {
     setBusy("lock");
@@ -772,16 +867,16 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   }, [businessId, requestId]);
 
   async function send() {
-    const { payload, error: problem } = sendEstimatePayload(businessId, row, linePrices, { pickupFee, note, schedule, draft: lineDraft });
+    const { payload, error: problem } = sendEstimatePayload(businessId, row, linePrices, { pickupFee, note, schedule, draft: lineDraft, ...(raising ? { raise } : {}) });
     if (!payload) {
       setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.amount_invalid);
       return;
     }
     if (isAsk) {
-      // The price is held: a new one may not be higher (the server refuses it too).
-      const tooHigh = priceHigherProblem(total, estimate ? estimate.totalCents : null) || priceNoteProblem(note);
-      if (tooHigh) {
-        setError(REQUEST_ERROR_MESSAGES[tooHigh]);
+      // No contact details in the note or the reason (the server refuses them too).
+      const contact = priceNoteProblem(note) || (raising ? priceNoteProblem(raise.text) : "");
+      if (contact) {
+        setError(REQUEST_ERROR_MESSAGES[contact]);
         return;
       }
     }
@@ -862,18 +957,21 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           <div className="pkq-pieces">
             {pieces.map((piece, index) => {
               const listCents = listPrices.get(piece.id) ?? null;
+              const out = declined[piece.id] === true;
               const free = !draft.oneTotal && draft.free[piece.id] === true;
               const typed = readDollars(prices[piece.id] ?? "");
-              const needs = listCents === null && !draft.oneTotal && !free && !(typed !== null && typed > 0);
+              const needs = !out && listCents === null && !draft.oneTotal && !free && !(typed !== null && typed > 0);
               const several = quotedRowQuantity(rawPieces[index], listCents, l);
               const mode: RowMode = rowModes[piece.id] ?? "each";
               const words = rowModeWords(several, l);
               const sum = several > 1 && !free ? rowSumText(prices[piece.id] ?? "", mode, several, l) : null;
               return (
-                <div className={`pkq-piece${needs ? " needs" : ""}`} key={piece.id}>
+                <div className={`pkq-piece${needs ? " needs" : ""}${out ? " declined" : ""}`} key={piece.id}>
                   <span>
                     <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, lang())}</span></strong>
-                    {listCents !== null ? (
+                    {out ? (
+                      <small className="pkq-tag declined">You do not take this item</small>
+                    ) : listCents !== null ? (
                       <small className="pkq-tag list"><span>From your price list</span><span data-no-translate>{` · ${moneyText(listCents, l)}`}</span></small>
                     ) : (
                       <small className="pkq-tag quote">Needs your price</small>
@@ -882,7 +980,22 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                     <RequestCarDetail lang={l} piece={rawPieces[index]} />
                     <RequestBoxDetail lang={l} piece={rawPieces[index]} />
                     <RequestPhotos paths={piece.photoPaths} />
+                    {piece.said && <small className="pkq-said"><span>The customer says:</span> <span data-no-translate>{piece.said}</span></small>}
+                    <AskQuestions pieceId={piece.id} row={row} />
+                    {(mayDecline || (isAsk && mayAskAbout(row, piece.id))) && (
+                      <span className="pkq-line-actions">
+                        {isAsk && !out && mayAskAbout(row, piece.id) && (
+                          <button className="lst-btn ghost" disabled={!editable} onClick={() => setAskingAbout(piece.id)} type="button">Ask about this item</button>
+                        )}
+                        {mayDecline && (
+                          <button className="lst-btn ghost" disabled={!editable} onClick={() => setDraft((d) => ({ ...d, declined: { ...(d.declined ?? {}), [piece.id]: !out } }))} type="button">
+                            {out ? "Undo" : "We cannot take this"}
+                          </button>
+                        )}
+                      </span>
+                    )}
                   </span>
+                  {!out && (
                   <span className="pkq-price-col">
                     {several > 1 && (
                       <div aria-label="Price for one or for all" className="service-segments pkq-row-mode" role="radiogroup">
@@ -922,12 +1035,13 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                       </label>
                     )}
                   </span>
+                  )}
                 </div>
               );
             })}
             {draft.oneTotal && (
               <div className="pkq-piece">
-                <span><strong>Price for everything</strong><small>Shared equally between the items on the receipt.</small></span>
+                <span><strong>{takenCount < pieces.length ? "Price for the items you take" : "Price for everything"}</strong><small>Shared equally between the items on the receipt.</small></span>
                 <label className="lst-field pkq-price">
                   <span>Price ($)</span>
                   <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, totalText: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.totalText} />
@@ -975,7 +1089,33 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               <small className="lst-hint">The customer sees this day and time on their estimate.</small>
             </div>
           )}
-          <p className="pkq-total"><span>{isAsk ? "Total the customer sees" : "Estimated total"}</span> <strong data-no-translate>{total === null ? "—" : moneyText(total, l)}</strong></p>
+          <p className="pkq-total"><span>{isAsk ? "Total the customer sees" : "Estimated total"}</span> <strong data-no-translate>{total === null || takenCount === 0 ? "—" : moneyText(total, l)}</strong></p>
+          {takenCount === 0 && <p className="pkq-taken none" role="status">You cannot take any item. Use Not for us instead.</p>}
+          {takenCount > 0 && takenCount < pieces.length && (
+            <p className="pkq-taken" role="status">
+              <span data-no-translate>{l === "fr" ? `Pour ${takenCount} article${takenCount > 1 ? "s" : ""} sur ${pieces.length}.` : `For ${takenCount} of ${pieces.length} items.`}</span>{" "}
+              <span>The customer is told which items you do not take.</span>
+            </p>
+          )}
+          {raising && estimate && (
+            <div className="pkq-raise">
+              <strong><span>This price is higher than the one you sent</span> <span data-no-translate>{`(${moneyText(estimate.totalCents, l)})`}</span></strong>
+              <small>The customer sees the old price, the new price and your reason.</small>
+              <label className="lst-field wide">
+                <span>Why is it higher?</span>
+                <select disabled={!editable} onChange={(event) => setRaise((r) => ({ ...r, reason: event.target.value as RaiseReason | "" }))} value={raise.reason}>
+                  <option value="">Choose a reason</option>
+                  {RAISE_REASONS.map((reason) => (
+                    <option key={reason} value={reason}>{RAISE_REASON_LABELS[reason]}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="lst-field wide">
+                <span>{raise.reason === "other" ? "Say why" : "More details (optional)"}</span>
+                <input disabled={!editable} maxLength={RAISE_TEXT_MAX} onChange={(event) => setRaise((r) => ({ ...r, text: event.target.value }))} value={raise.text} />
+              </label>
+            </div>
+          )}
           {savings && savings.savedCents > 0 && savings.normalItemsCents !== null && (
             <p className="pkq-saving">
               <span>The customer sees a discount:</span>{" "}
@@ -1009,6 +1149,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               <li>The customer also sees your rating and your next container.</li>
               <li>Other businesses never see your price.</li>
               <li>Your price is held for 48 hours.</li>
+              <li>You can correct your price until the customer chooses. A higher price needs a reason.</li>
             </ul>
           )}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
@@ -1028,6 +1169,19 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
       </div>
       {closing && (
         <CloseRequestDialog businessId={businessId} kind={status === "confirmed" ? "cancel" : "decline"} onClose={() => setClosing(false)} onDone={(message) => { onFlash(message); onClose(); }} optionalReason={isAsk} requestId={requestId} />
+      )}
+      {askingAbout && (
+        <ItemQuestionDialog
+          businessId={businessId}
+          onClose={() => setAskingAbout("")}
+          onFlash={onFlash}
+          pieceId={askingAbout}
+          requestId={requestId}
+          title={(() => {
+            const piece = pieces.find((p) => p.id === askingAbout);
+            return piece ? piece.description || pieceKindLabel(piece.kind, l) : "";
+          })()}
+        />
       )}
     </div>
   );

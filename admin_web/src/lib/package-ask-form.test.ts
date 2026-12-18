@@ -244,7 +244,7 @@ test("a refusal sends the customer back to its step; a day or time field has no 
 });
 
 test("every new refusal code has an English sentence and a French one", () => {
-  const codes = ["ask_unavailable", "ask_too_few", "ask_too_many", "ask_open", "ask_not_found", "ask_closed", "ask_offer_unavailable", "ask_switch_closed", "ask_paid", "ask_answer_late", "ask_price_higher", "ask_no_contact", "ask_question_limit", "question_required", "ask_not_chosen"];
+  const codes = ["ask_unavailable", "ask_too_few", "ask_too_many", "ask_open", "ask_not_found", "ask_closed", "ask_offer_unavailable", "ask_switch_closed", "ask_paid", "ask_answer_late", "ask_no_contact", "ask_question_limit", "ask_question_open", "question_piece_unknown", "question_required", "answer_required", "estimate_all_declined", "raise_reason_required", "raise_reason_invalid", "ask_not_chosen"];
   for (const code of codes) {
     const message = REQUEST_ERROR_MESSAGES[code];
     assert.ok(message, code);

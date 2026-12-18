@@ -12,6 +12,7 @@
 
 import { clarityOf, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
+import { pieceKindLabel } from "./piece-drafts.ts";
 import {
   PICKUP_HOURS,
   parseWindow,
@@ -38,7 +39,32 @@ export const ANSWER_MAX = 500;
 export type OfferState = "waiting" | "priced" | "declined" | "no_answer" | "chosen" | "not_chosen" | "closed";
 const OFFER_STATES: readonly OfferState[] = ["waiting", "priced", "declined", "no_answer", "chosen", "not_chosen", "closed"];
 
-export type AskQuestion = { id: string; text: string; askedAt: string; answer: string; answeredAt: string };
+/** The ready questions a business taps about one item (docs/REQUEST_FIXES.md §1). */
+export const QUESTION_ASKS = ["what", "photo", "count", "size"] as const;
+export type QuestionAsk = (typeof QUESTION_ASKS)[number];
+
+export type AskQuestion = {
+  id: string;
+  text: string;
+  /** The same question in French (the ready questions are written in both languages). */
+  textFr: string;
+  /** The item it is about, or "" for a question about the whole request. */
+  pieceId: string;
+  asks: QuestionAsk[];
+  askedAt: string;
+  answer: string;
+  answeredAt: string;
+  /** A photo came in for it. */
+  photo: boolean;
+  /** Answered with words or, when a photo was asked for, with the photo. */
+  answered: boolean;
+};
+
+/** Why a price went up (the server's `RAISE_REASONS`). */
+export const RAISE_REASONS = ["more_items", "bigger", "typo", "other"] as const;
+export type RaiseReason = (typeof RAISE_REASONS)[number];
+export type PriceRaise = { fromCents: number; toCents: number; reason: RaiseReason | ""; text: string; at: string };
+export type DeclinedLine = { id: string; kind: string; description: string };
 
 export type AskWhen = { timeZone: string; locations: RequestLocation[] };
 
@@ -59,6 +85,12 @@ export type AskOffer = {
   itemsCents: number | null;
   pickupFeeCents: number | null;
   pieces: { id: string; cents: number }[];
+  /** The items this business cannot take (docs/REQUEST_FIXES.md §3). */
+  declined: DeclinedLine[];
+  /** "Takes 1 of 2 items", or null before a price. */
+  takes: { count: number; of: number } | null;
+  /** Each time the price went up: old price, new price and why. */
+  raises: PriceRaise[];
   /** Free lines, normal prices and the saving (docs/PRICE_CLARITY.md). */
   clarity: Clarity | null;
   note: string;
@@ -95,7 +127,7 @@ export type AskView = {
   sender: { name: string };
   receiver: { name: string };
   pickupAddress: string;
-  pieces: { id: string; kind: string; description: string; photoCount: number; car: CarDetails | null }[];
+  pieces: { id: string; kind: string; description: string; photoCount: number; car: CarDetails | null; said: string }[];
   count: number;
   answeredCount: number;
   pricedCount: number;
@@ -130,6 +162,24 @@ function readWindowObject(value: unknown): { from: string; to: string } | null {
   return typeof v.from === "string" && typeof v.to === "string" && v.from && v.to ? { from: v.from, to: v.to } : null;
 }
 
+export function readRaises(value: unknown): PriceRaise[] {
+  return list(value)
+    .map((r) => ({
+      fromCents: int(row(r).fromCents) ?? 0,
+      toCents: int(row(r).toCents) ?? 0,
+      reason: (RAISE_REASONS.includes(row(r).reason as RaiseReason) ? row(r).reason : "") as RaiseReason | "",
+      text: str(row(r).text, 120),
+      at: str(row(r).at, 40),
+    }))
+    .filter((r) => r.fromCents > 0 && r.toCents > r.fromCents);
+}
+
+export function readDeclined(value: unknown): DeclinedLine[] {
+  return list(value)
+    .map((d) => ({ id: str(row(d).id, 10), kind: str(row(d).kind, 20), description: str(row(d).description, 120) }))
+    .filter((d) => d.id);
+}
+
 function readOffer(value: unknown): AskOffer {
   const v = row(value);
   const when = row(v.when);
@@ -151,6 +201,9 @@ function readOffer(value: unknown): AskOffer {
     itemsCents: int(v.itemsCents),
     pickupFeeCents: int(v.pickupFeeCents),
     pieces: list(v.pieces).map((p) => ({ id: str(row(p).id, 80), cents: int(row(p).cents) ?? 0 })),
+    declined: readDeclined(v.declined),
+    takes: int(row(v.takes).of) !== null && (int(row(v.takes).of) as number) > 0 ? { count: int(row(v.takes).count) ?? 0, of: int(row(v.takes).of) as number } : null,
+    raises: readRaises(v.raises),
     clarity: clarityOf(v.clarity),
     note: str(v.note, 600),
     sentAt: str(v.sentAt, 40),
@@ -158,9 +211,15 @@ function readOffer(value: unknown): AskOffer {
     questions: list(v.questions).map((q) => ({
       id: str(row(q).id, 80),
       text: str(row(q).text, 600),
+      textFr: str(row(q).textFr, 600) || str(row(q).text, 600),
+      pieceId: str(row(q).pieceId, 10),
+      asks: list(row(q).asks).filter((a): a is QuestionAsk => QUESTION_ASKS.includes(a as QuestionAsk)),
       askedAt: str(row(q).askedAt, 40),
       answer: str(row(q).answer, 600),
       answeredAt: str(row(q).answeredAt, 40),
+      photo: row(q).photo === true,
+      // An older server sends no flag: answered when it has words.
+      answered: row(q).answered === true || Boolean(str(row(q).answer, 600)),
     })),
     when: {
       timeZone: str(when.timeZone, 60) || "America/New_York",
@@ -219,6 +278,7 @@ export function readAskView(value: unknown): AskView | null {
       description: str(row(p).description, 200),
       photoCount: int(row(p).photoCount) ?? 0,
       car: str(row(p).kind, 20) === "car" ? readCarDetails(p) : null,
+      said: str(row(p).said, 500),
     })),
     count: int(v.count) ?? 0,
     answeredCount: int(v.answeredCount) ?? 0,
@@ -401,8 +461,11 @@ export function sortOffers(offers: readonly AskOffer[], sort: OfferSort): AskOff
   const rating = (o: AskOffer) => o.rating ?? -1;
   const departure = (o: AskOffer) => o.departureKey || "9999-99-99";
   const name = (a: AskOffer, b: AskOffer) => a.businessName.localeCompare(b.businessName) || a.businessId.localeCompare(b.businessId);
+  // A price for everything comes before a price for some of it: a lower
+  // total for fewer items is not the lower price (docs/REQUEST_FIXES.md §3).
+  const partial = (o: AskOffer) => (o.declined.length > 0 ? 1 : 0);
   const order: Record<OfferSort, (a: AskOffer, b: AskOffer) => number> = {
-    price: (a, b) => total(a) - total(b) || name(a, b),
+    price: (a, b) => partial(a) - partial(b) || total(a) - total(b) || name(a, b),
     soonest: (a, b) => departure(a).localeCompare(departure(b)) || total(a) - total(b) || name(a, b),
     rating: (a, b) => rating(b) - rating(a) || b.reviewCount - a.reviewCount || total(a) - total(b) || name(a, b),
   };
@@ -424,12 +487,14 @@ export function offerBadges(offers: readonly AskOffer[]): Record<string, OfferBa
   const priced = offers.filter((o) => o.state === "priced" && o.totalCents !== null);
   const out: Record<string, OfferBadge> = {};
   if (priced.length === 0) return out;
-  const lowest = Math.min(...priced.map((o) => o.totalCents as number));
+  // "Lowest price" goes to a price for everything when there is one.
+  const whole = priced.filter((o) => o.declined.length === 0);
+  const lowest = Math.min(...(whole.length > 0 ? whole : priced).map((o) => o.totalCents as number));
   const dated = priced.filter((o) => o.departureKey).map((o) => o.departureKey).sort();
   const first = dated[0] ?? "";
   for (const offer of priced) {
     out[offer.requestId] =
-      priced.length > 1 && offer.totalCents === lowest ? "lowest"
+      priced.length > 1 && offer.totalCents === lowest && (whole.length === 0 || offer.declined.length === 0) ? "lowest"
         : first && offer.departureKey === first && priced.length > 1 ? "leaves_first"
           : offer.coversLoss ? "covers_loss" : "";
   }
@@ -547,8 +612,14 @@ export function answerPayload(askToken: string, requestId: string, questionId: s
   return { askToken, action: "answer" as const, requestId, questionId, text: text.trim().slice(0, ANSWER_MAX) };
 }
 
+/** `partialAware`: this page shows refused items itself, so the server keeps them out of the note. */
 export function loadPayload(askToken: string) {
-  return { askToken };
+  return { askToken, partialAware: true as const };
+}
+
+/** The upload for a question about one item: `addPackageRequestPhotoByToken`. */
+export function questionPhotoPayload(askToken: string, requestId: string, pieceId: string, imageBase64: string) {
+  return { askToken, requestId, pieceId, imageBase64 };
 }
 
 /** What the page does about a refusal: keep the message, and reload when the picture changed. */
@@ -637,6 +708,86 @@ export function whenHeadingText(handoff: AskView["handoff"], name: string, lang:
 /** "Company C asks:" above a business's question. */
 export function questionFromText(name: string, lang: Lang): string {
   return lang === "fr" ? `${name} demande :` : `${name} asks:`;
+}
+
+/** A question in the reader's language. */
+export function questionText(q: Pick<AskQuestion, "text" | "textFr">, lang: Lang): string {
+  return lang === "fr" ? q.textFr || q.text : q.text;
+}
+
+/** A question waits for a photo: it asked for one and none came. */
+export function questionWantsPhoto(q: Pick<AskQuestion, "asks" | "photo">): boolean {
+  return q.asks.includes("photo") && !q.photo;
+}
+
+/** A question still waits for words: only a photo was asked, or it has words already. */
+export function questionWantsWords(q: Pick<AskQuestion, "asks" | "answer" | "pieceId">): boolean {
+  if (q.answer) return false;
+  return !(q.pieceId && q.asks.length === 1 && q.asks[0] === "photo");
+}
+
+const RAISE_REASON_TEXT: Record<RaiseReason, { en: string; fr: string }> = {
+  more_items: { en: "More items than first counted", fr: "Plus d’articles que compté au départ" },
+  bigger: { en: "Bigger or heavier than first thought", fr: "Plus grand ou plus lourd que prévu" },
+  typo: { en: "The first price was typed wrong", fr: "Le premier prix était mal saisi" },
+  other: { en: "", fr: "" },
+};
+
+/** "More items than first counted. 50 boxes, not 1" - the reason a business gave, in the reader's language. */
+export function raiseReasonText(raise: Pick<PriceRaise, "reason" | "text">, lang: Lang): string {
+  const ready = raise.reason ? RAISE_REASON_TEXT[raise.reason][lang] : "";
+  return [ready, raise.text].filter(Boolean).join(ready && raise.text ? (/[.!?]$/.test(ready) ? " " : ". ") : "");
+}
+
+/**
+ * The raise the customer is shown beside a price: the latest one the price
+ * still stands above (a price lowered back under it is no longer "corrected").
+ */
+export function currentRaise(raises: readonly PriceRaise[], totalCents: number | null): PriceRaise | null {
+  if (totalCents === null) return null;
+  for (let i = raises.length - 1; i >= 0; i -= 1) {
+    if (raises[i].fromCents < totalCents) return raises[i];
+  }
+  return null;
+}
+
+/** "Price corrected: was $75.00, now $1,015.00." */
+export function raiseLineText(fromCents: number, totalCents: number, lang: Lang): string {
+  return lang === "fr"
+    ? `Prix corrigé : c’était ${moneyText(fromCents, lang)}, maintenant ${moneyText(totalCents, lang)}.`
+    : `Price corrected: was ${moneyText(fromCents, lang)}, now ${moneyText(totalCents, lang)}.`;
+}
+
+/** The name of a refused item: its words, else its kind. */
+export function declinedName(line: DeclinedLine, lang: Lang): string {
+  return line.description || pieceKindLabel(line.kind as "barrel" | "box" | "other" | "car", lang);
+}
+
+/** "Takes 1 of 2 items. Not: Glove." - "" when the business takes everything. */
+export function takesText(offer: Pick<AskOffer, "declined" | "takes">, lang: Lang): string {
+  if (offer.declined.length === 0 || !offer.takes) return "";
+  const names = offer.declined.map((d) => declinedName(d, lang)).join(", ");
+  return lang === "fr"
+    ? `Prend ${offer.takes.count} article${offer.takes.count > 1 ? "s" : ""} sur ${offer.takes.of}. Ne prend pas : ${names}.`
+    : `Takes ${offer.takes.count} of ${offer.takes.of} items. Not: ${names}.`;
+}
+
+/** On a request to one business: "The business cannot take: Glove. This price is for the rest only." */
+export function notTakenText(declined: readonly DeclinedLine[], lang: Lang): string {
+  if (declined.length === 0) return "";
+  const names = declined.map((d) => declinedName(d, lang)).join(", ");
+  return lang === "fr"
+    ? `L’entreprise ne peut pas prendre : ${names}. Ce prix est pour le reste seulement.`
+    : `The business cannot take: ${names}. This price is for the rest only.`;
+}
+
+/** The warning before the customer confirms a business that leaves items out. */
+export function leavesOutText(offer: Pick<AskOffer, "declined" | "businessName">, lang: Lang): string {
+  if (offer.declined.length === 0) return "";
+  const names = offer.declined.map((d) => declinedName(d, lang)).join(", ");
+  return lang === "fr"
+    ? `${offer.businessName} ne prend pas : ${names}. Ce prix est pour le reste seulement.`
+    : `${offer.businessName} does not take: ${names}. This price is for the rest only.`;
 }
 
 /** "<name> gets your details" / "Only they see your name, number and address." (the "what happens next" list). */

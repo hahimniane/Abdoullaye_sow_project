@@ -17,6 +17,12 @@ import {
   HISTORY_ACTION_LABELS,
   dayIsOpen,
   draftTotalCents,
+  estimateDraftExtras,
+  isPriceRaise,
+  raiseProblem,
+  RAISE_REASONS,
+  RAISE_REASON_LABELS,
+  RAISE_TEXT_MAX,
   e164,
   emptyWeek,
   estimateDraftPrices,
@@ -245,6 +251,51 @@ test("a collect request's note and pickup time reach staff (1.0.17 click-through
   assert.equal(translateValue("Note:", "fr"), "Note :");
 });
 
+// docs/REQUEST_FIXES.md (owner, 2026-12-18): "the business should be able to
+// say they can deliver the first item and not the second", and "when a
+// business raises the price they should tell a reason".
+test("a line the business cannot take is sent as refused and left out of the total", () => {
+  const draft = { oneTotal: false, totalText: "", free: {}, normals: {}, declined: { p2: true } };
+  const sent = sendEstimatePayload("dala", row(), { p1: "150", p2: "" }, { pickupFee: "", note: "", draft });
+  assert.equal(sent.error, "");
+  assert.deepEqual(sent.payload?.pieces, [{ id: "p1", cents: 15000 }, { id: "p2", declined: true }]);
+  assert.equal(draftTotalCents(row(), { p1: "150", p2: "" }, "", draft), 15000);
+  // One price for the items taken.
+  const one = sendEstimatePayload("dala", row(), {}, { pickupFee: "", note: "", draft: { ...draft, oneTotal: true, totalText: "90" } });
+  assert.deepEqual([one.payload?.pieces, one.payload?.itemsCents], [[{ id: "p1" }, { id: "p2", declined: true }], 9000]);
+  // Every line refused is "Not for us".
+  assert.equal(sendEstimatePayload("dala", row(), {}, { pickupFee: "", note: "", draft: { ...draft, declined: { p1: true, p2: true } } }).error, "estimate_all_declined");
+  // The editor opens with what was refused last time.
+  const before = row({ status: "estimate_sent", estimate: { version: 2, totalCents: 15000, pieces: [{ id: "p1", cents: 15000 }, { id: "p2", cents: 0, declined: true }] } });
+  assert.deepEqual(estimateDraftExtras(before, false, "en").declined, { p2: true });
+  assert.deepEqual([...(requestEstimate(before)?.declined ?? [])], ["p2"]);
+  const editor = readFileSync("src/components/business/package-requests-panel.tsx", "utf8");
+  assert.match(editor, /mayDecline = pieces\.length > 1 && status !== "confirmed"/, "never the only line, never after the customer agreed");
+});
+
+test("a higher price needs a reason; a lower one and a first one do not", () => {
+  const sentAt = (totalCents: number, pieces: unknown[] = [{ id: "p1", cents: totalCents - 4000 }, { id: "p2", cents: 4000 }]) =>
+    row({ status: "estimate_sent", estimate: { version: 1, totalCents, pieces } });
+  assert.equal(isPriceRaise(row(), 99900), false, "a first price is no raise");
+  assert.equal(isPriceRaise(sentAt(19000), 19000), false);
+  assert.equal(isPriceRaise(sentAt(19000), 18000), false);
+  assert.equal(isPriceRaise(sentAt(19000), null), false);
+  assert.equal(isPriceRaise(sentAt(19000), 101500), true);
+  // Taking a line that was refused before makes the total higher: no reason asked.
+  const refused = sentAt(15000, [{ id: "p1", cents: 15000 }, { id: "p2", cents: 0, declined: true }]);
+  assert.equal(isPriceRaise(refused, 19000, {}), false);
+  assert.equal(isPriceRaise(refused, 19000, { p2: true }), true);
+  assert.equal(raiseProblem({ reason: "", text: "" }), "raise_reason_required");
+  assert.equal(raiseProblem({ reason: "other", text: "  " }), "raise_reason_invalid");
+  assert.equal(raiseProblem({ reason: "typo", text: "x".repeat(RAISE_TEXT_MAX + 1) }), "raise_reason_invalid");
+  assert.equal(raiseProblem({ reason: "more_items", text: "" }), "");
+  const prices = { p1: "975", p2: "40" };
+  assert.equal(sendEstimatePayload("dala", sentAt(19000), prices, { pickupFee: "", note: "", raise: { reason: "", text: "" } }).error, "raise_reason_required");
+  assert.deepEqual(sendEstimatePayload("dala", sentAt(19000), prices, { pickupFee: "", note: "", raise: { reason: "more_items", text: " 50 boxes, not 1 " } }).payload?.raise, { reason: "more_items", text: "50 boxes, not 1" });
+  assert.equal("raise" in (sendEstimatePayload("dala", sentAt(19000), prices, { pickupFee: "", note: "" }).payload ?? {}), false);
+  for (const reason of RAISE_REASONS) assert.notEqual(translateValue(RAISE_REASON_LABELS[reason], "fr"), RAISE_REASON_LABELS[reason], reason);
+});
+
 test("the console's estimate sends the real pickup day and window, as the app does", () => {
   const collect = row({ handoff: "collect", timeZone: "America/New_York",
     pickup: { address: "12 Grand Concourse", date: "2026-10-22", window: "morning", note: "" } });
@@ -265,7 +316,7 @@ test("the console's estimate sends the real pickup day and window, as the app do
   assert.equal("pickupSchedule" in (sendEstimatePayload("dala", row(), prices, { pickupFee: "", note: "", schedule: { date: "2026-10-23", window: "morning" }, nowMs: NOW }).payload ?? {}), false);
   assert.equal(REQUEST_ERROR_MESSAGES.pickup_schedule_invalid, "Choose a valid pickup day and time.");
   const panel = readFileSync("src/components/business/package-requests-panel.tsx", "utf8");
-  assert.match(panel, /sendEstimatePayload\(businessId, row, linePrices, \{ pickupFee, note, schedule, draft: lineDraft \}\)/);
+  assert.match(panel, /sendEstimatePayload\(businessId, row, linePrices, \{ pickupFee, note, schedule, draft: lineDraft, \.\.\.\(raising \? \{ raise \} : \{\}\) \}\)/);
   assert.match(panel, /type="date"/);
 });
 

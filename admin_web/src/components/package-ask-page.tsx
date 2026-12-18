@@ -4,7 +4,7 @@ import { AskPhotoUpload } from "@/components/ask-photo-upload";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
-import { ForAllNote, SavingNote } from "@/components/price-clarity";
+import { ForAllNote, PriceRaiseNote, SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, MapPin, Phone, RefreshCw, Star, Store } from "lucide-react";
@@ -57,6 +57,11 @@ import {
   timeLeftText,
   whenHeadingText,
   youChoseText,
+  leavesOutText,
+  questionText,
+  questionWantsPhoto,
+  questionWantsWords,
+  takesText,
   type AskOffer,
   type AskView,
   type ChooseWhen,
@@ -273,7 +278,7 @@ export function PackageAskPage({ token }: { token: string }) {
   async function sendAnswer(offer: AskOffer, questionId: string) {
     const text = (answers[questionId] ?? "").trim();
     if (!text) {
-      setError(REQUEST_ERROR_MESSAGES.question_required);
+      setError(REQUEST_ERROR_MESSAGES.answer_required);
       return;
     }
     await run(`answer:${questionId}`, async () => {
@@ -326,6 +331,8 @@ export function PackageAskPage({ token }: { token: string }) {
         <p className="pkr-sent-total" data-no-translate>{offerPriceText(choosing, lang)}</p>
         <SavingNote clarity={choosing.clarity} lang={lang} totalCents={choosing.totalCents} />
         <ForAllNote clarity={choosing.clarity} />
+        {choosing.declined.length > 0 && <p className="pkr-banner warn" data-no-translate role="status">{leavesOutText(choosing, lang)}</p>}
+        <PriceRaiseNote lang={lang} raises={choosing.raises} totalCents={choosing.totalCents} />
         {view.photoAskOpen && <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} />}
       {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
         {!collect && choosing.when.locations.length > 1 && (
@@ -557,6 +564,10 @@ export function PackageAskPage({ token }: { token: string }) {
                   label && <span className="pkr-ask-label">{label === "waiting" && <Clock3 aria-hidden="true" size={14} />} {OFFER_LABEL_TEXT[label]}</span>
                 )}
               </div>
+              {offer.totalCents !== null && offer.state !== "declined" && takesText(offer, lang) && (
+                <p className="pkr-ask-takes" data-no-translate>{takesText(offer, lang)}</p>
+              )}
+              {offer.totalCents !== null && offer.state !== "declined" && <PriceRaiseNote lang={lang} raises={offer.raises} totalCents={offer.totalCents} />}
               {offer.note && <p className="pkr-note" data-no-translate>{offer.note}</p>}
               {(badge || offer.state === "chosen" || mayChoose(view, offer)) && (
                 <div className="pkr-ask-card-foot">
@@ -581,10 +592,13 @@ export function PackageAskPage({ token }: { token: string }) {
               {offer.questions.map((q) => (
                 <div className="pkr-ask-question" key={q.id}>
                   <small data-no-translate>{questionFromText(offer.businessName, lang)}</small>
-                  <p data-no-translate>{q.text}</p>
-                  {q.answer ? (
-                    <p className="pkr-hint"><span>Your answer:</span> <span data-no-translate>{q.answer}</span></p>
-                  ) : (
+                  <p data-no-translate>{questionText(q, lang)}</p>
+                  {q.answer && <p className="pkr-hint"><span>Your answer:</span> <span data-no-translate>{q.answer}</span></p>}
+                  {q.photo && <p className="pkr-hint">Photo sent. Thank you.</p>}
+                  {view.status === "open" && q.pieceId && questionWantsPhoto(q) && (
+                    <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} target={{ requestId: offer.requestId, pieceId: q.pieceId }} />
+                  )}
+                  {!questionWantsWords(q) ? null : (
                     view.status === "open" && (
                       <div className="pkr-ask-answer">
                         <label className="pkr-field">

@@ -15912,6 +15912,7 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
 .pkr-estimate-line > span:first-child { display: grid; gap: 2px; }
 .pkr-estimate-line small { color: var(--muted); }
 .pkr-estimate-line.total { border-bottom: 0; font-size: 18px; }
+.pkr-estimate-line.not-taken > span:first-child > strong { color: var(--muted); text-decoration: line-through; }
 .pkr-confirm { justify-content: stretch; flex-direction: column; }
 
 /* A discount "only if they send everything" and "I will send less"
@@ -19122,6 +19123,43 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .pkq-ask-head > :first-child { flex: 1 1 140px; min-width: 0; }
 .pkq-ask-questions { display: grid; gap: 8px; }
 .pkq-ask-questions p { margin: 0; }
+/* Request fixes (docs/REQUEST_FIXES.md): a question about one item, a line
+   the business cannot take, the reason for a higher price. */
+.pkq-piece > span:first-child { flex: 1 1 auto; min-width: 0; }
+.pkq-piece .pkq-ask-questions { background: var(--paper-soft); border-radius: 8px; font-size: 14px; padding: 8px 12px; }
+.pkq-said { background: #ecfdf5; border-radius: 8px; color: var(--ink); font-size: 14px; padding: 8px 12px; }
+.pkq-line-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pkq-line-actions .lst-btn { font-size: 14px; min-height: 44px; }
+.pkq-piece.declined { background: var(--paper-soft); border-style: dashed; }
+.pkq-piece.declined > span:first-child > strong { color: var(--muted); text-decoration: line-through; }
+.pkq-tag.declined { color: var(--danger, #b91c1c); }
+.pkq-taken { color: var(--muted); font-size: 14px; margin: -6px 0 12px; text-align: right; }
+.pkq-taken.none { color: var(--danger); font-weight: 600; }
+.pkq-raise { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; display: grid; gap: 8px; margin: 0 0 12px; padding: 12px 16px; }
+.pkq-raise small { color: var(--ink); font-size: 14px; }
+.pkq-raise select, .pkq-raise input { min-height: 44px; }
+.pkq-question-asks { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+.pkq-question-asks button {
+  background: #fff;
+  border: 1.5px solid var(--rule);
+  border-radius: 12px;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 52px;
+  padding: 10px 12px;
+}
+.pkq-question-asks button.active { background: var(--brand-soft, #eef2ff); border-color: var(--brand); color: var(--brand-strong); }
+@media (max-width: 640px) {
+  .pkq-taken { text-align: left; }
+}
+/* The customer's page: what changed on an offer, and a question's photo. */
+.pkr-ask-change { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; display: grid; gap: 4px; font-size: 14px; margin: 0; padding: 10px 12px; }
+.pkr-ask-change strong { font-size: 15px; }
+.pkr-ask-takes { background: var(--paper-soft); border-radius: 8px; font-size: 14px; margin: 0; padding: 10px 12px; }
+.pkr-ask-said { color: var(--muted); font-size: 14px; margin: 0; }
 .pkq-breakdown { background: var(--paper-soft); border-radius: 8px; display: grid; gap: 6px; padding: 12px 16px; }
 .pkq-breakdown p { align-items: baseline; display: flex; gap: 12px; justify-content: space-between; margin: 0; }
 .pkq-breakdown p.total { border-top: 1px solid var(--rule); font-size: 15px; padding-top: 8px; }

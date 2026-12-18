@@ -236,6 +236,8 @@ const REQUEST_MESSAGES = Object.freeze({
   photo_bytes_invalid: "Use a JPEG, PNG or WebP photo under 2 MB.",
   estimate_all_declined: "You take none of the items. Use \"Not for us\" " +
     "instead.",
+  decline_after_agreed: "The customer already agreed. Take the item off " +
+    "when you receive the package, or cancel the request.",
   raise_reason_required: "Say why the new price is higher.",
   raise_reason_invalid: "Choose a reason from the list, and write a few " +
     "words for another reason (120 characters at most).",
@@ -1567,6 +1569,14 @@ function cleanEstimateInput(input, request, nowMs) {
   // Refusing every line is "Not for us", not a price.
   if (rows.length > 0 && rows.every((row) => row.declined === true)) {
     add("estimate_all_declined");
+  }
+  // After the customer agreed nothing is taken off by a new price: the
+  // refused lines went off the request when they accepted, and a new one
+  // would leave without their OK. Receiving the package is where an item
+  // that did not come is taken off.
+  if (request?.status === STATUS.CONFIRMED &&
+      rows.some((row) => row.declined === true)) {
+    add("decline_after_agreed");
   }
   if (errors.length > 0) return {estimate: null, errors};
   const body = {

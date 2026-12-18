@@ -37,7 +37,8 @@ import {
   type Lang,
   type PublicRequest,
 } from "@/lib/package-requests";
-import { LinePrice, SavingLines } from "@/components/price-clarity";
+import { LinePrice, PriceRaiseNote, SavingLines } from "@/components/price-clarity";
+import { notTakenText, readDeclined, readRaises } from "@/lib/package-ask";
 import { clarityOf, sendLessOf } from "@/lib/estimate-display";
 import { SendLessBlock, type SendLessName } from "@/components/send-less-block";
 import { customerPayView, paidOnlineText, payNowButtonText, publicPayNowOf, money } from "@/lib/pay-now";
@@ -244,6 +245,10 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const rows = estimateRows(request);
   const estimate = request.estimate;
   const clarity = clarityOf(estimate?.clarity);
+  // docs/REQUEST_FIXES.md: items the business cannot take, and a price that went up.
+  const notTaken = readDeclined(estimate?.declined);
+  const notTakenIds = new Set(notTaken.map((line) => line.id));
+  const raises = readRaises(estimate?.raises);
   const location = request.location;
   const open = state === "confirm" || state === "confirmed" || state === "price_dropped" || state === "waiting_estimate";
   const plan = requestPlanText(request, lang);
@@ -314,7 +319,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
           const explanation = priceExplanation(pricesById.get(row.id), lang);
           const cents = row.cents ?? listCentsById.get(row.id) ?? null;
           return (
-            <div className="pkr-estimate-line" key={row.id}>
+            <div className={`pkr-estimate-line${notTakenIds.has(row.id) ? " not-taken" : ""}`} key={row.id}>
               <span>
                 <strong data-no-translate>{pieceKindLabel(row.kind, lang)}</strong>
                 {row.description && pieceDescriptionAddsToBox(piecesById.get(row.id), row.description, lang) && <small data-no-translate>{row.description}</small>}
@@ -322,7 +327,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
                 <RequestCarDetail lang={lang} piece={piecesById.get(row.id)} />
                 <RequestBox lang={lang} piece={piecesById.get(row.id)} />
               </span>
-              <LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} />
+              {notTakenIds.has(row.id) ? <span className="pc-in-total">Not taken</span> : <LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} />}
             </div>
           );
         })}
@@ -341,6 +346,8 @@ export function PackageEstimatePage({ token }: { token: string }) {
         )}
         <SavingLines clarity={clarity} lang={lang} part="saving" />
       </div>
+      {notTaken.length > 0 && <p className="pkr-banner warn" data-no-translate role="status">{notTakenText(notTaken, lang)}</p>}
+      {estimate && <PriceRaiseNote lang={lang} raises={raises} totalCents={estimate.totalCents} />}
       {estimate?.listChange && open && (
         <p className="pkr-banner warn" role="status"><span>You changed your list. The discount was for everything, so this is the normal price.</span></p>
       )}
