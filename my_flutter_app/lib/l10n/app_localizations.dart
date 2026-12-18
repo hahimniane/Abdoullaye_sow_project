@@ -45815,6 +45815,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Address suggestions'**
   String get adrSuggestionsLabel;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Talk with {business}'**
+  String rvmTalkWith(String business);
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Messages with the customer'**
+  String get rvmBusinessTitle;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type a message'**
+  String get rvmTypeHint;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to talk'**
+  String get rvmHoldToTalk;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Slide to cancel'**
+  String get rvmSlideCancel;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Let go to send · up to 5:00'**
+  String get rvmLetGoSend;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Voice message (expired)'**
+  String get rvmVoiceExpired;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Only you and {business} see this.'**
+  String rvmOnlyYouAnd(String business);
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone number stays hidden until you choose a business.'**
+  String get rvmPhoneHidden;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You chose {business}. This conversation is closed. You can still read it.'**
+  String rvmChoseClosed(String business);
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is closed. A problem? Contact Laawol Support'**
+  String get rvmClosedSupport;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Contact Laawol Support'**
+  String get rvmContactSupport;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is closed. You can still read it.'**
+  String get rvmClosedBusiness;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the microphone to send a voice message.'**
+  String get rvmMicBlocked;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sent by {name}'**
+  String rvmSentBy(String name);
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'New message from the customer'**
+  String get rvmNewFromCustomer;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get rvmSend;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet. Say hello.'**
+  String get rvmEmpty;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is closed.'**
+  String get rvmErrClosed;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type a message first.'**
+  String get rvmErrEmpty;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That message is too long. Keep it under 1,000 characters.'**
+  String get rvmErrTooLong;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That voice message is too short. Hold the microphone a little longer.'**
+  String get rvmErrVoiceShort;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That voice message is too long. The limit is 5:00.'**
+  String get rvmErrVoiceLong;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You cannot send messages on this request.'**
+  String get rvmErrNotAllowed;
 }
 
 class _AppLocalizationsDelegate

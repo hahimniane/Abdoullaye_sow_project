@@ -28,6 +28,7 @@ import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
+import 'request_messages_screen.dart';
 
 /// Staff write the estimate for one request (§2 Estimates): a price per
 /// piece (a barrel starts at the business's price), photos full screen, a
@@ -1030,6 +1031,19 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             totalCents: request.totalCents!,
             busy: _busy.isNotEmpty,
             onAnswer: _answerBargain,
+          ),
+        // Voice and typed messages with the customer (docs/REQUEST_VOICE.md).
+        if (request.messages.showsTalk)
+          RequestTalkButton(
+            forBusiness: true,
+            unread: request.messages.unreadForBusiness,
+            onTap: () => openRequestMessages(
+              context,
+              requestId: request.id,
+              asCustomer: false,
+              businessId: widget.businessId,
+              service: _service,
+            ),
           ),
         BusinessPayNowSection(
           request: request,

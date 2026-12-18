@@ -20,9 +20,27 @@ bool businessWaitsForPhoto(PackageRequest request) {
       !ask.isCustomerSourced;
 }
 
+/// The customer wrote or spoke and the business has not read it: the request
+/// is "Waiting for you" while it is not over (docs/REQUEST_VOICE.md).
+bool requestHasUnreadMessage(PackageRequest request) =>
+    request.messages.unreadForBusiness &&
+    businessStageOf(request) != BusinessRequestStage.closed;
+
+/// Waiting for the business only because of a message (no price owed).
+bool requestOnlyHasUnreadMessage(PackageRequest request) =>
+    requestHasUnreadMessage(request) &&
+    !(request.status == requestStatusNew && !businessWaitsForPhoto(request)) &&
+    !requestHasWaitingBargain(request);
+
 /// When the business's wait began: when the request arrived, or later, when
 /// the photo it asked for came in. Null when the arrival is not known yet.
 DateTime? waitingSince(PackageRequest request) {
+  // A request that waits only for a customer message waits from that message
+  // (docs/REQUEST_VOICE.md).
+  if (requestOnlyHasUnreadMessage(request)) {
+    final at = request.messages.summary.lastAtMs;
+    if (at > 0) return DateTime.fromMillisecondsSinceEpoch(at);
+  }
   // A customer's "better price" ask starts a new wait (docs/ASK_DISCOUNT.md).
   if (requestHasWaitingBargain(request)) {
     final at = request.bargain.bargain!.askedAtMs;
@@ -45,7 +63,8 @@ List<PackageRequest> waitingForBusiness(Iterable<PackageRequest> requests) {
       .where(
         (r) =>
             (r.status == requestStatusNew && !businessWaitsForPhoto(r)) ||
-            requestHasWaitingBargain(r),
+            requestHasWaitingBargain(r) ||
+            requestHasUnreadMessage(r),
       )
       .toList();
   out.sort((a, b) {

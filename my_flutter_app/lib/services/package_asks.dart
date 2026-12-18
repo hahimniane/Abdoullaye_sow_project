@@ -17,6 +17,7 @@ import 'eastern_clock.dart' show easternWall;
 import 'package_request_compare.dart' show ComparisonRow;
 import 'package_bargain.dart';
 import 'package_requests.dart';
+import 'request_messages.dart';
 
 // ---------------------------------------------------------------------------
 // Limits (docs/ASK_BUSINESSES.md §4 `ASK_TIMER`).
@@ -339,6 +340,7 @@ class AskOffer {
     this.takesOf = 0,
     this.raises = const [],
     this.bargain = BargainView.none,
+    this.messages = RequestMessagesView.none,
   });
 
   factory AskOffer.fromMap(Object? value) {
@@ -380,8 +382,12 @@ class AskOffer {
       takesOf: _int(_map(m['takes'])['of']),
       raises: AskPriceRaise.listOf(m['raises']),
       bargain: BargainView.fromMap(m),
+      messages: RequestMessagesView.fromMap(m),
     );
   }
+
+  /// Voice and typed messages with this business (docs/REQUEST_VOICE.md).
+  final RequestMessagesView messages;
 
   /// Ask for a better price (docs/ASK_DISCOUNT.md) on this business's price.
   final BargainView bargain;

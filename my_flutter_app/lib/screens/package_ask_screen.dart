@@ -26,6 +26,7 @@ import '../widgets/package_request_widgets.dart';
 import '../widgets/price_clarity.dart';
 import '../widgets/request_car_card.dart' show RequestCarsList;
 import 'package_request_detail_screen.dart';
+import 'request_messages_screen.dart';
 import 'package_request_form_screen.dart';
 
 /// What `/package-ask` carries: the ask by its link token.
@@ -644,6 +645,28 @@ class _PackageAskScreenState extends State<PackageAskScreen>
   }
 
   /// "Ask for a better price" (docs/ASK_DISCOUNT.md): one business, once.
+  Future<void> _talk(AskOffer offer) async {
+    final ask = _ask;
+    if (ask == null) return;
+    final chosen = ask.chosen;
+    await openRequestMessages(
+      context,
+      requestId: offer.requestId,
+      asCustomer: true,
+      businessName: offer.businessName,
+      token: widget.token,
+      askId: ask.id,
+      // Before choosing this business it has no number.
+      phoneHidden: chosen?.requestId != offer.requestId,
+      chosenBusinessName:
+          chosen != null && chosen.requestId != offer.requestId
+          ? chosen.businessName
+          : '',
+      service: _service,
+    );
+    if (mounted) await _fetch();
+  }
+
   Future<void> _askBetter(AskOffer offer) async {
     final l10n = AppLocalizations.of(context)!;
     final ask = _ask;
@@ -1017,6 +1040,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           onAnswer: (q) => _sendAnswer(offer, q),
           onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
           onBargain: () => _askBetter(offer),
+          onTalk: () => _talk(offer),
         ),
       const SizedBox(height: AppSpacing.sm),
       Text(
@@ -1273,6 +1297,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
               onAnswer: (q) => _sendAnswer(offer, q),
               onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
               onBargain: () => _askBetter(offer),
+          onTalk: () => _talk(offer),
             ),
         ],
       ],
@@ -1478,11 +1503,15 @@ class AskOfferCard extends StatelessWidget {
     required this.onAnswer,
     this.onQuestionPhoto,
     this.onBargain,
+    this.onTalk,
     this.busy = '',
   });
 
   /// "Ask for a better price" (docs/ASK_DISCOUNT.md): opens the sheet.
   final VoidCallback? onBargain;
+
+  /// "Talk with {business}" (docs/REQUEST_VOICE.md): opens the conversation.
+  final VoidCallback? onTalk;
 
   /// "Add a photo" under a question that asked for one
   /// (docs/REQUEST_FIXES.md §1).
@@ -1748,6 +1777,13 @@ class AskOfferCard extends StatelessWidget {
                 busy: busy.isNotEmpty,
                 onAsk: onBargain,
               ),
+            ),
+          if (onTalk != null && offer.messages.showsTalk)
+            RequestTalkButton(
+              key: Key('ask-talk:${offer.requestId}'),
+              businessName: offer.businessName,
+              unread: offer.messages.unreadForCustomer,
+              onTap: onTalk!,
             ),
           if (canChoose && offer.choosable && hasPrice && !chosen)
             Padding(

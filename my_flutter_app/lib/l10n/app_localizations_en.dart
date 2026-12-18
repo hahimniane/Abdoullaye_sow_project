@@ -27350,4 +27350,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adrSuggestionsLabel => 'Address suggestions';
+
+  @override
+  String rvmTalkWith(String business) {
+    return 'Talk with $business';
+  }
+
+  @override
+  String get rvmBusinessTitle => 'Messages with the customer';
+
+  @override
+  String get rvmTypeHint => 'Type a message';
+
+  @override
+  String get rvmHoldToTalk => 'Hold to talk';
+
+  @override
+  String get rvmSlideCancel => 'Slide to cancel';
+
+  @override
+  String get rvmLetGoSend => 'Let go to send · up to 5:00';
+
+  @override
+  String get rvmVoiceExpired => 'Voice message (expired)';
+
+  @override
+  String rvmOnlyYouAnd(String business) {
+    return 'Only you and $business see this.';
+  }
+
+  @override
+  String get rvmPhoneHidden =>
+      'Your phone number stays hidden until you choose a business.';
+
+  @override
+  String rvmChoseClosed(String business) {
+    return 'You chose $business. This conversation is closed. You can still read it.';
+  }
+
+  @override
+  String get rvmClosedSupport =>
+      'This conversation is closed. A problem? Contact Laawol Support';
+
+  @override
+  String get rvmContactSupport => 'Contact Laawol Support';
+
+  @override
+  String get rvmClosedBusiness =>
+      'This conversation is closed. You can still read it.';
+
+  @override
+  String get rvmMicBlocked => 'Allow the microphone to send a voice message.';
+
+  @override
+  String rvmSentBy(String name) {
+    return 'Sent by $name';
+  }
+
+  @override
+  String get rvmNewFromCustomer => 'New message from the customer';
+
+  @override
+  String get rvmSend => 'Send';
+
+  @override
+  String get rvmEmpty => 'No messages yet. Say hello.';
+
+  @override
+  String get rvmErrClosed => 'This conversation is closed.';
+
+  @override
+  String get rvmErrEmpty => 'Type a message first.';
+
+  @override
+  String get rvmErrTooLong =>
+      'That message is too long. Keep it under 1,000 characters.';
+
+  @override
+  String get rvmErrVoiceShort =>
+      'That voice message is too short. Hold the microphone a little longer.';
+
+  @override
+  String get rvmErrVoiceLong =>
+      'That voice message is too long. The limit is 5:00.';
+
+  @override
+  String get rvmErrNotAllowed => 'You cannot send messages on this request.';
 }

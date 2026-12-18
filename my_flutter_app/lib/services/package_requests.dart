@@ -19,6 +19,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
 import 'package_bargain.dart';
+import 'request_messages.dart';
 
 import '../utils/callable_data.dart' show callableMap;
 import '../utils/money_input.dart' show parseMoneyCents;
@@ -1089,6 +1090,7 @@ class PackageRequest {
     this.photoAsk,
     this.contactSealed = false,
     this.bargain = BargainView.none,
+    this.messages = RequestMessagesView.none,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -1183,8 +1185,13 @@ class PackageRequest {
       photoAsk: RequestPhotoAsk.fromMap(d['photoAsk']),
       contactSealed: d['contactSealed'] == true,
       bargain: BargainView.fromMap(d),
+      messages: RequestMessagesView.fromMap(d),
     );
   }
+
+  /// Voice and typed messages (docs/REQUEST_VOICE.md): the summary and
+  /// whether the conversation is open.
+  final RequestMessagesView messages;
 
   /// Ask for a better price (docs/ASK_DISCOUNT.md): the customer's ask and
   /// the business's answer, and whether the customer may ask now.

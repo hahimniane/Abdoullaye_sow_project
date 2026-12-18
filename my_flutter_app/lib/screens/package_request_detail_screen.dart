@@ -28,6 +28,7 @@ import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
 import '../widgets/send_less_block.dart';
+import 'request_messages_screen.dart';
 import 'package_request_form_screen.dart'
     show PickedRequestPhoto, RequestPhotoPicker, pickRequestPhoto;
 
@@ -328,6 +329,22 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
       showSuccessSnackBar(context, l10n.brgSentDone);
     }
     await _fetch();
+  }
+
+  Future<void> _talk(PackageRequest request) async {
+    await openRequestMessages(
+      context,
+      requestId: request.id,
+      asCustomer: true,
+      businessName: request.businessName,
+      token: _token,
+      // Before the customer accepts, the business has no number.
+      phoneHidden:
+          request.status == requestStatusNew ||
+          request.status == requestStatusEstimateSent,
+      service: _service,
+    );
+    if (mounted) await _fetch();
   }
 
   /// "I will send less": the price shown before the tap is the one the
@@ -731,6 +748,13 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
             totalCents: request.totalCents,
             busy: _busy.isNotEmpty,
             onAsk: () => _askBetter(request),
+          ),
+        // Voice and typed messages (docs/REQUEST_VOICE.md).
+        if (_token.isNotEmpty && request.messages.showsTalk)
+          RequestTalkButton(
+            businessName: request.businessName,
+            unread: request.messages.unreadForCustomer,
+            onTap: () => _talk(request),
           ),
         CustomerPayNowCard(
           request: request,

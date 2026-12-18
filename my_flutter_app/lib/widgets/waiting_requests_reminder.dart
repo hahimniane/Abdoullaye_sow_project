@@ -396,6 +396,16 @@ class _WaitingRow extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (requestHasUnreadMessage(request))
+                      Text(
+                        l10n.rvmNewFromCustomer,
+                        key: Key('waiting-requests-message-${request.id}'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.errorRed,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     if (waited != null)
                       Text(
                         l10n.wrqWaiting(waitSpanText(l10n, waited)),

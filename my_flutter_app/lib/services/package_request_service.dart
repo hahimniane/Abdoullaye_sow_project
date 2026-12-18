@@ -17,6 +17,7 @@ import 'business_activity_queries.dart'
 import 'business_price_list.dart';
 import 'package_asks.dart';
 import 'package_requests.dart';
+import 'request_messages.dart';
 import 'waiting_package_service.dart'
     show ContainerCallableCaller, callContainerCallable;
 
@@ -167,6 +168,15 @@ abstract interface class PackageRequestService {
 
   /// The business's answer: `answerBetterPrice` (yes / counter / best).
   Future<BargainAnswered> answerBetterPrice(Map<String, Object?> payload);
+
+  /// Voice and typed messages (docs/REQUEST_VOICE.md): `requestMessages`
+  /// `action: "list"`. Marks the caller's side read.
+  Future<RequestMessagesList> listRequestMessages(
+    Map<String, Object?> payload,
+  );
+
+  /// `requestMessages` `action: "send"` (text or voice); answers the message.
+  Future<RequestMessage?> sendRequestMessage(Map<String, Object?> payload);
 
   /// The signed-in customer's own asks, newest first.
   Stream<List<AskSummary>> watchMyAsks(String uid);
@@ -525,6 +535,21 @@ class FirebasePackageRequestService implements PackageRequestService {
     Map<String, Object?> payload,
   ) async =>
       BargainAnswered.fromResponse(await _call('answerBetterPrice', payload));
+
+  @override
+  Future<RequestMessagesList> listRequestMessages(
+    Map<String, Object?> payload,
+  ) async => RequestMessagesList.fromResponse(
+    await _call('requestMessages', payload),
+  );
+
+  @override
+  Future<RequestMessage?> sendRequestMessage(
+    Map<String, Object?> payload,
+  ) async {
+    final data = await _call('requestMessages', payload);
+    return RequestMessage.fromMap(data is Map ? data['message'] : null);
+  }
 
   @override
   Stream<List<AskSummary>> watchMyAsks(String uid) => packageAsksMineSpec(uid)

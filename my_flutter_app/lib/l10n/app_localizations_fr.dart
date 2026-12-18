@@ -27748,4 +27748,92 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get adrSuggestionsLabel => 'Suggestions d’adresse';
+
+  @override
+  String rvmTalkWith(String business) {
+    return 'Parler avec $business';
+  }
+
+  @override
+  String get rvmBusinessTitle => 'Messages avec le client';
+
+  @override
+  String get rvmTypeHint => 'Tapez un message';
+
+  @override
+  String get rvmHoldToTalk => 'Maintenez pour parler';
+
+  @override
+  String get rvmSlideCancel => 'Glissez pour annuler';
+
+  @override
+  String get rvmLetGoSend => 'Relâchez pour envoyer · jusqu\'à 5:00';
+
+  @override
+  String get rvmVoiceExpired => 'Message vocal (expiré)';
+
+  @override
+  String rvmOnlyYouAnd(String business) {
+    return 'Seuls vous et $business voyez ceci.';
+  }
+
+  @override
+  String get rvmPhoneHidden =>
+      'Votre numéro reste caché jusqu\'à ce que vous choisissiez une entreprise.';
+
+  @override
+  String rvmChoseClosed(String business) {
+    return 'Vous avez choisi $business. Cette conversation est fermée. Vous pouvez toujours la lire.';
+  }
+
+  @override
+  String get rvmClosedSupport =>
+      'Cette conversation est fermée. Un problème ? Contactez le support Laawol';
+
+  @override
+  String get rvmContactSupport => 'Contacter le support Laawol';
+
+  @override
+  String get rvmClosedBusiness =>
+      'Cette conversation est fermée. Vous pouvez toujours la lire.';
+
+  @override
+  String get rvmMicBlocked =>
+      'Autorisez le micro pour envoyer un message vocal.';
+
+  @override
+  String rvmSentBy(String name) {
+    return 'Envoyé par $name';
+  }
+
+  @override
+  String get rvmNewFromCustomer => 'Nouveau message du client';
+
+  @override
+  String get rvmSend => 'Envoyer';
+
+  @override
+  String get rvmEmpty => 'Aucun message pour l\'instant. Dites bonjour.';
+
+  @override
+  String get rvmErrClosed => 'Cette conversation est fermée.';
+
+  @override
+  String get rvmErrEmpty => 'Tapez d\'abord un message.';
+
+  @override
+  String get rvmErrTooLong =>
+      'Ce message est trop long. Gardez moins de 1 000 caractères.';
+
+  @override
+  String get rvmErrVoiceShort =>
+      'Ce message vocal est trop court. Maintenez le micro un peu plus longtemps.';
+
+  @override
+  String get rvmErrVoiceLong =>
+      'Ce message vocal est trop long. La limite est de 5:00.';
+
+  @override
+  String get rvmErrNotAllowed =>
+      'Vous ne pouvez pas envoyer de messages sur cette demande.';
 }

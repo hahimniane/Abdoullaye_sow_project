@@ -6,6 +6,7 @@ import 'package:my_flutter_app/services/package_asks.dart';
 import 'package:my_flutter_app/services/package_bargain.dart';
 import 'package:my_flutter_app/services/package_request_service.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
+import 'package:my_flutter_app/services/request_messages.dart';
 
 /// A [PackageRequestService] for widget tests: records every call, answers
 /// from what the test set, and refuses with [refuse] when it names a call.
@@ -338,6 +339,33 @@ class FakePackageRequests implements PackageRequestService {
   ) async {
     await _record('answerBetterPrice', payload);
     return bargainAnswered;
+  }
+
+  /// What `requestMessages` answers: the list, and the refusal a send gets.
+  RequestMessagesList messagesList = const RequestMessagesList();
+  RequestFailure? messageRefusal;
+
+  @override
+  Future<RequestMessagesList> listRequestMessages(
+    Map<String, Object?> payload,
+  ) async {
+    await _record('requestMessages', payload);
+    return messagesList;
+  }
+
+  @override
+  Future<RequestMessage?> sendRequestMessage(
+    Map<String, Object?> payload,
+  ) async {
+    await _record('requestMessages', payload);
+    final refusal = messageRefusal;
+    if (refusal != null) throw refusal;
+    return RequestMessage(
+      id: 'm${calls.length}',
+      fromCustomer: true,
+      isVoice: payload['kind'] == 'voice',
+      text: '${payload['text'] ?? ''}',
+    );
   }
 
   final myAsks = StreamController<List<AskSummary>>.broadcast();
