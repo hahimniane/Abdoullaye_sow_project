@@ -134,3 +134,35 @@ The business console reads the request doc (`bargain`).
   files with @metadata).
 - US dates.
 - Pictures and few words; 44px taps; 16px padding.
+
+## Change 2026-12-18 evening (owner): the limit is never shown to the customer
+
+The owner: "we don't have to show this to the customer". The customer never
+sees the business's percent, the floor, or "Lowest you can ask". They see the
+price and type what they want.
+
+- Server views for the CUSTOMER (request view, ask offers, `publicBargain`)
+  drop `floorCents`, `bargainFloorCents` and `bargainMaxPercent`. The stored
+  `bargain.floorCents` stays (server-only). Business/staff views may keep the
+  business's own setting.
+- A typed price below the floor: instant refusal `bargain_too_low` with
+  `details: {triesLeft}` and NO floor. It does NOT use up the one ask.
+  The request counts it: `bargainTooLowCount` (int, written in the same
+  transaction, then the callable throws after commit).
+- 3 too-low tries per business per request (`BARGAIN.MAX_TOO_LOW = 3`). After
+  the 3rd, bargaining on that price is closed: `bargainState` gives
+  `open:false, code:"bargain_no_tries", reason:"tries"`. The third refusal
+  carries `triesLeft: 0`.
+- Customer words (EN / FR):
+  - too low, tries left: "That is too low for {business}. Try a higher price."
+    / "C'est trop bas pour {business}. Essayez un prix plus haut."
+    plus "{n} tries left" / "Encore {n} essais" (1: "1 try left" / "Encore 1 essai").
+  - no tries left (reason tries): "That is too low for {business}. You can
+    still choose their price of {price}." / "C'est trop bas pour {business}.
+    Vous pouvez toujours choisir leur prix de {price}."
+  - The ask sheet shows "Their price: $X" and the money box only: no
+    "Lowest you can ask", no percent. Note under it: "You can ask {business}
+    once. If they do not answer, their price stays and you can still choose it."
+  - Client-side checks keep only: a number > 0 and below their price
+    (`bargain_not_lower`). The floor check is server-only.
+- Business side unchanged (alert, three answers, settings switch + percent).
