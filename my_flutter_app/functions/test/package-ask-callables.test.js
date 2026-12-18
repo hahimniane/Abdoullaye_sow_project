@@ -1679,9 +1679,14 @@ describe("asking for a better price", () => {
     const sent4 = await ask(["A", "B"]);
     const b4 = await childOf(sent4.askId, "B");
     const seen = await offerOf(sent4.token, b4.id);
-    assert.equal(seen.bargainMaxPercent, 20);
-    assert.equal(seen.bargainFloorCents,
-        Math.ceil(b4.estimate.totalCents * 0.8));
+    // The customer never sees the business's limit.
+    assert.equal(seen.bargainMaxPercent, undefined);
+    assert.equal(seen.bargainFloorCents, undefined);
+    assert.equal(seen.bargainOpen, true);
+    // 15% off fits a 20% setting (it would be too low under 10%).
+    await askFor(sent4.token, b4.id, Math.ceil(b4.estimate.totalCents * 0.85));
+    assert.equal((await offerOf(sent4.token, b4.id)).bargain.state,
+        "waiting");
     await settings({on: true, maxPercent: 10});
   });
 
