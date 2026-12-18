@@ -7976,6 +7976,8 @@ export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
 // than one English source must name its English here; french-dom.test.ts fails
 // on any new ambiguous pair that is not resolved in this table.
 export const REVERSE_PREFERENCES: Record<string, string> = {
+  // Support's button and the request messages' mic say the same in French.
+  "Enregistrer un message vocal": "Record voice note",
   // "Ajouter un colis" also says "Add a package" (air, docs/PACKAGE_INSIDE.md).
   "Ajouter un colis": "Add a piece",
   "Je le dépose sur place": "I drop it off at the business",
