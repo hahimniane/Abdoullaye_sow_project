@@ -928,7 +928,24 @@ const BUSINESS_TODAY_TRANSLATIONS: Record<string, string> = {
   "Online orders": "Commandes en ligne",
 };
 
+// Search-first address entry (docs/ADDRESS_ENTRY.md). Shared by the text and
+// attribute (placeholder, aria-label) dictionaries.
+const ADDRESS_ENTRY_TRANSLATIONS: Record<string, string> = {
+  "Start typing your address": "Commencez à taper votre adresse",
+  "Use my current location": "Utiliser ma position actuelle",
+  "Enter the address yourself": "Saisir l’adresse moi-même",
+  "Apt, suite, floor (optional)": "Appartement, étage (facultatif)",
+  "United States": "États-Unis",
+  "No suggestions right now. You can type the address.":
+    "Pas de suggestions pour l’instant. Vous pouvez taper l’adresse.",
+  "Add the building number.": "Ajoutez le numéro de l’immeuble.",
+  "We could not load that address. Try another or enter it yourself.":
+    "Nous n’avons pas pu charger cette adresse. Essayez-en une autre ou saisissez-la vous-même.",
+  "Search instead": "Rechercher plutôt",
+};
+
 export const TEXT_TRANSLATIONS: Record<string, string> = {
+  ...ADDRESS_ENTRY_TRANSLATIONS,
   // Laawol points (customer/points-panel.tsx).
   "Points": "Points",
   "Laawol points and rewards": "Points Laawol et récompenses",
@@ -7849,6 +7866,7 @@ Object.assign(TEXT_TRANSLATIONS, {
 });
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
+  ...ADDRESS_ENTRY_TRANSLATIONS,
   "Example: show the label": "Exemple : montrez l’étiquette",
   "Your photo": "Votre photo",
   "Invite code": "Code d’invitation",

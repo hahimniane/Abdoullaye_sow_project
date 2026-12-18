@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import { ArrowLeft, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, X } from "lucide-react";
 
+import { StructuredAddressFields } from "@/components/address-autocomplete";
+import { EMPTY_STRUCTURED_ADDRESS, composeAddressLine, type StructuredAddress } from "@/lib/address-fields";
 import { CarLineCard } from "@/components/car-line-card";
 import { CountryWaitlistForm } from "@/components/country-waitlist-form";
 import { CustomerPhoneField } from "@/components/customer-phone-field";
@@ -274,6 +276,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const [reload, setReload] = useState(0);
   const [step, setStep] = useState<Step>("where");
   const [draft, setDraft] = useState<SendDraft>(() => emptySendDraft({ name: senderName, phone: senderPhone }));
+  // The pickup address as named fields; the draft keeps the composed line.
+  const [pickupParts, setPickupParts] = useState<StructuredAddress>(() => ({ ...EMPTY_STRUCTURED_ADDRESS, streetLine: draft.pickupAddress }));
+  useEffect(() => {
+    // A restored or cleared draft changes the line from outside this field.
+    setPickupParts((current) => (composeAddressLine(current) === draft.pickupAddress ? current : { ...EMPTY_STRUCTURED_ADDRESS, streetLine: draft.pickupAddress }));
+  }, [draft.pickupAddress]);
   const [quotes, setQuotes] = useState<PickupQuote[]>([]);
   const [quotedKey, setQuotedKey] = useState("");
   const [quoting, setQuoting] = useState(false);
@@ -1543,19 +1551,20 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             {viaBusiness && modeOpts[0]?.collect.areas && (
               <p className="pkr-hint"><span>Areas covered:</span> <span data-no-translate>{modeOpts[0].collect.areas}</span></p>
             )}
-            <label className="pkr-field">
-              <span>Pickup address</span>
-              <input
-                autoComplete="street-address"
-                maxLength={REQUEST_LIMITS.address}
-                onChange={(event) => { setQuoteError(""); update({ pickupAddress: event.target.value }); }}
-                placeholder={lang === "fr" ? "Rue, ville, État, code postal" : "Street, city, state, ZIP"}
-                value={draft.pickupAddress}
-                {...fieldFlags(shownHandoff, ["pickup_address_required", "text_too_long"], "pkr-address-error")}
+            <div className="pkr-field">
+              <StructuredAddressFields
+                idPrefix="pkr-pickup"
+                onChange={(parts) => {
+                  setQuoteError("");
+                  setPickupParts(parts);
+                  update({ pickupAddress: composeAddressLine(parts) });
+                }}
+                streetLabel="Pickup address"
+                suggestionsEnabled
+                value={pickupParts}
               />
-              <small className="pkr-hint" data-no-translate>{lang === "fr" ? "Rue, ville, État, code postal" : "Street, city, state, ZIP"}</small>
               <FieldError codes={shownHandoff} id="pkr-address-error" show={["pickup_address_required", "text_too_long"]} text={shownHandoff.includes("pickup_address_required") ? (lang === "fr" ? "Indiquez l’adresse de collecte : rue, ville, État et code postal." : "Enter the pickup address: street, city, state and ZIP.") : undefined} />
-            </label>
+            </div>
             <p className="pkr-hint">The pickup fee depends on the address. You see each business&apos;s fee next.</p>
           </div>
         )}
