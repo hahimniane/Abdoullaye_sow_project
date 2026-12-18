@@ -9854,6 +9854,35 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Sending": "Contenu de l’envoi",
   "Told": "Prévenu",
 });
+// Voice and typed messages on a request (docs/REQUEST_VOICE.md).
+const REQUEST_MESSAGE_TRANSLATIONS: Record<string, string> = {
+  "Type a message": "Tapez un message",
+  "Record a voice message": "Enregistrer un message vocal",
+  "Stop and send": "Arrêter et envoyer",
+  "Click to send · up to 5:00": "Cliquez pour envoyer · jusqu’à 5:00",
+  "Allow the microphone to send a voice message.": "Autorisez le micro pour envoyer un message vocal.",
+  "This conversation is closed.": "Cette conversation est fermée.",
+  "That message is too long. Keep it under 1,000 letters.": "Ce message est trop long. Gardez-le sous 1 000 caractères.",
+  "Type a message first.": "Tapez d’abord un message.",
+  "That voice message is too long. The most is 5 minutes.": "Ce message vocal est trop long. Le maximum est de 5 minutes.",
+  "That voice message is too short. Talk for at least 1 second.": "Ce message vocal est trop court. Parlez au moins 1 seconde.",
+  "You cannot send messages here.": "Vous ne pouvez pas envoyer de messages ici.",
+  "Too many messages. Wait a little and try again.": "Trop de messages. Attendez un peu et réessayez.",
+  "We could not send that. Check your connection and try again.": "Envoi impossible. Vérifiez votre connexion et réessayez.",
+  "No messages yet.": "Aucun message pour le moment.",
+  "Voice message (expired)": "Message vocal (expiré)",
+  "Voice message": "Message vocal",
+  "Play voice message": "Écouter le message vocal",
+  "Could not play this message.": "Lecture impossible.",
+  "This conversation is closed. A problem?": "Cette conversation est fermée. Un problème ?",
+  "Contact Laawol Support": "Contacter le support Laawol",
+  "Messages with the customer": "Messages avec le client",
+  "New message from the customer": "Nouveau message du client",
+  "Conversations": "Conversations",
+  "No conversations yet.": "Aucune conversation pour le moment.",
+};
+Object.assign(TEXT_TRANSLATIONS, REQUEST_MESSAGE_TRANSLATIONS);
+Object.assign(ATTRIBUTE_TRANSLATIONS, REQUEST_MESSAGE_TRANSLATIONS);
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };
 const frenchDictionary = buildReverseDictionary([
   TEXT_TRANSLATIONS,

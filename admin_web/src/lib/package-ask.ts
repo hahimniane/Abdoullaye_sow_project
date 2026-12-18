@@ -14,6 +14,7 @@ import { clarityOf, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import { pieceKindLabel } from "./piece-drafts.ts";
 import { readBargainInfo, type BargainInfo } from "./package-bargain.ts";
+import { readMessageSummary, type MessageSummary } from "./request-messages.ts";
 import {
   PICKUP_HOURS,
   parseWindow,
@@ -101,6 +102,8 @@ export type AskOffer = {
   when: AskWhen;
   /** docs/ASK_DISCOUNT.md: may the customer ask this business for a better price, and what came of it. */
   bargain?: BargainInfo;
+  /** docs/REQUEST_VOICE.md: the conversation with this business (summary, open, closed reason). */
+  messages?: MessageSummary;
 };
 
 export type AskChosen = {
@@ -212,6 +215,7 @@ function readOffer(value: unknown): AskOffer {
     sentAt: str(v.sentAt, 40),
     choosable: v.choosable === true,
     bargain: readBargainInfo(v),
+    messages: readMessageSummary(v),
     questions: list(v.questions).map((q) => ({
       id: str(row(q).id, 80),
       text: str(row(q).text, 600),

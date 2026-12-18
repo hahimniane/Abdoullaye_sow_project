@@ -7,7 +7,7 @@
 // (support-cases-panel.tsx) reads the messages and passes them in; the
 // decisions about what each message is live in lib/whatsapp-conversations.ts.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRightLeft,
   CheckCheck,
@@ -31,6 +31,7 @@ import {
 
 import { AttachmentPreview } from "@/components/support/attachment-preview";
 import { UserText } from "@/components/user-text";
+import { useVoiceRecorder } from "@/components/voice-recorder";
 import { asDate, currentLanguage, currentLocale } from "@/lib/format";
 import type { ActionConfirmationOptions } from "@/lib/action-confirmation";
 import type { SupportAttachmentPayload } from "@/lib/support-attachments";
@@ -39,17 +40,14 @@ import {
   INBOX_MODES,
   inboxModeOf,
   type InboxMode,
-  MAX_VOICE_NOTE_MS,
   WHATSAPP_STATE_LABELS,
   WHATSAPP_STATE_TONES,
-  chooseRecorderMime,
   conversationPackages,
   deliveryResultText,
   deliveryTick,
   durationText,
   messageMedia,
   packageContainerStatusText,
-  recordingFile,
   whatsappMessageKind,
   whatsappStateOf,
   handoffOptionsFrom,
@@ -334,8 +332,6 @@ export function WhatsAppMessageBubble({ message }: { message: FirestoreRow }) {
 // Voice notes.
 // ---------------------------------------------------------------------------
 
-type RecorderState = "idle" | "starting" | "recording" | "ready";
-
 function VoiceNoteRecorder({
   disabled,
   sending,
@@ -345,104 +341,9 @@ function VoiceNoteRecorder({
   sending: boolean;
   onSend: (file: File) => Promise<boolean>;
 }) {
-  const supported = typeof window !== "undefined" &&
-    typeof window.MediaRecorder !== "undefined" &&
-    Boolean(navigator.mediaDevices?.getUserMedia);
-  const choice = useMemo(
-    () => (supported ? chooseRecorderMime((mime) => window.MediaRecorder.isTypeSupported(mime)) : { recorderMime: "", playsOnWhatsApp: false }),
-    [supported],
-  );
-  const [state, setState] = useState<RecorderState>("idle");
-  const [elapsed, setElapsed] = useState(0);
-  const [error, setError] = useState("");
-  const [recording, setRecording] = useState<{ file: File; url: string; playsOnWhatsApp: boolean } | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<number | null>(null);
-  const startedAtRef = useRef(0);
-  const discardRef = useRef(false);
-
-  const stopTracks = useCallback(() => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  // Leaving the thread mid-recording stops the microphone and forgets it.
-  useEffect(() => () => {
-    discardRef.current = true;
-    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
-    stopTracks();
-  }, [stopTracks]);
-  useEffect(() => () => {
-    if (recording) URL.revokeObjectURL(recording.url);
-  }, [recording]);
-
-  async function start() {
-    if (!supported || state !== "idle" || disabled) return;
-    setError("");
-    setState("starting");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const recorder = choice.recorderMime
-        ? new MediaRecorder(stream, { mimeType: choice.recorderMime })
-        : new MediaRecorder(stream);
-      recorderRef.current = recorder;
-      chunksRef.current = [];
-      discardRef.current = false;
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) chunksRef.current.push(event.data);
-      };
-      recorder.onstop = () => {
-        stopTracks();
-        if (discardRef.current) {
-          setState("idle");
-          return;
-        }
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || choice.recorderMime });
-        const file = recordingFile(blob.type, choice.recorderMime, Date.now());
-        setRecording({
-          file: new File([blob], file.fileName, { type: file.mimeType }),
-          url: URL.createObjectURL(blob),
-          playsOnWhatsApp: file.playsOnWhatsApp,
-        });
-        setState("ready");
-      };
-      recorder.start();
-      startedAtRef.current = Date.now();
-      setElapsed(0);
-      setState("recording");
-      timerRef.current = window.setInterval(() => {
-        const ms = Date.now() - startedAtRef.current;
-        setElapsed(ms);
-        if (ms >= MAX_VOICE_NOTE_MS && recorder.state === "recording") recorder.stop();
-      }, 250);
-    } catch {
-      stopTracks();
-      setState("idle");
-      setError("The microphone is not available. Allow it in your browser and try again.");
-    }
-  }
-
-  function stop() {
-    if (recorderRef.current && recorderRef.current.state === "recording") recorderRef.current.stop();
-  }
-
-  function cancelRecording() {
-    discardRef.current = true;
-    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
-    else setState("idle");
-  }
-
-  function discard() {
-    setRecording(null);
-    setState("idle");
-  }
+  // The recorder itself is shared with request messages (components/voice-recorder.tsx).
+  const { supported, state, elapsed, blocked, recording, start, stop, cancel: cancelRecording, discard } = useVoiceRecorder();
+  const error = blocked ? "The microphone is not available. Allow it in your browser and try again." : "";
 
   async function send() {
     if (!recording || sending) return;

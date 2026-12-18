@@ -5,6 +5,7 @@ import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
 import { BargainBlock } from "@/components/bargain-block";
+import { TalkButton } from "@/components/request-messages";
 import { askFailureOf, askPayload as bargainAskPayload, type AskFailure } from "@/lib/package-bargain";
 import { ForAllNote, PriceRaiseNote, SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -587,6 +588,16 @@ export function PackageAskPage({ token }: { token: string }) {
               {offer.note && <p className="pkr-note" data-no-translate>{offer.note}</p>}
               {offer.totalCents !== null && offer.state !== "declined" && offer.state !== "chosen" && view.status === "open" && (
                 <BargainBlock disabled={busy !== ""} businessName={offer.businessName} info={offer.bargain} lang={lang} onAsk={(cents) => askBetter(offer, cents)} totalCents={offer.totalCents} />
+              )}
+              {offer.state !== "declined" && offer.messages && (offer.messages.open || offer.messages.count > 0) && (
+                <TalkButton
+                  base={{ requestId: offer.requestId, businessId: offer.businessId, token, askId: view.id }}
+                  businessName={offer.businessName}
+                  chosenBusiness={offer.messages.closedReason === "chosen_other" ? view.chosen?.businessName ?? "" : ""}
+                  hidePhone={!view.chosen}
+                  lang={lang}
+                  summary={offer.messages}
+                />
               )}
               {(badge || offer.state === "chosen" || mayChoose(view, offer)) && (
                 <div className="pkr-ask-card-foot">

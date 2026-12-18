@@ -6,6 +6,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { RING_SILENCE_EVENT } from "@/lib/request-ring";
 import { currentLanguage } from "@/lib/format";
+import { AdminConversations } from "@/components/request-messages";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
 import {
   itemLabel,
@@ -108,6 +109,7 @@ export function WaitingRequestsReminder({ rows, onOpen }: Props) {
                         <span className="wr-item-main" data-no-translate>{itemLabel(item, l)}</span>
                         <span className="wr-item-meta">
                           {item.isAsk && <span className="wr-tag">Comparing prices</span>}
+                          {item.hasMessage && <span className="wr-tag">New message from the customer</span>}
                           <span data-no-translate>{waitingForText(item, now, l)}</span>
                           {left && (
                             <span className="wr-left" data-no-translate><Clock3 aria-hidden="true" size={13} /> {left}</span>
@@ -195,9 +197,11 @@ export function WaitingTooLong({ rows, error }: { rows: readonly unknown[]; erro
                 <span className="wr-item-main" data-no-translate>{itemLabel(item, l)}</span>
                 <span className="wr-item-meta">
                   {item.isAsk && <span className="wr-tag">Comparing prices</span>}
+                          {item.hasMessage && <span className="wr-tag">New message from the customer</span>}
                   <span className="wr-late" data-no-translate>{waitingForText(item, now, l)}</span>
                   {left && <span className="wr-left" data-no-translate><Clock3 aria-hidden="true" size={13} /> {left}</span>}
                 </span>
+                <AdminConversations lang={l} requestId={item.id} />
               </li>
             );
           })}

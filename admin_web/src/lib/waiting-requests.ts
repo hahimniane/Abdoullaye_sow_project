@@ -8,6 +8,7 @@
  */
 import { bargainAskedAtMs, bargainIsWaiting } from "./package-bargain-settings.ts";
 import { requestSummaryText } from "./package-box.ts";
+import { hasUnreadForBusiness, readMessageSummary } from "./request-messages.ts";
 import { askedPhotoCameMs, businessWaitsForPhoto } from "./package-photo-ask.ts";
 
 type Lang = "en" | "fr";
@@ -34,15 +35,21 @@ export type WaitingItem = {
   /** A price comparison's end (0 for an ordinary request). */
   answerByMs: number;
   isAsk: boolean;
+  /** The customer wrote or spoke (docs/REQUEST_VOICE.md): "New message from the customer". */
+  hasMessage: boolean;
   businessId: string;
   businessName: string;
 };
+
+const CLOSED_STATUSES = new Set(["cancelled", "declined", "expired", "delivered", "closed"]);
 
 /**
  * A request still waiting for the business: status "new" (no price sent yet) and not waiting for a photo the
  * business asked for (Nensona, 12/16/2026: asked at 1:45 PM, still told "1 customer is waiting for your price").
  */
 export function isWaitingForBusiness(row: unknown): boolean {
+  // A customer message the business has not opened waits for the business, whatever the status.
+  if (hasUnreadForBusiness(row) && !CLOSED_STATUSES.has(str(asRow(row).status, 40))) return true;
   if (str(asRow(row).status, 40) === "estimate_sent") return bargainIsWaiting(row);
   return str(asRow(row).status, 40) === "new" && !businessWaitsForPhoto(row);
 }
@@ -61,9 +68,12 @@ export function waitingItems(rows: readonly unknown[], lang: Lang): WaitingItem[
         who: str(asRow(row.sender).name, 60),
         what: requestSummaryText(row.pieces, lang),
         // A customer asking for a better price: the wait began when they asked.
-        sinceMs: bargainIsWaiting(row) ? bargainAskedAtMs(row) : Math.max(millis(row.createdAtMs) || millis(row.createdAt), askedPhotoCameMs(row)),
+        sinceMs: hasUnreadForBusiness(row) && str(row.status, 40) !== "new"
+          ? readMessageSummary(row).lastAtMs || millis(row.createdAtMs)
+          : bargainIsWaiting(row) ? bargainAskedAtMs(row) : Math.max(millis(row.createdAtMs) || millis(row.createdAt), askedPhotoCameMs(row)),
         answerByMs: isAsk ? millis(ask.answerByMs) : 0,
         isAsk,
+        hasMessage: hasUnreadForBusiness(row),
         businessId: str(row.businessId, 120),
         businessName: str(row.businessName, 120),
       };

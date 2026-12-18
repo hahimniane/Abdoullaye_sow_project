@@ -38,6 +38,8 @@ import {
   type PublicRequest,
 } from "@/lib/package-requests";
 import { BargainBlock } from "@/components/bargain-block";
+import { TalkButton } from "@/components/request-messages";
+import { readMessageSummary } from "@/lib/request-messages";
 import { askFailureOf, askPayload as bargainAskPayload, readBargainInfo, type AskFailure } from "@/lib/package-bargain";
 import { LinePrice, PriceRaiseNote, SavingLines } from "@/components/price-clarity";
 import { notTakenText, readDeclined, readRaises } from "@/lib/package-ask";
@@ -367,6 +369,12 @@ export function PackageEstimatePage({ token }: { token: string }) {
       {estimate && (state === "confirm" || state === "price_dropped") && (
         <BargainBlock disabled={Boolean(busy)} info={readBargainInfo(request)} businessName={request.business.name} lang={lang} onAsk={askBetter} totalCents={estimate.totalCents} />
       )}
+      {(() => {
+        const summary = readMessageSummary(request);
+        return summary.open || summary.count > 0 ? (
+          <TalkButton base={{ requestId: request.id, token }} businessName={request.business.name} lang={lang} summary={summary} />
+        ) : null;
+      })()}
       {estimate?.listChange && open && (
         <p className="pkr-banner warn" role="status"><span>You changed your list. The discount was for everything, so this is the normal price.</span></p>
       )}

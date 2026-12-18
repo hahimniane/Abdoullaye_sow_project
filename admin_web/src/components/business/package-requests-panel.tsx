@@ -11,6 +11,7 @@ import {
   History,
   Lock,
   MapPin,
+  MessageCircle,
   Phone,
   RefreshCw,
   Search,
@@ -22,6 +23,8 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { BusinessMessagesBlock } from "@/components/request-messages";
+import { readMessageSummary } from "@/lib/request-messages";
 import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
 import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-ask-box";
 import { pieceDescriptionAddsToBox, requestSummaryText } from "@/lib/package-box";
@@ -462,6 +465,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                   <small className="pkq-lock"><Lock aria-hidden="true" size={13} /> <span data-no-translate>{lock.name}</span> <span>is writing the estimate</span></small>
                 )}
                 <WhatsAppLine row={row} />
+                <NewMessageLine row={row} />
               </button>
               </Fragment>
             );
@@ -587,6 +591,12 @@ function BargainNotice({ business, onOpenSettings }: { business: FirestoreRow | 
       <button aria-label="Dismiss" className="lst-icon-btn" onClick={dismiss} style={{ minHeight: 44, minWidth: 44 }} type="button"><X aria-hidden="true" size={18} /></button>
     </p>
   );
+}
+
+/** "New message from the customer" on a request whose customer wrote or spoke (docs/REQUEST_VOICE.md). */
+function NewMessageLine({ row }: { row: Row }) {
+  if (readMessageSummary(row).unreadForBusiness === 0) return null;
+  return <small className="rvm-badge"><MessageCircle aria-hidden="true" size={14} /> <span>New message from the customer</span></small>;
 }
 
 function ListChangeLine({ row }: { row: Row }) {
@@ -1268,6 +1278,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           <HistoryList row={row} />
           {error && <div className="lst-form-error" ref={errorRef} role="alert">{error}</div>}
         </div>
+        <div className="lst-modal-body" style={{ paddingTop: 0 }}><BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} /></div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost danger" disabled={Boolean(busy)} onClick={() => setClosing(true)} type="button"><XCircle size={16} aria-hidden="true" /> {isAsk ? "Not for us" : status === "confirmed" ? "Cancel request" : "Decline request"}</button>
           {status === "estimate_sent" && estimate && !isAsk && !requestContactSealed(row) && (
@@ -1574,6 +1585,7 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
           {estimate && <p className="pkq-total"><span>Estimated total</span> <strong data-no-translate>{moneyText(estimate.totalCents, l)}</strong></p>}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
         </div>
+        <div className="lst-modal-body" style={{ paddingTop: 0 }}><BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} /></div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost" onClick={onClose} type="button">Close</button>
         </footer>
