@@ -9896,6 +9896,8 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Nobody is waiting for Laawol": "Personne n’attend Laawol",
   "Oldest wait": "Attente la plus longue",
   "Unassigned": "Non attribué",
+  "New people, no business yet": "Nouvelles personnes, sans entreprise",
+  "Customers of a business, still in Laawol's inbox. Hand them over:": "Clients d'une entreprise, encore chez Laawol. À transférer :",
   "Open Needs reply": "Ouvrir « Réponse attendue »",
   "Open Support": "Ouvrir le support",
 });

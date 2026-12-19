@@ -79,9 +79,24 @@ function isWaiting(conv) {
  */
 function originOf(conv) {
   if (conv?.laawolOrigin === true) return "laawol";
+  if (belongsToBusiness(conv)) return "business";
   const inbox = String(conv?.inbox || "");
   if (inbox === wa.LAAWOL_INBOX) return "laawol";
   return String(conv?.businessId || "") ? "business" : "laawol";
+}
+
+/**
+ * A conversation still in Laawol's inbox that the server matched to a
+ * business (a "Belongs to" conversation from before the switch to Businesses).
+ * It is that business's customer (owner rule 2026-12-19): Laawol is never
+ * alerted for it, and it waits to be handed over, so no reminder goes out.
+ *
+ * @param {object} conv The supportCases record.
+ * @return {boolean} True when in Laawol's inbox with a suggested business.
+ */
+function belongsToBusiness(conv) {
+  return String(conv?.inbox || "") === wa.LAAWOL_INBOX &&
+    Boolean(String(conv?.suggestedBusinessId || ""));
 }
 
 /**
@@ -104,6 +119,7 @@ function thresholdMs(conv) {
  */
 function reminderDue(conv, nowMs) {
   if (!isWaiting(conv)) return null;
+  if (belongsToBusiness(conv)) return null;
   const since = Number(conv.waitingSinceMs) || 0;
   if (since <= 0) return null;
   const kind = originOf(conv);
@@ -153,7 +169,7 @@ function reminderText(kind, hours, lang) {
 function countersFor(convs) {
   const inboxes = {};
   const laawol = {laawolWaiting: 0, oldestLaawolWaitingAtMs: 0,
-    byBusiness: {}};
+    byBusiness: {}, belongingWaiting: 0, names: {}};
   for (const conv of convs) {
     if (!isWaiting(conv)) continue;
     const inbox = String(conv.inbox || conv.businessId || wa.LAAWOL_INBOX);
@@ -162,13 +178,18 @@ function countersFor(convs) {
       (inboxes[inbox] = {waiting: 0, oldestWaitingAtMs: 0});
     entry.waiting += 1;
     entry.oldestWaitingAtMs = oldest(entry.oldestWaitingAtMs, since);
-    if (originOf(conv) === "laawol") {
+    if (inbox !== wa.LAAWOL_INBOX) continue;
+    const key = String(conv.suggestedBusinessId || UNASSIGNED);
+    laawol.byBusiness[key] = (laawol.byBusiness[key] || 0) + 1;
+    if (belongsToBusiness(conv)) {
+      laawol.belongingWaiting += 1;
+      if (conv.suggestedBusinessName) {
+        laawol.names[key] = String(conv.suggestedBusinessName).slice(0, 80);
+      }
+    } else {
       laawol.laawolWaiting += 1;
       laawol.oldestLaawolWaitingAtMs =
         oldest(laawol.oldestLaawolWaitingAtMs, since);
-      const key = String(conv.suggestedBusinessId || conv.businessId ||
-        UNASSIGNED);
-      laawol.byBusiness[key] = (laawol.byBusiness[key] || 0) + 1;
     }
   }
   return {inboxes, laawol};
@@ -239,17 +260,17 @@ function createWhatsAppWaiting(deps) {
       const oldestAt = oldestSnap.docs[0] ?
         Number(oldestSnap.docs[0].data().waitingSinceMs) || 0 : 0;
       if (id === wa.LAAWOL_INBOX) {
-        const byBusiness = {};
+        let out = {laawolWaiting: waiting, oldestLaawolWaitingAtMs: oldestAt,
+          byBusiness: {}, belongingWaiting: 0, names: {}};
         if (waiting > 0) {
           const rows = await inbox(id).limit(LAAWOL_GROUP_SCAN).get();
-          for (const doc of rows.docs) {
-            const c = doc.data() || {};
-            const key = String(c.suggestedBusinessId || UNASSIGNED);
-            byBusiness[key] = (byBusiness[key] || 0) + 1;
+          const split = countersFor(rows.docs.map((d) => d.data() || {}));
+          out = {...split.laawol};
+          if (waiting > rows.size) {
+            // Past the read limit the rest count as Laawol's own.
+            out.laawolWaiting += waiting - rows.size;
           }
         }
-        const out = {laawolWaiting: waiting,
-          oldestLaawolWaitingAtMs: oldestAt, byBusiness};
         await db.collection("appConfig").doc("whatsappWaiting")
             .set({...out, updatedAt: FieldValue.serverTimestamp()});
         return out;
@@ -334,6 +355,7 @@ module.exports = {
   BUSINESS_REMINDER_MS,
   LAAWOL_REMINDER_MS,
   UNASSIGNED,
+  belongsToBusiness,
   countersFor,
   createWhatsAppWaiting,
   isWaiting,

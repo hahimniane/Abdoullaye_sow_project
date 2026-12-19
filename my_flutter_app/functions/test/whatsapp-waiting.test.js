@@ -112,6 +112,17 @@ describe("waiting predicate and origin", () => {
   });
 });
 
+describe("a business's customer in Laawol's inbox", () => {
+  it("is the business's, and never reminds Laawol", () => {
+    const c = laawolConv({suggestedBusinessId: "biz_a", waitingSinceMs: NOW - 30 * HOUR});
+    assert.equal(waiting.belongsToBusiness(c), true);
+    assert.equal(waiting.reminderDue(c, NOW), null);
+    const own = laawolConv({waitingSinceMs: NOW - 7 * HOUR});
+    assert.equal(waiting.belongsToBusiness(own), false);
+    assert.equal(waiting.reminderDue(own, NOW), "laawol");
+  });
+});
+
 describe("counters", () => {
   it("counts per inbox, the oldest wait, and Laawol's by business", () => {
     const {inboxes, laawol} = waiting.countersFor([
@@ -122,8 +133,9 @@ describe("counters", () => {
     ]);
     assert.deepEqual(inboxes.biz_a, {waiting: 2, oldestWaitingAtMs: NOW - 5 * HOUR});
     assert.equal(inboxes.biz_b.waiting, 1);
-    assert.equal(laawol.laawolWaiting, 2);
-    assert.equal(laawol.oldestLaawolWaitingAtMs, NOW - 9 * HOUR);
+    // A business's customer still in Laawol's inbox is listed, never Laawol's.
+    assert.equal(laawol.laawolWaiting, 1);
+    assert.equal(laawol.belongingWaiting, 1);
     assert.deepEqual(laawol.byBusiness, {biz_a: 1, [waiting.UNASSIGNED]: 1});
   });
 
@@ -143,7 +155,8 @@ describe("counters", () => {
     assert.equal(counter.oldestWaitingAtMs, NOW - 4 * HOUR);
     await service.recount(wa.LAAWOL_INBOX);
     const config = db.store.get("appConfig/whatsappWaiting");
-    assert.equal(config.laawolWaiting, 1);
+    assert.equal(config.laawolWaiting, 0);
+    assert.equal(config.belongingWaiting, 1);
     assert.deepEqual(config.byBusiness, {biz_b: 1});
     // Answered: the number drops to zero.
     db.store.set("supportCases/a", conv({whatsappState: "waiting_customer", waitingSinceMs: 0}));

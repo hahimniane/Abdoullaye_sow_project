@@ -146,3 +146,14 @@ then run the backfill dry-run, then `--apply`, so badges are right at once):
 Also `firestore:rules`, `firestore:indexes`, and the website (admin_web).
 Reserved-CPU budget in `scaling-contract.test.js` raised 1013 -> 1014 for the
 new function.
+
+## 5. Business customers still in Laawol's inbox (owner rule, 2026-12-19)
+
+A conversation in Laawol's inbox with a `suggestedBusinessId` ("Belongs to …",
+from before the switch to Businesses mode) is that business's customer:
+`belongsToBusiness()` → origin `business`, **no reminder at all** (it waits to
+be handed over), and it is **not** in `laawolWaiting`. `appConfig/whatsappWaiting`
+keeps it apart as `belongingWaiting` with `byBusiness` + `names` so the admin
+Today card lists "Customers of a business, still in Laawol's inbox. Hand them
+over:" by business name, and the headline/badge count only Laawol's own
+("New people, no business yet").

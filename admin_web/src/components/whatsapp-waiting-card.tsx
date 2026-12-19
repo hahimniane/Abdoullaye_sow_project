@@ -22,7 +22,13 @@ import {
 } from "@/lib/whatsapp-waiting";
 
 const NOBODY_BUSINESS: BusinessWaiting = { waiting: 0, oldestWaitingAtMs: 0 };
-const NOBODY_LAAWOL: LaawolWaiting = { laawolWaiting: 0, oldestLaawolWaitingAtMs: 0, byBusiness: {} };
+const NOBODY_LAAWOL: LaawolWaiting = {
+  laawolWaiting: 0,
+  oldestLaawolWaitingAtMs: 0,
+  byBusiness: {},
+  belongingWaiting: 0,
+  names: {},
+};
 
 function useCounterDoc<T>(path: string[], enabled: boolean, read: (data: unknown) => T, empty: T): T {
   const [value, setValue] = useState<T>(empty);
@@ -109,7 +115,14 @@ export function LaawolWaitingCard({
   onOpen: () => void;
 }) {
   const language = currentLanguage() === "fr" ? "fr" : "en";
-  const rows = useMemo(() => laawolWaitingRows(waiting.byBusiness, businessNames), [businessNames, waiting.byBusiness]);
+  // Unassigned = Laawol's own; the others still sit in Laawol's inbox but are
+  // a business's customers (to hand over), so they never alert Laawol.
+  const rows = useMemo(
+    () => laawolWaitingRows(waiting.byBusiness, { ...waiting.names, ...businessNames }),
+    [businessNames, waiting.byBusiness, waiting.names],
+  );
+  const own = rows.filter((row) => row.id === "unassigned");
+  const belonging = rows.filter((row) => row.id !== "unassigned");
   const wait = useMemo(
     () => (waiting.laawolWaiting > 0 ? formatWait(waiting.oldestLaawolWaitingAtMs, Date.now(), language) : ""),
     [language, waiting.laawolWaiting, waiting.oldestLaawolWaitingAtMs],
@@ -124,20 +137,38 @@ export function LaawolWaitingCard({
       icon={<MessageCircle size={18} />}
       title="WhatsApp waiting for Laawol"
     >
-      {waiting.laawolWaiting <= 0 ? (
+      {waiting.laawolWaiting <= 0 && waiting.belongingWaiting <= 0 ? (
         <div className="empty-state">Nobody is waiting for Laawol</div>
       ) : (
         <div className="wa-waiting-list">
-          {wait && (
+          {wait && waiting.laawolWaiting > 0 && (
             <p className="wa-waiting-oldest">
               <span>Oldest wait</span>{" "}
               <b data-no-translate>{wait}</b>
             </p>
           )}
-          {rows.map((row) => (
+          {own.map((row) => (
             <button className="today-attention-row" key={row.id} onClick={onOpen} type="button">
               <span className="today-attention-label">
-                {row.id === "unassigned" ? <span>Unassigned</span> : <span data-no-translate>{row.name}</span>}
+                <span>New people, no business yet</span>
+              </span>
+              <span className="today-attention-figures">
+                <b className="today-attention-count" data-no-translate>
+                  {row.count}
+                </b>
+              </span>
+              <ChevronRight aria-hidden="true" size={16} />
+            </button>
+          ))}
+          {belonging.length > 0 && (
+            <p className="wa-waiting-oldest">
+              <span>Customers of a business, still in Laawol&apos;s inbox. Hand them over:</span>
+            </p>
+          )}
+          {belonging.map((row) => (
+            <button className="today-attention-row" key={row.id} onClick={onOpen} type="button">
+              <span className="today-attention-label">
+                <span data-no-translate>{row.name}</span>
               </span>
               <span className="today-attention-figures">
                 <b className="today-attention-count" data-no-translate>

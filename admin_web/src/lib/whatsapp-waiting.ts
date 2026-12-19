@@ -33,6 +33,10 @@ export type LaawolWaiting = {
   laawolWaiting: number;
   oldestLaawolWaitingAtMs: number;
   byBusiness: Record<string, number>;
+  /** Still in Laawol's inbox but matched to a business: never Laawol's alert. */
+  belongingWaiting: number;
+  /** business id -> name, as the server saw it on the conversations. */
+  names: Record<string, string>;
 };
 
 export function readLaawolWaiting(data: unknown): LaawolWaiting {
@@ -46,6 +50,10 @@ export function readLaawolWaiting(data: unknown): LaawolWaiting {
     laawolWaiting: whole(row.laawolWaiting),
     oldestLaawolWaitingAtMs: whole(row.oldestLaawolWaitingAtMs),
     byBusiness,
+    belongingWaiting: whole(row.belongingWaiting),
+    names: Object.fromEntries(
+      Object.entries(asRow(row.names)).filter(([, v]) => typeof v === "string" && v),
+    ) as Record<string, string>,
   };
 }
 

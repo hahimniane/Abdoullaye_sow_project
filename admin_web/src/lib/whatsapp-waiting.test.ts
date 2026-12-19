@@ -28,12 +28,23 @@ test("counter documents are read safely", () => {
   assert.deepEqual(readBusinessWaiting({ waiting: 3, oldestWaitingAtMs: NOW }), { waiting: 3, oldestWaitingAtMs: NOW });
   assert.deepEqual(readBusinessWaiting(undefined), { waiting: 0, oldestWaitingAtMs: 0 });
   assert.deepEqual(readBusinessWaiting({ waiting: "x" }), { waiting: 0, oldestWaitingAtMs: 0 });
-  assert.deepEqual(readLaawolWaiting({ laawolWaiting: 2, oldestLaawolWaitingAtMs: NOW, byBusiness: { a: 2, b: 0, c: "x" } }), {
-    laawolWaiting: 2,
-    oldestLaawolWaitingAtMs: NOW,
-    byBusiness: { a: 2 },
+  assert.deepEqual(
+    readLaawolWaiting({
+      laawolWaiting: 2,
+      oldestLaawolWaitingAtMs: NOW,
+      byBusiness: { a: 2, b: 0, c: "x" },
+      belongingWaiting: 2,
+      names: { a: "Nensona", b: 5 },
+    }),
+    { laawolWaiting: 2, oldestLaawolWaitingAtMs: NOW, byBusiness: { a: 2 }, belongingWaiting: 2, names: { a: "Nensona" } },
+  );
+  assert.deepEqual(readLaawolWaiting(null), {
+    laawolWaiting: 0,
+    oldestLaawolWaitingAtMs: 0,
+    byBusiness: {},
+    belongingWaiting: 0,
+    names: {},
   });
-  assert.deepEqual(readLaawolWaiting(null), { laawolWaiting: 0, oldestLaawolWaitingAtMs: 0, byBusiness: {} });
 });
 
 test("the card says customer or customers", () => {
