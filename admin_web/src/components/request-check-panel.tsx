@@ -3,7 +3,7 @@
 import { forwardRef } from "react";
 import { Apple, Footprints, Laptop, Pencil, Pill, Shirt, Smartphone, Sparkles, Tablet, Tv, X, type LucideIcon } from "lucide-react";
 
-import type { CheckChoice, CheckQuestion } from "@/lib/request-check";
+import { mustAnswer, type CheckChoice, type CheckQuestion } from "@/lib/request-check";
 
 const ICONS: Record<string, LucideIcon> = {
   phone: Smartphone,
@@ -35,8 +35,10 @@ function ChoicePicture({ choice }: { choice: CheckChoice }) {
 
 /**
  * The check before Send (docs/AI_REQUEST_CHECK.md): at most 2 short
- * questions, each answered with one big button, and "Send anyway" always
- * there. The questions arrive already in the page's language.
+ * questions, each answered with one big button, and "Send anyway" - except
+ * when a question asks if it is a phone / laptop / tablet / electronics: then
+ * the customer must answer (owner 12/19). The questions arrive already in the
+ * page's language.
  */
 export const RequestCheckPanel = forwardRef<HTMLElement, {
   questions: CheckQuestion[];
@@ -67,9 +69,13 @@ export const RequestCheckPanel = forwardRef<HTMLElement, {
           </div>
         </div>
       ))}
-      <button className="secondary-button pkr-check-send" data-loading={sending} disabled={sending} onClick={onSendAnyway} type="button">
-        {sending ? "Sending request..." : "Send anyway"}
-      </button>
+      {mustAnswer(questions) ? (
+        <p className="pkr-check-must">Answer the question to send.</p>
+      ) : (
+        <button className="secondary-button pkr-check-send" data-loading={sending} disabled={sending} onClick={onSendAnyway} type="button">
+          {sending ? "Sending request..." : "Send anyway"}
+        </button>
+      )}
     </section>
   );
 });

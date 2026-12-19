@@ -24,6 +24,18 @@ export const AIR_TARGETS = INSIDE_IDS.filter((id) => id !== "other");
 export const SEA_TARGETS = ["barrel", "box", "car"] as const;
 export const SET_KINDS: readonly string[] = [...AIR_TARGETS, ...SEA_TARGETS];
 export const FIELDS = ["description", "model", "paid", "car", "mode"] as const;
+
+/** Things priced on what the customer paid (owner 12/19: a phone with no price never goes through). */
+export const PRICED_KINDS: readonly string[] = ["phone", "laptop", "tablet", "electronics"];
+
+/**
+ * True when a question asks whether something is a phone / laptop / tablet / electronics: then there is no
+ * "Send anyway", the customer answers Yes (and writes the price) or No (owner 12/19).
+ */
+export function mustAnswer(questions: readonly CheckQuestion[]): boolean {
+  return questions.some((q) => q.choices.some((c) => c.action.type === "set_kind" && PRICED_KINDS.includes(c.action.kind)));
+}
+
 export type CheckField = (typeof FIELDS)[number];
 
 export type CheckAction = { type: "set_kind"; kind: string } | { type: "focus_field"; field: CheckField } | { type: "keep" };

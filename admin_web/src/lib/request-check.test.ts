@@ -159,3 +159,23 @@ describe("the server's answer is checked again", () => {
     assert.deepEqual(check.readCheckResult({ nope: true }, input), []);
   });
 });
+
+describe("a phone is never sent without its price (owner 12/19)", () => {
+  const q = (kind: string) => ({ id: "q", itemId: "l1", text: "?", choices: [
+    { label: "Yes", action: { type: "set_kind" as const, kind } },
+    { label: "No", action: { type: "keep" as const } },
+  ] });
+  it("no Send anyway when it asks about a phone, laptop, tablet or electronics", () => {
+    for (const kind of ["phone", "laptop", "tablet", "electronics"]) assert.equal(check.mustAnswer([q(kind)]), true);
+  });
+  it("Send anyway stays for clothes, a barrel or a box", () => {
+    for (const kind of ["clothes", "barrel", "box"]) assert.equal(check.mustAnswer([q(kind)]), false);
+    assert.equal(check.mustAnswer([]), false);
+  });
+  it("the panel hides Send anyway then, in both languages", () => {
+    const panel = readFileSync(new URL("../components/request-check-panel.tsx", import.meta.url), "utf8");
+    assert.ok(panel.includes("mustAnswer(questions)"));
+    const fr = readFileSync(new URL("./french-dom.ts", import.meta.url), "utf8");
+    assert.ok(fr.includes('"Answer the question to send.": "Répondez à la question pour envoyer."'));
+  });
+});

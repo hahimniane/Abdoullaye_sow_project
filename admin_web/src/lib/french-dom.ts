@@ -1034,6 +1034,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   // The check before Send (docs/AI_REQUEST_CHECK.md); its questions arrive already translated.
   "Quick check": "Petite vérification",
   "Send anyway": "Envoyer quand même",
+  "Answer the question to send.": "Répondez à la question pour envoyer.",
   "Travels": "Il voyage",
   "Going to": "Pays d’arrivée",
   "Add each thing you will hand over. You see every business's price for them next.": "Ajoutez chaque chose que vous remettrez. Vous verrez ensuite le prix de chaque entreprise.",
