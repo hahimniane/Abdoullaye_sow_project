@@ -20298,9 +20298,6 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .app-promo-row .app-store-badge-text strong { font-size: 16px; }
 .get-app-banner.app-promo-row a.app-promo-open { flex: 0 0 auto; font-size: 15px; min-height: 44px; padding: 0 18px; }
 
-/* A business's link shows the app row above the form; once the request is sent the sent card offers the app. */
-.customer-entry-shell:has(.pkr-sent) .app-promo-row[data-placement="request_link"] { display: none; }
-
 /* The one-business sent screen: a tick, the code in its own box with Copy, two rows with pictures. */
 .pkr-sent-one { gap: 16px; }
 .pkr-sent-tick { align-items: center; background: var(--money); border-radius: 50%; color: #fff; display: inline-flex; height: 56px; justify-content: center; width: 56px; }

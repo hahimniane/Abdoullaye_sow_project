@@ -82,13 +82,9 @@ test("the banner's copy is translated to French", () => {
   }
 });
 
-test("a business's request link (the printed QR) offers the app above the form", () => {
+test("a business's request link (the printed QR) shows no app offer before Send (owner 12/19)", () => {
   const entry = readFileSync(new URL("../components/customer-service-entry.tsx", import.meta.url), "utf8");
-  assert.match(entry, /\{requestSlug && !staffCandidate && <GetAppBanner placement="request_link" \/>\}/);
-  assert.ok(
-    entry.indexOf('<GetAppBanner placement="request_link" />') < entry.indexOf("<CustomerShippingServices"),
-    "the app offer comes before the request form",
-  );
+  assert.ok(!entry.includes("GetAppBanner"), "the app is offered after Send, on the sent card");
 });
 
 test("the short app links go to the same two stores (laawoldigital.com/app, /iphone, /android)", () => {
