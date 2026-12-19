@@ -20405,7 +20405,7 @@ exports.createLotActivity = onCall(
       // transaction, so a double tap lands once. No VIN, no check.
       let repeatOf = [];
       if (lotVinKey(record.vinNumber) && lotJobKey(record)) {
-        await db.runTransaction(async (tx) => {
+        const recordOnce = () => db.runTransaction(async (tx) => {
           const state = await readLotVinJobState(tx, db, businessId, record);
           repeatOf = applyLotVinJobRule({
             candidate: record, rows: state.rows,
@@ -20424,6 +20424,16 @@ exports.createLotActivity = onCall(
                 lotVinJobLockRecord(businessId, activityRef.id, record));
           }
         });
+        // Two taps at once: the losing transaction can fail with a raw
+        // contention error instead of reading the winner. Try it once more,
+        // so it reads the winner and answers "already recorded".
+        try {
+          await recordOnce();
+        } catch (error) {
+          if (error instanceof HttpsError) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          await recordOnce();
+        }
       } else {
         await activityRef.set(body);
       }

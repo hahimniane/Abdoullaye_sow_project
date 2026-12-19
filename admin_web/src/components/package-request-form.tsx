@@ -3,9 +3,11 @@
 import { deviceStorage, loadPackageOptions, readCachedPackageOptions, writeCachedPackageOptions } from "@/lib/package-request-options";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, Tv, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarCheck, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, Tv, X } from "lucide-react";
 
 import { StructuredAddressFields } from "@/components/address-autocomplete";
+import { CopyValue } from "@/components/copy-value";
+import { GetAppBanner } from "@/components/get-app-banner";
 import { EMPTY_STRUCTURED_ADDRESS, composeAddressLine, type StructuredAddress } from "@/lib/address-fields";
 import { CarLineCard } from "@/components/car-line-card";
 import { CountryWaitlistForm } from "@/components/country-waitlist-form";
@@ -1247,6 +1249,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {laterSent && <PhotoLaterBlock askToken={ask.token} code="" lang={lang} token={null} />}
         <a className="primary-button" href={`/a/${ask.token}`}>See your prices</a>
         <p className="pkr-hint">You can close this page. The link is in your WhatsApp.</p>
+        {/* After Send only: nothing about the app is added to the form's steps (lib/app-promo.ts). */}
+        <GetAppBanner variant="sent" />
       </section>
     );
   }
@@ -1266,19 +1270,52 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       lang,
     );
     const confirmed = sent.result.status === "confirmed";
+    const handoverWhen = sent.arrange ? arrangeHandoverText(lang) : sent.when;
     return (
-      <section className="pkr-card pkr-sent" ref={cardRef}>
-        <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
+      <section className="pkr-card pkr-sent pkr-sent-one" ref={cardRef}>
+        <span aria-hidden="true" className="pkr-sent-tick"><Check size={30} strokeWidth={3} /></span>
         <h2>Request sent</h2>
-        <p className="pkr-sent-title" data-no-translate>{view.title}</p>
-        <p className="pkr-sent-business" data-no-translate><strong>{sent.businessName}</strong></p>
-        {sent.area && <p className="pkr-hint" data-no-translate>{sent.area}</p>}
-        {(sent.arrange || view.plan) && <p className="pkr-hint" data-no-translate>{sent.arrange ? arrangeHandoverText(lang) : view.plan}</p>}
+        {/* Owner 12/19 (design picked from his designer): the code in its own box with Copy, then two short
+            rows with pictures - where and when. Everything the old screen said stays below. */}
+        <div className="pkr-sent-summary">
+          <div className="pkr-sent-code">
+            <div>
+              <span>Your request code</span>
+              <strong data-no-translate>{sent.result.code}</strong>
+            </div>
+            <CopyValue label="Copy code" value={sent.result.code} />
+          </div>
+          <ul className="pkr-sent-rows">
+            <li>
+              <MapPin aria-hidden="true" size={22} />
+              <div>
+                {sent.area ? (
+                  <>
+                    <small data-no-translate>{sent.businessName}</small>
+                    <strong data-no-translate>{sent.area}</strong>
+                  </>
+                ) : (
+                  <strong data-no-translate>{sent.businessName}</strong>
+                )}
+              </div>
+            </li>
+            {handoverWhen && (
+              <li>
+                <CalendarCheck aria-hidden="true" size={22} />
+                <div>
+                  <small>{sent.handoff === "collect" ? "Pick-up" : "Drop-off"}</small>
+                  <strong data-no-translate>{handoverWhen}</strong>
+                  {sent.place && !sent.arrange && <small data-no-translate>{sent.place}</small>}
+                </div>
+              </li>
+            )}
+          </ul>
+        </div>
         {sent.modeLine && <p className="pkr-hint" data-no-translate>{sent.modeLine}</p>}
         {sent.cars.length > 0 && <CarsList lines={sent.cars} />}
         {view.totalLine && <p className="pkr-sent-total" data-no-translate>{view.totalLine}</p>}
+        {!confirmed && <p className="pkr-hint" data-no-translate>{view.title}</p>}
         <p className="pkr-hint" data-no-translate>{view.payNote}</p>
-        <p className="pkr-code"><span>Your request code</span> <strong data-no-translate>{sent.result.code}</strong></p>
         <h3>What happens next</h3>
         <ol className="pkr-steps">
           {!confirmed && (
@@ -1293,7 +1330,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </li>
         </ol>
         {sent.photoLater && <PhotoLaterBlock code={sent.result.code} lang={lang} token={sent.result.token} />}
-        <a className="primary-button" href={`/e/${sent.result.token}`}>See your request</a>
+        <GetAppBanner variant="sent" />
+        <a className="pkr-sent-see" href={`/e/${sent.result.token}`}>
+          See your request <ArrowRight aria-hidden="true" size={18} />
+        </a>
       </section>
     );
   }

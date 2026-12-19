@@ -66,12 +66,12 @@ test("the banner's copy is translated to French", () => {
     new URL("../components/get-app-banner.tsx", import.meta.url),
     "utf8",
   );
+  // Owner 12/19: one picture, two words, one button.
   const copy = [
-    "Follow every shipment in the Laawol app",
-    "Get a notification at each step and keep all your orders in one place.",
+    "Get the app",
     ...storeLinksFor("desktop").map((link) => link.label),
   ];
-  for (const english of copy.slice(0, 2)) {
+  for (const english of copy.slice(0, 1)) {
     assert.ok(source.includes(english), `banner renders ${english}`);
   }
   for (const english of copy) {
@@ -82,13 +82,9 @@ test("the banner's copy is translated to French", () => {
   }
 });
 
-test("a business's request link (the printed QR) offers the app above the form", () => {
+test("a business's request link (the printed QR) shows no app offer before Send (owner 12/19)", () => {
   const entry = readFileSync(new URL("../components/customer-service-entry.tsx", import.meta.url), "utf8");
-  assert.match(entry, /\{requestSlug && !staffCandidate && <GetAppBanner \/>\}/);
-  assert.ok(
-    entry.indexOf("<GetAppBanner />") < entry.indexOf("<CustomerShippingServices"),
-    "the app offer comes before the request form",
-  );
+  assert.ok(!entry.includes("GetAppBanner"), "the app is offered after Send, on the sent card");
 });
 
 test("the short app links go to the same two stores (laawoldigital.com/app, /iphone, /android)", () => {

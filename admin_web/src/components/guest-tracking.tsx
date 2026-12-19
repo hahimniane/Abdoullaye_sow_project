@@ -683,12 +683,11 @@ export function GuestTracking({
     <section className="guest-tracking-layout" aria-labelledby="guest-tracking-title">
       {offerApp ? (
         <>
-          {/* App first: a link from WhatsApp or a label lands here when the
-              app is not installed. The app is offered first and the status
-              sits right below it - nobody has to install anything. */}
+          {/* Owner 12/19: what they came for first - the status - then one slim
+              "Get the app" row under it. Nobody has to install anything. */}
           {/* A parked car's page offers the app below its money block instead. */}
-          {!record?.parking && <GetAppBanner variant={arrivedWithCode ? "track" : "follow"} />}
           {resultSection}
+          {!record?.parking && <GetAppBanner variant={arrivedWithCode ? "track" : "follow"} />}
           {lookupSection}
         </>
       ) : (

@@ -44,7 +44,6 @@ const PackageStaffView = dynamic(
 );
 import { recallGuestContact } from "@/lib/guest-contact";
 import { packageCodeFrom, packageStaffCandidate } from "@/lib/package-staff";
-import { GetAppBanner } from "@/components/get-app-banner";
 import { LanguageSwitch } from "@/components/language-switch";
 import { askTokenFromLocation, estimateTokenFromLocation, requestSlugFromLocation } from "@/lib/package-requests";
 import type { CustomerService } from "@/lib/customer-service-intent";
@@ -226,10 +225,6 @@ export function CustomerServiceEntry({
             Your request is ready to continue.
           </div>
         )}
-        {/* A business's request link (/r/<slug>, the printed QR) lands here
-            when the app is not installed: offer the app first, the form stays
-            right below. */}
-        {requestSlug && !staffCandidate && <GetAppBanner />}
         {shippingService && (
           <CustomerShippingServices
             authenticated={authenticated}
