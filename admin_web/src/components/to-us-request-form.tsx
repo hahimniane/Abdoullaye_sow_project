@@ -2,62 +2,90 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, MapPin, MessageCircle, Plane, Plus, Store, Truck, User, Users, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Banknote,
+  Check,
+  ChevronRight,
+  Clock3,
+  Mail,
+  MapPin,
+  MessageCircle,
+  MoreHorizontal,
+  Navigation,
+  Package,
+  Phone,
+  Plane,
+  Send,
+  Store,
+  Tablet,
+  UserRound,
+} from "lucide-react";
 
+import { ApartmentField } from "@/components/address-autocomplete";
+import { CopyValue } from "@/components/copy-value";
 import { CustomerPhoneField } from "@/components/customer-phone-field";
-import { CatalogItemRows, OtherLineCard, WeightCategoriesGroup, fieldFlags } from "@/components/package-items";
+import { GetAppBanner } from "@/components/get-app-banner";
+import { CatalogItemRows, fieldFlags } from "@/components/package-items";
+import { QuantityStepper } from "@/components/quantity-stepper";
+import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { countryFlag } from "@/lib/calling-code-catalog";
 import { functions } from "@/lib/firebase";
 import { currentWebLanguage } from "@/lib/language";
-import {
-  addOtherLine,
-  buildCatalog,
-  compareRows,
-  hasPhotos,
-  itemsProblems,
-  pieceCount,
-  piecesCountText,
-  totalText,
-  type BasketLine,
-  type CompareRow,
-  type PhotoCarryingLine,
-} from "@/lib/package-compare";
+import { buildCatalog, compareRows, totalText, type BasketLine, type CompareRow } from "@/lib/package-compare";
 import { LANG_SWITCH_EVENT } from "@/lib/package-draft-store";
+import { INSIDE_LIMIT, type InsideElectronicId, type PaidCurrency } from "@/lib/package-inside";
 import { progressText } from "@/lib/package-progress";
-import { REQUEST_ERROR_MESSAGES, REQUEST_LIMITS, hoursLines, newIdempotencyKey, requestFailure } from "@/lib/package-requests";
+import { REQUEST_ERROR_MESSAGES, REQUEST_LIMITS, e164, hoursLines, newIdempotencyKey, requestFailure, type PhotoDraft } from "@/lib/package-requests";
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
 import {
+  APARTMENT_MAX,
+  CONTENT_LABELS,
+  CONTENT_ROWS,
   TO_US_ERROR_STEP,
-  TO_US_STEPS,
   US_COUNTRY_ID,
   arrivalCities,
-  arrivesInLine,
-  arrivesInText,
+  arrivesSentence,
   asRequestOption,
   bringItText,
   chooseStarter,
-  dropOffInText,
-  dropOffLine,
+  contentCount,
+  contentPieceCount,
+  contentsLines,
+  contentsProblems,
   dropoffShareText,
+  electronicsIn,
   emptyToUsDraft,
-  farNote,
+  farQuestionText,
   forgetToUsDraft,
   fromOriginText,
   guineaProblems,
-  iAmInOriginText,
   keepToUsDraft,
   livesFar,
+  mailingPayerText,
+  mapsLink,
+  originName,
   payChoiceOf,
   payerFor,
-  senderInText,
-  senderNameLabel,
+  placeText,
+  pricesProblems,
+  receiverAddressLine,
+  setContentCount,
   stateCode,
+  telLink,
   tellSenderText,
   toUsPayload,
+  toUsProgress,
   typeZip,
   usaProblems,
   whatsAppShareLink,
+  wishCardText,
+  wishForState,
+  weightLine,
+  wishLine,
+  type ContentId,
   type Side,
   type ToUsAnswer,
   type ToUsDraft,
@@ -100,6 +128,7 @@ type SentSnapshot = {
   businessName: string;
   office: string;
   address: string;
+  officePhone: string;
   originCity: string;
   hours: string[];
 };
@@ -110,55 +139,105 @@ function FieldError({ codes, show, id }: { codes: string[]; show: string[]; id?:
   return <small className="customer-field-error" id={id} role="alert">{REQUEST_ERROR_MESSAGES[code]}</small>;
 }
 
+/** A flag as a picture (the system's flag emoji, as everywhere on the site). */
+function Flag({ code, size = "md" }: { code: string; size?: "sm" | "md" | "lg" }) {
+  return <span aria-hidden="true" className={`tus-flag tus-flag-${size}`}>{countryFlag(code)}</span>;
+}
+
+/** The pictures of the contents rows: the box drawing the site already has, emoji for the rest, icons where no emoji fits. */
+function ContentPicture({ id }: { id: ContentId }) {
+  if (id === "box") {
+    return (
+      <span aria-hidden="true" className="tus-pic tus-pic-drawing">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" height={40} src="/box-sizes/medium.svg" width={40} />
+      </span>
+    );
+  }
+  if (id === "tablet") return <span aria-hidden="true" className="tus-pic tus-pic-icon"><Tablet size={28} /></span>;
+  if (id === "other") return <span aria-hidden="true" className="tus-pic tus-pic-icon"><MoreHorizontal size={28} /></span>;
+  const emoji: Partial<Record<ContentId, string>> = { bag: "👜", clothes: "👕", food: "🥭", documents: "📄", phone: "📱", laptop: "💻", electronics: "🎧" };
+  return <span aria-hidden="true" className="tus-pic">{emoji[id]}</span>;
+}
+
 /**
- * The very first question of "Send a package" when a business flies from Africa to the USA
- * (docs/GUINEA_TO_USA.md §9.1): two big picture buttons. Shown only when the route has businesses.
+ * The row under the site's header on every screen (owner 2026-12-19): back, "Step N of 7", a plane, and one segment
+ * per step. The total never changes.
+ */
+function StepRow({ step, onBack, disabled = false, lang }: { step: ToUsStep | "direction"; onBack?: () => void; disabled?: boolean; lang: "en" | "fr" }) {
+  const progress = toUsProgress(step);
+  return (
+    <div className="tus-top">
+      <div className="tus-top-row">
+        {onBack ? (
+          <button aria-label="Back" className="tus-back" disabled={disabled} onClick={onBack} type="button"><ArrowLeft aria-hidden="true" size={22} /></button>
+        ) : (
+          <span aria-hidden="true" className="tus-back-space" />
+        )}
+        <span className="tus-step" data-no-translate>{progressText(progress, lang)}</span>
+        <span aria-hidden="true" className="tus-top-plane"><Plane size={22} /></span>
+      </div>
+      <div aria-label={progressText(progress, lang)} aria-valuemax={progress.total} aria-valuemin={1} aria-valuenow={progress.index} className="tus-bar" data-no-translate role="progressbar">
+        {Array.from({ length: progress.total }, (_, i) => <i className={i < progress.index ? "on" : ""} key={i} />)}
+      </div>
+    </div>
+  );
+}
+
+/** A big card to tap: a picture band, two lines, a chevron. */
+function ChoiceCard({ art, title, line, onClick, active = false, translateTitle = true }: { art: ReactNode; title: string; line?: string; onClick: () => void; active?: boolean; translateTitle?: boolean }) {
+  return (
+    <button aria-pressed={active} className={`tus-choice${active ? " active" : ""}`} onClick={onClick} type="button">
+      <span aria-hidden="true" className="tus-art">{art}</span>
+      <span className="tus-choice-bar">
+        <span className="tus-choice-words">
+          {translateTitle ? <strong>{title}</strong> : <strong data-no-translate>{title}</strong>}
+          {line && <small>{line}</small>}
+        </span>
+        <span aria-hidden="true" className="tus-chevron">{active ? <Check size={22} strokeWidth={3} /> : <ChevronRight size={22} />}</span>
+      </span>
+    </button>
+  );
+}
+
+const DASH = <i aria-hidden="true" className="tus-dash" />;
+
+/**
+ * Step 1 of "Send a package" when a business flies from Africa to the USA (docs/GUINEA_TO_USA.md §9.1): two big
+ * picture cards. Shown only when the route has businesses.
  */
 export function DirectionChoice({ answer, onFromUs, onToUs }: { answer: ToUsAnswer; onFromUs: () => void; onToUs: () => void }) {
   const lang = currentWebLanguage();
   const origin = answer.origins[0] ?? answer.options[0]?.origin ?? null;
   return (
-    <section className="pkr-card">
-      <h2>Send a package</h2>
-      <p className="pkr-nothing-now"><Check aria-hidden="true" size={16} strokeWidth={3} /><span>Nothing to pay now.</span></p>
-      <div className="pkr-travel pkr-direction">
-        <button className="pkr-travel-btn" onClick={onFromUs} type="button">
-          <span aria-hidden="true" className="pkr-dir-art">
-            <span>{countryFlag("US")}</span>
-            {/* Sea or air: the next screens ask. */}
-            <ArrowRight size={34} />
-            <span>🌍</span>
-          </span>
-          <span className="pkr-travel-bar">
-            <span className="pkr-travel-words">
-              <strong>From the USA to Africa</strong>
-            </span>
-            <span aria-hidden="true" className="pkr-travel-go"><ChevronRight size={22} strokeWidth={3} /></span>
-          </span>
-        </button>
-        <button className="pkr-travel-btn" onClick={onToUs} type="button">
-          <span aria-hidden="true" className="pkr-dir-art">
-            <span>{countryFlag(origin?.code || "GN")}</span>
-            <Plane size={34} />
-            <span>{countryFlag("US")}</span>
-          </span>
-          <span className="pkr-travel-bar">
-            <span className="pkr-travel-words">
-              <strong data-no-translate>{fromOriginText(origin, lang)}</strong>
-              <small>By plane only</small>
-            </span>
-            <span aria-hidden="true" className="pkr-travel-go"><ChevronRight size={22} strokeWidth={3} /></span>
-          </span>
-        </button>
+    <section className="tus">
+      <StepRow lang={lang} step="direction" />
+      <h2 className="tus-title">Send a package</h2>
+      <div className="tus-choices">
+        <ChoiceCard
+          art={<><Flag code="US" size="lg" />{DASH}<span className="tus-emoji">🚢</span>{DASH}<span className="tus-emoji">🌍</span></>}
+          line="By sea or plane"
+          onClick={onFromUs}
+          title="From the USA to Africa"
+        />
+        <ChoiceCard
+          art={<><Flag code={origin?.code || "GN"} size="lg" />{DASH}<span className="tus-emoji">✈️</span>{DASH}<Flag code="US" size="lg" /></>}
+          line="By plane only"
+          onClick={onToUs}
+          title={fromOriginText(origin, lang)}
+          translateTitle={false}
+        />
       </div>
+      <p className="tus-note"><Check aria-hidden="true" size={16} strokeWidth={3} /><span>Nothing to pay now.</span></p>
     </section>
   );
 }
 
 /**
- * Guinea -> USA by air (docs/GUINEA_TO_USA.md §9.2): who starts it (the person in Guinea or family in the USA),
- * both people, who pays, what is inside (the air screen, shared with the other direction), the business, a last
- * look, Send. No day, no place to pick (the business's office in Conakry), no money through Laawol.
+ * Guinea -> USA by air (docs/GUINEA_TO_USA.md §9.2, redesigned 2026-12-19 from the owner's ChatGPT design plus his
+ * changes): who you are, the person in Guinea, the person in the USA (and, far from the arrival city, how it reaches
+ * them), who pays, what is inside (and the price paid for each electronic), the business when there are several, a
+ * last look, Send. No day, no place to pick (the business's office in Conakry), no money through Laawol.
  */
 export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPhone = "", initial, onBack }: {
   answer: ToUsAnswer;
@@ -175,6 +254,8 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
   const lang = currentWebLanguage();
   const origin = answer.origins[0] ?? answer.options[0]?.origin ?? null;
   const originId = origin?.id ?? "";
+  const originCity = origin?.city || "Conakry";
+  const originLabel = originName(origin, lang) || "Guinea";
   const options = useMemo(() => answer.options.filter((option) => option.origin.id === originId), [answer.options, originId]);
   const requestOptions = useMemo(() => options.map(asRequestOption), [options]);
   const [step, setStep] = useState<ToUsStep | "sent">(initial?.step ?? "who");
@@ -185,7 +266,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sent, setSent] = useState<SentSnapshot | null>(null);
-  // The city list for the state, or "Other" typed (a city the list does not have, or one kept from before).
+  // "Other city" at the end of the city list opens a text box (a city the list does not have, or one kept from before).
   const [typingCity, setTypingCity] = useState(() => Boolean(initial?.draft.receiverCity) && !citiesForState(initial?.draft.receiverState ?? "").includes(initial?.draft.receiverCity ?? ""));
   const idempotencyKey = useRef(newIdempotencyKey());
   const photoFiles = useRef<Record<string, File>>({});
@@ -193,21 +274,26 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
   const cardRef = useRef<HTMLElement | null>(null);
 
   const arrivals = useMemo(() => arrivalCities(options), [options]);
-  // One arrival city for every business: it can be said on the address screen already.
+  // One arrival city for every business: it can be said (and asked about) on the address screen already.
   const oneArrival = arrivals.length === 1 ? arrivals[0] : null;
   const catalog = useMemo(() => buildCatalog(requestOptions, "air", "lb"), [requestOptions]);
+  const itemLines = useMemo(() => draft.lines.filter((line) => line.type === "item"), [draft.lines]);
   const rows = useMemo(
-    () => compareRows(requestOptions, { countryId: US_COUNTRY_ID, mode: "air", lines: draft.lines, handoff: "bring_in", quotes: [] }),
-    [requestOptions, draft.lines],
+    () => compareRows(requestOptions, { countryId: US_COUNTRY_ID, mode: "air", lines: itemLines.length ? itemLines : [], handoff: "bring_in", quotes: [] }),
+    [requestOptions, itemLines],
   );
   const soleRow = rows.length === 1 ? rows[0] : null;
   const chosenRow: CompareRow | null = rows.find((row) => row.businessId === (draft.businessId || soleRow?.businessId || "")) ?? null;
   const chosen: ToUsOption | null = options.find((option) => option.businessId === chosenRow?.businessId) ?? null;
+  // A total only when every piece is priced by the list (anything inside waits for the business's price).
+  const priceOf = (row: CompareRow | null) => (row && contentPieceCount(draft.contents) === 0 && itemLines.length > 0 ? totalText(row, lang) : "");
 
-  const itemErrors = itemsProblems(draft.lines, "air");
+  const itemErrors = contentsProblems(draft.contents, itemLines);
+  const priceErrors = pricesProblems(draft.contents);
   const guineaErrors = guineaProblems(draft);
-  const usaErrors = usaProblems(draft);
+  const usaErrors = usaProblems(draft, oneArrival);
   const shown = (at: ToUsStep, own: string[]) => (tried === at ? [...own, ...serverErrors] : serverErrors);
+  const reader: Side | "" = draft.startedBy;
 
   // A new screen opens at its top, and its heading takes the focus (a screen reader starts there).
   const firstStep = useRef(true);
@@ -249,8 +335,24 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     setDraft((d) => ({ ...d, lines: next(d.lines), businessId: viaBusiness ? d.businessId : "" }));
   }
 
-  function updateLine(key: string, patch: (line: BasketLine) => BasketLine) {
-    setLines((lines) => lines.map((line) => (line.key === key ? patch(line) : line)));
+  function setCount(id: ContentId, n: number) {
+    setServerErrors([]);
+    setError("");
+    setDraft((d) => ({ ...d, contents: setContentCount(d.contents, id, n) }));
+  }
+
+  function setPrice(id: InsideElectronicId, patch: { paid?: string; currency?: PaidCurrency; model?: string }) {
+    setServerErrors([]);
+    setError("");
+    setDraft((d) => ({
+      ...d,
+      contents: {
+        ...d.contents,
+        ...(patch.paid !== undefined ? { paid: { ...d.contents.paid, [id]: patch.paid } } : {}),
+        ...(patch.currency !== undefined ? { currency: { ...d.contents.currency, [id]: patch.currency } } : {}),
+        ...(patch.model !== undefined ? { model: { ...d.contents.model, [id]: patch.model } } : {}),
+      },
+    }));
   }
 
   function go(next: ToUsStep | "sent") {
@@ -259,13 +361,16 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     setStep(next);
   }
 
+  const hasElectronics = electronicsIn(draft.contents).length > 0;
+  const severalBusinesses = rows.length > 1 && !viaBusiness;
+
   function back(from: ToUsStep) {
-    const at = TO_US_STEPS.indexOf(from);
-    // The business screen is skipped with one business: Back from the last look goes to the items.
-    let target = TO_US_STEPS[at - 1];
-    if (target === "business" && rows.length <= 1) target = "items";
-    if (at <= 0) onBack();
-    else go(target);
+    if (from === "who") return onBack();
+    if (from === "review") return go(severalBusinesses ? "business" : hasElectronics ? "prices" : "items");
+    if (from === "business") return go(hasElectronics ? "prices" : "items");
+    if (from === "prices") return go("items");
+    const at = ["who", "guinea", "usa", "pays", "items"].indexOf(from);
+    go((["who", "guinea", "usa", "pays", "items"] as ToUsStep[])[Math.max(0, at - 1)]);
   }
 
   function tapStarter(side: Side) {
@@ -290,24 +395,40 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     go(next);
   }
 
-  function continueFromItems() {
-    if (itemErrors.length > 0) {
-      setTried("items");
-      return;
-    }
+  function afterPrices() {
     // One business: it is the answer (nothing to choose); the screen keeps its number.
-    if (rows.length === 1 || viaBusiness) {
-      update({ businessId: rows[0]?.businessId ?? "" });
+    if (!severalBusinesses) {
+      update({ businessId: viaBusiness ? draft.businessId || rows[0]?.businessId || "" : rows[0]?.businessId ?? "" });
       go("review");
       return;
     }
     go("business");
   }
 
+  function continueFromItems() {
+    if (itemErrors.length > 0) {
+      setTried("items");
+      return;
+    }
+    if (hasElectronics) {
+      go("prices");
+      return;
+    }
+    afterPrices();
+  }
+
+  function continueFromPrices() {
+    if (priceErrors.length > 0) {
+      setTried("prices");
+      return;
+    }
+    afterPrices();
+  }
+
   function pickState(code: string) {
     const keepCity = citiesForState(code).includes(draft.receiverCity);
     setTypingCity(false);
-    update({ receiverState: code, receiverCity: keepCity ? draft.receiverCity : "" });
+    update({ receiverState: code, receiverCity: keepCity ? draft.receiverCity : "", handoverWish: wishForState(draft.handoverWish, code, oneArrival) });
   }
 
   function pickCity(value: string) {
@@ -319,67 +440,64 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     update({ receiverCity: value });
   }
 
-  function addPhotos(line: PhotoCarryingLine, files: FileList | null) {
+  function addPhotos(files: FileList | null) {
     if (!files) return;
-    const room = REQUEST_LIMITS.photosPerPiece - line.photos.length;
-    const added = Array.from(files).slice(0, Math.max(0, room)).map((file) => {
-      const key = `${line.key}-photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const room = REQUEST_LIMITS.photosPerPiece - draft.photos.length;
+    const added: PhotoDraft[] = Array.from(files).slice(0, Math.max(0, room)).map((file) => {
+      const key = `tus-photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       photoFiles.current[key] = file;
       return { key, path: "", previewUrl: URL.createObjectURL(file), status: "ready" as const };
     });
-    updateLine(line.key, (current) => (hasPhotos(current) ? { ...current, photos: [...current.photos, ...added] } : current));
-  }
-
-  function removePhoto(lineKey: string, photoKey: string) {
-    updateLine(lineKey, (row) => (hasPhotos(row) ? { ...row, photos: row.photos.filter((p) => p.key !== photoKey) } : row));
+    update({ photos: [...draft.photos, ...added] });
   }
 
   /** The photos not yet in the chosen business's folder go up first (the same rule as the other direction). */
-  async function uploadPhotos(lines: BasketLine[], businessId: string): Promise<{ lines: BasketLine[]; failed: boolean }> {
-    let next = lines;
+  async function uploadPhotos(photos: PhotoDraft[], businessId: string): Promise<{ photos: PhotoDraft[]; failed: boolean }> {
     let failed = false;
-    for (const line of lines) {
-      if (!hasPhotos(line)) continue;
-      for (const photo of line.photos) {
-        if (photo.status !== "ready" || (photo.path && uploadedFor.current[photo.key] === businessId)) continue;
-        const file = photoFiles.current[photo.key];
-        let outcome: { path: string; status: "ready" | "error" } = { path: "", status: "error" };
-        if (file) {
-          try {
-            outcome = { path: await uploadRequestPhoto(businessId, file), status: "ready" };
-            uploadedFor.current[photo.key] = businessId;
-          } catch {
-            failed = true;
-          }
-        } else {
-          failed = true;
-        }
-        next = next.map((row) => (row.key === line.key && hasPhotos(row) ? { ...row, photos: row.photos.map((p) => (p.key === photo.key ? { ...p, ...outcome } : p)) } : row));
+    const next: PhotoDraft[] = [];
+    for (const photo of photos) {
+      if (photo.status !== "ready" || (photo.path && uploadedFor.current[photo.key] === businessId)) {
+        next.push(photo);
+        continue;
+      }
+      const file = photoFiles.current[photo.key];
+      if (!file) {
+        failed = true;
+        next.push({ ...photo, status: "error" });
+        continue;
+      }
+      try {
+        const path = await uploadRequestPhoto(businessId, file);
+        uploadedFor.current[photo.key] = businessId;
+        next.push({ ...photo, path, status: "ready" });
+      } catch {
+        failed = true;
+        next.push({ ...photo, status: "error" });
       }
     }
-    return { lines: next, failed };
+    return { photos: next, failed };
   }
 
   async function send() {
     if (!chosen || sending) return;
-    const problems = [...guineaErrors, ...usaErrors, ...itemErrors];
+    const problems = [...guineaErrors, ...usaErrors, ...itemErrors, ...priceErrors];
     if (problems.length > 0 || !draft.startedBy || !draft.payer) {
-      const first = !draft.startedBy ? "who" : guineaErrors.length ? "guinea" : usaErrors.length ? "usa" : !draft.payer ? "pays" : "items";
-      setTried(first as ToUsStep);
-      setStep(first as ToUsStep);
+      const first: ToUsStep = !draft.startedBy ? "who" : guineaErrors.length ? "guinea" : usaErrors.length ? "usa" : !draft.payer ? "pays" : itemErrors.length ? "items" : "prices";
+      setTried(first);
+      setStep(first);
       return;
     }
     setSending(true);
     setError("");
     try {
       await ensureRequestSession();
-      let lines = draft.lines;
-      if (lines.some((line) => hasPhotos(line) && line.photos.length > 0)) {
+      let photos = draft.photos;
+      if (photos.length > 0) {
         setUploading(true);
-        const uploaded = await uploadPhotos(lines, chosen.businessId);
+        const uploaded = await uploadPhotos(photos, chosen.businessId);
         setUploading(false);
-        lines = uploaded.lines;
-        setDraft((d) => ({ ...d, lines }));
+        photos = uploaded.photos;
+        setDraft((d) => ({ ...d, photos }));
         if (uploaded.failed) {
           setServerErrors(["photo_invalid"]);
           setError(REQUEST_ERROR_MESSAGES.photo_invalid);
@@ -389,7 +507,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
       }
       const result = await call<{ code: string; token: string }>(
         "submitPackageRequest",
-        toUsPayload({ ...draft, lines }, chosen, { lang, idempotencyKey: idempotencyKey.current, viaBusiness }),
+        toUsPayload({ ...draft, photos }, chosen, { lang, idempotencyKey: idempotencyKey.current, viaBusiness }),
       );
       setSent({
         code: String(result.code ?? ""),
@@ -400,6 +518,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
         businessName: chosen.businessName,
         office: chosen.dropoff.label,
         address: chosen.dropoff.address,
+        officePhone: chosen.dropoff.phoneE164,
         originCity: chosen.origin.city,
         hours: hoursLines(chosen.dropoff.hours, lang),
       });
@@ -421,308 +540,418 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
 
   // -------------------------------------------------------------------------
 
-  const index = step === "sent" ? -1 : TO_US_STEPS.indexOf(step);
-  const progress = index >= 0 ? { index: index + 1, total: TO_US_STEPS.length, fraction: (index + 1) / TO_US_STEPS.length } : null;
-  const top = (at: ToUsStep): ReactNode => (
-    <>
-      {progress && (
-        <div className="pkr-progress" data-no-translate>
-          <span>{progressText(progress, lang)}</span>
-          <div aria-label={progressText(progress, lang)} aria-valuemax={progress.total} aria-valuemin={1} aria-valuenow={progress.index} className="pkr-progress-bar" role="progressbar">
-            <i style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
-          </div>
-        </div>
-      )}
-      <button className="text-button pkr-back" disabled={sending} onClick={() => back(at)} type="button"><ArrowLeft aria-hidden="true" size={16} /> Back</button>
-      <p className="pkr-route-badge"><Plane aria-hidden="true" size={16} /><span data-no-translate>{origin ? `${lang === "fr" ? origin.nameFr : origin.name} → USA` : "USA"}</span></p>
-    </>
+  const continueButton = (onClick: () => void) => (
+    <button className="primary-button tus-continue" onClick={onClick} type="button">
+      <span>Continue</span> <ArrowRight aria-hidden="true" size={20} />
+    </button>
   );
 
   if (options.length === 0) {
     return (
-      <section className="pkr-card pkr-notice" role="alert">
-        <p>{REQUEST_ERROR_MESSAGES.to_us_route_unavailable}</p>
+      <section className="tus" role="alert">
+        <p className="tus-band">{REQUEST_ERROR_MESSAGES.to_us_route_unavailable}</p>
         <button className="secondary-button" onClick={onBack} type="button">Back</button>
       </section>
     );
   }
 
+  // ---- 09 Request sent ------------------------------------------------------
   if (step === "sent" && sent) {
     const share = sent.startedBy === "receiver"
       ? whatsAppShareLink(sent.senderPhone, dropoffShareText({ office: sent.office, address: sent.address, originCity: sent.originCity, code: sent.code }, lang))
       : "";
+    const maps = mapsLink(sent.address, sent.originCity);
+    const tel = telLink(sent.officePhone);
     return (
-      <section className="pkr-card pkr-sent" ref={cardRef}>
-        <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
-        <h2>Request sent</h2>
-        <p className="pkr-sent-business" data-no-translate><strong>{sent.businessName}</strong></p>
-        <p className="pkr-sent-title" data-no-translate>
-          {sent.startedBy === "receiver" ? tellSenderText(sent.senderName, sent.office, sent.originCity, lang) : bringItText(sent.office, sent.originCity, lang)}
-        </p>
-        <div className="pkr-place">
-          <MapPin aria-hidden="true" size={18} />
+      <section className="tus tus-sent pkr-sent-one" ref={cardRef}>
+        <div className="tus-sent-head">
+          <span aria-hidden="true" className="pkr-sent-tick"><Check size={30} strokeWidth={3} /></span>
+          <h2>Request sent</h2>
+        </div>
+        <p className="tus-sent-business" data-no-translate>{sent.businessName}</p>
+        <div className="tus-card pkr-sent-code">
           <div>
-            <strong data-no-translate>{sent.office}</strong>
-            <span data-no-translate>{sent.address}</span>
-            {sent.hours.length > 0 && <span className="pkr-hours" data-no-translate>{sent.hours.join(" · ")}</span>}
+            <span>Your request code</span>
+            <strong data-no-translate>{sent.code}</strong>
+          </div>
+          <CopyValue label="Copy code" value={sent.code} />
+        </div>
+        <div className="tus-card tus-office">
+          <h3 data-no-translate>{sent.startedBy === "receiver" ? tellSenderText(sent.senderName, sent.office, sent.originCity, lang) : bringItText(sent.office, sent.originCity, lang)}</h3>
+          <div className="tus-band tus-office-place">
+            <MapPin aria-hidden="true" size={22} />
+            <div>
+              <strong data-no-translate>{sent.office}</strong>
+              <span data-no-translate>{sent.address}</span>
+            </div>
+          </div>
+          {sent.officePhone && (
+            <p className="tus-office-row"><Phone aria-hidden="true" size={20} /><span data-no-translate>{sent.officePhone}</span></p>
+          )}
+          {sent.hours.length > 0 && (
+            <p className="tus-office-row"><Clock3 aria-hidden="true" size={20} /><span data-no-translate>{sent.hours.join(" · ")}</span></p>
+          )}
+          <div className="tus-office-actions">
+            {maps && (
+              <a className="tus-big-link" href={maps} rel="noopener noreferrer" target="_blank">
+                <Navigation aria-hidden="true" size={20} /> <span>Open in Maps</span>
+              </a>
+            )}
+            {tel && (
+              <a className="tus-big-link" href={tel}>
+                <Phone aria-hidden="true" size={20} /> <span>Call the office</span>
+              </a>
+            )}
           </div>
         </div>
         {share && (
-          <a className="primary-button pkr-whatsapp-share" href={share} rel="noopener noreferrer" target="_blank">
-            <MessageCircle aria-hidden="true" size={18} /> Send the address on WhatsApp
+          <a className="tus-whatsapp" href={share} rel="noopener noreferrer" target="_blank">
+            <MessageCircle aria-hidden="true" size={22} /> <span>Send the address on WhatsApp</span>
           </a>
         )}
-        <p className="pkr-code"><span>Your request code</span> <strong data-no-translate>{sent.code}</strong></p>
-        <p className="pkr-hint">You pay the business, not Laawol.</p>
-        <a className={share ? "secondary-button" : "primary-button"} href={`/e/${sent.token}`}>See your request</a>
+        <p className="tus-note"><Banknote aria-hidden="true" size={18} /><span>You pay the business, not Laawol.</span></p>
+        <GetAppBanner variant="sent" />
+        <a className="pkr-sent-see" href={`/e/${sent.token}`}>
+          See your request <ArrowRight aria-hidden="true" size={18} />
+        </a>
       </section>
     );
   }
 
+  // ---- 02 Who are you? ------------------------------------------------------
   if (step === "who") {
     return (
-      <section className="pkr-card" ref={cardRef}>
-        {top("who")}
-        <h2 className="pkr-handoff-q" id="pkr-who-q">Who are you?</h2>
-        <div aria-labelledby="pkr-who-q" className="pkr-handoff" role="group">
-          {(["sender", "receiver"] as const).map((side) => (
-            <button aria-pressed={draft.startedBy === side} className={`pkr-handoff-card ${draft.startedBy === side ? "active" : ""}`} key={side} onClick={() => tapStarter(side)} type="button">
-              <span aria-hidden="true" className="pkr-handoff-icon pkr-flag-icon">{side === "sender" ? countryFlag(origin?.code || "GN") : countryFlag("US")}</span>
-              <span className="pkr-handoff-words">
-                {side === "sender" ? <strong data-no-translate>{iAmInOriginText(originId, lang)}</strong> : <strong>I am in the USA. I receive.</strong>}
-              </span>
-              <span aria-hidden="true" className="pkr-handoff-go">{draft.startedBy === side ? <Check size={20} strokeWidth={3.5} /> : <ChevronRight size={20} strokeWidth={3} />}</span>
-            </button>
-          ))}
+      <section className="tus" ref={cardRef}>
+        <StepRow lang={lang} onBack={() => back("who")} step="who" />
+        <h2 className="tus-title" id="tus-who-q">Who are you?</h2>
+        <div aria-labelledby="tus-who-q" className="tus-choices" role="group">
+          <ChoiceCard
+            active={draft.startedBy === "sender"}
+            art={<><Flag code={origin?.code || "GN"} size="lg" /><ArrowRight className="tus-arrow" size={22} /><span className="tus-emoji">📦</span></>}
+            line="I send the package"
+            onClick={() => tapStarter("sender")}
+            title={lang === "fr" ? `Je suis en ${originLabel}` : `I am in ${originLabel}`}
+            translateTitle={false}
+          />
+          <ChoiceCard
+            active={draft.startedBy === "receiver"}
+            art={<><span className="tus-emoji">📦</span><ArrowRight className="tus-arrow" size={22} /><Flag code="US" size="lg" /></>}
+            line="I receive the package"
+            onClick={() => tapStarter("receiver")}
+            title="I am in the USA"
+          />
         </div>
         <FieldError codes={shown("who", [])} show={["started_by_invalid", "origin_invalid"]} />
       </section>
     );
   }
 
+  // ---- 03 The person in Guinea ---------------------------------------------
   if (step === "guinea") {
     const errors = shown("guinea", guineaErrors);
+    const me = draft.startedBy === "sender";
     return (
-      <section className="pkr-card" ref={cardRef}>
-        {top("guinea")}
-        <h2 className="pkr-person-title"><span aria-hidden="true" className="pkr-flag-big">{countryFlag(origin?.code || "GN")}</span><span data-no-translate>{senderInText(originId, lang)}</span></h2>
-        <div className="pkr-group">
+      <section className="tus" ref={cardRef}>
+        <StepRow lang={lang} onBack={() => back("guinea")} step="guinea" />
+        <h2 className="tus-title" data-no-translate>
+          {me ? (lang === "fr" ? `Vous envoyez depuis la ${originLabel}` : `You send from ${originLabel}`) : (lang === "fr" ? `La personne en ${originLabel}` : `The person in ${originLabel}`)}
+        </h2>
+        <div className="tus-band">
+          <Flag code={origin?.code || "GN"} size="lg" />
+          <div>
+            <strong>{me ? "You send" : "This person sends"}</strong>
+            <span data-no-translate>{originCity}</span>
+          </div>
+        </div>
         <label className="pkr-field">
-          {draft.startedBy === "sender" ? <span>Your name</span> : <span data-no-translate>{senderNameLabel(originId, lang)}</span>}
-          <input autoComplete={draft.startedBy === "sender" ? "name" : "off"} maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} {...fieldFlags(errors, ["sender_name_required"], "pkr-gn-name-error")} />
-          <FieldError codes={errors} id="pkr-gn-name-error" show={["sender_name_required"]} />
+          <span>{me ? "Your name" : "Their name"}</span>
+          <input autoComplete={me ? "name" : "off"} maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} {...fieldFlags(errors, ["sender_name_required"], "tus-gn-name-error")} />
+          <FieldError codes={errors} id="tus-gn-name-error" show={["sender_name_required"]} />
         </label>
         <CustomerPhoneField
           error={errors.includes("sender_phone_invalid") ? REQUEST_ERROR_MESSAGES.sender_phone_invalid : undefined}
-          id="pkr-gn-phone"
+          id="tus-gn-phone"
           initialCountryCode={origin?.callingCountry || "GN"}
           key={`gn-phone-${draft.startedBy}`}
-          label={draft.startedBy === "sender" ? "Your WhatsApp number" : "Their WhatsApp number"}
+          label={me ? "Your WhatsApp number" : "Their WhatsApp number"}
           onChange={(value) => update({ senderPhone: value })}
           value={draft.senderPhone}
         />
-        </div>
         <FieldError codes={errors} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
-        <div className="pkr-actions">
-          <button className="primary-button" onClick={() => continueFrom("guinea", guineaErrors, "usa")} type="button">Continue</button>
-        </div>
+        {continueButton(() => continueFrom("guinea", guineaErrors, "usa"))}
       </section>
     );
   }
 
+  // ---- 04 The person in the USA --------------------------------------------
   if (step === "usa") {
     const errors = shown("usa", usaErrors);
+    const me = draft.startedBy === "receiver";
     const code = stateCode(draft.receiverState);
-    const cities = citiesForState(code);
+    const cities = citiesForState(code).filter((city) => city !== OTHER_CITY);
     const cityListed = !typingCity && (!draft.receiverCity || cities.includes(draft.receiverCity));
     const far = oneArrival ? livesFar(code, oneArrival) : false;
+    const near = Boolean(oneArrival && code && !far);
     return (
-      <section className="pkr-card" ref={cardRef}>
-        {top("usa")}
-        <h2 className="pkr-person-title"><span aria-hidden="true" className="pkr-flag-big">{countryFlag("US")}</span><span>Receiver in the USA</span></h2>
-        <div className="pkr-group">
+      <section className="tus" ref={cardRef}>
+        <StepRow lang={lang} onBack={() => back("usa")} step="usa" />
+        <h2 className="tus-title">{me ? "You receive in the USA" : "The person in the USA"}</h2>
+        {oneArrival && (
+          <div className="tus-band">
+            <Flag code="US" size="lg" />
+            <strong data-no-translate>{arrivesSentence(oneArrival.city, lang)}</strong>
+          </div>
+        )}
         <label className="pkr-field">
-          <span>{draft.startedBy === "receiver" ? "Your name" : "Name of the person in the USA"}</span>
-          <input autoComplete={draft.startedBy === "receiver" ? "name" : "off"} maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} {...fieldFlags(errors, ["receiver_name_required"], "pkr-us-name-error")} />
-          <FieldError codes={errors} id="pkr-us-name-error" show={["receiver_name_required"]} />
+          <span>{me ? "Your name" : "Their name"}</span>
+          <input autoComplete={me ? "name" : "off"} maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} {...fieldFlags(errors, ["receiver_name_required"], "tus-us-name-error")} />
+          <FieldError codes={errors} id="tus-us-name-error" show={["receiver_name_required"]} />
         </label>
         <CustomerPhoneField
           error={errors.includes("receiver_phone_invalid") ? REQUEST_ERROR_MESSAGES.receiver_phone_invalid : undefined}
-          id="pkr-us-phone"
+          id="tus-us-phone"
           initialCountryCode="US"
           key={`us-phone-${draft.startedBy}`}
-          label={draft.startedBy === "receiver" ? "Your WhatsApp number" : "Their phone number"}
+          label={me ? "Your phone" : "Their phone"}
           onChange={(value) => update({ receiverPhone: value })}
           value={draft.receiverPhone}
         />
-        </div>
-        <div className="pkr-group">
-          <h3 className="pkr-group-title"><span aria-hidden="true" className="pkr-pic pkr-pic-icon"><MapPin size={28} /></span><span>{draft.startedBy === "receiver" ? "Where do you live?" : "Where does the person in America live?"}</span></h3>
+        <div className="tus-pair">
           <label className="pkr-field">
             <span>State</span>
-            <select onChange={(event) => pickState(event.target.value)} value={code} {...fieldFlags(errors, ["receiver_state_invalid"], "pkr-us-state-error")}>
-              <option value="">Choose the state</option>
+            <select autoComplete="address-level1" onChange={(event) => pickState(event.target.value)} value={code} {...fieldFlags(errors, ["receiver_state_invalid"], "tus-us-state-error")}>
+              <option value="">Choose</option>
               {US_STATE_OPTIONS.map((state) => (
                 <option data-no-translate key={state.code} value={state.code}>{state.name}</option>
               ))}
             </select>
-            <FieldError codes={errors} id="pkr-us-state-error" show={["receiver_state_invalid"]} />
           </label>
-          {code && (
-            <label className="pkr-field">
-              <span>City</span>
-              {cityListed ? (
-                <select onChange={(event) => pickCity(event.target.value)} value={draft.receiverCity} {...fieldFlags(errors, ["receiver_city_required"], "pkr-us-city-error")}>
-                  <option value="">Choose the city</option>
-                  {cities.filter((city) => city !== OTHER_CITY).map((city) => (
-                    <option data-no-translate key={city} value={city}>{city}</option>
-                  ))}
-                  <option value={OTHER_CITY}>Other city</option>
-                </select>
-              ) : (
-                <input autoComplete="address-level2" maxLength={80} onChange={(event) => update({ receiverCity: event.target.value })} value={draft.receiverCity} {...fieldFlags(errors, ["receiver_city_required"], "pkr-us-city-error")} />
-              )}
-              <FieldError codes={errors} id="pkr-us-city-error" show={["receiver_city_required"]} />
-            </label>
-          )}
-          {code && (
-            <>
-              <label className="pkr-field">
-                <span>Street (optional)</span>
-                <input autoComplete="address-line1" maxLength={200} onChange={(event) => update({ receiverStreet: event.target.value })} value={draft.receiverStreet} />
-              </label>
-              <label className="pkr-field">
-                <span>ZIP code (optional)</span>
-                <input autoComplete="postal-code" inputMode="numeric" maxLength={10} onChange={(event) => update({ receiverZip: typeZip(event.target.value) })} value={draft.receiverZip} {...fieldFlags(errors, ["receiver_zip_invalid"], "pkr-us-zip-error")} />
-                <FieldError codes={errors} id="pkr-us-zip-error" show={["receiver_zip_invalid"]} />
-              </label>
-            </>
-          )}
-          {oneArrival && code && (
-            <div className={`pkr-arrival ${far ? "far" : ""}`} role="status">
-              <Plane aria-hidden="true" size={20} />
-              <div>
-                <strong data-no-translate>{arrivesInText(oneArrival.city, lang)}</strong>
-                {far && <span data-no-translate>{farNote(oneArrival.city, lang, draft.startedBy)}</span>}
-              </div>
-              {far && <Truck aria-hidden="true" className="pkr-arrival-mail" size={20} />}
-            </div>
-          )}
+          <label className="pkr-field">
+            <span>City</span>
+            {cityListed ? (
+              <select disabled={!code} onChange={(event) => pickCity(event.target.value)} value={draft.receiverCity} {...fieldFlags(errors, ["receiver_city_required"], "tus-us-city-error")}>
+                <option value="">Choose</option>
+                {cities.map((city) => (
+                  <option data-no-translate key={city} value={city}>{city}</option>
+                ))}
+                <option value={OTHER_CITY}>Other city</option>
+              </select>
+            ) : (
+              <select onChange={(event) => pickCity(event.target.value)} value={OTHER_CITY}>
+                {cities.map((city) => (
+                  <option data-no-translate key={city} value={city}>{city}</option>
+                ))}
+                <option value={OTHER_CITY}>Other city</option>
+              </select>
+            )}
+          </label>
         </div>
+        <FieldError codes={errors} id="tus-us-state-error" show={["receiver_state_invalid"]} />
+        {!cityListed && (
+          <label className="pkr-field">
+            <span>Type the city</span>
+            <input autoComplete="address-level2" autoFocus maxLength={80} onChange={(event) => update({ receiverCity: event.target.value })} value={draft.receiverCity} {...fieldFlags(errors, ["receiver_city_required"], "tus-us-city-error")} />
+          </label>
+        )}
+        <FieldError codes={errors} id="tus-us-city-error" show={["receiver_city_required"]} />
+        <label className="pkr-field">
+          <span>Street (optional)</span>
+          <input autoComplete="address-line1" maxLength={200} onChange={(event) => update({ receiverStreet: event.target.value })} value={draft.receiverStreet} />
+        </label>
+        <ApartmentField id="tus-us-apartment" maxLength={APARTMENT_MAX} onChange={(value) => update({ receiverApartment: value })} value={draft.receiverApartment} />
+        <label className="pkr-field tus-zip">
+          <span>ZIP code (optional)</span>
+          <input autoComplete="postal-code" inputMode="numeric" maxLength={10} onChange={(event) => update({ receiverZip: typeZip(event.target.value) })} value={draft.receiverZip} {...fieldFlags(errors, ["receiver_zip_invalid"], "tus-us-zip-error")} />
+          <FieldError codes={errors} id="tus-us-zip-error" show={["receiver_zip_invalid"]} />
+        </label>
+        {oneArrival && code && (
+          <div className="tus-wish" role="group" aria-labelledby="tus-wish-q">
+            <h3 data-no-translate id="tus-wish-q">{far ? farQuestionText(oneArrival.city, reader, lang) : arrivesSentence(oneArrival.city, lang)}</h3>
+            {(["pickup", "mail"] as const).filter((wish) => far || wish === "pickup").map((wish) => {
+              const words = wishCardText(wish, oneArrival.city, reader, lang);
+              const active = near ? wish === "pickup" : draft.handoverWish === wish;
+              return (
+                <button aria-pressed={active} className={`tus-wish-card${active ? " active" : ""}`} disabled={near} key={wish} onClick={() => update({ handoverWish: wish })} type="button">
+                  <span aria-hidden="true" className="tus-wish-art">{wish === "pickup" ? <Store size={28} /> : <Mail size={28} />}</span>
+                  <span className="tus-choice-words">
+                    <strong data-no-translate>{words.title}</strong>
+                    <small data-no-translate>{words.line}</small>
+                  </span>
+                  <span aria-hidden="true" className={`tus-radio${active ? " on" : ""}`}>{active && <Check size={16} strokeWidth={3.5} />}</span>
+                </button>
+              );
+            })}
+            <FieldError codes={errors} show={["handover_wish_invalid"]} />
+          </div>
+        )}
         <FieldError codes={errors} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
-        <div className="pkr-actions">
-          <button className="primary-button" onClick={() => continueFrom("usa", usaErrors, "pays")} type="button">Continue</button>
-        </div>
+        {continueButton(() => continueFrom("usa", usaErrors, "pays"))}
       </section>
     );
   }
 
+  // ---- 05 Who pays? ---------------------------------------------------------
   if (step === "pays") {
     const picked = payChoiceOf(draft);
+    const mine = draft.startedBy === "receiver" ? { code: "US", name: draft.receiverName } : { code: origin?.code || "GN", name: draft.senderName };
+    const other = draft.startedBy === "receiver" ? { code: origin?.code || "GN", name: draft.senderName } : { code: "US", name: draft.receiverName };
     return (
-      <section className="pkr-card" ref={cardRef}>
-        {top("pays")}
-        <h2 className="pkr-handoff-q" id="pkr-pays-q">Who pays?</h2>
-        <div aria-labelledby="pkr-pays-q" className="pkr-handoff" role="group">
-          {(["me", "other"] as const).map((choice) => (
-            <button aria-pressed={picked === choice} className={`pkr-handoff-card ${picked === choice ? "active" : ""}`} key={choice} onClick={() => tapPayer(choice)} type="button">
-              <span aria-hidden="true" className="pkr-handoff-icon">{choice === "me" ? <Wallet size={30} /> : <Users size={30} />}</span>
-              <span className="pkr-handoff-words">
-                <strong>{choice === "me" ? "I pay" : "The other person pays"}</strong>
-              </span>
-              <span aria-hidden="true" className="pkr-handoff-go">{picked === choice ? <Check size={20} strokeWidth={3.5} /> : <ChevronRight size={20} strokeWidth={3} />}</span>
-            </button>
-          ))}
+      <section className="tus" ref={cardRef}>
+        <StepRow lang={lang} onBack={() => back("pays")} step="pays" />
+        <h2 className="tus-title" id="tus-pays-q">Who pays?</h2>
+        <div aria-labelledby="tus-pays-q" className="tus-choices" role="group">
+          {(["me", "other"] as const).map((choice) => {
+            const who = choice === "me" ? mine : other;
+            return (
+              <button aria-pressed={picked === choice} className={`tus-row-card${picked === choice ? " active" : ""}`} key={choice} onClick={() => tapPayer(choice)} type="button">
+                <Flag code={who.code} size="lg" />
+                <span className="tus-choice-words">
+                  <strong>{choice === "me" ? "I pay" : "The other person pays"}</strong>
+                  <small data-no-translate>{who.name.trim()}</small>
+                </span>
+                <span aria-hidden="true" className="tus-chevron">{picked === choice ? <Check size={22} strokeWidth={3} /> : <ChevronRight size={22} />}</span>
+              </button>
+            );
+          })}
         </div>
-        <p className="pkr-hint">You pay the business, not Laawol.</p>
+        <div className="tus-band tus-band-line">
+          <Banknote aria-hidden="true" size={22} />
+          <div>
+            <span>You pay the business, not Laawol.</span>
+            {draft.handoverWish === "mail" && <span data-no-translate>{mailingPayerText(lang)}</span>}
+          </div>
+        </div>
         <FieldError codes={shown("pays", [])} show={["payer_invalid"]} />
       </section>
     );
   }
 
+  // ---- 06 What's inside? ----------------------------------------------------
   if (step === "items") {
-    const count = pieceCount(draft.lines);
-    const otherLines = draft.lines.filter((line): line is Extract<BasketLine, { type: "other" }> => line.type === "other");
     const errors = shown("items", itemErrors);
     return (
-      <section className="pkr-card" ref={cardRef}>
-        {top("items")}
-        <h2>What are you sending?</h2>
+      <section className="tus" ref={cardRef}>
+        <StepRow lang={lang} onBack={() => back("items")} step="items" />
+        <h2 className="tus-title">What’s inside?</h2>
+        <div className="tus-items">
+          {CONTENT_ROWS.map((id) => (
+            <div className="tus-item" key={id}>
+              <ContentPicture id={id} />
+              <span className="tus-item-name" data-no-translate>{CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"]}</span>
+              <QuantityStepper label={CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"]} onChange={(n) => setCount(id, n)} value={contentCount(draft.contents, id)} />
+            </div>
+          ))}
+        </div>
+        {contentCount(draft.contents, "other") > 0 && (
+          <label className="pkr-field">
+            <span>What is it?</span>
+            <input maxLength={INSIDE_LIMIT.otherText - 11} onChange={(event) => update({ contents: { ...draft.contents, otherText: event.target.value } })} value={draft.contents.otherText} {...fieldFlags(errors, ["inside_other_required"], "tus-other-error")} />
+            <FieldError codes={errors} id="tus-other-error" show={["inside_other_required"]} />
+          </label>
+        )}
+        <label className="pkr-field">
+          <span>About how heavy? (kg, optional)</span>
+          <input inputMode="decimal" maxLength={7} onChange={(event) => update({ contents: { ...draft.contents, weightKg: event.target.value } })} value={draft.contents.weightKg} {...fieldFlags(errors, ["weight_kg_invalid"], "tus-weight-error")} />
+          <FieldError codes={errors} id="tus-weight-error" show={["weight_kg_invalid"]} />
+        </label>
         {catalog.items.length > 0 && (
-          <div className="pkr-catalog">
+          <div className="tus-priced">
+            <h3>Items with a set price</h3>
             <CatalogItemRows items={catalog.items} lang={lang} lines={draft.lines} onLines={setLines} weightUnit="lb" />
           </div>
         )}
-        {catalog.categories.length > 0 && (
-          <WeightCategoriesGroup categories={catalog.categories} lang={lang} lines={draft.lines} onLines={setLines} onUpdateLine={updateLine} weightUnit="lb" />
-        )}
-        <div className="pkr-group">
-          <h3 className="pkr-group-title">
-            <span aria-hidden="true" className="pkr-pic pkr-pic-drawing">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img alt="" height={56} src="/box-sizes/medium.svg" width={56} />
-            </span>
-            <span>Packages</span>
-          </h3>
-          <p className="pkr-hint">Tap what is inside each package. The business sends you its price on WhatsApp.</p>
-          {otherLines.map((line) => (
-            <OtherLineCard
-              key={line.key}
-              lang={lang}
-              line={line}
-              onAddPhotos={(files) => addPhotos(line, files)}
-              onRemove={() => setLines((lines) => lines.filter((row) => row.key !== line.key))}
-              onRemovePhoto={(photoKey) => removePhoto(line.key, photoKey)}
-              onUpdateLine={updateLine}
-              sea={false}
-              sending={sending}
-              showErrors={tried === "items"}
-              shownItems={errors}
-              weightUnit="lb"
-            />
-          ))}
-          <button className="secondary-button pkr-add" disabled={sending} onClick={() => setLines((lines) => addOtherLine(lines, "box"))} type="button">
-            <Plus aria-hidden="true" size={16} /> Add a package
-          </button>
-        </div>
-        <FieldError codes={errors} show={["pieces_required", "too_many_pieces", "inside_empty", "inside_invalid", "inside_quantity_invalid", "inside_paid_required", "inside_paid_invalid", "inside_other_required", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid"]} />
+        <RequestPhotoStrip
+          disabled={sending}
+          hint="Optional, up to 5 photos. Only the business sees them."
+          limit={REQUEST_LIMITS.photosPerPiece}
+          onAdd={addPhotos}
+          onRemove={(key) => update({ photos: draft.photos.filter((photo) => photo.key !== key) })}
+          photos={draft.photos}
+        />
+        <FieldError codes={errors} show={["pieces_required", "inside_empty", "too_many_pieces", "inside_invalid", "inside_quantity_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
-        <div className="pkr-actions pkr-actions-sticky">
-          {count > 0 && <span className="pkr-hint pkr-actions-count" data-no-translate>{piecesCountText(count, lang)}</span>}
-          <button className="primary-button" onClick={continueFromItems} type="button">Continue</button>
-        </div>
+        <div className="tus-sticky">{continueButton(continueFromItems)}</div>
       </section>
     );
   }
 
+  // ---- 06b What did you pay for it? ----------------------------------------
+  if (step === "prices") {
+    const errors = shown("prices", priceErrors);
+    return (
+      <section className="tus" ref={cardRef}>
+        <StepRow lang={lang} onBack={() => back("prices")} step="prices" />
+        <h2 className="tus-title">What did you pay for it?</h2>
+        <p className="tus-hint">The business prices electronics on what they cost.</p>
+        {electronicsIn(draft.contents).map((id) => {
+          const typed = String(draft.contents.paid[id] ?? "");
+          const currency = draft.contents.currency[id] ?? "GNF";
+          const missing = errors.includes("inside_paid_required") && !typed.trim();
+          const bad = errors.includes("inside_paid_invalid") && Boolean(typed.trim());
+          const label = CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"];
+          return (
+            <div className="tus-card tus-price" key={id}>
+              <div className="tus-band">
+                <ContentPicture id={id} />
+                <strong data-no-translate>{`${contentCount(draft.contents, id)} × ${label}`}</strong>
+              </div>
+              <div className="tus-pair tus-pair-price">
+                <label className="pkr-field">
+                  <span>{contentCount(draft.contents, id) > 1 ? "Price for one" : "Purchase price"}</span>
+                  <input aria-invalid={missing || bad || undefined} className={missing || bad ? "pkr-invalid" : undefined} inputMode="decimal" maxLength={16} onChange={(event) => setPrice(id, { paid: event.target.value, ...(draft.contents.currency[id] ? {} : { currency: "GNF" }) })} value={typed} />
+                </label>
+                <label className="pkr-field">
+                  <span>Currency</span>
+                  <select onChange={(event) => setPrice(id, { currency: event.target.value === "USD" ? "USD" : "GNF" })} value={currency}>
+                    <option data-no-translate value="GNF">GNF</option>
+                    <option data-no-translate value="USD">USD ($)</option>
+                  </select>
+                </label>
+              </div>
+              {missing && <small className="customer-field-error" role="alert">Write the price you paid.</small>}
+              {bad && <small className="customer-field-error" role="alert">Write the price with numbers only.</small>}
+              <label className="pkr-field">
+                <span>Which one? (optional)</span>
+                <input data-no-translate maxLength={INSIDE_LIMIT.model} onChange={(event) => setPrice(id, { model: event.target.value })} placeholder={id === "phone" ? "iPhone 13" : ""} value={draft.contents.model[id] ?? ""} />
+              </label>
+            </div>
+          );
+        })}
+        <FieldError codes={errors} show={["text_too_long"]} />
+        {error && <p className="customer-field-error" role="alert">{error}</p>}
+        {continueButton(continueFromPrices)}
+      </section>
+    );
+  }
+
+  // ---- 07 Pick a business (only with several) ------------------------------
   if (step === "business") {
     return (
-      <section className="pkr-card" ref={cardRef}>
-        {top("business")}
-        <h2 className="pkr-handoff-q" id="pkr-business-q">Choose a business</h2>
+      <section className="tus" ref={cardRef}>
+        <StepRow lang={lang} onBack={() => back("business")} step="business" />
+        <h2 className="tus-title" id="tus-business-q">Pick a business</h2>
         {rows.length === 0 ? (
-          <p className="pkr-notice" role="status">{REQUEST_ERROR_MESSAGES.to_us_route_unavailable}</p>
+          <p className="tus-band" role="status">{REQUEST_ERROR_MESSAGES.to_us_route_unavailable}</p>
         ) : (
-          <div aria-labelledby="pkr-business-q" className="pkr-handoff" role="group">
+          <div aria-labelledby="tus-business-q" className="tus-choices" role="group">
             {rows.map((row) => {
               const option = options.find((o) => o.businessId === row.businessId);
-              const total = totalText(row, lang);
+              const total = priceOf(row);
               const active = draft.businessId === row.businessId;
               return (
-                <button aria-pressed={active} className={`pkr-handoff-card ${active ? "active" : ""}`} key={row.businessId} onClick={() => { update({ businessId: row.businessId }); go("review"); }} type="button">
-                  <span aria-hidden="true" className="pkr-handoff-icon pkr-business-logo">
+                <button aria-pressed={active} className={`tus-row-card${active ? " active" : ""}`} key={row.businessId} onClick={() => { update({ businessId: row.businessId }); go("review"); }} type="button">
+                  <span aria-hidden="true" className="tus-logo">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {option?.profileImageUrl ? <img alt="" src={option.profileImageUrl} /> : <Store size={28} />}
+                    {option?.profileImageUrl ? <img alt="" src={option.profileImageUrl} /> : <span className="tus-emoji">✈️</span>}
                   </span>
-                  <span className="pkr-handoff-words">
+                  <span className="tus-choice-words">
                     <strong data-no-translate>{row.businessName}</strong>
-                    {option && <small data-no-translate>{arrivesInText(option.arrival.city, lang)}</small>}
-                    {option && <small data-no-translate>{dropOffInText(option.origin.city, lang)}</small>}
-                    {total && <small className="pkr-business-total" data-no-translate>{total}</small>}
+                    {total ? <small className="tus-money" data-no-translate>{total}</small> : <small>Price coming</small>}
+                    {option && <small data-no-translate>{arrivesSentence(option.arrival.city, lang)}</small>}
                   </span>
-                  <span aria-hidden="true" className="pkr-handoff-go">{active ? <Check size={20} strokeWidth={3.5} /> : <ChevronRight size={20} strokeWidth={3} />}</span>
+                  <span aria-hidden="true" className="tus-chevron">{active ? <Check size={22} strokeWidth={3} /> : <ChevronRight size={22} />}</span>
                 </button>
               );
             })}
@@ -733,72 +962,84 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     );
   }
 
-  // step === "review": the last look, each answer with its own way back.
+  // ---- 08 Last look ----------------------------------------------------------
   if (!chosen || !chosenRow) {
     return (
-      <section className="pkr-card pkr-notice" role="alert">
-        <p>Choose a business.</p>
-        <button className="secondary-button" onClick={() => go(rows.length > 1 ? "business" : "items")} type="button">Back</button>
+      <section className="tus" role="alert">
+        <p className="tus-band">Pick a business</p>
+        <button className="secondary-button" onClick={() => go(severalBusinesses ? "business" : "items")} type="button">Back</button>
       </section>
     );
   }
-  const far = livesFar(draft.receiverState, chosen.arrival);
-  const total = totalText(chosenRow, lang);
-  const hours = hoursLines(chosen.dropoff.hours, lang);
+  const total = priceOf(chosenRow);
+  const payerName = draft.payer === "receiver" ? draft.receiverName.trim() : draft.senderName.trim();
+  const after = wishLine(draft.handoverWish, chosen.arrival.city, draft.receiverCity.trim(), stateCode(draft.receiverState), lang);
+  const edit = (to: ToUsStep) => (
+    <button className="tus-edit" disabled={sending} onClick={() => go(to)} type="button">Edit</button>
+  );
+  const lines = [...contentsLines(draft.contents, lang), ...itemLines.map((line) => (line.type === "item" ? `${line.quantity} × ${line.label}` : ""))].filter(Boolean);
   return (
-    <section className="pkr-card" ref={cardRef}>
-      {top("review")}
-      <header className="pkr-business">
-        <span aria-hidden="true" className="pkr-business-badge"><Store size={20} /></span>
-        <div>
-          <strong data-no-translate>{chosen.businessName}</strong>
+    <section className="tus" ref={cardRef}>
+      <StepRow disabled={sending} lang={lang} onBack={() => back("review")} step="review" />
+      <h2 className="tus-title">Last look</h2>
+      <div className="tus-card tus-review">
+        <div className="tus-review-row">
+          <span aria-hidden="true" className="tus-review-icon"><span className="tus-emoji">✈️</span></span>
+          <div><small>By plane</small><strong data-no-translate>{`${chosen.origin.city || originCity} → ${chosen.arrival.city}`}</strong></div>
         </div>
-      </header>
-      <h2>Check your request</h2>
-      <div className="pkr-review">
-        <div className="pkr-review-row">
+        <div className="tus-review-row">
+          <span aria-hidden="true" className="tus-review-icon"><UserRound size={22} /></span>
+          <div><small>Your role</small>{draft.startedBy === "receiver" ? <strong>I am in the USA</strong> : <strong data-no-translate>{lang === "fr" ? `Je suis en ${originLabel}` : `I am in ${originLabel}`}</strong>}</div>
+          {edit("who")}
+        </div>
+        <div className="tus-review-row">
+          <span className="tus-review-icon"><Flag code={origin?.code || "GN"} /></span>
+          <div><small>Sender</small><strong data-no-translate>{draft.senderName.trim()}</strong><span data-no-translate>{e164(draft.senderPhone)}</span></div>
+          {edit("guinea")}
+        </div>
+        <div className="tus-review-row">
+          <span className="tus-review-icon"><Flag code="US" /></span>
           <div>
-            <span className="pkr-review-mode"><MapPin aria-hidden="true" size={18} /><strong data-no-translate>{dropOffLine(chosen.dropoff.label, chosen.origin.city, lang)}</strong></span>
-            <span data-no-translate>{chosen.dropoff.address}</span>
-            {hours.length > 0 && <span className="pkr-hours" data-no-translate>{hours.join(" · ")}</span>}
+            <small>Receiver</small>
+            <strong data-no-translate>{draft.receiverName.trim()}</strong>
+            <span data-no-translate>{e164(draft.receiverPhone)}</span>
+            <span data-no-translate>{receiverAddressLine(draft) || placeText(draft.receiverCity, stateCode(draft.receiverState))}</span>
+            {after && <span className="tus-review-after" data-no-translate>{after}</span>}
           </div>
+          {edit("usa")}
         </div>
-        <div className="pkr-review-row">
-          <div>
-            <span className="pkr-review-mode"><Plane aria-hidden="true" size={18} /><strong data-no-translate>{arrivesInLine(chosen.arrival.city, lang)}</strong></span>
-            {far && <span data-no-translate>{farNote(chosen.arrival.city, lang, draft.startedBy)}</span>}
-          </div>
-        </div>
-        <div className="pkr-review-row">
+        <div className="tus-review-row">
+          <span aria-hidden="true" className="tus-review-icon"><Banknote size={22} /></span>
           <div>
             <small>Who pays?</small>
-            <span className="pkr-review-mode">{payChoiceOf(draft) === "me" ? <Wallet aria-hidden="true" size={18} /> : <User aria-hidden="true" size={18} />}<span>{payChoiceOf(draft) === "me" ? "I pay" : "The other person pays"}</span></span>
+            <strong><span>{payChoiceOf(draft) === "me" ? "I pay" : "The other person pays"}</span><span data-no-translate>{payerName ? ` · ${payerName}` : ""}</span></strong>
+            {draft.handoverWish === "mail" && <span data-no-translate>{mailingPayerText(lang)}</span>}
           </div>
-          <button className="text-button" disabled={sending} onClick={() => go("pays")} type="button">Change</button>
+          {edit("pays")}
         </div>
-        <div className="pkr-review-row">
+        <div className="tus-review-row">
+          <span aria-hidden="true" className="tus-review-icon"><Package size={22} /></span>
           <div>
-            <small>The people</small>
-            <span data-no-translate>{`${countryFlag(origin?.code || "GN")} ${draft.senderName.trim()} → ${countryFlag("US")} ${draft.receiverName.trim()}`}</span>
+            <small>Contents</small>
+            {lines.map((line) => <strong data-no-translate key={line}>{line}</strong>)}
+            {weightLine(draft.contents, lang) && <span data-no-translate>{weightLine(draft.contents, lang)}</span>}
+            {draft.photos.length > 0 && <span data-no-translate>{lang === "fr" ? `${draft.photos.length} photo(s)` : `${draft.photos.length} photo(s)`}</span>}
           </div>
-          <button className="text-button" disabled={sending} onClick={() => go("guinea")} type="button">Change</button>
+          {edit("items")}
         </div>
-        <div className="pkr-review-row">
-          <div>
-            <small>What you are sending</small>
-            <span data-no-translate>{piecesCountText(pieceCount(draft.lines), lang)}</span>
-            {total && <strong data-no-translate>{total}</strong>}
-          </div>
-          <button className="text-button" disabled={sending} onClick={() => go("items")} type="button">Change</button>
+        <div className="tus-review-row">
+          <span aria-hidden="true" className="tus-review-icon"><Store size={22} /></span>
+          <div><strong data-no-translate>{chosen.businessName}</strong>{total ? <span className="tus-money" data-no-translate>{total}</span> : <span>Price coming</span>}</div>
+          {severalBusinesses && edit("business")}
         </div>
       </div>
+      {/* Room for one more panel above Send (another branch adds an "AI check" here): the column just grows. */}
+      <div className="tus-review-extra" />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
-      <p className="pkr-hint pkr-trust">Nothing to pay now. You pay the business, not Laawol.</p>
-      <div className="pkr-actions">
-        <button className="primary-button pkr-big" data-loading={sending} disabled={sending} onClick={() => void send()} type="button">
-          {uploading ? "Uploading photos..." : sending ? "Sending request..." : "Send"}
-        </button>
-      </div>
+      <p className="tus-note"><Check aria-hidden="true" size={16} strokeWidth={3} /><span>Nothing to pay now. You pay the business, not Laawol.</span></p>
+      <button className="primary-button tus-send" data-loading={sending} disabled={sending} onClick={() => void send()} type="button">
+        <span>{uploading ? "Uploading photos..." : sending ? "Sending request..." : "Send"}</span> {!sending && <Send aria-hidden="true" size={20} />}
+      </button>
     </section>
   );
 }

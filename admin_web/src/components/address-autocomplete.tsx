@@ -417,6 +417,44 @@ export function AddressAutocomplete({
   );
 }
 
+// "Apt, suite, floor (optional)": the one apartment box every address form
+// uses (owner 2026-12-19: every address needs one). Shared, so its label,
+// autocomplete and French stay one.
+export function ApartmentField({
+  disabled = false,
+  id,
+  maxLength,
+  onBlur,
+  onChange,
+  value,
+}: {
+  disabled?: boolean;
+  id: string;
+  maxLength?: number;
+  onBlur?: () => void;
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <div className="addr-field">
+      <label className="addr-label" htmlFor={id}>
+        Apt, suite, floor (optional)
+      </label>
+      <input
+        autoComplete="address-line2"
+        className="addr-input plain"
+        disabled={disabled}
+        id={id}
+        maxLength={maxLength}
+        onBlur={onBlur}
+        onChange={(event) => onChange(event.target.value)}
+        type="text"
+        value={value}
+      />
+    </div>
+  );
+}
+
 // The customer's address as separate, editable fields. Search first: one
 // field with suggestions; a pick becomes a confirmed card with "Change" and
 // an optional apartment; "Enter the address yourself" opens the manual
@@ -466,21 +504,13 @@ export function StructuredAddressFields({
   }
 
   const apartmentField = (
-    <div className="addr-field">
-      <label className="addr-label" htmlFor={`${idPrefix}-apartment`}>
-        Apt, suite, floor (optional)
-      </label>
-      <input
-        autoComplete="address-line2"
-        className="addr-input plain"
-        disabled={disabled}
-        id={`${idPrefix}-apartment`}
-        onBlur={onBlur}
-        onChange={(event) => emit({ ...value, apartment: event.target.value })}
-        type="text"
-        value={value.apartment}
-      />
-    </div>
+    <ApartmentField
+      disabled={disabled}
+      id={`${idPrefix}-apartment`}
+      onBlur={onBlur}
+      onChange={(apartment) => emit({ ...value, apartment })}
+      value={value.apartment}
+    />
   );
 
   return (

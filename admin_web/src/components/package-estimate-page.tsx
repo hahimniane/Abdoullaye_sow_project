@@ -332,11 +332,25 @@ export function PackageEstimatePage({ token }: { token: string }) {
         <p className="pkr-code"><span>Tracking code</span> <a data-no-translate href={`/t/${request.trackingCode}`}>{request.trackingCode}</a></p>
       )}
 
-      <p className="pkr-mode">
-        {request.shipMode === "air" ? <Plane aria-hidden="true" size={16} /> : <Ship aria-hidden="true" size={16} />}
-        <span>{request.shipMode === "air" ? "Sent by air" : "Sent by sea"}</span>
-      </p>
-      {toUs && <ToUsEstimateBlock lang={lang} open={open} view={toUs} code={request.code} />}
+      {!toUs && (
+        <p className="pkr-mode">
+          {request.shipMode === "air" ? <Plane aria-hidden="true" size={16} /> : <Ship aria-hidden="true" size={16} />}
+          <span>{request.shipMode === "air" ? "Sent by air" : "Sent by sea"}</span>
+        </p>
+      )}
+      {toUs && (
+        <ToUsEstimateBlock
+          businessName={request.business.name}
+          code={request.code}
+          lang={lang}
+          open={open}
+          payerName={toUs.payer === "receiver" ? request.receiver?.name ?? "" : request.sender?.name ?? ""}
+          priceText={estimate && estimate.totalCents > 0 ? moneyText(estimate.totalCents, lang) : ""}
+          received={state === "received"}
+          trackingCode={request.trackingCode || (Array.isArray(request.lines) ? request.lines[0]?.trackingCode ?? "" : "")}
+          view={toUs}
+        />
+      )}
       <div className="pkr-estimate-lines">
         {rows.map((row) => {
           const explanation = priceExplanation(pricesById.get(row.id), lang);
