@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
@@ -32,6 +34,8 @@ class FakePhoneVerificationClient implements PhoneVerificationClient {
   String? lastVerificationId;
   String? lastCode;
   int? lastResendToken;
+  Completer<void>? completeGate;
+  Object? completeError;
   bool failStart = false;
   bool failSync = false;
   Object? syncError;
@@ -72,6 +76,9 @@ class FakePhoneVerificationClient implements PhoneVerificationClient {
     completeCalls += 1;
     lastVerificationId = verificationId;
     lastCode = smsCode;
+    final gate = completeGate;
+    if (gate != null) await gate.future;
+    if (completeError != null) throw completeError!;
     linkedPhoneNumber = lastPhone ?? customerPhone;
     customerPhone = linkedPhoneNumber;
     phoneVerified = true;
@@ -91,6 +98,7 @@ Future<void> pumpVerification(
   required FakePhoneVerificationClient client,
   Locale locale = const Locale('en'),
   bool returnToSharedBarrels = false,
+  Duration waitLimit = const Duration(seconds: 60),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -105,6 +113,7 @@ Future<void> pumpVerification(
       home: PhoneVerificationScreen(
         client: client,
         returnToSharedBarrels: returnToSharedBarrels,
+        waitLimit: waitLimit,
       ),
     ),
   );
@@ -350,5 +359,112 @@ void main() {
       ),
       PhoneVerificationErrorType.appCheck,
     );
+  });
+
+  Future<void> toCodeStep(
+    WidgetTester tester,
+    FakePhoneVerificationClient client,
+  ) async {
+    await pumpVerification(tester, client: client);
+    await enterVerificationPhone(tester);
+    await tester.tap(find.byKey(const Key('phone-verification-primary')));
+    await tester.pump();
+    client.codeSent!(const PhoneVerificationSession(verificationId: 'v1'));
+    await tester.pump();
+  }
+
+  testWidgets('typed code while the auto-check links: one linking, no error', (
+    tester,
+  ) async {
+    final client = FakePhoneVerificationClient();
+    await toCodeStep(tester, client);
+    expect(client.shouldCompleteAutomaticVerification!(), isTrue);
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('phone-verification-code')),
+      '123456',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(client.completeCalls, 0);
+    await client.verificationCompleted!();
+    await tester.pumpAndSettle();
+    expect(find.text('Phone verified'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+  });
+
+  testWidgets('the auto-check stands down while a typed code is checked', (
+    tester,
+  ) async {
+    final client = FakePhoneVerificationClient()
+      ..completeGate = Completer<void>();
+    await toCodeStep(tester, client);
+    await tester.enterText(
+      find.byKey(const Key('phone-verification-code')),
+      '123456',
+    );
+    await tester.tap(find.byKey(const Key('phone-verification-primary')));
+    await tester.pump();
+    expect(client.shouldCompleteAutomaticVerification!(), isFalse);
+    client.completeGate!.complete();
+    await tester.pumpAndSettle();
+    expect(client.completeCalls, 1);
+    expect(find.text('Phone verified'), findsOneWidget);
+  });
+
+  testWidgets('an error after the number is verified is never shown', (
+    tester,
+  ) async {
+    final client = FakePhoneVerificationClient()
+      ..completeGate = Completer<void>()
+      ..completeError = FirebaseAuthException(code: 'session-expired');
+    await toCodeStep(tester, client);
+    await tester.enterText(
+      find.byKey(const Key('phone-verification-code')),
+      '123456',
+    );
+    await tester.tap(find.byKey(const Key('phone-verification-primary')));
+    await tester.pump();
+    // Verified another way while the typed check is pending.
+    await client.verificationCompleted!();
+    await tester.pump();
+    client.completeGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Phone verified'), findsOneWidget);
+    expect(find.textContaining('expired'), findsNothing);
+  });
+
+  testWidgets('a send or a check that never answers ends within 60 s', (
+    tester,
+  ) async {
+    final client = FakePhoneVerificationClient()
+      ..completeGate = Completer<void>();
+    await pumpVerification(tester, client: client);
+    await enterVerificationPhone(tester);
+    await tester.tap(find.byKey(const Key('phone-verification-primary')));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
+    await tester.pump(const Duration(seconds: 61));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.textContaining('didn’t receive a response'), findsOneWidget);
+
+    client.codeSent!(const PhoneVerificationSession(verificationId: 'v1'));
+    await tester.pump();
+    // The abandoned send's late answer changes nothing.
+    expect(find.byKey(const Key('phone-verification-code')), findsNothing);
+    await tester.tap(find.byKey(const Key('phone-verification-primary')));
+    await tester.pump();
+    client.codeSent!(const PhoneVerificationSession(verificationId: 'v2'));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('phone-verification-code')),
+      '123456',
+    );
+    await tester.tap(find.byKey(const Key('phone-verification-primary')));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
+    await tester.pump(const Duration(seconds: 61));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.textContaining('didn’t receive a response'), findsOneWidget);
   });
 }

@@ -214,6 +214,7 @@ class PhoneVerificationScreen extends StatefulWidget {
     this.returnToSharedBarrels = false,
     this.client,
     this.whatsAppClient,
+    this.waitLimit = phoneSignInWaitLimit,
   });
 
   final bool returnToSharedBarrels;
@@ -222,6 +223,9 @@ class PhoneVerificationScreen extends StatefulWidget {
   /// The WhatsApp alternative (docs/PHONE_ACCOUNTS.md §7). Without one, the
   /// screen offers it only when it runs on the real AuthProvider.
   final PhoneSignInClient? whatsAppClient;
+
+  /// How long a send or a check may take before the person gets a message.
+  final Duration waitLimit;
 
   @override
   State<PhoneVerificationScreen> createState() =>
@@ -241,6 +245,9 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
   bool _sending = false;
   bool _resending = false;
   bool _verifying = false;
+
+  /// Android's own auto-check is linking the number: typed checks wait.
+  bool _autoVerifying = false;
   bool _syncing = false;
   bool _verified = false;
   bool _syncPending = false;
@@ -254,7 +261,8 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
         context.read<AuthProvider>(),
       ));
 
-  bool get _busy => _sending || _resending || _verifying || _syncing;
+  bool get _busy =>
+      _sending || _resending || _verifying || _autoVerifying || _syncing;
 
   @override
   void didChangeDependencies() {
@@ -380,14 +388,21 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
 
   void _startRequestTimeout(int attemptId) {
     _requestTimer?.cancel();
-    _requestTimer = Timer(const Duration(seconds: 90), () {
-      if (!mounted || attemptId != _attemptId || (!_sending && !_resending)) {
-        return;
-      }
+    _requestTimer = Timer(widget.waitLimit, () {
+      if (!mounted || _verified || attemptId != _attemptId) return;
+      if (!_sending && !_resending && !_verifying) return;
+      final l10n = AppLocalizations.of(context)!;
+      // Late answers of the abandoned attempt are ignored (a late success
+      // of a typed check still completes: the number really is linked).
+      _attemptId += 1;
       setState(() {
         _sending = false;
         _resending = false;
-        _error = AppLocalizations.of(context)!.phoneVerificationRequestTimedOut;
+        _verifying = false;
+        _autoVerifying = false;
+        _error = _whatsApp != null
+            ? l10n.phaSlowError
+            : l10n.phoneVerificationRequestTimedOut;
       });
     });
   }
@@ -408,6 +423,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       _sending = false;
       _resending = false;
       _verifying = false;
+      _autoVerifying = false;
       _syncing = false;
       _error = null;
       _announcement = null;
@@ -427,7 +443,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       _completeFlow();
     } catch (error) {
       debugLogPhoneVerificationError('sync', error);
-      if (!mounted) return;
+      if (!mounted || _verified) return;
       final retryable = _isTransientSyncError(error);
       setState(() {
         _syncing = false;
@@ -465,15 +481,31 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       _announcement = null;
     });
     _startRequestTimeout(attemptId);
+    var autoClaimed = false;
     try {
       await _client.startPhoneVerification(
         phoneNumber: phone,
         languageCode: Localizations.localeOf(context).languageCode,
         resendToken: resend ? _session?.resendToken : null,
-        shouldCompleteAutomaticVerification: () =>
-            mounted && attemptId == _attemptId,
+        shouldCompleteAutomaticVerification: () {
+          if (!mounted || _verified || attemptId != _attemptId) return false;
+          if (autoClaimed) return true;
+          // A typed code is being checked: two linkings on one code make
+          // the second fail as "expired". Only one runs.
+          if (_verifying) return false;
+          autoClaimed = true;
+          setState(() {
+            _autoVerifying = true;
+            _verifying = true;
+            _sending = false;
+            _resending = false;
+            _error = null;
+          });
+          _startRequestTimeout(attemptId);
+          return true;
+        },
         onCodeSent: (session) {
-          if (!mounted || attemptId != _attemptId) return;
+          if (!mounted || _verified || attemptId != _attemptId) return;
           setState(() {
             _session = session;
             _clearRequestBusy();
@@ -487,22 +519,23 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
           });
         },
         onVerificationCompleted: () async {
-          if (!mounted || attemptId != _attemptId) return;
+          if (!mounted || _verified || attemptId != _attemptId) return;
           _completeFlow();
         },
         onVerificationFailed: (error) {
           debugLogPhoneVerificationError('sendCode/verificationFailed', error);
-          if (!mounted || attemptId != _attemptId) return;
+          if (!mounted || _verified || attemptId != _attemptId) return;
           setState(() {
             _clearRequestBusy();
             _verifying = false;
+            _autoVerifying = false;
             _error = _messageFor(error);
           });
         },
       );
     } catch (error) {
       debugLogPhoneVerificationError('sendCode/catch', error);
-      if (!mounted || attemptId != _attemptId) return;
+      if (!mounted || _verified || attemptId != _attemptId) return;
       setState(() {
         _clearRequestBusy();
         _error = _messageFor(error);
@@ -523,6 +556,8 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       _error = null;
       _announcement = null;
     });
+    final attemptId = _attemptId;
+    _startRequestTimeout(attemptId);
     try {
       await _client.completePhoneVerification(
         verificationId: session.verificationId,
@@ -532,7 +567,9 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       _completeFlow();
     } catch (error) {
       debugLogPhoneVerificationError('verifyCode', error);
-      if (!mounted) return;
+      // Never an error once verified, nor from a check that was given up.
+      if (!mounted || _verified || attemptId != _attemptId) return;
+      _requestTimer?.cancel();
       final linkedPhoneMatches = PhoneNumberValidator.matches(
         _client.linkedPhoneNumber,
         _phoneController.text,
@@ -565,6 +602,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       _sending = false;
       _resending = false;
       _verifying = false;
+      _autoVerifying = false;
       _syncing = false;
       _resendSeconds = 0;
       _syncPending = PhoneNumberValidator.matches(
