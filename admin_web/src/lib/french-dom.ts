@@ -1022,6 +1022,9 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "You get a tracking code once the business has your goods.": "Vous recevez un code de suivi dès que l’entreprise a vos colis.",
   "See the price from each business that ships there, pick one, and say when you will bring it. Nothing is paid now.": "Voyez le prix de chaque entreprise qui expédie vers cette destination, choisissez-en une et dites quand vous l’apporterez. Rien n’est payé maintenant.",
   "How should it travel?": "Comment doit-il voyager ?",
+  // The first screens, simpler (lib/package-form-start.ts): country buttons, the list of every other country.
+  "Nothing to pay now.": "Rien à payer maintenant.",
+  "Another country": "Un autre pays",
   "Phones, laptops and small boxes": "Téléphones, ordinateurs et petits cartons",
   "Barrels, big boxes and cars": "Barils, gros cartons et voitures",
   "Choose Sea or Air.": "Choisissez Bateau ou Avion.",

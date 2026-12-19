@@ -3,55 +3,40 @@ import test from "node:test";
 
 import { progressOf, progressPath, progressText } from "./package-progress.ts";
 
-const FULL = { viaBusiness: false, skipsWhen: false };
+const GENERAL = { viaBusiness: false };
+const OWN_LINK = { viaBusiness: true };
 
-test("the full path has six steps in order", () => {
-  assert.deepEqual(progressPath(FULL), ["where", "items", "handoff", "compare", "when", "people"]);
-  assert.deepEqual(progressOf("where", FULL), { index: 1, total: 6, fraction: 1 / 6 });
-  assert.equal(progressOf("people", FULL)?.index, 6);
+test("the general form has six steps in order", () => {
+  assert.deepEqual(progressPath(GENERAL), ["where", "items", "handoff", "compare", "when", "people"]);
+  assert.deepEqual(progressOf("where", GENERAL), { index: 1, total: 6, fraction: 1 / 6 });
+  assert.equal(progressOf("people", GENERAL)?.index, 6);
 });
 
-test("skipped steps are not counted", () => {
-  assert.equal(progressOf("people", { viaBusiness: true, skipsWhen: false })?.total, 5);
-  assert.equal(progressOf("people", { viaBusiness: false, skipsWhen: true })?.total, 5);
-  const short = { viaBusiness: true, skipsWhen: true };
-  assert.equal(progressOf("people", short)?.index, 4);
-  assert.equal(progressOf("people", short)?.fraction, 1);
-  assert.equal(progressOf("when", short), null);
+test("a business's own link has no comparison: five steps", () => {
+  assert.deepEqual(progressPath(OWN_LINK), ["where", "items", "handoff", "when", "people"]);
+  assert.deepEqual([progressOf("when", OWN_LINK)?.index, progressOf("when", OWN_LINK)?.total], [4, 5]);
+  assert.equal(progressOf("compare", OWN_LINK), null);
+});
+
+test("the total never changes along a flow, even when the day-and-time screen is skipped", () => {
+  // Regression: "Step 1 of 6" on the first screen, then "Step 4 of 5" on the comparison.
+  for (const path of [GENERAL, OWN_LINK]) {
+    const full = progressPath(path).map((step) => progressOf(step, path)!);
+    const skipped = progressPath(path).filter((step) => step !== "when").map((step) => progressOf(step, path)!);
+    for (const seen of [full, skipped]) {
+      assert.equal(new Set(seen.map((p) => p.total)).size, 1, "one total for the whole flow");
+      for (let i = 1; i < seen.length; i += 1) assert.ok(seen[i].index > seen[i - 1].index, "the step number only goes up");
+      assert.equal(seen[seen.length - 1].fraction, 1, "the last screen fills the bar");
+    }
+  }
+  // Skipping the day and time jumps from the comparison (4) to the details (6).
+  assert.equal(progressOf("compare", GENERAL)?.index, 4);
+  assert.equal(progressOf("people", GENERAL)?.index, 6);
 });
 
 test("the sent screen has no progress; the text is in both languages", () => {
-  assert.equal(progressOf("sent", FULL), null);
-  const two = progressOf("items", FULL)!;
+  assert.equal(progressOf("sent", GENERAL), null);
+  const two = progressOf("items", GENERAL)!;
   assert.equal(progressText(two, "en"), "Step 2 of 6");
   assert.equal(progressText(two, "fr"), "Étape 2 sur 6");
-});
-
-import { stableProgress } from "./package-progress.ts";
-
-test("the day-and-time screen always shows its step line, even on a path that skips it", () => {
-  const { progress } = stableProgress("when", { viaBusiness: false, skipsWhen: true }, null);
-  assert.deepEqual([progress?.index, progress?.total], [5, 6]);
-});
-
-test("the total stays the same while the customer stays on a screen, and changes only on the next one", () => {
-  let memo = null as ReturnType<typeof stableProgress>["memo"];
-  const a = stableProgress("compare", { viaBusiness: false, skipsWhen: false }, memo);
-  memo = a.memo;
-  const b = stableProgress("compare", { viaBusiness: false, skipsWhen: true }, memo);
-  assert.equal(b.progress?.total, a.progress?.total);
-  assert.equal(b.progress?.index, a.progress?.index);
-  const c = stableProgress("people", { viaBusiness: false, skipsWhen: true }, b.memo);
-  assert.deepEqual([c.progress?.index, c.progress?.total], [5, 5]);
-});
-
-test("the pickup path counts country, items, how, compare, day and time, details", () => {
-  const steps = ["where", "items", "handoff", "compare", "when", "people"] as const;
-  let memo = null as ReturnType<typeof stableProgress>["memo"];
-  const seen = steps.map((step) => {
-    const r = stableProgress(step, { viaBusiness: false, skipsWhen: false }, memo);
-    memo = r.memo;
-    return `${r.progress?.index}/${r.progress?.total}`;
-  });
-  assert.deepEqual(seen, ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]);
 });

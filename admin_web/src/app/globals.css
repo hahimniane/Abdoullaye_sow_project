@@ -15653,6 +15653,108 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
   width: 40px;
 }
 
+/* The first screens of "Send a package" (lib/package-form-start.ts): pictures first, big targets, one tap moves on.
+   Country buttons with flags, the "Another country" list below them, and "Nothing to pay now" in one short line. */
+.pkr-nothing-now { align-items: center; color: var(--money); display: flex; font-size: 15px; font-weight: 600; gap: 6px; margin: -4px 0 0; }
+.pkr-nothing-now svg { flex: none; }
+.pkr-countries { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pkr-country-btn {
+  align-items: center;
+  background: var(--paper);
+  border: 2px solid var(--rule-strong);
+  border-radius: 14px;
+  box-shadow: 0 2px 0 var(--rule-strong);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 12px;
+  position: relative;
+  text-align: left;
+}
+.pkr-country-btn strong { font-size: 17px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+.pkr-country-flag { align-items: center; display: inline-flex; flex: none; font-size: 32px; height: 36px; justify-content: center; line-height: 1; width: 40px; }
+.pkr-country-flag svg { color: var(--brand); }
+.pkr-country-btn:hover { border-color: var(--brand); }
+.pkr-country-btn:active { box-shadow: none; transform: translateY(2px); }
+.pkr-country-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.pkr-country-btn.active { background: var(--mist); border-color: var(--money); box-shadow: 0 0 0 2px var(--money); }
+.pkr-country-tick {
+  align-items: center;
+  background: var(--money);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  display: flex;
+  height: 26px;
+  justify-content: center;
+  position: absolute;
+  right: -6px;
+  top: -8px;
+  width: 26px;
+}
+.pkr-other-country > span { color: var(--muted); font-weight: 500; }
+
+/* A picture beside Barrel, Boxes, Car and Something else. */
+.pkr-pic { align-items: center; background: #f7f7f7; border-radius: 12px; display: inline-flex; flex: none; height: 56px; justify-content: center; overflow: hidden; width: 56px; }
+.pkr-pic img { display: block; height: 100%; object-fit: contain; width: 100%; }
+.pkr-pic-drawing img { transform: scale(1.45); }
+.pkr-pic-car img { object-fit: cover; object-position: 30% 50%; }
+.pkr-pic-icon { color: var(--brand); }
+.pkr-item .pkr-item-name { flex: 1 1 auto; }
+.pkr-card h3.pkr-group-title { align-items: center; display: flex; font-size: 17px; gap: 12px; }
+
+/* Items: Continue stays at the bottom of the phone while the list scrolls. */
+.pkr-actions-sticky {
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  bottom: 0;
+  justify-content: space-between;
+  margin: 0 -20px -20px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+  position: sticky;
+  z-index: 3;
+}
+.pkr-actions-sticky .primary-button { flex: 1 1 160px; justify-content: center; min-height: 48px; }
+.pkr-actions-count { font-weight: 600; }
+@media (max-width: 540px) {
+  .pkr-actions-sticky { margin: 0 -16px -16px; padding-left: 16px; padding-right: 16px; }
+}
+@media (max-width: 480px) {
+  .pkr-actions-sticky { margin: 0 -14px -14px; padding-left: 14px; padding-right: 14px; }
+}
+
+/* "How will the business get it?": two big buttons; a tap answers and moves on. */
+.pkr-handoff-q { font-weight: 600; margin: 0 0 -4px; }
+button.pkr-handoff-card {
+  align-items: center;
+  background: var(--paper);
+  border: 2px solid var(--rule-strong);
+  border-radius: 14px;
+  box-shadow: 0 2px 0 var(--rule-strong);
+  color: var(--ink);
+  display: flex;
+  font: inherit;
+  gap: 14px;
+  min-height: 76px;
+  padding: 12px 14px;
+  text-align: left;
+  width: 100%;
+}
+button.pkr-handoff-card:hover { border-color: var(--brand); }
+button.pkr-handoff-card:active { box-shadow: none; transform: translateY(2px); }
+button.pkr-handoff-card:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+button.pkr-handoff-card.active { background: var(--mist); border-color: var(--money); box-shadow: 0 0 0 2px var(--money); }
+button.pkr-handoff-card:disabled { cursor: progress; opacity: 0.7; }
+.pkr-handoff-icon { align-items: center; background: var(--mist); border-radius: 12px; color: var(--brand); display: inline-flex; flex: none; height: 52px; justify-content: center; width: 52px; }
+.pkr-handoff-words { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+.pkr-handoff-words strong { font-size: 18px; line-height: 1.2; }
+.pkr-handoff-go { align-items: center; background: var(--brand); border-radius: 50%; color: #fff; display: flex; flex: none; height: 36px; justify-content: center; width: 36px; }
+button.pkr-handoff-card.active .pkr-handoff-go { background: var(--money); }
+button.pkr-handoff-card .pkr-handoff-go svg { color: #fff; }
+
 .pkr-gap {
   background: var(--paper-soft);
   border: 1px solid var(--rule-strong);

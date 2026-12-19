@@ -16,7 +16,7 @@ const mount3d = read("src/components/box-designer/box-3d-mount.ts");
 const css = read("src/app/globals.css");
 
 test("the Send a package form offers box lines on Sea only, and an Air package says what is inside", () => {
-  assert.match(form, /\{sea && \(\s*<div className="pkr-group">\s*<h3 data-no-translate>\{lang === "fr" \? "Boîtes" : "Boxes"\}<\/h3>/);
+  assert.match(form, /\{sea && \(\s*<div className="pkr-group">\s*<h3 className="pkr-group-title"><ItemPicture src="\/box-sizes\/medium\.svg" \/><span data-no-translate>\{lang === "fr" \? "Boîtes" : "Boxes"\}<\/span><\/h3>/);
   assert.match(form, /addOtherLine\(lines, sea \? "other" : "box"\)/);
   // Air: the line is a Box (addOtherLine's "box") and the pictures say what is inside (docs/PACKAGE_INSIDE.md).
   assert.match(form, /<PackageInsidePicker/);
