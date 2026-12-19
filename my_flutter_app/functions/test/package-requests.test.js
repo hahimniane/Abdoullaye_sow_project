@@ -1200,6 +1200,28 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
     assert.equal(piece.estimateCents, null, "priced by the business");
   });
 
+  it("air: 'Which one?' names the phone; optional; too long refused", () => {
+    const out = check(submission({shipMode: "air", language: "en",
+      pieces: [{kind: "box", description: "", inside: {electronics: [
+        {id: "phone", quantity: 1, paidCents: 60000, model: "  iPhone   13 "},
+        {id: "laptop", quantity: 1, paidCents: 30000, model: ""}]}}]}));
+    assert.deepEqual(out.errors, []);
+    assert.deepEqual(out.record.pieces[0].inside.electronics, [
+      {id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13"},
+      {id: "laptop", quantity: 1, paidCents: 30000}]);
+    assert.equal(out.record.pieces[0].description,
+        "Phone (iPhone 13), bought for $600 · Laptop, bought for $300");
+    const fr = check(submission({shipMode: "air", language: "fr",
+      pieces: [{kind: "box", inside: {electronics: [{id: "phone",
+        quantity: 2, paidCents: 50000, model: "Samsung A15"}]}}]}));
+    assert.match(fr.record.pieces[0].description,
+        /^2 × Téléphone \(Samsung A15\), achetés .+ chacun$/);
+    const long = check(submission({shipMode: "air", pieces: [{kind: "box",
+      inside: {electronics: [{id: "phone", quantity: 1, paidCents: 100,
+        model: "x".repeat(41)}]}}]}));
+    assert.ok(long.errors.length > 0);
+  });
+
   it("air: inside in French, and a typed description wins", () => {
     const fr = check(submission({shipMode: "air", language: "fr",
       pieces: [{kind: "box", inside: {electronics: [{id: "laptop",

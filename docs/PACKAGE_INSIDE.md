@@ -13,6 +13,8 @@ as pictures to tap (more than one allowed):
 - **Phones and electronics** (priced on the price paid): Phone, Laptop,
   Tablet, Other electronics. Each pick asks **How many?** (1-50) and
   **What price did you buy it for?** (one item, in dollars). Required.
+  **Which one?** (e.g. iPhone 13), optional, up to 40 characters (owner
+  2026-12-18, after an Android air request said only "Telephone").
 - **Everything else** (weighed at drop-off): Clothes, Shoes, Food, Beauty
   products, Medicine, Other. **Other** asks for a few words (required).
   **Do you know the weight?** lb/kg, optional: with it the business can
@@ -26,7 +28,7 @@ package is stored as kind `box`.
 
 ```
 inside: {
-  electronics: [{id: "phone"|"laptop"|"tablet"|"electronics", quantity, paidCents}],
+  electronics: [{id: "phone"|"laptop"|"tablet"|"electronics", quantity, paidCents, model?}],
   goods: ["clothes"|"shoes"|"food"|"beauty"|"medicine"|"other"],
   otherText?: string,            // only with "other"
   weight?: {value, unit: "lb"|"kg"}
@@ -35,8 +37,8 @@ inside: {
 
 The server (`functions/package_inside.js`, called from `cleanPieces` only
 when `shipMode === "air"`) checks it and, when the customer typed no
-description, writes one in the request language ("2 × Phone, bought for $900
-each · Clothes · about 40 lb"), so every older screen, message and label
+description, writes one in the request language ("2 × Phone (iPhone 13), bought for
+$900 each · Clothes · about 40 lb"; the model in brackets only when typed), so every older screen, message and label
 still reads something true. Codes: `inside_invalid`, `inside_empty`,
 `inside_quantity_invalid`, `inside_paid_required`, `inside_paid_invalid`,
 `inside_other_required`, `weight_invalid`, `weight_kg_invalid`.

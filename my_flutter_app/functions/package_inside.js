@@ -37,6 +37,8 @@ const INSIDE_LIMIT = Object.freeze({
   // $100,000 for one item: far above any phone, below a typo of extra zeros.
   PAID_CENTS: 10000000,
   OTHER_TEXT: 60,
+  // "Which one?" under a phone, laptop or tablet (owner 2026-12-18): optional.
+  MODEL_TEXT: 40,
   WEIGHT_LB: 2000,
   WEIGHT_KG: 900,
 });
@@ -81,7 +83,7 @@ function cleanWeight(raw) {
  * client from before this existed (app 1.0.43) sends a description only.
  *
  * @param {*} raw What the client sent: electronics [{id, quantity,
- *   paidCents}], goods [id], otherText, weight {value, unit}.
+ *   paidCents, model?}], goods [id], otherText, weight {value, unit}.
  * @return {object} {inside: the cleaned inside or null, errors}.
  */
 function cleanInside(raw) {
@@ -118,7 +120,14 @@ function cleanInside(raw) {
       add("inside_paid_invalid");
       continue;
     }
-    electronics.push({id, quantity, paidCents: paid});
+    const modelTyped = String(row?.model ?? "").trim();
+    if (modelTyped.length > INSIDE_LIMIT.MODEL_TEXT) {
+      add("text_too_long");
+      continue;
+    }
+    const model = words(modelTyped, INSIDE_LIMIT.MODEL_TEXT);
+    electronics.push({id, quantity, paidCents: paid,
+      ...(model ? {model} : {})});
   }
   const goods = [];
   const goodsRaw = Array.isArray(raw.goods) ? raw.goods : [];
@@ -182,8 +191,8 @@ function insideSummary(inside, lang) {
   const label = (id) => (LABELS[id] || LABELS.other)[fr ? "fr" : "en"];
   const parts = [];
   for (const row of inside.electronics || []) {
-    const name = row.quantity > 1 ? `${row.quantity} × ${label(row.id)}` :
-      label(row.id);
+    const kind = row.model ? `${label(row.id)} (${row.model})` : label(row.id);
+    const name = row.quantity > 1 ? `${row.quantity} × ${kind}` : kind;
     const paid = dollars(row.paidCents);
     parts.push(fr ?
       `${name}, acheté${row.quantity > 1 ? "s" : ""} ${paid}${
