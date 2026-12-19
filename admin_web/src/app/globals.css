@@ -20186,3 +20186,20 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-business-logo { overflow: hidden; }
 .pkr-business-logo img { height: 100%; object-fit: cover; width: 100%; }
 .pkr-business-total { color: var(--money) !important; font-weight: 700; }
+.pkr-to-us { background: #f7f9fc; border-radius: 12px; display: grid; gap: 10px; padding: 16px; }
+.pkr-to-us p { margin: 0; }
+/* Guinea -> USA on the console's request cards (docs/GUINEA_TO_USA.md §9.3). */
+.pkq-to-us { display: grid; gap: 4px; }
+.status-pill.to-us { background: #e8f0fb; color: var(--brand); display: inline-flex; gap: 4px; align-items: center; }
+.pkq-to-us-handover { border: 1px solid var(--line, #e4e7ec); border-radius: 12px; display: grid; gap: 12px; margin-bottom: 12px; padding: 16px; }
+.pkq-to-us-handover h4 { margin: 0; }
+.pkq-to-us-choices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.pkq-to-us-choice { align-items: center; background: #fff; border: 2px solid var(--line, #e4e7ec); border-radius: 12px; color: var(--brand); cursor: pointer; display: flex; font: inherit; font-weight: 600; gap: 8px; min-height: 52px; padding: 10px 14px; text-align: left; }
+.pkq-to-us-choice.active { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand) inset; }
+.pkq-to-us-choice:disabled { cursor: default; opacity: 0.6; }
+.pkq-to-us-share { background: #effaf1; border-radius: 10px; display: grid; gap: 8px; padding: 12px 16px; }
+.pkq-to-us-share .lst-btn { align-items: center; display: inline-flex; gap: 6px; justify-self: start; min-height: 44px; text-decoration: none; }
+.to-us-route .to-us-switch { align-items: center; display: flex; font-size: 16px; gap: 10px; min-height: 44px; }
+.to-us-route .to-us-switch input { height: 22px; width: 22px; }
+.to-us-route .to-us-prices-title { font-size: 16px; margin: 8px 0 0; }
+.to-us-route .pkq-settings-block h4 { align-items: center; display: flex; gap: 6px; }

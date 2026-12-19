@@ -46,6 +46,8 @@ import { notTakenText, readDeclined, readRaises } from "@/lib/package-ask";
 import { clarityOf, sendLessOf } from "@/lib/estimate-display";
 import { SendLessBlock, type SendLessName } from "@/components/send-less-block";
 import { customerPayView, paidOnlineText, payNowButtonText, publicPayNowOf, money } from "@/lib/pay-now";
+import { ToUsEstimateBlock } from "@/components/to-us-estimate-block";
+import { TO_US_DIRECTIONS, toUsPublicOf } from "@/lib/to-us-route";
 
 const CALL_TIMEOUT_MS = 20_000;
 
@@ -116,7 +118,8 @@ export function PackageEstimatePage({ token }: { token: string }) {
     setLoading(true);
     setLoadError("");
     try {
-      const result = await call<{ request: PublicRequest }>("getPackageRequestByToken", { token });
+      // `directions`: this page can show a Guinea -> USA request (docs/GUINEA_TO_USA.md §4.3).
+      const result = await call<{ request: PublicRequest }>("getPackageRequestByToken", { token, directions: [...TO_US_DIRECTIONS] });
       setRequest(result.request);
     } catch (err) {
       const failure = requestFailure(err);
@@ -282,6 +285,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const payOpen = state === "confirmed" || state === "price_dropped" || state === "received";
   const pay = customerPayView(publicPayNowOf(request.payNow), payOpen, estimate ? estimate.totalCents : null);
   const paidText = pay.kind === "paid" ? paidOnlineText(pay, lang) : null;
+  const toUs = toUsPublicOf(request);
 
   return (
     <section className="pkr-card pkr-estimate">
@@ -332,6 +336,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
         {request.shipMode === "air" ? <Plane aria-hidden="true" size={16} /> : <Ship aria-hidden="true" size={16} />}
         <span>{request.shipMode === "air" ? "Sent by air" : "Sent by sea"}</span>
       </p>
+      {toUs && <ToUsEstimateBlock lang={lang} open={open} view={toUs} code={request.code} />}
       <div className="pkr-estimate-lines">
         {rows.map((row) => {
           const explanation = priceExplanation(pricesById.get(row.id), lang);

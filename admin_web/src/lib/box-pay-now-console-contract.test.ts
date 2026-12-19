@@ -8,6 +8,8 @@ const form = read("src/components/package-request-form.tsx");
 const items = read("src/components/package-items.tsx");
 const estimate = read("src/components/package-estimate-page.tsx");
 const priceList = read("src/components/business/price-list-panel.tsx");
+// The route editor the price list and the Guinea -> USA card share.
+const routeFields = read("src/components/business/price-route-fields.tsx");
 const requests = read("src/components/business/package-requests-panel.tsx");
 const boxAndPay = read("src/components/business/request-box-and-pay.tsx");
 const payouts = read("src/components/business/pay-now-payouts.tsx");
@@ -27,9 +29,10 @@ test("the Send a package form offers box lines on Sea only, and an Air package s
 });
 
 test("the price list's Box sizes card is on the Sea tab, three priced sizes and Extra large quoted", () => {
-  assert.match(priceList, /\{mode === "sea" && \(\s*<section className="pkq-settings-block plist-boxes">/);
-  assert.match(priceList, /BOX_PRICED_IDS\.map/);
-  assert.match(priceList, /Extra large: you quote it/);
+  assert.match(priceList, /<PriceRouteFields/);
+  assert.match(routeFields, /\{mode === "sea" && \(\s*<section className="pkq-settings-block plist-boxes">/);
+  assert.match(routeFields, /BOX_PRICED_IDS\.map/);
+  assert.match(routeFields, /Extra large: you quote it/);
 });
 
 test("the request settings carry one Pay now switch with the contract's help text", () => {

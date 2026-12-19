@@ -373,6 +373,9 @@ test("the route's messages have their French, and it converges", () => {
 for (const [name, path] of [
   ["the Guinea -> USA form", "../components/to-us-request-form.tsx"],
   ["the shared item cards", "../components/package-items.tsx"],
+  ["the customer page's route block", "../components/to-us-estimate-block.tsx"],
+  ["the console's request lines and hand-over", "../components/business/to-us-request.tsx"],
+  ["the route settings card", "../components/business/to-us-route-panel.tsx"],
 ] as const) {
   test(`every sentence on ${name} has its French`, () => {
     const same = new Set(["Kilos (kg)"]);
@@ -381,3 +384,19 @@ for (const [name, path] of [
     assert.deepEqual(missingFrench(strings), []);
   });
 }
+
+test("the console mounts the route card for the business and for Laawol, and the request cards show the route", () => {
+  const business = read("../components/business-console.tsx");
+  assert.match(business, /<ToUsRoutePanel\s+businessId=\{businessId\}/);
+  const admin = read("../components/admin-console.tsx");
+  assert.match(admin, /<ToUsRoutePanel businessId=\{business\.id\} canEdit byLaawol \/>/);
+  const requests = read("../components/business/package-requests-panel.tsx");
+  assert.ok((requests.match(/<ToUsCardLines row=\{row\} \/>/g) ?? []).length >= 4, "list, estimate, expected and detail cards");
+  assert.ok((requests.match(/<ToUsHandoverBlock /g) ?? []).length >= 2, "estimate and detail dialogs");
+});
+
+test("every read of a request by its link says the website can show Guinea -> USA", () => {
+  for (const path of ["../components/package-estimate-page.tsx", "../components/photo-later-block.tsx"]) {
+    assert.match(read(path), /"getPackageRequestByToken"[^\n]*directions: \[\.\.\.TO_US_DIRECTIONS\]/, path);
+  }
+});

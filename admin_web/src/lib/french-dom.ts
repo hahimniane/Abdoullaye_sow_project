@@ -976,6 +976,18 @@ const TO_US_TRANSLATIONS: Record<string, string> = {
   "This business does not fly from Guinea now.": "Cette entreprise ne fait pas Guinée → USA en ce moment.",
   "Choose one business.": "Choisissez une seule entreprise.",
   "Update the app to see this.": "Mettez l’app à jour pour voir ceci.",
+  // The console's hand-over (components/business/to-us-request.tsx).
+  "How the receiver gets it": "Comment le destinataire le reçoit",
+  "Mail it on": "Envoyer par la poste",
+  "Mailing price (receiver pays)": "Prix de l’envoi (payé par le destinataire)",
+  // The route settings card (components/business/to-us-route-panel.tsx).
+  "We ship from Guinea to the USA by air": "Nous expédions de la Guinée vers les USA par avion",
+  "Drop-off office in Conakry": "Bureau de dépôt à Conakry",
+  "Hours": "Horaires",
+  "Packages arrive in": "Les colis arrivent à",
+  "Air prices for this route": "Prix avion pour ce trajet",
+  "Set up by Laawol": "Configuré par Laawol",
+  "Could not load. Try again.": "Chargement impossible. Réessayez.",
   // The route settings and the hand-over (lib/to-us-route.ts TO_US_SETTINGS_MESSAGES).
   "Enter your office address in Conakry.": "Entrez l’adresse de votre bureau à Conakry.",
   "Enter the office phone with its country code.": "Entrez le téléphone du bureau avec son indicatif.",

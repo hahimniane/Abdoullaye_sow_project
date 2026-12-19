@@ -133,6 +133,7 @@ import {
   type ShippingStep,
 } from "@/lib/business-sidebar";
 import {PriceListPanel} from "@/components/business/price-list-panel";
+import {ToUsRoutePanel} from "@/components/business/to-us-route-panel";
 import {mayRefund} from "@/lib/pay-now";
 import {mayUndoShipped} from "@/lib/container-manifest";
 import {ShippingStepBar} from "@/components/business/shipping-steps";
@@ -1116,6 +1117,14 @@ export function BusinessConsole({
               )}
               {activeShippingStep === "priceList" && (
                 <PriceListPanel
+                  businessId={businessId}
+                  canEdit={(profile.role === "businessOwner" || profile.role === "admin") && !previewMode}
+                  previewMode={previewMode}
+                />
+              )}
+              {/* Guinea -> USA by air: the business's switch and route (docs/GUINEA_TO_USA.md §9.4). */}
+              {activeShippingStep === "priceList" && (
+                <ToUsRoutePanel
                   businessId={businessId}
                   canEdit={(profile.role === "businessOwner" || profile.role === "admin") && !previewMode}
                   previewMode={previewMode}

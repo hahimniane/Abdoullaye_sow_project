@@ -20,7 +20,11 @@ function hasFrench(english: string): boolean {
 }
 
 test("every sentence on the price list page has its French, and round-trips", () => {
-  const strings = screenStrings(read("components/business/price-list-panel.tsx"), "price-list-panel.tsx");
+  const strings = [
+    ...screenStrings(read("components/business/price-list-panel.tsx"), "price-list-panel.tsx"),
+    // The route editor the panel shows (shared with the Guinea -> USA card).
+    ...screenStrings(read("components/business/price-route-fields.tsx"), "price-route-fields.tsx"),
+  ];
   assert.ok(strings.includes("Price list"), "the scan reads the page");
   assert.ok(strings.includes("Looks right"), "the scan reads the banner");
   const missing = strings.filter((s) => !hasFrench(s));
