@@ -448,6 +448,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Which business owns which WhatsApp number (server-written; the webhook
+    // reads it with the Admin SDK): no client reads or writes it.
+    match /appConfig/whatsappSenders {
+      allow read, write: if false;
+    }
+
     // Platform configuration (e.g. editable role permissions matrix).
     // Any admin may read it (drives console gating); only super admins write.
     match /platformConfig/{configId} {
@@ -1554,7 +1560,17 @@ service cloud.firestore {
     match /businesses/{businessId} {
       allow read: if request.auth != null &&
         canManageBusiness(request.auth.uid, businessId);
-      allow create, update, delete: if request.auth != null &&
+      // `whatsappSender` (the business's own WhatsApp number,
+      // docs/WHATSAPP_BUSINESS_NUMBERS.md) is written by the server only: a
+      // super admin's client write may neither add, change nor remove it.
+      allow create: if request.auth != null &&
+        isSuperAdmin(request.auth.uid) &&
+        !request.resource.data.keys().hasAny(['whatsappSender']);
+      allow update: if request.auth != null &&
+        isSuperAdmin(request.auth.uid) &&
+        request.resource.data.get('whatsappSender', null) ==
+          resource.data.get('whatsappSender', null);
+      allow delete: if request.auth != null &&
         isSuperAdmin(request.auth.uid);
 
       match /destinationCountries/{countryId} {

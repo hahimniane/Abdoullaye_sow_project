@@ -2107,6 +2107,9 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
     "Les clients vous reconnaissent grâce à cette image.",
   "Choose image": "Choisir une image",
   "Logo on package labels": "Logo sur les étiquettes de colis",
+  "WhatsApp number:": "Numéro WhatsApp :",
+  "On": "Activé",
+  "Switched off": "Mis hors service",
   "The label printer prints in black only. This is how your logo will print at the top of every package label.":
     "L’imprimante d’étiquettes imprime uniquement en noir. Voici comment votre logo sera imprimé en haut de chaque étiquette de colis.",
   "No label logo yet. Labels print without one.": "Pas encore de logo d’étiquette. Les étiquettes s’impriment sans logo.",

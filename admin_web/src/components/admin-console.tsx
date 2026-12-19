@@ -231,6 +231,7 @@ import {
 } from "@/lib/action-confirmation";
 import { adminTargetForNotification } from "@/lib/notification-routing";
 import { LabelLogoCard } from "@/components/business/label-logo-card";
+import { WhatsAppNumberLine } from "@/components/business/whatsapp-number-line";
 
 const tabs = adminAreaIds;
 
@@ -10668,6 +10669,7 @@ function BusinessWorkspace({
 
             {section === "overview" && (
               <div className="workspace-section">
+                <WhatsAppNumberLine sender={business.whatsappSender} />
                 <LabelLogoCard businessId={business.id} saved={business.labelLogo} canEdit={isSuperAdmin} />
               </div>
             )}

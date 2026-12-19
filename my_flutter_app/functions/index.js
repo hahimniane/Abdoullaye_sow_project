@@ -59,6 +59,7 @@ const smsFallback = require("./sms_fallback");
 const packagePriceMode = require("./package_price_mode");
 const {createPhoneAccounts, notSignedInYet} = require("./phone_accounts");
 const whatsappInbox = require("./whatsapp_inbox");
+const whatsappSenderLib = require("./whatsapp_senders");
 const {
   createWhatsAppConversations,
   STOPPED_ERROR_CODE: WHATSAPP_STOPPED_ERROR_CODE,
@@ -13291,8 +13292,13 @@ async function createParkingMessageRow(ref, fields) {
  * @return {Promise<string>} The row's final status.
  */
 async function deliverParkingMessage(ref, row, body, businessName) {
+  // Parked-car messages, invoices and receipts are the business's own
+  // record: from its number when it has one
+  // (docs/WHATSAPP_BUSINESS_NUMBERS.md).
   const result = containerWhatsAppConfigured() ?
-    await sendWhatsAppMessage(body) :
+    await sendWhatsAppAs({businessId: row.businessId,
+      kind: [parkingWhatsApp.KIND.INVOICE, parkingWhatsApp.KIND.BILL_RECEIPT]
+          .includes(row.kind) ? "parking_invoice" : "parking"}, body) :
     {ok: false, httpStatus: 0, messageId: "",
       error: "WhatsApp is not connected yet."};
   const status = result.ok ? parkingWhatsApp.STATUS.SENT :
@@ -13303,6 +13309,8 @@ async function deliverParkingMessage(ref, row, body, businessName) {
     attempts: 1,
     wamid: result.messageId || "",
     whatsappMessageId: result.messageId || "",
+    ...(result.fromPhoneNumberId ?
+      {sentFromPhoneNumberId: result.fromPhoneNumberId} : {}),
     error: result.ok ? "" : String(result.error || "").slice(0, 300),
     ...(result.errorCode ? {errorCode: Number(result.errorCode)} : {}),
     ...(result.ok ? {sentAt: FirestoreFieldValue.serverTimestamp()} : {}),
@@ -26141,10 +26149,15 @@ exports.undoContainerShipped = onCall(
  * Sends one WhatsApp template message.
  *
  * @param {object} body The /messages request body.
+ * @param {object} [opts] {phoneNumberId}: send from this business number
+ *   (docs/WHATSAPP_BUSINESS_NUMBERS.md); "" or none = Laawol's main number.
  * @return {Promise<{ok: boolean, httpStatus: number, messageId: string,
- *   error: string}>} httpStatus is 0 when no answer came (network, timeout).
+ *   error: string, fromPhoneNumberId: string}>} httpStatus is 0 when no
+ *   answer came (network, timeout); fromPhoneNumberId is "" for the main
+ *   number.
  */
-async function sendWhatsAppMessage(body) {
+async function sendWhatsAppMessage(body, opts = {}) {
+  const from = String(opts?.phoneNumberId || "").trim();
   // A customer who replied STOP gets no more templates (login codes and
   // staff invites are asked for by the person, so they still go).
   if (body?.type === "template" &&
@@ -26152,11 +26165,11 @@ async function sendWhatsAppMessage(body) {
           String(body.template?.name || "")) &&
       await whatsappConversations().isStopped(body.to).catch(() => false)) {
     return {ok: false, httpStatus: 400, messageId: "",
-      errorCode: WHATSAPP_STOPPED_ERROR_CODE,
+      fromPhoneNumberId: from, errorCode: WHATSAPP_STOPPED_ERROR_CODE,
       error: "The customer replied STOP to WhatsApp updates."};
   }
   const token = safeSecretValue(whatsappAccessToken).trim();
-  const numberId = safeSecretValue(whatsappPhoneNumberId).trim();
+  const numberId = from || safeSecretValue(whatsappPhoneNumberId).trim();
   try {
     const response = await fetch(
         `${WHATSAPP_GRAPH_URL}/${encodeURIComponent(numberId)}/messages`, {
@@ -26173,6 +26186,7 @@ async function sendWhatsAppMessage(body) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       return {ok: false, httpStatus: response.status, messageId: "",
+        fromPhoneNumberId: from,
         errorCode: Number(data?.error?.code) || 0,
         // Meta's headline ("(#100) Invalid parameter") rarely names the
         // cause; error_data.details does (e.g. a value over 30 characters).
@@ -26181,11 +26195,50 @@ async function sendWhatsAppMessage(body) {
             .slice(0, 300)};
     }
     return {ok: true, httpStatus: response.status,
-      messageId: String(data?.messages?.[0]?.id || ""), error: ""};
+      messageId: String(data?.messages?.[0]?.id || ""), error: "",
+      fromPhoneNumberId: from};
   } catch (error) {
     return {ok: false, httpStatus: 0, messageId: "",
-      error: String(error).slice(0, 300)};
+      fromPhoneNumberId: from, error: String(error).slice(0, 300)};
   }
+}
+
+/**
+ * The lookup of which number sends what (whatsapp_senders.js).
+ *
+ * @return {object} {senderFor, businessForPhoneNumberId}.
+ */
+function whatsappSenders() {
+  if (!whatsappSendersService) {
+    whatsappSendersService = whatsappSenderLib.createWhatsAppSenders({
+      db: () => admin.firestore(), logger});
+  }
+  return whatsappSendersService;
+}
+
+let whatsappSendersService = null;
+
+/**
+ * Sends one WhatsApp message as a business's record when that business has
+ * an enabled number of its own, else from Laawol's main number.
+ *
+ * @param {object} who {businessId, kind, business?}: kind is one of
+ *   whatsapp_senders.BUSINESS_KINDS.
+ * @param {object} body The /messages request body.
+ * @return {Promise<object>} sendWhatsAppMessage's answer. A failed lookup of
+ *   the business's number is a transient failure (httpStatus 0): the message
+ *   is never sent from Laawol's number instead.
+ */
+async function sendWhatsAppAs(who, body) {
+  let phoneNumberId = "";
+  try {
+    phoneNumberId = await whatsappSenders().senderFor(who);
+  } catch (error) {
+    return {ok: false, httpStatus: 0, messageId: "", fromPhoneNumberId: "",
+      error: `WhatsApp number lookup failed: ${String(error?.message ||
+        error).slice(0, 200)}`};
+  }
+  return sendWhatsAppMessage(body, {phoneNumberId});
 }
 
 /**
@@ -26229,6 +26282,7 @@ function whatsappConversations() {
     Timestamp: FirestoreTimestamp,
     logger,
     send: sendWhatsAppMessage,
+    senders: whatsappSenders(),
     graphMedia: downloadWhatsAppMedia,
     notifyConversation: notifyWhatsAppConversation,
     recordUpdateDelivery: recordWhatsAppUpdateDelivery,
@@ -28264,6 +28318,13 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
       // cannot use yet never holds the news back: it goes out without it.
       let sent = null;
       let photoState = "";
+      // The business's own record goes out from its own WhatsApp number when
+      // it has one (docs/WHATSAPP_BUSINESS_NUMBERS.md); "" = Laawol's number.
+      // Every attempt of this row (photo, receipt, fallbacks) uses the same.
+      const sendVia = {phoneNumberId: await whatsappSenders().senderFor({
+        businessId: String(row.businessId || line.businessId || ""),
+        kind: "container_update", business: businessDoc?.exists ? business :
+          undefined})};
       if (photoHeaderWanted({update: row.update}) &&
           updatePhotoPath(line, row.update)) {
         if (!String(line.documentToken || "").trim()) {
@@ -28279,7 +28340,7 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
         if ([WHATSAPP_TEMPLATE.SHIPMENT_RECEIVED_PHOTO_2LANG,
           WHATSAPP_TEMPLATE.SHIPMENT_DELIVERED_PHOTO_2LANG,
         ].includes(withPhoto?.template?.name)) {
-          const attempt = await sendWhatsAppMessage(withPhoto);
+          const attempt = await sendWhatsAppMessage(withPhoto, sendVia);
           if (photoFallbackDecision(true, attempt)) {
             logger.info("Photo template not usable; sending without it", {
               messageId: rowRef.id, errorCode: attempt.errorCode || 0,
@@ -28346,7 +28407,7 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
               `No WhatsApp template for the update "${row.update}".`});
           return;
         }
-        sent = await sendWhatsAppMessage(message);
+        sent = await sendWhatsAppMessage(message, sendVia);
         receiptState = wantsReceipt ?
           (receipt ? "attached" : "unavailable") : "";
         if (isReceiptRow &&
@@ -28361,7 +28422,7 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
             photoHeader: false, receiptDocument: receipt,
             receiptFallback: true});
           if (older) {
-            sent = await sendWhatsAppMessage(older);
+            sent = await sendWhatsAppMessage(older, sendVia);
             receiptState = "attached_older_template";
           }
         }
@@ -28379,7 +28440,7 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
           const plain = whatsappUpdateMessage(
               {...messageArgs, photoHeader: false, receiptDocument: null});
           if (plain) {
-            sent = await sendWhatsAppMessage(plain);
+            sent = await sendWhatsAppMessage(plain, sendVia);
             receiptState = "fallback";
           }
         }
@@ -28398,6 +28459,8 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
         ...(waitingForTemplate ?
           {attempts: Math.max(0, claim.attempts - 1)} : {}),
         whatsappMessageId: sent.messageId,
+        ...(sendVia.phoneNumberId ?
+          {sentFromPhoneNumberId: sendVia.phoneNumberId} : {}),
         error: status === CONTAINER_UPDATE_STATUS.SENT ? "" : sent.error,
         ...(status === CONTAINER_UPDATE_STATUS.SENT ?
           {sentAt: FirestoreFieldValue.serverTimestamp()} : {}),

@@ -5090,3 +5090,49 @@ describe("full access stays out of a user's own reach", () => {
         "users/full-access-a"), {fullAccess: false}));
   });
 });
+
+// A business's own WhatsApp number (docs/WHATSAPP_BUSINESS_NUMBERS.md) is
+// written by the server only: not even a super admin's client can set it.
+describe("a business's WhatsApp sender is server-owned", () => {
+  it("no client adds, changes or removes whatsappSender", async () => {
+    const {
+      deleteField,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+    } = require("firebase/firestore");
+    const adminDb = firestoreFor("super-admin");
+    const sender = {
+      phoneNumberId: "1555000111222",
+      displayPhone: "+1 914 555 0100",
+      displayName: "Nensona Shipping by Laawol",
+      enabled: true,
+    };
+    await assertFails(updateDoc(doc(adminDb, "businesses/biz_a"),
+        {whatsappSender: sender}));
+    await assertFails(setDoc(doc(adminDb, "businesses/biz_wa_new"),
+        {name: "New", whatsappSender: sender}));
+    // An ordinary edit of the same document is still allowed.
+    await assertSucceeds(updateDoc(doc(adminDb, "businesses/biz_a"),
+        {name: "Business A"}));
+    // Written by the server (rules bypassed), it cannot then be changed.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businesses/biz_wa"),
+          {name: "WA", whatsappSender: sender});
+    });
+    await assertFails(updateDoc(doc(adminDb, "businesses/biz_wa"),
+        {whatsappSender: deleteField()}));
+    await assertFails(updateDoc(doc(adminDb, "businesses/biz_wa"),
+        {"whatsappSender.enabled": false}));
+    await assertSucceeds(updateDoc(doc(adminDb, "businesses/biz_wa"),
+        {name: "WA 2"}));
+    // The webhook's number map is for the server alone.
+    for (const uid of ["super-admin", "owner-a", null]) {
+      const db = firestoreFor(uid);
+      await assertFails(getDoc(doc(db, "appConfig/whatsappSenders")));
+      await assertFails(setDoc(doc(db, "appConfig/whatsappSenders"),
+          {byPhoneNumberId: {}}));
+    }
+  });
+});
