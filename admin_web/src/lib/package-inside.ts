@@ -26,7 +26,7 @@ export const INSIDE_LABELS: Record<InsideId, { en: string; fr: string }> = {
   other: { en: "Other", fr: "Autre" },
 };
 
-export const INSIDE_LIMIT = { quantity: 50, paidCents: 10_000_000, otherText: 60, weightLb: 2000, weightKg: 900 } as const;
+export const INSIDE_LIMIT = { quantity: 50, paidCents: 10_000_000, otherText: 60, model: 40, weightLb: 2000, weightKg: 900 } as const;
 
 /** What the customer has tapped and typed, as the form keeps it. */
 export type InsideDraft = {
@@ -35,6 +35,8 @@ export type InsideDraft = {
   counts: Partial<Record<InsideElectronicId, number>>;
   /** The price paid for one, as typed ("900", "450.50"). */
   paid: Partial<Record<InsideElectronicId, string>>;
+  /** Which one ("iPhone 13"), optional, as typed. */
+  model?: Partial<Record<InsideElectronicId, string>>;
   otherText: string;
   weight: string;
   weightUnit: "lb" | "kg";
@@ -42,7 +44,7 @@ export type InsideDraft = {
 
 /** The cleaned facts, as the server stores them on the piece. */
 export type Inside = {
-  electronics: { id: InsideElectronicId; quantity: number; paidCents: number }[];
+  electronics: { id: InsideElectronicId; quantity: number; paidCents: number; model?: string }[];
   goods: InsideGoodId[];
   otherText?: string;
   weight?: { value: number; unit: "lb" | "kg" };
@@ -87,6 +89,11 @@ export function readInsideWeight(typed: string, unit: "lb" | "kg"): number | nul
   return value >= 0.1 && value <= (unit === "kg" ? INSIDE_LIMIT.weightKg : INSIDE_LIMIT.weightLb) ? value : null;
 }
 
+/** A typed "Which one?" with spaces trimmed and collapsed ("" when blank). */
+export function cleanModel(typed: unknown): string {
+  return typeof typed === "string" ? typed.replace(/\s+/g, " ").trim() : "";
+}
+
 /** What is wrong, as the server's codes ([] when it can be sent). */
 export function insideProblems(draft: InsideDraft): string[] {
   const errors: string[] = [];
@@ -99,6 +106,7 @@ export function insideProblems(draft: InsideDraft): string[] {
     const typed = (draft.paid[id] ?? "").trim();
     if (!typed) add("inside_paid_required");
     else if (readPaidCents(typed) === null) add("inside_paid_invalid");
+    if (cleanModel(draft.model?.[id]).length > INSIDE_LIMIT.model) add("text_too_long");
   }
   if (draft.picks.includes("other") && !draft.otherText.trim()) add("inside_other_required");
   if (draft.otherText.trim().length > INSIDE_LIMIT.otherText) add("text_too_long");
@@ -110,11 +118,15 @@ export function insideProblems(draft: InsideDraft): string[] {
 
 /** The `inside` a piece sends (picks in the order of the pictures). */
 export function insidePayload(draft: InsideDraft): Inside {
-  const electronics = INSIDE_ELECTRONICS.filter((id) => draft.picks.includes(id)).map((id) => ({
-    id,
-    quantity: countOf(draft, id),
-    paidCents: readPaidCents(draft.paid[id] ?? "") ?? 0,
-  }));
+  const electronics = INSIDE_ELECTRONICS.filter((id) => draft.picks.includes(id)).map((id) => {
+    const model = cleanModel(draft.model?.[id]).slice(0, INSIDE_LIMIT.model);
+    return {
+      id,
+      quantity: countOf(draft, id),
+      paidCents: readPaidCents(draft.paid[id] ?? "") ?? 0,
+      ...(model ? { model } : {}),
+    };
+  });
   const goods = INSIDE_GOODS.filter((id) => draft.picks.includes(id));
   const otherText = goods.includes("other") ? draft.otherText.replace(/\s+/g, " ").trim().slice(0, INSIDE_LIMIT.otherText) : "";
   const weight = readInsideWeight(draft.weight, draft.weightUnit);
@@ -139,7 +151,7 @@ export function readInside(raw: unknown): Inside | null {
     const item = e && typeof e === "object" ? (e as Record<string, unknown>) : {};
     const id = item.id;
     return isInsideId(id) && isElectronic(id) && Number.isInteger(item.quantity) && Number.isInteger(item.paidCents)
-      ? [{ id, quantity: item.quantity as number, paidCents: item.paidCents as number }]
+      ? [{ id, quantity: item.quantity as number, paidCents: item.paidCents as number, ...(cleanModel(item.model) ? { model: cleanModel(item.model).slice(0, INSIDE_LIMIT.model) } : {}) }]
       : [];
   });
   const goods = (Array.isArray(row.goods) ? row.goods : []).filter((g): g is InsideGoodId => isInsideId(g) && !isElectronic(g));
@@ -161,7 +173,8 @@ export function insideLines(inside: Inside, lang: "en" | "fr"): { electronics: s
   const fr = lang === "fr";
   const label = (id: InsideId) => INSIDE_LABELS[id][fr ? "fr" : "en"];
   const electronics = inside.electronics.map((row) => {
-    const name = row.quantity > 1 ? `${row.quantity} × ${label(row.id)}` : label(row.id);
+    const what = row.model ? `${label(row.id)} (${row.model})` : label(row.id);
+    const name = row.quantity > 1 ? `${row.quantity} × ${what}` : what;
     const paid = dollars(row.paidCents);
     return fr
       ? `${name} · acheté${row.quantity > 1 ? "s" : ""} ${paid}${row.quantity > 1 ? " chacun" : ""}`

@@ -124,3 +124,34 @@ test("the photo reminder names an air package by its pictures, not 'Box'", () =>
   assert.deepEqual(photoLineTitles([air], "fr").map((t) => t.title), ["Téléphone, Vêtements"]);
   assert.deepEqual(photoLineTitles([air], "en").map((t) => t.title), ["Phone, Clothes"]);
 });
+
+test("Which one? goes in the payload only when typed, trimmed, and a draft keeps it", () => {
+  let d = togglePick(togglePick(emptyInside(), "phone"), "laptop");
+  d = { ...d, paid: { phone: "600", laptop: "400" }, model: { phone: "  iPhone   13 ", laptop: "   " } };
+  const payload = insidePayload(d);
+  assert.deepEqual(payload.electronics, [
+    { id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13" },
+    { id: "laptop", quantity: 1, paidCents: 40000 },
+  ]);
+  assert.deepEqual(insideProblems(d), []);
+  assert.deepEqual(insideProblems({ ...d, model: { phone: "x".repeat(41) } }), ["text_too_long"]);
+  const [line] = addOtherLine([], "box") as Extract<BasketLine, { type: "other" }>[];
+  const draft = { ...emptySendDraft({ name: "Fatou", phone: "+16465550100" }), countryId: "guinea", shipMode: "air" as const, lines: [{ ...line, inside: d }] };
+  const text = serializeDraft(draft, "items", "all", 1_000_000);
+  assert.ok(text);
+  const kept = parseDraft(text, "all", 1_000_500)?.draft.lines[0];
+  assert.ok(kept && kept.type === "other");
+  assert.equal(kept.inside?.model?.phone, "  iPhone   13 ");
+});
+
+test("staff read the model in English and French", () => {
+  const inside = readInside({ electronics: [{ id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13" }, { id: "tablet", quantity: 2, paidCents: 20000 }], goods: [] });
+  assert.ok(inside);
+  assert.deepEqual(insideLines(inside, "en").electronics, ["Phone (iPhone 13) · bought for $600", "2 × Tablet · bought for $200 each"]);
+  assert.deepEqual(insideLines(inside, "fr").electronics, ["Téléphone (iPhone 13) · acheté $600", "2 × Tablette · achetés $200 chacun"]);
+  const src = readFileSync(new URL("../components/package-inside-picker.tsx", import.meta.url), "utf8");
+  for (const english of ["Which one?", "e.g. iPhone 13", "e.g. HP 15", "e.g. iPad 9", "e.g. PlayStation 5"]) {
+    assert.ok(src.includes(english), english);
+    assert.equal(translateValue(english, "fr"), { "Which one?": "Lequel ?", "e.g. iPhone 13": "ex. iPhone 13", "e.g. HP 15": "ex. HP 15", "e.g. iPad 9": "ex. iPad 9", "e.g. PlayStation 5": "ex. PlayStation 5" }[english]);
+  }
+});

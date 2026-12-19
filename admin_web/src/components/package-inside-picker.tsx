@@ -114,6 +114,16 @@ export function PackageInsidePicker({
               {missing && <small className="customer-field-error" id={errorId} role="alert">Write the price you paid.</small>}
               {bad && <small className="customer-field-error" id={errorId} role="alert">Write the price you paid, in dollars.</small>}
             </label>
+            <label className="pkr-field">
+              <span>Which one?</span>
+              <input
+                disabled={disabled}
+                maxLength={INSIDE_LIMIT.model}
+                onChange={(event) => onChange({ ...value, model: { ...(value.model ?? {}), [id]: event.target.value } })}
+                placeholder={id === "phone" ? "e.g. iPhone 13" : id === "laptop" ? "e.g. HP 15" : id === "tablet" ? "e.g. iPad 9" : "e.g. PlayStation 5"}
+                value={value.model?.[id] ?? ""}
+              />
+            </label>
           </div>
         );
       })}

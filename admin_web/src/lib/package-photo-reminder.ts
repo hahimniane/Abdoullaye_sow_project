@@ -18,7 +18,7 @@
 import { boxLineSize, boxSizeLabel } from "./package-box.ts";
 import { lineWaitsForPrice, type BasketLine, type ShipMode } from "./package-compare.ts";
 import { localizedDescription, pieceTitles } from "./package-photo-ask.ts";
-import { INSIDE_LABELS } from "./package-inside.ts";
+import { INSIDE_LABELS, cleanModel } from "./package-inside.ts";
 import type { Lang, RequestOption } from "./package-requests.ts";
 
 export type PhotoLine = Extract<BasketLine, { type: "box" | "other" }>;
@@ -46,7 +46,11 @@ export function linesNeedingPhoto(lines: readonly BasketLine[], options: readonl
 function insideName(line: Extract<BasketLine, { type: "other" }>, lang: Lang): string {
   const inside = line.inside;
   if (!inside) return "";
-  return inside.picks.map((id) => (id === "other" && inside.otherText.trim() ? inside.otherText.trim() : INSIDE_LABELS[id][lang])).join(", ");
+  return inside.picks.map((id) => {
+    if (id === "other" && inside.otherText.trim()) return inside.otherText.trim();
+    const which = cleanModel((inside.model as Record<string, string> | undefined)?.[id]);
+    return which ? `${INSIDE_LABELS[id][lang]} (${which})` : INSIDE_LABELS[id][lang];
+  }).join(", ");
 }
 
 /** What to call each of those lines, in the reader's language; numbered when two share a name ("Other 1", "Other 2"). */

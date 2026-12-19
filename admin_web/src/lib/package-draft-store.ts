@@ -176,16 +176,20 @@ function readInsideDraft(raw: unknown): InsideDraft | null {
   const picks = raw.picks.filter(isInsideId).filter((id, i, all) => all.indexOf(id) === i);
   const counts: InsideDraft["counts"] = {};
   const paid: InsideDraft["paid"] = {};
+  const model: NonNullable<InsideDraft["model"]> = {};
   for (const id of INSIDE_ELECTRONICS) {
     const n = isRow(raw.counts) ? int(raw.counts[id], 1, INSIDE_LIMIT.quantity) : null;
     if (n !== null) counts[id] = n;
     const typed = isRow(raw.paid) ? str(raw.paid[id]) : null;
     if (typed !== null) paid[id] = typed;
+    const which = isRow(raw.model) ? str(raw.model[id]) : null;
+    if (which) model[id] = which.slice(0, INSIDE_LIMIT.model);
   }
   return {
     picks,
     counts,
     paid,
+    ...(Object.keys(model).length ? { model } : {}),
     otherText: str(raw.otherText) ?? "",
     weight: str(raw.weight) ?? "",
     weightUnit: raw.weightUnit === "kg" ? "kg" : "lb",
