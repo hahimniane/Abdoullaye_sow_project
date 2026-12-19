@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { MapPin, MessageCircle, Plane, Truck } from "lucide-react";
+import { Mail, MapPin, MessageCircle, Plane, Store, Truck } from "lucide-react";
 
+import { countryFlag } from "@/lib/calling-code-catalog";
 import { functions } from "@/lib/firebase";
 import { currentLanguage } from "@/lib/format";
-import { requestContactSealed, requestFailure } from "@/lib/package-requests";
+import { moneyText, requestContactSealed, requestFailure } from "@/lib/package-requests";
 import {
   TO_US_SETTINGS_MESSAGES,
   dropoffShareText,
@@ -28,6 +29,12 @@ import {
 
 type Row = Record<string, unknown>;
 
+/** "Asked: mail it on" / "Asked: pick up in New York" (the receiver's answer on the form). */
+function wishAskedText(wish: "pickup" | "mail", arrivalCity: string, l: "en" | "fr"): string {
+  if (wish === "mail") return l === "fr" ? "Demande : envoi par la poste" : "Asked: mail it on";
+  return l === "fr" ? `Demande : retrait à ${arrivalCity}` : `Asked: pick up in ${arrivalCity}`;
+}
+
 const lang = (): "en" | "fr" => (currentLanguage() === "fr" ? "fr" : "en");
 const str = (value: unknown, max = 200) => String(value ?? "").trim().slice(0, max);
 
@@ -46,6 +53,7 @@ export function ToUsCardLines({ row }: { row: Row }) {
       <span className="pkq-badges">
         <span className="status-pill to-us"><Plane aria-hidden="true" size={12} /> <span data-no-translate>{routeText(view.originId, l, view.originName)}</span></span>
         {view.outsideArrivalState && view.arrival.city && <span className="status-pill warn" data-no-translate>{livesFarText(view.arrival.city, l)}</span>}
+        {view.handover.mode === "undecided" && view.handoverWish === "mail" && <span className="status-pill" data-no-translate>{wishAskedText("mail", view.arrival.city, l)}</span>}
       </span>
       <small data-no-translate>{`${startedByText(view.startedBy, l)} · ${paysText(view.payer, l)}`}</small>
       {view.receiverCity && <small data-no-translate>{livesInText(view.receiverCity, view.receiverState, l)}</small>}
@@ -72,7 +80,8 @@ export function ToUsHandoverBlock({ businessId, row, enabled, onFlash }: { busin
 
 function HandoverEditor({ businessId, row, view, enabled, onFlash }: { businessId: string; row: Row; view: ToUsRequestView; enabled: boolean; onFlash: (message: string) => void }) {
   const l = lang();
-  const [draft, setDraft] = useState<HandoverDraft>(() => handoverDraftOf(view.handover, l));
+  // Undecided: start from what the receiver asked for on the form (staff may change it).
+  const [draft, setDraft] = useState<HandoverDraft>(() => handoverDraftOf(view.handover, l, view.handoverWish));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestId = str(row.id, 128);
@@ -83,7 +92,8 @@ function HandoverEditor({ businessId, row, view, enabled, onFlash }: { businessI
   const share = view.dropoffStatus === "switched_off" && view.dropoff.address
     ? whatsAppShareLink(senderPhone, dropoffShareText({ office: view.dropoff.label, address: view.dropoff.address, originCity: "", code: str(row.code, 20) }, l))
     : "";
-  const changed = draft.mode !== view.handover.mode || (draft.mode === "mail" && draft.mailPrice !== handoverDraftOf(view.handover, l).mailPrice);
+  const saved = handoverDraftOf(view.handover, l);
+  const changed = draft.mode !== saved.mode || (draft.mode === "mail" && draft.mailPrice !== saved.mailPrice);
 
   async function save() {
     const { payload, error: problem } = handoverPayload(businessId, requestId, draft);
@@ -104,30 +114,67 @@ function HandoverEditor({ businessId, row, view, enabled, onFlash }: { businessI
     }
   }
 
+  const city = view.arrival.city || "New York";
+  const estimate = row.estimate && typeof row.estimate === "object" ? (row.estimate as Row) : null;
+  const airCents = estimate && Number(estimate.totalCents) > 0 ? Number(estimate.totalCents) : 0;
+  const payerName = view.payer === "receiver" ? view.receiverName : view.senderName;
+  const routeLabel = routeText(view.originId, l, view.originName);
   return (
-    <section aria-label="How the receiver gets it" className="pkq-to-us-handover">
-      <h4>How the receiver gets it</h4>
-      <div className="pkq-to-us-choices" role="group">
-        <button aria-pressed={draft.mode === "pickup"} className={`pkq-to-us-choice ${draft.mode === "pickup" ? "active" : ""}`} disabled={!enabled || busy} onClick={() => setDraft({ mode: "pickup", mailPrice: "" })} type="button">
-          <MapPin aria-hidden="true" size={20} />
-          <span data-no-translate>{pickupInText(view.arrival.city || "New York", l)}</span>
+    <section aria-label="Air shipment" className="tus-staff">
+      <header className="tus-staff-head">
+        <span className="tus-route-pill">
+          <span aria-hidden="true">{countryFlag(view.originId === "guinea" ? "GN" : "")}</span>
+          <span data-no-translate>{routeLabel}</span>
+          <span aria-hidden="true">{countryFlag("US")}</span>
+          <Plane aria-hidden="true" size={16} />
+        </span>
+        <strong data-no-translate>{str(row.code, 20)}</strong>
+      </header>
+      <div className="tus-staff-cards">
+        <div className="tus-staff-card">
+          <small>Receiver</small>
+          <strong data-no-translate>{view.receiverName}</strong>
+          <span data-no-translate>{view.receiverAddress || livesInText(view.receiverCity, view.receiverState, l)}</span>
+          {view.outsideArrivalState && view.arrival.city && (
+            <span className="tus-staff-far"><MapPin aria-hidden="true" size={18} /><span data-no-translate>{livesFarText(view.arrival.city, l)}</span></span>
+          )}
+          {view.handoverWish && <span className="tus-staff-wish" data-no-translate>{wishAskedText(view.handoverWish, city, l)}</span>}
+        </div>
+        <div className="tus-staff-card">
+          <small>Who pays?</small>
+          <strong data-no-translate>{payerName}</strong>
+          <span>{view.payer === "receiver" ? "Receiver in the USA" : "Sender in Guinea"}</span>
+          <span className="tus-staff-price"><span>Air price</span><span aria-hidden="true"> · </span>{airCents ? <span className="tus-money" data-no-translate>{moneyText(airCents, l)}</span> : <span>Price coming</span>}</span>
+          {draft.mode === "mail" && <span data-no-translate>{l === "fr" ? "Le destinataire paie l’envoi." : "The receiver pays the mailing."}</span>}
+        </div>
+      </div>
+      <h4 data-no-translate>{l === "fr" ? `Après l’arrivée à ${city}` : `After arrival in ${city}`}</h4>
+      <div className="tus-staff-choices" role="radiogroup">
+        <button aria-checked={draft.mode === "pickup"} className={`tus-staff-choice${draft.mode === "pickup" ? " active" : ""}`} disabled={!enabled || busy} onClick={() => setDraft({ mode: "pickup", mailPrice: "" })} role="radio" type="button">
+          <Store aria-hidden="true" size={20} />
+          <span data-no-translate>{pickupInText(city, l)}</span>
+          <i aria-hidden="true" className="tus-staff-radio" />
         </button>
-        <button aria-pressed={draft.mode === "mail"} className={`pkq-to-us-choice ${draft.mode === "mail" ? "active" : ""}`} disabled={!enabled || busy} onClick={() => setDraft((d) => ({ mode: "mail", mailPrice: d.mode === "mail" ? d.mailPrice : "" }))} type="button">
-          <Truck aria-hidden="true" size={20} />
+        <button aria-checked={draft.mode === "mail"} className={`tus-staff-choice${draft.mode === "mail" ? " active" : ""}`} disabled={!enabled || busy} onClick={() => setDraft((d) => ({ mode: "mail", mailPrice: d.mode === "mail" ? d.mailPrice : "" }))} role="radio" type="button">
+          <Mail aria-hidden="true" size={20} />
           <span>Mail it on</span>
+          <i aria-hidden="true" className="tus-staff-radio" />
         </button>
       </div>
       {draft.mode === "mail" && (
         <label className="lst-field">
-          <span>Mailing price (receiver pays)</span>
+          <span>Mailing price (USD)</span>
           <input disabled={!enabled || busy} inputMode="decimal" maxLength={10} onChange={(event) => setDraft((d) => ({ ...d, mailPrice: event.target.value }))} placeholder="0.00" value={draft.mailPrice} />
+          <small>Mailing price (receiver pays)</small>
         </label>
       )}
       {error && <p className="customer-field-error" role="alert">{error}</p>}
       {(changed || busy) && (
-        <button className="lst-btn" disabled={!enabled || busy || draft.mode === "undecided"} onClick={() => void save()} type="button">
-          {busy ? "Saving..." : "Save"}
-        </button>
+        <div className="tus-staff-actions">
+          <button className="lst-add tus-staff-save" data-loading={busy} disabled={!enabled || busy || draft.mode === "undecided"} onClick={() => void save()} type="button">
+            {busy ? "Saving..." : "Save"}
+          </button>
+        </div>
       )}
       {share && (
         <div className="pkq-to-us-share">

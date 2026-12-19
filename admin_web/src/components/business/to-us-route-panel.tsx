@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { MapPin, Plane, RefreshCw, Save } from "lucide-react";
+import { Clock3, MapPin, Plane, RefreshCw, Save } from "lucide-react";
 
 import { PriceRouteFields } from "@/components/business/price-route-fields";
 import { CustomerPhoneField } from "@/components/customer-phone-field";
@@ -20,7 +20,8 @@ import {
   type RouteSettingsDraft,
   type StoredToUsRoute,
 } from "@/lib/to-us-route";
-import { US_STATE_OPTIONS } from "@/lib/us-locations";
+import { countryFlag } from "@/lib/calling-code-catalog";
+import { OTHER_CITY, US_STATE_OPTIONS, citiesForState } from "@/lib/us-locations";
 
 const ORIGIN_ID = "guinea";
 /** A read that has not answered by then shows Retry (the card never spins forever). */
@@ -68,6 +69,8 @@ export function ToUsRoutePanel({ businessId, canEdit, byLaawol = false, previewM
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
+  // "Other city" at the end of the city list opens a text box (a city the list does not have).
+  const [typingCity, setTypingCity] = useState(false);
 
   function take(route: StoredToUsRoute) {
     setStored(route);
@@ -155,7 +158,7 @@ export function ToUsRoutePanel({ businessId, canEdit, byLaawol = false, previewM
       <div className="panel-header">
         <div>
           <Plane size={18} aria-hidden="true" />
-          <h2 data-no-translate>{routeText(ORIGIN_ID, l)}</h2>
+          <h2>Route settings</h2>
         </div>
       </div>
       <div className="to-us-route-body">
@@ -171,87 +174,135 @@ export function ToUsRoutePanel({ businessId, canEdit, byLaawol = false, previewM
       {stored !== null && (
         <>
           {stored.updatedByLaawol && !byLaawol && <p className="pkq-banner" role="status">Set up by Laawol</p>}
-          <label className="ctn-notify to-us-switch">
-            <input checked={draft.on} disabled={readOnly || busy} onChange={(event) => edit({ on: event.target.checked })} role="switch" type="checkbox" />
-            <span><strong>We ship from Guinea to the USA by air</strong></span>
-          </label>
+          <div className="tus-settings-head">
+            <span className="tus-route-pill">
+              <span aria-hidden="true">{countryFlag("GN")}</span>
+              <span data-no-translate>{routeText(ORIGIN_ID, l)}</span>
+              <span aria-hidden="true">{countryFlag("US")}</span>
+              <Plane aria-hidden="true" size={16} />
+            </span>
+            <label className="tus-switch">
+              <span>Route on</span>
+              <input aria-label="We ship from Guinea to the USA by air" checked={draft.on} disabled={readOnly || busy} onChange={(event) => edit({ on: event.target.checked })} role="switch" type="checkbox" />
+            </label>
+          </div>
+          {!setupShown && <p className="pkq-muted">We ship from Guinea to the USA by air</p>}
 
           {setupShown && (
-            <>
-              <section className="pkq-settings-block">
-                <h4><MapPin size={14} aria-hidden="true" /> Drop-off office in Conakry</h4>
-                <label className="lst-field">
-                  <span>Name</span>
-                  <input data-no-translate disabled={readOnly} maxLength={80} onChange={(event) => edit({ label: event.target.value })} placeholder="Conakry" value={draft.label} />
-                </label>
-                <label className="lst-field">
-                  <span>Address</span>
-                  <input disabled={readOnly} maxLength={200} onChange={(event) => edit({ address: event.target.value })} value={draft.address} />
-                </label>
-                <CustomerPhoneField disabled={readOnly} id="to-us-office-phone" initialCountryCode="GN" label="Phone" onChange={(value) => edit({ phone: value })} value={draft.phone} />
-                <div className="pkq-hours">
-                  <p><strong>Hours</strong></p>
-                  {WEEK_DAYS.map((day) => {
-                    const value = hours[day];
-                    return (
-                      <div className="pkq-hours-row" key={day}>
-                        <label className="ctn-notify">
-                          <input checked={value.open} disabled={readOnly} onChange={(event) => setDay(day, { open: event.target.checked })} type="checkbox" />
-                          <span>{DAY_LABELS[day]}</span>
-                        </label>
-                        {value.open ? (
-                          <>
-                            <input aria-label="Opens" disabled={readOnly} onChange={(event) => setDay(day, { from: event.target.value })} type="time" value={value.from} />
-                            <span aria-hidden="true">–</span>
-                            <input aria-label="Closes" disabled={readOnly} onChange={(event) => setDay(day, { to: event.target.value })} type="time" value={value.to} />
-                          </>
-                        ) : (
-                          <small className="pkq-muted">Closed</small>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-
-              <section className="pkq-settings-block">
-                <h4><Plane size={14} aria-hidden="true" /> Packages arrive in</h4>
-                <div className="plist-cadence">
+            <div className="tus-settings-grid">
+              <div className="tus-settings-col">
+                <section className="pkq-settings-block">
+                  <h4><MapPin size={16} aria-hidden="true" /> Office in Conakry</h4>
                   <label className="lst-field">
-                    <span>City</span>
-                    <input data-no-translate disabled={readOnly} maxLength={80} onChange={(event) => edit({ arrivalCity: event.target.value })} placeholder="New York" value={draft.arrivalCity} />
+                    <span>Office name</span>
+                    <input data-no-translate disabled={readOnly} maxLength={80} onChange={(event) => edit({ label: event.target.value })} placeholder="Conakry" value={draft.label} />
                   </label>
                   <label className="lst-field">
-                    <span>State</span>
-                    <select disabled={readOnly} onChange={(event) => edit({ arrivalState: event.target.value })} value={draft.arrivalState}>
-                      <option value="">Choose the state</option>
-                      {US_STATE_OPTIONS.map((state) => (
-                        <option data-no-translate key={state.code} value={state.code}>{state.name}</option>
-                      ))}
-                    </select>
+                    <span>Address</span>
+                    <input data-no-translate disabled={readOnly} maxLength={200} onChange={(event) => edit({ address: event.target.value })} value={draft.address} />
                   </label>
-                </div>
-              </section>
+                  <CustomerPhoneField disabled={readOnly} id="to-us-office-phone" initialCountryCode="GN" label="Phone" onChange={(value) => edit({ phone: value })} value={draft.phone} />
+                </section>
 
-              <h3 className="to-us-prices-title">Air prices for this route</h3>
-              <PriceRouteFields
-                lang={l}
-                mode="air"
-                onEdit={(change) => { setFlash(""); setError(""); setAir((current) => change(current)); }}
-                onUnit={(choice) => { setFlash(""); setUnit(choice); }}
-                readOnly={readOnly}
-                route={air}
-                unit={unit}
-                unitChanged={stored.air !== null && unit !== stored.weightUnit}
-              />
-            </>
+                <section className="pkq-settings-block">
+                  <h4><Plane size={16} aria-hidden="true" /> Arrival city</h4>
+                  <div className="plist-cadence">
+                    <label className="lst-field">
+                      <span>State</span>
+                      <select disabled={readOnly} onChange={(event) => { const next = event.target.value; setTypingCity(false); edit({ arrivalState: next, arrivalCity: citiesForState(next).includes(draft.arrivalCity) ? draft.arrivalCity : "" }); }} value={draft.arrivalState}>
+                        <option value="">Choose the state</option>
+                        {US_STATE_OPTIONS.map((state) => (
+                          <option data-no-translate key={state.code} value={state.code}>{state.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="lst-field">
+                      <span>City</span>
+                      {(() => {
+                        const cities = citiesForState(draft.arrivalState).filter((city) => city !== OTHER_CITY);
+                        const listed = !typingCity && (!draft.arrivalCity || cities.includes(draft.arrivalCity));
+                        return (
+                          <select
+                            disabled={readOnly || !draft.arrivalState}
+                            onChange={(event) => {
+                              if (event.target.value === OTHER_CITY) {
+                                setTypingCity(true);
+                                edit({ arrivalCity: "" });
+                              } else {
+                                setTypingCity(false);
+                                edit({ arrivalCity: event.target.value });
+                              }
+                            }}
+                            value={listed ? draft.arrivalCity : OTHER_CITY}
+                          >
+                            <option value="">Choose the city</option>
+                            {cities.map((city) => (
+                              <option data-no-translate key={city} value={city}>{city}</option>
+                            ))}
+                            <option value={OTHER_CITY}>Other city</option>
+                          </select>
+                        );
+                      })()}
+                    </label>
+                  </div>
+                  {(typingCity || (draft.arrivalCity && !citiesForState(draft.arrivalState).includes(draft.arrivalCity))) && (
+                    <label className="lst-field">
+                      <span>Type the city</span>
+                      <input data-no-translate disabled={readOnly} maxLength={80} onChange={(event) => edit({ arrivalCity: event.target.value })} value={draft.arrivalCity} />
+                    </label>
+                  )}
+                </section>
+
+                <section className="pkq-settings-block">
+                  <h4>Air prices</h4>
+                  <PriceRouteFields
+                    lang={l}
+                    mode="air"
+                    onEdit={(change) => { setFlash(""); setError(""); setAir((current) => change(current)); }}
+                    onUnit={(choice) => { setFlash(""); setUnit(choice); }}
+                    readOnly={readOnly}
+                    route={air}
+                    unit={unit}
+                    unitChanged={stored.air !== null && unit !== stored.weightUnit}
+                  />
+                </section>
+              </div>
+
+              <div className="tus-settings-col">
+                <section className="pkq-settings-block">
+                  <h4><Clock3 size={16} aria-hidden="true" /> Office hours</h4>
+                  <div className="pkq-hours">
+                    {WEEK_DAYS.map((day) => {
+                      const value = hours[day];
+                      return (
+                        <div className="pkq-hours-row tus-hours-row" key={day}>
+                          <label className="ctn-notify">
+                            <input checked={value.open} disabled={readOnly} onChange={(event) => setDay(day, { open: event.target.checked })} type="checkbox" />
+                            <span>{DAY_LABELS[day]}</span>
+                          </label>
+                          {value.open ? (
+                            <span className="tus-hours-times">
+                              <input aria-label="Opens" disabled={readOnly} onChange={(event) => setDay(day, { from: event.target.value })} type="time" value={value.from} />
+                              <span aria-hidden="true">–</span>
+                              <input aria-label="Closes" disabled={readOnly} onChange={(event) => setDay(day, { to: event.target.value })} type="time" value={value.to} />
+                            </span>
+                          ) : (
+                            <small className="pkq-muted">Closed</small>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              </div>
+            </div>
           )}
 
           {error && <div className="lst-form-error" role="alert">{error}</div>}
           {flash && <p className="pkq-banner" role="status">{flash}</p>}
           {!readOnly && setupShown && (
-            <div className="plist-actions">
-              <button className="lst-add" data-loading={busy} disabled={busy} onClick={() => void save()} type="button">
+            <div className="plist-actions tus-settings-actions">
+              <button className="lst-add tus-staff-save" data-loading={busy} disabled={busy} onClick={() => void save()} type="button">
                 {busy ? <RefreshCw className="spin" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />} {busy ? "Saving..." : "Save"}
               </button>
             </div>
