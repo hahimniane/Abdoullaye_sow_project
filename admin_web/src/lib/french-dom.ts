@@ -1025,6 +1025,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   // The first screens, simpler (lib/package-form-start.ts): country buttons, the list of every other country.
   "Nothing to pay now.": "Rien à payer maintenant.",
   "Another country": "Un autre pays",
+  "Change the country": "Changer de pays",
   "Phones, laptops and small boxes": "Téléphones, ordinateurs et petits cartons",
   "Barrels, big boxes and cars": "Barils, gros cartons et voitures",
   "Choose Sea or Air.": "Choisissez Bateau ou Avion.",

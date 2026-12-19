@@ -11,7 +11,7 @@ import { CarLineCard } from "@/components/car-line-card";
 import { CountryWaitlistForm } from "@/components/country-waitlist-form";
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { countryChoices, needsWaitlist } from "@/lib/country-waitlist";
-import { cameFromBarrelLink, handoffTap, linkedStartCountry, quickCountries, startingBarrel } from "@/lib/package-form-start";
+import { cameFromBarrelLink, chosenCountry, handoffTap, linkedStartCountry, quickCountries, startingBarrel } from "@/lib/package-form-start";
 import { BoxLineCard } from "@/components/box-designer/box-line-card";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { PhotoLaterBlock } from "@/components/photo-later-block";
@@ -427,6 +427,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const quick = useMemo(() => quickCountries(choices.served), [choices.served]);
   const quickIds = useMemo(() => new Set(quick.map((country) => country.id)), [quick]);
   const listServed = useMemo(() => choices.served.filter((country) => !quickIds.has(country.id)), [choices.served, quickIds]);
+  // Once a country is chosen it stands alone with "Change"; the other buttons and the list fold away.
+  const [changingCountry, setChangingCountry] = useState(false);
+  const pickedCountry = useMemo(() => chosenCountry(draft.countryId, choices.served, choices.others), [draft.countryId, choices.served, choices.others]);
+  const countryFolded = pickedCountry !== null && !changingCountry;
   const waiting = !viaBusiness && needsWaitlist(options, draft.countryId);
   const airOk = useMemo(() => airOffered(options, draft.countryId), [options, draft.countryId]);
   const seaOk = useMemo(() => seaOffered(options, draft.countryId), [options, draft.countryId]);
@@ -736,6 +740,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
    * The country already chosen keeps its basket: the tap only shows the next question, or moves on.
    */
   function tapCountry(countryId: string) {
+    setChangingCountry(false);
     const same = countryId === draft.countryId;
     if (!same) pickCountry(countryId);
     const mode = same ? draft.shipMode : modeAfterCountry(options, countryId, wanted, startMode(options, countryId));
@@ -1287,7 +1292,18 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           <p className="pkr-notice" role="status">No business is taking requests right now. Please check again soon.</p>
         ) : (
           <>
-            {quick.length > 0 && (
+            {countryFolded && pickedCountry && (
+              <div className="pkr-field">
+                <span id="pkr-where-q">Where is it going?</span>
+                <div className="pkr-country-chosen">
+                  <span aria-hidden="true" className="pkr-country-flag">{pickedCountry.flag || <MapPin size={24} />}</span>
+                  <strong data-no-translate>{pickedCountry.name}</strong>
+                  <span aria-hidden="true" className="pkr-country-chosen-tick"><Check size={16} strokeWidth={3.5} /></span>
+                  <button aria-label="Change the country" className="pkr-country-change" onClick={() => setChangingCountry(true)} type="button">Change</button>
+                </div>
+              </div>
+            )}
+            {!countryFolded && quick.length > 0 && (
               <div className="pkr-field">
                 <span id="pkr-where-q">Where is it going?</span>
                 <div aria-labelledby="pkr-where-q" className="pkr-countries" role="group">
@@ -1305,10 +1321,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               </div>
             )}
             {/* Every other country (the complete catalog), smaller, below the buttons. */}
-            {(listServed.length > 0 || (!viaBusiness && choices.others.length > 0)) && (
+            {!countryFolded && (listServed.length > 0 || (!viaBusiness && choices.others.length > 0)) && (
               <label className={`pkr-field ${quick.length > 0 ? "pkr-other-country" : ""}`}>
                 <span>{quick.length > 0 ? "Another country" : "Where is it going?"}</span>
-                <select onChange={(event) => pickCountry(event.target.value)} value={quickIds.has(draft.countryId) ? "" : draft.countryId}>
+                <select onChange={(event) => { setChangingCountry(false); pickCountry(event.target.value); }} value={quickIds.has(draft.countryId) ? "" : draft.countryId}>
                   <option value="">Choose a country</option>
                   {listServed.map((country) => (
                     <option key={country.id} value={country.id}>{country.name}</option>

@@ -15696,6 +15696,32 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
   width: 26px;
 }
 .pkr-other-country > span { color: var(--muted); font-weight: 500; }
+/* The chosen country alone, with "Change" (the other buttons and the list fold away). */
+.pkr-country-chosen {
+  align-items: center;
+  background: var(--mist);
+  border: 2px solid var(--money);
+  border-radius: 16px;
+  display: flex;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 16px;
+}
+.pkr-country-chosen strong { flex: 1; font-size: 18px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+.pkr-country-chosen-tick { align-items: center; background: var(--money); border-radius: 50%; color: #fff; display: flex; flex: none; height: 26px; justify-content: center; width: 26px; }
+.pkr-country-change {
+  background: #fff;
+  border: 1px solid var(--line, #d0d5dd);
+  border-radius: 999px;
+  color: var(--brand);
+  cursor: pointer;
+  flex: none;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 16px;
+}
+.pkr-country-change:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 
 /* A picture beside Barrel, Boxes, Car and Something else. */
 .pkr-pic { align-items: center; background: #f7f7f7; border-radius: 12px; display: inline-flex; flex: none; height: 56px; justify-content: center; overflow: hidden; width: 56px; }

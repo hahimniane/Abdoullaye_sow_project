@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { countryChoices } from "./country-waitlist.ts";
 import { addCar, setBarrelQuantity, type BasketLine } from "./package-compare.ts";
-import { QUICK_COUNTRY_MAX, cameFromBarrelLink, handoffTap, linkedStartCountry, quickCountries, startingBarrel } from "./package-form-start.ts";
+import { QUICK_COUNTRY_MAX, cameFromBarrelLink, chosenCountry, handoffTap, linkedStartCountry, quickCountries, startingBarrel } from "./package-form-start.ts";
 import { requestCountries, type RequestOption } from "./package-requests.ts";
 
 const option = (id: string, name: string) => ({ country: { id, name } }) as unknown as RequestOption;
@@ -74,4 +74,15 @@ test("a tap on Bring it in moves on; Collect moves on only once the pickup addre
   assert.equal(handoffTap("collect", ""), "stay");
   assert.equal(handoffTap("collect", "   "), "stay");
   assert.equal(handoffTap("collect", "12 Main St, Bronx, NY 10451"), "go");
+});
+
+test("chosenCountry: the picked country alone, from the served buttons or the full list", () => {
+  const served = [{ id: "guinea", name: "Guinea" }, { id: "sierra-leone", name: "Sierra Leone" }];
+  const others = [{ id: "aruba", name: "Aruba" }];
+  assert.equal(chosenCountry("", served, others), null);
+  assert.equal(chosenCountry("nowhere", served, others), null);
+  const gn = chosenCountry("guinea", served, others);
+  assert.equal(gn?.name, "Guinea");
+  assert.ok(gn && gn.flag.length > 0);
+  assert.equal(chosenCountry("aruba", served, others)?.name, "Aruba");
 });

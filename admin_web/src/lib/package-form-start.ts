@@ -62,3 +62,23 @@ export function startingBarrel(input: { fromBarrelLink: boolean; barrelOffered: 
 export function handoffTap(handoff: Handoff, pickupAddress: string): "go" | "stay" {
   return handoffProblems({ handoff, pickupAddress }).length === 0 ? "go" : "stay";
 }
+
+/**
+ * The country already chosen, shown alone with its flag once picked (owner 12/19: the other
+ * buttons and "Another country" under a chosen country made people think they still had to
+ * choose). Looks in the served countries first, then the full catalog. null when none is chosen.
+ */
+export function chosenCountry(
+  countryId: string,
+  served: readonly { id: string; name: string }[],
+  others: readonly { id: string; name: string }[],
+): QuickCountry | null {
+  if (!countryId) return null;
+  const row = served.find((c) => c.id === countryId) ?? others.find((c) => c.id === countryId);
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    flag: countryFlag(destinationCountryOptionForRow({ id: row.id, name: row.name }).code),
+  };
+}
