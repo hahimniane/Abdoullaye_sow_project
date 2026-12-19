@@ -256,3 +256,55 @@ describe("one check end to end (model stubbed)", () => {
     assert.equal(seen.calls.length, 0);
   });
 });
+
+describe("deepseekCaller (owner 12/19: the support chat's key)", () => {
+  const params = () => check.buildModelRequest(check.cleanInput({lang: "fr",
+    mode: "air", country: "GN", direction: "to_africa",
+    items: [{id: "p1", kind: "other", description: "Un téléphone",
+      count: 1}]}));
+  const reply = (body, ok = true, status = 200) => async () => ({ok, status,
+    json: async () => body});
+
+  it("sends JSON mode with the schema, answers a Messages shape", async () => {
+    let sent = null;
+    const call = check.deepseekCaller({apiKey: "sk-test",
+      fetch: async (url, init) => {
+        sent = {url, body: JSON.parse(init.body),
+          auth: init.headers.authorization};
+        return reply({model: "deepseek-v4-flash",
+          choices: [{finish_reason: "stop",
+            message: {content: "{\"questions\":[]}"}}],
+          usage: {prompt_tokens: 900, completion_tokens: 12}})();
+      }});
+    const res = await call(params());
+    assert.equal(sent.url, "https://api.deepseek.com/chat/completions");
+    assert.equal(sent.auth, "Bearer sk-test");
+    assert.deepEqual(sent.body.response_format, {type: "json_object"});
+    assert.ok(sent.body.messages[0].content.includes("JSON schema"));
+    assert.equal(res.stop_reason, "end_turn");
+    assert.deepEqual(check.readModelAnswer(res),
+        {ok: true, value: {questions: []}});
+    assert.equal(res.usage.input_tokens, 900);
+  });
+
+  it("drops a cut-off answer; an HTTP error keeps its status", async () => {
+    const cut = check.deepseekCaller({apiKey: "sk-test", fetch: reply(
+        {choices: [{finish_reason: "length", message: {content: "{"}}]})});
+    assert.equal(check.readModelAnswer(await cut(params())).ok, false);
+    const bad = check.deepseekCaller({apiKey: "sk-test",
+      fetch: reply({error: {message: "bad key"}}, false, 401)});
+    await assert.rejects(bad(params()), (e) => e.status === 401);
+  });
+
+  it("gives up after the timeout", async () => {
+    const slow = check.deepseekCaller({apiKey: "sk-test", timeoutMs: 30,
+      fetch: (url, init) => new Promise((resolve, reject) => {
+        init.signal.addEventListener("abort", () => {
+          const e = new Error("aborted");
+          e.name = "AbortError";
+          reject(e);
+        });
+      })});
+    await assert.rejects(slow(params()), (e) => e.name === "TimeoutError");
+  });
+});

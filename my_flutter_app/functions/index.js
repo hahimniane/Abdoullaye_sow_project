@@ -54408,18 +54408,26 @@ exports.checkPackageRequestDraft = onCall(
       enforceAppCheck: ENFORCE_APP_CHECK,
       cors: true,
       invoker: "public",
-      secrets: [anthropicApiKey],
+      secrets: [anthropicApiKey, deepseekApiKey],
       maxInstances: 2,
       timeoutSeconds: 20,
     },
     async (request) => {
       const uid = requireAuth(request);
       const db = admin.firestore();
+      // Claude when a real Claude key is set; otherwise DeepSeek, the key
+      // the support chat already uses (owner 12/19).
       let apiKey = "";
+      let dsKey = "";
       try {
         apiKey = cleanText(anthropicApiKey.value(), 240);
       } catch (error) {
         apiKey = "";
+      }
+      try {
+        dsKey = cleanText(deepseekApiKey.value(), 240);
+      } catch (error) {
+        dsKey = "";
       }
       return requestAiCheck.runCheck(request.data, {
         gate: () => requestAiCheckGate(db),
@@ -54442,7 +54450,9 @@ exports.checkPackageRequestDraft = onCall(
           }
         },
         callModel: apiKey.startsWith("sk-ant-") ?
-          requestAiCheck.anthropicCaller({apiKey}) : null,
+          requestAiCheck.anthropicCaller({apiKey}) :
+          dsKey.startsWith("sk-") ?
+            requestAiCheck.deepseekCaller({apiKey: dsKey}) : null,
         log: (entry) => db.collection("aiCheckLog").add({
           ...entry,
           kind: "package_request_check",

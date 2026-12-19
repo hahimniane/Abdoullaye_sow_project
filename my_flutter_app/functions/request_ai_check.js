@@ -676,6 +676,80 @@ function anthropicCaller({apiKey, timeoutMs = MODEL_TIMEOUT_MS,
   return (params) => client.messages.create(params);
 }
 
+const DEEPSEEK_MODEL = "deepseek-v4-flash";
+
+/**
+ * A caller for DeepSeek (the key the support chat already uses) that takes
+ * the same Messages-shaped params and answers a Messages-shaped response,
+ * so the rest of the check does not change. JSON mode, 6 s, no retries.
+ *
+ * @param {object} args {apiKey, timeoutMs, fetch (tests)}.
+ * @return {function(object): Promise<object>} params -> response.
+ */
+function deepseekCaller({apiKey, timeoutMs = MODEL_TIMEOUT_MS,
+  fetch: fetchImpl}) {
+  return async (params) => {
+    const system = (Array.isArray(params.system) ? params.system : [])
+        .map((block) => String(block?.text || "")).join("\n\n") +
+      "\n\nAnswer with one JSON object only, matching this JSON schema:\n" +
+      JSON.stringify(OUTPUT_SCHEMA);
+    const user = (params.messages || []).map((m) => String(m.content || ""))
+        .join("\n");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const doFetch = fetchImpl || ((...args) => global.fetch(...args));
+    try {
+      const res = await doFetch("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "authorization": `Bearer ${apiKey}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model: DEEPSEEK_MODEL,
+          max_tokens: params.max_tokens || MODEL_MAX_TOKENS,
+          temperature: 0,
+          response_format: {type: "json_object"},
+          messages: [
+            {role: "system", content: system},
+            {role: "user", content: user},
+          ],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const error = new Error(data?.error?.message || "DeepSeek error");
+        error.status = res.status;
+        throw error;
+      }
+      const choice = data?.choices?.[0] || {};
+      const finish = String(choice.finish_reason || "");
+      return {
+        model: String(data.model || DEEPSEEK_MODEL),
+        stop_reason: finish === "stop" ? "end_turn" :
+          finish === "length" ? "max_tokens" : finish || "unknown",
+        content: [{type: "text", text: String(choice.message?.content || "")}],
+        usage: {
+          input_tokens: Number(data?.usage?.prompt_tokens) || 0,
+          output_tokens: Number(data?.usage?.completion_tokens) || 0,
+          cache_read_input_tokens:
+            Number(data?.usage?.prompt_cache_hit_tokens) || 0,
+        },
+      };
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        const timeout = new Error("DeepSeek timeout");
+        timeout.name = "TimeoutError";
+        throw timeout;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
 function errorKindOf(error) {
   const name = String(error?.constructor?.name || error?.name || "");
   if (/Timeout/i.test(name)) return "timeout";
@@ -753,7 +827,7 @@ async function runCheck(raw, deps) {
   const usage = response?.usage || {};
   try {
     await deps.log({
-      model: MODEL,
+      model: String(response?.model || MODEL),
       ok: read.ok,
       reason: read.ok ? "" : read.reason,
       stopReason: String(response?.stop_reason || ""),
@@ -779,6 +853,7 @@ async function runCheck(raw, deps) {
 
 module.exports = {
   ACTION_TYPES,
+  DEEPSEEK_MODEL,
   AI_LIMITS,
   AIR_TARGETS,
   FIELDS,
@@ -794,6 +869,7 @@ module.exports = {
   SYSTEM_PROMPT,
   aiCheckLimits,
   anthropicCaller,
+  deepseekCaller,
   buildModelRequest,
   cleanInput,
   focusFields,
