@@ -368,7 +368,7 @@ export function PhoneSignIn({
             value={phone}
           />
           {error && <PhoneRefusalBox refusal={error} />}
-          {textFirst && !whatsAppDown && (
+          {textFirst && (
             <>
               <button
                 className="primary-button"
@@ -380,16 +380,18 @@ export function PhoneSignIn({
                 <MessageSquareText aria-hidden="true" size={16} />
                 {busy === "sms-send" ? "Sending text..." : "Send code by text"}
               </button>
-              <button
-                className="text-button"
-                data-loading={busy === "send"}
-                disabled={locked || !phoneReady}
-                onClick={() => void sendWhatsApp()}
-                type="button"
-              >
-                <MessageCircle aria-hidden="true" size={16} />
-                {busy === "send" ? "Sending code..." : "Send it on WhatsApp instead"}
-              </button>
+              {!whatsAppDown && (
+                <button
+                  className="text-button"
+                  data-loading={busy === "send"}
+                  disabled={locked || !phoneReady}
+                  onClick={() => void sendWhatsApp()}
+                  type="button"
+                >
+                  <MessageCircle aria-hidden="true" size={16} />
+                  {busy === "send" ? "Sending code..." : "Send it on WhatsApp instead"}
+                </button>
+              )}
             </>
           )}
           {!textFirst && (
