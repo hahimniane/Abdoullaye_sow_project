@@ -629,6 +629,22 @@ function createWhatsAppConversations(deps) {
     const contactRef = db.collection("whatsappContacts").doc(phone);
     const contact = (await contactRef.get()).data() || {};
     const lang = wa.detectLanguage(event.text, phone, contact.lang);
+    // Meta's own account (wa.SYSTEM_SENDER_PHONES): the message is kept in
+    // the thread of the number it wrote to, but the conversation needs no
+    // reply - no auto-reply, no welcome, no STOP handling, no alert, never
+    // counted as waiting and never reminded (owner 2026-12-19).
+    if (wa.isSystemSender(phone)) {
+      const systemNumber = String(event.phoneNumberId || "").trim();
+      const systemBusinessId = deps.senders && systemNumber ?
+        await deps.senders.businessForPhoneNumberId(systemNumber) : "";
+      const systemInbox = systemBusinessId || wa.LAAWOL_INBOX;
+      await appendInbound({inboxId: systemInbox,
+        inboxName: await businessName(systemInbox), event, lang,
+        state: wa.CONVERSATION_STATE.DONE,
+        extra: {status: "resolved", systemSender: true},
+        via: systemBusinessId ? systemNumber : ""});
+      return "system_sender";
+    }
     const request = event.media ? "" : wa.stopOrStart(event.text);
     if (request) await markStopped(phone, request === "stop");
     // A message to a business's own number (docs/WHATSAPP_BUSINESS_NUMBERS.md)

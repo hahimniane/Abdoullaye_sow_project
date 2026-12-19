@@ -324,3 +324,15 @@ describe("a finished Send a package form (nfm_reply)", () => {
     assert.equal(event.flowReply.requestCode, "");
   });
 });
+
+describe("Meta's own accounts (system senders)", () => {
+  it("lists Meta's official WhatsApp Business number, whatever its format", () => {
+    assert.deepEqual([...wa.SYSTEM_SENDER_PHONES], ["+16465894168"]);
+    assert.equal(wa.isSystemSender("+16465894168"), true);
+    assert.equal(wa.isSystemSender("16465894168"), true);
+    assert.equal(wa.isSystemSender("+1 (646) 589-4168"), true);
+    assert.equal(wa.isSystemSender("+224621000001"), false);
+    assert.equal(wa.isSystemSender(""), false);
+    assert.equal(wa.isSystemSender(undefined), false);
+  });
+});

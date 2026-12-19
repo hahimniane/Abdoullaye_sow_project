@@ -292,6 +292,29 @@ describe("a customer writes", () => {
     assert.equal(await notificationCount(ADMIN), 1);
   });
 
+  it("Meta's own account: kept for reading, needs no reply, no auto-reply, no alert, never waiting", async () => {
+    const META = "+16465894168";
+    await inbound(META, "Your WhatsApp Business account has a new update.", {name: "WhatsApp Business"});
+    const conv = (await caseRef("laawol", META).get()).data();
+    assert.equal(conv.whatsappState, "done");
+    assert.equal(conv.status, "resolved");
+    assert.equal(conv.systemSender, true);
+    assert.equal(conv.waitingSinceMs, 0);
+    assert.equal(conv.reminderDueAtMs, 0);
+    const msgs = await messagesOf(caseRef("laawol", META));
+    assert.equal(msgs.length, 1);
+    assert.equal(msgs[0].senderRole, "customer");
+    assert.match(msgs[0].content, /new update/);
+    assert.equal(sent.length, 0, "no auto-reply, no welcome");
+    assert.equal(await notificationCount(ADMIN), 0);
+    const counter = (await db.collection("appConfig").doc("whatsappWaiting").get()).data() || {};
+    assert.equal(Number(counter.laawolWaiting || 0), 0);
+    // A second message keeps it done.
+    await inbound(META, "Reminder: review your account.", {name: "WhatsApp Business"});
+    assert.equal((await caseRef("laawol", META).get()).data().whatsappState, "done");
+    assert.equal(sent.length, 0);
+  });
+
   it("keeps everything with Laawol in launch week, remembering whose it would be", async () => {
     await setMode("laawol_only");
     await db.collection("whatsappContacts").doc(P1).set({phone: P1, businesses: {
