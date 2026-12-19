@@ -324,6 +324,43 @@ the emulator too):
 | the whole platform | 3,000 sends / day; hitting it logs an ERROR (alert) |
 | resend | 30 s after the previous send to the same number |
 
+### 5.1a Delivery status and logs (`codeStatus`)
+
+Added 2026-12-18 so we can tell whether codes arrive. Old apps ignore all of it.
+
+**Server records.** `requestPhoneLoginCode` stores `whatsappMessageId` and
+`sentAtMs` on the challenge once WhatsApp accepts the message, and the ten
+minutes (`expiresAtMs`, also returned to the client) now run from that moment,
+not from before the send. The WhatsApp webhook saves each status for that
+message id on the challenge (`whatsappStatus`, `whatsappStatusAtMs`,
+`whatsappErrorCode` when failed); a status never moves backwards.
+
+**Logs** (structured, never the number, code or name; `challenge` is an
+8-character hash tag): `login_code_send` (outcome sent|failed, errorCode,
+callingCode, source, purpose), `login_code_status` (whatsappStatus,
+secondsSinceSent), `login_code_verify` (outcome ok|code_wrong|code_expired|
+too_many_attempts|challenge_not_found|wrong_account, secondsSinceSent,
+attempts, whatsappStatus).
+
+**Action `codeStatus`** (callable `phoneAccount`, no sign-in needed, App Check
+as the others):
+
+```
+request:  {action: "codeStatus", challengeId: "<32 hex>"}
+response: {whatsappStatus: "pending" | "sent" | "delivered" | "read" | "failed",
+           errorCode?: number}      // errorCode only when failed
+errors:   invalid-argument / reason challenge_not_found (bad id format)
+```
+
+`pending` means no status yet (also what a number we do not know looks like,
+and an unknown id). Poll about every 3 seconds for up to ~45 seconds after
+`requestPhoneLoginCode`; on `failed` switch the person to the text (SMS) path
+at once, instead of making them wait for the resend timer. `sent` alone for a
+long time is normal (phone offline); do not treat it as failure. Do not call
+more often than every 2 seconds. Each "Send again" creates a NEW challenge with
+a NEW code: the app must always use the newest `challengeId` and tell the
+person to read the newest message.
+
 ### 5.2 SMS fallback ("Send it by text instead")
 
 Firebase phone auth on the client (`verifyPhoneNumber` in the app,

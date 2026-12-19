@@ -506,6 +506,109 @@ function codeAttempt(challenge, code, challengeId, nowMs) {
 }
 
 /**
+ * A short, one-way tag of a challenge id for log lines (never the id itself,
+ * which is the capability to try a code).
+ *
+ * @param {string} challengeId The challenge.
+ * @return {string} Eight hex characters.
+ */
+function challengeTag(challengeId) {
+  return crypto.createHash("sha256").update(String(challengeId || ""))
+      .digest("hex").slice(0, 8);
+}
+
+/**
+ * The one structured line logged when a sign-in code is sent. Never the
+ * number, the code or a name: only the calling code.
+ *
+ * @param {object} args {challengeId, callingCode, ok, errorCode, source,
+ *   purpose}.
+ * @return {object} The log fields.
+ */
+function codeSendLine({challengeId, callingCode, ok, errorCode, source,
+  purpose}) {
+  return {
+    event: "login_code_send",
+    channel: "whatsapp",
+    outcome: ok ? "sent" : "failed",
+    ...(ok ? {} : {errorCode: Number(errorCode) || 0}),
+    callingCode: String(callingCode || ""),
+    source: String(source || ""),
+    purpose: String(purpose || ""),
+    challenge: challengeTag(challengeId),
+  };
+}
+
+/**
+ * The one structured line logged for a verify outcome.
+ *
+ * @param {object} args {challengeId, outcome, challenge, nowMs}.
+ * @return {object} The log fields; secondsSinceSent is -1 when unknown.
+ */
+function codeVerifyLine({challengeId, outcome, challenge, nowMs}) {
+  const sentAt = Number(challenge?.sentAtMs || challenge?.createdAtMs || 0);
+  return {
+    event: "login_code_verify",
+    outcome: String(outcome || ""),
+    secondsSinceSent: sentAt > 0 ?
+      Math.max(0, Math.round((nowMs - sentAt) / 1000)) : -1,
+    attempts: Number(challenge?.attempts || 0),
+    callingCode: challenge?.phoneE164 ?
+      callingCodeOf(digitsOf(challenge.phoneE164)) : "",
+    purpose: String(challenge?.purpose || ""),
+    whatsappStatus: String(challenge?.whatsappStatus || ""),
+    challenge: challengeTag(challengeId),
+  };
+}
+
+const CODE_STATUS_RANK = Object.freeze({sent: 1, delivered: 2, read: 3,
+  failed: 4});
+
+/**
+ * What a WhatsApp delivery status does to a sign-in challenge. A status
+ * never moves back (a late "sent" after "delivered" is ignored); "failed"
+ * wins over everything but "read".
+ *
+ * @param {object} challenge The stored challenge.
+ * @param {{status: string, errorCode: number, timestampMs: number}} st
+ *   From the webhook.
+ * @param {number} nowMs Now.
+ * @return {?Object} The fields to write, or null when nothing changes.
+ */
+function codeStatusUpdate(challenge, st, nowMs) {
+  const incoming = String(st?.status || "");
+  const next = CODE_STATUS_RANK[incoming] || 0;
+  if (!next) return null;
+  const current = String(challenge?.whatsappStatus || "");
+  if (current === "read") return null;
+  if (next <= (CODE_STATUS_RANK[current] || 0)) return null;
+  return {
+    whatsappStatus: incoming,
+    whatsappStatusAtMs: Number(st.timestampMs) || nowMs,
+    ...(incoming === "failed" ?
+      {whatsappErrorCode: Number(st.errorCode) || 0} : {}),
+  };
+}
+
+/**
+ * What the app may learn about its code's delivery (action codeStatus). A
+ * number nobody knows has a challenge that never sent anything; it reads
+ * exactly like a code still on its way.
+ *
+ * @param {?object} challenge The stored challenge, or null.
+ * @return {{whatsappStatus: string, errorCode: ?number}} pending | sent |
+ *   delivered | read | failed.
+ */
+function codeStatusView(challenge) {
+  const status = String(challenge?.whatsappStatus || "");
+  if (!CODE_STATUS_RANK[status]) return {whatsappStatus: "pending"};
+  return status === "failed" ?
+    {whatsappStatus: status,
+      errorCode: Number(challenge.whatsappErrorCode) || 0} :
+    {whatsappStatus: status};
+}
+
+/**
  * @return {string} Six random digits.
  */
 function newLoginCode() {
@@ -1710,7 +1813,8 @@ function createPhoneAccounts(deps) {
         crypto.randomBytes(16).toString("hex"));
     const code = newLoginCode();
     const nowMs = now();
-    const expiresAtMs = nowMs + CODE_TTL_MS;
+    let expiresAtMs = nowMs + CODE_TTL_MS;
+    let sentAtMs = 0;
     await challengeRef.set({
       phoneE164: e164,
       // Unsent: the hash of a code nobody ever sees.
@@ -1730,12 +1834,28 @@ function createPhoneAccounts(deps) {
       const sent = await deps.sendWhatsApp(deps.loginMessage({phone: e164,
         code, language: loginLanguage(e164,
             cleanText(holderProfile?.preferredLanguage, 5))}));
+      const line = codeSendLine({challengeId: challengeRef.id,
+        callingCode: callingCodeOf(digitsOf(e164)), ok: Boolean(sent?.ok),
+        errorCode: sent?.errorCode, purpose,
+        source: trackingCode ? "tracking" : (inviteToken ? "invite" :
+          "phone")});
       if (!sent?.ok) {
+        log.warn("Phone login code not sent", line);
         await challengeRef.update({status: "unsent",
-          error: cleanText(sent?.error, 300)});
+          error: cleanText(sent?.error, 300),
+          whatsappErrorCode: Number(sent?.errorCode) || 0});
         throw refusal("failed-precondition", "whatsapp_unavailable",
             "The WhatsApp code could not be sent. Send a text instead.");
       }
+      log.info("Phone login code sent", line);
+      // The ten minutes run from the moment WhatsApp took the message, not
+      // from the moment the challenge was written; the message id lets the
+      // webhook's delivery statuses find this challenge.
+      sentAtMs = now();
+      expiresAtMs = sentAtMs + CODE_TTL_MS;
+      await challengeRef.update({sentAtMs, expiresAtMs,
+        expiresAt: deps.Timestamp.fromMillis(expiresAtMs + DAY_MS),
+        whatsappMessageId: cleanText(sent.messageId, 200)});
     }
     return {
       challengeId: challengeRef.id,
@@ -1820,6 +1940,68 @@ function createPhoneAccounts(deps) {
     return phoneInvitePreview(invite.id, invite.data, now());
   }
 
+  /**
+   * codeStatus (docs/PHONE_ACCOUNTS.md §5.1a): how the WhatsApp message
+   * carrying a sign-in code fared, so a newer app can offer a text when it
+   * failed. Anyone holding the challenge id may ask (same as verify); it
+   * reveals nothing about the number.
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<object>} {whatsappStatus, errorCode?}.
+   */
+  async function codeStatus(request) {
+    const challengeId = cleanText(request.data?.challengeId, 64);
+    if (!/^[0-9a-f]{32}$/.test(challengeId)) {
+      throw refusal("invalid-argument", "challenge_not_found",
+          ATTEMPT_MESSAGES.challenge_not_found);
+    }
+    const snap = await db().collection("phoneLoginChallenges")
+        .doc(challengeId).get();
+    return codeStatusView(snap.exists ? snap.data() : null);
+  }
+
+  /**
+   * A WhatsApp delivery status for a sign-in code's message (called by the
+   * webhook). Saved on the challenge and logged.
+   *
+   * @param {{wamid: string, status: string, errorCode: number,
+   *   timestampMs: number}} st One status from parseWebhook.
+   * @return {Promise<boolean>} True when the message was a sign-in code's.
+   */
+  async function recordCodeStatus(st) {
+    const wamid = cleanText(st?.wamid, 200);
+    if (!wamid) return false;
+    const found = await db().collection("phoneLoginChallenges")
+        .where("whatsappMessageId", "==", wamid).limit(1).get();
+    if (found.empty) return false;
+    const ref = found.docs[0].ref;
+    let written = null;
+    await db().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return;
+      const update = codeStatusUpdate(snap.data(), st, now());
+      if (!update) return;
+      tx.update(ref, update);
+      written = {update, challenge: snap.data()};
+    });
+    if (written) {
+      const {update, challenge} = written;
+      const sentAt = Number(challenge.sentAtMs || 0);
+      log.info("Phone login code delivery", {
+        event: "login_code_status",
+        whatsappStatus: update.whatsappStatus,
+        ...(update.whatsappErrorCode !== undefined ?
+          {errorCode: update.whatsappErrorCode} : {}),
+        secondsSinceSent: sentAt > 0 ?
+          Math.max(0, Math.round((update.whatsappStatusAtMs - sentAt) /
+            1000)) : -1,
+        callingCode: callingCodeOf(digitsOf(challenge.phoneE164 || "")),
+        challenge: challengeTag(ref.id),
+      });
+    }
+    return true;
+  }
+
   const ATTEMPT_MESSAGES = Object.freeze({
     code_wrong: "That code is not right",
     code_expired: "That code has expired. Ask for a new one.",
@@ -1855,6 +2037,9 @@ function createPhoneAccounts(deps) {
       if (result.update) tx.update(ref, result.update);
       return {...result, challenge};
     });
+    log.info("Phone login code verified", codeVerifyLine({challengeId,
+      outcome: attempt.outcome, challenge: attempt.challenge, nowMs:
+      now()}));
     if (attempt.outcome === "wrong_account") {
       throw refusal("permission-denied", "wrong_account",
           "Sign in to the account that asked for this code");
@@ -2202,6 +2387,7 @@ function createPhoneAccounts(deps) {
     syncRecord,
     requestPhoneLoginCode,
     verifyPhoneLoginCode,
+    codeStatus,
     completePhoneSignIn,
     getMyShipments,
     reportShipmentNotMine,
@@ -2237,6 +2423,7 @@ function createPhoneAccounts(deps) {
     getMyShipments,
     linkPhoneToAccount,
     phoneStampForEvent,
+    recordCodeStatus,
     recordOptOut,
     reportShipmentNotMine,
     requestPhoneLoginCode,
@@ -2266,8 +2453,13 @@ module.exports = {
   ROLE,
   accountNumbers,
   candidateShows,
+  challengeTag,
   codeAttempt,
   codeHash,
+  codeSendLine,
+  codeStatusUpdate,
+  codeStatusView,
+  codeVerifyLine,
   createPhoneAccounts,
   hiddenDocId,
   isPlaceholderAccount,

@@ -1236,7 +1236,13 @@ function createWhatsAppConversations(deps) {
           .where("whatsappMessageId", "==", st.wamid).limit(1).get();
       parkingRow = !rows.empty;
     }
-    if (rows.empty) return "unknown";
+    if (rows.empty) {
+      // A sign-in code's message (docs/PHONE_ACCOUNTS.md §5.1a).
+      if (deps.loginCodeStatus && await deps.loginCodeStatus(st)) {
+        return "login_code";
+      }
+      return "unknown";
+    }
     const rowRef = rows.docs[0].ref;
     let changed = null;
     await db.runTransaction(async (tx) => {

@@ -1724,6 +1724,8 @@ exports.syncVerifiedCustomerPhone = onCall(
 //   requestPhoneLoginCode - a six-digit code by WhatsApp to a typed number,
 //     to the number on a tracking code's record (the caller never learns
 //     it), or to a number a signed-in account is adding;
+//   codeStatus            - how the WhatsApp message carrying a code fared
+//     (pending | sent | delivered | read | failed);
 //   verifyPhoneLoginCode  - a custom token for the number's account, or
 //     (link) the number added to the caller's account;
 //   completePhoneSignIn   - after a Firebase SMS sign-in; with a
@@ -26230,6 +26232,7 @@ function whatsappConversations() {
     graphMedia: downloadWhatsAppMedia,
     notifyConversation: notifyWhatsAppConversation,
     recordUpdateDelivery: recordWhatsAppUpdateDelivery,
+    loginCodeStatus: (st) => phoneAccounts.recordCodeStatus(st),
     shipmentQueries: require("./phone_accounts").shipmentQueries,
     // Fleet payment reports (docs/FLEET_PAYMENT_PROOF.md): offered every
     // message first; it handles only drivers Fleet takes part for.
