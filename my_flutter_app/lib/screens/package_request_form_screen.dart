@@ -22,6 +22,7 @@ import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
 import '../services/package_cars.dart';
 import '../services/package_form_clarity.dart';
+import '../services/package_form_start.dart';
 import '../services/package_inside.dart';
 import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
@@ -41,6 +42,7 @@ import '../widgets/country_waitlist_form.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_form_clarity_widgets.dart';
+import '../widgets/package_form_start_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/ship_mode_widgets.dart';
 import '../widgets/package_request_widgets.dart';
@@ -227,6 +229,7 @@ class PackageRequestFormScreen extends StatefulWidget {
     this.addressSuggestions,
     this.waitlistJoiner = joinCountryWaitlist,
     this.startWithCar = false,
+    this.startWithBarrel = false,
     this.draftStore,
   });
 
@@ -237,6 +240,11 @@ class PackageRequestFormScreen extends StatefulWidget {
   /// "Send a car" (one door): opens with one car already added, once a
   /// country with a business that takes cars is chosen.
   final bool startWithCar;
+
+  /// The barrel link (`/barrel`, the old "Send a barrel"): opens with one
+  /// barrel in the basket, once, where barrels are offered. The customer can
+  /// remove it and it stays removed (services/package_form_start.dart).
+  final bool startWithBarrel;
 
   /// A business chosen by its `/r/<slug>` link.
   final String slug;
@@ -294,6 +302,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// The "Send a car" entry adds its first car once, never again.
   bool _startCarDone = false;
 
+  /// The barrel link adds its barrel once (or decides not to), never again.
+  bool _startBarrelDone = false;
+
+  /// "Change" was tapped beside the chosen country: the buttons show again.
+  bool _changingCountry = false;
+
   // How it gets to the business.
   String _handoff = '';
   final _pickupAddress = TextEditingController();
@@ -349,6 +363,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   final _modeKey = GlobalKey();
   final _itemsKey = GlobalKey();
   final _handoffKey = GlobalKey();
+  final _pickupKey = GlobalKey();
   final _whenKey = GlobalKey();
   final _peopleKey = GlobalKey();
   bool _busy = false;
@@ -816,6 +831,20 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (_cars.isEmpty) _cars.add(_CarLine());
   }
 
+  /// The barrel link: one barrel in an empty basket, once a mode with
+  /// barrels is chosen. By Air (no barrels) it waits for Sea.
+  void _addStartBarrel() {
+    if (!widget.startWithBarrel || _startBarrelDone || _mode.isEmpty) return;
+    final start = startingBarrel(
+      fromBarrelLink: true,
+      barrelOffered: _theCatalog.barrel,
+      basketEmpty: _basket.pieceCount == 0,
+    );
+    if (start == StartingBarrel.wait) return;
+    _startBarrelDone = true;
+    if (start == StartingBarrel.add) _barrels = 1;
+  }
+
   /// The row about to get the whole basket while a car is in it: it must
   /// take the car (never dropped silently). With several businesses ticked,
   /// at least one must.
@@ -1014,6 +1043,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _banner = '';
     _reconcileBusiness();
     _addStartCar();
+    _addStartBarrel();
   }
 
   /// The mode a country starts on: the customer's answer when a business
@@ -1134,22 +1164,49 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _banner = '';
     _reconcileBusiness();
     _addStartCar();
+    _addStartBarrel();
   }
 
   bool get _canAddPiece => _basket.pieceCount < requestMaxPieces;
 
+  /// A country's name in the reader's language (the catalog's French
+  /// names in French).
+  String _shownCountry(String id, String englishName) =>
+      localizedCountryNameById(
+        id,
+        englishName,
+        Localizations.localeOf(context),
+      );
+
+  /// Every country a business ships to, in the order the sheet and the big
+  /// buttons share (A to Z as the reader sees the names), with flags. Built
+  /// once per answer from the server and language, not on every frame.
+  List<StartCountry> get _servedCountries {
+    final options = _options;
+    final language = _language;
+    if (!identical(options, _servedFor) || language != _servedLanguage) {
+      _servedFor = options;
+      _servedLanguage = language;
+      _served = servedStartCountries(
+        options?.countries ?? const [],
+        nameOf: _shownCountry,
+      );
+    }
+    return _served;
+  }
+
+  RequestOptions? _servedFor;
+  String _servedLanguage = '';
+  List<StartCountry> _served = const [];
+
+  /// The searchable sheet: every served country, then (on the general form)
+  /// every other country of the catalog. "Another country" opens it.
   Future<void> _chooseCountry() async {
     final l10n = AppLocalizations.of(context)!;
     final countries = _options?.countries ?? const [];
-    final locale = Localizations.localeOf(context);
-    String shown(String id, String name) =>
-        localizedCountryNameById(id, name, locale);
-    final served = [...countries]
-      ..sort(
-        (a, b) => foldForSearch(
-          shown(a.id, a.name),
-        ).compareTo(foldForSearch(shown(b.id, b.name))),
-      );
+    String shown(String id, String name) => _shownCountry(id, name);
+    final english = {for (final c in countries) c.id: c.name};
+    final served = _servedCountries;
     final picked = await pickLotSearchableOption<String>(
       context,
       title: l10n.prqPickCountry,
@@ -1158,7 +1215,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       sections: [
         LotOptionSection(l10n.prqStepCountry, [
           for (final c in served)
-            LotOption(c.id, shown(c.id, c.name), searchText: c.name),
+            LotOption(c.id, c.name, searchText: english[c.id] ?? c.name),
         ]),
         // Every other country, to be told when a company ships there. Not on
         // one business's own link: it ships where it ships.
@@ -1173,8 +1230,23 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       ],
     );
     if (picked == null || !mounted) return;
+    _tapCountry(picked);
+  }
+
+  /// One tap on a country (a big button or the sheet): it is chosen, stands
+  /// alone, and the next question comes into view.
+  void _tapCountry(String id) {
     AppHaptics.selection();
-    setState(() => _pickCountryId(picked));
+    setState(() {
+      _changingCountry = false;
+      _pickCountryId(id);
+    });
+    if (!_fromBusinessLink && needsWaitlist(_options!, _countryId)) return;
+    if (_modeAsked) {
+      _scrollTo(_modeKey);
+    } else if (_mode.isNotEmpty) {
+      _scrollTo(_itemsKey);
+    }
   }
 
   Future<void> _chooseLocation() async {
@@ -1824,11 +1896,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _step = RequestStep.where;
     _trackScreen();
     _progress =
-        requestProgressOf(
-          RequestStep.where,
-          viaBusiness: _fromBusinessLink,
-          skipsWhen: false,
-        ) ??
+        requestProgressOf(RequestStep.where, viaBusiness: _fromBusinessLink) ??
         const RequestProgress(1, 6);
     return ListView(
       key: const Key('request-form'),
@@ -1847,16 +1915,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             onStartOver: _startOver,
           ),
         RequestSectionTitle(l10n.prqStepCountry),
-        KeyedSubtree(
-          key: _countryKey,
-          child: LotPickerField(
-            key: const Key('request-country'),
-            label: l10n.prqStepCountry,
-            value: countryName,
-            placeholder: l10n.prqPickCountry,
-            onTap: _chooseCountry,
-          ),
-        ),
+        KeyedSubtree(key: _countryKey, child: _countryPart(l10n, countryName)),
         if (waitlist)
           CountryWaitlistForm(
             key: ValueKey('waitlist:$_countryId'),
@@ -1887,6 +1946,86 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           ..._afterMode(l10n, countryName),
       ],
     );
+  }
+
+  /// "Where is it going?": big flag buttons for the countries businesses
+  /// ship to (at most six), "Another country" under them for every other
+  /// one, and once a country is chosen, that country alone with "Change".
+  Widget _countryPart(AppLocalizations l10n, String countryName) {
+    final served = _servedCountries;
+    final quick = quickCountries(served);
+    final chosen = chosenStartCountry(
+      _countryId,
+      served,
+      nameOf: _shownCountry,
+    );
+    if (chosen != null && !_changingCountry) {
+      return RequestChosenCountry(
+        country: chosen,
+        onChange:
+            canChangeCountry(
+              viaBusiness: _fromBusinessLink,
+              servedCount: served.length,
+            )
+            ? () {
+                AppHaptics.selection();
+                setState(() => _changingCountry = true);
+              }
+            : null,
+      );
+    }
+    if (quick.isEmpty) {
+      return LotPickerField(
+        key: const Key('request-country'),
+        label: l10n.prqStepCountry,
+        value: countryName,
+        placeholder: l10n.prqPickCountry,
+        onTap: _chooseCountry,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RequestCountryButtons(
+          countries: quick,
+          selectedId: _countryId,
+          onTap: _tapCountry,
+        ),
+        if (showsAnotherCountry(
+          viaBusiness: _fromBusinessLink,
+          servedCount: served.length,
+          quickCount: quick.length,
+        )) ...[
+          const SizedBox(height: AppSpacing.md),
+          RequestAnotherCountryRow(
+            key: const Key('request-country'),
+            onTap: _chooseCountry,
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// After a tap on "Bring it in" / "Collect from me" (one tap answers, like
+  /// the Sea / Air photo buttons): Bring it in moves on to the prices at
+  /// once; Collect stays on its pickup address until it is in, then asks
+  /// for the pickup prices (which come into view).
+  void _afterHandoffTap() {
+    AppHaptics.selection();
+    final tap = handoffTap(
+      handoff: _handoff,
+      pickupAddressReady: _composedAddress.isNotEmpty,
+      hasItems: _basket.pieceCount > 0,
+    );
+    if (tap == HandoffTap.stay) {
+      if (_handoff == requestHandoffCollect) _scrollTo(_pickupKey);
+      return;
+    }
+    if (_handoff == requestHandoffCollect && !_quotesFresh) {
+      unawaited(_seePrices());
+      return;
+    }
+    _showComparison();
   }
 
   List<Widget> _modeStep(AppLocalizations l10n, String countryName) {
@@ -1960,16 +2099,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       whenAnswered: whenAnswered,
     );
     _trackScreen();
+    // One total for the whole flow: a skipped day-and-time keeps its number.
     _progress =
-        requestProgressOf(
-          _step,
-          viaBusiness: _fromBusinessLink,
-          skipsWhen: skipsWhen,
-        ) ??
+        requestProgressOf(_step, viaBusiness: _fromBusinessLink) ??
         requestProgressOf(
           RequestStep.handoff,
           viaBusiness: _fromBusinessLink,
-          skipsWhen: skipsWhen,
         ) ??
         const RequestProgress(3, 6);
     return [
@@ -2055,6 +2190,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           keyPrefix: 'request-barrels',
           title: l10n.prqKindBarrel,
           note: l10n.spkBarrelRowNote,
+          leading: RequestItemPicture(
+            key: const Key('request-picture:barrel'),
+            asset: boxSizeAsset('barrel'),
+            size: 48,
+          ),
           quantity: _barrels,
           max: canAdd ? requestMaxQuantity : _barrels,
           onChanged: (n) => setState(() {
@@ -2103,7 +2243,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   List<Widget> _boxesStep(AppLocalizations l10n) {
     final language = _language;
     return [
-      RequestSectionTitle(l10n.boxFormTitle),
+      RequestSectionTitle(
+        l10n.boxFormTitle,
+        leading: RequestItemPicture(
+          key: const Key('request-picture:boxes'),
+          asset: boxSizeAsset('medium'),
+        ),
+      ),
       Text(
         l10n.boxFormHint,
         style: const TextStyle(
@@ -2455,7 +2601,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
 
   List<Widget> _carsStep(AppLocalizations l10n) {
     return [
-      RequestSectionTitle(l10n.odrCarTitle),
+      // The app has no drawing of a car: its icon, in the same frame.
+      RequestSectionTitle(
+        l10n.odrCarTitle,
+        leading: const RequestItemPicture(
+          key: Key('request-picture:car'),
+          icon: Icons.directions_car_filled,
+        ),
+      ),
       Text(
         l10n.odrCarHint,
         key: const Key('request-cars-hint'),
@@ -2528,7 +2681,20 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   List<Widget> _elsePieces(AppLocalizations l10n) {
     final air = _mode == 'air';
     return [
-      RequestSectionTitle(air ? l10n.insPackagesTitle : l10n.spkElseTitle),
+      RequestSectionTitle(
+        air ? l10n.insPackagesTitle : l10n.spkElseTitle,
+        // By Air these are packages (a box); by Sea anything else (a TV, as
+        // on the website).
+        leading: air
+            ? RequestItemPicture(
+                key: const Key('request-picture:else'),
+                asset: boxSizeAsset('medium'),
+              )
+            : const RequestItemPicture(
+                key: Key('request-picture:else'),
+                icon: Icons.tv,
+              ),
+      ),
       Text(
         air ? l10n.insPackagesNote : l10n.insSeaNote,
         style: const TextStyle(
@@ -2697,18 +2863,21 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         note: bringAny ? l10n.prqBringInNote : l10n.prqUnavailableNote,
         selected: _handoff == requestHandoffBringIn,
         enabled: bringAny,
-        onTap: () => setState(() {
-          _handoff = requestHandoffBringIn;
-          _pickupAddress.clear();
-          _pickupAddressValue = StructuredAddress.empty;
-          _pickupNote.clear();
-          _pickupDate = '';
-          _pickupWindow = '';
-          _quotes = null;
-          _quotesAddress = '';
-          _clear(const ['handoff_invalid']);
-          _reconcileBusiness();
-        }),
+        onTap: () {
+          setState(() {
+            _handoff = requestHandoffBringIn;
+            _pickupAddress.clear();
+            _pickupAddressValue = StructuredAddress.empty;
+            _pickupNote.clear();
+            _pickupDate = '';
+            _pickupWindow = '';
+            _quotes = null;
+            _quotesAddress = '';
+            _clear(const ['handoff_invalid']);
+            _reconcileBusiness();
+          });
+          _afterHandoffTap();
+        },
       ),
       LotChoiceCard(
         key: const Key('request-collect'),
@@ -2716,15 +2885,19 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         note: collectAny ? l10n.spkPickUpNote : l10n.prqUnavailableNote,
         selected: _handoff == requestHandoffCollect,
         enabled: collectAny,
-        onTap: () => setState(() {
-          _handoff = requestHandoffCollect;
-          _plannedDate = '';
-          _plannedWindow = '';
-          _clear(const ['handoff_invalid']);
-          _reconcileBusiness();
-        }),
+        onTap: () {
+          setState(() {
+            _handoff = requestHandoffCollect;
+            _plannedDate = '';
+            _plannedWindow = '';
+            _clear(const ['handoff_invalid']);
+            _reconcileBusiness();
+          });
+          _afterHandoffTap();
+        },
       ),
-      if (_handoff == requestHandoffCollect) _pickupAddressStep(l10n),
+      if (_handoff == requestHandoffCollect)
+        KeyedSubtree(key: _pickupKey, child: _pickupAddressStep(l10n)),
     ];
   }
 

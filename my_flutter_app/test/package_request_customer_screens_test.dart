@@ -969,7 +969,7 @@ void main() {
       await _tap(tester, 'request-item-tv|fragile:plus');
       await _tap(tester, 'request-business:$_atlanticId');
       expect(
-        find.text('Conakry Express will send your price on WhatsApp.'),
+        find.text('You get Conakry Express’s price here in the app.'),
         findsOneWidget,
       );
       await _pickDay(tester, 'request-planned-day', '24');

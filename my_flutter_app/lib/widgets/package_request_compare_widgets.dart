@@ -163,6 +163,7 @@ class RequestCatalogRow extends StatelessWidget {
     required this.keyPrefix,
     this.note,
     this.max = requestMaxQuantity,
+    this.leading,
   });
 
   final String title;
@@ -171,6 +172,9 @@ class RequestCatalogRow extends StatelessWidget {
   final ValueChanged<int> onChanged;
   final String keyPrefix;
   final int max;
+
+  /// A small picture of the thing, before its name (the barrel).
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -187,6 +191,10 @@ class RequestCatalogRow extends StatelessWidget {
       ),
       child: Row(
         children: [
+          if (leading != null) ...[
+            leading!,
+            const SizedBox(width: AppSpacing.md),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

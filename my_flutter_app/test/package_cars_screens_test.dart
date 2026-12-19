@@ -223,7 +223,7 @@ void main() {
       expect(find.text('Send a package or a car'), findsOneWidget);
       expect(
         find.text(
-          'Price on request. The business sends you its price on WhatsApp. '
+          'Price on request. You get the business’s price here in the app. '
           'You can add up to 3 cars, with your barrels and boxes.',
         ),
         findsOneWidget,

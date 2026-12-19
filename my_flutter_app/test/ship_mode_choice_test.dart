@@ -287,11 +287,8 @@ void main() {
           _option('ghana', 'Ghana', air: true, sea: false),
         ]);
       await _pump(tester, f, locale: const Locale('fr'), width: 320);
-      await _tap(tester, 'request-country');
-      await tester.enterText(find.byType(TextField).last, 'Ghana');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ghana').last);
-      await tester.pumpAndSettle();
+      // The one country served is already chosen, standing alone.
+      expect(find.byKey(const Key('request-country-chosen')), findsOneWidget);
       expect(find.text('Bateau'), findsOneWidget);
       expect(find.text('Avion'), findsOneWidget);
       expect(find.text('Comment doit-il voyager ?'), findsOneWidget);
@@ -339,9 +336,8 @@ void main() {
       final f = FakePackageRequests()
         ..options = _response([_option('guinea', 'Guinea', air: true)]);
       await _pump(tester, f);
-      await _tap(tester, 'request-country');
-      await tester.tap(find.text('Guinea').last);
-      await tester.pumpAndSettle();
+      // The one country served is already chosen.
+      expect(find.byKey(const Key('request-country-chosen')), findsOneWidget);
       await _tap(tester, 'request-mode:sea');
       await _tap(tester, 'request-barrels:plus');
       await _tap(tester, 'request-bring-in');
@@ -393,9 +389,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await press('request-country');
-      await tester.tap(find.text('Guinea').last);
-      await tester.pumpAndSettle();
+      // The one country served is already chosen.
       await press('request-mode:sea');
       await press('request-barrels:plus');
       await press('request-bring-in');
@@ -447,9 +441,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await press('request-country');
-      await tester.tap(find.text('Guinea').last);
-      await tester.pumpAndSettle();
+      // The one country served is already chosen.
       await press('request-mode:sea');
       await press('request-barrels:plus');
       await press('request-bring-in');

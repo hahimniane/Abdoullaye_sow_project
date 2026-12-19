@@ -134,15 +134,18 @@ void main() {
       expect(await NavPrefs().pinned(), ['package']);
     });
 
-    test('an old /barrel link opens the Send a package form', () {
+    test('an old /barrel link opens the Send a package form with a barrel',
+        () {
+      const form = 'PackageRequestFormScreen(startWithBarrel: true)';
       final home = File('lib/screens/customer_home_screen.dart')
           .readAsStringSync();
       final caseAt = home.indexOf("case '/barrel':");
       final body = home.substring(caseAt, home.indexOf('break;', caseAt));
-      expect(body, contains('PackageRequestFormScreen'));
+      expect(body, contains(form));
       final main = File('lib/main.dart').readAsStringSync();
-      final line = main.split('\n').firstWhere((l) => l.contains("'/barrel'"));
-      expect(line, contains('PackageRequestFormScreen'));
+      final routeAt = main.indexOf("'/barrel'");
+      final route = main.substring(routeAt, main.indexOf('),', routeAt) + 2);
+      expect(route, contains(form));
     });
   });
 }

@@ -30792,7 +30792,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqSenderPhoneHint.
   ///
   /// In en, this message translates to:
-  /// **'The estimate comes on WhatsApp.'**
+  /// **'You get the estimate here in the app.'**
   String get prqSenderPhoneHint;
 
   /// No description provided for @prqReceiver.
@@ -30984,7 +30984,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqNext1.
   ///
   /// In en, this message translates to:
-  /// **'{business} looks at your pieces and sends an estimate on WhatsApp.'**
+  /// **'{business} looks at your pieces and sends an estimate here in the app.'**
   String prqNext1(String business);
 
   /// No description provided for @prqNext1Ready.
@@ -31140,7 +31140,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqStateWaitingHint.
   ///
   /// In en, this message translates to:
-  /// **'You will get it on WhatsApp and here.'**
+  /// **'You get it here in the app.'**
   String get prqStateWaitingHint;
 
   /// No description provided for @prqStateAwaiting.
@@ -38865,7 +38865,7 @@ abstract class AppLocalizations {
   /// Under Send when some pieces have no price yet.
   ///
   /// In en, this message translates to:
-  /// **'{business} will send your price on WhatsApp.'**
+  /// **'You get {business}’s price here in the app.'**
   String spkSendQuote(String business);
 
   /// Headline of the sent page for a priced drop-off.
@@ -38889,7 +38889,7 @@ abstract class AppLocalizations {
   /// Sent page when some pieces have no price yet.
   ///
   /// In en, this message translates to:
-  /// **'{business} will send your price on WhatsApp.'**
+  /// **'You get {business}’s price here in the app.'**
   String spkSentToQuote(String business);
 
   /// State card of a request confirmed in the form.
@@ -41451,7 +41451,7 @@ abstract class AppLocalizations {
   /// No description provided for @askSentSub.
   ///
   /// In en, this message translates to:
-  /// **'We message you on WhatsApp when a new price arrives.'**
+  /// **'Each new price arrives here in the app.'**
   String get askSentSub;
 
   /// No description provided for @askSentPricesSoFar.
@@ -41499,7 +41499,7 @@ abstract class AppLocalizations {
   /// No description provided for @askSentClose.
   ///
   /// In en, this message translates to:
-  /// **'You can close this page. The link is in your WhatsApp.'**
+  /// **'You can close this page. Your prices stay in My activity.'**
   String get askSentClose;
 
   /// No description provided for @askPageTitle.
@@ -41907,7 +41907,7 @@ abstract class AppLocalizations {
   /// No description provided for @askErrOpen.
   ///
   /// In en, this message translates to:
-  /// **'You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.'**
+  /// **'You already asked businesses for a price to this country. Your prices arrive here in the app, in My activity.'**
   String get askErrOpen;
 
   /// No description provided for @askErrNotFound.
@@ -42087,7 +42087,7 @@ abstract class AppLocalizations {
   /// No description provided for @askSenderPhoneHint.
   ///
   /// In en, this message translates to:
-  /// **'Your prices come on WhatsApp.'**
+  /// **'Your prices come here in the app.'**
   String get askSenderPhoneHint;
 
   /// No description provided for @askActChosen.
@@ -43569,7 +43569,7 @@ abstract class AppLocalizations {
   /// No description provided for @pclNotFullPrice.
   ///
   /// In en, this message translates to:
-  /// **'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.'**
+  /// **'This is not the full price yet. The business will price the rest, and you get the full price here in the app before you bring anything.'**
   String get pclNotFullPrice;
 
   /// No description provided for @stayBoxesStayed.
@@ -43839,7 +43839,7 @@ abstract class AppLocalizations {
   /// No description provided for @odrCarHint.
   ///
   /// In en, this message translates to:
-  /// **'Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.'**
+  /// **'Price on request. You get the business’s price here in the app. You can add up to 3 cars, with your barrels and boxes.'**
   String get odrCarHint;
 
   /// No description provided for @odrAddCar.
@@ -44349,13 +44349,13 @@ abstract class AppLocalizations {
   /// No description provided for @pfcTrustOne.
   ///
   /// In en, this message translates to:
-  /// **'Only the business you chose sees your number. It answers on WhatsApp.'**
+  /// **'Only the business you chose sees your number. It answers here in the app.'**
   String get pfcTrustOne;
 
   /// No description provided for @pfcTrustMany.
   ///
   /// In en, this message translates to:
-  /// **'Businesses see what you’re sending, not your name or number, until you choose one. They answer on WhatsApp.'**
+  /// **'Businesses see what you’re sending, not your name or number, until you choose one. They answer here in the app.'**
   String get pfcTrustMany;
 
   /// No description provided for @pfcStepOf.
@@ -44565,7 +44565,7 @@ abstract class AppLocalizations {
   /// No description provided for @spkSentRest.
   ///
   /// In en, this message translates to:
-  /// **'{business} will send the rest of your price on WhatsApp.'**
+  /// **'You get the rest of {business}’s price here in the app.'**
   String spkSentRest(String business);
 
   /// No description provided for @pfcErrCarMakeTyped.
@@ -45411,7 +45411,7 @@ abstract class AppLocalizations {
   /// Air package contents (docs/PACKAGE_INSIDE.md)
   ///
   /// In en, this message translates to:
-  /// **'Tap what is inside each package. The business sends you its price on WhatsApp.'**
+  /// **'Tap what is inside each package. You get the business’s price here in the app.'**
   String get insPackagesNote;
 
   /// Air package contents (docs/PACKAGE_INSIDE.md)
@@ -45465,7 +45465,7 @@ abstract class AppLocalizations {
   /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
   ///
   /// In en, this message translates to:
-  /// **'By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp.'**
+  /// **'By sea, for a thing that is not a barrel, a box or a car. You get the business’s price here in the app.'**
   String get insSeaNote;
 
   /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
@@ -46031,6 +46031,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 customer waiting for your reply} other{{count} customers waiting for your reply}}'**
   String waWaitingCard(int count);
+
+  /// Send a package: the smaller row under the big country buttons; opens the list of every country.
+  ///
+  /// In en, this message translates to:
+  /// **'Another country'**
+  String get pfsAnotherCountry;
+
+  /// Send a package: what a screen reader says for Change beside the chosen country.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the country'**
+  String get pfsChangeCountry;
 }
 
 class _AppLocalizationsDelegate

@@ -101,11 +101,18 @@ void main() {
     expect(bad, isEmpty);
   });
 
-  test('the sent page names the business and says WhatsApp, no "to quote"', () {
+  test('the sent page names the business and says the price comes in the '
+      'app, no "to quote"', () {
+    // Inside the app the answer arrives in the app (push + My activity),
+    // not on WhatsApp (website parity, 2026-12-19).
     for (final lang in ['en', 'fr']) {
       final a = arb(lang);
-      expect(a['spkSentToQuote'], contains('WhatsApp'));
-      expect(a['spkSentRest'], contains('WhatsApp'));
+      final inApp = lang == 'fr' ? 'dans l’application' : 'in the app';
+      expect(a['spkSentToQuote'], contains('{business}'));
+      expect(a['spkSentToQuote'], contains(inApp));
+      expect(a['spkSentRest'], contains(inApp));
+      expect(a['spkSentToQuote'], isNot(contains('WhatsApp')));
+      expect(a['spkSentRest'], isNot(contains('WhatsApp')));
       expect(a['spkSentToQuote'], isNot(contains('to quote')));
     }
     expect(arb('fr')['prqBringIn'], 'Je le dépose sur place');

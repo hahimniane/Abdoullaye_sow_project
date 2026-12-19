@@ -691,22 +691,35 @@ class RequestBanner extends StatelessWidget {
 
 /// A section title inside a request screen.
 class RequestSectionTitle extends StatelessWidget {
-  const RequestSectionTitle(this.text, {super.key});
+  const RequestSectionTitle(this.text, {super.key, this.leading});
 
   final String text;
 
+  /// A small picture before the words (the items part of Send a package:
+  /// most customers read the picture, not the title).
+  final Widget? leading;
+
   @override
   Widget build(BuildContext context) {
+    final title = Text(
+      text,
+      style: const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        color: AppColors.ink,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.sm),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          color: AppColors.ink,
-        ),
-      ),
+      child: leading == null
+          ? title
+          : Row(
+              children: [
+                leading!,
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: title),
+              ],
+            ),
     );
   }
 }

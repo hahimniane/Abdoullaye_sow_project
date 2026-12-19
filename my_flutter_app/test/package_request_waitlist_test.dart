@@ -133,13 +133,18 @@ void main() {
     testWidgets('served countries first, then Other countries', (tester) async {
       final fake = FakePackageRequests()..options = _guineaAndSierraLeone();
       await _pump(tester, fake: fake, joiner: _Joiner());
+      // "Another country" under the big buttons opens the sheet.
       await _tap(tester, 'request-country');
+      Finder inSheet(String text) => find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text(text),
+      );
       expect(find.text('Where is it going?'), findsWidgets);
-      expect(find.text('Other countries'), findsOneWidget);
-      final guinea = tester.getTopLeft(find.text('Guinea').last).dy;
-      final sierra = tester.getTopLeft(find.text('Sierra Leone').last).dy;
-      final other = tester.getTopLeft(find.text('Other countries')).dy;
-      final afghanistan = tester.getTopLeft(find.text('Afghanistan')).dy;
+      expect(inSheet('Other countries'), findsOneWidget);
+      final guinea = tester.getTopLeft(inSheet('Guinea')).dy;
+      final sierra = tester.getTopLeft(inSheet('Sierra Leone')).dy;
+      final other = tester.getTopLeft(inSheet('Other countries')).dy;
+      final afghanistan = tester.getTopLeft(inSheet('Afghanistan')).dy;
       expect(guinea, lessThan(sierra));
       expect(sierra, lessThan(other));
       expect(other, lessThan(afghanistan));
@@ -149,9 +154,10 @@ void main() {
         'Guinea',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Guinea'), findsWidgets);
-      expect(find.text('Guinea-Bissau'), findsOneWidget);
-      expect(find.text('Sierra Leone'), findsNothing);
+      // The search field holds the word too: the list row is the second.
+      expect(inSheet('Guinea'), findsNWidgets(2));
+      expect(inSheet('Guinea-Bissau'), findsOneWidget);
+      expect(inSheet('Sierra Leone'), findsNothing);
     });
 
     testWidgets('a business link keeps today\'s list', (tester) async {
@@ -168,10 +174,16 @@ void main() {
           ],
         });
       await _pump(tester, fake: fake, joiner: _Joiner(), slug: 'biz');
-      await _tap(tester, 'request-country');
+      // Its two countries are the buttons; nothing else to choose, so no
+      // "Another country" and no list of every country.
+      expect(find.byKey(const Key('request-country:guinea')), findsOneWidget);
+      expect(
+        find.byKey(const Key('request-country:sierra-leone')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('request-country')), findsNothing);
       expect(find.text('Other countries'), findsNothing);
       expect(find.text('Afghanistan'), findsNothing);
-      expect(find.text('Sierra Leone'), findsOneWidget);
     });
   });
 

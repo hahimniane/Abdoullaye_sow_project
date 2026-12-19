@@ -96,38 +96,39 @@ void main() {
   group('step progress', () {
     test('the full path has six steps', () {
       expect(
-        requestProgressOf(
-          RequestStep.handoff,
-          viaBusiness: false,
-          skipsWhen: false,
-        ),
+        requestProgressOf(RequestStep.handoff, viaBusiness: false),
         const RequestProgress(3, 6),
       );
     });
-    test('a business link skips the comparison, an arranged hand-over the day',
-        () {
+    test('a business link skips the comparison: five steps', () {
       expect(
-        requestStepPath(viaBusiness: true, skipsWhen: false),
+        requestStepPath(viaBusiness: true),
         isNot(contains(RequestStep.compare)),
       );
       expect(
-        requestProgressOf(
-          RequestStep.people,
-          viaBusiness: true,
-          skipsWhen: true,
-        ),
-        const RequestProgress(4, 4),
+        requestProgressOf(RequestStep.people, viaBusiness: true),
+        const RequestProgress(5, 5),
       );
+      expect(requestProgressOf(RequestStep.compare, viaBusiness: true), isNull);
     });
-    test('a skipped step is not on the path', () {
+    test('the total never shrinks: a day and time the business arranges '
+        'keeps its number, the last part is N of N', () {
+      // Customers saw "Step 1 of 6" and later "Step 4 of 5" (12/2026).
       expect(
-        requestProgressOf(
-          RequestStep.when,
-          viaBusiness: false,
-          skipsWhen: true,
-        ),
-        isNull,
+        requestProgressOf(RequestStep.when, viaBusiness: false),
+        const RequestProgress(5, 6),
       );
+      expect(
+        requestProgressOf(RequestStep.people, viaBusiness: false),
+        const RequestProgress(6, 6),
+      );
+      for (final step in RequestStep.values) {
+        expect(
+          requestProgressOf(step, viaBusiness: false)!.total,
+          6,
+          reason: step.name,
+        );
+      }
     });
     test('the current step follows what is answered', () {
       RequestStep at({

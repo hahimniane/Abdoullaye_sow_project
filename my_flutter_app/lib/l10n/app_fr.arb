@@ -8821,7 +8821,7 @@
   "prqSender": "Vous (expéditeur)",
   "prqSenderName": "Votre nom",
   "prqSenderPhone": "Votre numéro WhatsApp",
-  "prqSenderPhoneHint": "L’estimation arrive sur WhatsApp.",
+  "prqSenderPhoneHint": "Vous recevez l’estimation ici, dans l’application.",
   "prqReceiver": "Destinataire",
   "prqReceiverName": "Nom du destinataire",
   "prqReceiverPhone": "Téléphone du destinataire",
@@ -8877,7 +8877,7 @@
     }
   },
   "prqNextSteps": "La suite",
-  "prqNext1": "{business} examine vos colis et vous envoie une estimation sur WhatsApp.",
+  "prqNext1": "{business} examine vos colis et vous envoie une estimation ici, dans l’application.",
   "@prqNext1": {
     "placeholders": {
       "business": {
@@ -8949,7 +8949,7 @@
       }
     }
   },
-  "prqStateWaitingHint": "Vous la recevrez sur WhatsApp et ici.",
+  "prqStateWaitingHint": "Vous la recevrez ici, dans l’application.",
   "prqStateAwaiting": "Votre estimation est prête",
   "prqStateAwaitingHint": "Confirmez-la si elle vous convient. Rien n’est payé maintenant.",
   "prqStateConfirmed": "Vous avez confirmé cette estimation",
@@ -12904,7 +12904,7 @@
   "@spkSendWeighed": {
     "description": "Under Send and on the sent page when something is priced by weight."
   },
-  "spkSendQuote": "{business} vous enverra votre prix sur WhatsApp.",
+  "spkSendQuote": "Vous recevez le prix de {business} ici, dans l’application.",
   "@spkSendQuote": {
     "description": "Under Send when some pieces have no price yet.",
     "placeholders": {
@@ -12946,7 +12946,7 @@
       }
     }
   },
-  "spkSentToQuote": "{business} vous enverra votre prix sur WhatsApp.",
+  "spkSentToQuote": "Vous recevez le prix de {business} ici, dans l’application.",
   "@spkSentToQuote": {
     "description": "Sent page when some pieces have no price yet.",
     "placeholders": {
@@ -14367,7 +14367,7 @@
   "askSeeBringIn": "Vous l’apportez",
   "askHiddenNote": "Votre nom, votre numéro et votre adresse restent cachés jusqu’à ce que vous choisissiez une entreprise. Personne ne vous appelle pour vendre.",
   "askSentTitle": "Demande envoyée",
-  "askSentSub": "Nous vous écrivons sur WhatsApp quand un nouveau prix arrive.",
+  "askSentSub": "Chaque nouveau prix arrive ici, dans l’application.",
   "askSentPricesSoFar": "Prix reçus",
   "askSentFromList": "D’après sa grille de prix",
   "askSentAskedNow": "Demandé à l’instant",
@@ -14380,7 +14380,7 @@
     }
   },
   "askSeePrices": "Voir vos prix",
-  "askSentClose": "Vous pouvez fermer cette page. Le lien est dans votre WhatsApp.",
+  "askSentClose": "Vous pouvez fermer cette page. Vos prix restent dans Mon activité.",
   "askPageTitle": "Vos prix",
   "askPageSummary": "{pieces} · destination : {country}",
   "@askPageSummary": {
@@ -14547,7 +14547,7 @@
   "askErrUnavailable": "Demander à plusieurs entreprises n’est pas disponible pour le moment. Choisissez une entreprise.",
   "askErrTooFew": "Moins de deux entreprises peuvent prendre cet envoi. Choisissez plutôt une entreprise.",
   "askErrTooMany": "Vous pouvez demander à 20 entreprises au maximum à la fois.",
-  "askErrOpen": "Vous avez déjà demandé un prix à des entreprises pour ce pays. Vos prix et le lien pour choisir arrivent sur WhatsApp.",
+  "askErrOpen": "Vous avez déjà demandé un prix à des entreprises pour ce pays. Vos prix arrivent ici, dans l’application, dans Mon activité.",
   "askErrNotFound": "Cette demande est introuvable.",
   "askErrClosed": "Cette demande est terminée.",
   "askErrOfferUnavailable": "Ce prix n’est plus disponible.",
@@ -14602,7 +14602,7 @@
       "when": {"type": "String"}
     }
   },
-  "askSenderPhoneHint": "Vos prix arrivent sur WhatsApp.",
+  "askSenderPhoneHint": "Vos prix arrivent ici, dans l’application.",
   "askActChosen": "Le client vous a choisi",
   "askChangeMyPrice": "Changer mon prix",
   "askTotalSent": "Total envoyé",
@@ -15127,7 +15127,7 @@
   "pclYouSave": "Vous économisez",
   "pclKnownSoFar": "Prix pour l’instant",
   "pclBusinessWillPrice": "L’entreprise fixera ce prix",
-  "pclNotFullPrice": "Ce n’est pas encore le prix complet. L’entreprise chiffre le reste et vous envoie le prix complet sur WhatsApp avant que vous apportiez quoi que ce soit.",
+  "pclNotFullPrice": "Ce n’est pas encore le prix complet. L’entreprise chiffre le reste, et vous recevez le prix complet ici, dans l’application, avant d’apporter quoi que ce soit.",
   "stayBoxesStayed": "Colis restés",
   "stayIntro": "Cochez les colis encore au magasin, selon le numéro sur leur étiquette.",
   "stayBoxOf": "{number} sur {of}",
@@ -15180,7 +15180,7 @@
   "odrSendCar": "Envoyer une voiture",
   "odrSendPackageSubtitle": "Barils, boîtes, valises, voitures et plus",
   "odrCarTitle": "Voiture",
-  "odrCarHint": "Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos boîtes.",
+  "odrCarHint": "Prix sur demande. Vous recevez le prix de l’entreprise ici, dans l’application. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos boîtes.",
   "odrAddCar": "Ajouter une voiture à envoyer",
   "odrAddAnotherCar": "Ajouter une autre voiture",
   "odrRemoveThisCar": "Retirer cette voiture",
@@ -15302,8 +15302,8 @@
   "pfcSendMyRequest": "Envoyer ma demande",
   "pfcRequestSent": "Demande envoyée",
   "pfcShowMore": "Voir plus",
-  "pfcTrustOne": "Seule l’entreprise choisie voit votre numéro. Elle répond sur WhatsApp.",
-  "pfcTrustMany": "Les entreprises voient ce que vous envoyez, pas votre nom ni votre numéro, tant que vous n’en avez pas choisi une. Elles répondent sur WhatsApp.",
+  "pfcTrustOne": "Seule l’entreprise choisie voit votre numéro. Elle répond ici, dans l’application.",
+  "pfcTrustMany": "Les entreprises voient ce que vous envoyez, pas votre nom ni votre numéro, tant que vous n’en avez pas choisi une. Elles répondent ici, dans l’application.",
   "pfcStepOf": "Étape {step} sur {total}",
   "@pfcStepOf": {"placeholders": {"step": {"type": "int"}, "total": {"type": "int"}}},
   "pfcDraftTitle": "Reprendre là où vous en étiez ?",
@@ -15343,7 +15343,7 @@
   "pfcClosedDay": "Fermé ce jour-là. Choisissez un autre jour.",
   "pfcFieldRequired": "Obligatoire",
   "pfcYourBusiness": "Votre entreprise d’expédition",
-  "spkSentRest": "{business} vous enverra le reste de votre prix sur WhatsApp.",
+  "spkSentRest": "Vous recevez le reste du prix de {business} ici, dans l’application.",
   "@spkSentRest": {"placeholders": {"business": {"type": "String"}}},
   "pfcErrCarMakeTyped": "Saisissez la marque.",
   "pfcErrCarModelTyped": "Saisissez le modèle.",
@@ -15586,7 +15586,7 @@
   "@insErrPaidAll": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
   "insPackagesTitle": "Colis",
   "@insPackagesTitle": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
-  "insPackagesNote": "Touchez ce qu’il y a dans chaque colis. L’entreprise vous envoie son prix sur WhatsApp.",
+  "insPackagesNote": "Touchez ce qu’il y a dans chaque colis. Vous recevez le prix de l’entreprise ici, dans l’application.",
   "@insPackagesNote": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
   "insPackage": "Colis",
   "@insPackage": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
@@ -15604,7 +15604,7 @@
   "@insCustomerSays": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)", "placeholders": {"weight": {"type": "String"}, "unit": {"type": "String"}}},
   "insWeighAtDropoff": "Pesez-le au dépôt.",
   "@insWeighAtDropoff": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
-  "insSeaNote": "Par bateau, pour une chose qui n’est ni un baril, ni une boîte, ni une voiture. L’entreprise vous envoie son prix sur WhatsApp.",
+  "insSeaNote": "Par bateau, pour une chose qui n’est ni un baril, ni une boîte, ni une voiture. Vous recevez le prix de l’entreprise ici, dans l’application.",
   "@insSeaNote": {"description": "Sea \"something else\" wording (docs/PACKAGE_INSIDE.md, board 22)"},
   "insSeaWriteName": "Écrivez le nom de la chose.",
   "@insSeaWriteName": {"description": "Sea \"something else\" wording (docs/PACKAGE_INSIDE.md, board 22)"},
@@ -15802,5 +15802,13 @@
         "type": "int"
       }
     }
+  },
+  "pfsAnotherCountry": "Un autre pays",
+  "@pfsAnotherCountry": {
+    "description": "Send a package: the smaller row under the big country buttons; opens the list of every country."
+  },
+  "pfsChangeCountry": "Changer de pays",
+  "@pfsChangeCountry": {
+    "description": "Send a package: what a screen reader says for Change beside the chosen country."
   }
 }

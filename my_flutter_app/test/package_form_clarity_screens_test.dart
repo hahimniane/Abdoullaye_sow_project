@@ -230,7 +230,7 @@ void main() {
       expect(find.byKey(const Key('request-trust-line')), findsOneWidget);
       expect(
         find.text(
-          'Only the business you chose sees your number. It answers on WhatsApp.',
+          'Only the business you chose sees your number. It answers here in the app.',
         ),
         findsOneWidget,
       );

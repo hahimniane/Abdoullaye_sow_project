@@ -293,7 +293,8 @@ class MyApp extends StatelessWidget {
               '/customer_home': (context) => const CustomerHomeScreen(),
               '/park': (context) => const ParkCarScreen(),
               // Send a barrel folded into Send a package: an old link opens the form.
-              '/barrel': (context) => const PackageRequestFormScreen(),
+              '/barrel': (context) =>
+                  const PackageRequestFormScreen(startWithBarrel: true),
               '/open-barrels': (context) => const OpenBarrelsScreen(),
               // Freight folded into Send a package: an old deep link opens the form.
               '/send-freight': (context) => const PackageRequestFormScreen(),

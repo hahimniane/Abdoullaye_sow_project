@@ -84,18 +84,19 @@ List<PhotoGap> photoGaps({
 /// The form's steps in the order a customer meets them.
 enum RequestStep { where, items, handoff, compare, when, people }
 
-/// The steps this request really takes: a business's own link has no
-/// comparison, and a request whose hand-over the business arranges (or that
-/// is asked of several businesses) has no day and time.
-List<RequestStep> requestStepPath({
-  required bool viaBusiness,
-  required bool skipsWhen,
-}) => [
+/// The steps of the form, fixed for the whole flow so the total never
+/// shrinks (customers saw "Step 1 of 6" and later "Step 4 of 5", 12/2026).
+/// It depends only on how the form was opened: a business's own link has no
+/// comparison (5 steps), the general form has one (6). A day and time the
+/// business arranges itself (or a request asked of several businesses) keeps
+/// its number: the form jumps past it, and the last part is always
+/// "Step N of N". Mirrors the website's `package-progress.ts`.
+List<RequestStep> requestStepPath({required bool viaBusiness}) => [
   RequestStep.where,
   RequestStep.items,
   RequestStep.handoff,
   if (!viaBusiness) RequestStep.compare,
-  if (!skipsWhen) RequestStep.when,
+  RequestStep.when,
   RequestStep.people,
 ];
 
@@ -119,13 +120,13 @@ class RequestProgress {
   String toString() => 'RequestProgress($index of $total)';
 }
 
-/// The place of [step] on its path; null for a step the path skips.
+/// The place of [step] on its path; null for a step the path does not have
+/// (the comparison on a business's own link).
 RequestProgress? requestProgressOf(
   RequestStep step, {
   required bool viaBusiness,
-  required bool skipsWhen,
 }) {
-  final path = requestStepPath(viaBusiness: viaBusiness, skipsWhen: skipsWhen);
+  final path = requestStepPath(viaBusiness: viaBusiness);
   final at = path.indexOf(step);
   return at < 0 ? null : RequestProgress(at + 1, path.length);
 }

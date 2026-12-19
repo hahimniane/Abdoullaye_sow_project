@@ -17973,7 +17973,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqSenderPhone => 'Your WhatsApp number';
 
   @override
-  String get prqSenderPhoneHint => 'The estimate comes on WhatsApp.';
+  String get prqSenderPhoneHint => 'You get the estimate here in the app.';
 
   @override
   String get prqReceiver => 'Receiver';
@@ -18079,7 +18079,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String prqNext1(String business) {
-    return '$business looks at your pieces and sends an estimate on WhatsApp.';
+    return '$business looks at your pieces and sends an estimate here in the app.';
   }
 
   @override
@@ -18171,7 +18171,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get prqStateWaitingHint => 'You will get it on WhatsApp and here.';
+  String get prqStateWaitingHint => 'You get it here in the app.';
 
   @override
   String get prqStateAwaiting => 'Your estimate is ready';
@@ -23013,7 +23013,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSendQuote(String business) {
-    return '$business will send your price on WhatsApp.';
+    return 'You get $business’s price here in the app.';
   }
 
   @override
@@ -23033,7 +23033,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSentToQuote(String business) {
-    return '$business will send your price on WhatsApp.';
+    return 'You get $business’s price here in the app.';
   }
 
   @override
@@ -24606,8 +24606,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askSentTitle => 'Request sent';
 
   @override
-  String get askSentSub =>
-      'We message you on WhatsApp when a new price arrives.';
+  String get askSentSub => 'Each new price arrives here in the app.';
 
   @override
   String get askSentPricesSoFar => 'Prices so far';
@@ -24635,7 +24634,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askSentClose =>
-      'You can close this page. The link is in your WhatsApp.';
+      'You can close this page. Your prices stay in My activity.';
 
   @override
   String get askPageTitle => 'Your prices';
@@ -24885,7 +24884,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askErrOpen =>
-      'You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.';
+      'You already asked businesses for a price to this country. Your prices arrive here in the app, in My activity.';
 
   @override
   String get askErrNotFound => 'We can’t find this request.';
@@ -24992,7 +24991,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get askSenderPhoneHint => 'Your prices come on WhatsApp.';
+  String get askSenderPhoneHint => 'Your prices come here in the app.';
 
   @override
   String get askActChosen => 'The customer chose you';
@@ -26012,7 +26011,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pclNotFullPrice =>
-      'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.';
+      'This is not the full price yet. The business will price the rest, and you get the full price here in the app before you bring anything.';
 
   @override
   String get stayBoxesStayed => 'Boxes stayed';
@@ -26171,7 +26170,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get odrCarHint =>
-      'Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.';
+      'Price on request. You get the business’s price here in the app. You can add up to 3 cars, with your barrels and boxes.';
 
   @override
   String get odrAddCar => 'Add a car';
@@ -26487,11 +26486,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pfcTrustOne =>
-      'Only the business you chose sees your number. It answers on WhatsApp.';
+      'Only the business you chose sees your number. It answers here in the app.';
 
   @override
   String get pfcTrustMany =>
-      'Businesses see what you’re sending, not your name or number, until you choose one. They answer on WhatsApp.';
+      'Businesses see what you’re sending, not your name or number, until you choose one. They answer here in the app.';
 
   @override
   String pfcStepOf(int step, int total) {
@@ -26624,7 +26623,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSentRest(String business) {
-    return '$business will send the rest of your price on WhatsApp.';
+    return 'You get the rest of $business’s price here in the app.';
   }
 
   @override
@@ -27109,7 +27108,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get insPackagesNote =>
-      'Tap what is inside each package. The business sends you its price on WhatsApp.';
+      'Tap what is inside each package. You get the business’s price here in the app.';
 
   @override
   String get insPackage => 'Package';
@@ -27143,7 +27142,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get insSeaNote =>
-      'By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp.';
+      'By sea, for a thing that is not a barrel, a box or a car. You get the business’s price here in the app.';
 
   @override
   String get insSeaWriteName => 'Write the name of the thing.';
@@ -27490,4 +27489,10 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pfsAnotherCountry => 'Another country';
+
+  @override
+  String get pfsChangeCountry => 'Change the country';
 }

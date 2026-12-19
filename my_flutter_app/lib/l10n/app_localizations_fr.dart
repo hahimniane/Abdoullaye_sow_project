@@ -18244,7 +18244,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqSenderPhone => 'Votre numéro WhatsApp';
 
   @override
-  String get prqSenderPhoneHint => 'L’estimation arrive sur WhatsApp.';
+  String get prqSenderPhoneHint =>
+      'Vous recevez l’estimation ici, dans l’application.';
 
   @override
   String get prqReceiver => 'Destinataire';
@@ -18351,7 +18352,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String prqNext1(String business) {
-    return '$business examine vos colis et vous envoie une estimation sur WhatsApp.';
+    return '$business examine vos colis et vous envoie une estimation ici, dans l’application.';
   }
 
   @override
@@ -18444,7 +18445,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get prqStateWaitingHint => 'Vous la recevrez sur WhatsApp et ici.';
+  String get prqStateWaitingHint => 'Vous la recevrez ici, dans l’application.';
 
   @override
   String get prqStateAwaiting => 'Votre estimation est prête';
@@ -23367,7 +23368,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkSendQuote(String business) {
-    return '$business vous enverra votre prix sur WhatsApp.';
+    return 'Vous recevez le prix de $business ici, dans l’application.';
   }
 
   @override
@@ -23387,7 +23388,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkSentToQuote(String business) {
-    return '$business vous enverra votre prix sur WhatsApp.';
+    return 'Vous recevez le prix de $business ici, dans l’application.';
   }
 
   @override
@@ -24980,7 +24981,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get askSentSub =>
-      'Nous vous écrivons sur WhatsApp quand un nouveau prix arrive.';
+      'Chaque nouveau prix arrive ici, dans l’application.';
 
   @override
   String get askSentPricesSoFar => 'Prix reçus';
@@ -25008,7 +25009,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get askSentClose =>
-      'Vous pouvez fermer cette page. Le lien est dans votre WhatsApp.';
+      'Vous pouvez fermer cette page. Vos prix restent dans Mon activité.';
 
   @override
   String get askPageTitle => 'Vos prix';
@@ -25262,7 +25263,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get askErrOpen =>
-      'Vous avez déjà demandé un prix à des entreprises pour ce pays. Vos prix et le lien pour choisir arrivent sur WhatsApp.';
+      'Vous avez déjà demandé un prix à des entreprises pour ce pays. Vos prix arrivent ici, dans l’application, dans Mon activité.';
 
   @override
   String get askErrNotFound => 'Cette demande est introuvable.';
@@ -25370,7 +25371,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get askSenderPhoneHint => 'Vos prix arrivent sur WhatsApp.';
+  String get askSenderPhoneHint => 'Vos prix arrivent ici, dans l’application.';
 
   @override
   String get askActChosen => 'Le client vous a choisi';
@@ -26396,7 +26397,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pclNotFullPrice =>
-      'Ce n’est pas encore le prix complet. L’entreprise chiffre le reste et vous envoie le prix complet sur WhatsApp avant que vous apportiez quoi que ce soit.';
+      'Ce n’est pas encore le prix complet. L’entreprise chiffre le reste, et vous recevez le prix complet ici, dans l’application, avant d’apporter quoi que ce soit.';
 
   @override
   String get stayBoxesStayed => 'Colis restés';
@@ -26558,7 +26559,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get odrCarHint =>
-      'Prix sur demande. L’entreprise vous envoie son prix sur WhatsApp. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos boîtes.';
+      'Prix sur demande. Vous recevez le prix de l’entreprise ici, dans l’application. Vous pouvez ajouter jusqu’à 3 voitures, avec vos barils et vos boîtes.';
 
   @override
   String get odrAddCar => 'Ajouter une voiture à envoyer';
@@ -26877,11 +26878,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pfcTrustOne =>
-      'Seule l’entreprise choisie voit votre numéro. Elle répond sur WhatsApp.';
+      'Seule l’entreprise choisie voit votre numéro. Elle répond ici, dans l’application.';
 
   @override
   String get pfcTrustMany =>
-      'Les entreprises voient ce que vous envoyez, pas votre nom ni votre numéro, tant que vous n’en avez pas choisi une. Elles répondent sur WhatsApp.';
+      'Les entreprises voient ce que vous envoyez, pas votre nom ni votre numéro, tant que vous n’en avez pas choisi une. Elles répondent ici, dans l’application.';
 
   @override
   String pfcStepOf(int step, int total) {
@@ -27017,7 +27018,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spkSentRest(String business) {
-    return '$business vous enverra le reste de votre prix sur WhatsApp.';
+    return 'Vous recevez le reste du prix de $business ici, dans l’application.';
   }
 
   @override
@@ -27505,7 +27506,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get insPackagesNote =>
-      'Touchez ce qu’il y a dans chaque colis. L’entreprise vous envoie son prix sur WhatsApp.';
+      'Touchez ce qu’il y a dans chaque colis. Vous recevez le prix de l’entreprise ici, dans l’application.';
 
   @override
   String get insPackage => 'Colis';
@@ -27539,7 +27540,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get insSeaNote =>
-      'Par bateau, pour une chose qui n’est ni un baril, ni une boîte, ni une voiture. L’entreprise vous envoie son prix sur WhatsApp.';
+      'Par bateau, pour une chose qui n’est ni un baril, ni une boîte, ni une voiture. Vous recevez le prix de l’entreprise ici, dans l’application.';
 
   @override
   String get insSeaWriteName => 'Écrivez le nom de la chose.';
@@ -27890,4 +27891,10 @@ class AppLocalizationsFr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pfsAnotherCountry => 'Un autre pays';
+
+  @override
+  String get pfsChangeCountry => 'Changer de pays';
 }

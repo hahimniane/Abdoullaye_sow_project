@@ -99,7 +99,7 @@ Route<dynamic>? _customerTabRoute(RouteSettings settings) {
     // Send a barrel folded into Send a package (barrels are one of its
     // items): an old link or shortcut to /barrel opens that form.
     case '/barrel':
-      page = const PackageRequestFormScreen();
+      page = const PackageRequestFormScreen(startWithBarrel: true);
       break;
     case '/open-barrels':
       page = const OpenBarrelsScreen();
