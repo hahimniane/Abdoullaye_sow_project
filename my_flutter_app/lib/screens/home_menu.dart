@@ -18,7 +18,9 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
-import '../services/whatsapp_conversations.dart' show showBusinessSupportTab;
+import '../services/whatsapp_conversations.dart'
+    show SupportInboxList, WhatsAppFilter, showBusinessSupportTab;
+import '../widgets/whatsapp_waiting_widgets.dart';
 import '../services/business_activity_queries.dart';
 import '../services/fleet.dart' show FleetAccess, showsFleetRow;
 import '../services/fleet_tabs.dart';
@@ -47,6 +49,8 @@ import 'inventory_screen.dart';
 import 'invoices_screen.dart';
 import 'parking_month_end_screen.dart';
 import 'staff_balances_screen.dart';
+import 'support_inbox_screen.dart';
+import '../services/support_service.dart' show SupportInboxScope;
 import '../widgets/received_by_options.dart';
 import '../widgets/parking_welcome_sheet.dart';
 import '../widgets/parking_whose_car.dart';
@@ -1100,6 +1104,31 @@ class _HomeMenuState extends State<HomeMenu> {
                           key: ValueKey('waiting-$_businessId'),
                           businessId: _businessId,
                         ),
+                      // Customers who wrote on WhatsApp and wait for this
+                      // business's reply (docs/WHATSAPP_WAITING.md).
+                      if (_businessId.isNotEmpty &&
+                          showBusinessSupportTab(
+                            isAdmin: auth.isAdmin,
+                            canManageSupport: auth.hasBusinessPermission(
+                              BusinessPermission.support,
+                            ),
+                            businessId: _businessId,
+                          ))
+                        WhatsAppWaitingCard(
+                          businessId: _businessId,
+                          onOpen: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const SupportInboxScreen(
+                                  scope: SupportInboxScope.business,
+                                  initialList: SupportInboxList.whatsApp,
+                                  initialWhatsAppFilter:
+                                      WhatsAppFilter.needsReply,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                       BusinessHomeColumn(
                         parts: parts,
                         header: Row(
@@ -2033,6 +2062,10 @@ List<HomeTool> _businessTools(
         Icons.forum_outlined,
         l10n.supportInbox,
         () => Navigator.of(context).pushNamed('/business-support'),
+        trailing: WhatsAppWaitingBadge(
+          scope: WhatsAppWaitingScope.business,
+          businessId: businessId,
+        ),
       ),
   ];
 }
@@ -2059,6 +2092,7 @@ class _ShopMoreSection extends StatelessWidget {
           rowKey: Key('business-tool-${tool.key}'),
           icon: tool.icon,
           title: tool.label,
+          trailing: tool.trailing,
           onTap: tool.onPressed,
         ),
       if (businessId.isNotEmpty)

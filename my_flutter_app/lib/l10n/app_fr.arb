@@ -15784,5 +15784,23 @@
   "phaSendByWhatsApp": "Recevoir le code sur WhatsApp",
   "phaSlowError": "C'est trop long. Essayez l'autre moyen.",
   "phaUseNewestCode": "Utilisez le code le plus récent.",
-  "phaWhatsAppFailedNote": "Le message WhatsApp n'est pas arrivé, nous l'envoyons par SMS."
+  "phaWhatsAppFailedNote": "Le message WhatsApp n'est pas arrivé, nous l'envoyons par SMS.",
+  "waWaitingCount": "{count, plural, =1{1 client attend} other{{count} clients attendent}}",
+  "@waWaitingCount": {
+    "description": "WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "waWaitingCard": "{count, plural, =1{1 client attend votre réponse} other{{count} clients attendent votre réponse}}",
+  "@waWaitingCard": {
+    "description": "WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

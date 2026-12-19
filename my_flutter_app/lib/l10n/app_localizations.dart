@@ -46019,6 +46019,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The WhatsApp message did not arrive, so we\'ll send it by text.'**
   String get phaWhatsAppFailedNote;
+
+  /// WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 customer waiting} other{{count} customers waiting}}'**
+  String waWaitingCount(int count);
+
+  /// WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 customer waiting for your reply} other{{count} customers waiting for your reply}}'**
+  String waWaitingCard(int count);
 }
 
 class _AppLocalizationsDelegate

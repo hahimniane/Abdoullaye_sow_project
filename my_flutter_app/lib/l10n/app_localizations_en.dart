@@ -27468,4 +27468,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get phaWhatsAppFailedNote =>
       'The WhatsApp message did not arrive, so we\'ll send it by text.';
+
+  @override
+  String waWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count customers waiting',
+      one: '1 customer waiting',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String waWaitingCard(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count customers waiting for your reply',
+      one: '1 customer waiting for your reply',
+    );
+    return '$_temp0';
+  }
 }

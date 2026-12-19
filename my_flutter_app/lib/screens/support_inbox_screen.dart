@@ -26,25 +26,33 @@ class SupportInboxScreen extends StatefulWidget {
     this.supportRepository,
     this.businessIdOverride,
     this.canManageSupportOverride,
+    this.initialList,
+    this.initialWhatsAppFilter = WhatsAppFilter.all,
   });
   const SupportInboxScreen.customer({
     super.key,
     this.supportRepository,
     this.businessIdOverride,
     this.canManageSupportOverride,
-  }) : scope = SupportInboxScope.customer;
+  }) : scope = SupportInboxScope.customer,
+       initialList = null,
+       initialWhatsAppFilter = WhatsAppFilter.all;
   const SupportInboxScreen.business({
     super.key,
     this.supportRepository,
     this.businessIdOverride,
     this.canManageSupportOverride,
-  }) : scope = SupportInboxScope.business;
+  }) : scope = SupportInboxScope.business,
+       initialList = null,
+       initialWhatsAppFilter = WhatsAppFilter.all;
   const SupportInboxScreen.admin({
     super.key,
     this.supportRepository,
     this.businessIdOverride,
     this.canManageSupportOverride,
-  }) : scope = SupportInboxScope.admin;
+  }) : scope = SupportInboxScope.admin,
+       initialList = null,
+       initialWhatsAppFilter = WhatsAppFilter.all;
 
   final SupportInboxScope scope;
   final SupportRepository? supportRepository;
@@ -53,6 +61,13 @@ class SupportInboxScreen extends StatefulWidget {
   /// Whether the person has the business Support permission; read from
   /// the signed-in profile when null (tests without one: yes).
   final bool? canManageSupportOverride;
+
+  /// Which list opens first (the "customers waiting" card opens WhatsApp),
+  /// when the person has it; the first list otherwise.
+  final SupportInboxList? initialList;
+
+  /// The WhatsApp filter that opens selected (Needs reply from the card).
+  final WhatsAppFilter initialWhatsAppFilter;
 
   @override
   State<SupportInboxScreen> createState() => _SupportInboxScreenState();
@@ -70,6 +85,8 @@ class _SupportInboxScreenState extends State<SupportInboxScreen> {
   void initState() {
     super.initState();
     _supportService = widget.supportRepository ?? SupportService();
+    _list = widget.initialList;
+    _whatsAppFilter = widget.initialWhatsAppFilter;
   }
 
   @override

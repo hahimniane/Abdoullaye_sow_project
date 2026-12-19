@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
+import '../widgets/whatsapp_waiting_widgets.dart';
 import '../providers/auth_provider.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_colors.dart';
@@ -131,6 +132,9 @@ class _StaffHomeScreenState extends State<StaffHomeScreen> {
             icon: Icons.support_agent_outlined,
             selectedIcon: Icons.support_agent,
             label: l10n.support,
+            badge: const WhatsAppWaitingBadge(
+              scope: WhatsAppWaitingScope.laawol,
+            ),
           ),
         )
       // Everyone at a business answers WhatsApp (docs/WHATSAPP_CONVERSATIONS.md
@@ -148,6 +152,10 @@ class _StaffHomeScreenState extends State<StaffHomeScreen> {
             icon: Icons.support_agent_outlined,
             selectedIcon: Icons.support_agent,
             label: l10n.support,
+            badge: WhatsAppWaitingBadge(
+              scope: WhatsAppWaitingScope.business,
+              businessId: businessId,
+            ),
           ),
         ),
       _StaffTab(

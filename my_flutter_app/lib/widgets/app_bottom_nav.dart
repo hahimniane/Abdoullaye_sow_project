@@ -9,11 +9,16 @@ class AppBottomNavItem {
     required this.icon,
     required this.label,
     IconData? selectedIcon,
+    this.badge,
   }) : selectedIcon = selectedIcon ?? icon;
 
   final IconData icon;
   final IconData selectedIcon;
   final String label;
+
+  /// A small count shown over the icon's top corner (a red number of things
+  /// waiting); it hides itself at zero.
+  final Widget? badge;
 }
 
 /// The one thing the app is for, lifted out of the bar.
@@ -217,10 +222,21 @@ class AppBottomNav extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    isSelected ? item.selectedIcon : item.icon,
-                    color: isSelected ? AppColors.cobalt : AppColors.muted,
-                    size: 23,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        isSelected ? item.selectedIcon : item.icon,
+                        color: isSelected ? AppColors.cobalt : AppColors.muted,
+                        size: 23,
+                      ),
+                      if (item.badge != null)
+                        PositionedDirectional(
+                          top: -6,
+                          start: 13,
+                          child: item.badge!,
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 5),
                   // One line, shrunk a little when it must: with six tabs a

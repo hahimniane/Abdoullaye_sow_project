@@ -15833,5 +15833,23 @@
   "phaSendByWhatsApp": "Send it on WhatsApp instead",
   "phaSlowError": "This is taking too long. Try the other way.",
   "phaUseNewestCode": "Use the newest code.",
-  "phaWhatsAppFailedNote": "The WhatsApp message did not arrive, so we'll send it by text."
+  "phaWhatsAppFailedNote": "The WhatsApp message did not arrive, so we'll send it by text.",
+  "waWaitingCount": "{count, plural, =1{1 customer waiting} other{{count} customers waiting}}",
+  "@waWaitingCount": {
+    "description": "WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "waWaitingCard": "{count, plural, =1{1 customer waiting for your reply} other{{count} customers waiting for your reply}}",
+  "@waWaitingCard": {
+    "description": "WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }
