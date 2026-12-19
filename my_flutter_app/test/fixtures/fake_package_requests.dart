@@ -82,6 +82,17 @@ class FakePackageRequests implements PackageRequestService {
     return options;
   }
 
+  /// What `checkPackageRequestDraft` answers (the raw data); [onCheck],
+  /// when set, answers from the input instead.
+  Object? checkAnswer = const {'questions': [], 'source': 'none'};
+  Object? Function(Map<String, Object?> input)? onCheck;
+
+  @override
+  Future<Object?> checkDraft(Map<String, Object?> input) async {
+    await _record('checkPackageRequestDraft', input);
+    return onCheck?.call(input) ?? checkAnswer;
+  }
+
   @override
   Future<RequestSubmitted> submit(Map<String, Object?> payload) async {
     await _record('submitPackageRequest', payload);

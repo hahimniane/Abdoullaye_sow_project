@@ -1712,12 +1712,14 @@ class RequestOptions {
     this.business,
     this.options = const [],
     this.askEnabled = false,
+    this.aiCheck = false,
   });
 
   factory RequestOptions.fromResponse(Object? data) {
     final m = _map(data);
     return RequestOptions(
       askEnabled: _bool(m['askEnabled']),
+      aiCheck: m['aiCheck'] == true,
       business: RequestBusiness.fromMap(m['business']),
       options: [for (final o in _list(m['options'])) RequestOption.fromMap(o)]
           .where(
@@ -1737,6 +1739,11 @@ class RequestOptions {
   /// The server's `appConfig/packageAsks` gate: false (or missing) never
   /// shows tick boxes.
   final bool askEnabled;
+
+  /// The check before Send (docs/AI_REQUEST_CHECK.md §2): only `true`
+  /// switches it on; the form never calls `checkPackageRequestDraft`
+  /// otherwise.
+  final bool aiCheck;
 
   /// Every destination on offer, each once, by name.
   List<({String id, String name})> get countries {

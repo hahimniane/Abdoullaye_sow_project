@@ -29,6 +29,7 @@ import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
 import '../services/package_request_draft.dart';
 import '../services/package_requests.dart';
+import '../services/request_check.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
@@ -48,6 +49,7 @@ import '../widgets/ship_mode_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/package_inside_picker.dart';
 import '../widgets/request_car_card.dart';
+import '../widgets/request_check_card.dart';
 import '../widgets/structured_address_fields.dart';
 import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
@@ -108,6 +110,11 @@ Future<PickedRequestPhoto?> pickRequestPhoto(ImageSource source) async {
   return PickedRequestPhoto(await picked.readAsBytes());
 }
 
+/// Each line of the form has its own id: the check before Send names lines
+/// by it (docs/AI_REQUEST_CHECK.md §3.1).
+var _lineSeq = 0;
+String _nextLineKey() => 'l${++_lineSeq}';
+
 /// A photo on the form: its bytes (for the preview), then its Storage path
 /// once uploaded. Photos are added before a business is chosen and go into
 /// the chosen business's folder when the request is sent.
@@ -129,6 +136,7 @@ class _Photo {
 class _WeightLine {
   _WeightLine(this.categoryId, this.unit);
 
+  final String key = _nextLineKey();
   final String categoryId;
   final controller = TextEditingController();
 
@@ -148,6 +156,10 @@ class _WeightLine {
 /// the designer (the inches win and the size follows them), how many, and up
 /// to 3 photos.
 class _BoxLine {
+  final String key = _nextLineKey();
+
+  /// Where the check before Send scrolls to.
+  final anchor = GlobalKey();
   String sizeId = '';
   BoxDims? dims;
   int quantity = 1;
@@ -174,6 +186,10 @@ class _BoxLine {
 class _CarLine {
   _CarLine();
 
+  final String key = _nextLineKey();
+
+  /// Where the check before Send scrolls to.
+  final anchor = GlobalKey();
   BasketCar _typed = const BasketCar();
   final vin = TextEditingController();
 
@@ -197,9 +213,19 @@ class _CarLine {
 class _ElsePiece {
   _ElsePiece({InsideDraft? inside}) : inside = inside ?? InsideDraft();
 
+  final String key = _nextLineKey();
   final description = TextEditingController();
+  final descriptionFocus = FocusNode();
+
+  /// Where the check before Send scrolls to.
+  final anchor = GlobalKey();
   final photos = <_Photo>[];
   final InsideDraft inside;
+
+  void dispose() {
+    description.dispose();
+    descriptionFocus.dispose();
+  }
 
   BasketOther valueFor({required bool air, required InsideLabel label}) =>
       BasketOther(
@@ -380,6 +406,18 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// "Send without a photo" was chosen once: the reminder never blocks again.
   bool _photoReminderSkipped = false;
 
+  // The check before Send (docs/AI_REQUEST_CHECK.md): one random id per
+  // filled-in form (the server's per-draft limit), the run for the basket
+  // it was asked about, whether this form was checked already (once per
+  // form), the questions on screen (they take the place of Send) and which
+  // Send waits behind them, and the field an answer opens.
+  final String _checkDraftId = newRequestIdempotencyKey();
+  ({String sig, Future<List<CheckQuestion>?> answer})? _checkRun;
+  bool _checkAsked = false;
+  ({bool asking, List<CheckQuestion> questions})? _checkShown;
+  ({String lineKey, String field})? _checkFocus;
+  final _checkKey = GlobalKey();
+
   /// "Show more" was tapped: every business is listed.
   bool _showAllRows = false;
 
@@ -423,7 +461,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       w.controller.dispose();
     }
     for (final o in _others) {
-      o.description.dispose();
+      o.dispose();
     }
     for (final c in _cars) {
       c.vin.dispose();
@@ -896,7 +934,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _barrels = 0;
     _boxes.clear();
     for (final o in _others) {
-      o.description.dispose();
+      o.dispose();
     }
     _others.clear();
     _errors = {};
@@ -1113,7 +1151,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// Brings a part of the form that is ABOVE back into view (the last look's
   /// Change, a refused Send). A section far off-screen is not built in this
   /// lazy list, so walk up until it is (a handful of frames at most).
-  void _scrollBackTo(GlobalKey key) {
+  void _scrollBackTo(GlobalKey key, {VoidCallback? then}) {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       for (var step = 0; step < 24; step++) {
         if (!mounted || !_formScroll.hasClients) return;
@@ -1125,6 +1163,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             curve: Curves.easeOutCubic,
             alignment: 0.05,
           );
+          if (mounted) then?.call();
           return;
         }
         final position = _formScroll.position;
@@ -1689,6 +1728,234 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     unawaited(_draftStore.clear(_scopeKey));
   }
 
+  // -------------------------------------------------------------------------
+  // The check before Send (docs/AI_REQUEST_CHECK.md).
+  // -------------------------------------------------------------------------
+
+  /// The server said the check is on (`listPackageRequestOptions.aiCheck`).
+  bool get _checkOn => _options?.aiCheck ?? false;
+
+  /// The basket as the contract sends it: item facts only (never a name,
+  /// a phone, an address, a photo or a VIN).
+  CheckInput _checkInput() {
+    final catalog = _theCatalog;
+    final air = _mode == 'air';
+    var i = 0;
+    return checkInputFor(
+      [
+        for (final e in _qty.entries)
+          if (e.value > 0)
+            checkListItem('i${i++}', catalog.item(e.key)?.label ?? '', e.value),
+        if (_barrels > 0) checkBarrelItem('barrel', _barrels),
+        for (final b in _boxes)
+          checkBoxItem(
+            b.key,
+            size: b.effectiveSize,
+            dimsIn: b.dims == null ? null : [b.dims!.l, b.dims!.w, b.dims!.h],
+            quantity: b.quantity,
+          ),
+        for (final w in _weights)
+          checkWeightItem(
+            w.key,
+            priceCategoryOf(w.categoryId)?.label('en') ?? w.categoryId,
+            value: parseWeight(w.controller.text, w.unit),
+            unit: w.unit,
+          ),
+        for (final c in _cars)
+          checkCarItem(
+            c.key,
+            year: c.value.year,
+            make: c.value.make,
+            model: c.value.model,
+            runs: c.value.runs,
+          ),
+        for (final o in _others)
+          checkElseItem(
+            o.key,
+            air: air,
+            description: o.description.text,
+            inside: o.inside,
+          ),
+      ],
+      lang: _language,
+      mode: _mode,
+      countryId: _countryId,
+      draftId: _checkDraftId,
+      kinds: offeredCheckKinds(
+        _mode,
+        barrel: catalog.barrel,
+        cars: _carsOk,
+      ),
+    );
+  }
+
+  /// The check for this basket, started once (the same basket reuses the
+  /// same answer); null when it failed.
+  Future<List<CheckQuestion>?> _startCheck(CheckInput input) {
+    final sig = input.signature;
+    final run = _checkRun;
+    if (run != null && run.sig == sig) return run.answer;
+    Future<List<CheckQuestion>?> ask() async {
+      try {
+        return readCheckResult(await _service.checkDraft(input.toJson()), input);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final answer = ask();
+    _checkRun = (sig: sig, answer: answer);
+    return answer;
+  }
+
+  /// The last look is on screen: the check starts now, so Send rarely
+  /// waits for it.
+  void _preStartCheck() {
+    if (!_checkOn || _checkAsked || _checkRun != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _checkAsked || _checkRun != null) return;
+      final input = _checkInput();
+      if (input.items.isNotEmpty) unawaited(_startCheck(input));
+    });
+  }
+
+  /// The check before Send, once per form: waits at most 3 s from the tap.
+  /// With questions they show in place of Send (true: this Send stops
+  /// here); with none the Send goes on. A failed or slow call falls back to
+  /// the word list on this phone (§8).
+  Future<bool> _checkStops({required bool asking}) async {
+    if (!_checkOn || _checkAsked) return false;
+    final input = _checkInput();
+    if (input.items.isEmpty) return false;
+    _checkAsked = true;
+    final copy = CheckCopy.of(AppLocalizations.of(context)!);
+    setState(() => _busy = true);
+    List<CheckQuestion>? questions;
+    try {
+      questions = await _startCheck(
+        input,
+      ).timeout(checkWait, onTimeout: () => null);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return true;
+    final shown = questions ?? wordListQuestions(input, copy);
+    if (shown.isEmpty) return false;
+    AppHaptics.refuse();
+    setState(() => _checkShown = (asking: asking, questions: shown));
+    // The questions come into view (they replace the Send button).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _checkKey.currentContext;
+      if (!mounted || target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: 0.5,
+      );
+    });
+    return true;
+  }
+
+  _ElsePiece? _elseByKey(String key) {
+    for (final o in _others) {
+      if (o.key == key) return o;
+    }
+    return null;
+  }
+
+  /// One tap fixes it: the form changes, then the last look again, or the
+  /// field that still needs typing.
+  void _answerCheck(CheckQuestion question, CheckChoice choice) {
+    final shown = _checkShown;
+    if (shown == null || _busy) return;
+    final fix = planCheckFix(_checkInput(), question.itemId, choice.action);
+    final rest = [
+      for (final q in shown.questions)
+        if (q.id != question.id) q,
+    ];
+    final piece = _elseByKey(fix.itemId);
+    GlobalKey? reveal;
+    VoidCallback? then;
+    setState(() {
+      switch (fix.kind) {
+        case CheckFixKind.none:
+          break;
+        case CheckFixKind.mode:
+          reveal = _modeKey;
+        case CheckFixKind.focus:
+          if (fix.field == 'car') {
+            for (final c in _cars) {
+              if (c.key == fix.itemId) reveal = c.anchor;
+            }
+          } else if (piece != null) {
+            reveal = piece.anchor;
+            if (_mode == 'air') {
+              _checkFocus = (
+                lineKey: piece.key,
+                field: fix.field == 'description'
+                    ? 'other'
+                    : fix.insideId.isEmpty
+                    ? ''
+                    : '${fix.field}:${fix.insideId}',
+              );
+            } else {
+              then = piece.descriptionFocus.requestFocus;
+            }
+          }
+        case CheckFixKind.movePicture:
+          if (piece == null) break;
+          moveInsidePicture(piece.inside, fix.target);
+          if (fix.opensItems) {
+            reveal = piece.anchor;
+            _checkFocus = (
+              lineKey: piece.key,
+              field: '${fix.field}:${fix.insideId}',
+            );
+          }
+        case CheckFixKind.toBarrel:
+          if (piece == null) break;
+          _others.remove(piece);
+          piece.dispose();
+          _barrels = (_barrels + 1).clamp(1, requestMaxQuantity);
+        case CheckFixKind.toBox:
+          if (piece == null) break;
+          final box = _BoxLine()
+            ..photos.addAll(piece.photos.take(requestMaxPhotosPerBox));
+          _others.remove(piece);
+          piece.dispose();
+          _boxes.add(box);
+          reveal = box.anchor;
+        case CheckFixKind.toCar:
+          if (piece == null || !_carsOk) break;
+          final car = _CarLine()
+            ..photos.addAll(piece.photos.take(maxCarPhotos));
+          _others.remove(piece);
+          piece.dispose();
+          _cars.add(car);
+          reveal = car.anchor;
+      }
+      // Anything that opens the form again closes the questions (they are
+      // not asked again for this form); otherwise the rest stay.
+      _checkShown = reveal != null || rest.isEmpty
+          ? null
+          : (asking: shown.asking, questions: rest);
+      _errors = {};
+      _banner = '';
+      _reconcileBusiness();
+    });
+    final target = reveal;
+    if (target != null) _scrollBackTo(target, then: then);
+  }
+
+  /// "Send anyway": the request goes as it is.
+  void _sendAnyway() {
+    final shown = _checkShown;
+    if (shown == null || _busy) return;
+    setState(() => _checkShown = null);
+    unawaited(shown.asking ? _sendAsk() : _send());
+  }
+
   Future<void> _send() async {
     final l10n = AppLocalizations.of(context)!;
     final row = _chosenRow(_rows);
@@ -1721,6 +1988,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _showFirstProblem(reasons);
       return;
     }
+    // The check before Send first, then the photo reminder (as the website).
+    if (await _checkStops(asking: false) || !mounted) return;
     final reminder = await _remindPhoto([option]);
     if (!reminder.send || !mounted) return;
     final photoLater = reminder.later && _photoGaps([option]).isNotEmpty;
@@ -2292,6 +2561,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     return RequestCard(
       key: ObjectKey(line),
       child: Column(
+        key: line.anchor,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -2621,7 +2891,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       const SizedBox(height: AppSpacing.sm),
       for (var i = 0; i < _cars.length; i++)
         RequestCarCard(
-          key: ObjectKey(_cars[i]),
+          key: _cars[i].anchor,
           index: i,
           car: _cars[i].value,
           vinController: _cars[i].vin,
@@ -2737,13 +3007,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       tooltip: l10n.prqRemovePiece,
       visualDensity: VisualDensity.compact,
       onPressed: () => setState(() {
-        _others.removeAt(index).description.dispose();
+        _others.removeAt(index).dispose();
       }),
       icon: const Icon(Icons.close, size: 18, color: AppColors.muted),
     );
+    final focus = _checkFocus?.lineKey == piece.key ? _checkFocus!.field : '';
     return RequestCard(
       key: ObjectKey(piece),
       child: Column(
+        key: piece.anchor,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (air) ...[
@@ -2766,6 +3038,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               keyPrefix: 'request-inside:$index',
               draft: piece.inside,
               showErrors: _errors.any((e) => e.startsWith('inside_')),
+              focusField: focus,
+              onFocused: () => _checkFocus = null,
               onChanged: () => setState(
                 () => _clear(const [
                   'inside_empty',
@@ -2782,6 +3056,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                   child: TextField(
                     key: Key('request-else-description:$index'),
                     controller: piece.description,
+                    focusNode: piece.descriptionFocus,
                     maxLength: requestMaxDescription,
                     textCapitalization: TextCapitalization.sentences,
                     onChanged: (_) => setState(
@@ -3506,6 +3781,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final basket = chosen.basket;
     final ready = basket.allPriced && !chosen.feePending;
     final carsOnly = _basket.carsOnly;
+    _preStartCheck();
     return [
       // The last look before sending (docs/SHIP_MODE_CHOICE.md section 3):
       // each answer with its own way back.
@@ -3667,7 +3943,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           color: AppColors.errorRed,
         ),
       RequestTrustLine(several: asking),
-      if (asking)
+      if (_checkShown case final shown?)
+        RequestCheckCard(
+          key: _checkKey,
+          questions: shown.questions,
+          busy: _busy,
+          onAnswer: _answerCheck,
+          onSendAnyway: _sendAnyway,
+        )
+      else if (asking)
         RequestPrimaryButton(
           key: const Key('ask-send'),
           label: l10n.pfcSendMyRequest,
@@ -3857,6 +4141,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _showFirstProblem(reasons);
       return;
     }
+    // The check before Send first, then the photo reminder (as the website).
+    if (await _checkStops(asking: true) || !mounted) return;
     final reminder = await _remindPhoto([for (final r in picked) r.option]);
     if (!reminder.send || !mounted) return;
     final photoLater =

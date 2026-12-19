@@ -33,6 +33,9 @@ const _icons = <String, IconData>{
   'other': Icons.inventory_2_outlined,
 };
 
+/// The icon of an "inside" picture (also on the check card's answers).
+IconData insideIcon(String id) => _icons[id] ?? Icons.inventory_2_outlined;
+
 /// Air: "What is inside?" as pictures to tap (docs/PACKAGE_INSIDE.md, canvas
 /// boards 18-20). Electronics ask how many and the price paid; the rest is
 /// weighed at drop-off, with an optional weight. The caller owns [draft] and
@@ -44,12 +47,21 @@ class PackageInsidePicker extends StatefulWidget {
     required this.onChanged,
     required this.keyPrefix,
     this.showErrors = false,
+    this.focusField = '',
+    this.onFocused,
   });
 
   final InsideDraft draft;
   final VoidCallback onChanged;
   final String keyPrefix;
   final bool showErrors;
+
+  /// A field to focus once (the check before Send opens it):
+  /// `paid:<id>`, `model:<id>` or `other`. '' = none.
+  final String focusField;
+
+  /// [focusField] was focused (or cannot be): the caller clears it.
+  final VoidCallback? onFocused;
 
   @override
   State<PackageInsidePicker> createState() => _PackageInsidePickerState();
@@ -60,6 +72,39 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
   final _model = <String, TextEditingController>{};
   late final _other = TextEditingController(text: widget.draft.otherText);
   late final _weight = TextEditingController(text: widget.draft.weight);
+  final _focus = <String, FocusNode>{};
+
+  FocusNode _focusFor(String field) => _focus.putIfAbsent(field, FocusNode.new);
+
+  @override
+  void initState() {
+    super.initState();
+    _focusSoon();
+  }
+
+  @override
+  void didUpdateWidget(PackageInsidePicker old) {
+    super.didUpdateWidget(old);
+    // The words under Other can be cleared from outside (the check moved
+    // the item to another picture).
+    if (_other.text != widget.draft.otherText) {
+      _other.text = widget.draft.otherText;
+    }
+    if (widget.focusField != old.focusField) _focusSoon();
+  }
+
+  /// Focuses [PackageInsidePicker.focusField] after this frame (its field
+  /// may appear in it).
+  void _focusSoon() {
+    final field = widget.focusField;
+    if (field.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.focusField != field) return;
+      final node = _focus[field];
+      if (node != null && node.context != null) node.requestFocus();
+      widget.onFocused?.call();
+    });
+  }
 
   TextEditingController _paidFor(String id) => _paid.putIfAbsent(
     id,
@@ -75,6 +120,9 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
   void dispose() {
     for (final c in [..._paid.values, ..._model.values]) {
       c.dispose();
+    }
+    for (final f in _focus.values) {
+      f.dispose();
     }
     _other.dispose();
     _weight.dispose();
@@ -220,6 +268,7 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
           TextField(
             key: Key('${widget.keyPrefix}:paid:$id'),
             controller: _paidFor(id),
+            focusNode: _focusFor('paid:$id'),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             maxLength: 12,
             onChanged: (v) {
@@ -243,6 +292,7 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
           TextField(
             key: Key('${widget.keyPrefix}:model:$id'),
             controller: _modelFor(id),
+            focusNode: _focusFor('model:$id'),
             maxLength: insideMaxModel,
             textCapitalization: TextCapitalization.sentences,
             onChanged: (v) {
@@ -296,6 +346,7 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
             child: TextField(
               key: Key('${widget.keyPrefix}:other'),
               controller: _other,
+              focusNode: _focusFor('other'),
               maxLength: insideMaxOtherText,
               textCapitalization: TextCapitalization.sentences,
               onChanged: (v) {

@@ -1,0 +1,247 @@
+import 'package:flutter/material.dart';
+
+import '../l10n/app_localizations.dart';
+import '../services/box_sizes.dart';
+import '../services/request_check.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import 'package_inside_picker.dart' show insideIcon;
+
+/// The check before Send (docs/AI_REQUEST_CHECK.md §8): at most 2 short
+/// questions, each answered with one big button (a picture and a few
+/// words), and "Send anyway" always there. It takes the place of the Send
+/// button. The questions arrive already in the reader's language.
+class RequestCheckCard extends StatelessWidget {
+  const RequestCheckCard({
+    super.key,
+    required this.questions,
+    required this.onAnswer,
+    required this.onSendAnyway,
+    this.busy = false,
+  });
+
+  final List<CheckQuestion> questions;
+  final void Function(CheckQuestion question, CheckChoice choice) onAnswer;
+  final VoidCallback onSendAnyway;
+
+  /// The request is going: nothing can be tapped twice.
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Container(
+      key: const Key('request-ai-check'),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.mist,
+        border: Border.all(color: AppColors.cobalt),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.rqcTitle,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+          for (final q in questions) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              q.text,
+              key: Key('request-ai-check-question:${q.id}'),
+              style: const TextStyle(
+                fontSize: 19,
+                height: 1.3,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _Choices(
+              question: q,
+              enabled: !busy,
+              onAnswer: (choice) => onAnswer(q, choice),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          SizedBox(
+            height: 52,
+            child: OutlinedButton(
+              key: const Key('request-ai-check-send-anyway'),
+              onPressed: busy ? null : onSendAnyway,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: AppColors.paper,
+                foregroundColor: AppColors.cobalt,
+                side: const BorderSide(color: AppColors.cobalt),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                ),
+              ),
+              child: busy
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Flexible(
+                          child: Text(
+                            l10n.prqSending,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      l10n.rqcSendAnyway,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The answers side by side (two to a row; one per row on a narrow phone).
+class _Choices extends StatelessWidget {
+  const _Choices({
+    required this.question,
+    required this.enabled,
+    required this.onAnswer,
+  });
+
+  final CheckQuestion question;
+  final bool enabled;
+  final ValueChanged<CheckChoice> onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = AppSpacing.md;
+        final columns = box.maxWidth >= 280 ? 2 : 1;
+        final width = (box.maxWidth - (columns - 1) * gap) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (var i = 0; i < question.choices.length; i++)
+              SizedBox(
+                width: width,
+                child: _ChoiceButton(
+                  key: Key('request-ai-check-choice:${question.id}:$i'),
+                  choice: question.choices[i],
+                  onTap: enabled ? () => onAnswer(question.choices[i]) : null,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ChoiceButton extends StatelessWidget {
+  const _ChoiceButton({super.key, required this.choice, required this.onTap});
+
+  final CheckChoice choice;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fix = !choice.action.isKeep;
+    return Material(
+      color: AppColors.paper,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: fix ? AppColors.cobalt : AppColors.rule,
+          width: 2,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                _ChoicePicture(action: choice.action),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    choice.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      height: 1.2,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The picture on an answer: the picture it moves the item to, a pencil to
+/// write, a cross for "No".
+class _ChoicePicture extends StatelessWidget {
+  const _ChoicePicture({required this.action});
+
+  final CheckAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    if (action.type == 'set_kind' &&
+        (action.kind == 'barrel' || action.kind == 'box')) {
+      return Image.asset(
+        boxSizeAsset(action.kind == 'barrel' ? 'barrel' : 'medium'),
+        width: 32,
+        height: 32,
+        fit: BoxFit.contain,
+        excludeFromSemantics: true,
+      );
+    }
+    final icon = switch (action.type) {
+      'set_kind' when action.kind == 'car' => Icons.directions_car_filled,
+      'set_kind' => insideIcon(action.kind),
+      'focus_field' => Icons.edit_outlined,
+      _ => Icons.close,
+    };
+    return Icon(
+      icon,
+      size: 28,
+      color: action.isKeep ? AppColors.muted : AppColors.cobalt,
+    );
+  }
+}

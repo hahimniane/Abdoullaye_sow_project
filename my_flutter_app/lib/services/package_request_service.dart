@@ -101,6 +101,11 @@ abstract interface class PackageRequestService {
   // The customer.
   Future<RequestOptions> listOptions({String slug = ''});
   Future<RequestSubmitted> submit(Map<String, Object?> payload);
+
+  /// The check before Send (docs/AI_REQUEST_CHECK.md §3):
+  /// `checkPackageRequestDraft` with item facts only. Answers the server's
+  /// raw data; the form validates it again (`readCheckResult`).
+  Future<Object?> checkDraft(Map<String, Object?> input);
   Future<PackageRequest> getByToken(String token);
   Future<RequestConfirmed> confirmEstimate({
     required String token,
@@ -375,6 +380,12 @@ class FirebasePackageRequestService implements PackageRequestService {
   /// photo or its Send, so asking for an estimate never needs an account.
   Future<void> _ensureSession() async {
     if (_auth.currentUser == null) await _auth.signInAnonymously();
+  }
+
+  @override
+  Future<Object?> checkDraft(Map<String, Object?> input) async {
+    await _ensureSession();
+    return _call('checkPackageRequestDraft', input);
   }
 
   @override
