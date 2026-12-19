@@ -11,6 +11,24 @@ import {
   TO_US_ERROR_STEP,
   TO_US_SETTINGS_MESSAGES,
   TO_US_STEPS,
+  TO_US_STEP_TOTAL,
+  contentsDescription,
+  contentsLines,
+  contentsProblems,
+  emptyContents,
+  mailingPayerText,
+  mapsLink,
+  pricesProblems,
+  receiverAddressLine,
+  setContentCount,
+  telLink,
+  toUsPieces,
+  toUsProgress,
+  toUsStepNumber,
+  toUsTimeline,
+  weightLine,
+  wishCardText,
+  wishForState,
   arrivalCities,
   asRequestOption,
   chooseStarter,
@@ -86,6 +104,7 @@ function filledDraft(): ToUsDraft {
     receiverCity: "Phoenix",
     receiverStreet: "",
     receiverZip: "85001",
+    contents: { ...emptyContents(), counts: { box: 1, clothes: 2 } },
   };
 }
 
@@ -135,7 +154,15 @@ test("arrival cities are listed once each", () => {
 // ---------------------------------------------------------------------------
 
 test("the path is seven fixed screens", () => {
-  assert.deepEqual([...TO_US_STEPS], ["who", "guinea", "usa", "pays", "items", "business", "review"]);
+  assert.deepEqual([...TO_US_STEPS], ["who", "guinea", "usa", "pays", "items", "prices", "business", "review"]);
+  // Always "of 7" (owner 2026-12-19), even when Pick a business is skipped; the prices screen shares step 6.
+  assert.equal(TO_US_STEP_TOTAL, 7);
+  assert.deepEqual(
+    (["direction", "who", "guinea", "usa", "pays", "items", "prices", "business", "review"] as const).map((step) => toUsStepNumber(step)),
+    [1, 2, 3, 4, 5, 6, 6, 6, 7],
+  );
+  assert.equal(toUsProgress("review").index, 7);
+  assert.equal(toUsProgress("direction").total, 7);
 });
 
 test("who starts it: a signed-in person's name and number go on their own side, never over what was typed", () => {
@@ -195,6 +222,11 @@ test("the payload is the contract's: to_us, the start country, both people, the 
   assert.equal(payload.payer, "receiver");
   assert.deepEqual(payload.sender, { name: "Mamadou Diallo", phoneE164: "+224620000000" });
   assert.deepEqual(payload.receiver, { name: "Awa Diallo", phoneE164: "+19175177935", address: { city: "Phoenix", state: "AZ", zip: "85001" } });
+  assert.ok(!("handoverWish" in payload), "no wish asked: none sent");
+  // The apartment goes right after the street; the receiver's pickup/mail wish travels when asked.
+  const withApt = toUsPayload({ ...draft, receiverStreet: "12 Main St", receiverApartment: "  Apt  4B ", handoverWish: "mail" }, option, { lang: "en", idempotencyKey: "key-1234567890", viaBusiness: false });
+  assert.deepEqual(withApt.receiver.address, { street: "12 Main St", apartment: "Apt 4B", city: "Phoenix", state: "AZ", zip: "85001" });
+  assert.equal(withApt.handoverWish, "mail");
   assert.equal(payload.pieces.length, 1);
   assert.ok("inside" in payload.pieces[0], "air: what is inside travels");
   assert.equal(payload.foundVia, "laawol");
@@ -408,4 +440,104 @@ test("the drop-off share names the city once when the address already says it", 
   assert.equal(message.split("\n")[0], "Bring the package to Kaloum office, Avenue de la République, Kaloum, Conakry. Request R-RNN68.");
   const bare = dropoffShareText({ office: "Kaloum office", address: "Avenue de la République", originCity: "Conakry", code: "" }, "fr");
   assert.equal(bare.split("\n")[0], "Apportez le colis à Kaloum office, Avenue de la République, Conakry.");
+});
+
+// ---------------------------------------------------------------------------
+// The redesign of 2026-12-19 (owner's ChatGPT design + his changes)
+// ---------------------------------------------------------------------------
+
+test("what is inside: boxes and bags are the pieces, the rest says what is in them", () => {
+  let contents = emptyContents();
+  assert.deepEqual(contentsProblems(contents), ["pieces_required"]);
+  contents = setContentCount(contents, "box", 2);
+  assert.deepEqual(contentsProblems(contents), ["inside_empty"], "a box needs to say what is in it");
+  contents = setContentCount(contents, "other", 1);
+  assert.deepEqual(contentsProblems(contents), ["inside_other_required"]);
+  contents = { ...contents, otherText: "Shea butter", weightKg: "abc" };
+  assert.deepEqual(contentsProblems(contents), ["weight_kg_invalid"]);
+  contents = { ...contents, weightKg: "12.5" };
+  assert.deepEqual(contentsProblems(contents), []);
+  assert.equal(setContentCount(contents, "box", 99).counts.box, 20, "within the request's 20 pieces");
+  assert.equal(setContentCount(contents, "box", -3).counts.box, 0);
+});
+
+test("each electronic asks the price paid, in Guinean francs or dollars, and an optional model", () => {
+  let contents = setContentCount(setContentCount(emptyContents(), "box", 1), "phone", 1);
+  assert.deepEqual(pricesProblems(contents), ["inside_paid_required"]);
+  contents = { ...contents, paid: { phone: "8 000 000" }, currency: { phone: "GNF" }, model: { phone: "iPhone 13" } };
+  assert.deepEqual(pricesProblems(contents), []);
+  assert.deepEqual(contentsLines(contents, "en"), ["1 × Box", "1 × Phone (iPhone 13) · 8,000,000 GNF"]);
+  assert.match(contentsLines(contents, "fr")[1], /iPhone 13\) · 8\s000\s000 GNF$/);
+  assert.deepEqual(pricesProblems({ ...contents, paid: { phone: "lots" } }), ["inside_paid_invalid"]);
+});
+
+test("the pieces sent: the first box carries what is inside and the photos, the others only their name", () => {
+  const option = readToUsAnswer(answer).options[0];
+  let contents = setContentCount(setContentCount(setContentCount(emptyContents(), "box", 2), "bag", 1), "laptop", 1);
+  contents = { ...setContentCount(contents, "clothes", 3), paid: { laptop: "450" }, currency: { laptop: "USD" }, weightKg: "20" };
+  const photos = [{ key: "a", path: "requests/biz/a.jpg", previewUrl: "", status: "ready" as const }];
+  const pieces = toUsPieces({ lines: [], contents, photos }, option, "en");
+  assert.equal(pieces.length, 3);
+  assert.deepEqual(pieces.map((piece) => piece.kind), ["box", "box", "other"]);
+  const first = pieces[0] as { inside: { electronics: { id: string; paidCents: number; currency?: string }[]; goods: string[]; weight?: { value: number; unit: string } }; photoPaths: string[]; description: string };
+  assert.deepEqual(first.photoPaths, ["requests/biz/a.jpg"]);
+  assert.deepEqual(first.inside.electronics.map((e) => [e.id, e.paidCents, e.currency]), [["laptop", 45000, undefined]], "USD is never sent as a currency");
+  assert.deepEqual(first.inside.goods, ["clothes"]);
+  assert.deepEqual(first.inside.weight, { value: 20, unit: "kg" });
+  assert.equal(first.description, "3 × Clothes · 1 × Laptop · $450 · about 20 kg");
+  assert.equal((pieces[2] as { description: string }).description, "Bag");
+  assert.equal(weightLine(contents, "en"), "About 20 kg");
+  assert.equal(weightLine({ ...contents, weightKg: "2,5" }, "fr"), "Environ 2,5 kg");
+  assert.equal(weightLine({ ...contents, weightKg: "" }, "en"), "");
+  assert.ok(contentsDescription(setContentCount({ ...contents, otherText: "x".repeat(60) }, "other", 1), "en").length <= 120);
+});
+
+test("far from New York the receiver answers pick up or mail; near, pickup is already chosen", () => {
+  const arrival = { state: "NY" };
+  const far = { ...filledDraft(), receiverState: "AZ" };
+  assert.deepEqual(usaProblems(far, arrival), ["handover_wish_invalid"]);
+  assert.deepEqual(usaProblems({ ...far, handoverWish: "mail" }, arrival), []);
+  assert.deepEqual(usaProblems({ ...far, receiverState: "NY", receiverCity: "Bronx" }, arrival), [], "near: nothing to ask");
+  assert.equal(wishForState("", "NY", arrival), "pickup");
+  assert.equal(wishForState("mail", "ny", arrival), "pickup", "the arrival's own state is near (the server's rule)");
+  assert.equal(wishForState("mail", "AZ", arrival), "mail");
+  assert.equal(wishForState("", "AZ", arrival), "");
+  assert.equal(wishCardText("mail", "New York", "receiver", "en").line, "You pay the mailing");
+  assert.equal(wishCardText("mail", "New York", "sender", "en").line, "The receiver pays the mailing");
+  assert.equal(mailingPayerText("fr"), "Le destinataire paie l’envoi.");
+  assert.deepEqual(usaProblems({ ...far, handoverWish: "mail", receiverApartment: "x".repeat(61) }, arrival), ["text_too_long"]);
+});
+
+test("the apartment goes right after the street", () => {
+  assert.equal(
+    receiverAddressLine({ receiverStreet: "12 Main St", receiverApartment: "Apt 4B", receiverCity: "Phoenix", receiverState: "AZ", receiverZip: "85001" }),
+    "12 Main St, Apt 4B, Phoenix, AZ 85001",
+  );
+});
+
+test("the sent screen opens the office in Maps and calls it", () => {
+  assert.equal(mapsLink("Rue KA-020, Kaloum", "Conakry"), "https://www.google.com/maps/search/?api=1&query=Rue%20KA-020%2C%20Kaloum%2C%20Conakry");
+  assert.equal(mapsLink("Rue KA-020, Conakry", "Conakry"), "https://www.google.com/maps/search/?api=1&query=Rue%20KA-020%2C%20Conakry");
+  assert.equal(mapsLink("", ""), "");
+  assert.equal(telLink("+224 620 00 00 00"), "tel:+224620000000");
+  assert.equal(telLink(""), "");
+});
+
+test("the /e/ timeline: office, plane, New York, then picked up or mailed to the receiver's city", () => {
+  const view = { arrival: { city: "New York", state: "NY" }, handover: { mode: "undecided" as const, mailCents: null }, handoverWish: "" as const, receiverCity: "Phoenix", receiverState: "AZ", startedBy: "receiver" as const };
+  const before = toUsTimeline(view as never, { received: false, stage: "", originCity: "Conakry" }, "en");
+  assert.deepEqual(before.map((s) => s.label), ["Request sent", "Brought to the office in Conakry", "On the plane", "Arrived in New York", "Picked up in New York"]);
+  assert.deepEqual(before.map((s) => s.current), [true, false, false, false, false]);
+  const flying = toUsTimeline({ ...view, handoverWish: "mail" } as never, { received: true, stage: "in_transit", originCity: "Conakry" }, "en");
+  assert.deepEqual(flying.map((s) => s.done), [true, true, true, false, false]);
+  assert.equal(flying[4].label, "Mailed to you");
+  assert.equal(flying[4].sub, "Phoenix, AZ");
+  const fr = toUsTimeline({ ...view, handover: { mode: "pickup", mailCents: null }, handoverWish: "mail" } as never, { received: true, stage: "delivered", originCity: "Conakry" }, "fr");
+  assert.equal(fr[4].label, "Retiré à New York", "the business's decision wins over the wish");
+  assert.ok(fr.every((s) => s.done));
+});
+
+test("staff start from what the receiver asked for while undecided", () => {
+  assert.equal(handoverDraftOf({ mode: "undecided", mailCents: null }, "en", "mail").mode, "mail");
+  assert.equal(handoverDraftOf({ mode: "pickup", mailCents: null }, "en", "mail").mode, "pickup");
 });

@@ -786,6 +786,7 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   receiver_city_required: "Enter the city.",
   receiver_state_invalid: "Choose the state.",
   receiver_zip_invalid: "Enter 5 numbers.",
+  handover_wish_invalid: "Choose how it reaches the receiver.",
   to_us_route_unavailable: "This business does not fly from Guinea now.",
   to_us_ask_unavailable: "Choose one business.",
   origin_invalid: "Refresh the page and send again.",

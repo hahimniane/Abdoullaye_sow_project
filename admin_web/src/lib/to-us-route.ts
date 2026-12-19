@@ -12,7 +12,20 @@
  * live in the components and french-dom.ts.
  */
 
+import { composeAddressLine } from "./address-fields.ts";
 import { piecesFor, type BasketLine } from "./package-compare.ts";
+import {
+  INSIDE_ELECTRONICS,
+  INSIDE_LABELS,
+  INSIDE_LIMIT,
+  cleanModel,
+  paidText,
+  readInsideWeight,
+  readPaidIn,
+  type Inside,
+  type InsideElectronicId,
+  type PaidCurrency,
+} from "./package-inside.ts";
 import {
   DEFAULT_TIME_ZONE,
   REQUEST_LIMITS,
@@ -23,6 +36,7 @@ import {
   weekFrom,
   weekHasHours,
   type Lang,
+  type PhotoDraft,
   type PublicRoute,
   type RequestOption,
   type WeekHours,
@@ -217,10 +231,208 @@ export function arrivalCities(options: readonly Pick<ToUsOption, "arrival">[]): 
 // ---------------------------------------------------------------------------
 
 export type Side = "sender" | "receiver";
-export type ToUsStep = "who" | "guinea" | "usa" | "pays" | "items" | "business" | "review";
+export type ToUsStep = "who" | "guinea" | "usa" | "pays" | "items" | "prices" | "business" | "review";
 
-/** One fixed path: "Step N of 7" never changes; a screen skipped (one business) keeps its number. */
-export const TO_US_STEPS: readonly ToUsStep[] = ["who", "guinea", "usa", "pays", "items", "business", "review"];
+/** The screens in order (the direction choice comes before them). */
+export const TO_US_STEPS: readonly ToUsStep[] = ["who", "guinea", "usa", "pays", "items", "prices", "business", "review"];
+
+/**
+ * "Step N of 7" (owner 2026-12-19): the direction choice is 1, the last look is always 7. The price-paid screen and
+ * "Pick a business" (only with several businesses) are part of step 6, so the total never changes.
+ */
+export const TO_US_STEP_TOTAL = 7;
+const STEP_NUMBER: Record<ToUsStep | "direction", number> = { direction: 1, who: 2, guinea: 3, usa: 4, pays: 5, items: 6, prices: 6, business: 6, review: 7 };
+
+export function toUsStepNumber(step: ToUsStep | "direction"): number {
+  return STEP_NUMBER[step] ?? 1;
+}
+
+/** The progress the step row shows: "Step 3 of 7" and how many segments are filled. */
+export function toUsProgress(step: ToUsStep | "direction"): { index: number; total: number; fraction: number } {
+  const index = toUsStepNumber(step);
+  return { index, total: TO_US_STEP_TOTAL, fraction: index / TO_US_STEP_TOTAL };
+}
+
+// ---------------------------------------------------------------------------
+// "What's inside?" as rows with a stepper (owner 2026-12-19, from the ChatGPT design + his changes): the boxes and
+// bags are the pieces; the rest says what is in them. Electronics keep the ids of "What is inside"
+// (package-inside.ts) and ask the price paid on their own screen.
+// ---------------------------------------------------------------------------
+
+export const CONTENT_ROWS = ["box", "bag", "clothes", "food", "documents", "phone", "laptop", "tablet", "electronics", "other"] as const;
+export type ContentId = (typeof CONTENT_ROWS)[number];
+/** The rows that are pieces of their own (each one is a piece the business receives). */
+export const CONTAINER_ROWS: readonly ContentId[] = ["box", "bag"];
+
+export const CONTENT_LABELS: Record<ContentId, { en: string; fr: string }> = {
+  box: { en: "Box", fr: "Carton" },
+  bag: { en: "Bag", fr: "Sac" },
+  clothes: INSIDE_LABELS.clothes,
+  food: { en: "Food", fr: "Aliments" },
+  documents: { en: "Documents", fr: "Documents" },
+  phone: INSIDE_LABELS.phone,
+  laptop: INSIDE_LABELS.laptop,
+  tablet: INSIDE_LABELS.tablet,
+  electronics: INSIDE_LABELS.electronics,
+  other: INSIDE_LABELS.other,
+};
+
+export type ToUsContents = {
+  counts: Partial<Record<ContentId, number>>;
+  /** The price paid for one, as typed, per electronic row. */
+  paid: Partial<Record<InsideElectronicId, string>>;
+  currency: Partial<Record<InsideElectronicId, PaidCurrency>>;
+  /** "iPhone 13", optional. */
+  model: Partial<Record<InsideElectronicId, string>>;
+  /** What "Other" is (required when Other > 0). */
+  otherText: string;
+  /** "About how heavy? (kg)", optional. */
+  weightKg: string;
+};
+
+export function emptyContents(): ToUsContents {
+  return { counts: {}, paid: {}, currency: {}, model: {}, otherText: "", weightKg: "" };
+}
+
+export function contentCount(contents: ToUsContents, id: ContentId): number {
+  const n = Number(contents.counts[id]);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+/** A stepper tap: 0 to 50 of a thing (boxes and bags together stay within the request's 20 pieces). */
+export function setContentCount(contents: ToUsContents, id: ContentId, value: number): ToUsContents {
+  const most = CONTAINER_ROWS.includes(id) ? REQUEST_LIMITS.pieces : INSIDE_LIMIT.quantity;
+  const n = Math.max(0, Math.min(most, Math.floor(Number(value) || 0)));
+  return { ...contents, counts: { ...contents.counts, [id]: n } };
+}
+
+/** The electronic rows with at least one: each asks the price paid. */
+export function electronicsIn(contents: ToUsContents): InsideElectronicId[] {
+  return INSIDE_ELECTRONICS.filter((id) => contentCount(contents, id) > 0);
+}
+
+/** How many boxes and bags (the pieces of the package). */
+export function containerCount(contents: ToUsContents): number {
+  return CONTAINER_ROWS.reduce((sum, id) => sum + contentCount(contents, id), 0);
+}
+
+function hasInside(contents: ToUsContents): boolean {
+  return CONTENT_ROWS.some((id) => !CONTAINER_ROWS.includes(id) && contentCount(contents, id) > 0);
+}
+
+/** Whether anything at all was put on the contents screen (rows or the weight). */
+export function hasContents(contents: ToUsContents): boolean {
+  return containerCount(contents) > 0 || hasInside(contents);
+}
+
+/** The pieces the contents make: one per box and bag, at least one when anything is inside. */
+export function contentPieceCount(contents: ToUsContents): number {
+  if (!hasContents(contents)) return 0;
+  return Math.max(1, containerCount(contents));
+}
+
+/** What is wrong on the contents screen (the server's codes). Priced list items alone are enough. */
+export function contentsProblems(contents: ToUsContents, itemLines: readonly BasketLine[] = []): string[] {
+  const errors: string[] = [];
+  const add = (code: string) => {
+    if (!errors.includes(code)) errors.push(code);
+  };
+  const items = itemLines.filter((line) => line.type === "item").length;
+  if (!hasContents(contents) && items === 0) add("pieces_required");
+  if (containerCount(contents) > 0 && !hasInside(contents)) add("inside_empty");
+  if (contentCount(contents, "other") > 0 && !contents.otherText.trim()) add("inside_other_required");
+  if (contents.otherText.trim().length > OTHER_TEXT_MAX) add("text_too_long");
+  if (contents.weightKg.trim() && readInsideWeight(contents.weightKg, "kg") === null) add("weight_kg_invalid");
+  if (contentPieceCount(contents) + items > REQUEST_LIMITS.pieces) add("too_many_pieces");
+  return errors;
+}
+
+/** What is wrong on the price-paid screen: every electronic row needs its price, in GNF or USD. */
+export function pricesProblems(contents: ToUsContents): string[] {
+  const errors: string[] = [];
+  const add = (code: string) => {
+    if (!errors.includes(code)) errors.push(code);
+  };
+  for (const id of electronicsIn(contents)) {
+    const typed = String(contents.paid[id] ?? "").trim();
+    if (!typed) add("inside_paid_required");
+    else if (readPaidIn(typed, contents.currency[id]) === null) add("inside_paid_invalid");
+    if (cleanModel(contents.model[id]).length > INSIDE_LIMIT.model) add("text_too_long");
+  }
+  return errors;
+}
+
+/** "Documents" rides in "Other"'s words (the server's goods have no documents). Room is left for it. */
+const OTHER_TEXT_MAX = INSIDE_LIMIT.otherText - "Documents, ".length;
+
+function otherWords(contents: ToUsContents, lang: Lang): string {
+  const parts = [
+    contentCount(contents, "documents") > 0 ? CONTENT_LABELS.documents[lang === "fr" ? "fr" : "en"] : "",
+    contentCount(contents, "other") > 0 ? contents.otherText.replace(/\s+/g, " ").trim() : "",
+  ].filter(Boolean);
+  return parts.join(", ").slice(0, INSIDE_LIMIT.otherText);
+}
+
+/** The `inside` of the first piece: every electronic with its price, the goods, Other's words, the weight. */
+export function contentsInside(contents: ToUsContents, lang: Lang): Inside {
+  const electronics = electronicsIn(contents).map((id) => {
+    const model = cleanModel(contents.model[id]).slice(0, INSIDE_LIMIT.model);
+    return {
+      id,
+      quantity: contentCount(contents, id),
+      paidCents: readPaidIn(String(contents.paid[id] ?? ""), contents.currency[id]) ?? 0,
+      ...(contents.currency[id] === "GNF" ? { currency: "GNF" as const } : {}),
+      ...(model ? { model } : {}),
+    };
+  });
+  const other = otherWords(contents, lang);
+  const goods = [
+    ...(contentCount(contents, "clothes") > 0 ? (["clothes"] as const) : []),
+    ...(contentCount(contents, "food") > 0 ? (["food"] as const) : []),
+    ...(other ? (["other"] as const) : []),
+  ];
+  const weight = readInsideWeight(contents.weightKg, "kg");
+  return {
+    electronics,
+    goods: [...goods],
+    ...(other ? { otherText: other } : {}),
+    ...(weight !== null ? { weight: { value: weight, unit: "kg" as const } } : {}),
+  };
+}
+
+/**
+ * One short line per row picked, in the page's language: "2 × Box", "1 × Phone (iPhone 13) · 8,000,000 GNF". The last
+ * look and the piece's words.
+ */
+export function contentsLines(contents: ToUsContents, lang: Lang): string[] {
+  const l = lang === "fr" ? "fr" : "en";
+  return CONTENT_ROWS.filter((id) => contentCount(contents, id) > 0).map((id) => {
+    const n = contentCount(contents, id);
+    const label = id === "other" && contents.otherText.trim() ? contents.otherText.replace(/\s+/g, " ").trim() : CONTENT_LABELS[id][l];
+    const elec = (INSIDE_ELECTRONICS as readonly string[]).includes(id) ? (id as InsideElectronicId) : null;
+    if (!elec) return `${n} × ${label}`;
+    const model = cleanModel(contents.model[elec]);
+    const cents = readPaidIn(String(contents.paid[elec] ?? ""), contents.currency[elec]);
+    const price = cents !== null ? paidText({ paidCents: cents, currency: contents.currency[elec] }, l) : "";
+    return [`${n} × ${model ? `${label} (${model})` : label}`, price].filter(Boolean).join(" · ");
+  });
+}
+
+/** "About 20 kg" / "Environ 20 kg" for the last look ("" when no weight was typed). */
+export function weightLine(contents: ToUsContents, lang: Lang): string {
+  const weight = readInsideWeight(contents.weightKg, "kg");
+  if (weight === null) return "";
+  return lang === "fr" ? `Environ ${String(weight).replace(".", ",")} kg` : `About ${weight} kg`;
+}
+
+/** The words of the first piece (the counts the server's picks do not keep), within the server's 120. */
+export function contentsDescription(contents: ToUsContents, lang: Lang): string {
+  const weight = readInsideWeight(contents.weightKg, "kg");
+  const parts = [...contentsLines(contents, lang).filter((line) => !/^\d+ × (Box|Bag|Carton|Sac)$/.test(line))];
+  if (weight !== null) parts.push(lang === "fr" ? `environ ${String(weight).replace(".", ",")} kg` : `about ${weight} kg`);
+  const text = parts.join(" · ");
+  return text.length > REQUEST_LIMITS.description ? `${text.slice(0, REQUEST_LIMITS.description - 1)}…` : text;
+}
 
 export type ToUsDraft = {
   originId: string;
@@ -235,7 +447,14 @@ export type ToUsDraft = {
   receiverState: string;
   receiverCity: string;
   receiverStreet: string;
+  /** "Apt, suite, floor (optional)". */
+  receiverApartment: string;
   receiverZip: string;
+  /** What the person in the USA asked for: pick it up in the arrival city, or mail it on. */
+  handoverWish: "" | "pickup" | "mail";
+  contents: ToUsContents;
+  /** Photos of the package (optional); they go with the first piece. */
+  photos: PhotoDraft[];
 };
 
 export function emptyToUsDraft(originId = ""): ToUsDraft {
@@ -252,7 +471,11 @@ export function emptyToUsDraft(originId = ""): ToUsDraft {
     receiverState: "",
     receiverCity: "",
     receiverStreet: "",
+    receiverApartment: "",
     receiverZip: "",
+    handoverWish: "",
+    contents: emptyContents(),
+    photos: [],
   };
 }
 
@@ -298,7 +521,10 @@ export function guineaProblems(draft: Pick<ToUsDraft, "senderName" | "senderPhon
   return errors;
 }
 
-export function usaProblems(draft: Pick<ToUsDraft, "receiverName" | "receiverPhone" | "receiverState" | "receiverCity" | "receiverStreet" | "receiverZip">): string[] {
+export function usaProblems(
+  draft: Pick<ToUsDraft, "receiverName" | "receiverPhone" | "receiverState" | "receiverCity" | "receiverStreet" | "receiverZip"> & Partial<Pick<ToUsDraft, "receiverApartment" | "handoverWish">>,
+  arrival: { state: string } | null = null,
+): string[] {
   const errors: string[] = [];
   const add = (code: string) => {
     if (!errors.includes(code)) errors.push(code);
@@ -309,8 +535,34 @@ export function usaProblems(draft: Pick<ToUsDraft, "receiverName" | "receiverPho
   if (!draft.receiverCity.trim()) add("receiver_city_required");
   const zip = draft.receiverZip.trim();
   if (zip && !ZIP.test(zip)) add("receiver_zip_invalid");
-  if (draft.receiverName.trim().length > REQUEST_LIMITS.name || draft.receiverCity.trim().length > 80 || draft.receiverStreet.trim().length > 200) add("text_too_long");
+  if (draft.receiverName.trim().length > REQUEST_LIMITS.name || draft.receiverCity.trim().length > 80 || draft.receiverStreet.trim().length > 200 || (draft.receiverApartment ?? "").trim().length > APARTMENT_MAX) add("text_too_long");
+  // Far from the arrival city the form asks how it reaches them; it must be answered.
+  if (arrival && livesFar(draft.receiverState, arrival) && draft.handoverWish !== "pickup" && draft.handoverWish !== "mail") add("handover_wish_invalid");
   return errors;
+}
+
+/** The server's longest apartment ("Apt, suite, floor"). */
+export const APARTMENT_MAX = 60;
+
+/**
+ * The wish once the state is known: near the arrival city only pickup is offered (already chosen); far, the
+ * receiver's own answer is kept, or none yet.
+ */
+export function wishForState(wish: ToUsDraft["handoverWish"], receiverState: string, arrival: { state: string } | null): ToUsDraft["handoverWish"] {
+  if (!arrival || !stateCode(receiverState)) return wish;
+  if (!livesFar(receiverState, arrival)) return "pickup";
+  return wish;
+}
+
+/** The receiver's address in one line, the apartment right after the street (address-fields.ts). */
+export function receiverAddressLine(draft: Pick<ToUsDraft, "receiverStreet" | "receiverApartment" | "receiverCity" | "receiverState" | "receiverZip">): string {
+  return composeAddressLine({
+    streetLine: draft.receiverStreet,
+    apartment: draft.receiverApartment,
+    city: draft.receiverCity,
+    state: stateCode(draft.receiverState),
+    postalCode: draft.receiverZip,
+  });
 }
 
 /** Digits and one dash only, as a US ZIP is typed ("10001" or "10001-1234"). */
@@ -329,6 +581,7 @@ export const TO_US_ERROR_STEP: Record<string, ToUsStep> = {
   receiver_city_required: "usa",
   receiver_state_invalid: "usa",
   receiver_zip_invalid: "usa",
+  handover_wish_invalid: "usa",
   payer_invalid: "pays",
   to_us_route_unavailable: "business",
   business_unavailable: "business",
@@ -337,8 +590,8 @@ export const TO_US_ERROR_STEP: Record<string, ToUsStep> = {
   inside_invalid: "items",
   inside_empty: "items",
   inside_quantity_invalid: "items",
-  inside_paid_required: "items",
-  inside_paid_invalid: "items",
+  inside_paid_required: "prices",
+  inside_paid_invalid: "prices",
   inside_other_required: "items",
   weight_invalid: "items",
   weight_kg_invalid: "items",
@@ -349,6 +602,37 @@ export const TO_US_ERROR_STEP: Record<string, ToUsStep> = {
   photo_invalid: "items",
 };
 
+/**
+ * The pieces: the business's priced list items as they are, then one piece per box and bag. The first carries
+ * what is inside (and the photos); the others say only what they are ("Box", "Bag"), so a price paid is never
+ * counted twice.
+ */
+export function toUsPieces(draft: Pick<ToUsDraft, "lines" | "contents" | "photos">, option: ToUsOption, lang: Lang) {
+  const items = piecesFor(draft.lines.filter((line) => line.type === "item"), asRequestOption(option), "air");
+  const count = contentPieceCount(draft.contents);
+  if (count === 0) return items;
+  const l = lang === "fr" ? "fr" : "en";
+  const kinds: ("box" | "bag")[] = [
+    ...Array.from({ length: contentCount(draft.contents, "box") }, () => "box" as const),
+    ...Array.from({ length: contentCount(draft.contents, "bag") }, () => "bag" as const),
+  ];
+  const photoPaths = draft.photos.filter((photo) => photo.status === "ready" && photo.path).map((photo) => photo.path);
+  const pieces = Array.from({ length: count }, (_, index) => {
+    const what = kinds[index] ?? "box";
+    const kind = what === "bag" ? ("other" as const) : ("box" as const);
+    if (index === 0) {
+      return {
+        kind,
+        description: contentsDescription(draft.contents, lang),
+        photoPaths,
+        inside: contentsInside(draft.contents, lang),
+      };
+    }
+    return { kind, description: CONTENT_LABELS[what][l], photoPaths: [] as string[] };
+  });
+  return [...items, ...pieces];
+}
+
 /** The `submitPackageRequest` payload (docs/GUINEA_TO_USA.md §4.2): no handoff, place, day or mode (the server sets them). */
 export function toUsPayload(
   draft: ToUsDraft,
@@ -357,6 +641,7 @@ export function toUsPayload(
 ) {
   const zip = draft.receiverZip.trim();
   const street = draft.receiverStreet.trim();
+  const apartment = draft.receiverApartment.replace(/\s+/g, " ").trim();
   return {
     direction: TO_US,
     businessId: option.businessId,
@@ -367,9 +652,16 @@ export function toUsPayload(
     receiver: {
       name: draft.receiverName.trim(),
       phoneE164: e164(draft.receiverPhone),
-      address: { city: draft.receiverCity.trim(), state: stateCode(draft.receiverState), ...(street ? { street } : {}), ...(zip ? { zip } : {}) },
+      address: {
+        city: draft.receiverCity.trim(),
+        state: stateCode(draft.receiverState),
+        ...(street ? { street } : {}),
+        ...(apartment ? { apartment } : {}),
+        ...(zip ? { zip } : {}),
+      },
     },
-    pieces: piecesFor(draft.lines, asRequestOption(option), "air"),
+    ...(draft.handoverWish ? { handoverWish: draft.handoverWish } : {}),
+    pieces: toUsPieces(draft, option, extra.lang),
     ...(extra.photoLater ? { photoLater: true as const } : {}),
     channel: "web" as const,
     foundVia: extra.viaBusiness ? ("business" as const) : ("laawol" as const),
@@ -488,14 +780,24 @@ export type ToUsRequestView = {
   originName: string;
   startedBy: Side;
   payer: Side;
+  senderName: string;
+  receiverName: string;
   receiverCity: string;
   receiverState: string;
+  /** Street, apartment, city, state and ZIP in one line (staff only). */
+  receiverAddress: string;
+  /** What the receiver asked for on the form ("" when not asked). */
+  handoverWish: "" | "pickup" | "mail";
   arrival: { city: string; state: string };
   dropoff: { label: string; address: string; phoneE164: string };
   outsideArrivalState: boolean;
   handover: ToUsHandover;
   dropoffStatus: string;
 };
+
+function wishOf(value: unknown): "" | "pickup" | "mail" {
+  return value === "pickup" || value === "mail" ? value : "";
+}
 
 function sideOf(value: unknown): Side {
   return text(value, 20) === "receiver" ? "receiver" : "sender";
@@ -522,13 +824,24 @@ export function toUsRequestOf(row: unknown): ToUsRequestView | null {
   const address = asRow(receiver.address);
   const arrival = asRow(toUs.arrival);
   const dropoff = asRow(toUs.dropoff);
+  const sender = asRow(r.sender);
   return {
     originId: text(r.originCountryId, 60),
     originName: text(r.originCountryName, 80),
     startedBy: sideOf(r.startedBy),
     payer: sideOf(r.payer),
+    senderName: text(sender.name, 80),
+    receiverName: text(receiver.name, 80),
     receiverCity: text(address.city, 80),
     receiverState: text(address.state, 2).toUpperCase(),
+    receiverAddress: composeAddressLine({
+      streetLine: text(address.street, 200),
+      apartment: text(address.apartment, APARTMENT_MAX),
+      city: text(address.city, 80),
+      state: text(address.state, 2).toUpperCase(),
+      postalCode: text(address.zip, 10),
+    }),
+    handoverWish: wishOf(toUs.handoverWish),
     arrival: { city: text(arrival.city, 80), state: text(arrival.state, 2).toUpperCase() },
     dropoff: { label: text(dropoff.label, 80), address: text(dropoff.address, 200), phoneE164: e164(dropoff.phoneE164) },
     outsideArrivalState: toUs.receiverOutsideArrivalState === true,
@@ -547,6 +860,8 @@ export type ToUsPublicView = {
   dropoff: { label: string; address: string; phoneE164: string };
   arrival: { city: string; state: string };
   handover: { mode: HandoverMode; mailCents: number | null };
+  /** What the receiver asked for on the form. */
+  handoverWish: "" | "pickup" | "mail";
   dropoffMessageSent: boolean;
 };
 
@@ -569,6 +884,7 @@ export function toUsPublicOf(request: unknown): ToUsPublicView | null {
     dropoff: { label: text(dropoff.label, 80), address: text(dropoff.address, 200), phoneE164: e164(dropoff.phoneE164) },
     arrival: { city: text(arrival.city, 80), state: text(arrival.state, 2).toUpperCase() },
     handover: { mode: handover.mode, mailCents: handover.mailCents },
+    handoverWish: wishOf(toUs.handoverWish),
     dropoffMessageSent: toUs.dropoffMessageSent === true,
   };
 }
@@ -629,7 +945,12 @@ export function handoverSavedText(handover: Pick<ToUsHandover, "mode" | "mailCen
 
 export type HandoverDraft = { mode: HandoverMode; mailPrice: string };
 
-export function handoverDraftOf(handover: Pick<ToUsHandover, "mode" | "mailCents">, lang: Lang): HandoverDraft {
+/**
+ * The editor's starting point: the business's saved choice, or, while undecided, what the receiver asked for on
+ * the form (owner 2026-12-19: staff start from it and may change it).
+ */
+export function handoverDraftOf(handover: Pick<ToUsHandover, "mode" | "mailCents">, lang: Lang, wish: "" | "pickup" | "mail" = ""): HandoverDraft {
+  if (handover.mode === "undecided" && wish) return { mode: wish, mailPrice: "" };
   return { mode: handover.mode, mailPrice: handover.mode === "mail" && handover.mailCents !== null ? centsToInput(handover.mailCents, lang) : "" };
 }
 
@@ -773,7 +1094,7 @@ export function keepToUsDraft(storage: KeepStorage | null | undefined, draft: To
   if (!storage) return false;
   try {
     const lines = draft.lines.map((line) => (line.type === "other" ? { ...line, photos: [] } : line));
-    storage.setItem(KEEP_KEY, JSON.stringify({ atMs: nowMs, step, draft: { ...draft, lines } }));
+    storage.setItem(KEEP_KEY, JSON.stringify({ atMs: nowMs, step, draft: { ...draft, lines, photos: [] } }));
     return true;
   } catch {
     return false;
@@ -809,12 +1130,37 @@ export function takeToUsDraft(storage: KeepStorage | null | undefined, nowMs: nu
       receiverState: text(kept.receiverState, 2),
       receiverCity: text(kept.receiverCity, 80),
       receiverStreet: text(kept.receiverStreet, 200),
+      receiverApartment: text(kept.receiverApartment, APARTMENT_MAX),
       receiverZip: text(kept.receiverZip, 10),
+      handoverWish: kept.handoverWish === "pickup" || kept.handoverWish === "mail" ? kept.handoverWish : "",
+      contents: contentsFrom(kept.contents),
+      photos: [],
     };
     return { draft, step };
   } catch {
     return null;
   }
+}
+
+function contentsFrom(raw: unknown): ToUsContents {
+  const row = asRow(raw);
+  const out = emptyContents();
+  const counts = asRow(row.counts);
+  for (const id of CONTENT_ROWS) {
+    const n = Number(counts[id]);
+    if (Number.isInteger(n) && n > 0) out.counts[id] = Math.min(n, INSIDE_LIMIT.quantity);
+  }
+  const paid = asRow(row.paid);
+  const currency = asRow(row.currency);
+  const model = asRow(row.model);
+  for (const id of INSIDE_ELECTRONICS) {
+    if (paid[id]) out.paid[id] = text(paid[id], 20);
+    if (currency[id] === "GNF" || currency[id] === "USD") out.currency[id] = currency[id] as PaidCurrency;
+    if (model[id]) out.model[id] = text(model[id], INSIDE_LIMIT.model);
+  }
+  out.otherText = text(row.otherText, INSIDE_LIMIT.otherText);
+  out.weightKg = text(row.weightKg, 10);
+  return out;
 }
 
 /** Forgets a kept form (after Send). */
@@ -825,4 +1171,105 @@ export function forgetToUsDraft(storage: KeepStorage | null | undefined) {
   } catch {
     // Blocked storage: nothing was kept.
   }
+}
+
+// ---------------------------------------------------------------------------
+// The redesign's words (owner 2026-12-19), in the page's language.
+// ---------------------------------------------------------------------------
+
+/** "It arrives in New York." / "Le colis arrive à New York." */
+export function arrivesSentence(city: string, lang: Lang): string {
+  return lang === "fr" ? `Le colis arrive à ${city}.` : `It arrives in ${city}.`;
+}
+
+/** The two answers far from the arrival city, said to whoever fills the form. */
+export function wishCardText(wish: "pickup" | "mail", city: string, reader: Side | "", lang: Lang): { title: string; line: string } {
+  const fr = lang === "fr";
+  const me = reader !== "sender";
+  if (wish === "pickup") {
+    return me
+      ? { title: fr ? `Je le récupère à ${city}` : `I pick it up in ${city}`, line: fr ? "Au bureau de l’entreprise" : "At the business’s office" }
+      : { title: fr ? `Récupéré à ${city}` : `Picked up in ${city}`, line: fr ? "Au bureau de l’entreprise" : "At the business’s office" };
+  }
+  return me
+    ? { title: fr ? "Envoyez-le-moi par la poste" : "Mail it to me", line: fr ? "Vous payez l’envoi" : "You pay the mailing" }
+    : { title: fr ? "Envoyé chez lui par la poste" : "Mailed to their home", line: fr ? "Le destinataire paie l’envoi" : "The receiver pays the mailing" };
+}
+
+/** "You live far from New York." (the receiver) / "They live far from New York." (the person in Guinea). */
+export function farQuestionText(city: string, reader: Side | "", lang: Lang): string {
+  const fr = lang === "fr";
+  if (reader === "sender") return fr ? `Le destinataire habite loin de ${city}. Comment le reçoit-il ?` : `They live far from ${city}. How do they get it?`;
+  return fr ? `Vous habitez loin de ${city}. Comment le recevez-vous ?` : `You live far from ${city}. How do you get it?`;
+}
+
+/** "The receiver pays the mailing." / "Le destinataire paie l'envoi." (who pays, when it is mailed on). */
+export function mailingPayerText(lang: Lang): string {
+  return lang === "fr" ? "Le destinataire paie l’envoi." : "The receiver pays the mailing.";
+}
+
+/** The receiver's wish in one line: "Picked up in New York" / "Mailed to Phoenix, AZ". */
+export function wishLine(wish: "" | "pickup" | "mail", arrivalCity: string, receiverCity: string, receiverState: string, lang: Lang): string {
+  const fr = lang === "fr";
+  if (wish === "pickup") return fr ? `Retrait à ${arrivalCity}` : `Pick up in ${arrivalCity}`;
+  if (wish === "mail") {
+    const place = placeText(receiverCity, receiverState);
+    return fr ? `Envoyé par la poste à ${place}` : `Mailed to ${place}`;
+  }
+  return "";
+}
+
+/** A map search for the office (low-literacy users cannot copy an address). */
+export function mapsLink(address: string, city = ""): string {
+  const where = [text(address, 200), text(city, 80)].filter((part, i, all) => part && !(i > 0 && all[0].toLowerCase().includes(part.toLowerCase()))).join(", ");
+  return where ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}` : "";
+}
+
+/** A tel: link for a known E.164 number ("" otherwise). */
+export function telLink(phone: string): string {
+  const number = e164(phone);
+  return number ? `tel:${number}` : "";
+}
+
+/** The tracking stage of the package once received ("" before; see guest-tracking.ts stages). */
+export type ToUsStage = "" | "waiting_container" | "booked" | "in_transit" | "arrived" | "delivered";
+
+export type TimelineStep = { id: "sent" | "office" | "plane" | "arrived" | "final"; label: string; sub: string; done: boolean; current: boolean };
+
+/**
+ * The /e/ timeline: Request sent -> Brought to the office in Conakry -> On the plane -> Arrived in New York ->
+ * Picked up in New York, or "Mailed to you" + the city when the business mails it on (or, still undecided, when the
+ * receiver asked for it).
+ */
+export function toUsTimeline(
+  view: Pick<ToUsPublicView, "arrival" | "handover" | "handoverWish" | "receiverCity" | "receiverState" | "startedBy">,
+  state: { received: boolean; stage: ToUsStage; originCity: string },
+  lang: Lang,
+): TimelineStep[] {
+  const fr = lang === "fr";
+  const city = view.arrival.city || "New York";
+  const mail = view.handover.mode === "mail" || (view.handover.mode === "undecided" && view.handoverWish === "mail");
+  const stage = state.stage;
+  const received = state.received || stage !== "";
+  const flying = stage === "in_transit" || stage === "arrived" || stage === "delivered";
+  const landed = stage === "arrived" || stage === "delivered";
+  const done = stage === "delivered";
+  const origin = state.originCity || "Conakry";
+  const steps: Omit<TimelineStep, "current">[] = [
+    { id: "sent", label: fr ? "Demande envoyée" : "Request sent", sub: "", done: true },
+    { id: "office", label: fr ? `Déposé au bureau à ${origin}` : `Brought to the office in ${origin}`, sub: "", done: received },
+    { id: "plane", label: fr ? "Dans l’avion" : "On the plane", sub: "", done: flying },
+    { id: "arrived", label: fr ? `Arrivé à ${city}` : `Arrived in ${city}`, sub: "", done: landed },
+    mail
+      ? { id: "final", label: view.startedBy === "receiver" ? (fr ? "Envoyé chez vous par la poste" : "Mailed to you") : (fr ? "Envoyé au destinataire par la poste" : "Mailed to the receiver"), sub: placeText(view.receiverCity, view.receiverState), done }
+      : { id: "final", label: fr ? `Retiré à ${city}` : `Picked up in ${city}`, sub: "", done },
+  ];
+  const lastDone = steps.reduce((at, step, index) => (step.done ? index : at), 0);
+  return steps.map((step, index) => ({ ...step, current: index === lastDone }));
+}
+
+/** The tracking stage a guest lookup answered, kept only when it is one of the line's ("" otherwise). */
+export function stageOf(value: unknown): ToUsStage {
+  const stage = text(value, 30);
+  return stage === "waiting_container" || stage === "booked" || stage === "in_transit" || stage === "arrived" || stage === "delivered" ? stage : "";
 }

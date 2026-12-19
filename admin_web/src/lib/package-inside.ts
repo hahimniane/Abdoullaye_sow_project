@@ -26,7 +26,10 @@ export const INSIDE_LABELS: Record<InsideId, { en: string; fr: string }> = {
   other: { en: "Other", fr: "Autre" },
 };
 
-export const INSIDE_LIMIT = { quantity: 50, paidCents: 10_000_000, otherText: 60, model: 40, weightLb: 2000, weightKg: 900 } as const;
+export const INSIDE_LIMIT = { quantity: 50, paidCents: 10_000_000, paidCentsGnf: 100_000_000_000, otherText: 60, model: 40, weightLb: 2000, weightKg: 900 } as const;
+
+/** The money a price paid is in (Guinea -> USA asks; absent = USD, as the server stores it). */
+export type PaidCurrency = "USD" | "GNF";
 
 /** What the customer has tapped and typed, as the form keeps it. */
 export type InsideDraft = {
@@ -37,6 +40,8 @@ export type InsideDraft = {
   paid: Partial<Record<InsideElectronicId, string>>;
   /** Which one ("iPhone 13"), optional, as typed. */
   model?: Partial<Record<InsideElectronicId, string>>;
+  /** The money each price is in (USD when not set). */
+  currency?: Partial<Record<InsideElectronicId, PaidCurrency>>;
   otherText: string;
   weight: string;
   weightUnit: "lb" | "kg";
@@ -44,7 +49,7 @@ export type InsideDraft = {
 
 /** The cleaned facts, as the server stores them on the piece. */
 export type Inside = {
-  electronics: { id: InsideElectronicId; quantity: number; paidCents: number; model?: string }[];
+  electronics: { id: InsideElectronicId; quantity: number; paidCents: number; currency?: "GNF"; model?: string }[];
   goods: InsideGoodId[];
   otherText?: string;
   weight?: { value: number; unit: "lb" | "kg" };
@@ -81,6 +86,22 @@ export function readPaidCents(typed: string): number | null {
   return cents >= 1 && cents <= INSIDE_LIMIT.paidCents ? cents : null;
 }
 
+/**
+ * A price typed in Guinean francs ("8000000", "8 000 000", "8.000.000", "8,000,000") to hundredths of a franc (the
+ * server keeps every paidCents in hundredths), or null. Francs are whole: no decimals.
+ */
+export function readPaidGnf(typed: string): number | null {
+  const raw = String(typed ?? "").replace(/GNF/i, "").replace(/[\s.,\u00a0\u202f]/g, "");
+  if (!/^\d+$/.test(raw)) return null;
+  const cents = Number(raw) * 100;
+  return cents >= 100 && cents <= INSIDE_LIMIT.paidCentsGnf ? cents : null;
+}
+
+/** A typed price in its money (USD cents or GNF hundredths), or null. */
+export function readPaidIn(typed: string, currency: PaidCurrency | undefined): number | null {
+  return currency === "GNF" ? readPaidGnf(typed) : readPaidCents(typed);
+}
+
 /** A typed weight ("10", "10,5") to a tenth, or null when blank or out of range. */
 export function readInsideWeight(typed: string, unit: "lb" | "kg"): number | null {
   const raw = String(typed ?? "").trim().replace(",", ".");
@@ -105,7 +126,7 @@ export function insideProblems(draft: InsideDraft): string[] {
     if (!isElectronic(id)) continue;
     const typed = (draft.paid[id] ?? "").trim();
     if (!typed) add("inside_paid_required");
-    else if (readPaidCents(typed) === null) add("inside_paid_invalid");
+    else if (readPaidIn(typed, draft.currency?.[id]) === null) add("inside_paid_invalid");
     if (cleanModel(draft.model?.[id]).length > INSIDE_LIMIT.model) add("text_too_long");
   }
   if (draft.picks.includes("other") && !draft.otherText.trim()) add("inside_other_required");
@@ -120,10 +141,12 @@ export function insideProblems(draft: InsideDraft): string[] {
 export function insidePayload(draft: InsideDraft): Inside {
   const electronics = INSIDE_ELECTRONICS.filter((id) => draft.picks.includes(id)).map((id) => {
     const model = cleanModel(draft.model?.[id]).slice(0, INSIDE_LIMIT.model);
+    const gnf = draft.currency?.[id] === "GNF";
     return {
       id,
       quantity: countOf(draft, id),
-      paidCents: readPaidCents(draft.paid[id] ?? "") ?? 0,
+      paidCents: readPaidIn(draft.paid[id] ?? "", draft.currency?.[id]) ?? 0,
+      ...(gnf ? { currency: "GNF" as const } : {}),
       ...(model ? { model } : {}),
     };
   });
@@ -143,6 +166,13 @@ function dollars(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 })}`;
 }
 
+/** A price paid in its money: "$900", or "8,000,000 GNF" ("8 000 000 GNF" in French) - the server's paidText. */
+export function paidText(row: { paidCents: number; currency?: string }, lang: "en" | "fr" = "en"): string {
+  if (row.currency !== "GNF") return dollars(row.paidCents);
+  const francs = String(Math.round(row.paidCents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === "fr" ? " " : ",");
+  return `${francs} GNF`;
+}
+
 /** A stored inside read back (from a request), or null when there is none. */
 export function readInside(raw: unknown): Inside | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -151,7 +181,7 @@ export function readInside(raw: unknown): Inside | null {
     const item = e && typeof e === "object" ? (e as Record<string, unknown>) : {};
     const id = item.id;
     return isInsideId(id) && isElectronic(id) && Number.isInteger(item.quantity) && Number.isInteger(item.paidCents)
-      ? [{ id, quantity: item.quantity as number, paidCents: item.paidCents as number, ...(cleanModel(item.model) ? { model: cleanModel(item.model).slice(0, INSIDE_LIMIT.model) } : {}) }]
+      ? [{ id, quantity: item.quantity as number, paidCents: item.paidCents as number, ...(item.currency === "GNF" ? { currency: "GNF" as const } : {}), ...(cleanModel(item.model) ? { model: cleanModel(item.model).slice(0, INSIDE_LIMIT.model) } : {}) }]
       : [];
   });
   const goods = (Array.isArray(row.goods) ? row.goods : []).filter((g): g is InsideGoodId => isInsideId(g) && !isElectronic(g));
@@ -175,7 +205,7 @@ export function insideLines(inside: Inside, lang: "en" | "fr"): { electronics: s
   const electronics = inside.electronics.map((row) => {
     const what = row.model ? `${label(row.id)} (${row.model})` : label(row.id);
     const name = row.quantity > 1 ? `${row.quantity} × ${what}` : what;
-    const paid = dollars(row.paidCents);
+    const paid = paidText(row, lang);
     return fr
       ? `${name} · acheté${row.quantity > 1 ? "s" : ""} ${paid}${row.quantity > 1 ? " chacun" : ""}`
       : `${name} · bought for ${paid}${row.quantity > 1 ? " each" : ""}`;
