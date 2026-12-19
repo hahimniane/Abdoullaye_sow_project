@@ -12,6 +12,7 @@ const insideGoods = ['clothes', 'shoes', 'food', 'beauty', 'medicine', 'other'];
 const insideMaxQuantity = 50;
 const insideMaxPaidCents = 10000000;
 const insideMaxOtherText = 60;
+const insideMaxModel = 40;
 const insideMaxWeightLb = 2000.0;
 const insideMaxWeightKg = 900.0;
 
@@ -48,6 +49,9 @@ class InsideDraft {
   final picks = <String>[];
   final counts = <String, int>{};
   final paid = <String, String>{};
+
+  /// "Which one?" per electronic (optional), as typed.
+  final models = <String, String>{};
   String otherText = '';
   String weight = '';
   String weightUnit;
@@ -58,6 +62,7 @@ class InsideDraft {
     'picks': [...picks],
     'counts': {...counts},
     'paid': {...paid},
+    'models': {...models},
     'otherText': otherText,
     'weight': weight,
     'weightUnit': weightUnit,
@@ -90,6 +95,16 @@ class InsideDraft {
         }
       });
     }
+    final models = raw['models'];
+    if (models is Map) {
+      models.forEach((k, v) {
+        if (isInsideElectronic('$k') && v is String) {
+          d.models['$k'] = v.length > insideMaxModel
+              ? v.substring(0, insideMaxModel)
+              : v;
+        }
+      });
+    }
     String text(Object? v, int max) =>
         v is String ? (v.length > max ? v.substring(0, max) : v) : '';
     d
@@ -97,6 +112,14 @@ class InsideDraft {
       ..weight = text(raw['weight'], 10)
       ..weightUnit = raw['weightUnit'] == 'kg' ? 'kg' : 'lb';
     return d;
+  }
+
+  /// What was typed for "Which one?", tidy and cut to the limit ('' if none).
+  String modelOf(String id) {
+    final m = (models[id] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return m.length > insideMaxModel
+        ? m.substring(0, insideMaxModel).trim()
+        : m;
   }
 
   bool picked(String id) => picks.contains(id);
@@ -129,6 +152,11 @@ class InsideDraft {
         add('inside_paid_invalid');
       }
     }
+    for (final id in picks) {
+      if (isInsideElectronic(id) && modelOf(id).length > insideMaxModel) {
+        add('text_too_long');
+      }
+    }
     if (picks.contains('other') && otherText.trim().isEmpty) {
       add('inside_other_required');
     }
@@ -158,6 +186,7 @@ class InsideDraft {
               'id': id,
               'quantity': countOf(id),
               'paidCents': readPaidCents(paid[id] ?? '') ?? 0,
+              if (modelOf(id).isNotEmpty) 'model': modelOf(id),
             },
       ],
       'goods': goods,
@@ -175,9 +204,14 @@ class InsideDraft {
       if (picks.contains(id))
         id == 'other' && otherText.trim().isNotEmpty
             ? otherText.trim()
+            : isInsideElectronic(id) && modelOf(id).isNotEmpty
+            ? '${label(id)} (${modelOf(id)})'
             : label(id),
   ].join(', ');
 }
+
+/// One electronic row of a stored `inside`; [model] is '' when not typed.
+typedef InsideItem = ({String id, int quantity, int paidCents, String model});
 
 /// A stored `inside` as staff read it.
 class InsideView {
@@ -189,7 +223,7 @@ class InsideView {
     this.weightUnit = 'lb',
   });
 
-  final List<({String id, int quantity, int paidCents})> electronics;
+  final List<InsideItem> electronics;
   final List<String> goods;
   final String otherText;
   final double? weight;
@@ -198,7 +232,7 @@ class InsideView {
   /// Null when there is nothing readable.
   static InsideView? from(Object? raw) {
     if (raw is! Map) return null;
-    final electronics = <({String id, int quantity, int paidCents})>[];
+    final electronics = <InsideItem>[];
     for (final e
         in raw['electronics'] is List ? raw['electronics'] as List : const []) {
       if (e is! Map) continue;
@@ -206,7 +240,13 @@ class InsideView {
       final q = e['quantity'];
       final p = e['paidCents'];
       if (isInsideElectronic(id) && q is num && p is num) {
-        electronics.add((id: id, quantity: q.toInt(), paidCents: p.toInt()));
+        final m = e['model'];
+        electronics.add((
+          id: id,
+          quantity: q.toInt(),
+          paidCents: p.toInt(),
+          model: m is String ? m.trim() : '',
+        ));
       }
     }
     final goods = [
@@ -242,10 +282,12 @@ class InsideView {
   static String dollars(int cents) => _dollars(cents);
 
   /// "2 × Phone" or "Phone".
-  static String itemName(
-    ({String id, int quantity, int paidCents}) row,
-    InsideLabel label,
-  ) => row.quantity > 1 ? '${row.quantity} × ${label(row.id)}' : label(row.id);
+  static String itemName(InsideItem row, InsideLabel label) {
+    final name = row.model.isEmpty
+        ? label(row.id)
+        : '${label(row.id)} (${row.model})';
+    return row.quantity > 1 ? '${row.quantity} × $name' : name;
+  }
 
   /// "Clothes, Shoes".
   String goodsLine(InsideLabel label) => [

@@ -27442,6 +27442,21 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le prix payé à l’achat. L’entreprise en a besoin pour vous donner son prix.';
 
   @override
+  String get insModelLabel => 'Lequel ?';
+
+  @override
+  String get insModelHintPhone => 'ex. iPhone 13';
+
+  @override
+  String get insModelHintLaptop => 'ex. HP 15';
+
+  @override
+  String get insModelHintTablet => 'ex. iPad 9';
+
+  @override
+  String get insModelHintElectronics => 'ex. PlayStation 5';
+
+  @override
   String get insErrPaid => 'Écrivez le prix payé.';
 
   @override

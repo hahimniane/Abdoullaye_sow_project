@@ -57,6 +57,7 @@ class PackageInsidePicker extends StatefulWidget {
 
 class _PackageInsidePickerState extends State<PackageInsidePicker> {
   final _paid = <String, TextEditingController>{};
+  final _model = <String, TextEditingController>{};
   late final _other = TextEditingController(text: widget.draft.otherText);
   late final _weight = TextEditingController(text: widget.draft.weight);
 
@@ -65,9 +66,14 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
     () => TextEditingController(text: widget.draft.paid[id] ?? ''),
   );
 
+  TextEditingController _modelFor(String id) => _model.putIfAbsent(
+    id,
+    () => TextEditingController(text: widget.draft.models[id] ?? ''),
+  );
+
   @override
   void dispose() {
-    for (final c in _paid.values) {
+    for (final c in [..._paid.values, ..._model.values]) {
       c.dispose();
     }
     _other.dispose();
@@ -231,6 +237,27 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                   : bad
                   ? l10n.insErrPaidBad
                   : null,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: Key('${widget.keyPrefix}:model:$id'),
+            controller: _modelFor(id),
+            maxLength: insideMaxModel,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (v) {
+              draft.models[id] = v;
+              _changed();
+            },
+            decoration: InputDecoration(
+              labelText: l10n.insModelLabel,
+              hintText: switch (id) {
+                'phone' => l10n.insModelHintPhone,
+                'laptop' => l10n.insModelHintLaptop,
+                'tablet' => l10n.insModelHintTablet,
+                _ => l10n.insModelHintElectronics,
+              },
+              counterText: '',
             ),
           ),
         ],
