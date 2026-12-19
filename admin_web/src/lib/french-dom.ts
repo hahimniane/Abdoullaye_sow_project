@@ -6940,6 +6940,10 @@ Object.assign(TEXT_TRANSLATIONS, {
   "For staff who were invited by phone. Owners sign in with their email and password.": "Pour le personnel invité par téléphone. Les propriétaires se connectent avec leur courriel et leur mot de passe.",
   "We’ll send a 6-digit code to your phone on WhatsApp.":
     "Nous enverrons un code à 6 chiffres sur WhatsApp à votre téléphone.",
+  "We’ll send a 6-digit code to your phone by text.":
+    "Nous enverrons un code à 6 chiffres sur votre téléphone par SMS.",
+  "Send code by text": "Recevoir le code par SMS",
+  "Send it on WhatsApp instead": "Recevoir plutôt sur WhatsApp",
   "Send code on WhatsApp": "Recevoir le code sur WhatsApp",
   "Sending code...": "Envoi du code...",
   "Send it by text instead": "Recevoir plutôt un SMS",

@@ -204,6 +204,9 @@ export function PhoneSignIn({
   const recaptchaId = `${idPrefix}-recaptcha`;
   const typedPhone = normalizePhone(phone);
   const phoneReady = isValidE164(typedPhone);
+  // Text first only for US/Canada numbers (+1: a text costs about a cent);
+  // every other country keeps WhatsApp first (a text costs 15-30 cents).
+  const textFirst = !hint && typedPhone.startsWith("+1");
 
   useEffect(
     () => () => {
@@ -349,7 +352,9 @@ export function PhoneSignIn({
       {step === "phone" && (
         <>
           <p className="phone-sign-in-lede">
-            We’ll send a 6-digit code to your phone on WhatsApp.
+            {textFirst
+              ? "We’ll send a 6-digit code to your phone by text."
+              : "We’ll send a 6-digit code to your phone on WhatsApp."}
           </p>
           <CustomerPhoneField
             disabled={locked}
@@ -363,28 +368,56 @@ export function PhoneSignIn({
             value={phone}
           />
           {error && <PhoneRefusalBox refusal={error} />}
-          {!whatsAppDown && (
-            <button
-              className="primary-button"
-              data-loading={busy === "send"}
-              disabled={locked || !phoneReady}
-              onClick={() => void sendWhatsApp()}
-              type="button"
-            >
-              <MessageCircle aria-hidden="true" size={16} />
-              {busy === "send" ? "Sending code..." : "Send code on WhatsApp"}
-            </button>
+          {textFirst && !whatsAppDown && (
+            <>
+              <button
+                className="primary-button"
+                data-loading={busy === "sms-send"}
+                disabled={locked || !phoneReady}
+                onClick={() => void startText()}
+                type="button"
+              >
+                <MessageSquareText aria-hidden="true" size={16} />
+                {busy === "sms-send" ? "Sending text..." : "Send code by text"}
+              </button>
+              <button
+                className="text-button"
+                data-loading={busy === "send"}
+                disabled={locked || !phoneReady}
+                onClick={() => void sendWhatsApp()}
+                type="button"
+              >
+                <MessageCircle aria-hidden="true" size={16} />
+                {busy === "send" ? "Sending code..." : "Send it on WhatsApp instead"}
+              </button>
+            </>
           )}
-          <button
-            className={whatsAppDown ? "primary-button" : "text-button"}
-            data-loading={busy === "sms-send" || (busy === "send" && whatsAppDown)}
-            disabled={locked || !phoneReady}
-            onClick={() => void startText()}
-            type="button"
-          >
-            <MessageSquareText aria-hidden="true" size={16} />
-            {busy === "sms-send" || (busy === "send" && whatsAppDown) ? "Sending text..." : "Send it by text instead"}
-          </button>
+          {!textFirst && (
+            <>
+              {!whatsAppDown && (
+                <button
+                  className="primary-button"
+                  data-loading={busy === "send"}
+                  disabled={locked || !phoneReady}
+                  onClick={() => void sendWhatsApp()}
+                  type="button"
+                >
+                  <MessageCircle aria-hidden="true" size={16} />
+                  {busy === "send" ? "Sending code..." : "Send code on WhatsApp"}
+                </button>
+              )}
+              <button
+                className={whatsAppDown ? "primary-button" : "text-button"}
+                data-loading={busy === "sms-send" || (busy === "send" && whatsAppDown)}
+                disabled={locked || !phoneReady}
+                onClick={() => void startText()}
+                type="button"
+              >
+                <MessageSquareText aria-hidden="true" size={16} />
+                {busy === "sms-send" || (busy === "send" && whatsAppDown) ? "Sending text..." : "Send it by text instead"}
+              </button>
+            </>
+          )}
         </>
       )}
 
