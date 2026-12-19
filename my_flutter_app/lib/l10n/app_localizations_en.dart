@@ -27461,4 +27461,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phaSlowError => 'This is taking too long. Try the other way.';
+
+  @override
+  String get phaUseNewestCode => 'Use the newest code.';
+
+  @override
+  String get phaWhatsAppFailedNote =>
+      'The WhatsApp message did not arrive, so we\'ll send it by text.';
 }

@@ -15831,5 +15831,7 @@
   "@rvmErrNotAllowed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
   "phaSignInIntroText": "We'll send a 6-digit code to this number by text message.",
   "phaSendByWhatsApp": "Send it on WhatsApp instead",
-  "phaSlowError": "This is taking too long. Try the other way."
+  "phaSlowError": "This is taking too long. Try the other way.",
+  "phaUseNewestCode": "Use the newest code.",
+  "phaWhatsAppFailedNote": "The WhatsApp message did not arrive, so we'll send it by text."
 }

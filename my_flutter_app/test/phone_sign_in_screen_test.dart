@@ -491,6 +491,100 @@ void main() {
     });
   });
 
+  group('WhatsApp delivery status and the newest code', () {
+    testWidgets('failed moves a typed number to the text at once', (
+      tester,
+    ) async {
+      final client = FakePhoneSignIn()
+        ..statuses.addAll([WhatsAppDelivery.sent, WhatsAppDelivery.failed]);
+      await _open(tester, client);
+      await _enterNumber(tester, _gn);
+      await _tapPrimary(tester);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(client.smsStarts, 0);
+      await tester.pump(const Duration(seconds: 3));
+      expect(client.statusPolls, 2);
+      expect(client.smsStarts, 1);
+      expect(client.smsPhone, _gn);
+      expect(find.byKey(const Key('phone-sign-in-note')), findsOneWidget);
+    });
+
+    testWidgets('delivered stops the asking; pending asks for 45 s only', (
+      tester,
+    ) async {
+      final client = FakePhoneSignIn()
+        ..statuses.add(WhatsAppDelivery.delivered);
+      await _open(tester, client);
+      await _enterNumber(tester, _gn);
+      await _tapPrimary(tester);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 30));
+      expect(client.statusPolls, 1);
+      expect(client.smsStarts, 0);
+
+      final other = FakePhoneSignIn();
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, other);
+      await _enterNumber(tester, _gn);
+      await _tapPrimary(tester);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 120));
+      expect(other.statusPolls, 15);
+      expect(other.smsStarts, 0);
+    });
+
+    testWidgets('a resend uses the newest challenge and says so', (
+      tester,
+    ) async {
+      final client = FakePhoneSignIn();
+      await _open(tester, client);
+      await _enterNumber(tester, _gn);
+      await _tapPrimary(tester);
+      await tester.pump();
+      expect(find.text('Use the newest code.'), findsNothing);
+      await tester.pump(const Duration(seconds: 31));
+      client.challenge = const PhoneLoginChallenge(
+        challengeId: 'c9',
+        lastTwo: '56',
+      );
+      await tester.tap(find.byKey(const Key('phone-sign-in-resend')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Use the newest code.'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('phone-sign-in-code')),
+        '123456',
+      );
+      await _tapPrimary(tester);
+      await tester.pumpAndSettle();
+      expect(client.verified, ['c9:123456']);
+    });
+
+    test(
+      'parseWhatsAppDelivery reads the status, anything else is pending',
+      () {
+        expect(
+          parseWhatsAppDelivery({
+            'whatsappStatus': 'failed',
+            'errorCode': 131026,
+          }),
+          WhatsAppDelivery.failed,
+        );
+        expect(
+          parseWhatsAppDelivery({'whatsappStatus': 'read'}),
+          WhatsAppDelivery.read,
+        );
+        expect(parseWhatsAppDelivery(null), WhatsAppDelivery.pending);
+        expect(parseWhatsAppDelivery({'x': 1}), WhatsAppDelivery.pending);
+        expect(codeStatusPayload('abc'), {
+          'action': 'codeStatus',
+          'challengeId': 'abc',
+        });
+      },
+    );
+  });
+
   testWidgets('French copy', (tester) async {
     final client = FakePhoneSignIn();
     await _open(tester, client, locale: const Locale('fr'));

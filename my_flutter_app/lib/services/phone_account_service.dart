@@ -53,6 +53,16 @@ class PhoneAccountService {
     return challenge;
   }
 
+  /// Where a WhatsApp code got to. Any error (an old server that does not
+  /// know the action, no network) reads as still pending.
+  Future<WhatsAppDelivery> codeStatus(String challengeId) async {
+    try {
+      return parseWhatsAppDelivery(await _call(codeStatusPayload(challengeId)));
+    } catch (_) {
+      return WhatsAppDelivery.pending;
+    }
+  }
+
   Future<PhoneCodeVerified> verifyCode({
     required String challengeId,
     required String code,

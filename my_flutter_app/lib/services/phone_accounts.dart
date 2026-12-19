@@ -16,6 +16,7 @@ abstract final class PhoneAccountAction {
   static const requestCode = 'requestPhoneLoginCode';
   static const verifyCode = 'verifyPhoneLoginCode';
   static const completeSignIn = 'completePhoneSignIn';
+  static const codeStatus = 'codeStatus';
   static const myShipments = 'getMyShipments';
   static const reportNotMine = 'reportShipmentNotMine';
   static const syncRecord = 'syncRecord';
@@ -275,6 +276,23 @@ class PhoneCodeVerified {
       merged: callableBool(d['merged']),
     );
   }
+}
+
+Map<String, Object?> codeStatusPayload(String challengeId) => {
+  'action': PhoneAccountAction.codeStatus,
+  'challengeId': challengeId,
+};
+
+/// Where a WhatsApp code got to (§5.1a). `pending` is also what an old
+/// server, an unknown id or any error reads as: no change in behavior.
+enum WhatsAppDelivery { pending, sent, delivered, read, failed }
+
+WhatsAppDelivery parseWhatsAppDelivery(Object? data) {
+  final status = callableString(callableMap(data)['whatsappStatus']);
+  return WhatsAppDelivery.values.firstWhere(
+    (d) => d.name == status,
+    orElse: () => WhatsAppDelivery.pending,
+  );
 }
 
 Map<String, Object?> completeSignInPayload({String placeholderIdToken = ''}) =>

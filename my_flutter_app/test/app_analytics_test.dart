@@ -3,15 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/services/app_analytics.dart';
 
 void main() {
+  sanitizerTests();
   group('appAnalyticsAllowed', () {
     test('only release phone builds send anything', () {
       for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
         expect(
           appAnalyticsAllowed(
-              isWeb: false,
-              platform: platform,
-              isDebug: false,
-              usesEmulators: false),
+            isWeb: false,
+            platform: platform,
+            isDebug: false,
+            usesEmulators: false,
+          ),
           isTrue,
         );
       }
@@ -23,31 +25,33 @@ void main() {
         TargetPlatform platform = TargetPlatform.iOS,
         bool isDebug = false,
         bool usesEmulators = false,
-      }) =>
-          appAnalyticsAllowed(
-              isWeb: isWeb,
-              platform: platform,
-              isDebug: isDebug,
-              usesEmulators: usesEmulators);
+      }) => appAnalyticsAllowed(
+        isWeb: isWeb,
+        platform: platform,
+        isDebug: isDebug,
+        usesEmulators: usesEmulators,
+      );
 
       expect(allowed(isDebug: true), isFalse);
       // The simulator check switch only lifts the debug rule.
       expect(
         appAnalyticsAllowed(
-            isWeb: false,
-            platform: TargetPlatform.iOS,
-            isDebug: true,
-            usesEmulators: false,
-            forcedInDebug: true),
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+          isDebug: true,
+          usesEmulators: false,
+          forcedInDebug: true,
+        ),
         isTrue,
       );
       expect(
         appAnalyticsAllowed(
-            isWeb: false,
-            platform: TargetPlatform.iOS,
-            isDebug: true,
-            usesEmulators: true,
-            forcedInDebug: true),
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+          isDebug: true,
+          usesEmulators: true,
+          forcedInDebug: true,
+        ),
         isFalse,
       );
       expect(allowed(usesEmulators: true), isFalse);
@@ -144,5 +148,22 @@ void main() {
     expect(config.sessionReplayConfig.maskAllImages, isTrue);
     expect(config.sessionReplayConfig.maskAllPlatformViews, isTrue);
     expect(config.host, appAnalyticsHost);
+  });
+}
+
+void sanitizerTests() {
+  test('event properties keep only known words, never numbers or names', () {
+    expect(
+      sanitizeAnalyticsProps({
+        'channel': 'sms',
+        'reason': 'timeout',
+        'mode': 'air',
+        'phone': '+17185550100',
+        'name': 'Amadou',
+      }),
+      {'channel': 'sms', 'reason': 'timeout', 'mode': 'air'},
+    );
+    expect(sanitizeAnalyticsProps({'channel': '+17185550100'}), isEmpty);
+    expect(sanitizeAnalyticsProps({'mode': '123456'}), isEmpty);
   });
 }

@@ -21,6 +21,17 @@ class FakePhoneSignIn implements PhoneSignInClient {
     lastTwo: '00',
   );
 
+  /// What codeStatus answers (the next ones, then the last repeats).
+  final statuses = <WhatsAppDelivery>[];
+  int statusPolls = 0;
+
+  @override
+  Future<WhatsAppDelivery> codeStatus(String challengeId) async {
+    statusPolls += 1;
+    if (statuses.isEmpty) return WhatsAppDelivery.pending;
+    return statuses.length > 1 ? statuses.removeAt(0) : statuses.first;
+  }
+
   Object? verifyError;
   PhoneCodeVerified verifyAnswer = const PhoneCodeVerified(
     customToken: 'token',

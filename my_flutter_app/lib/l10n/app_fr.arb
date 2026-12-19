@@ -15782,5 +15782,7 @@
   "@rvmErrNotAllowed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
   "phaSignInIntroText": "Nous allons envoyer un code à 6 chiffres à ce numéro par SMS.",
   "phaSendByWhatsApp": "Recevoir le code sur WhatsApp",
-  "phaSlowError": "C'est trop long. Essayez l'autre moyen."
+  "phaSlowError": "C'est trop long. Essayez l'autre moyen.",
+  "phaUseNewestCode": "Utilisez le code le plus récent.",
+  "phaWhatsAppFailedNote": "Le message WhatsApp n'est pas arrivé, nous l'envoyons par SMS."
 }

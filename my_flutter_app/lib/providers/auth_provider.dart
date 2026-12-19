@@ -1214,6 +1214,9 @@ class AuthProvider extends ChangeNotifier {
   Future<PhoneLoginChallenge> requestPhoneLoginCode(PhoneCodeRequest request) =>
       _phoneAccounts.requestCode(request);
 
+  Future<WhatsAppDelivery> whatsAppCodeStatus(String challengeId) =>
+      _phoneAccounts.codeStatus(challengeId);
+
   /// The WhatsApp path: checks the code, then signs in with the token the
   /// server minted. The server did the sign-in bookkeeping already.
   Future<PhoneCodeVerified> signInWithPhoneLoginCode({

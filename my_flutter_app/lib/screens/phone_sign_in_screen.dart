@@ -30,6 +30,9 @@ abstract interface class PhoneSignInClient {
     required String code,
   });
 
+  /// Where the WhatsApp code got to; any error reads as pending.
+  Future<WhatsAppDelivery> codeStatus(String challengeId);
+
   /// The SMS fallback: Firebase phone auth.
   Future<void> startSmsSignIn({
     required String phoneNumber,
@@ -64,6 +67,10 @@ class AuthPhoneSignInClient implements PhoneSignInClient {
   }) => request is LinkPhoneCodeRequest
       ? auth.linkPhoneWithLoginCode(challengeId: challengeId, code: code)
       : auth.signInWithPhoneLoginCode(challengeId: challengeId, code: code);
+
+  @override
+  Future<WhatsAppDelivery> codeStatus(String challengeId) =>
+      auth.whatsAppCodeStatus(challengeId);
 
   @override
   Future<void> startSmsSignIn({
@@ -186,6 +193,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   PhoneSignInClient? _providerClient;
   Timer? _ticker;
   Timer? _waitTimer;
+  Timer? _statusTimer;
 
   _Step _step = _Step.number;
   _Channel _channel = _Channel.whatsapp;
@@ -262,6 +270,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     _attempt += 1;
     _ticker?.cancel();
     _waitTimer?.cancel();
+    _statusTimer?.cancel();
     _phoneController.dispose();
     _codeController.dispose();
     _codeFocus.dispose();
@@ -324,6 +333,58 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     });
   }
 
+  // ---- did the WhatsApp message arrive? ----------------------------------
+
+  /// Asks the server every 3 s, for 45 s, where this code got to. "failed"
+  /// moves the person to the text at once; "delivered" or "read" stops the
+  /// asking. Anything else (or an error) changes nothing.
+  void _watchDelivery(PhoneLoginChallenge challenge) {
+    _statusTimer?.cancel();
+    if (_isLink) return;
+    var polls = 0;
+    var asking = false;
+    _statusTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      polls += 1;
+      if (!mounted ||
+          _done ||
+          _challenge != challenge ||
+          _channel != _Channel.whatsapp ||
+          polls > 15) {
+        timer.cancel();
+        return;
+      }
+      if (asking) return;
+      asking = true;
+      WhatsAppDelivery status;
+      try {
+        status = await _client.codeStatus(challenge.challengeId);
+      } catch (_) {
+        status = WhatsAppDelivery.pending;
+      }
+      asking = false;
+      if (!mounted || _done || _challenge != challenge) {
+        timer.cancel();
+        return;
+      }
+      if (status == WhatsAppDelivery.delivered ||
+          status == WhatsAppDelivery.read) {
+        timer.cancel();
+      } else if (status == WhatsAppDelivery.failed) {
+        timer.cancel();
+        if (_busy || _channel != _Channel.whatsapp) return;
+        _track(
+          AnalyticsEvent.signInCodeFailed,
+          _Channel.whatsapp,
+          'whatsapp_unavailable',
+        );
+        setState(
+          () => _note = AppLocalizations.of(context)!.phaWhatsAppFailedNote,
+        );
+        _switchToText(keepNote: true);
+      }
+    });
+  }
+
   // ---- WhatsApp ----------------------------------------------------------
 
   PhoneCodeRequest? _whatsAppRequest() {
@@ -346,12 +407,15 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       _note = null;
     });
     _armWait(attempt);
+    final resent = _challenge != null || _smsSession != null;
     try {
       final challenge = await _client.requestCode(request);
       if (!mounted || attempt != _attempt || _done) return;
       _waitTimer?.cancel();
       _track(AnalyticsEvent.signInCodeSent, _Channel.whatsapp);
       setState(() {
+        // Always the newest challenge: an older code no longer works.
+        if (resent) _note = AppLocalizations.of(context)!.phaUseNewestCode;
         _challenge = challenge;
         _channel = _Channel.whatsapp;
         _step = _Step.code;
@@ -360,6 +424,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         _codeController.clear();
       });
       _startCountdown(challenge.resendAfterSeconds);
+      _watchDelivery(challenge);
       _focusCode();
     } on PhoneAccountFailure catch (failure) {
       if (!mounted || attempt != _attempt || _done) return;
@@ -514,7 +579,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
           if (!mounted || attempt != _attempt || _done) return;
           _waitTimer?.cancel();
           _track(AnalyticsEvent.signInCodeSent, _Channel.sms);
+          _statusTimer?.cancel();
           setState(() {
+            if (resend) _note = l10n.phaUseNewestCode;
             _smsSession = session;
             _channel = _Channel.sms;
             _step = _Step.code;
@@ -675,6 +742,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     _attempt += 1;
     _stopCountdown();
     _waitTimer?.cancel();
+    _statusTimer?.cancel();
     FocusManager.instance.primaryFocus?.unfocus();
     if (outcome.signedIn) {
       _track(AnalyticsEvent.signedIn, _channel);

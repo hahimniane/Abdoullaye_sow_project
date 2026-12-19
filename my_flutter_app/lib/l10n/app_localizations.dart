@@ -46007,6 +46007,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This is taking too long. Try the other way.'**
   String get phaSlowError;
+
+  /// No description provided for @phaUseNewestCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the newest code.'**
+  String get phaUseNewestCode;
+
+  /// No description provided for @phaWhatsAppFailedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The WhatsApp message did not arrive, so we\'ll send it by text.'**
+  String get phaWhatsAppFailedNote;
 }
 
 class _AppLocalizationsDelegate

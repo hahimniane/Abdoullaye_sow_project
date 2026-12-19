@@ -27861,4 +27861,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get phaSlowError => 'C\'est trop long. Essayez l\'autre moyen.';
+
+  @override
+  String get phaUseNewestCode => 'Utilisez le code le plus récent.';
+
+  @override
+  String get phaWhatsAppFailedNote =>
+      'Le message WhatsApp n\'est pas arrivé, nous l\'envoyons par SMS.';
 }
