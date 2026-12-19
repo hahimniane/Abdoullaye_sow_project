@@ -83,6 +83,40 @@ void main() {
       });
       expect(d.names(_en), 'Phone, Laptop, Clothes');
     });
+    test('"Which one?" is sent only when typed, trimmed, and read back', () {
+      final d = InsideDraft()
+        ..toggle('phone')
+        ..toggle('laptop')
+        ..paid['phone'] = '600'
+        ..paid['laptop'] = '800'
+        ..models['phone'] = '  iPhone   13 '
+        ..models['laptop'] = '   ';
+      final e = (d.toPayload()['electronics'] as List).cast<Map>();
+      expect(e[0]['model'], 'iPhone 13');
+      expect(e[1].containsKey('model'), isFalse);
+      expect(d.names(_en), 'Phone (iPhone 13), Laptop');
+      d.models['phone'] = 'x' * 60;
+      expect(d.modelOf('phone'), hasLength(insideMaxModel));
+      final back = InsideDraft.fromJson(d.toJson());
+      expect(back.models['phone'], hasLength(insideMaxModel));
+      final view = InsideView.from({
+        'electronics': [
+          {
+            'id': 'phone',
+            'quantity': 2,
+            'paidCents': 60000,
+            'model': 'iPhone 13',
+          },
+          {'id': 'laptop', 'quantity': 1, 'paidCents': 80000},
+        ],
+        'goods': [],
+      })!;
+      expect(
+        InsideView.itemName(view.electronics[0], _en),
+        '2 × Phone (iPhone 13)',
+      );
+      expect(InsideView.itemName(view.electronics[1], _en), 'Laptop');
+    });
     test('untapping a picture drops it', () {
       final d = InsideDraft()
         ..toggle('phone')

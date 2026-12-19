@@ -45288,6 +45288,36 @@ abstract class AppLocalizations {
   /// **'The price you paid when you bought it. The business needs it to give you its price.'**
   String get insPaidHelp;
 
+  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Which one?'**
+  String get insModelLabel;
+
+  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. iPhone 13'**
+  String get insModelHintPhone;
+
+  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. HP 15'**
+  String get insModelHintLaptop;
+
+  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. iPad 9'**
+  String get insModelHintTablet;
+
+  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. PlayStation 5'**
+  String get insModelHintElectronics;
+
   /// Air package contents (docs/PACKAGE_INSIDE.md)
   ///
   /// In en, this message translates to:

@@ -27046,6 +27046,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'The price you paid when you bought it. The business needs it to give you its price.';
 
   @override
+  String get insModelLabel => 'Which one?';
+
+  @override
+  String get insModelHintPhone => 'e.g. iPhone 13';
+
+  @override
+  String get insModelHintLaptop => 'e.g. HP 15';
+
+  @override
+  String get insModelHintTablet => 'e.g. iPad 9';
+
+  @override
+  String get insModelHintElectronics => 'e.g. PlayStation 5';
+
+  @override
   String get insErrPaid => 'Write the price you paid.';
 
   @override
