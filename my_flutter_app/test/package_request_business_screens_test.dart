@@ -493,6 +493,17 @@ void main() {
     // docs/PRICE_CLARITY.md: list price vs quoted, Free, a quoted line's
     // normal price, one price for everything.
     group('price clarity', () {
+      testWidgets('the normal price label is not cut on a phone (owner 12/19)',
+          (tester) async {
+        for (final locale in const [Locale('en'), Locale('fr')]) {
+          await open(tester, _req('a', 'new'), locale: locale, width: 375);
+          final field = find.byKey(const Key('estimate-normal:p2'));
+          expect(field, findsOneWidget);
+          expect(tester.getSize(field).width, greaterThan(280));
+          expect(tester.takeException(), isNull);
+        }
+      });
+
       testWidgets('tags each line; a normal price shows the discount',
           (tester) async {
         final fake = await open(tester, _req('a', 'new'));

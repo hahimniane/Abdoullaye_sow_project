@@ -2020,8 +2020,10 @@ class _PiecePriceRow extends StatelessWidget {
                       ),
                     ),
                   if (listCents == null)
+                    // Full width: at 190 px "Normal price ($, optional)"
+                    // was cut to "Normal price ($, ..." (owner 12/19).
                     SizedBox(
-                      width: many ? 280 : 190,
+                      width: double.infinity,
                       child: _MoneyField(
                         fieldKey: Key('estimate-normal:${piece.id}'),
                         controller: normalController,
