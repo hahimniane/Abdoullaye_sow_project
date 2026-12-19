@@ -300,6 +300,7 @@ for (const [name, path] of [
   ["the phone sign-in", "../components/phone-sign-in.tsx"],
   ["My packages", "../components/my-packages.tsx"],
   ["the app banner", "../components/get-app-banner.tsx"],
+  ["the app top bar", "../components/app-top-bar.tsx"],
   ["the phone flags", "../components/phone-flags.tsx"],
 ] as const) {
   test(`every sentence on ${name} has its French`, () => {

@@ -6724,16 +6724,6 @@ html[data-lang-pending] body {
   gap: 8px;
 }
 
-/* "Get the Laawol app" under a tracking result: the upsell's layout, with
-   store links for buttons. */
-.get-app-banner .guest-tracking-upsell-actions {
-  flex-wrap: wrap;
-}
-
-.get-app-banner .guest-tracking-upsell-actions > a {
-  text-decoration: none;
-}
-
 .customer-entry-locked-note {
   align-items: center;
   background: rgba(236, 253, 245, 0.78);
@@ -17455,7 +17445,6 @@ button.pkq-card:hover { border-color: var(--brand); }
 .guest-tracking-parking .guest-parking-settled { background: rgba(16, 185, 129, .1); border: 1px solid rgba(16, 185, 129, .3); }
 .guest-tracking-parking .guest-parking-settled dd { color: #047857; font-size: 18px; }
 .guest-tracking-result .get-app-banner { margin-top: 14px; flex-direction: column; align-items: stretch; gap: 12px; }
-.guest-tracking-result .get-app-banner .guest-tracking-upsell-actions { flex-wrap: wrap; }
 .pk-whatsapp-switch { display: grid; gap: 6px; }
 .pk-welcome-bar { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 8px; }
 .pk-welcome-list { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
@@ -20159,3 +20148,158 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .wa-waiting-open { align-items: center; color: #b91c1c; display: inline-flex; font-weight: 600; gap: 4px; min-height: 44px; }
 .wa-waiting-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
 .wa-waiting-oldest { color: #6b7280; font-size: 13px; margin: 0 0 4px; }
+
+/* "Get the Laawol app" moments on the customer site (get-app-banner.tsx, app-top-bar.tsx, lib/app-promo.ts):
+   the sent screen, the prices page, the tracking pages and the phone's top bar. One soft mist panel, the real app
+   icon, black store badges in the stores' own style; a phone's own store big, the other small. */
+.app-promo {
+  background: var(--mist);
+  border-radius: 16px;
+  box-sizing: border-box;
+  color: var(--ink);
+  display: grid;
+  gap: 14px;
+  justify-self: stretch;
+  padding: 16px;
+  text-align: left;
+  width: 100%;
+}
+.app-promo-hero { gap: 16px; margin-top: 4px; padding: 20px; }
+.app-promo-head { align-items: center; display: grid; gap: 14px; grid-template-columns: auto minmax(0, 1fr); }
+.app-promo-icon {
+  border-radius: 22.5%;
+  box-shadow: 0 1px 2px rgba(3, 35, 70, 0.2), 0 6px 16px rgba(3, 35, 70, 0.18);
+  display: block;
+  flex: none;
+}
+.app-promo-words { min-width: 0; }
+.app-promo-words strong { display: block; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.app-promo-hero .app-promo-words strong { font-size: 20px; }
+.customer-entry-shell .app-promo-words p,
+.app-promo-words p { color: #4f5b6b; font-size: 15px; line-height: 1.4; margin: 4px 0 0; }
+.app-promo-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
+.app-promo-hero .app-promo-actions { justify-content: center; }
+.app-promo-hero .app-promo-actions:not(.both) .app-store-badge,
+.app-promo-hero .app-promo-open { flex-basis: 100%; }
+.app-promo-actions.both .app-store-badge { flex: 1 1 0; }
+
+.get-app-banner a.app-store-badge,
+.app-store-badge {
+  align-items: center;
+  background: #000;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 4px 12px rgba(0, 0, 0, 0.12);
+  box-sizing: border-box;
+  color: #fff;
+  display: inline-flex;
+  flex: 1 0 auto;
+  gap: 10px;
+  justify-content: center;
+  min-height: 56px;
+  padding: 7px 16px;
+  text-decoration: none;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.app-store-badge:hover { background: #1f1f1f; color: #fff; }
+.app-store-badge:active { transform: translateY(1px); }
+.app-store-badge-text { display: grid; line-height: 1.1; text-align: left; white-space: nowrap; }
+.app-store-badge-text small { font-size: 14px; font-weight: 500; opacity: 0.88; }
+.app-store-badge-text strong { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+
+.get-app-banner a.app-store-chip,
+.app-store-chip {
+  align-items: center;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-sizing: border-box;
+  color: var(--ink);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  text-decoration: none;
+}
+.app-store-chip:hover { border-color: var(--rule-strong); }
+
+.get-app-banner a.app-promo-open,
+.app-promo-open {
+  align-items: center;
+  background: var(--brand);
+  border-radius: 12px;
+  box-sizing: border-box;
+  color: #fff;
+  display: inline-flex;
+  flex: 1 0 auto;
+  font-size: 16px;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 20px;
+  text-decoration: none;
+}
+.app-promo-open:hover { background: var(--brand-mid); color: #fff; }
+.get-app-banner .app-promo-actions-open > a { flex: 1 1 auto; justify-content: center; min-height: 48px; padding: 0 14px; }
+:is(.app-store-badge, .app-store-chip, .app-promo-open):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* The phone's top bar (Android; an iPhone gets Apple's Smart App Banner). Above the sticky header, scrolls away. */
+.app-top-bar {
+  align-items: center;
+  background: var(--paper);
+  border-bottom: 1px solid #ebebeb;
+  box-sizing: border-box;
+  display: flex;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 16px 10px 6px;
+}
+.app-top-bar-close {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  width: 44px;
+}
+.app-top-bar-close:hover { background: var(--paper-soft); color: var(--ink); }
+.app-top-bar-words { display: grid; flex: 1 1 auto; line-height: 1.2; min-width: 0; }
+.app-top-bar-words strong { font-size: 16px; font-weight: 700; }
+.app-top-bar-words small { color: var(--muted); font-size: 14px; line-height: 1.25; }
+.app-top-bar-get {
+  align-items: center;
+  background: var(--brand);
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 76px;
+  padding: 0 18px;
+  text-decoration: none;
+}
+.app-top-bar-get:hover { background: var(--brand-mid); color: #fff; }
+:is(.app-top-bar-close, .app-top-bar-get):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+/* Compact everywhere but the sent screen: on a tracking page the status must stay above the fold, so the icon is
+   smaller and a phone's badge drops its small line ("Download on the") to sit on one row with the other store. */
+.app-promo:not(.app-promo-hero) { gap: 12px; }
+.app-promo:not(.app-promo-hero) .app-promo-icon { height: 44px; width: 44px; }
+.app-promo:not(.app-promo-hero) .app-promo-words strong { font-size: 16px; }
+@media (max-width: 479px) {
+  .get-app-banner:not(.app-promo-hero) a.app-store-badge { gap: 8px; min-height: 48px; padding: 6px 12px; }
+  .app-promo:not(.app-promo-hero) .app-store-badge svg { height: 22px; width: 22px; }
+  .app-promo:not(.app-promo-hero) .app-store-badge-text small { display: none; }
+  .app-promo:not(.app-promo-hero) .app-store-badge-text strong { font-size: 17px; }
+  .app-promo:not(.app-promo-hero) .app-store-chip { min-height: 48px; }
+}

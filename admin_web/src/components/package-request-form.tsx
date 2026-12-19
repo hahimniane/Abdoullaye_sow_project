@@ -6,6 +6,8 @@ import { httpsCallable } from "firebase/functions";
 import { ArrowLeft, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, Tv, X } from "lucide-react";
 
 import { StructuredAddressFields } from "@/components/address-autocomplete";
+import { AppTopBar } from "@/components/app-top-bar";
+import { GetAppBanner } from "@/components/get-app-banner";
 import { EMPTY_STRUCTURED_ADDRESS, composeAddressLine, type StructuredAddress } from "@/lib/address-fields";
 import { CarLineCard } from "@/components/car-line-card";
 import { CountryWaitlistForm } from "@/components/country-waitlist-form";
@@ -1224,6 +1226,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {laterSent && <PhotoLaterBlock askToken={ask.token} code="" lang={lang} token={null} />}
         <a className="primary-button" href={`/a/${ask.token}`}>See your prices</a>
         <p className="pkr-hint">You can close this page. The link is in your WhatsApp.</p>
+        {/* After Send only: nothing about the app is added to the form's steps (lib/app-promo.ts). */}
+        <GetAppBanner variant="sent" />
+        <AppTopBar placement="sent" />
       </section>
     );
   }
@@ -1271,6 +1276,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         </ol>
         {sent.photoLater && <PhotoLaterBlock code={sent.result.code} lang={lang} token={sent.result.token} />}
         <a className="primary-button" href={`/e/${sent.result.token}`}>See your request</a>
+        <GetAppBanner variant="sent" />
+        <AppTopBar placement="sent" />
       </section>
     );
   }

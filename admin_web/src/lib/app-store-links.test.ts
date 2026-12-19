@@ -67,7 +67,7 @@ test("the banner's copy is translated to French", () => {
     "utf8",
   );
   const copy = [
-    "Follow every shipment in the Laawol app",
+    "Get updates in the app",
     "Get a notification at each step and keep all your orders in one place.",
     ...storeLinksFor("desktop").map((link) => link.label),
   ];
@@ -84,9 +84,9 @@ test("the banner's copy is translated to French", () => {
 
 test("a business's request link (the printed QR) offers the app above the form", () => {
   const entry = readFileSync(new URL("../components/customer-service-entry.tsx", import.meta.url), "utf8");
-  assert.match(entry, /\{requestSlug && !staffCandidate && <GetAppBanner \/>\}/);
+  assert.match(entry, /\{requestSlug && !staffCandidate && <GetAppBanner placement="request_link" \/>\}/);
   assert.ok(
-    entry.indexOf("<GetAppBanner />") < entry.indexOf("<CustomerShippingServices"),
+    entry.indexOf('<GetAppBanner placement="request_link" />') < entry.indexOf("<CustomerShippingServices"),
     "the app offer comes before the request form",
   );
 });

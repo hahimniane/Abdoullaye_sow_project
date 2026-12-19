@@ -5065,6 +5065,21 @@ Object.assign(TEXT_TRANSLATIONS, {
     "Recevez une notification à chaque étape et retrouvez toutes vos commandes au même endroit.",
   "Download on the App Store": "Télécharger dans l’App Store",
   "Get it on Google Play": "Disponible sur Google Play",
+  // The app moments on the customer site (get-app-banner.tsx, app-top-bar.tsx, lib/app-promo.ts):
+  // the sent screen, the prices page, the tracking pages and the phone's top bar.
+  "The Laawol app": "L’application Laawol",
+  "Get the app for alerts on your phone.":
+    "Téléchargez l’application pour recevoir les alertes sur votre téléphone.",
+  "See your prices in the Laawol app": "Voyez vos prix dans l’application Laawol",
+  "After installing, tap your WhatsApp link again.":
+    "Après l’installation, touchez de nouveau votre lien WhatsApp.",
+  "Get updates in the app": "Suivez chaque étape dans l’application",
+  "Open the app": "Ouvrir l’application",
+  "Download on the": "Télécharger dans l’",
+  "Get it on": "Disponible sur",
+  "Laawol app icon": "Icône de l’application Laawol",
+  "Free on Google Play": "Gratuit sur Google\u00a0Play",
+  "Get the Laawol app on Google Play": "Installer l’application Laawol depuis Google Play",
   "This booking was cancelled.": "Cette commande a été annulée.",
   "Your booking is confirmed": "Votre commande est confirmée",
   "The service is underway": "Le service est en cours",

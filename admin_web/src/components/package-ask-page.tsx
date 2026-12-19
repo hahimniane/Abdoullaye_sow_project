@@ -1,6 +1,7 @@
 "use client";
 
 import { AskPhotoUpload } from "@/components/ask-photo-upload";
+import { GetAppBanner } from "@/components/get-app-banner";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
@@ -652,6 +653,8 @@ export function PackageAskPage({ token }: { token: string }) {
           );
         })}
       </ul>
+      {/* Below the prices, never above them: the prices are why the visitor came. */}
+      <GetAppBanner askToken={token} variant="prices" />
       <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
       <p className="pkr-hint">When you choose, the other businesses are told for you.</p>
       {errorLine}

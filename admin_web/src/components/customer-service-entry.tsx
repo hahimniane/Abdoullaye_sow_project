@@ -44,6 +44,7 @@ const PackageStaffView = dynamic(
 );
 import { recallGuestContact } from "@/lib/guest-contact";
 import { packageCodeFrom, packageStaffCandidate } from "@/lib/package-staff";
+import { APP_TOP_BAR_SLOT_ID, AppTopBar } from "@/components/app-top-bar";
 import { GetAppBanner } from "@/components/get-app-banner";
 import { LanguageSwitch } from "@/components/language-switch";
 import { askTokenFromLocation, estimateTokenFromLocation, requestSlugFromLocation } from "@/lib/package-requests";
@@ -178,6 +179,11 @@ export function CustomerServiceEntry({
 
   return (
     <div className="customer-entry-shell">
+      {/* The phone's small "get the app" bar (app-top-bar.tsx) is drawn here, above the header, on the
+          sent screen, the prices page and the tracking pages only. */}
+      <div id={APP_TOP_BAR_SLOT_ID} />
+      {initialService === "package-ask" && <AppTopBar placement="prices" />}
+      {initialService === "tracking" && !staffCandidate && <AppTopBar placement="tracking" />}
       <header className="customer-entry-header">
         <a aria-label="Laawol Digital" className="customer-entry-brand" href="https://laawoldigital.com">
           <span className="brand-badge">Laawol Digital</span>
@@ -229,7 +235,7 @@ export function CustomerServiceEntry({
         {/* A business's request link (/r/<slug>, the printed QR) lands here
             when the app is not installed: offer the app first, the form stays
             right below. */}
-        {requestSlug && !staffCandidate && <GetAppBanner />}
+        {requestSlug && !staffCandidate && <GetAppBanner placement="request_link" />}
         {shippingService && (
           <CustomerShippingServices
             authenticated={authenticated}
