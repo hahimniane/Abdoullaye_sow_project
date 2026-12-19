@@ -666,6 +666,8 @@ function anthropicCaller({apiKey, timeoutMs = MODEL_TIMEOUT_MS,
   const {Anthropic} = require("@anthropic-ai/sdk");
   const client = new Anthropic({
     apiKey,
+    // Pinned: an ANTHROPIC_BASE_URL in the environment never redirects it.
+    baseURL: "https://api.anthropic.com",
     timeout: timeoutMs,
     maxRetries: 0,
     // Read at call time, so a test can stand in for the network.
