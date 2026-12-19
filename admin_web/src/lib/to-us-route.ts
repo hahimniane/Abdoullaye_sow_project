@@ -417,8 +417,16 @@ export function livesFar(receiverState: string, arrival: { state: string } | nul
   return Boolean(state && arrival?.state && state !== arrival.state.toUpperCase());
 }
 
-/** The plain line under a far receiver's address: it arrives in the city; it can be mailed; the receiver pays the mailing. */
-export function farNote(city: string, lang: Lang): string {
+/**
+ * The plain line under a far receiver's address: it arrives in the city; it can be mailed; the receiver pays the
+ * mailing. Said to the receiver (the contract's §9.2 words) or, when the person in Guinea fills the form, about them.
+ */
+export function farNote(city: string, lang: Lang, reader: Side | "" = "receiver"): string {
+  if (reader === "sender") {
+    return lang === "fr"
+      ? `Loin de ${city} ? L’entreprise peut l’envoyer par la poste. Le destinataire paie l’envoi.`
+      : `Far from ${city}? The business can mail it. The receiver pays the mailing.`;
+  }
   return lang === "fr"
     ? `Si vous habitez loin de ${city}, l’entreprise peut vous l’envoyer par la poste. Vous payez l’envoi.`
     : `If you live far from ${city}, the business can mail it to you. You pay the mailing.`;
@@ -441,7 +449,12 @@ export function bringItText(office: string, originCity: string, lang: Lang): str
  * Guinea may read either). Free: nothing is sent by Laawol.
  */
 export function dropoffShareText(input: { office: string; address: string; originCity: string; code: string }, lang: Lang): string {
-  const parts = [text(input.office, 80), text(input.address, 200), text(input.originCity, 80)].filter((part, i, all) => part && all.indexOf(part) === i);
+  const office = text(input.office, 80);
+  const address = text(input.address, 200);
+  const city = text(input.originCity, 80);
+  // The city is said once: an office or address that already names it ("…, Kaloum, Conakry") does not get it again.
+  const named = (part: string) => part.toLowerCase().split(/,\s*/).includes(city.toLowerCase());
+  const parts = [office, address, city && !named(office) && !named(address) ? city : ""].filter((part, i, all) => part && all.indexOf(part) === i);
   const place = parts.join(", ");
   const code = text(input.code, 20);
   const en = `Bring the package to ${place}.${code ? ` Request ${code}.` : ""}`;

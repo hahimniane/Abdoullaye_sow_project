@@ -956,6 +956,7 @@ const TO_US_TRANSLATIONS: Record<string, string> = {
   "Name of the person in the USA": "Nom de la personne aux USA",
   "Their phone number": "Son numéro de téléphone",
   "Where does the person in America live?": "Où vit la personne en Amérique ?",
+  "Where do you live?": "Où habitez-vous ?",
   "Choose the state": "Choisissez l’État",
   "Choose the city": "Choisissez la ville",
   "Street (optional)": "Rue (facultatif)",

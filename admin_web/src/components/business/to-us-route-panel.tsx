@@ -158,6 +158,7 @@ export function ToUsRoutePanel({ businessId, canEdit, byLaawol = false, previewM
           <h2 data-no-translate>{routeText(ORIGIN_ID, l)}</h2>
         </div>
       </div>
+      <div className="to-us-route-body">
       {stored === null && !loadFailed && (
         <div className="empty-state"><RefreshCw className="spin" size={16} aria-hidden="true" /> Loading…</div>
       )}
@@ -257,6 +258,7 @@ export function ToUsRoutePanel({ businessId, canEdit, byLaawol = false, previewM
           )}
         </>
       )}
+      </div>
     </article>
   );
 }

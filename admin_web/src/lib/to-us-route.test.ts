@@ -238,6 +238,8 @@ test("the route's words in both languages", () => {
   assert.equal(customerPayerText("receiver", "guinea", "fr"), "Paie : la personne aux USA");
   assert.equal(customerPayerText("sender", "guinea", "en"), "Pays: the person in Guinea");
   assert.match(farNote("New York", "en"), /^If you live far from New York, the business can mail it to you\. You pay the mailing\.$/);
+  assert.equal(farNote("New York", "en", "sender"), "Far from New York? The business can mail it. The receiver pays the mailing.");
+  assert.equal(farNote("New York", "fr", "sender"), "Loin de New York ? L’entreprise peut l’envoyer par la poste. Le destinataire paie l’envoi.");
 });
 
 test("far means another state than the arrival city's", () => {
@@ -399,4 +401,11 @@ test("every read of a request by its link says the website can show Guinea -> US
   for (const path of ["../components/package-estimate-page.tsx", "../components/photo-later-block.tsx"]) {
     assert.match(read(path), /"getPackageRequestByToken"[^\n]*directions: \[\.\.\.TO_US_DIRECTIONS\]/, path);
   }
+});
+
+test("the drop-off share names the city once when the address already says it", () => {
+  const message = dropoffShareText({ office: "Kaloum office", address: "Avenue de la République, Kaloum, Conakry", originCity: "Conakry", code: "R-RNN68" }, "en");
+  assert.equal(message.split("\n")[0], "Bring the package to Kaloum office, Avenue de la République, Kaloum, Conakry. Request R-RNN68.");
+  const bare = dropoffShareText({ office: "Kaloum office", address: "Avenue de la République", originCity: "Conakry", code: "" }, "fr");
+  assert.equal(bare.split("\n")[0], "Apportez le colis à Kaloum office, Avenue de la République, Conakry.");
 });

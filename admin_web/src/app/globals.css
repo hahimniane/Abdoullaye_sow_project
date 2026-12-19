@@ -20182,11 +20182,11 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-arrival span { color: var(--ink, #1d2939); font-size: 14px; }
 .pkr-arrival.far { background: #fff7e6; }
 .pkr-arrival svg { flex: none; }
-.pkr-whatsapp-share { align-items: center; background: #1f7a3f; border-color: #1f7a3f; display: inline-flex; gap: 8px; justify-content: center; min-height: 52px; width: 100%; }
+.pkr-whatsapp-share { align-items: center; background: #1f7a3f; border-color: #1f7a3f; box-sizing: border-box; display: inline-flex; gap: 8px; justify-content: center; min-height: 52px; min-width: 0; text-align: center; white-space: normal; width: 100%; }
 .pkr-business-logo { overflow: hidden; }
 .pkr-business-logo img { height: 100%; object-fit: cover; width: 100%; }
 .pkr-business-total { color: var(--money) !important; font-weight: 700; }
-.pkr-to-us { background: #f7f9fc; border-radius: 12px; display: grid; gap: 10px; padding: 16px; }
+.pkr-to-us { background: #f7f9fc; border-radius: 12px; display: grid; gap: 10px; min-width: 0; padding: 16px; }
 .pkr-to-us p { margin: 0; }
 /* Guinea -> USA on the console's request cards (docs/GUINEA_TO_USA.md §9.3). */
 .pkq-to-us { display: grid; gap: 4px; }
@@ -20203,3 +20203,6 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .to-us-route .to-us-switch input { height: 22px; width: 22px; }
 .to-us-route .to-us-prices-title { font-size: 16px; margin: 8px 0 0; }
 .to-us-route .pkq-settings-block h4 { align-items: center; display: flex; gap: 6px; }
+.to-us-route-body { display: grid; gap: 14px; padding: 16px; }
+.to-us-route-body .plist-actions { margin-top: 0; }
+.to-us-route-body > *, .pkq-settings-block > * { min-width: 0; }

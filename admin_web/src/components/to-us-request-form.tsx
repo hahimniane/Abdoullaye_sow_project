@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, Check, CheckCircle2, ChevronRight, MapPin, MessageCircle, Plane, Plus, Store, Truck, User, Users, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, MapPin, MessageCircle, Plane, Plus, Store, Truck, User, Users, Wallet } from "lucide-react";
 
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { CatalogItemRows, OtherLineCard, WeightCategoriesGroup, fieldFlags } from "@/components/package-items";
@@ -125,7 +125,8 @@ export function DirectionChoice({ answer, onFromUs, onToUs }: { answer: ToUsAnsw
         <button className="pkr-travel-btn" onClick={onFromUs} type="button">
           <span aria-hidden="true" className="pkr-dir-art">
             <span>{countryFlag("US")}</span>
-            <Plane size={34} />
+            {/* Sea or air: the next screens ask. */}
+            <ArrowRight size={34} />
             <span>🌍</span>
           </span>
           <span className="pkr-travel-bar">
@@ -505,8 +506,9 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
       <section className="pkr-card" ref={cardRef}>
         {top("guinea")}
         <h2 className="pkr-person-title"><span aria-hidden="true" className="pkr-flag-big">{countryFlag(origin?.code || "GN")}</span><span data-no-translate>{senderInText(originId, lang)}</span></h2>
+        <div className="pkr-group">
         <label className="pkr-field">
-          <span data-no-translate>{senderNameLabel(originId, lang)}</span>
+          {draft.startedBy === "sender" ? <span>Your name</span> : <span data-no-translate>{senderNameLabel(originId, lang)}</span>}
           <input autoComplete={draft.startedBy === "sender" ? "name" : "off"} maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ senderName: event.target.value })} value={draft.senderName} {...fieldFlags(errors, ["sender_name_required"], "pkr-gn-name-error")} />
           <FieldError codes={errors} id="pkr-gn-name-error" show={["sender_name_required"]} />
         </label>
@@ -514,10 +516,12 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           error={errors.includes("sender_phone_invalid") ? REQUEST_ERROR_MESSAGES.sender_phone_invalid : undefined}
           id="pkr-gn-phone"
           initialCountryCode={origin?.callingCountry || "GN"}
-          label="Their WhatsApp number"
+          key={`gn-phone-${draft.startedBy}`}
+          label={draft.startedBy === "sender" ? "Your WhatsApp number" : "Their WhatsApp number"}
           onChange={(value) => update({ senderPhone: value })}
           value={draft.senderPhone}
         />
+        </div>
         <FieldError codes={errors} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <div className="pkr-actions">
@@ -537,8 +541,9 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
       <section className="pkr-card" ref={cardRef}>
         {top("usa")}
         <h2 className="pkr-person-title"><span aria-hidden="true" className="pkr-flag-big">{countryFlag("US")}</span><span>Receiver in the USA</span></h2>
+        <div className="pkr-group">
         <label className="pkr-field">
-          <span>Name of the person in the USA</span>
+          <span>{draft.startedBy === "receiver" ? "Your name" : "Name of the person in the USA"}</span>
           <input autoComplete={draft.startedBy === "receiver" ? "name" : "off"} maxLength={REQUEST_LIMITS.name} onChange={(event) => update({ receiverName: event.target.value })} value={draft.receiverName} {...fieldFlags(errors, ["receiver_name_required"], "pkr-us-name-error")} />
           <FieldError codes={errors} id="pkr-us-name-error" show={["receiver_name_required"]} />
         </label>
@@ -546,12 +551,14 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           error={errors.includes("receiver_phone_invalid") ? REQUEST_ERROR_MESSAGES.receiver_phone_invalid : undefined}
           id="pkr-us-phone"
           initialCountryCode="US"
-          label="Their phone number"
+          key={`us-phone-${draft.startedBy}`}
+          label={draft.startedBy === "receiver" ? "Your WhatsApp number" : "Their phone number"}
           onChange={(value) => update({ receiverPhone: value })}
           value={draft.receiverPhone}
         />
+        </div>
         <div className="pkr-group">
-          <h3 className="pkr-group-title"><span aria-hidden="true" className="pkr-pic pkr-pic-icon"><MapPin size={28} /></span><span>Where does the person in America live?</span></h3>
+          <h3 className="pkr-group-title"><span aria-hidden="true" className="pkr-pic pkr-pic-icon"><MapPin size={28} /></span><span>{draft.startedBy === "receiver" ? "Where do you live?" : "Where does the person in America live?"}</span></h3>
           <label className="pkr-field">
             <span>State</span>
             <select onChange={(event) => pickState(event.target.value)} value={code} {...fieldFlags(errors, ["receiver_state_invalid"], "pkr-us-state-error")}>
@@ -597,7 +604,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
               <Plane aria-hidden="true" size={20} />
               <div>
                 <strong data-no-translate>{arrivesInText(oneArrival.city, lang)}</strong>
-                {far && <span data-no-translate>{farNote(oneArrival.city, lang)}</span>}
+                {far && <span data-no-translate>{farNote(oneArrival.city, lang, draft.startedBy)}</span>}
               </div>
               {far && <Truck aria-hidden="true" className="pkr-arrival-mail" size={20} />}
             </div>
@@ -759,7 +766,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
         <div className="pkr-review-row">
           <div>
             <span className="pkr-review-mode"><Plane aria-hidden="true" size={18} /><strong data-no-translate>{arrivesInLine(chosen.arrival.city, lang)}</strong></span>
-            {far && <span data-no-translate>{farNote(chosen.arrival.city, lang)}</span>}
+            {far && <span data-no-translate>{farNote(chosen.arrival.city, lang, draft.startedBy)}</span>}
           </div>
         </div>
         <div className="pkr-review-row">

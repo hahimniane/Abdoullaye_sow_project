@@ -39,7 +39,7 @@ export function ToUsEstimateBlock({ view, lang, open, code }: { view: ToUsPublic
           <strong data-no-translate>{handover}</strong>
         </p>
       )}
-      {far && view.arrival.city && <p className="pkr-hint" data-no-translate>{farNote(view.arrival.city, lang)}</p>}
+      {far && view.arrival.city && <p className="pkr-hint" data-no-translate>{farNote(view.arrival.city, lang, view.startedBy)}</p>}
       {share && (
         <a className="primary-button pkr-whatsapp-share" href={share} rel="noopener noreferrer" target="_blank">
           <MessageCircle aria-hidden="true" size={18} /> Send the address on WhatsApp
