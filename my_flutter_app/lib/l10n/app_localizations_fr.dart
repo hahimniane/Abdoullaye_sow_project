@@ -27905,6 +27905,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get rqcSendAnyway => 'Envoyer quand même';
 
   @override
+  String get rqcMustAnswer => 'Répondez à la question pour envoyer.';
+
+  @override
   String get rqcNo => 'Non';
 
   @override

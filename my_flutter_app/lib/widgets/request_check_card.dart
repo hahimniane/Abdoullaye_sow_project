@@ -72,48 +72,60 @@ class RequestCheckCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
-          SizedBox(
-            height: 52,
-            child: OutlinedButton(
-              key: const Key('request-ai-check-send-anyway'),
-              onPressed: busy ? null : onSendAnyway,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.paper,
-                foregroundColor: AppColors.cobalt,
-                side: const BorderSide(color: AppColors.cobalt),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                ),
+          if (checkMustAnswer(questions))
+            Text(
+              l10n.rqcMustAnswer,
+              key: const Key('request-ai-check-must-answer'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: AppColors.muted,
               ),
-              child: busy
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Flexible(
-                          child: Text(
-                            l10n.prqSending,
-                            overflow: TextOverflow.ellipsis,
+            )
+          else
+            SizedBox(
+              height: 52,
+              child: OutlinedButton(
+                key: const Key('request-ai-check-send-anyway'),
+                onPressed: busy ? null : onSendAnyway,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.paper,
+                  foregroundColor: AppColors.cobalt,
+                  side: const BorderSide(color: AppColors.cobalt),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                  ),
+                ),
+                child: busy
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Flexible(
+                            child: Text(
+                              l10n.prqSending,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        l10n.rqcSendAnyway,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
                         ),
-                      ],
-                    )
-                  : Text(
-                      l10n.rqcSendAnyway,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
                       ),
-                    ),
+              ),
             ),
-          ),
         ],
       ),
     );

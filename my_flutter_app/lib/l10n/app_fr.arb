@@ -15819,6 +15819,10 @@
   "@rqcSendAnyway": {
     "description": "Send a package check card: sends the request as it is, without answering the questions."
   },
+  "rqcMustAnswer": "Répondez à la question pour envoyer.",
+  "@rqcMustAnswer": {
+    "description": "Quick check: shown instead of Send anyway when it asks if an item is a phone/laptop/tablet (owner 12/19)."
+  },
   "rqcNo": "Non",
   "@rqcNo": {
     "description": "Send a package check card: leaves the item as it is."

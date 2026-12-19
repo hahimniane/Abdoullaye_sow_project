@@ -213,10 +213,9 @@ void main() {
     expect(find.text('Quick check'), findsOneWidget);
     expect(find.text('Is this a phone?'), findsOneWidget);
     expect(find.byKey(const Key('request-send')), findsNothing);
-    expect(
-      find.byKey(const Key('request-ai-check-send-anyway')),
-      findsOneWidget,
-    );
+    // A phone is never sent without its price: no Send anyway (owner 12/19).
+    expect(find.byKey(const Key('request-ai-check-send-anyway')), findsNothing);
+    expect(find.text('Answer the question to send.'), findsOneWidget);
     expect(fake.of('submitPackageRequest'), isEmpty);
     // The same basket reuses the run the last look started.
     expect(fake.of('checkPackageRequestDraft'), hasLength(1));
@@ -249,7 +248,9 @@ void main() {
   });
 
   testWidgets('a failed check falls back to the word list (French); '
-      'Envoyer quand même sends, then the photo reminder', (tester) async {
+      'a phone must be answered: Non sends, then the photo reminder', (
+    tester,
+  ) async {
     final fake = _fake()
       ..refuse['checkPackageRequestDraft'] = FakePackageRequests.failure(
         'internal',
@@ -260,9 +261,11 @@ void main() {
     expect(find.text('Petite vérification'), findsOneWidget);
     expect(find.text('Est-ce un téléphone ?'), findsOneWidget);
     expect(find.text('Oui, un téléphone'), findsOneWidget);
-    expect(find.text('Envoyer quand même'), findsOneWidget);
+    expect(find.text('Envoyer quand même'), findsNothing);
+    expect(find.text('Répondez à la question pour envoyer.'), findsOneWidget);
     expect(fake.of('submitPackageRequest'), isEmpty);
-    await _tap(tester, 'request-ai-check-send-anyway');
+    await _tap(tester, 'request-ai-check-choice:wl-${_firstElseKey(fake)}:1');
+    await _tap(tester, 'request-send');
     await _withoutPhoto(tester);
     expect(fake.of('submitPackageRequest'), hasLength(1));
   });
@@ -415,6 +418,44 @@ void main() {
       await tester.tap(find.byKey(const Key('request-ai-check-send-anyway')));
       expect(answered, ['q-1:Oui, produits de beauté']);
       expect(anyway, 1);
+    });
+
+    testWidgets('a laptop question has no Send anyway (owner 12/19)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: RequestCheckCard(
+              questions: const [
+                CheckQuestion(
+                  id: 'q-1',
+                  itemId: 'l1',
+                  text: 'Is this a laptop?',
+                  choices: [
+                    CheckChoice('Yes, a laptop', CheckAction.setKind('laptop')),
+                    CheckChoice('No', CheckAction.keep()),
+                  ],
+                ),
+              ],
+              onAnswer: (_, _) {},
+              onSendAnyway: () => fail('no Send anyway for a laptop'),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const Key('request-ai-check-send-anyway')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('request-ai-check-must-answer')),
+        findsOneWidget,
+      );
+      expect(checkMustAnswer(const []), isFalse);
     });
 
     testWidgets('busy: nothing can be tapped twice', (tester) async {

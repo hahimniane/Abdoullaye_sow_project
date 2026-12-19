@@ -46056,6 +46056,12 @@ abstract class AppLocalizations {
   /// **'Send anyway'**
   String get rqcSendAnyway;
 
+  /// Quick check: shown instead of Send anyway when it asks if an item is a phone/laptop/tablet (owner 12/19).
+  ///
+  /// In en, this message translates to:
+  /// **'Answer the question to send.'**
+  String get rqcMustAnswer;
+
   /// Send a package check card: leaves the item as it is.
   ///
   /// In en, this message translates to:

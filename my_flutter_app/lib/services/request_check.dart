@@ -50,6 +50,20 @@ const checkSeaTargets = ['barrel', 'box', 'car'];
 final checkSetKinds = [...checkAirTargets, ...checkSeaTargets];
 const checkFields = ['description', 'model', 'paid', 'car', 'mode'];
 
+/// Things priced on what the customer paid (owner 12/19: a phone with no
+/// price never goes through).
+const checkPricedKinds = ['phone', 'laptop', 'tablet', 'electronics'];
+
+/// True when a question asks whether something is a phone / laptop / tablet /
+/// electronics: then there is no "Send anyway", the customer answers Yes
+/// (and writes the price) or No (owner 12/19, same as the website).
+bool checkMustAnswer(List<CheckQuestion> questions) => questions.any(
+  (q) => q.choices.any(
+    (c) =>
+        c.action.type == 'set_kind' && checkPricedKinds.contains(c.action.kind),
+  ),
+);
+
 const _limitItems = 30;
 const _limitDescription = 200;
 const _limitOtherText = 60;

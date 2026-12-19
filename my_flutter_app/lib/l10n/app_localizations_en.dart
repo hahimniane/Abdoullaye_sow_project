@@ -27503,6 +27503,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rqcSendAnyway => 'Send anyway';
 
   @override
+  String get rqcMustAnswer => 'Answer the question to send.';
+
+  @override
   String get rqcNo => 'No';
 
   @override
