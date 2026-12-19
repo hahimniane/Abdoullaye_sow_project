@@ -898,3 +898,7 @@ Add recurring failure modes, project-specific fake patterns, and useful commands
 ## Lesson: a form that saves to disk must never block navigation
 
 A screen that clears or saves a device draft (`shared_preferences`) must fire-and-forget it (`unawaited`). Awaiting a plugin call that has no test mock hangs the widget test and the sent page never shows. Widget tests pass a `RequestDraftStore` with a fake in-memory `RequestDraftStorage`. Long forms in a short test window: use `scrollUntilVisible`, not `ensureVisible`, for a button far below (the list builds lazily).
+
+## Lesson: test a time cap with plain pumps, never pumpAndSettle
+
+A widget test that proves "wait at most N seconds" (e.g. the 3 s check before Send) must tap with `tester.tap` + `tester.pump()` and then `pump(Duration)` just under and just over the cap. `pumpAndSettle` (or a helper that uses it) advances fake time past the cap before you can assert the wait. Hold the fake service with a `Completer` to make it slow. Simulator note: the iOS simulator's text action cannot type accented letters (é) into Flutter fields; type the ASCII form when the logic folds accents.
