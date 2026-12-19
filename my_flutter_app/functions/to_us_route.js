@@ -52,6 +52,12 @@ const SIDES = Object.freeze(["sender", "receiver"]);
 const HANDOVER = Object.freeze({UNDECIDED: "undecided", PICKUP: "pickup",
   MAIL: "mail"});
 const HANDOVERS = Object.freeze(Object.values(HANDOVER));
+/**
+ * What the person in the USA asked for on the form (owner 2026-12-19): pick
+ * it up in the arrival city, or have it mailed on (they pay the mailing).
+ * A wish, never the decision: staff start from it and may change it.
+ */
+const HANDOVER_WISHES = Object.freeze([HANDOVER.PICKUP, HANDOVER.MAIL]);
 
 /** The request row's update for the drop-off message to the sender. */
 const DROPOFF_UPDATE = "to_us_dropoff";
@@ -63,6 +69,8 @@ const LIMIT = Object.freeze({
   ADDRESS: 200,
   CITY: 80,
   STREET: 200,
+  // "Apt, suite, floor (optional)" (owner 2026-12-19): every address has one.
+  APARTMENT: 60,
   NOTE: 300,
   MAIL_CENTS: 1000000, // $10,000
 });
@@ -87,6 +95,7 @@ const TO_US_MESSAGES = Object.freeze({
   arrival_state_invalid: "Choose the US state where packages arrive.",
   air_prices_required: "Add at least one air price for this route.",
   handover_invalid: "Choose pickup or mail it on.",
+  handover_wish_invalid: "Choose: pick it up, or mail it to you.",
   mail_price_invalid: "Enter a mailing price between $0 and $10,000.",
   not_to_us: "This request is not a Guinea to USA request.",
   update_required: "Update the Laawol app to see this request.",
@@ -445,11 +454,17 @@ function validateSubmission(input, ctx) {
   const addressIn = isObject(data.receiver?.address) ?
     data.receiver.address : {};
   const street = String(addressIn.street ?? "").trim();
+  const apartment = String(addressIn.apartment ?? "").replace(/\s+/g, " ")
+      .trim();
   const city = String(addressIn.city ?? "").trim();
   const zip = text(addressIn.zip, 20);
-  if (street.length > LIMIT.STREET || city.length > LIMIT.CITY) {
+  if (street.length > LIMIT.STREET || city.length > LIMIT.CITY ||
+      apartment.length > LIMIT.APARTMENT) {
     add("text_too_long");
   }
+  // Optional: an older client never asks. Sent, it must be one of the two.
+  const wish = text(data.handoverWish, 20);
+  if (wish && !HANDOVER_WISHES.includes(wish)) add("handover_wish_invalid");
   if (!city) add("receiver_city_required");
   const state = usStateCode(addressIn.state);
   if (!state) add("receiver_state_invalid");
@@ -493,6 +508,7 @@ function validateSubmission(input, ctx) {
       payer,
       receiver: {...record.receiver, address: {
         street: street.slice(0, LIMIT.STREET),
+        apartment: apartment.slice(0, LIMIT.APARTMENT),
         city: city.slice(0, LIMIT.CITY),
         state,
         zip,
@@ -506,6 +522,8 @@ function validateSubmission(input, ctx) {
         receiverOutsideArrivalState: state !== option.arrival.state,
         handover: {mode: HANDOVER.UNDECIDED, mailCents: null, note: "",
           byUid: "", byName: "", atMs: 0},
+        // What the receiver asked for ("" when the form did not ask).
+        handoverWish: wish,
         dropoffMessage: {status: startedBy === "receiver" ? "pending" :
           "not_needed", atMs: Number(ctx.nowMs) || 0},
       },
@@ -727,6 +745,8 @@ function publicView(request) {
         HANDOVER.UNDECIDED,
       mailCents: Number.isInteger(handover.mailCents) ?
         handover.mailCents : null},
+      handoverWish: HANDOVER_WISHES.includes(request.toUs?.handoverWish) ?
+        request.toUs.handoverWish : "",
       dropoffMessageSent: text(request.toUs?.dropoffMessage?.status, 30) ===
         "queued",
     },
@@ -758,6 +778,7 @@ module.exports = {
   SIDES,
   HANDOVER,
   HANDOVERS,
+  HANDOVER_WISHES,
   DROPOFF_UPDATE,
   LIMIT,
   TO_US_MESSAGES,

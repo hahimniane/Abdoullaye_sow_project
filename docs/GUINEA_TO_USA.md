@@ -75,9 +75,10 @@ location: {id: "to_us_guinea", label, address}  // the Conakry office
 startedBy: "sender" | "receiver"
 payer: "sender" | "receiver"
 sender:   {name, phoneE164}                     // person in Guinea. NEVER sender.uid
-receiver: {name, phoneE164, address: {street, city, state, zip}}
+receiver: {name, phoneE164, address: {street, apartment, city, state, zip}}
                                                 // person in the USA; city+state required,
-                                                // street optional (≤200), zip optional (5 or 5-4)
+                                                // street optional (≤200), apartment optional (≤60,
+                                                // "Apt, suite, floor"), zip optional (5 or 5-4)
 ownerUid: "<uid>"                               // signed-in (non-anonymous) starter, either side
 toUs: {
   originId: "guinea",
@@ -86,6 +87,9 @@ toUs: {
   receiverOutsideArrivalState: bool,            // hint for staff: probably "mail it on"
   handover: {mode: "undecided"|"pickup"|"mail", mailCents: int|null, note,
              byUid, byName, atMs},
+  handoverWish: ""|"pickup"|"mail",            // what the person in the USA asked for on the
+                                                // form (owner 2026-12-19); staff's choice starts
+                                                // from it and may change it; "" = not asked
   dropoffMessage: {status, atMs}                // §5.2
 }
 ```
@@ -161,7 +165,8 @@ Only approved businesses with a complete, switched-on route. Errors:
 {direction: "to_us", businessId, originCountryId: "guinea",
  startedBy: "sender"|"receiver", payer: "sender"|"receiver",
  sender:   {name, phoneE164},                 // Guinea number, +224…
- receiver: {name, phoneE164, address: {street?, city, state, zip?}},
+ receiver: {name, phoneE164, address: {street?, apartment?, city, state, zip?}},
+ handoverWish?: "pickup"|"mail",              // far from the arrival city: the receiver's choice
  pieces: [...],                               // as any AIR request: priceItemId/quantity,
                                               // categoryId/weightLb, kind box + inside {…}
  language, channel, foundVia, idempotencyKey, photoPaths?, photoLater?}
@@ -174,6 +179,7 @@ Response: as today `{success, requestId, code, token, status, totalCents, replay
 Validation (all at once, `invalid-argument`, `details.reasons`):
 `origin_invalid`, `started_by_invalid`, `payer_invalid`,
 `receiver_city_required`, `receiver_state_invalid`, `receiver_zip_invalid`,
+`handover_wish_invalid`,
 `handoff_invalid` (a handoff other than bring_in sent),
 `ship_mode_invalid` (sea sent), plus every existing code
 (`sender_name_required`, `sender_phone_invalid`, `receiver_name_required`,
@@ -194,6 +200,8 @@ receiverCity, receiverState,
 toUs: {dropoff: {label, address, phoneE164, hours},
        arrival: {city, state},
        handover: {mode, mailCents},
+       handoverWish,                     // "" | "pickup" | "mail"
+
        dropoffMessageSent: bool}
 ```
 No street, no ZIP, no numbers beyond the office phone. Without `directions`
@@ -476,3 +484,18 @@ Points (Laawol points) on a to_us request go to its signed-in starter
    update would need another template.
 5. The drop-off template (§7): approve text + cost, or keep the free share
    button only.
+
+## 12. Additions of 2026-12-19 (website redesign)
+
+- **Apartment**: `receiver.address.apartment` (optional, ≤60, whitespace
+  collapsed). Shown to staff with the street (`composeAddressLine` order);
+  never on `/e/` (no street there either).
+- **Receiver's wish**: `handoverWish` on submit → `toUs.handoverWish`. The
+  form asks only when the receiver lives in another state than the arrival
+  city ("I pick it up in New York" / "Mail it to me"); near it sends
+  `pickup`. Staff's hand-over editor starts from it while undecided.
+- **Price paid in GNF**: an `inside.electronics` row may carry
+  `currency: "GNF"` (absent = USD, as before). `paidCents` is then the francs
+  ×100, up to 1,000,000,000 GNF. Descriptions read "8,000,000 GNF" /
+  "8 000 000 GNF". Any other currency → `inside_invalid`. The app's
+  `package_inside.dart` must learn the field before it reads to_us pieces.

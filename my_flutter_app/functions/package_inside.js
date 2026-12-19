@@ -19,6 +19,10 @@ const ELECTRONICS = Object.freeze(["phone", "laptop", "tablet", "electronics"]);
 const GOODS = Object.freeze(
     ["clothes", "shoes", "food", "beauty", "medicine", "other"]);
 
+// The money a price paid is in: dollars unless the row says GNF (a phone
+// bought in Conakry). USD is never stored (absent = USD, as before).
+const PAID_CURRENCIES = Object.freeze(["USD", "GNF"]);
+
 const LABELS = Object.freeze({
   phone: {en: "Phone", fr: "Téléphone"},
   laptop: {en: "Laptop", fr: "Ordinateur portable"},
@@ -36,6 +40,9 @@ const INSIDE_LIMIT = Object.freeze({
   QUANTITY: 50,
   // $100,000 for one item: far above any phone, below a typo of extra zeros.
   PAID_CENTS: 10000000,
+  // The same idea in Guinean francs (Guinea -> USA, docs/GUINEA_TO_USA.md
+  // §9.2): 1,000,000,000 GNF, kept as hundredths like every paidCents.
+  PAID_CENTS_GNF: 100000000000,
   OTHER_TEXT: 60,
   // "Which one?" under a phone, laptop or tablet (owner 2026-12-18): optional.
   MODEL_TEXT: 40,
@@ -110,13 +117,19 @@ function cleanInside(raw) {
       add("inside_quantity_invalid");
       continue;
     }
+    const currencyTyped = words(row?.currency, 10).toUpperCase() || "USD";
+    if (!PAID_CURRENCIES.includes(currencyTyped)) {
+      add("inside_invalid");
+      continue;
+    }
     const paid = row?.paidCents;
     if (paid === undefined || paid === null || paid === "") {
       add("inside_paid_required");
       continue;
     }
-    if (!Number.isInteger(paid) || paid < 1 ||
-        paid > INSIDE_LIMIT.PAID_CENTS) {
+    const most = currencyTyped === "GNF" ? INSIDE_LIMIT.PAID_CENTS_GNF :
+      INSIDE_LIMIT.PAID_CENTS;
+    if (!Number.isInteger(paid) || paid < 1 || paid > most) {
       add("inside_paid_invalid");
       continue;
     }
@@ -127,6 +140,7 @@ function cleanInside(raw) {
     }
     const model = words(modelTyped, INSIDE_LIMIT.MODEL_TEXT);
     electronics.push({id, quantity, paidCents: paid,
+      ...(currencyTyped === "GNF" ? {currency: "GNF"} : {}),
       ...(model ? {model} : {})});
   }
   const goods = [];
@@ -177,6 +191,22 @@ function dollars(cents) {
 }
 
 /**
+ * A price paid in its own money: "$900" or "8,000,000 GNF" ("8 000 000 GNF"
+ * in French; francs have no hundredths).
+ *
+ * @param {object} row An electronics row {paidCents, currency?}.
+ * @param {string} lang "en" | "fr".
+ * @return {string}
+ */
+function paidText(row, lang) {
+  if (row.currency !== "GNF") return dollars(row.paidCents);
+  const francs = Math.round(row.paidCents / 100);
+  const grouped = String(francs).replace(/\B(?=(\d{3})+(?!\d))/g,
+      lang === "fr" ? " " : ",");
+  return `${grouped} GNF`;
+}
+
+/**
  * The words a business reads where it reads a description: "Phone, bought
  * for $900 · Clothes, Shoes · about 40 lb". In the customer's language,
  * like any description the customer types.
@@ -193,7 +223,7 @@ function insideSummary(inside, lang) {
   for (const row of inside.electronics || []) {
     const kind = row.model ? `${label(row.id)} (${row.model})` : label(row.id);
     const name = row.quantity > 1 ? `${row.quantity} × ${kind}` : kind;
-    const paid = dollars(row.paidCents);
+    const paid = paidText(row, lang);
     parts.push(fr ?
       `${name}, acheté${row.quantity > 1 ? "s" : ""} ${paid}${
         row.quantity > 1 ? " chacun" : ""}` :
@@ -216,6 +246,8 @@ module.exports = {
   GOODS,
   LABELS,
   INSIDE_LIMIT,
+  PAID_CURRENCIES,
   cleanInside,
+  paidText,
   insideSummary,
 };

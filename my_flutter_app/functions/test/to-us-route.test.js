@@ -182,7 +182,8 @@ describe("submission", () => {
     assert.equal(r.startedBy, "receiver");
     assert.equal(r.payer, "receiver");
     assert.deepEqual(r.sender, {name: "Mamadou Bah", phoneE164: "+224620000099"});
-    assert.deepEqual(r.receiver.address, {street: "12 Main St", city: "Phoenix", state: "AZ", zip: "85001"});
+    assert.deepEqual(r.receiver.address, {street: "12 Main St", apartment: "", city: "Phoenix", state: "AZ", zip: "85001"});
+    assert.equal(r.toUs.handoverWish, "", "the form did not ask");
     assert.equal(r.toUs.receiverOutsideArrivalState, true);
     assert.equal(r.toUs.handover.mode, "undecided");
     assert.equal(r.toUs.dropoffMessage.status, "pending");
@@ -206,6 +207,43 @@ describe("submission", () => {
     assert.deepEqual(out.errors, []);
     assert.equal(out.record.pieces[0].estimateCents, null, "priced by the business");
     assert.match(out.record.pieces[0].description, /Phone, bought for \$300/);
+  });
+
+  it("keeps the apartment and what the receiver asked for (pickup or mail it on)", () => {
+    const out = validate(submission({handoverWish: "mail",
+      receiver: {name: "Aissatou Bah", phoneE164: "+16465550123",
+        address: {street: "12 Main St", apartment: "  Apt   4B ", city: "Phoenix", state: "AZ", zip: "85001"}}}));
+    assert.deepEqual(out.errors, []);
+    assert.equal(out.record.receiver.address.apartment, "Apt 4B");
+    assert.equal(out.record.toUs.handoverWish, "mail");
+    assert.equal(out.record.toUs.handover.mode, "undecided", "a wish, never the decision");
+    const view = pr.publicRequestView("r1", {...out.record, status: "new"}, {});
+    assert.equal(view.toUs.handoverWish, "mail");
+    assert.ok(!JSON.stringify(view).includes("Apt 4B"), "no street or apartment on /e/");
+    assert.equal(validate(submission({handoverWish: "pickup"})).record.toUs.handoverWish, "pickup");
+    assert.deepEqual(validate(submission({handoverWish: "drone"})).errors, ["handover_wish_invalid"]);
+    const long = validate(submission({receiver: {name: "A", phoneE164: "+16465550123",
+      address: {city: "Phoenix", state: "AZ", apartment: "x".repeat(61)}}}));
+    assert.deepEqual(long.errors, ["text_too_long"]);
+  });
+
+  it("a phone bought in Conakry says its price in Guinean francs", () => {
+    const out = validate(submission({pieces: [{kind: "box", description: "", inside: {
+      electronics: [{id: "phone", quantity: 1, paidCents: 800000000, currency: "GNF", model: "iPhone 13"}], goods: []}}]}));
+    assert.deepEqual(out.errors, []);
+    assert.deepEqual(out.record.pieces[0].inside.electronics, [{id: "phone", quantity: 1, paidCents: 800000000, currency: "GNF", model: "iPhone 13"}]);
+    assert.match(out.record.pieces[0].description, /Phone \(iPhone 13\), bought for 8,000,000 GNF/);
+    const fr = validate(submission({language: "fr", pieces: [{kind: "box", description: "", inside: {
+      electronics: [{id: "laptop", quantity: 1, paidCents: 500000000, currency: "GNF"}], goods: []}}]}));
+    assert.match(fr.record.pieces[0].description, /acheté 5 000 000 GNF/);
+    // Dollars stay as before (no currency stored); a GNF price may be far above the dollar cap.
+    const usd = validate(submission({pieces: [{kind: "box", description: "", inside: {
+      electronics: [{id: "phone", quantity: 1, paidCents: 30000, currency: "USD"}], goods: []}}]}));
+    assert.deepEqual(usd.record.pieces[0].inside.electronics, [{id: "phone", quantity: 1, paidCents: 30000}]);
+    assert.deepEqual(validate(submission({pieces: [{kind: "box", description: "", inside: {
+      electronics: [{id: "phone", quantity: 1, paidCents: 800000000}], goods: []}}]})).errors, ["inside_paid_invalid"]);
+    assert.deepEqual(validate(submission({pieces: [{kind: "box", description: "", inside: {
+      electronics: [{id: "phone", quantity: 1, paidCents: 100, currency: "EUR"}], goods: []}}]})).errors, ["inside_invalid"]);
   });
 
   it("refuses every problem at once", () => {
@@ -333,6 +371,7 @@ describe("views, money and lines", () => {
     assert.equal(view.receiverState, "AZ");
     assert.deepEqual(view.toUs.arrival, {city: "New York", state: "NY"});
     assert.equal(view.toUs.handover.mode, "undecided");
+    assert.equal(view.toUs.handoverWish, "");
     assert.ok(!JSON.stringify(view).includes("12 Main St"));
     assert.ok(!JSON.stringify(view).includes("+1646"));
     // Any other request: none of it.
