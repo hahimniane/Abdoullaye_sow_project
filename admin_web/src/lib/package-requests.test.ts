@@ -530,6 +530,8 @@ test("the counter's request code is normalised as on the server, and looked up b
 test("every request screen string has a French translation", () => {
   const files = [
     "src/components/package-request-form.tsx",
+    "src/components/package-items.tsx",
+    "src/components/to-us-request-form.tsx",
     "src/components/package-estimate-page.tsx",
     "src/components/business/package-requests-panel.tsx",
     // Box sizes, the box designer and Pay now (docs/PACKAGE_BOX_SIZES_PAY_NOW.md).

@@ -944,8 +944,52 @@ const ADDRESS_ENTRY_TRANSLATIONS: Record<string, string> = {
   "Search instead": "Rechercher plutôt",
 };
 
+// Guinea -> USA by air (docs/GUINEA_TO_USA.md §9): the customer form, the /e/ page and the console.
+// Shared by the text and attribute dictionaries.
+const TO_US_TRANSLATIONS: Record<string, string> = {
+  "From the USA to Africa": "Des USA vers l’Afrique",
+  "By plane only": "Par avion seulement",
+  "Who are you?": "Qui êtes-vous ?",
+  "I am in the USA. I receive.": "Je suis aux USA. Je reçois.",
+  "Their WhatsApp number": "Son numéro WhatsApp",
+  "Receiver in the USA": "Destinataire aux USA",
+  "Name of the person in the USA": "Nom de la personne aux USA",
+  "Their phone number": "Son numéro de téléphone",
+  "Where does the person in America live?": "Où vit la personne en Amérique ?",
+  "Choose the state": "Choisissez l’État",
+  "Choose the city": "Choisissez la ville",
+  "Street (optional)": "Rue (facultatif)",
+  "ZIP code (optional)": "Code postal (facultatif)",
+  "Who pays?": "Qui paie ?",
+  "I pay": "Je paie",
+  "The other person pays": "L’autre personne paie",
+  "You pay the business, not Laawol.": "Vous payez l’entreprise, pas Laawol.",
+  "Nothing to pay now. You pay the business, not Laawol.": "Rien à payer maintenant. Vous payez l’entreprise, pas Laawol.",
+  "The people": "Les deux personnes",
+  "Send the address on WhatsApp": "Envoyer l’adresse sur WhatsApp",
+  // Errors (lib/package-requests.ts REQUEST_ERROR_MESSAGES).
+  "Say who you are.": "Dites qui vous êtes.",
+  "Say who pays.": "Dites qui paie.",
+  "Enter the city.": "Entrez la ville.",
+  "Choose the state.": "Choisissez l’État.",
+  "Enter 5 numbers.": "Entrez 5 chiffres.",
+  "This business does not fly from Guinea now.": "Cette entreprise ne fait pas Guinée → USA en ce moment.",
+  "Choose one business.": "Choisissez une seule entreprise.",
+  "Update the app to see this.": "Mettez l’app à jour pour voir ceci.",
+  // The route settings and the hand-over (lib/to-us-route.ts TO_US_SETTINGS_MESSAGES).
+  "Enter your office address in Conakry.": "Entrez l’adresse de votre bureau à Conakry.",
+  "Enter the office phone with its country code.": "Entrez le téléphone du bureau avec son indicatif.",
+  "Enter the US city where packages arrive.": "Entrez la ville des USA où arrivent les colis.",
+  "Choose the US state where packages arrive.": "Choisissez l’État des USA où arrivent les colis.",
+  "Add at least one air price for this route.": "Ajoutez au moins un prix avion pour ce trajet.",
+  "Choose pickup or mail it on.": "Choisissez le retrait ou l’envoi par la poste.",
+  "Enter a mailing price between $0 and $10,000.": "Entrez un prix d’envoi entre 0 $ et 10 000 $.",
+  "This request is not a Guinea to USA request.": "Cette demande n’est pas une demande Guinée → USA.",
+};
+
 export const TEXT_TRANSLATIONS: Record<string, string> = {
   ...ADDRESS_ENTRY_TRANSLATIONS,
+  ...TO_US_TRANSLATIONS,
   // Laawol points (customer/points-panel.tsx).
   "Points": "Points",
   "Laawol points and rewards": "Points Laawol et récompenses",
@@ -7883,6 +7927,7 @@ Object.assign(TEXT_TRANSLATIONS, {
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
   ...ADDRESS_ENTRY_TRANSLATIONS,
+  ...TO_US_TRANSLATIONS,
   "Example: show the label": "Exemple : montrez l’étiquette",
   "Your photo": "Votre photo",
   "Invite code": "Code d’invitation",
@@ -7992,6 +8037,8 @@ export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
 // than one English source must name its English here; french-dom.test.ts fails
 // on any new ambiguous pair that is not resolved in this table.
 export const REVERSE_PREFERENCES: Record<string, string> = {
+  // Guinea -> USA's "ZIP code (optional)" says what the older address form's label says.
+  "Code postal (facultatif)": "Postal code (optional)",
   // Support's button and the request messages' mic say the same in French.
   "Enregistrer un message vocal": "Record voice note",
   // "Ajouter un colis" also says "Add a package" (air, docs/PACKAGE_INSIDE.md).

@@ -780,6 +780,17 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   photo_not_asked: "The business did not ask for a photo of that piece.",
   photo_piece_unknown: "That piece is not on the request.",
   photo_bytes_invalid: "Use a JPEG, PNG or WebP photo.",
+  // Guinea -> USA by air (docs/GUINEA_TO_USA.md §9.2).
+  started_by_invalid: "Say who you are.",
+  payer_invalid: "Say who pays.",
+  receiver_city_required: "Enter the city.",
+  receiver_state_invalid: "Choose the state.",
+  receiver_zip_invalid: "Enter 5 numbers.",
+  to_us_route_unavailable: "This business does not fly from Guinea now.",
+  to_us_ask_unavailable: "Choose one business.",
+  origin_invalid: "Refresh the page and send again.",
+  direction_invalid: "Refresh the page and send again.",
+  update_required: "Update the app to see this.",
 };
 
 export const REQUEST_GENERIC_ERROR = "Something went wrong. Try again.";

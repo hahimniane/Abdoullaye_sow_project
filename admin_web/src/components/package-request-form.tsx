@@ -1,6 +1,6 @@
 "use client";
 
-import { deviceStorage, loadPackageOptions, readCachedPackageOptions } from "@/lib/package-request-options";
+import { deviceStorage, loadPackageOptions, readCachedPackageOptions, writeCachedPackageOptions } from "@/lib/package-request-options";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import { ArrowLeft, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, Tv, X } from "lucide-react";
@@ -16,9 +16,9 @@ import { BoxLineCard } from "@/components/box-designer/box-line-card";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { PhotoLaterBlock } from "@/components/photo-later-block";
 import { PhotoReminderDialog } from "@/components/photo-reminder-dialog";
-import { RequestPhotoStrip } from "@/components/request-photo-strip";
-import { PackageInsidePicker } from "@/components/package-inside-picker";
-import { emptyInside } from "@/lib/package-inside";
+import { CatalogItemRows, OtherLineCard, WeightCategoriesGroup, fieldFlags } from "@/components/package-items";
+import { DirectionChoice, ToUsRequestForm } from "@/components/to-us-request-form";
+import { readToUsAnswer, takeToUsDraft, toUsCacheKey, type ToUsAnswer, type ToUsDraft, type ToUsStep } from "@/lib/to-us-route";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { functions } from "@/lib/firebase";
 import { phoneCountryForDestination } from "@/lib/container-manifest";
@@ -30,17 +30,14 @@ import {
   addBoxLine,
   addCar,
   addOtherLine,
-  addWeightLine,
   airOffered,
   seaOffered,
   startMode,
-  applySizePreset,
   barrelQuantity,
   buildCatalog,
   acceptingHeading,
   acceptingText,
   catalogWeightUnit,
-  categoryLabel,
   chooseCountry,
   chooseHandoff,
   chooseMode,
@@ -51,8 +48,6 @@ import {
   departureText,
   emptySendDraft,
   handoffProblems,
-  includedLbText,
-  itemQuantity,
   hasPhotos,
   itemsProblems,
   limitedRows,
@@ -68,14 +63,11 @@ import {
   pieceCount,
   ratingText,
   setBarrelQuantity,
-  setItemQuantity,
-  setWeightUnit,
   sentView,
   showMoreText,
   submitPayload,
   priceBreakdown,
   totalText,
-  typeWeight,
   visibleRows,
   whenProblems,
   whenText,
@@ -136,7 +128,7 @@ import { markerFor, markerOf, moveToStep, popToEntry, startHistory, type StepHis
 import { DRAFT_STEPS } from "@/lib/package-draft-store";
 import { progressOf, progressText } from "@/lib/package-progress";
 import { gapTitle, modeAfterCountry, modeGap, modeTap, modeIsAsked, nearbyLabel, nearbyNote, otherModeLabel, travelWord } from "@/lib/ship-mode-choice";
-import { airOnlyNote, shipModeLine, paymentNote, receiverPhoneHelp, trustLine, whatIsItError } from "@/lib/package-form-copy";
+import { airOnlyNote, shipModeLine, paymentNote, receiverPhoneHelp, trustLine } from "@/lib/package-form-copy";
 import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
 import { carsOnly,
   MAX_CARS,
@@ -153,7 +145,6 @@ import { carsOnly,
   CARS_ONLY_NOTICE,
 } from "@/lib/package-cars";
 import { BOX_PHOTO_LIMIT, boxPricesOf, lowestBoxPrices, type BoxLine } from "@/lib/package-box";
-import { SIZE_PRESETS } from "@/lib/package-price-list";
 import {
   REQUEST_ERROR_MESSAGES,
   REQUEST_ERROR_STEP,
@@ -241,10 +232,6 @@ function FieldError({ codes, show, id, text }: { codes: string[]; show: string[]
   return <small className="customer-field-error" id={id} role="alert">{text ?? REQUEST_ERROR_MESSAGES[code]}</small>;
 }
 
-/** Whether a field has one of these errors: it gets the red outline, aria-invalid and aria-describedby. */
-function fieldFlags(codes: string[], show: string[], id: string): { "aria-invalid"?: true; "aria-describedby"?: string; className?: string } {
-  return show.some((c) => codes.includes(c)) ? { "aria-invalid": true, "aria-describedby": id, className: "pkr-invalid" } : {};
-}
 
 /** How long the list of businesses may load before the spinner turns into an error with Retry. */
 const OPTIONS_SAFETY_MS = 6000;
@@ -343,6 +330,42 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const cardRef = useRef<HTMLElement | null>(null);
 
   const viaBusiness = business !== null;
+
+  // Guinea -> USA by air (docs/GUINEA_TO_USA.md §9.1): asked first, only when a business offers the route. The
+  // route's own answer is kept on the device like the other one; an older server answers with today's rows, which
+  // readToUsAnswer drops (so the choice never shows there).
+  const [toUs, setToUs] = useState<ToUsAnswer | null>(() => {
+    const kept = readCachedPackageOptions(deviceStorage(), toUsCacheKey(slug), Date.now());
+    return kept ? readToUsAnswer(kept) : null;
+  });
+  // "" until the customer answers (a country tapped or a kept form answers "From the USA"); "choose" after Back.
+  const [direction, setDirection] = useState<"" | "choose" | "from_us" | "to_us">("");
+  const [toUsKept, setToUsKept] = useState<{ draft: ToUsDraft; step: ToUsStep } | null>(null);
+  useEffect(() => {
+    // A language switch reloaded the page in the middle of a Guinea -> USA form: it comes back where it was.
+    const kept = takeToUsDraft(deviceStorage(), Date.now());
+    if (kept) {
+      setToUsKept(kept);
+      setDirection("to_us");
+    }
+  }, []);
+  useEffect(() => {
+    let active = true;
+    fetchPackageOptions({ direction: "to_us", ...(slug ? { slug } : {}) })
+      .then((raw) => {
+        if (!active) return;
+        const answer = readToUsAnswer(raw);
+        setToUs(answer);
+        if (answer.options.length > 0) writeCachedPackageOptions(deviceStorage(), toUsCacheKey(slug), raw, Date.now());
+      })
+      .catch(() => {
+        // The other direction still works; the choice just is not offered.
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+  const toUsOffered = (toUs?.options.length ?? 0) > 0;
 
   useEffect(() => {
     let active = true;
@@ -1282,6 +1305,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card" ref={cardRef}>
         {progressBar}
+        {toUsOffered && <button className="text-button pkr-back" onClick={() => setDirection("choose")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>}
         <h2>{ONE_DOOR_CARS && carsAnywhere ? "Send a package or a car" : "Send a package"}</h2>
         {/* Short, so the country buttons sit above the fold on a phone; the full payment sentence comes later. */}
         <p className="pkr-nothing-now"><Check aria-hidden="true" size={16} strokeWidth={3} /><span>Nothing to pay now.</span></p>
@@ -1414,7 +1438,6 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   if (step === "items") {
     const count = pieceCount(draft.lines);
-    const weightLines = draft.lines.filter((line): line is Extract<BasketLine, { type: "weight" }> => line.type === "weight");
     const otherLines = draft.lines.filter((line): line is Extract<BasketLine, { type: "other" }> => line.type === "other");
     const boxLines = draft.lines.filter((line): line is BoxLine => line.type === "box");
     const carLines = draft.lines.filter((line): line is CarLine => line.type === "car");
@@ -1446,22 +1469,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 />
               </div>
             )}
-            {catalog.items.map((entry) => {
-              const limit = includedLbText(entry, lang, weightUnit);
-              return (
-                <div className="pkr-item" key={entry.key}>
-                  <span className="pkr-item-name">
-                    <strong data-no-translate>{entry.label}</strong>
-                    <small data-no-translate>{[categoryLabel(entry.categoryId, lang), limit].filter(Boolean).join(" · ")}</small>
-                  </span>
-                  <QuantityStepper
-                    label={entry.label}
-                    onChange={(n) => setLines((lines) => setItemQuantity(lines, entry, n))}
-                    value={itemQuantity(draft.lines, entry.key)}
-                  />
-                </div>
-              );
-            })}
+            <CatalogItemRows items={catalog.items} lang={lang} lines={draft.lines} onLines={setLines} weightUnit={weightUnit} />
           </div>
         )}
 
@@ -1490,57 +1498,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         )}
 
         {catalog.categories.length > 0 && (
-          <div className="pkr-group">
-            <h3>{weightUnit === "kg" ? "Priced by the kilo" : "Priced by the pound"}</h3>
-            <div className="pkr-catalog">
-              {catalog.categories.map((categoryId) => (
-                <div className="pkr-item" key={categoryId}>
-                  <span className="pkr-item-name">
-                    <strong data-no-translate>{categoryLabel(categoryId, lang)}</strong>
-                    <small>Weighed at drop-off</small>
-                  </span>
-                  <button className="secondary-button" onClick={() => setLines((lines) => addWeightLine(lines, categoryId, weightUnit))} type="button">
-                    <Plus size={16} aria-hidden="true" /> Add
-                  </button>
-                </div>
-              ))}
-            </div>
-            {weightLines.map((line) => (
-              <article className="pkr-piece" key={line.key}>
-                <header>
-                  <span className="pkr-item-name">
-                    <strong data-no-translate>{categoryLabel(line.categoryId, lang)}</strong>
-                    <small>{weightUnit === "kg" ? "Priced by the kilo" : "Priced by the pound"}</small>
-                  </span>
-                  <button aria-label="Remove this piece" className="icon-button" onClick={() => setLines((lines) => lines.filter((row) => row.key !== line.key))} type="button">
-                    <Trash2 size={16} aria-hidden="true" />
-                  </button>
-                </header>
-                <fieldset className="pkr-segments">
-                  <legend>Size</legend>
-                  {SIZE_PRESETS.map((preset) => (
-                    <label className={line.sizePreset === preset.id ? "active" : ""} key={preset.id}>
-                      <input checked={line.sizePreset === preset.id} name={`pkr-size-${line.key}`} onChange={() => updateLine(line.key, (row) => (row.type === "weight" ? applySizePreset(row, preset.id) : row))} type="radio" />
-                      <span data-no-translate>{lang === "fr" ? preset.fr : preset.en} · {lang === "fr" ? String(preset[line.weightUnit]).replace(".", ",") : preset[line.weightUnit]} {line.weightUnit}</span>
-                    </label>
-                  ))}
-                </fieldset>
-                <fieldset className="pkr-segments">
-                  <legend>Weight unit</legend>
-                  {(["lb", "kg"] as const).map((unit) => (
-                    <label className={line.weightUnit === unit ? "active" : ""} key={unit}>
-                      <input checked={line.weightUnit === unit} name={`pkr-unit-${line.key}`} onChange={() => updateLine(line.key, (row) => (row.type === "weight" ? setWeightUnit(row, unit) : row))} type="radio" />
-                      <span>{unit === "kg" ? "Kilos (kg)" : "Pounds (lb)"}</span>
-                    </label>
-                  ))}
-                </fieldset>
-                <label className="pkr-field">
-                  <span>{line.weightUnit === "kg" ? "Weight in kilos" : "Weight in pounds"}</span>
-                  <input inputMode="decimal" maxLength={7} onChange={(event) => updateLine(line.key, (row) => (row.type === "weight" ? typeWeight(row, event.target.value) : row))} value={line.weightLb} />
-                </label>
-              </article>
-            ))}
-          </div>
+          <WeightCategoriesGroup categories={catalog.categories} lang={lang} lines={draft.lines} onLines={setLines} onUpdateLine={updateLine} weightUnit={weightUnit} />
         )}
 
         {carsOk && (
@@ -1574,49 +1532,20 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </h3>
           <p className="pkr-hint">{sea ? "By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp." : "Tap what is inside each package. The business sends you its price on WhatsApp."}</p>
           {otherLines.map((line) => (
-            <article className="pkr-piece" key={line.key}>
-              <header>
-                <strong>{sea ? "Something else" : "Package"}</strong>
-                <button aria-label="Remove this piece" className="icon-button" disabled={sending} onClick={() => setLines((lines) => lines.filter((row) => row.key !== line.key))} type="button">
-                  <Trash2 size={16} aria-hidden="true" />
-                </button>
-              </header>
-              {sea ? (
-                <label className="pkr-field">
-                  <span>What is it?</span>
-                  <input
-                    maxLength={REQUEST_LIMITS.description}
-                    onChange={(event) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))}
-                    placeholder="e.g. a TV, a generator, a mattress"
-                    value={line.description}
-                    {...fieldFlags(line.description.trim() === "" ? shownItems : [], ["piece_description_required"], `pkr-what-${line.key}-error`)}
-                  />
-                  <small>Write the name of the thing.</small>
-                  {line.description.trim() === "" && shownItems.includes("piece_description_required") && (
-                    <small className="customer-field-error" data-no-translate id={`pkr-what-${line.key}-error`} role="alert">{whatIsItError(lang)}</small>
-                  )}
-                </label>
-              ) : (
-                <PackageInsidePicker
-                  disabled={sending}
-                  lang={lang}
-                  lineKey={line.key}
-                  onChange={(inside) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, inside } : row))}
-                  showErrors={tried === "items"}
-                  value={line.inside ?? emptyInside(weightUnit)}
-                />
-              )}
-              <RequestPhotoStrip
-                disabled={sending}
-                hint={sea ? "A photo, if you can. With a photo the business can give its price faster." : "Optional, up to 5 photos. Only the business sees them."}
-                limit={REQUEST_LIMITS.photosPerPiece}
-                lineKey={line.key}
-                remind
-                onAdd={(files) => addPhotos(line, files)}
-                onRemove={(photoKey) => removePhoto(line.key, photoKey)}
-                photos={line.photos}
-              />
-            </article>
+            <OtherLineCard
+              key={line.key}
+              lang={lang}
+              line={line}
+              onAddPhotos={(files) => addPhotos(line, files)}
+              onRemove={() => setLines((lines) => lines.filter((row) => row.key !== line.key))}
+              onRemovePhoto={(photoKey) => removePhoto(line.key, photoKey)}
+              onUpdateLine={updateLine}
+              sea={sea}
+              sending={sending}
+              showErrors={tried === "items"}
+              shownItems={shownItems}
+              weightUnit={weightUnit}
+            />
           ))}
           <button className="secondary-button pkr-add" disabled={sending} onClick={() => setLines((lines) => addOtherLine(lines, sea ? "other" : "box"))} type="button">
             <Plus size={16} aria-hidden="true" /> {sea ? "Add something else" : "Add a package"}
@@ -2154,6 +2083,27 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   const photoCopy = photoReminder ? photoReminderCopy(photoReminder.titles, lang) : null;
   const anyPhoto = draft.lines.some((line) => hasPhotos(line) && line.photos.length > 0);
+  // Which way the package goes: asked first when the route exists, until the customer started the other form.
+  const startedFromUs = draft.countryId !== "" || step !== "where" || resume !== null;
+  const way = !toUsOffered ? "from_us" : direction === "" ? (startedFromUs ? "from_us" : "choose") : direction;
+  if (way === "to_us" && toUs && toUsOffered) {
+    return (
+      <ToUsRequestForm
+        answer={toUs}
+        initial={toUsKept}
+        onBack={() => {
+          setToUsKept(null);
+          setDirection("choose");
+        }}
+        senderName={senderName}
+        senderPhone={senderPhone}
+        viaBusiness={viaBusiness}
+      />
+    );
+  }
+  if (way === "choose" && toUs) {
+    return <DirectionChoice answer={toUs} onFromUs={() => setDirection("from_us")} onToUs={() => setDirection("to_us")} />;
+  }
   return (
     <>
       {resume && step !== "sent" && (

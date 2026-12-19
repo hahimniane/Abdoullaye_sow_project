@@ -20159,3 +20159,30 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .wa-waiting-open { align-items: center; color: #b91c1c; display: inline-flex; font-weight: 600; gap: 4px; min-height: 44px; }
 .wa-waiting-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
 .wa-waiting-oldest { color: #6b7280; font-size: 13px; margin: 0 0 4px; }
+
+/* Guinea -> USA by air (docs/GUINEA_TO_USA.md §9): the direction buttons are the "Sea or Air?" photo buttons with
+   flags and a plane for the picture; a route badge on each screen; the arrival line under the US address. */
+.pkr-dir-art {
+  align-items: center;
+  background: linear-gradient(135deg, #0b3a6e 0%, #032346 100%);
+  display: flex;
+  font-size: 44px;
+  gap: 14px;
+  justify-content: center;
+  line-height: 1;
+  min-height: 112px;
+}
+.pkr-dir-art svg { color: #fff; }
+.pkr-route-badge { align-items: center; background: var(--mist); border-radius: 999px; color: var(--brand); display: inline-flex; font-size: 14px; font-weight: 700; gap: 6px; justify-self: start; margin: 0; padding: 6px 12px; }
+.pkr-flag-icon { font-size: 30px; line-height: 1; }
+.pkr-person-title { align-items: center; display: flex; gap: 10px; }
+.pkr-flag-big { font-size: 32px; line-height: 1; }
+.pkr-arrival { align-items: center; background: var(--mist); border-radius: 12px; color: var(--brand); display: flex; gap: 10px; padding: 12px 16px; }
+.pkr-arrival > div { display: grid; flex: 1; gap: 2px; }
+.pkr-arrival span { color: var(--ink, #1d2939); font-size: 14px; }
+.pkr-arrival.far { background: #fff7e6; }
+.pkr-arrival svg { flex: none; }
+.pkr-whatsapp-share { align-items: center; background: #1f7a3f; border-color: #1f7a3f; display: inline-flex; gap: 8px; justify-content: center; min-height: 52px; width: 100%; }
+.pkr-business-logo { overflow: hidden; }
+.pkr-business-logo img { height: 100%; object-fit: cover; width: 100%; }
+.pkr-business-total { color: var(--money) !important; font-weight: 700; }

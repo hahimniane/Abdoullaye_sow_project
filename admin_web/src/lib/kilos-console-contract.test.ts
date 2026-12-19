@@ -116,8 +116,11 @@ test("the weight field is in the business's unit, with a choice only without a p
 test("the customer form asks in the business's unit and sends the unit with the number", () => {
   const form = read("components/package-request-form.tsx");
   assert.match(form, /catalogWeightUnit\(modeOpts, viaBusiness \? onlyBusinessId : ""\)/);
-  assert.match(form, /addWeightLine\(lines, categoryId, weightUnit\)/);
-  assert.match(form, /setWeightUnit\(row, unit\)/);
+  // The weight lines are the shared item cards (components/package-items.tsx).
+  assert.match(form, /<WeightCategoriesGroup [^>]*weightUnit=\{weightUnit\}/);
+  const items = read("components/package-items.tsx");
+  assert.match(items, /addWeightLine\(current, categoryId, weightUnit\)/);
+  assert.match(items, /setWeightUnit\(row, unit\)/);
   const compare = read("lib/package-compare.ts");
   assert.match(compare, /weightLb, weightUnit: line\.weightUnit/);
 });
