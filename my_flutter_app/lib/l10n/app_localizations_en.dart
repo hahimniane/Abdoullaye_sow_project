@@ -27451,4 +27451,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rvmErrNotAllowed => 'You cannot send messages on this request.';
+
+  @override
+  String get phaSignInIntroText =>
+      'We\'ll send a 6-digit code to this number by text message.';
+
+  @override
+  String get phaSendByWhatsApp => 'Send it on WhatsApp instead';
+
+  @override
+  String get phaSlowError => 'This is taking too long. Try the other way.';
 }

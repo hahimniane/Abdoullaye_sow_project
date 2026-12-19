@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
+import '../services/app_analytics.dart';
 import '../services/phone_accounts.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -109,6 +111,42 @@ enum _Step { number, code }
 
 enum _Channel { whatsapp, sms }
 
+/// No wait on these screens is endless: after this, a short message and a
+/// button for the other way.
+const phoneSignInWaitLimit = Duration(seconds: 60);
+
+/// The coarse, number-free reason a sign-in step failed, for analytics.
+String signInFailureReason(Object error) {
+  if (error is TimeoutException) return 'timeout';
+  if (error is PhoneAccountFailure) {
+    final r = error.refusal;
+    return switch (r.reason) {
+      PhoneRefusalReason.rateLimited => 'rate_limited',
+      PhoneRefusalReason.whatsappUnavailable => 'whatsapp_unavailable',
+      PhoneRefusalReason.phoneInvalid ||
+      PhoneRefusalReason.needsCountryCode => 'invalid_number',
+      PhoneRefusalReason.codeWrong => 'wrong_code',
+      PhoneRefusalReason.codeExpired => 'expired_code',
+      PhoneRefusalReason.tooManyAttempts => 'too_many_attempts',
+      _ => r.offline ? 'offline' : 'other',
+    };
+  }
+  if (error is FirebaseAuthException) {
+    return switch (error.code) {
+      'invalid-phone-number' => 'invalid_number',
+      'too-many-requests' => 'rate_limited',
+      'network-request-failed' => 'offline',
+      'invalid-verification-code' => 'wrong_code',
+      'session-expired' => 'expired_code',
+      'app-not-authorized' ||
+      'invalid-app-credential' ||
+      'missing-client-identifier' => 'not_allowed',
+      _ => 'other',
+    };
+  }
+  return 'other';
+}
+
 /// Phone sign-in (docs/PHONE_ACCOUNTS.md §5): a WhatsApp code first, "Send
 /// it by text instead" as the fallback (and automatically when WhatsApp is
 /// unavailable). Pops with a [PhoneSignInOutcome]; the caller decides where
@@ -122,10 +160,19 @@ enum _Channel { whatsapp, sms }
 /// [LinkPhoneCodeRequest] (phone verification's WhatsApp alternative) send
 /// at once and open on the code.
 class PhoneSignInScreen extends StatefulWidget {
-  const PhoneSignInScreen({super.key, this.request, this.client});
+  const PhoneSignInScreen({
+    super.key,
+    this.request,
+    this.client,
+    this.waitLimit = phoneSignInWaitLimit,
+  });
 
   final PhoneCodeRequest? request;
   final PhoneSignInClient? client;
+
+  /// How long a send or a check may take before the person gets a message
+  /// and the other way (text <-> WhatsApp).
+  final Duration waitLimit;
 
   @override
   State<PhoneSignInScreen> createState() => _PhoneSignInScreenState();
@@ -138,10 +185,14 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   final _countdown = ResendCountdown();
   PhoneSignInClient? _providerClient;
   Timer? _ticker;
-  Timer? _smsTimeout;
+  Timer? _waitTimer;
 
   _Step _step = _Step.number;
   _Channel _channel = _Channel.whatsapp;
+
+  /// The selected country's calling code in the number field (before a
+  /// number is typed it decides which way the code goes first).
+  String _callingCode = '1';
 
   /// The masked flow fell back to text: the person types their own number
   /// (the app never had the record's).
@@ -152,6 +203,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   bool _sending = false;
   bool _verifying = false;
   bool _done = false;
+
+  /// An Android auto-check of the text is signing in: typed checks wait.
+  bool _autoSigningIn = false;
   String? _error;
   String? _note;
 
@@ -159,7 +213,16 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       widget.client ??
       (_providerClient ??= AuthPhoneSignInClient(context.read<AuthProvider>()));
 
-  bool get _busy => _sending || _verifying || _done;
+  bool get _busy => _sending || _verifying || _done || _autoSigningIn;
+
+  /// Which way the code goes first for the number on the screen: text for
+  /// +1 numbers only (cost), WhatsApp elsewhere.
+  CodeChannel get _numberStepChannel => _textOnly
+      ? CodeChannel.sms
+      : defaultCodeChannel(
+          e164: PhoneNumberValidator.normalized(_phoneController.text),
+          callingCode: _callingCode,
+        );
   bool get _isLink => widget.request is LinkPhoneCodeRequest;
 
   /// The masked flows: a tracking link's or a staff invitation's number,
@@ -179,6 +242,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   void initState() {
     super.initState();
     final request = widget.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppAnalytics.screen('Customer sign-in');
+    });
     if (request is TypedPhoneCodeRequest) _phoneController.text = request.phone;
     if (request is TrackingPhoneCodeRequest ||
         request is InvitePhoneCodeRequest ||
@@ -195,7 +261,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   void dispose() {
     _attempt += 1;
     _ticker?.cancel();
-    _smsTimeout?.cancel();
+    _waitTimer?.cancel();
     _phoneController.dispose();
     _codeController.dispose();
     _codeFocus.dispose();
@@ -224,6 +290,40 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     _countdown.clear();
   }
 
+  // ---- waiting never lasts forever --------------------------------------
+
+  /// Starts the wait limit for the step running now. When it passes with
+  /// the step still running, it ends: a short message and the other way.
+  /// Late answers of an ended send are ignored; a late sign-in is not (the
+  /// person really is in then).
+  void _armWait(int attempt) {
+    _waitTimer?.cancel();
+    _waitTimer = Timer(widget.waitLimit, () {
+      if (!mounted || _done || attempt != _attempt) return;
+      if (!(_sending || _verifying)) return;
+      final l10n = AppLocalizations.of(context)!;
+      _attempt += 1;
+      AppAnalytics.capture(AnalyticsEvent.signInCodeFailed, {
+        'channel': _channel == _Channel.sms ? 'sms' : 'whatsapp',
+        'reason': 'timeout',
+      });
+      setState(() {
+        if (_verifying) _codeController.clear();
+        _sending = false;
+        _verifying = false;
+        _autoSigningIn = false;
+        _error = l10n.phaSlowError;
+      });
+    });
+  }
+
+  void _track(String event, _Channel channel, [String? reason]) {
+    AppAnalytics.capture(event, {
+      'channel': channel == _Channel.sms ? 'sms' : 'whatsapp',
+      'reason': ?reason,
+    });
+  }
+
   // ---- WhatsApp ----------------------------------------------------------
 
   PhoneCodeRequest? _whatsAppRequest() {
@@ -245,23 +345,34 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       _error = null;
       _note = null;
     });
+    _armWait(attempt);
     try {
       final challenge = await _client.requestCode(request);
-      if (!mounted || attempt != _attempt) return;
+      if (!mounted || attempt != _attempt || _done) return;
+      _waitTimer?.cancel();
+      _track(AnalyticsEvent.signInCodeSent, _Channel.whatsapp);
       setState(() {
         _challenge = challenge;
         _channel = _Channel.whatsapp;
         _step = _Step.code;
+        _textOnly = false;
         _sending = false;
         _codeController.clear();
       });
       _startCountdown(challenge.resendAfterSeconds);
       _focusCode();
     } on PhoneAccountFailure catch (failure) {
-      if (!mounted || attempt != _attempt) return;
+      if (!mounted || attempt != _attempt || _done) return;
+      _waitTimer?.cancel();
+      _track(
+        AnalyticsEvent.signInCodeFailed,
+        _Channel.whatsapp,
+        signInFailureReason(failure),
+      );
       final l10n = AppLocalizations.of(context)!;
       if (failure.reason == PhoneRefusalReason.whatsappUnavailable &&
-          !_isLink) {
+          !_isLink &&
+          _smsSession == null) {
         // No WhatsApp code today: the text message is the way in.
         setState(() {
           _sending = false;
@@ -276,17 +387,31 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         // Nothing was sent on a refused first request: a typed number goes
         // back to its field; a tracking or link request stays on the code
         // step, where Resend (or the text message) can try again.
-        if (_challenge == null && widget.request == null) _step = _Step.number;
+        if (_challenge == null &&
+            _smsSession == null &&
+            widget.request == null) {
+          _step = _Step.number;
+        }
       });
       if (failure.reason == PhoneRefusalReason.rateLimited) {
         _startCountdown(failure.refusal.retryAfterSeconds);
       }
     } catch (error) {
-      if (!mounted || attempt != _attempt) return;
+      if (!mounted || attempt != _attempt || _done) return;
+      _waitTimer?.cancel();
+      _track(
+        AnalyticsEvent.signInCodeFailed,
+        _Channel.whatsapp,
+        signInFailureReason(error),
+      );
       setState(() {
         _sending = false;
         _error = phoneAccountErrorText(AppLocalizations.of(context)!, error);
-        if (_challenge == null && widget.request == null) _step = _Step.number;
+        if (_challenge == null &&
+            _smsSession == null &&
+            widget.request == null) {
+          _step = _Step.number;
+        }
       });
     }
   }
@@ -294,7 +419,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   Future<void> _submitNumber() async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
-    if (_textOnly) {
+    if (_numberStepChannel == CodeChannel.sms) {
       await _sendSms();
       return;
     }
@@ -304,6 +429,17 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       return;
     }
     await _sendWhatsApp(request);
+  }
+
+  /// "Send it on WhatsApp instead".
+  void _switchToWhatsApp() {
+    if (_busy) return;
+    final request = _whatsAppRequest();
+    if (request == null) {
+      setState(() => _error = AppLocalizations.of(context)!.phaErrPhoneInvalid);
+      return;
+    }
+    unawaited(_sendWhatsApp(request));
   }
 
   // ---- SMS ---------------------------------------------------------------
@@ -332,7 +468,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   }
 
   Future<void> _sendSms({bool resend = false, bool keepNote = false}) async {
-    if (_sending || _verifying || _done) return;
+    if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final phone = _typedPhone;
     if (!PhoneNumberValidator.isValidE164(phone)) {
@@ -349,24 +485,35 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       _error = null;
       if (!keepNote) _note = null;
     });
-    _smsTimeout?.cancel();
-    _smsTimeout = Timer(const Duration(seconds: 90), () {
-      if (!mounted || attempt != _attempt || !_sending) return;
-      setState(() {
-        _sending = false;
-        _error = l10n.phoneVerificationRequestTimedOut;
-      });
-    });
+    _armWait(attempt);
+    // Claimed by the first of: the Android auto-check or a typed code.
+    var autoClaimed = false;
     try {
       await _client.startSmsSignIn(
         phoneNumber: phone,
         languageCode: Localizations.localeOf(context).languageCode,
         resendToken: resend ? _smsSession?.resendToken : null,
-        shouldCompleteAutomaticSignIn: () =>
-            mounted && attempt == _attempt && !_done,
+        shouldCompleteAutomaticSignIn: () {
+          if (!mounted || attempt != _attempt || _done) return false;
+          if (autoClaimed) return true;
+          // A typed code is being checked: two sign-ins on one code make
+          // the second one fail as "expired" (docs: the cause of the
+          // "expired, then signed in" report). Only one runs.
+          if (_verifying) return false;
+          autoClaimed = true;
+          setState(() {
+            _autoSigningIn = true;
+            _verifying = true;
+            _sending = false;
+            _error = null;
+          });
+          _armWait(attempt);
+          return true;
+        },
         onCodeSent: (session) {
-          if (!mounted || attempt != _attempt) return;
-          _smsTimeout?.cancel();
+          if (!mounted || attempt != _attempt || _done) return;
+          _waitTimer?.cancel();
+          _track(AnalyticsEvent.signInCodeSent, _Channel.sms);
           setState(() {
             _smsSession = session;
             _channel = _Channel.sms;
@@ -382,18 +529,29 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
           _finish(const PhoneSignInOutcome(signedIn: true));
         },
         onFailed: (error) {
-          if (!mounted || attempt != _attempt) return;
-          _smsTimeout?.cancel();
+          if (!mounted || attempt != _attempt || _done) return;
+          _waitTimer?.cancel();
+          _track(
+            AnalyticsEvent.signInCodeFailed,
+            _Channel.sms,
+            signInFailureReason(error),
+          );
           setState(() {
             _sending = false;
             _verifying = false;
+            _autoSigningIn = false;
             _error = _errorText(error);
           });
         },
       );
     } catch (error) {
-      if (!mounted || attempt != _attempt) return;
-      _smsTimeout?.cancel();
+      if (!mounted || attempt != _attempt || _done) return;
+      _waitTimer?.cancel();
+      _track(
+        AnalyticsEvent.signInCodeFailed,
+        _Channel.sms,
+        signInFailureReason(error),
+      );
       setState(() {
         _sending = false;
         _error = _errorText(error);
@@ -411,10 +569,14 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       setState(() => _error = l10n.phoneVerificationEnterCode);
       return;
     }
+    // The one check running: taps, "done" on the keyboard and autofill that
+    // arrive while it runs are all ignored by the _busy guard above.
     setState(() {
       _verifying = true;
       _error = null;
     });
+    final attempt = _attempt;
+    _armWait(attempt);
     try {
       if (_channel == _Channel.sms) {
         final session = _smsSession;
@@ -451,7 +613,14 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         ),
       );
     } on PhoneAccountFailure catch (failure) {
-      if (!mounted) return;
+      // Never an error once signed in, nor from a check that was given up.
+      if (!mounted || _done || attempt != _attempt) return;
+      _waitTimer?.cancel();
+      _track(
+        AnalyticsEvent.signInCodeFailed,
+        _channel,
+        signInFailureReason(failure),
+      );
       setState(() {
         _verifying = false;
         _error = phoneAccountRefusalText(l10n, failure.refusal);
@@ -461,7 +630,13 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         }
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || _done || attempt != _attempt) return;
+      _waitTimer?.cancel();
+      _track(
+        AnalyticsEvent.signInCodeFailed,
+        _channel,
+        signInFailureReason(error),
+      );
       setState(() {
         _verifying = false;
         _error = _errorText(error);
@@ -482,13 +657,14 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   void _changeNumber() {
     _attempt += 1;
     _stopCountdown();
-    _smsTimeout?.cancel();
+    _waitTimer?.cancel();
     setState(() {
       _step = _Step.number;
       _challenge = null;
       _smsSession = null;
       _sending = false;
       _verifying = false;
+      _autoSigningIn = false;
       _codeController.clear();
       _error = null;
     });
@@ -498,12 +674,18 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     if (_done) return;
     _attempt += 1;
     _stopCountdown();
-    _smsTimeout?.cancel();
+    _waitTimer?.cancel();
     FocusManager.instance.primaryFocus?.unfocus();
+    if (outcome.signedIn) {
+      _track(AnalyticsEvent.signedIn, _channel);
+    }
     setState(() {
       _done = true;
       _verifying = false;
       _sending = false;
+      _autoSigningIn = false;
+      _error = null;
+      _note = null;
     });
     Navigator.of(context).pop(outcome);
   }
@@ -561,7 +743,11 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     final l10n = AppLocalizations.of(context)!;
     final onPrimary = Theme.of(context).colorScheme.onPrimary;
     final codeStep = _step == _Step.code;
-    final typedFlow = widget.request == null || _textOnly;
+    final typedFlow =
+        widget.request == null ||
+        widget.request is TypedPhoneCodeRequest ||
+        _textOnly;
+    final numberByText = _numberStepChannel == CodeChannel.sms;
     return PopScope(
       canPop: !_verifying,
       child: Scaffold(
@@ -600,6 +786,8 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                         Text(
                           _textOnly
                               ? l10n.phaTextFullNumberIntro
+                              : numberByText
+                              ? l10n.phaSignInIntroText
                               : l10n.phaSignInIntro,
                           key: const Key('phone-sign-in-intro'),
                           textAlign: TextAlign.center,
@@ -614,8 +802,14 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                           helperText: l10n.phoneVerificationCountryCodeHelp,
                           showClearButton: true,
                           textInputAction: TextInputAction.done,
+                          onCallingCodeChanged: (code) {
+                            if (code != _callingCode) {
+                              setState(() => _callingCode = code);
+                            }
+                          },
                           onChanged: (_) {
-                            if (_error != null) setState(() => _error = null);
+                            // The typed number decides the first way.
+                            setState(() => _error = null);
                           },
                         ),
                       ] else ...[
@@ -675,7 +869,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                           ),
                         ),
                       ],
-                      if (_error != null) ...[
+                      if (_error != null && !_done) ...[
                         const SizedBox(height: 12),
                         Semantics(
                           liveRegion: true,
@@ -729,7 +923,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                                       : l10n.signIn)
                                 : (_sending
                                       ? l10n.phoneVerificationSendingCode
-                                      : _textOnly
+                                      : numberByText
                                       ? l10n.phaSendTextCode
                                       : l10n.phaSendWhatsAppCode),
                             loading: _verifying || (!codeStep && _sending),
@@ -737,13 +931,20 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                           ),
                         ),
                       ),
-                      if (!codeStep && !_textOnly && !_isLink) ...[
+                      if (!codeStep && !_isLink) ...[
                         const SizedBox(height: 8),
-                        TextButton(
-                          key: const Key('phone-sign-in-text-instead'),
-                          onPressed: _busy ? null : () => _switchToText(),
-                          child: Text(l10n.phaSendByText),
-                        ),
+                        if (numberByText)
+                          TextButton(
+                            key: const Key('phone-sign-in-whatsapp-instead'),
+                            onPressed: _busy ? null : _switchToWhatsApp,
+                            child: Text(l10n.phaSendByWhatsApp),
+                          )
+                        else
+                          TextButton(
+                            key: const Key('phone-sign-in-text-instead'),
+                            onPressed: _busy ? null : () => _switchToText(),
+                            child: Text(l10n.phaSendByText),
+                          ),
                       ],
                       if (codeStep) ...[
                         const SizedBox(height: 8),
@@ -772,6 +973,12 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                             onPressed: _busy ? null : () => _switchToText(),
                             child: Text(l10n.phaSendByText),
                           ),
+                        if (_channel == _Channel.sms && !_isLink)
+                          TextButton(
+                            key: const Key('phone-sign-in-whatsapp-instead'),
+                            onPressed: _busy ? null : _switchToWhatsApp,
+                            child: Text(l10n.phaSendByWhatsApp),
+                          ),
                         if (typedFlow)
                           TextButton(
                             key: const Key('phone-sign-in-change-number'),
@@ -779,7 +986,8 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                             child: Text(l10n.phoneVerificationChangeNumber),
                           ),
                       ],
-                      if (_channel == _Channel.sms || _textOnly) ...[
+                      if (_channel == _Channel.sms && codeStep ||
+                          (!codeStep && numberByText)) ...[
                         const SizedBox(height: 8),
                         Text(
                           l10n.phoneVerificationSmsNotice,

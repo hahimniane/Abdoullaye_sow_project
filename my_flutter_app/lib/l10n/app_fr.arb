@@ -15779,5 +15779,8 @@
   "rvmErrVoiceLong": "Ce message vocal est trop long. La limite est de 5:00.",
   "@rvmErrVoiceLong": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
   "rvmErrNotAllowed": "Vous ne pouvez pas envoyer de messages sur cette demande.",
-  "@rvmErrNotAllowed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"}
+  "@rvmErrNotAllowed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "phaSignInIntroText": "Nous allons envoyer un code à 6 chiffres à ce numéro par SMS.",
+  "phaSendByWhatsApp": "Recevoir le code sur WhatsApp",
+  "phaSlowError": "C'est trop long. Essayez l'autre moyen."
 }

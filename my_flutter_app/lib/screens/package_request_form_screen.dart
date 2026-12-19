@@ -9,6 +9,7 @@ import '../data/calling_code_catalog.dart';
 import '../data/country_catalog.dart'
     show foldForSearch, localizedCountryNameById;
 import '../l10n/app_localizations.dart';
+import '../services/app_analytics.dart';
 import '../models/structured_address.dart';
 import '../providers/auth_provider.dart';
 import '../services/barrel_shipment_service.dart'
@@ -470,6 +471,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   String _scopeKey = 'guest.all';
 
   RequestStep _step = RequestStep.where;
+
+  /// The step last named to analytics: a name goes out once per change.
+  RequestStep? _trackedStep;
+
+  /// "Send a package - items" etc. Fixed words only; no answers.
+  void _trackScreen() {
+    if (_trackedStep == _step) return;
+    _trackedStep = _step;
+    AppAnalytics.screen('Send a package - ${_step.name}');
+  }
 
   String _computeScope() {
     final uid =
@@ -1659,6 +1670,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       if (!mounted) return;
       _finishDraft();
       AppHaptics.commit();
+      AppAnalytics.capture(AnalyticsEvent.packageRequestSent, {'mode': _mode});
       final locale = dateLocaleOf(context);
       final collect = _handoff == requestHandoffCollect;
       final day = collect ? _pickupDate : _plannedDate;
@@ -1810,6 +1822,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _showProgress = !waitlist;
     final countryOptions = _countryOptions;
     _step = RequestStep.where;
+    _trackScreen();
     _progress =
         requestProgressOf(
           RequestStep.where,
@@ -1946,6 +1959,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       skipsWhen: skipsWhen,
       whenAnswered: whenAnswered,
     );
+    _trackScreen();
     _progress =
         requestProgressOf(
           _step,
@@ -2736,8 +2750,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                     BarrelShipmentService().searchAddresses(query, token)
               : null,
           addressDetails: widget.addressSuggestions == null
-              ? (id, token) =>
-                    BarrelShipmentService().addressDetails(id, token)
+              ? (id, token) => BarrelShipmentService().addressDetails(id, token)
               : null,
           onChanged: (address, _) => setState(() {
             _pickupAddressValue = address;
@@ -3701,6 +3714,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       if (!mounted) return;
       _finishDraft();
       AppHaptics.commit();
+      AppAnalytics.capture(AnalyticsEvent.packageRequestSent, {'mode': _mode});
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => PackageAskSentScreen(

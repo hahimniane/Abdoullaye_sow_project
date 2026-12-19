@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -74,8 +76,70 @@ Future<bool> isStoreTestDevice({
   }
 }
 
+/// The only events and properties the app's own captures may carry. No
+/// phone number, name, code, address or price is ever an allowed value.
+abstract final class AnalyticsEvent {
+  static const signInCodeSent = 'Sign-in code sent';
+  static const signInCodeFailed = 'Sign-in code failed';
+  static const signedIn = 'Signed in';
+  static const packageRequestSent = 'Package request sent';
+}
+
+const _allowedChannels = {'sms', 'whatsapp'};
+const _allowedModes = {'sea', 'air'};
+const _allowedReasons = {
+  'invalid_number',
+  'rate_limited',
+  'offline',
+  'timeout',
+  'whatsapp_unavailable',
+  'wrong_code',
+  'expired_code',
+  'too_many_attempts',
+  'not_allowed',
+  'other',
+};
+
+/// Keeps only the known property keys with known values; anything else
+/// (a number, a name, free text) is dropped before it can leave the phone.
+Map<String, Object> sanitizeAnalyticsProps(Map<String, Object?> props) {
+  final out = <String, Object>{};
+  void keep(String key, Set<String> allowed) {
+    final value = props[key];
+    if (value is String && allowed.contains(value)) out[key] = value;
+  }
+
+  keep('channel', _allowedChannels);
+  keep('mode', _allowedModes);
+  keep('reason', _allowedReasons);
+  return out;
+}
+
 class AppAnalytics {
   AppAnalytics._();
+
+  /// Tests read what would be sent here (nothing is sent when PostHog is
+  /// off, which is every test).
+  @visibleForTesting
+  static void Function(String name, Map<String, Object> props)? testSink;
+
+  /// A screen name for PostHog (e.g. "Customer sign-in"). Fixed words only.
+  static void screen(String name) {
+    testSink?.call('\$screen', {'name': name});
+    if (!_started) return;
+    unawaited(Posthog().screen(screenName: name).catchError((_) {}));
+  }
+
+  /// An event with [sanitizeAnalyticsProps]-cleaned properties. A no-op
+  /// when PostHog is off (debug builds, emulators, store test phones).
+  static void capture(String event, [Map<String, Object?> props = const {}]) {
+    final clean = sanitizeAnalyticsProps(props);
+    testSink?.call(event, clean);
+    if (!_started) return;
+    unawaited(
+      Posthog().capture(eventName: event, properties: clean).catchError((_) {}),
+    );
+  }
 
   static bool _started = false;
 
@@ -108,6 +172,5 @@ class AppAnalytics {
       _started ? [_observer] : const [];
 
   /// Wraps the app so screens can be recorded; a no-op when PostHog is off.
-  static Widget wrap(Widget app) =>
-      _started ? PostHogWidget(child: app) : app;
+  static Widget wrap(Widget app) => _started ? PostHogWidget(child: app) : app;
 }

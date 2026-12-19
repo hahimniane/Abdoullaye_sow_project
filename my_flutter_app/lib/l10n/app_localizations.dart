@@ -45989,6 +45989,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You cannot send messages on this request.'**
   String get rvmErrNotAllowed;
+
+  /// No description provided for @phaSignInIntroText.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send a 6-digit code to this number by text message.'**
+  String get phaSignInIntroText;
+
+  /// No description provided for @phaSendByWhatsApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Send it on WhatsApp instead'**
+  String get phaSendByWhatsApp;
+
+  /// No description provided for @phaSlowError.
+  ///
+  /// In en, this message translates to:
+  /// **'This is taking too long. Try the other way.'**
+  String get phaSlowError;
 }
 
 class _AppLocalizationsDelegate

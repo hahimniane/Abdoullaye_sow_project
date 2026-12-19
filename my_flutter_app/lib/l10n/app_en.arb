@@ -15828,5 +15828,8 @@
   "rvmErrVoiceLong": "That voice message is too long. The limit is 5:00.",
   "@rvmErrVoiceLong": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
   "rvmErrNotAllowed": "You cannot send messages on this request.",
-  "@rvmErrNotAllowed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"}
+  "@rvmErrNotAllowed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "phaSignInIntroText": "We'll send a 6-digit code to this number by text message.",
+  "phaSendByWhatsApp": "Send it on WhatsApp instead",
+  "phaSlowError": "This is taking too long. Try the other way."
 }

@@ -24,6 +24,7 @@ class CountryPhoneField extends StatefulWidget {
     this.initialCountryCode = 'US',
     this.showClearButton = false,
     this.separateLines = false,
+    this.onCallingCodeChanged,
   });
 
   final TextEditingController controller;
@@ -45,6 +46,10 @@ class CountryPhoneField extends StatefulWidget {
   /// as their own lines, so the error never replaces them.
   final bool separateLines;
 
+  /// Told the selected country's calling code (digits, e.g. "1") once the
+  /// field is shown and whenever it changes.
+  final ValueChanged<String>? onCallingCodeChanged;
+
   @override
   State<CountryPhoneField> createState() => _CountryPhoneFieldState();
 }
@@ -53,6 +58,7 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
   final _visibleController = TextEditingController();
   late PhoneCountryOption _selected;
   bool _syncing = false;
+  String? _reportedCode;
 
   @override
   void initState() {
@@ -226,6 +232,12 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
 
   @override
   Widget build(BuildContext context) {
+    if (_reportedCode != _selected.callingCode) {
+      final code = _reportedCode = _selected.callingCode;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onCallingCodeChanged?.call(code);
+      });
+    }
     final baseDecoration = widget.decoration ?? const InputDecoration();
     final suffixIcon =
         widget.showClearButton &&

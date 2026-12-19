@@ -27851,4 +27851,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get rvmErrNotAllowed =>
       'Vous ne pouvez pas envoyer de messages sur cette demande.';
+
+  @override
+  String get phaSignInIntroText =>
+      'Nous allons envoyer un code à 6 chiffres à ce numéro par SMS.';
+
+  @override
+  String get phaSendByWhatsApp => 'Recevoir le code sur WhatsApp';
+
+  @override
+  String get phaSlowError => 'C\'est trop long. Essayez l\'autre moyen.';
 }

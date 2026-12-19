@@ -570,7 +570,8 @@ class MyShipmentItem {
       rootLineId: callableString(d['rootLineId']),
       reviewed: d['reviewed'] == true,
       ownRequest: d['ownRequest'] == true,
-      air: serviceType == GuestTrackingServiceType.container &&
+      air:
+          serviceType == GuestTrackingServiceType.container &&
           guestTrackingIsAir(d),
     );
   }
@@ -827,3 +828,21 @@ class ResendCountdown {
 /// Six digits, nothing else.
 bool isCompleteLoginCode(String value) =>
     RegExp(r'^\d{6}$').hasMatch(value.trim());
+
+/// How a sign-in code travels.
+enum CodeChannel { sms, whatsapp }
+
+/// Which way a code goes FIRST. A text message costs about $0.01 in the US and
+/// Canada (+1) but $0.15-$0.30 in West Africa, so only +1 numbers get the
+/// text by default; every other country gets WhatsApp, with the text as the
+/// second choice. The typed number ([e164], "+..."; digits only also work)
+/// decides; before one is typed the selected country's [callingCode]
+/// ("1", "224", with or without "+") does. Nothing known: WhatsApp.
+CodeChannel defaultCodeChannel({String e164 = '', String callingCode = ''}) {
+  final typed = e164.replaceAll(RegExp(r'[^0-9]'), '');
+  final digits = typed.isNotEmpty
+      ? typed
+      : callingCode.replaceAll(RegExp(r'[^0-9]'), '');
+  // No other calling code starts with 1: "1..." is the +1 plan.
+  return digits.startsWith('1') ? CodeChannel.sms : CodeChannel.whatsapp;
+}
