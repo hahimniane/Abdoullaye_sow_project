@@ -15810,5 +15810,113 @@
   "pfsChangeCountry": "Changer de pays",
   "@pfsChangeCountry": {
     "description": "Send a package: what a screen reader says for Change beside the chosen country."
+  },
+  "rqcTitle": "Petite vérification",
+  "@rqcTitle": {
+    "description": "Send a package: title of the check card above Send that asks at most 2 short questions (docs/AI_REQUEST_CHECK.md)."
+  },
+  "rqcSendAnyway": "Envoyer quand même",
+  "@rqcSendAnyway": {
+    "description": "Send a package check card: sends the request as it is, without answering the questions."
+  },
+  "rqcNo": "Non",
+  "@rqcNo": {
+    "description": "Send a package check card: leaves the item as it is."
+  },
+  "rqcAskPhone": "Est-ce un téléphone ?",
+  "@rqcAskPhone": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesPhone": "Oui, un téléphone",
+  "@rqcYesPhone": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskLaptop": "Est-ce un ordinateur portable ?",
+  "@rqcAskLaptop": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesLaptop": "Oui, un ordinateur",
+  "@rqcYesLaptop": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskTablet": "Est-ce une tablette ?",
+  "@rqcAskTablet": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesTablet": "Oui, une tablette",
+  "@rqcYesTablet": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskTv": "Est-ce une télé ?",
+  "@rqcAskTv": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesTv": "Oui, une télé",
+  "@rqcYesTv": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskClothes": "Ce sont des vêtements ?",
+  "@rqcAskClothes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesClothes": "Oui, des vêtements",
+  "@rqcYesClothes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskShoes": "Ce sont des chaussures ?",
+  "@rqcAskShoes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesShoes": "Oui, des chaussures",
+  "@rqcYesShoes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskFood": "Est-ce de la nourriture ?",
+  "@rqcAskFood": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesFood": "Oui, de la nourriture",
+  "@rqcYesFood": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskMedicine": "Ce sont des médicaments ?",
+  "@rqcAskMedicine": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesMedicine": "Oui, des médicaments",
+  "@rqcYesMedicine": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBeauty": "Ce sont des produits de beauté ?",
+  "@rqcAskBeauty": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBeauty": "Oui, produits de beauté",
+  "@rqcYesBeauty": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBarrel": "Est-ce un baril ?",
+  "@rqcAskBarrel": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBarrel": "Oui, un baril",
+  "@rqcYesBarrel": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBox": "Est-ce une boîte ?",
+  "@rqcAskBox": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBox": "Oui, une boîte",
+  "@rqcYesBox": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskCar": "Est-ce une voiture ?",
+  "@rqcAskCar": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesCar": "Oui, une voiture",
+  "@rqcYesCar": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
   }
 }

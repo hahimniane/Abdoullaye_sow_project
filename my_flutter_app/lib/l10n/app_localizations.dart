@@ -46043,6 +46043,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Change the country'**
   String get pfsChangeCountry;
+
+  /// Send a package: title of the check card above Send that asks at most 2 short questions (docs/AI_REQUEST_CHECK.md).
+  ///
+  /// In en, this message translates to:
+  /// **'Quick check'**
+  String get rqcTitle;
+
+  /// Send a package check card: sends the request as it is, without answering the questions.
+  ///
+  /// In en, this message translates to:
+  /// **'Send anyway'**
+  String get rqcSendAnyway;
+
+  /// Send a package check card: leaves the item as it is.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get rqcNo;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a phone?'**
+  String get rqcAskPhone;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a phone'**
+  String get rqcYesPhone;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a laptop?'**
+  String get rqcAskLaptop;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a laptop'**
+  String get rqcYesLaptop;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a tablet?'**
+  String get rqcAskTablet;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a tablet'**
+  String get rqcYesTablet;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a TV?'**
+  String get rqcAskTv;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a TV'**
+  String get rqcYesTv;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Are these clothes?'**
+  String get rqcAskClothes;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, clothes'**
+  String get rqcYesClothes;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Are these shoes?'**
+  String get rqcAskShoes;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, shoes'**
+  String get rqcYesShoes;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this food?'**
+  String get rqcAskFood;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, food'**
+  String get rqcYesFood;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this medicine?'**
+  String get rqcAskMedicine;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, medicine'**
+  String get rqcYesMedicine;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Are these beauty products?'**
+  String get rqcAskBeauty;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, beauty products'**
+  String get rqcYesBeauty;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a barrel?'**
+  String get rqcAskBarrel;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a barrel'**
+  String get rqcYesBarrel;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a box?'**
+  String get rqcAskBox;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a box'**
+  String get rqcYesBox;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a car?'**
+  String get rqcAskCar;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a car'**
+  String get rqcYesCar;
 }
 
 class _AppLocalizationsDelegate

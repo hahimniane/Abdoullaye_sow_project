@@ -1,0 +1,1749 @@
+{
+  "wordList": [
+    {
+      "name": "air: 'Un téléphone' under Other asks if it is a phone (fr)",
+      "input": {
+        "lang": "fr",
+        "mode": "air",
+        "country": "gn",
+        "direction": "to_africa",
+        "kinds": [
+          "phone",
+          "laptop",
+          "tablet",
+          "electronics",
+          "clothes",
+          "shoes",
+          "food",
+          "beauty",
+          "medicine"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "Un téléphone",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Est-ce un téléphone ?",
+          "choices": [
+            {
+              "label": "Oui, un téléphone",
+              "action": {
+                "type": "set_kind",
+                "kind": "phone"
+              }
+            },
+            {
+              "label": "Non",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "air: the same in English",
+      "input": {
+        "lang": "en",
+        "mode": "air",
+        "country": "gn",
+        "direction": "to_africa",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "Un téléphone",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Is this a phone?",
+          "choices": [
+            {
+              "label": "Yes, a phone",
+              "action": {
+                "type": "set_kind",
+                "kind": "phone"
+              }
+            },
+            {
+              "label": "No",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "air: 'ordinateur portable' is a laptop, not a phone",
+      "input": {
+        "lang": "fr",
+        "mode": "air",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "ordinateur portable HP",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Est-ce un ordinateur portable ?",
+          "choices": [
+            {
+              "label": "Oui, un ordinateur",
+              "action": {
+                "type": "set_kind",
+                "kind": "laptop"
+              }
+            },
+            {
+              "label": "Non",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "air: 'Samsung TV' is a TV (electronics)",
+      "input": {
+        "lang": "en",
+        "mode": "air",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "Samsung TV 55 inch",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Is this a TV?",
+          "choices": [
+            {
+              "label": "Yes, a TV",
+              "action": {
+                "type": "set_kind",
+                "kind": "electronics"
+              }
+            },
+            {
+              "label": "No",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "air: 'iPads' is a tablet (plural)",
+      "input": {
+        "lang": "en",
+        "mode": "air",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "2 iPads",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Is this a tablet?",
+          "choices": [
+            {
+              "label": "Yes, a tablet",
+              "action": {
+                "type": "set_kind",
+                "kind": "tablet"
+              }
+            },
+            {
+              "label": "No",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "air: clothes words under Other",
+      "input": {
+        "lang": "fr",
+        "mode": "air",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "shoes",
+                "other"
+              ],
+              "otherText": "des habits pour enfants",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Ce sont des vêtements ?",
+          "choices": [
+            {
+              "label": "Oui, des vêtements",
+              "action": {
+                "type": "set_kind",
+                "kind": "clothes"
+              }
+            },
+            {
+              "label": "Non",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "air: a phone charger is not a phone",
+      "input": {
+        "lang": "fr",
+        "mode": "air",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "chargeur de téléphone",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "air: a rice cooker is left alone",
+      "input": {
+        "lang": "en",
+        "mode": "air",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "a rice cooker",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "air: phone already ticked is not asked again",
+      "input": {
+        "lang": "en",
+        "mode": "air",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "phone",
+                "other"
+              ],
+              "otherText": "phone",
+              "electronics": [
+                {
+                  "id": "phone",
+                  "quantity": 1,
+                  "paidCents": 50000
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "air: a picture the form does not offer is not asked",
+      "input": {
+        "lang": "en",
+        "mode": "air",
+        "kinds": [
+          "laptop"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "iphone 12",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "air: no Other pick, no question",
+      "input": {
+        "lang": "en",
+        "mode": "air",
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "clothes"
+              ],
+              "otherText": "",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "sea: a TV is a normal something else",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "TV Samsung 65",
+            "count": 1
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "sea: a phone by sea has no picture to move to",
+      "input": {
+        "lang": "fr",
+        "mode": "sea",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "Un téléphone",
+            "count": 1
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "sea: a Toyota is a car",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "Toyota Corolla 2010",
+            "count": 1
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Is this a car?",
+          "choices": [
+            {
+              "label": "Yes, a car",
+              "action": {
+                "type": "set_kind",
+                "kind": "car"
+              }
+            },
+            {
+              "label": "No",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sea: car parts are not a car",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "car parts",
+            "count": 1
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "sea: 'un carton de vêtements' is a box",
+      "input": {
+        "lang": "fr",
+        "mode": "sea",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "un carton de vêtements",
+            "count": 1
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Est-ce une boîte ?",
+          "choices": [
+            {
+              "label": "Oui, une boîte",
+              "action": {
+                "type": "set_kind",
+                "kind": "box"
+              }
+            },
+            {
+              "label": "Non",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sea: 'box' alone is a box",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "kinds": [
+          "barrel",
+          "box"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "box",
+            "count": 1
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Is this a box?",
+          "choices": [
+            {
+              "label": "Yes, a box",
+              "action": {
+                "type": "set_kind",
+                "kind": "box"
+              }
+            },
+            {
+              "label": "No",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sea: a barrel where no business prices barrels is not asked",
+      "input": {
+        "lang": "fr",
+        "mode": "sea",
+        "kinds": [
+          "box"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "baril",
+            "count": 1
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "sea: 'fût' is a barrel",
+      "input": {
+        "lang": "fr",
+        "mode": "sea",
+        "kinds": [
+          "barrel",
+          "box"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "Un fût bleu",
+            "count": 1
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-l1",
+          "itemId": "l1",
+          "text": "Est-ce un baril ?",
+          "choices": [
+            {
+              "label": "Oui, un baril",
+              "action": {
+                "type": "set_kind",
+                "kind": "barrel"
+              }
+            },
+            {
+              "label": "Non",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "at most 2 questions, in item order",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "items": [
+          {
+            "id": "a",
+            "kind": "other",
+            "description": "box",
+            "count": 1
+          },
+          {
+            "id": "b",
+            "kind": "other",
+            "description": "barrel",
+            "count": 1
+          },
+          {
+            "id": "c",
+            "kind": "other",
+            "description": "toyota",
+            "count": 1
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "wl-a",
+          "itemId": "a",
+          "text": "Is this a box?",
+          "choices": [
+            {
+              "label": "Yes, a box",
+              "action": {
+                "type": "set_kind",
+                "kind": "box"
+              }
+            },
+            {
+              "label": "No",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        },
+        {
+          "id": "wl-b",
+          "itemId": "b",
+          "text": "Is this a barrel?",
+          "choices": [
+            {
+              "label": "Yes, a barrel",
+              "action": {
+                "type": "set_kind",
+                "kind": "barrel"
+              }
+            },
+            {
+              "label": "No",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no mode, no question",
+      "input": {
+        "lang": "en",
+        "mode": null,
+        "items": [
+          {
+            "id": "l1",
+            "kind": "other",
+            "description": "box",
+            "count": 1
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "a normal barrel request gets nothing",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "barrel",
+            "description": "",
+            "count": 2
+          },
+          {
+            "id": "l2",
+            "kind": "box",
+            "description": "",
+            "count": 1,
+            "box": {
+              "size": "medium"
+            }
+          }
+        ]
+      },
+      "expected": []
+    }
+  ],
+  "validate": [
+    {
+      "name": "a valid focus_field on a real item is kept",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s1",
+            "text": "What is this item?",
+            "choices": [
+              {
+                "label": "Write it",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              },
+              {
+                "label": "It is fine",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": [
+        {
+          "id": "ai-1",
+          "itemId": "s1",
+          "text": "What is this item?",
+          "choices": [
+            {
+              "label": "Write it",
+              "action": {
+                "type": "focus_field",
+                "field": "description"
+              }
+            },
+            {
+              "label": "It is fine",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an unknown item id is dropped",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "zz",
+            "text": "What is this?",
+            "choices": [
+              {
+                "label": "Write it",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              },
+              {
+                "label": "No",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": []
+    },
+    {
+      "name": "set_kind to a picture the item cannot take is dropped",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s1",
+            "text": "Is this a phone?",
+            "choices": [
+              {
+                "label": "Yes",
+                "action": {
+                  "type": "set_kind",
+                  "kind": "phone",
+                  "field": ""
+                }
+              },
+              {
+                "label": "No",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": []
+    },
+    {
+      "name": "a question naming a price is dropped",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s2",
+            "text": "Shipping costs $50, ok?",
+            "choices": [
+              {
+                "label": "Write it",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              },
+              {
+                "label": "No",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": []
+    },
+    {
+      "name": "a question naming a departure day is dropped",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s2",
+            "text": "It will leave on Monday, ok?",
+            "choices": [
+              {
+                "label": "Change",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "mode"
+                }
+              },
+              {
+                "label": "No",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": []
+    },
+    {
+      "name": "a question with only keep is dropped",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s1",
+            "text": "Is this right?",
+            "choices": [
+              {
+                "label": "Yes",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              },
+              {
+                "label": "No",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": []
+    },
+    {
+      "name": "never more than 2",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s1",
+            "text": "What is it?",
+            "choices": [
+              {
+                "label": "Write it",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              }
+            ]
+          },
+          {
+            "itemId": "s2",
+            "text": "Which generator?",
+            "choices": [
+              {
+                "label": "Write it",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              }
+            ]
+          },
+          {
+            "itemId": "c1",
+            "text": "Which car?",
+            "choices": [
+              {
+                "label": "Show car",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "car"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": [
+        {
+          "id": "ai-1",
+          "itemId": "s1",
+          "text": "What is it?",
+          "choices": [
+            {
+              "label": "Write it",
+              "action": {
+                "type": "focus_field",
+                "field": "description"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ai-2",
+          "itemId": "s2",
+          "text": "Which generator?",
+          "choices": [
+            {
+              "label": "Write it",
+              "action": {
+                "type": "focus_field",
+                "field": "description"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an item already asked by the word list is skipped",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s1",
+            "text": "What is it?",
+            "choices": [
+              {
+                "label": "Write it",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "exclude": [
+          "s1"
+        ],
+        "max": 1
+      },
+      "expected": []
+    },
+    {
+      "name": "a whole-request question may only go back to Sea or Air",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "",
+            "text": "A car cannot fly. Change?",
+            "choices": [
+              {
+                "label": "Change",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "mode"
+                }
+              },
+              {
+                "label": "No",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          },
+          {
+            "itemId": "",
+            "text": "Bad?",
+            "choices": [
+              {
+                "label": "Yes",
+                "action": {
+                  "type": "set_kind",
+                  "kind": "box",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": [
+        {
+          "id": "ai-1",
+          "itemId": null,
+          "text": "A car cannot fly. Change?",
+          "choices": [
+            {
+              "label": "Change",
+              "action": {
+                "type": "focus_field",
+                "field": "mode"
+              }
+            },
+            {
+              "label": "No",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an invalid choice is removed, the rest kept",
+      "input": {
+        "lang": "fr",
+        "mode": "air",
+        "items": [
+          {
+            "id": "p1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "phone"
+              ],
+              "otherText": "",
+              "electronics": [
+                {
+                  "id": "phone",
+                  "quantity": 1,
+                  "paidCents": 30000
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "p1",
+            "text": "Quel téléphone ?",
+            "choices": [
+              {
+                "label": "Écrire",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "model"
+                }
+              },
+              {
+                "label": "Oui",
+                "action": {
+                  "type": "set_kind",
+                  "kind": "laptop",
+                  "field": ""
+                }
+              },
+              {
+                "label": "Non",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": [
+        {
+          "id": "ai-1",
+          "itemId": "p1",
+          "text": "Quel téléphone ?",
+          "choices": [
+            {
+              "label": "Écrire",
+              "action": {
+                "type": "focus_field",
+                "field": "model"
+              }
+            },
+            {
+              "label": "Non",
+              "action": {
+                "type": "keep"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "one question per item",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s1",
+            "text": "What is it?",
+            "choices": [
+              {
+                "label": "Write it",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              }
+            ]
+          },
+          {
+            "itemId": "s1",
+            "text": "Really?",
+            "choices": [
+              {
+                "label": "Write it",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": [
+        {
+          "id": "ai-1",
+          "itemId": "s1",
+          "text": "What is it?",
+          "choices": [
+            {
+              "label": "Write it",
+              "action": {
+                "type": "focus_field",
+                "field": "description"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a label longer than 40 characters is dropped",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": {
+        "questions": [
+          {
+            "itemId": "s1",
+            "text": "What is it?",
+            "choices": [
+              {
+                "label": "Please write the name of the thing you send here",
+                "action": {
+                  "type": "focus_field",
+                  "kind": "",
+                  "field": "description"
+                }
+              },
+              {
+                "label": "No",
+                "action": {
+                  "type": "keep",
+                  "kind": "",
+                  "field": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "expected": []
+    },
+    {
+      "name": "not an object answers nothing",
+      "input": {
+        "lang": "en",
+        "mode": "sea",
+        "country": "gn",
+        "kinds": [
+          "barrel",
+          "box",
+          "car"
+        ],
+        "items": [
+          {
+            "id": "s1",
+            "kind": "other",
+            "description": "asdf",
+            "count": 1
+          },
+          {
+            "id": "s2",
+            "kind": "other",
+            "description": "generator",
+            "count": 1
+          },
+          {
+            "id": "c1",
+            "kind": "car",
+            "description": "",
+            "count": 1,
+            "car": {
+              "year": "2015",
+              "make": "Toyota",
+              "model": "Camry"
+            }
+          }
+        ]
+      },
+      "raw": "nonsense",
+      "options": {},
+      "expected": []
+    }
+  ]
+}

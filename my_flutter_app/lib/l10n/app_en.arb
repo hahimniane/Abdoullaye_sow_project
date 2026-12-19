@@ -15859,5 +15859,113 @@
   "pfsChangeCountry": "Change the country",
   "@pfsChangeCountry": {
     "description": "Send a package: what a screen reader says for Change beside the chosen country."
+  },
+  "rqcTitle": "Quick check",
+  "@rqcTitle": {
+    "description": "Send a package: title of the check card above Send that asks at most 2 short questions (docs/AI_REQUEST_CHECK.md)."
+  },
+  "rqcSendAnyway": "Send anyway",
+  "@rqcSendAnyway": {
+    "description": "Send a package check card: sends the request as it is, without answering the questions."
+  },
+  "rqcNo": "No",
+  "@rqcNo": {
+    "description": "Send a package check card: leaves the item as it is."
+  },
+  "rqcAskPhone": "Is this a phone?",
+  "@rqcAskPhone": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesPhone": "Yes, a phone",
+  "@rqcYesPhone": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskLaptop": "Is this a laptop?",
+  "@rqcAskLaptop": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesLaptop": "Yes, a laptop",
+  "@rqcYesLaptop": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskTablet": "Is this a tablet?",
+  "@rqcAskTablet": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesTablet": "Yes, a tablet",
+  "@rqcYesTablet": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskTv": "Is this a TV?",
+  "@rqcAskTv": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesTv": "Yes, a TV",
+  "@rqcYesTv": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskClothes": "Are these clothes?",
+  "@rqcAskClothes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesClothes": "Yes, clothes",
+  "@rqcYesClothes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskShoes": "Are these shoes?",
+  "@rqcAskShoes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesShoes": "Yes, shoes",
+  "@rqcYesShoes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskFood": "Is this food?",
+  "@rqcAskFood": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesFood": "Yes, food",
+  "@rqcYesFood": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskMedicine": "Is this medicine?",
+  "@rqcAskMedicine": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesMedicine": "Yes, medicine",
+  "@rqcYesMedicine": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBeauty": "Are these beauty products?",
+  "@rqcAskBeauty": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBeauty": "Yes, beauty products",
+  "@rqcYesBeauty": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBarrel": "Is this a barrel?",
+  "@rqcAskBarrel": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBarrel": "Yes, a barrel",
+  "@rqcYesBarrel": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBox": "Is this a box?",
+  "@rqcAskBox": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBox": "Yes, a box",
+  "@rqcYesBox": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskCar": "Is this a car?",
+  "@rqcAskCar": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesCar": "Yes, a car",
+  "@rqcYesCar": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
   }
 }

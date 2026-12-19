@@ -27897,4 +27897,85 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pfsChangeCountry => 'Changer de pays';
+
+  @override
+  String get rqcTitle => 'Petite vérification';
+
+  @override
+  String get rqcSendAnyway => 'Envoyer quand même';
+
+  @override
+  String get rqcNo => 'Non';
+
+  @override
+  String get rqcAskPhone => 'Est-ce un téléphone ?';
+
+  @override
+  String get rqcYesPhone => 'Oui, un téléphone';
+
+  @override
+  String get rqcAskLaptop => 'Est-ce un ordinateur portable ?';
+
+  @override
+  String get rqcYesLaptop => 'Oui, un ordinateur';
+
+  @override
+  String get rqcAskTablet => 'Est-ce une tablette ?';
+
+  @override
+  String get rqcYesTablet => 'Oui, une tablette';
+
+  @override
+  String get rqcAskTv => 'Est-ce une télé ?';
+
+  @override
+  String get rqcYesTv => 'Oui, une télé';
+
+  @override
+  String get rqcAskClothes => 'Ce sont des vêtements ?';
+
+  @override
+  String get rqcYesClothes => 'Oui, des vêtements';
+
+  @override
+  String get rqcAskShoes => 'Ce sont des chaussures ?';
+
+  @override
+  String get rqcYesShoes => 'Oui, des chaussures';
+
+  @override
+  String get rqcAskFood => 'Est-ce de la nourriture ?';
+
+  @override
+  String get rqcYesFood => 'Oui, de la nourriture';
+
+  @override
+  String get rqcAskMedicine => 'Ce sont des médicaments ?';
+
+  @override
+  String get rqcYesMedicine => 'Oui, des médicaments';
+
+  @override
+  String get rqcAskBeauty => 'Ce sont des produits de beauté ?';
+
+  @override
+  String get rqcYesBeauty => 'Oui, produits de beauté';
+
+  @override
+  String get rqcAskBarrel => 'Est-ce un baril ?';
+
+  @override
+  String get rqcYesBarrel => 'Oui, un baril';
+
+  @override
+  String get rqcAskBox => 'Est-ce une boîte ?';
+
+  @override
+  String get rqcYesBox => 'Oui, une boîte';
+
+  @override
+  String get rqcAskCar => 'Est-ce une voiture ?';
+
+  @override
+  String get rqcYesCar => 'Oui, une voiture';
 }

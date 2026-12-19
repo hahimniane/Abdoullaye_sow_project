@@ -27495,4 +27495,85 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pfsChangeCountry => 'Change the country';
+
+  @override
+  String get rqcTitle => 'Quick check';
+
+  @override
+  String get rqcSendAnyway => 'Send anyway';
+
+  @override
+  String get rqcNo => 'No';
+
+  @override
+  String get rqcAskPhone => 'Is this a phone?';
+
+  @override
+  String get rqcYesPhone => 'Yes, a phone';
+
+  @override
+  String get rqcAskLaptop => 'Is this a laptop?';
+
+  @override
+  String get rqcYesLaptop => 'Yes, a laptop';
+
+  @override
+  String get rqcAskTablet => 'Is this a tablet?';
+
+  @override
+  String get rqcYesTablet => 'Yes, a tablet';
+
+  @override
+  String get rqcAskTv => 'Is this a TV?';
+
+  @override
+  String get rqcYesTv => 'Yes, a TV';
+
+  @override
+  String get rqcAskClothes => 'Are these clothes?';
+
+  @override
+  String get rqcYesClothes => 'Yes, clothes';
+
+  @override
+  String get rqcAskShoes => 'Are these shoes?';
+
+  @override
+  String get rqcYesShoes => 'Yes, shoes';
+
+  @override
+  String get rqcAskFood => 'Is this food?';
+
+  @override
+  String get rqcYesFood => 'Yes, food';
+
+  @override
+  String get rqcAskMedicine => 'Is this medicine?';
+
+  @override
+  String get rqcYesMedicine => 'Yes, medicine';
+
+  @override
+  String get rqcAskBeauty => 'Are these beauty products?';
+
+  @override
+  String get rqcYesBeauty => 'Yes, beauty products';
+
+  @override
+  String get rqcAskBarrel => 'Is this a barrel?';
+
+  @override
+  String get rqcYesBarrel => 'Yes, a barrel';
+
+  @override
+  String get rqcAskBox => 'Is this a box?';
+
+  @override
+  String get rqcYesBox => 'Yes, a box';
+
+  @override
+  String get rqcAskCar => 'Is this a car?';
+
+  @override
+  String get rqcYesCar => 'Yes, a car';
 }
