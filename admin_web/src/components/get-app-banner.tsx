@@ -60,24 +60,6 @@ function StoreBadge({ link, placement }: { link: StoreLink; placement: AppPromoP
   );
 }
 
-/** The other phone's store, small: the visitor may be holding a friend's phone. */
-function StoreChip({ link, placement }: { link: StoreLink; placement: AppPromoPlacement }) {
-  return (
-    <a
-      aria-label={link.label}
-      className="app-store-chip"
-      data-store={link.store}
-      href={link.href}
-      onClick={() => trackGetAppTap(placement, storeKeyOf(link))}
-      rel="noopener noreferrer"
-      target="_blank"
-    >
-      <StoreGlyph size={16} store={link.store} />
-      <span data-no-translate>{link.store === "app-store" ? "App Store" : "Google Play"}</span>
-    </a>
-  );
-}
-
 type Variant = "follow" | "track" | "parking" | "sent" | "prices";
 
 const DEFAULT_PLACEMENT: Record<Variant, AppPromoPlacement> = {
@@ -115,67 +97,75 @@ export function GetAppBanner({
 }: { variant?: Variant; placement?: AppPromoPlacement; askToken?: string } = {}) {
   const [platform] = useState(readPlatform);
   const where = placement ?? DEFAULT_PLACEMENT[variant];
-  const { primary, secondary } = storeButtonsFor(platform);
+  const { primary } = storeButtonsFor(platform);
   const openHref = variant === "prices" && platform === "android" ? androidOpenAskHref(askToken) : "";
   const titleId = `get-app-banner-title-${variant}`;
 
-  let title: string;
-  let line: string;
-  if (variant === "track") {
-    title = "Track it in the Laawol app";
-    line = "After installing, tap Track in WhatsApp again.";
-  } else if (variant === "parking") {
-    title = "Get the Laawol app";
-    line = "See your car, what you owe and every receipt in the app. Sign in with your WhatsApp number.";
-  } else if (variant === "follow") {
-    title = "Get updates in the app";
-    line = "Get a notification at each step and keep all your orders in one place.";
-  } else if (openHref) {
-    title = "See your prices in the Laawol app";
-    line = "After installing, tap your WhatsApp link again.";
-  } else {
-    title = "The Laawol app";
-    line = "Get the app for alerts on your phone.";
+  // Owner 12/19: one picture, two words, one button. No explanations (most customers read poorly).
+  // The parking card keeps its line: it is an account offer, not a "get the app" nudge.
+  const title = variant === "parking" ? "Get the Laawol app" : "Get the app";
+  const line = variant === "parking" ? "See your car, what you owe and every receipt in the app. Sign in with your WhatsApp number." : "";
+  // The prices page offers the app only where it really opens the prices (Android); elsewhere nothing.
+  if (variant === "prices" && !openHref) return null;
+
+  // Sent: the dark card with a phone picture (owner 12/19, from his designer's drawing).
+  if (variant === "sent") {
+    return (
+      <aside aria-labelledby={titleId} className="get-app-banner app-promo app-promo-sent" data-platform={platform}>
+        <div aria-hidden="true" className="app-promo-phone">
+          <i className="app-promo-phone-notch" />
+          <LaawolAppIcon size={44} />
+          <b data-no-translate>Laawol</b>
+          <i className="app-promo-phone-home" />
+        </div>
+        <div className="app-promo-sent-side">
+          <strong id={titleId}>{title}</strong>
+          <div className="app-promo-actions">
+            {primary.map((link) => (
+              <StoreBadge key={link.store} link={link} placement={where} />
+            ))}
+          </div>
+        </div>
+      </aside>
+    );
   }
 
-  const hero = variant === "sent";
-  return (
-    <aside
-      aria-labelledby={titleId}
-      className={`get-app-banner app-promo app-promo-${variant}${hero ? " app-promo-hero" : ""}`}
-      data-platform={platform}
-    >
-      <div className="app-promo-head">
-        <LaawolAppIcon size={hero ? 64 : variant === "prices" ? 44 : 52} />
-        <div className="app-promo-words">
-          <strong id={titleId}>{title}</strong>
-          <p>{line}</p>
-        </div>
-      </div>
-      {openHref ? (
-        // Slim on the prices page: "Open the app" first, the store small beside it.
-        <div className="app-promo-actions app-promo-actions-open">
-          <a
-            className="app-promo-open"
-            href={openHref}
-            onClick={() => trackGetAppTap(where, "android", "open")}
-          >
+  // Tracking and prices: one slim row under what the person came for.
+  if (variant !== "parking") {
+    return (
+      <aside aria-labelledby={titleId} className={`get-app-banner app-promo app-promo-row app-promo-${variant}`} data-placement={where} data-platform={platform}>
+        <LaawolAppIcon size={40} />
+        <strong data-no-translate={openHref ? true : undefined} id={titleId}>{openHref ? "Laawol" : title}</strong>
+        {openHref ? (
+          <a className="app-promo-open" href={openHref} onClick={() => trackGetAppTap(where, "android", "open")}>
             Open the app
           </a>
-          {primary.map((link) => (
-            <StoreChip key={link.store} link={link} placement={where} />
-          ))}
+        ) : (
+          <div className="app-promo-actions">
+            {primary.map((link) => (
+              <StoreBadge key={link.store} link={link} placement={where} />
+            ))}
+          </div>
+        )}
+      </aside>
+    );
+  }
+
+  // Parking keeps its card with one line: it is an account offer, not a "get the app" nudge.
+  return (
+    <aside aria-labelledby={titleId} className="get-app-banner app-promo app-promo-parking" data-platform={platform}>
+      <div className="app-promo-head">
+        <LaawolAppIcon size={52} />
+        <div className="app-promo-words">
+          <strong id={titleId}>{title}</strong>
+          {line && <p>{line}</p>}
         </div>
-      ) : (
-        <div className={`app-promo-actions${primary.length > 1 ? " both" : ""}`}>
-          {primary.map((link) => (
-            <StoreBadge key={link.store} link={link} placement={where} />
-          ))}
-          {secondary.map((link) => (
-            <StoreChip key={link.store} link={link} placement={where} />
-          ))}
-        </div>
-      )}
+      </div>
+      <div className={`app-promo-actions${primary.length > 1 ? " both" : ""}`}>
+        {primary.map((link) => (
+          <StoreBadge key={link.store} link={link} placement={where} />
+        ))}
+      </div>
     </aside>
   );
 }

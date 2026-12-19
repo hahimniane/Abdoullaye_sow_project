@@ -20149,8 +20149,8 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .wa-waiting-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
 .wa-waiting-oldest { color: #6b7280; font-size: 13px; margin: 0 0 4px; }
 
-/* "Get the Laawol app" moments on the customer site (get-app-banner.tsx, app-top-bar.tsx, lib/app-promo.ts):
-   the sent screen, the prices page, the tracking pages and the phone's top bar. One soft mist panel, the real app
+/* "Get the Laawol app" moments on the customer site (get-app-banner.tsx, lib/app-promo.ts):
+   the sent screen, the prices page and the tracking pages. One soft mist panel, the real app
    icon, black store badges in the stores' own style; a phone's own store big, the other small. */
 .app-promo {
   background: var(--mist);
@@ -20245,61 +20245,78 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .get-app-banner .app-promo-actions-open > a { flex: 1 1 auto; justify-content: center; min-height: 48px; padding: 0 14px; }
 :is(.app-store-badge, .app-store-chip, .app-promo-open):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 
-/* The phone's top bar (Android; an iPhone gets Apple's Smart App Banner). Above the sticky header, scrolls away. */
-.app-top-bar {
-  align-items: center;
-  background: var(--paper);
-  border-bottom: 1px solid #ebebeb;
-  box-sizing: border-box;
-  display: flex;
-  gap: 10px;
-  min-height: 64px;
-  padding: 10px 16px 10px 6px;
-}
-.app-top-bar-close {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 999px;
-  color: var(--muted);
-  cursor: pointer;
-  display: inline-flex;
-  flex: none;
-  height: 44px;
-  justify-content: center;
-  padding: 0;
-  width: 44px;
-}
-.app-top-bar-close:hover { background: var(--paper-soft); color: var(--ink); }
-.app-top-bar-words { display: grid; flex: 1 1 auto; line-height: 1.2; min-width: 0; }
-.app-top-bar-words strong { font-size: 16px; font-weight: 700; }
-.app-top-bar-words small { color: var(--muted); font-size: 14px; line-height: 1.25; }
-.app-top-bar-get {
+/* Sent screen (owner 12/19): the dark card with a phone picture; the badge sits on navy. */
+.app-promo-sent {
   align-items: center;
   background: var(--brand);
-  border-radius: 999px;
   color: #fff;
-  display: inline-flex;
-  flex: none;
-  font-size: 15px;
-  font-weight: 700;
+  gap: 18px;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-top: 4px;
+  padding: 20px;
+}
+.app-promo-phone {
+  align-items: center;
+  background: #fff;
+  border: 3px solid #0b1220;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 132px;
   justify-content: center;
-  min-height: 44px;
-  min-width: 76px;
-  padding: 0 18px;
-  text-decoration: none;
+  position: relative;
+  transform: rotate(-8deg);
+  width: 80px;
 }
-.app-top-bar-get:hover { background: var(--brand-mid); color: #fff; }
-:is(.app-top-bar-close, .app-top-bar-get):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
-/* Compact everywhere but the sent screen: on a tracking page the status must stay above the fold, so the icon is
-   smaller and a phone's badge drops its small line ("Download on the") to sit on one row with the other store. */
-.app-promo:not(.app-promo-hero) { gap: 12px; }
-.app-promo:not(.app-promo-hero) .app-promo-icon { height: 44px; width: 44px; }
-.app-promo:not(.app-promo-hero) .app-promo-words strong { font-size: 16px; }
-@media (max-width: 479px) {
-  .get-app-banner:not(.app-promo-hero) a.app-store-badge { gap: 8px; min-height: 48px; padding: 6px 12px; }
-  .app-promo:not(.app-promo-hero) .app-store-badge svg { height: 22px; width: 22px; }
-  .app-promo:not(.app-promo-hero) .app-store-badge-text small { display: none; }
-  .app-promo:not(.app-promo-hero) .app-store-badge-text strong { font-size: 17px; }
-  .app-promo:not(.app-promo-hero) .app-store-chip { min-height: 48px; }
+.app-promo-phone .app-promo-icon { box-shadow: none; height: 40px; width: 40px; }
+.app-promo-phone b { color: var(--brand); font-size: 12px; font-weight: 700; }
+.app-promo-phone i { background: #0b1220; border-radius: 999px; left: 50%; position: absolute; transform: translateX(-50%); }
+.app-promo-phone-notch { height: 5px; top: 8px; width: 24px; }
+.app-promo-phone-home { bottom: 8px; height: 3px; width: 26px; }
+.app-promo-sent-side { display: grid; gap: 12px; justify-items: start; min-width: 0; }
+.app-promo-sent-side > strong { color: #fff; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.app-promo-sent .app-promo-actions { align-items: flex-start; flex-direction: column; }
+.get-app-banner.app-promo-sent a.app-store-badge { border: 1px solid rgba(255, 255, 255, 0.55); box-shadow: none; flex: 0 0 auto; gap: 8px; min-height: 48px; padding: 6px 12px; }
+.app-promo-sent .app-store-badge-text small { font-size: 12px; }
+.app-promo-sent .app-store-badge-text strong { font-size: 18px; }
+@media (max-width: 359px) {
+  .app-promo-sent { grid-template-columns: minmax(0, 1fr); }
+  .app-promo-phone { display: none; }
 }
+
+/* Tracking and prices: one slim row under what the person came for. */
+.app-promo.app-promo-row { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 14px; }
+.app-promo-row > .app-promo-icon { border-radius: 10px; height: 40px; width: 40px; }
+.app-promo-row > strong { color: var(--brand); flex: 1 1 90px; font-size: 16px; font-weight: 700; line-height: 1.2; min-width: 0; }
+.app-promo-row .app-promo-actions { flex: 0 0 auto; }
+.get-app-banner.app-promo-row a.app-store-badge { box-shadow: none; flex: 0 0 auto; gap: 8px; min-height: 44px; padding: 5px 12px; }
+.app-promo-row .app-store-badge svg { height: 22px; width: 22px; }
+.app-promo-row .app-store-badge-text small { font-size: 12px; }
+.app-promo-row .app-store-badge-text strong { font-size: 16px; }
+.get-app-banner.app-promo-row a.app-promo-open { flex: 0 0 auto; font-size: 15px; min-height: 44px; padding: 0 18px; }
+
+/* A business's link shows the app row above the form; once the request is sent the sent card offers the app. */
+.customer-entry-shell:has(.pkr-sent) .app-promo-row[data-placement="request_link"] { display: none; }
+
+/* The one-business sent screen: a tick, the code in its own box with Copy, two rows with pictures. */
+.pkr-sent-one { gap: 16px; }
+.pkr-sent-tick { align-items: center; background: var(--money); border-radius: 50%; color: #fff; display: inline-flex; height: 56px; justify-content: center; width: 56px; }
+.pkr-sent-one > h2 { color: var(--brand); margin: 0; }
+.pkr-sent-summary { background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; box-sizing: border-box; padding: 16px; text-align: left; width: 100%; }
+.pkr-sent-code { align-items: center; border-bottom: 1px solid var(--rule); display: flex; gap: 12px; justify-content: space-between; padding-bottom: 14px; }
+.pkr-sent-code > div { display: grid; gap: 2px; min-width: 0; }
+.pkr-sent-code span { color: var(--muted); font-size: 14px; }
+.pkr-sent-code strong { color: var(--brand); font-size: 26px; font-weight: 700; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.pkr-sent-code button.copy-value { align-items: center; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); cursor: pointer; display: inline-flex; flex: none; height: 44px; justify-content: center; padding: 0; width: 44px; }
+.pkr-sent-code button.copy-value svg { height: 18px; width: 18px; }
+.pkr-sent-rows { display: grid; gap: 14px; list-style: none; margin: 14px 0 0; padding: 0; }
+.pkr-sent-rows li { align-items: flex-start; display: flex; gap: 12px; }
+.pkr-sent-rows svg { color: var(--brand); flex: none; margin-top: 2px; }
+.pkr-sent-rows li > div { display: grid; gap: 1px; min-width: 0; }
+.pkr-sent-rows small { color: var(--muted); font-size: 14px; }
+.pkr-sent-rows strong { font-size: 16px; font-weight: 700; }
+.pkr-sent-see { align-items: center; color: var(--brand); display: inline-flex; font-size: 16px; font-weight: 700; gap: 6px; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+:is(.pkr-sent-see, .pkr-sent-code button.copy-value):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }

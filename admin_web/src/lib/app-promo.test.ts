@@ -115,34 +115,37 @@ test("'Open the app' on Android is an intent to the app's /a/ link, Google Play 
   assert.ok(!aasa.includes('"/a/*"'), "if iOS starts claiming /a/, offer Open the app on iPhones too");
 });
 
-test("the app moments sit where they should: after Send, on the prices page, on tracking", () => {
+test("the app moments sit where they should: after Send, under the prices, under tracking", () => {
   const form = read("../components/package-request-form.tsx");
-  // Nothing is added to the form before Send: the app card and the top bar appear only on the sent screens.
+  // Nothing is added to the form before Send: the app card appears only on the sent screens. No top bar (owner 12/19).
   const cards = [...form.matchAll(/<GetAppBanner variant="sent"/g)].map((m) => m.index ?? 0);
-  const bars = [...form.matchAll(/<AppTopBar placement="sent"/g)].map((m) => m.index ?? 0);
   assert.equal(cards.length, 2, "both sent screens offer the app");
-  assert.equal(bars.length, 2);
+  assert.ok(!/AppTopBar/.test(form));
   const firstSent = form.indexOf('if (step === "sent" && askSent)');
   const afterSent = form.indexOf('if (step === "where")');
-  for (const at of [...cards, ...bars]) assert.ok(at > firstSent && at < afterSent, "only inside the sent screens");
+  for (const at of cards) assert.ok(at > firstSent && at < afterSent, "only inside the sent screens");
+  // The one-business sent screen: the code box first, the app card, then "See your request".
+  const one = form.slice(form.indexOf('if (step === "sent" && sent)'), afterSent);
+  assert.ok(one.indexOf("pkr-sent-code") < one.indexOf("<GetAppBanner"));
+  assert.ok(one.indexOf("<GetAppBanner") < one.indexOf("See your request"));
 
   const ask = read("../components/package-ask-page.tsx");
   assert.match(ask, /<GetAppBanner askToken=\{token\} variant="prices" \/>/);
   // Below the prices, never above them.
   assert.ok(ask.indexOf('<GetAppBanner askToken={token} variant="prices" />') > ask.indexOf('<ul className="pkr-ask-cards">'));
 
+  // Tracking: the status first, the app row under it.
+  const tracking = read("../components/guest-tracking.tsx");
+  const offer = tracking.slice(tracking.indexOf("{offerApp ? ("));
+  assert.ok(offer.indexOf("{resultSection}") < offer.indexOf('<GetAppBanner variant={arrivedWithCode ? "track" : "follow"} />'));
+
   const entry = read("../components/customer-service-entry.tsx");
-  assert.match(entry, /\{initialService === "package-ask" && <AppTopBar placement="prices" \/>\}/);
-  assert.match(entry, /\{initialService === "tracking" && !staffCandidate && <AppTopBar placement="tracking" \/>\}/);
-  // The bar's slot sits above the header.
-  assert.ok(entry.indexOf("APP_TOP_BAR_SLOT_ID") < entry.indexOf('<header className="customer-entry-header">'));
+  assert.ok(!/AppTopBar|APP_TOP_BAR/.test(entry), "no top bar on phones");
 });
 
 test("every app button counts its tap", () => {
   const banner = read("../components/get-app-banner.tsx");
-  const bar = read("../components/app-top-bar.tsx");
   assert.match(banner, /trackGetAppTap\(/);
-  assert.match(bar, /trackGetAppTap\("android_bar"/);
   const analytics = read("./customer-analytics-events.ts");
   assert.match(analytics, /GET_APP_TAP_EVENT/);
 });
@@ -167,11 +170,9 @@ test("the app moments' copy has its French, and the French converges", () => {
     assert.notEqual(french, english, `${english} has a French entry`);
     assert.equal(translateValue(french, "fr"), french, `${english} converges`);
   }
-  // The bar's one-word button is written per language, never a bare "Get" in the dictionary.
   assert.equal(translateValue("Get", "fr"), "Get");
-  assert.match(read("../components/app-top-bar.tsx"), /<span data-no-translate>\{fr \? "Installer" : "Get"\}<\/span>/);
   // The rejected claim is not on the site: a guest's request is not in the app's My activity.
-  for (const file of ["../components/get-app-banner.tsx", "../components/app-top-bar.tsx", "../components/package-request-form.tsx"]) {
+  for (const file of ["../components/get-app-banner.tsx", "../components/package-request-form.tsx"]) {
     assert.ok(!read(file).includes("your request is there"), `${file} makes no "request is there" claim`);
   }
 });

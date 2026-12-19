@@ -5065,8 +5065,9 @@ Object.assign(TEXT_TRANSLATIONS, {
     "Recevez une notification à chaque étape et retrouvez toutes vos commandes au même endroit.",
   "Download on the App Store": "Télécharger dans l’App Store",
   "Get it on Google Play": "Disponible sur Google Play",
-  // The app moments on the customer site (get-app-banner.tsx, app-top-bar.tsx, lib/app-promo.ts):
-  // the sent screen, the prices page, the tracking pages and the phone's top bar.
+  // The app moments on the customer site (get-app-banner.tsx, lib/app-promo.ts):
+  // the sent screen, the prices page and the tracking pages.
+  "Get the app": "Téléchargez l’application",
   "The Laawol app": "L’application Laawol",
   "Get the app for alerts on your phone.":
     "Téléchargez l’application pour recevoir les alertes sur votre téléphone.",

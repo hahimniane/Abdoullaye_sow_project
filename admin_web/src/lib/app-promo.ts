@@ -1,10 +1,10 @@
 /**
  * The "get the Laawol app" moments on the customer website: the card on the
  * request-sent screen, the bar on the prices page (/a/<token>), the banner on
- * a tracking page (/t/<code>) and the small top bar on phones.
+ * a tracking page (/t/<code>). (A phone top bar was built and dropped, owner 12/19.)
  *
  * Pure: no React, no window. `app-promo.test.ts` runs it under node; the
- * components (get-app-banner.tsx, app-top-bar.tsx) are thin wrappers.
+ * component (get-app-banner.tsx) is a thin wrapper.
  *
  * What the app can honestly promise a website guest (checked 2026-12-19):
  * - It does NOT list a guest's request to several businesses, and never shows

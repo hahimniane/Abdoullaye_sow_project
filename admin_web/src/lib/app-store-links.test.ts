@@ -66,12 +66,12 @@ test("the banner's copy is translated to French", () => {
     new URL("../components/get-app-banner.tsx", import.meta.url),
     "utf8",
   );
+  // Owner 12/19: one picture, two words, one button.
   const copy = [
-    "Get updates in the app",
-    "Get a notification at each step and keep all your orders in one place.",
+    "Get the app",
     ...storeLinksFor("desktop").map((link) => link.label),
   ];
-  for (const english of copy.slice(0, 2)) {
+  for (const english of copy.slice(0, 1)) {
     assert.ok(source.includes(english), `banner renders ${english}`);
   }
   for (const english of copy) {
