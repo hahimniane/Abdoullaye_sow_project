@@ -108,6 +108,8 @@ import {
 import { COUNTRY_CATALOG } from "@/lib/country-catalog";
 import { CITIES_BY_STATE, US_STATE_NAMES } from "@/lib/us-locations";
 import { auth, db, functions, storage } from "@/lib/firebase";
+import { LaawolWaitingCard, useLaawolWaiting } from "@/components/whatsapp-waiting-card";
+import { waitingBadge } from "@/lib/whatsapp-waiting";
 import { firebaseConsoleUrl } from "@/lib/project-config";
 import { ensureBrowserDisplayableImage } from "@/lib/heic-convert";
 import {
@@ -1999,6 +2001,10 @@ export function AdminConsole() {
     }
   }, [perms, activeTab]);
 
+  // WhatsApp customers waiting for Laawol's own reply (docs/WHATSAPP_WAITING.md):
+  // the server's counter, live; only for admins with the support capability.
+  const laawolWaiting = useLaawolWaiting(enabled && perms.can("support"));
+
   const tabNeeds = (...required: Tab[]) =>
     enabled && required.includes(activeTab);
   // Today's figures are counted by the server over every record; the tab
@@ -2340,6 +2346,11 @@ export function AdminConsole() {
       supportRequestRows,
     ],
   );
+  const businessNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const row of businessRows) names[String(row.id)] = text(row.name, "");
+    return names;
+  }, [businessRows]);
 
   // One timer for the one toast: a second notify() replaces the first toast,
   // and must not be cleared early by the first toast's leftover timer.
@@ -2632,6 +2643,16 @@ export function AdminConsole() {
                     <b>{tabLabel(tab)}</b>
                     <small>{tabHint(tab)}</small>
                   </span>
+                  {tab === "support" && waitingBadge(laawolWaiting.laawolWaiting) && (
+                    <span
+                      aria-label="WhatsApp waiting for Laawol"
+                      className="admin-nav-badge"
+                      data-no-translate
+                      title="WhatsApp waiting for Laawol"
+                    >
+                      {waitingBadge(laawolWaiting.laawolWaiting)}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -2683,6 +2704,18 @@ export function AdminConsole() {
                 .filter(Boolean)
                 .join(" ")}
               navigate={setActiveTab}
+              waitingCard={
+                previewMode || !perms.can("support") ? null : (
+                  <LaawolWaitingCard
+                    businessNames={businessNames}
+                    onOpen={() => {
+                      setNotificationSupportView("whatsapp");
+                      setActiveTab("support");
+                    }}
+                    waiting={laawolWaiting}
+                  />
+                )
+              }
             />
           )}
           {activeTab === "today" && !previewMode && (
@@ -3052,6 +3085,8 @@ function Today(props: {
   applications: FirestoreRow[];
   queueError: string;
   navigate: (tab: Tab) => void;
+  /** WhatsApp waiting for Laawol (docs/WHATSAPP_WAITING.md); null without the support capability. */
+  waitingCard?: ReactNode;
 }) {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -3280,6 +3315,8 @@ function Today(props: {
           )}
         </div>
       </section>
+
+      {props.waitingCard}
 
       <section className="kpi-grid">
         {kpis.map((kpi) => (

@@ -922,6 +922,41 @@ describe("platform insights rules", () => {
   });
 });
 
+// WhatsApp "waiting for your reply" counters (docs/WHATSAPP_WAITING.md):
+// server-written; a business's owner and staff read their own, Laawol's
+// support admins read all. Needs the Firestore emulator (not run offline).
+describe("WhatsApp waiting counter rules", () => {
+  it("lets a business read its own counter, nobody write it", async () => {
+    const path = "businesses/biz_a/supportCounters/whatsapp";
+    for (const uid of ["owner-a", "staff-listings-a", "support-admin",
+      "super-admin"]) {
+      await assertSucceeds(firestoreFor(uid).doc(path).get());
+    }
+    for (const uid of ["owner-b", "staff-transport-b", "content-admin", null]) {
+      await assertFails(firestoreFor(uid).doc(path).get());
+    }
+    for (const uid of ["owner-a", "staff-listings-a", "support-admin",
+      "super-admin", null]) {
+      await assertFails(firestoreFor(uid).doc(path)
+          .set({waiting: 0, oldestWaitingAtMs: 0}));
+    }
+  });
+
+  it("lets only support admins read Laawol's waiting numbers", async () => {
+    const path = "appConfig/whatsappWaiting";
+    for (const uid of ["support-admin", "super-admin"]) {
+      await assertSucceeds(firestoreFor(uid).doc(path).get());
+    }
+    for (const uid of ["owner-a", "content-admin", "finance-admin", null]) {
+      await assertFails(firestoreFor(uid).doc(path).get());
+    }
+    for (const uid of ["support-admin", "super-admin", "owner-a", null]) {
+      await assertFails(firestoreFor(uid).doc(path)
+          .set({laawolWaiting: 0, byBusiness: {}}));
+    }
+  });
+});
+
 describe("country waitlist rules", () => {
   it("lets admins read the list; nobody writes it from a client", async () => {
     await assertSucceeds(firestoreFor("content-admin")

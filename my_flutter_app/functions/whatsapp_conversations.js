@@ -26,6 +26,7 @@
 const crypto = require("crypto");
 const wa = require("./whatsapp_inbox");
 const welcome = require("./whatsapp_welcome");
+const {createWhatsAppWaiting} = require("./whatsapp_waiting");
 const senders = require("./whatsapp_senders");
 const {
   CONFIRMATION,
@@ -98,6 +99,12 @@ function createWhatsAppConversations(deps) {
   const {db, FieldValue, Timestamp, logger} = deps;
   const now = deps.now || (() => Date.now());
   const conversations = () => db.collection("supportCases");
+  // The "waiting for your reply" counters (docs/WHATSAPP_WAITING.md): kept
+  // by every path below that changes a conversation's state.
+  const waiting = deps.waiting || createWhatsAppWaiting({db, FieldValue,
+    logger, now: deps.now});
+  const inboxOf = (conv) => String(conv?.inbox || conv?.businessId ||
+    wa.LAAWOL_INBOX);
 
   // The number a conversation's messages go out from: the one the customer
   // last wrote to ("" = Laawol's main number).
@@ -352,6 +359,9 @@ function createWhatsAppConversations(deps) {
           suggestedBusinessName: suggested.businessName} : {}),
         whatsappLang: lang,
         whatsappState: state || wa.CONVERSATION_STATE.NEEDS_REPLY,
+        ...waiting.stretchFields(previous,
+            state || wa.CONVERSATION_STATE.NEEDS_REPLY, atMs,
+            {inbox: inboxId, businessId: isLaawol ? "" : inboxId}),
         status: "waiting_for_business",
         lastMessage: content,
         lastMessageAt: ts,
@@ -391,6 +401,7 @@ function createWhatsAppConversations(deps) {
       });
       return {previous: previous || {}, isNew: reopened};
     });
+    await waiting.recount(inboxId);
     const conv = {...result.previous, whatsappPhone: event.from,
       whatsappLang: lang, inbox: inboxId, viaPhoneNumberId: via,
       businessId: isLaawol ? "" : inboxId, businessName: inboxName};
@@ -1075,6 +1086,10 @@ function createWhatsAppConversations(deps) {
       ...base,
       whatsappLang: src.whatsappLang || "en",
       whatsappState: wa.CONVERSATION_STATE.NEEDS_REPLY,
+      ...waiting.stretchFields(target.exists ? target.data() : null,
+          wa.CONVERSATION_STATE.NEEDS_REPLY,
+          Number(src.waitingSinceMs) || now(), {inbox, businessId:
+            isLaawol ? "" : inbox}),
       status: "waiting_for_business",
       lastMessage: src.lastMessage || text,
       lastMessageAt: src.lastMessageAt || FieldValue.serverTimestamp(),
@@ -1093,6 +1108,7 @@ function createWhatsAppConversations(deps) {
     }, {merge: true});
     batch.set(sourceRef, {
       whatsappState: wa.CONVERSATION_STATE.DONE,
+      ...waiting.stretchFields(src, wa.CONVERSATION_STATE.DONE, 0, src),
       status: "resolved",
       handedTo: targetId,
       lastActivityAtMs: 0,
@@ -1109,6 +1125,7 @@ function createWhatsAppConversations(deps) {
       updatedAt: FieldValue.serverTimestamp(),
     });
     await flush();
+    await waiting.recountMany([inboxOf(src), inbox]);
     return {targetId};
   }
 
@@ -1246,10 +1263,13 @@ function createWhatsAppConversations(deps) {
       whatsappLabel: label}}, {merge: true});
     await caseRef.set({
       whatsappState: wa.CONVERSATION_STATE.WAITING_CUSTOMER,
+      ...waiting.stretchFields(conv,
+          wa.CONVERSATION_STATE.WAITING_CUSTOMER, 0, conv),
       lastActivityAtMs: now(),
       lastStaffMessageAtMs: now(),
       unreadCount: 0,
     }, {merge: true});
+    await waiting.recount(inboxOf(conv));
     return deliverThreadMessage(caseRef, conv, messageRef,
         {...message, metadata: {...(message.metadata || {}),
           whatsappLabel: label}});
@@ -1392,12 +1412,16 @@ function createWhatsAppConversations(deps) {
 
   async function setState(caseId, state) {
     const done = state === wa.CONVERSATION_STATE.DONE;
-    await conversations().doc(caseId).set({
+    const ref = conversations().doc(caseId);
+    const before = (await ref.get()).data() || {};
+    await ref.set({
       whatsappState: state,
+      ...waiting.stretchFields(before, state, now(), before),
       status: done ? "resolved" : "waiting_for_business",
       ...(done ? {unreadCount: 0} : {}),
       updatedAt: FieldValue.serverTimestamp(),
     }, {merge: true});
+    await waiting.recount(inboxOf(before));
   }
 
   async function addNote(caseId, {text, user, isAdmin}) {
@@ -1504,6 +1528,7 @@ function createWhatsAppConversations(deps) {
     customerPackages,
     sweepMedia,
     businessName,
+    waiting,
   };
 }
 

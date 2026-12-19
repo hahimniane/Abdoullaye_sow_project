@@ -96,6 +96,8 @@ export type SupportCasesPanelProps = {
   whatsappOnly?: boolean;
   /** Admin: open on the WhatsApp view (a WhatsApp notification). */
   initialView?: SupportInboxView;
+  /** Business scope: open on WhatsApp conversations (Today's waiting card). */
+  initialChannel?: "all" | "whatsapp";
   /** The signed-in person's name on WhatsApp (chatDisplayName, else first name). */
   chatName?: string;
   /** Local preview: sample conversations, nothing read or sent. */
@@ -413,6 +415,7 @@ export function SupportCasesPanel({
   caseId = "",
   whatsappOnly = false,
   initialView = "cases",
+  initialChannel = "all",
   chatName = "",
   previewMode = false,
 }: SupportCasesPanelProps) {
@@ -438,7 +441,7 @@ export function SupportCasesPanel({
   const [search, setSearch] = useState("");
   const [showResolved, setShowResolved] = useState(false);
   // Business with the Support permission: every case, or just WhatsApp.
-  const [channel, setChannel] = useState<"all" | "whatsapp">("all");
+  const [channel, setChannel] = useState<"all" | "whatsapp">(initialChannel);
   const [waFilter, setWaFilter] = useState<WhatsAppFilter>("needs_reply");
   const [showPlatformRequest, setShowPlatformRequest] = useState(false);
   const [platformDraft, setPlatformDraft] = useState({

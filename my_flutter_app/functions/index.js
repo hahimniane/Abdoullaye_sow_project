@@ -59,6 +59,7 @@ const smsFallback = require("./sms_fallback");
 const packagePriceMode = require("./package_price_mode");
 const {createPhoneAccounts, notSignedInYet} = require("./phone_accounts");
 const whatsappInbox = require("./whatsapp_inbox");
+const whatsappWaiting = require("./whatsapp_waiting");
 const whatsappSenderLib = require("./whatsapp_senders");
 const {
   createWhatsAppConversations,
@@ -26544,29 +26545,12 @@ async function downloadWhatsAppMedia(mediaId) {
  */
 async function notifyWhatsAppConversation(conversation, preview) {
   const db = admin.firestore();
-  const recipients = [];
-  if (conversation.businessId) {
-    const people = await db.collection("users")
-        .where("businessId", "==", conversation.businessId)
-        .where("role", "in", ["businessOwner", "staff"])
-        .limit(300).get();
-    for (const doc of people.docs) {
-      const user = doc.data() || {};
-      if (user.accountAccessBlocked === true) continue;
-      const prefs = user.notificationPreferences || {};
-      const wants = user.role === "businessOwner" ?
-        prefs.whatsappMessages !== false : prefs.whatsappMessages === true;
-      if (wants) recipients.push(doc.id);
-    }
-  } else {
-    const admins = await db.collection("users")
-        .where("role", "==", "admin").limit(100).get();
-    for (const doc of admins.docs) {
-      if (hasAdminCapability({id: doc.id, ...doc.data()}, "support")) {
-        recipients.push(doc.id);
-      }
-    }
-  }
+  const people = await whatsappConversationPeople(db, conversation);
+  const recipients = people
+      .filter((person) => person.role === "businessOwner" ?
+        person.prefs.whatsappMessages !== false :
+        (person.role === "admin" || person.prefs.whatsappMessages === true))
+      .map((person) => person.id);
   const name = String(conversation.customerName ||
     conversation.whatsappPhone || "Customer");
   await Promise.all(recipients.map((uid) => safeSendPreferenceNotification({
@@ -26579,6 +26563,99 @@ async function notifyWhatsAppConversation(conversation, preview) {
     pushOnly: true,
   })));
 }
+
+/**
+ * Everyone who can answer a conversation: the business's owner and staff
+ * (not blocked), or Laawol's support admins for Laawol's own inbox. The one
+ * audience both the new-message push and the waiting reminder start from.
+ *
+ * @param {object} db Firestore.
+ * @param {object} conversation The supportCases record.
+ * @return {Promise<object[]>} [{id, role, prefs, user}].
+ */
+async function whatsappConversationPeople(db, conversation) {
+  const out = [];
+  if (conversation.businessId) {
+    const people = await db.collection("users")
+        .where("businessId", "==", conversation.businessId)
+        .where("role", "in", ["businessOwner", "staff"])
+        .limit(300).get();
+    for (const doc of people.docs) {
+      const user = doc.data() || {};
+      if (user.accountAccessBlocked === true) continue;
+      out.push({id: doc.id, role: user.role,
+        prefs: user.notificationPreferences || {}, user});
+    }
+  } else {
+    const admins = await db.collection("users")
+        .where("role", "==", "admin").limit(100).get();
+    for (const doc of admins.docs) {
+      const user = {id: doc.id, ...doc.data()};
+      if (hasAdminCapability(user, "support")) {
+        out.push({id: doc.id, role: "admin",
+          prefs: user.notificationPreferences || {}, user});
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The waiting reminder (docs/WHATSAPP_WAITING.md §2): a push and a bell
+ * entry in each person's language. A business's reminder goes to its owner
+ * (unless they switched WhatsApp messages off) and to every staff member,
+ * whatever their toggle; Laawol's goes to its support admins. Never throws.
+ *
+ * @param {{kind: string, conv: object}} claimed The reminder claimed.
+ * @return {Promise<void>}
+ */
+async function notifyWhatsAppWaitingReminder({kind, conv}) {
+  const db = admin.firestore();
+  const people = await whatsappConversationPeople(db, kind === "laawol" ?
+    {...conv, businessId: ""} : conv);
+  const waitedMs = Date.now() - (Number(conv.waitingSinceMs) || Date.now());
+  const hours = Math.floor(waitedMs / (60 * 60 * 1000));
+  await Promise.all(people
+      .filter((person) => !(person.role === "businessOwner" &&
+        person.prefs.whatsappMessages === false))
+      .map((person) => {
+        const words = whatsappWaiting.reminderText(kind, hours,
+            recipientLanguage({id: person.id, ...person.user}));
+        return safeSendPreferenceNotification({
+          uid: person.id,
+          // The staff's own "WhatsApp messages" toggle does not silence a
+          // waiting customer; the business-activity switch is the one they
+          // already use for work alerts.
+          preferenceKey: "businessActivity",
+          title: words.title,
+          body: words.body,
+          data: {type: "whatsapp_message", caseId: conv.id,
+            businessId: conv.businessId || "", reminder: "waiting"},
+          pushOnly: true,
+        });
+      }));
+}
+
+// Every 15 minutes: customers who waited 2 hours (a business's) or 6 hours
+// (Laawol's) for a WhatsApp reply are reminded, once per stretch; the
+// counters of the inboxes it sees are recounted as a safety net
+// (docs/WHATSAPP_WAITING.md).
+exports.remindWhatsAppWaiting = onSchedule(
+    {
+      schedule: "every 15 minutes",
+      timeZone: "America/New_York",
+      timeoutSeconds: 240,
+      // One run every 15 minutes: one instance is all it uses.
+      maxInstances: 1,
+    },
+    async () => {
+      const outcome = await whatsappConversations().waiting.sweepReminders({
+        notify: notifyWhatsAppWaitingReminder,
+        deadlineMs: Date.now() + 200 * 1000,
+      });
+      logger.info("WhatsApp waiting reminders", outcome);
+    },
+);
 
 /**
  * Meta's delivery report for a package update: the line's latest update

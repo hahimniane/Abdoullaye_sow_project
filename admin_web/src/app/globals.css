@@ -20004,3 +20004,30 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
   margin: 0;
 }
 .lst-field.fleet-address-street .addr-label { color: var(--ink-soft, #0b2f5b); }
+
+/* WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md). */
+.nav-badge.is-red { background: #dc2626; }
+.admin-nav-badge { background: #dc2626; border-radius: 999px; color: #fff; flex: none; font-size: 12px; font-weight: 700; line-height: 1; margin-left: auto; min-width: 20px; padding: 4px 7px; text-align: center; }
+.wa-waiting-card {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  color: inherit;
+  display: flex;
+  font: inherit;
+  gap: 12px;
+  min-height: 56px;
+  padding: 16px;
+  text-align: left;
+  width: 100%;
+}
+.wa-waiting-card.is-calm { color: #4b5563; }
+.wa-waiting-card.is-waiting { background: #fef2f2; border-color: #fecaca; cursor: pointer; }
+.wa-waiting-card.is-waiting svg:first-child { color: #dc2626; }
+.wa-waiting-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.wa-waiting-text small { color: #6b7280; font-size: 13px; }
+.wa-waiting-figure { color: #b91c1c; font-size: 22px; font-variant-numeric: tabular-nums; }
+.wa-waiting-open { align-items: center; color: #b91c1c; display: inline-flex; font-weight: 600; gap: 4px; min-height: 44px; }
+.wa-waiting-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+.wa-waiting-oldest { color: #6b7280; font-size: 13px; margin: 0 0 4px; }

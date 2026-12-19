@@ -454,6 +454,15 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // How many WhatsApp customers wait for Laawol's reply, in total and per
+    // business (server-written; docs/WHATSAPP_WAITING.md). Admins with the
+    // support capability read it for the Support badge and Today card.
+    match /appConfig/whatsappWaiting {
+      allow read: if request.auth != null &&
+        (isSuperAdmin(request.auth.uid) || canManageSupport(request.auth.uid));
+      allow write: if false;
+    }
+
     // Platform configuration (e.g. editable role permissions matrix).
     // Any admin may read it (drives console gating); only super admins write.
     match /platformConfig/{configId} {
@@ -1572,6 +1581,17 @@ service cloud.firestore {
           resource.data.get('whatsappSender', null);
       allow delete: if request.auth != null &&
         isSuperAdmin(request.auth.uid);
+
+      // How many WhatsApp customers wait for this business's reply
+      // (server-written; docs/WHATSAPP_WAITING.md). Everyone who can open the
+      // business's Support reads it - owner and staff, as for the
+      // conversations themselves - and Laawol's support admins.
+      match /supportCounters/{counterId} {
+        allow read: if request.auth != null &&
+          (canManageBusiness(request.auth.uid, businessId) ||
+           canManageSupport(request.auth.uid));
+        allow write: if false;
+      }
 
       match /destinationCountries/{countryId} {
         allow read: if get(/databases/$(database)/documents/businesses/$(businessId)).data.status == 'approved' ||

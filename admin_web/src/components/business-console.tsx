@@ -145,6 +145,8 @@ import {
   waitingOnYou,
 } from "@/lib/staff-balances";
 import { db, functions } from "@/lib/firebase";
+import { BusinessWaitingCard, useBusinessWaiting } from "@/components/whatsapp-waiting-card";
+import { waitingBadge } from "@/lib/whatsapp-waiting";
 import { formatDate, text } from "@/lib/format";
 import { inventoryViewerFromProfile, saleFocusFrom, type SaleFocus } from "@/lib/inventory";
 import { transferFocusFrom, type TransferFocus } from "@/lib/inventory-transfers";
@@ -740,6 +742,16 @@ export function BusinessConsole({
   // and the other cases stay with the Support permission.
   const supportAccess = businessSupportAccess(hasBusinessPermission(profile, "support"));
   const canOpenSupport = supportAccess.canReplyToCases;
+  // WhatsApp customers waiting for this business's reply (docs/WHATSAPP_WAITING.md):
+  // the server's counter, live. Everyone who can open Support sees it, not only
+  // the "support" permission - every staff member answers WhatsApp.
+  const whatsappWaiting = useBusinessWaiting(businessId, enabled);
+  // Today's card opens Support on WhatsApp, Needs reply; the sidebar opens it as before.
+  const [supportChannel, setSupportChannel] = useState<"all" | "whatsapp">("all");
+  const openWaitingConversations = useCallback(() => {
+    setSupportChannel("whatsapp");
+    setActiveTab("cases");
+  }, [setActiveTab]);
   // "Message customer" on a package: the conversation opens in Support.
   const messageCustomer = useMemo(() => ({
     previewMode,
@@ -888,8 +900,12 @@ export function BusinessConsole({
                 <BusinessNavItem
                   active={activeTab === tab.id}
                   key={tab.id}
-                  onOpen={() => setActiveTab(tab.id)}
+                  onOpen={() => {
+                    if (tab.id === "cases") setSupportChannel("all");
+                    setActiveTab(tab.id);
+                  }}
                   badge={tab.id === "staffBalances" ? waitingHandovers.count : 0}
+                  redBadge={tab.id === "cases" ? waitingBadge(whatsappWaiting.waiting) : ""}
                   onTogglePin={() => togglePinnedTab(tab.id)}
                   pinned={pinnedTabs.includes(tab.id)}
                   tab={tab}
@@ -937,6 +953,9 @@ export function BusinessConsole({
               airOnly={airOnly}
               extraAttention={todayExtraAttention}
               ledgerEvents={ledgerEvents.rows}
+              waitingCard={previewMode ? null : (
+                <BusinessWaitingCard onOpen={openWaitingConversations} waiting={whatsappWaiting} />
+              )}
               onOpenAttention={openTodayItem}
               onOpenContainer={openTodayContainer}
               onOpenLedger={() => setActiveTab("ledger")}
@@ -1208,6 +1227,8 @@ export function BusinessConsole({
           )}
           {activeTab === "cases" && (
             <SupportCasesPanel
+              key={supportChannel}
+              initialChannel={supportChannel}
               scope="business"
               businessId={businessId}
               enabled={!previewMode}
@@ -1269,6 +1290,7 @@ function writePinnedTabs(tabs: readonly BusinessTab[]) {
 function BusinessNavItem({
   active,
   badge = 0,
+  redBadge = "",
   pinned,
   tab,
   onOpen,
@@ -1277,6 +1299,8 @@ function BusinessNavItem({
   active: boolean;
   /** How many things wait on the viewer in this section (0 = no badge). */
   badge?: number;
+  /** Customers waiting for a WhatsApp reply: a red number ("9+" above 9); "" = none. */
+  redBadge?: string;
   pinned: boolean;
   tab: BusinessSidebarTab;
   onOpen: () => void;
@@ -1298,6 +1322,16 @@ function BusinessNavItem({
         </span>
         {badge > 0 && (
           <span aria-label="Waiting on you" className="nav-badge" data-no-translate title="Waiting on you">{badge}</span>
+        )}
+        {redBadge && (
+          <span
+            aria-label="Customers waiting for your reply"
+            className="nav-badge is-red"
+            data-no-translate
+            title="Customers waiting for your reply"
+          >
+            {redBadge}
+          </span>
         )}
       </button>
       <button

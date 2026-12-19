@@ -9886,6 +9886,19 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Sending": "Contenu de l’envoi",
   "Told": "Prévenu",
 });
+// WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).
+Object.assign(TEXT_TRANSLATIONS, {
+  "customer waiting for your reply": "client attend votre réponse",
+  "customers waiting for your reply": "clients attendent votre réponse",
+  "No one is waiting for your reply": "Personne n’attend votre réponse",
+  "Customers waiting for your reply": "Clients en attente de votre réponse",
+  "WhatsApp waiting for Laawol": "WhatsApp en attente de Laawol",
+  "Nobody is waiting for Laawol": "Personne n’attend Laawol",
+  "Oldest wait": "Attente la plus longue",
+  "Unassigned": "Non attribué",
+  "Open Needs reply": "Ouvrir « Réponse attendue »",
+  "Open Support": "Ouvrir le support",
+});
 // Voice and typed messages on a request (docs/REQUEST_VOICE.md).
 const REQUEST_MESSAGE_TRANSLATIONS: Record<string, string> = {
   "Type a message": "Tapez un message",
