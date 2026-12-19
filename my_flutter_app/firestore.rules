@@ -602,6 +602,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Server-only cost log of the check before Send (docs/AI_REQUEST_CHECK.md):
+    // token counts per AI call, no customer text.
+    match /aiCheckLog/{logId} {
+      allow read, write: if false;
+    }
+
     // Server-only payment webhook deduplication and reconciliation state.
     match /stripeWebhookEvents/{eventId} {
       allow read, write: if false;

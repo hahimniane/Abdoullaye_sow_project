@@ -650,6 +650,7 @@ const platformActivity = require("./platform_activity_alerts");
 const {createAppDownloads} = require("./app_downloads_handlers");
 const countryWaitlist = require("./country_waitlist");
 const {createCountryWaitlist} = require("./country_waitlist_handlers");
+const requestAiCheck = require("./request_ai_check");
 const inventoryTransfers = require("./inventory_transfers");
 const {renderInventoryTags} = require("./inventory_tags");
 const {
@@ -54307,6 +54308,7 @@ exports.listPackageRequestOptions = onCall(
         const askEnabled = await addAskFields(db, options);
         return {
           askEnabled,
+          aiCheck: (await requestAiCheckGate(db)).enabled,
           business: {
             businessId,
             name: String(business.name || businessId),
@@ -54324,7 +54326,7 @@ exports.listPackageRequestOptions = onCall(
       const options = await allPackageRequestOptions(db,
           {allowCarsOnly: true});
       return {business: null, askEnabled: await packageAsksEnabled(db),
-        options};
+        aiCheck: (await requestAiCheckGate(db)).enabled, options};
     },
 );
 
@@ -54362,6 +54364,91 @@ exports.submitPackageRequest = onCall(
         anonymous: isAnonymousCaller(request.auth), data,
         rateIdentity: submitterRateIdentity(request),
         mapsKey: googleMapsApiKey.value()});
+    },
+);
+
+let requestAiCheckGateCache = {value: {enabled: false, ai: false}, atMs: 0};
+
+/**
+ * The switch of the check before Send (docs/AI_REQUEST_CHECK.md):
+ * platformConfig/requestAiCheck {enabled, ai?}, off when missing, read at
+ * most once a minute (every time in the emulator, so a test can switch it).
+ *
+ * @param {object} db Firestore.
+ * @return {Promise<object>} {enabled, ai}.
+ */
+async function requestAiCheckGate(db) {
+  const nowMs = Date.now();
+  const emulator = process.env.FUNCTIONS_EMULATOR === "true";
+  if (!emulator && nowMs - requestAiCheckGateCache.atMs < 60 * 1000) {
+    return requestAiCheckGateCache.value;
+  }
+  try {
+    const snap = await db.collection("platformConfig")
+        .doc("requestAiCheck").get();
+    const data = snap.data() || {};
+    requestAiCheckGateCache = {atMs: nowMs, value: {
+      enabled: data.enabled === true,
+      ai: data.enabled === true && data.ai !== false,
+    }};
+  } catch (error) {
+    logger.warn("AI check switch not read",
+        {error: String(error?.message || error)});
+    return {enabled: false, ai: false};
+  }
+  return requestAiCheckGateCache.value;
+}
+
+// The check before Send (docs/AI_REQUEST_CHECK.md): at most 2 questions
+// about a draft request's items, from a word list then Claude. Guest-callable
+// like submitPackageRequest (anonymous session + App Check). Never refuses
+// the customer: any failure answers {questions: [], source: "none"}.
+exports.checkPackageRequestDraft = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      secrets: [anthropicApiKey],
+      maxInstances: 2,
+      timeoutSeconds: 20,
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const db = admin.firestore();
+      let apiKey = "";
+      try {
+        apiKey = cleanText(anthropicApiKey.value(), 240);
+      } catch (error) {
+        apiKey = "";
+      }
+      return requestAiCheck.runCheck(request.data, {
+        gate: () => requestAiCheckGate(db),
+        aiAllowed: async (input) => {
+          try {
+            for (const limit of requestAiCheck.aiCheckLimits(
+                {uid, draftId: input.draftId})) {
+              const options = {name: limit.name, limit: limit.limit,
+                windowSeconds: limit.windowSeconds};
+              if (limit.kind === "address") {
+                await enforceCallableRateLimit(request, options);
+              } else {
+                await enforceRateLimitForIdentity(limit.identity, options);
+              }
+            }
+            return true;
+          } catch (error) {
+            if (error?.code === "resource-exhausted") return false;
+            throw error;
+          }
+        },
+        callModel: apiKey.startsWith("sk-ant-") ?
+          requestAiCheck.anthropicCaller({apiKey}) : null,
+        log: (entry) => db.collection("aiCheckLog").add({
+          ...entry,
+          kind: "package_request_check",
+          createdAt: FirestoreFieldValue.serverTimestamp(),
+        }),
+      });
     },
 );
 
