@@ -855,7 +855,14 @@ function privateShipmentItem(publicRecord, row, businessName,
     // definition: no "This isn't mine" on it (owner report 2026-12-12).
     ...(row.collection === "packageRequests" ? {
       ownRequest: Boolean(viewerUid) &&
-        cleanText(row.data?.customerUid, 128) === viewerUid,
+        (cleanText(row.data?.customerUid, 128) === viewerUid ||
+          cleanText(row.data?.ownerUid, 128) === viewerUid),
+    } : {}),
+    // Guinea -> USA (docs/GUINEA_TO_USA.md §4.7): only listed for a client
+    // that asked for it, and then it says so.
+    ...(cleanText(row.data?.direction, 20) === "to_us" ? {
+      direction: "to_us",
+      originCountryId: cleanText(row.data?.originCountryId, 60),
     } : {}),
     createdAtMs: row.createdAtMs,
   };
@@ -2158,7 +2165,14 @@ function createPhoneAccounts(deps) {
         createdAtMs: millisOf(doc.data()?.createdAt),
       }));
     }));
-    const candidates = results.flat();
+    // Guinea -> USA requests (docs/GUINEA_TO_USA.md §4.7) only for a client
+    // that can show them (`directions: ["to_us"]`); an older app never
+    // sees one. Their received lines stand for them like any request.
+    const knowsToUs = Array.isArray(request.data?.directions) &&
+      request.data.directions.includes("to_us");
+    const candidates = results.flat().filter((row) => knowsToUs ||
+      row.collection !== "packageRequests" ||
+      cleanText(row.data?.direction, 20) !== "to_us");
     const keys = [...new Set(candidates.map((row) => row.key))];
     const hiddenRefs = keys.map((key) => db().collection("users").doc(uid)
         .collection("hiddenShipments").doc(hiddenDocId(key)));

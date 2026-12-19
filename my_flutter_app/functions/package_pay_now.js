@@ -225,6 +225,9 @@ function payNowState(request, settings) {
     settings.cardBarrelBooking === true : settings.payNow === true);
   const refuse = (reason) => ({payable: false, amountCents, reason});
   if (!on) return refuse("pay_now_off");
+  // Guinea -> USA (docs/GUINEA_TO_USA.md): the two sides settle with the
+  // business themselves; Laawol takes no money on this route.
+  if (text(req.direction, 20) === "to_us") return refuse("to_us_route");
   if (text(req.payment?.timing, 20) === "card") return refuse("card_order");
   if (text(req.status, 40) !== "confirmed" || Number(req.closedAtMs) > 0) {
     return refuse("request_not_open");

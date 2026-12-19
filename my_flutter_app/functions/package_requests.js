@@ -3270,8 +3270,14 @@ function requestMessageValues(request, args = {}) {
   };
   const slotText = (lang) => slot ? `${dayText(lang)}, ` +
     `${clockText(slot.from, lang)}–${clockText(slot.to, lang)}` : "";
+  // Guinea -> USA (docs/GUINEA_TO_USA.md): the request's messages go to
+  // whoever filled the form, and say where in the USA it lands. Loaded here,
+  // not at the top: to_us_route.js loads this module.
+  const toUs = require("./to_us_route");
+  const reverse = toUs.isToUs(request);
   return {
-    name: text(request.sender?.name, 60),
+    name: reverse ? text(toUs.customerOf(request).name, 60) :
+      text(request.sender?.name, 60),
     business: text(request.businessName, 80),
     totalEn: Number.isFinite(total) ? totalWithSaving(request, total, "en") :
       "",
@@ -3279,9 +3285,10 @@ function requestMessageValues(request, args = {}) {
       "",
     piecesEn: describePieces(request.pieces, "en"),
     piecesFr: describePieces(request.pieces, "fr"),
-    destinationEn: text(request.destinationCountryName, 80),
-    destinationFr: text(args.destinationFr || request.destinationCountryName,
-        80),
+    destinationEn: reverse ? text(toUs.destinationText(request, "en"), 80) :
+      text(request.destinationCountryName, 80),
+    destinationFr: reverse ? text(toUs.destinationText(request, "fr"), 80) :
+      text(args.destinationFr || request.destinationCountryName, 80),
     hoursEn: slot ? slotText("en") : (hours ? hoursText(hours, "en") : ""),
     hoursFr: slot ? slotText("fr") : (hours ? hoursText(hours, "fr") : ""),
     requestCode: text(request.code, 20),
@@ -3426,6 +3433,10 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     // "Ask for a better price" (docs/ASK_DISCOUNT.md).
     ...packageBargain.bargainView(request, extra.bargain,
         Number(extra.nowMs) || Date.now()),
+    // Guinea -> USA (docs/GUINEA_TO_USA.md §4.4): the route, who started it,
+    // who pays, the drop-off office and the arrival city. Nothing on any
+    // other request.
+    ...require("./to_us_route").publicView(request),
   };
 }
 
@@ -3627,6 +3638,14 @@ function requestNotificationText(event, request, language) {
         `${who} a ajouté la photo demandée — demande ${code}` :
         `${who} added the photo you asked for — request ${code}`};
     default:
+      // A Guinea -> USA request says its route in the title, so staff see
+      // at once it is the reverse trip (docs/GUINEA_TO_USA.md §6).
+      if (text(request?.direction, 20) === "to_us") {
+        const route = require("./to_us_route").routeText(request,
+            fr ? "fr" : "en");
+        return {title: fr ? `Nouvelle demande ${route}` :
+          `New request ${route}`, body: `${who} · ${tail}`};
+      }
       return {title: fr ? "Nouvelle demande d'envoi" : "New package request",
         body: `${who} · ${tail}`};
   }
@@ -3672,6 +3691,7 @@ module.exports = {
   REQUEST_MESSAGES: Object.freeze({...REQUEST_MESSAGES, ...ASK_MESSAGES,
     ...packageBargain.BARGAIN_MESSAGES}),
   e164,
+  US_STATE_CODES,
   isOpenStatus,
   REQUEST_RECEIVED_UPDATE,
   requestMessageSkipReason,

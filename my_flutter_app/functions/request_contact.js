@@ -123,8 +123,25 @@ function senderPhone(request, contact) {
   return text(withContact(request, contact).sender?.phoneE164);
 }
 
+/**
+ * The number of the person the request's own messages go to: the sender,
+ * except on a Guinea -> USA request the receiver in the USA started
+ * (docs/GUINEA_TO_USA.md §6: whoever filled the form is the customer).
+ *
+ * @param {object} request A stored request.
+ * @param {?object} contact Its contact document.
+ * @return {string} The number, "" when there is none.
+ */
+function customerPhone(request, contact) {
+  const shown = withContact(request, contact);
+  // Loaded here: to_us_route.js loads package_requests.js, which is heavy.
+  const side = require("./to_us_route").customerSide(shown);
+  return text(shown?.[side]?.phoneE164);
+}
+
 module.exports = {
   COLLECTION,
+  customerPhone,
   shouldSeal,
   seal,
   isSealed,

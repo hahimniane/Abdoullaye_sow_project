@@ -266,6 +266,8 @@ const {
 const packageFlow = require("./whatsapp_package_flow");
 const requestReceive = require("./request_receive");
 const requestContact = require("./request_contact");
+// Guinea -> USA by air (docs/GUINEA_TO_USA.md).
+const toUsRoute = require("./to_us_route");
 const {
   TEMPLATE: WHATSAPP_TEMPLATE,
   loginCodeTemplateMessage,
@@ -51770,7 +51772,8 @@ const PACKAGE_REQUEST_SWEEP_PAGE = 100;
  */
 function requestError(status, code, details = {}) {
   return new HttpsError(status,
-      packageRequests.REQUEST_MESSAGES[code] || "The request was refused.",
+      packageRequests.REQUEST_MESSAGES[code] ||
+        toUsRoute.TO_US_MESSAGES[code] || "The request was refused.",
       {reason: code, ...details});
 }
 
@@ -51780,7 +51783,8 @@ function requestError(status, code, details = {}) {
  */
 function requestInvalid(codes) {
   return new HttpsError("invalid-argument",
-      packageRequests.REQUEST_MESSAGES[codes[0]] || "Check the form.",
+      packageRequests.REQUEST_MESSAGES[codes[0]] ||
+        toUsRoute.TO_US_MESSAGES[codes[0]] || "Check the form.",
       {reason: codes[0], reasons: codes});
 }
 
@@ -52041,8 +52045,16 @@ async function queuePackageRequestMessage(db, {requestId, update, rowKey}) {
       const sealed = requestContact.isSealed(request);
       const contactDoc = sealed ? await tx.get(
           db.collection(requestContact.COLLECTION).doc(requestId)) : null;
-      const phone = packageRequests.e164(requestContact.senderPhone(request,
-          contactDoc?.exists ? contactDoc.data() : null));
+      // The customer (whoever filled the form; on a Guinea -> USA request
+      // the receiver may have), except the drop-off message, which is the
+      // sender's (docs/GUINEA_TO_USA.md §7).
+      const toSender = update === toUsRoute.DROPOFF_UPDATE;
+      const contact = contactDoc?.exists ? contactDoc.data() : null;
+      const phone = packageRequests.e164(toSender ?
+        requestContact.senderPhone(request, contact) :
+        requestContact.customerPhone(request, contact));
+      const person = toSender ? request.sender || {} :
+        request[toUsRoute.customerSide(request)] || {};
       if (!phone) {
         tx.update(requestRef, {
           whatsapp: {update, status: "skipped", error: "no_phone",
@@ -52057,8 +52069,12 @@ async function queuePackageRequestMessage(db, {requestId, update, rowKey}) {
         containerId: "",
         lineId: "",
         update,
+        // "sender" is the request's customer row (SMS fallback reads it);
+        // customerSide says which person that is on a to_us request.
         role: "sender",
-        name: String(request.sender?.name || ""),
+        ...(toUsRoute.isToUs(request) ? {customerSide: toSender ? "sender" :
+          toUsRoute.customerSide(request)} : {}),
+        name: String(person.name || ""),
         phone: sealed ? "" : phone,
         ...(sealed ? {contactSealed: true} : {}),
         trackingCode: String(request.code || ""),
@@ -52075,6 +52091,44 @@ async function queuePackageRequestMessage(db, {requestId, update, rowKey}) {
     logger.error("Could not queue the package request message", {
       requestId, update, error: String(error),
     });
+  }
+}
+
+/**
+ * Guinea -> USA (docs/GUINEA_TO_USA.md §7): when the receiver in the USA
+ * started the request, the sender in the start country is told where to
+ * bring the package - only while the template's switch is on
+ * (TO_US_DROPOFF_TEMPLATE). Either way the decision is written on the
+ * request (`toUs.dropoffMessage`), so the console can say "Tell them
+ * yourself" while it is off. Never fails the request.
+ *
+ * @param {object} db Firestore.
+ * @param {string} requestId The request.
+ * @return {Promise<string>} The status written.
+ */
+async function queueToUsDropoffMessage(db, requestId) {
+  try {
+    const ref = db.collection(PACKAGE_REQUESTS).doc(requestId);
+    const snap = await ref.get();
+    if (!snap.exists) return "missing";
+    const request = snap.data() || {};
+    const contact = requestContact.isSealed(request) ?
+      await loadRequestContact(db, requestId, request) : null;
+    const decision = toUsRoute.dropoffMessageDecision(
+        requestContact.withContact(request, contact),
+        {switchOn: toUsRoute.dropoffSwitchOn()});
+    if (decision.status === "not_needed") return decision.status;
+    await ref.update({"toUs.dropoffMessage": {status: decision.status,
+      atMs: Date.now()}});
+    if (decision.send) {
+      await queuePackageRequestMessage(db, {requestId,
+        update: toUsRoute.DROPOFF_UPDATE});
+    }
+    return decision.status;
+  } catch (error) {
+    logger.warn("Guinea to USA drop-off message not queued",
+        {requestId, error: String(error?.message || error)});
+    return "error";
   }
 }
 
@@ -52148,18 +52202,32 @@ async function deliverPackageRequestMessage(db, rowRef, row, claim) {
       .doc(String(request.businessId || "-")).get();
   const settings = packageRequests.requestSettingsOf(businessDoc.data() || {});
   // A row queued while the number was hidden carries none.
-  const phone = String(row.phone || "") || packageRequests.e164(
-      requestContact.senderPhone(request,
-          await loadRequestContact(db, row.requestId, request)));
+  const toSender = row.update === toUsRoute.DROPOFF_UPDATE;
+  // The drop-off message waits for its switch (the template needs the
+  // owner's and Meta's approval): a row queued before it was turned off is
+  // held, never sent.
+  if (toSender && !toUsRoute.dropoffSwitchOn()) {
+    await rowRef.update({status: "skipped", leaseUntilMs: 0,
+      error: "TO_US_DROPOFF_TEMPLATE is off.",
+      updatedAt: FirestoreFieldValue.serverTimestamp()});
+    return;
+  }
+  const rowContact = String(row.phone || "") ? null :
+    await loadRequestContact(db, row.requestId, request);
+  const phone = String(row.phone || "") || packageRequests.e164(toSender ?
+    requestContact.senderPhone(request, rowContact) :
+    requestContact.customerPhone(request, rowContact));
   const message = requestTemplateMessage({
     phone,
     update: row.update,
-    values: packageRequests.requestMessageValues(request, {
-      update: row.update,
-      nowMs: Date.now(),
-      destinationFr: containerDestinationName(request, null, "fr"),
-      hours: settings.openingHours[String(request.locationId || "")] || null,
-    }),
+    values: toSender ? toUsRoute.dropoffMessageValues(request) :
+      packageRequests.requestMessageValues(request, {
+        update: row.update,
+        nowMs: Date.now(),
+        destinationFr: containerDestinationName(request, null, "fr"),
+        hours: settings.openingHours[String(request.locationId || "")] ||
+          null,
+      }),
   });
   if (!message) {
     await recordPackageRequestMessageAttempt(db, rowRef, row, {
@@ -52519,6 +52587,82 @@ async function allPackageRequestOptions(db, {allowCarsOnly = false} = {}) {
   // Each row says how often its business answers an ask (§5.1).
   await addAskFields(db, options);
   return options;
+}
+
+/**
+ * The Guinea -> USA rows (docs/GUINEA_TO_USA.md §4.1): every approved
+ * business switched on for a start country (`toUsRouteOrigins`), or the one
+ * business of a request link.
+ *
+ * @param {object} db Firestore.
+ * @param {object} data {slug?, originCountryId?}.
+ * @return {Promise<object>} {direction, business, origins, options}.
+ */
+async function listToUsPackageOptions(db, data) {
+  const slug = String(data.slug || "").trim().toLowerCase();
+  const wanted = String(data.originCountryId || "").trim();
+  if (wanted && !toUsRoute.originOf(wanted)) {
+    throw requestInvalid(["origin_invalid"]);
+  }
+  const origins = wanted ? [toUsRoute.originOf(wanted).id] :
+    [...toUsRoute.ORIGIN_IDS];
+  let docs = [];
+  let header = null;
+  if (slug) {
+    if (!packageRequests.slugValid(slug)) {
+      throw requestError("not-found", "business_not_found");
+    }
+    const claim = await db.collection("packageRequestSlugs").doc(slug).get();
+    const businessId = String(claim.data()?.businessId || "");
+    const businessDoc = businessId ?
+      await db.collection("businesses").doc(businessId).get() : null;
+    if (!businessDoc || !businessDoc.exists ||
+        String(businessDoc.data()?.status) !== "approved") {
+      throw requestError("not-found", "business_not_found");
+    }
+    const business = businessDoc.data() || {};
+    docs = [businessDoc];
+    header = {
+      businessId,
+      name: String(business.name || businessId),
+      phone: String(business.phone || ""),
+      profileImageUrl: String(business.profileImageUrl || ""),
+      slug,
+      acceptRequests: origins.some((id) =>
+        Boolean(toUsRoute.liveRouteOf(business, id))),
+    };
+  } else {
+    const snap = await db.collection("businesses")
+        .where("toUsRouteOrigins", "array-contains-any", origins)
+        .limit(200).get();
+    docs = snap.docs.filter((doc) =>
+      String(doc.data()?.status) === "approved");
+  }
+  const nowMs = Date.now();
+  const options = [];
+  for (const group of inGroups(docs, 10)) {
+    const lists = await Promise.all(group.map(async (doc) => {
+      const {planned} = await loadComparisonInputs(db, doc.id);
+      return origins.map((originId) => toUsRoute.routeOption({
+        businessId: doc.id, business: doc.data() || {}, originId, planned,
+        nowMs})).filter(Boolean);
+    }));
+    lists.forEach((list) => options.push(...list));
+  }
+  options.sort((a, b) => a.origin.name.localeCompare(b.origin.name) ||
+    a.businessName.localeCompare(b.businessName));
+  const offered = new Set(options.map((row) => row.origin.id));
+  return {
+    direction: toUsRoute.DIRECTION.TO_US,
+    business: header,
+    origins: toUsRoute.ORIGIN_IDS.filter((id) => offered.has(id))
+        .map((id) => {
+          const origin = toUsRoute.ORIGINS[id];
+          return {id, name: origin.en, nameFr: origin.fr,
+            city: origin.cityEn};
+        }),
+    options,
+  };
 }
 
 let carsOnlyOptionsCache = {atMs: 0, options: null};
@@ -54274,6 +54418,13 @@ exports.listPackageRequestOptions = onCall(
       if (request.data?.action === "pickup_quote") {
         return quotePackagePickups(db, request);
       }
+      // Guinea -> USA (docs/GUINEA_TO_USA.md §4.1): only a client that asks
+      // for the reverse route gets it; old clients never send a direction.
+      const direction = toUsRoute.directionOf(request.data);
+      if (!direction) throw requestInvalid(["direction_invalid"]);
+      if (direction === toUsRoute.DIRECTION.TO_US) {
+        return listToUsPackageOptions(db, request.data || {});
+      }
       const slug = String(request.data?.slug || "").trim().toLowerCase();
       if (slug) {
         if (!packageRequests.slugValid(slug)) {
@@ -54341,6 +54492,13 @@ exports.submitPackageRequest = onCall(
         }
         throw error;
       }
+      // Guinea -> USA (docs/GUINEA_TO_USA.md §4.2): one business, never an
+      // ask; old clients never send a direction.
+      const direction = toUsRoute.directionOf(data);
+      if (!direction) throw requestInvalid(["direction_invalid"]);
+      if (direction === toUsRoute.DIRECTION.TO_US && data.ask === true) {
+        throw requestError("failed-precondition", "to_us_ask_unavailable");
+      }
       // One request to several businesses (docs/ASK_BUSINESSES.md §5.2).
       if (data.ask === true) {
         return createPackageAsk(admin.firestore(), {uid,
@@ -54402,13 +54560,26 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
     await db.collection("businesses").doc(businessId).get() : null;
   const business = businessDoc && businessDoc.exists ?
     businessDoc.data() || {} : null;
-  const option = business ? await loadPackageRequestOption(db,
-      businessId, business,
-      String(data.destinationCountryId || "").trim()) : null;
-  const checked = packageRequests.validateSubmission(data, {
-    option, business, businessId, uid, nowMs,
-    priceListDoc: option ? option.priceListDoc : null,
-  });
+  // Guinea -> USA (docs/GUINEA_TO_USA.md §4.2): the route's own offer and
+  // checks; everything after them (photos, limits, prices, messages, the
+  // staff alert) is the same as any request.
+  const toUs = toUsRoute.directionOf(data) === toUsRoute.DIRECTION.TO_US;
+  let option = null;
+  if (business && toUs) {
+    const {planned} = await loadComparisonInputs(db, businessId);
+    option = toUsRoute.routeOption({businessId, business,
+      originId: String(data.originCountryId || ""), planned, nowMs});
+  } else if (business) {
+    option = await loadPackageRequestOption(db, businessId, business,
+        String(data.destinationCountryId || "").trim());
+  }
+  const checked = toUs ?
+    toUsRoute.validateSubmission(data, {option, business, businessId, uid,
+      nowMs}) :
+    packageRequests.validateSubmission(data, {
+      option, business, businessId, uid, nowMs,
+      priceListDoc: option ? option.priceListDoc : null,
+    });
   if (checked.precondition) {
     throw requestError("failed-precondition", checked.precondition);
   }
@@ -54429,8 +54600,11 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
   // number must not use up that stranger's hourly requests), emulator
   // included. See request_limits.js.
   try {
+    // The person who filled the form (on a to_us request the US side may
+    // have): a stranger's number is never counted against.
     await enforcePackageRequestLimits(rateIdentity || uid,
-        checked.record.sender.phoneE164, uid, anonymous);
+        toUs ? toUsRoute.customerOf(checked.record).phoneE164 :
+          checked.record.sender.phoneE164, uid, anonymous);
   } catch (error) {
     if (error?.code === "resource-exhausted") {
       throw requestError("resource-exhausted", "rate_limited");
@@ -54500,8 +54674,12 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
         }
         const record = {
           ...checked.record,
+          // A to_us request never carries sender.uid: an app that cannot
+          // show the route reads "My requests" by sender.uid, and must
+          // never get one. Its signed-in starter owns it as ownerUid.
           sender: {...checked.record.sender,
-            ...(anonymous ? {} : {uid})},
+            ...(anonymous || toUs ? {} : {uid})},
+          ...(toUs && !anonymous ? {ownerUid: uid} : {}),
           submittedByUid: uid,
           code: candidate,
           token,
@@ -54534,10 +54712,14 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
           history: packageRequests.photoLaterHistory(
               packageRequests.appendHistory([], {
                 atMs: nowMs, action: "submitted", byUid: "",
-                byName: checked.record.sender.name,
+                // Whoever filled the form (a to_us receiver may have).
+                byName: toUs ? toUsRoute.customerOf(checked.record).name :
+                  checked.record.sender.name,
                 ...(estimate ? {version: 1,
                   totalCents: estimate.totalCents} : {}),
-              }), photoLater, checked.record.sender.name),
+              }), photoLater, toUs ?
+                toUsRoute.customerOf(checked.record).name :
+                checked.record.sender.name),
           closedAt: null,
           closedAtMs: 0,
           photosDeletedAt: null,
@@ -54601,6 +54783,10 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
     await queuePackageRequestMessage(db, {requestId: requestRef.id,
       update: packageRequests.REQUEST_RECEIVED_UPDATE});
   }
+  // The US side started it: the sender in the start country is told where
+  // to bring it (a new template, behind its switch - docs/GUINEA_TO_USA.md
+  // §7). Before the staff alert, so the card shows what happened.
+  if (toUs) await queueToUsDropoffMessage(db, requestRef.id);
   const stored = (await requestRef.get()).data() || {};
   await notifyPackageRequestStaff(db, {businessId,
     requestId: requestRef.id, request: stored, event: "new"});
@@ -54634,6 +54820,11 @@ exports.getPackageRequestByToken = onCall(
       }
       const doc = await requestByToken(db, request.data?.token);
       const row = doc.data() || {};
+      // Guinea -> USA: only a client that says it can show the route
+      // (`directions: ["to_us"]`); an older one is asked to update.
+      if (toUsRoute.isToUs(row) && !toUsRoute.clientKnowsToUs(request.data)) {
+        throw requestError("failed-precondition", "update_required");
+      }
       const businessDoc = await db.collection("businesses")
           .doc(String(row.businessId || "-")).get();
       const business = businessDoc.data() || {};
@@ -55138,6 +55329,99 @@ function publicPriceListDoc(doc) {
   };
 }
 
+/**
+ * Saves (or reads back) a business's Guinea -> USA route
+ * (docs/GUINEA_TO_USA.md §4.5): `businesses/{id}.toUsRoutes[origin]` and
+ * the `toUsRouteOrigins` list the options query reads.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {uid, user (profile), businessId, data}.
+ * @return {Promise<object>} {success, routes}.
+ */
+async function saveToUsRoute(db, {uid, user, businessId, data}) {
+  const businessRef = db.collection("businesses").doc(businessId);
+  if (data.action === "to_us_route_get") {
+    const snap = await businessRef.get();
+    if (!snap.exists) throw requestError("not-found", "business_not_found");
+    return {success: true, routes: toUsRoute.routesOf(snap.data() || {})};
+  }
+  const checked = toUsRoute.validateRouteSettings(data);
+  if (checked.errors.length > 0) {
+    const first = checked.errors[0];
+    throw new HttpsError("invalid-argument",
+        toUsRoute.TO_US_MESSAGES[first] ||
+          packagePriceList.priceListMessage(first,
+              checked.route?.weightUnit || "lb") ||
+          packageRequests.REQUEST_MESSAGES[first] || "Check the route.",
+        {reason: first, reasons: checked.errors});
+  }
+  // A platform admin saving someone else's route: "Laawol set this up".
+  const byLaawol = user.role === "admin" &&
+    String(user.businessId || "") !== businessId;
+  const byName = String(user.displayName || user.fullName || user.name ||
+    user.email || "").slice(0, 80);
+  const nowMs = Date.now();
+  const routes = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(businessRef);
+    if (!snap.exists) throw requestError("not-found", "business_not_found");
+    const business = snap.data() || {};
+    const current = business.toUsRoutes &&
+      typeof business.toUsRoutes === "object" ? business.toUsRoutes : {};
+    const next = {...current, [checked.originId]: {...checked.route,
+      updatedAtMs: nowMs, updatedByUid: uid, updatedByName: byName,
+      updatedByLaawol: byLaawol}};
+    const normalized = toUsRoute.routesOf({toUsRoutes: next});
+    tx.update(businessRef, {
+      toUsRoutes: next,
+      toUsRouteOrigins: toUsRoute.liveOriginIds(normalized),
+      updatedAt: FirestoreFieldValue.serverTimestamp(),
+    });
+    return normalized;
+  });
+  await bumpPublicCatalogVersion();
+  return {success: true, routes};
+}
+
+/**
+ * Staff decide how a Guinea -> USA package reaches its receiver: picked up
+ * in the arrival city, or mailed on (the receiver pays the mailing)
+ * (docs/GUINEA_TO_USA.md §4.6). Containers section, like every request
+ * action.
+ *
+ * @param {object} db Firestore.
+ * @param {object} request The callable request ({businessId, requestId,
+ *   mode, mailCents?, note?}).
+ * @return {Promise<object>} {success, handover}.
+ */
+async function setToUsHandover(db, request) {
+  const uid = requireAuth(request);
+  const data = request.data || {};
+  const {ref, user, businessId} = await loadStaffPackageRequest(db, uid,
+      data);
+  const name = requestStaffName(user);
+  const nowMs = Date.now();
+  const handover = await db.runTransaction(async (tx) => {
+    const row = await readBusinessRequestIn(tx, ref, businessId);
+    const decision = toUsRoute.handoverDecision(row, data,
+        {uid, name, nowMs});
+    if (decision.precondition) {
+      throw requestError("failed-precondition", decision.precondition);
+    }
+    if (decision.error) throw requestInvalid([decision.error]);
+    tx.update(ref, {
+      "toUs.handover": decision.handover,
+      "history": packageRequests.appendHistory(row.history, {
+        atMs: nowMs, action: "to_us_handover", byUid: uid, byName: name,
+        reason: decision.handover.mode,
+        ...(Number.isInteger(decision.handover.mailCents) ?
+          {totalCents: decision.handover.mailCents} : {})}),
+      "updatedAt": FirestoreFieldValue.serverTimestamp(),
+    });
+    return decision.handover;
+  });
+  return {success: true, handover};
+}
+
 exports.setPackageRequestSettings = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
       maxInstances: 1,
@@ -55156,6 +55440,11 @@ exports.setPackageRequestSettings = onCall(
         }
         return packagePayNowHandlers.handleAction(request);
       }
+      // Guinea -> USA (docs/GUINEA_TO_USA.md §4.6): how one package reaches
+      // its receiver in the USA, decided by anyone who works requests.
+      if (request.data?.action === "to_us_handover") {
+        return setToUsHandover(admin.firestore(), request);
+      }
       const uid = requireAuth(request);
       const data = request.data || {};
       const businessId = String(data.businessId || "").trim();
@@ -55165,6 +55454,11 @@ exports.setPackageRequestSettings = onCall(
             "Only the business owner can change the request settings");
       }
       const db = admin.firestore();
+      // Guinea -> USA route settings (docs/GUINEA_TO_USA.md §4.5): the
+      // owner, or a Laawol admin on the business's behalf.
+      if (data.action === "to_us_route" || data.action === "to_us_route_get") {
+        return saveToUsRoute(db, {uid, user, businessId, data});
+      }
       // The price list (docs/PACKAGE_PRICE_LIST.md §4): saved here, by the
       // owner or by a Laawol admin on the business's behalf.
       if (data.action === "price_list" ||
@@ -58410,6 +58704,9 @@ async function pointsOwnerOf(db, requestId) {
  * @return {Promise<string>} The uid, or "" when no account owns it.
  */
 async function packageRequestOwnerUid(db, request, requestId = "") {
+  // Guinea -> USA: only its signed-in starter, never a phone's account (an
+  // app that cannot show the route must not be told about it).
+  if (toUsRoute.isToUs(request)) return toUsRoute.ownerUidOf(request);
   const direct = String(request?.sender?.uid || "").trim();
   if (direct) return direct;
   const digits = requestContact.senderPhone(request, requestId ?

@@ -161,6 +161,11 @@ const VARIABLE = Object.freeze({
   HOURS_FR: "hoursFr",
   REQUEST_CODE: "requestCode",
   TOKEN: "token",
+  // Guinea -> USA (docs/GUINEA_TO_USA.md §7): who in the USA asked for the
+  // package, and the business's drop-off office in the start country.
+  ASKED_BY: "askedBy",
+  DROPOFF_ADDRESS: "dropoffAddress",
+  DROPOFF_PHONE: "dropoffPhone",
   // "Ask for a photo": the asked pieces' titles + the staff note.
   PHOTO_ASK_EN: "photoAskEn",
   PHOTO_ASK_FR: "photoAskFr",
@@ -486,6 +491,12 @@ const FALLBACK = Object.freeze({
   [VARIABLE.HOURS_FR]: {fr: "aux heures d'ouverture"},
   [VARIABLE.REQUEST_CODE]: {en: "-", fr: "-", both: "-"},
   [VARIABLE.TOKEN]: {en: "-", fr: "-", both: "-"},
+  // "your family in the USA asked ..." - a request always names its
+  // receiver; the office always has an address once the route is on.
+  [VARIABLE.ASKED_BY]: {en: "Your family in the USA",
+    fr: "Votre famille aux USA", both: "Your family / Votre famille"},
+  [VARIABLE.DROPOFF_ADDRESS]: {en: "—", fr: "—", both: "—"},
+  [VARIABLE.DROPOFF_PHONE]: {en: "—", fr: "—", both: "—"},
   [VARIABLE.PHOTO_ASK_EN]: {en: "your package"},
   [VARIABLE.PHOTO_ASK_FR]: {fr: "votre colis"},
   // Never reached in practice: an ask message always has them. These keep a
@@ -567,6 +578,9 @@ const MAX_PARAMETER = {
   [VARIABLE.HOURS_FR]: 200,
   [VARIABLE.REQUEST_CODE]: 20,
   [VARIABLE.TOKEN]: 80,
+  [VARIABLE.ASKED_BY]: 60,
+  [VARIABLE.DROPOFF_ADDRESS]: 300,
+  [VARIABLE.DROPOFF_PHONE]: 40,
   [VARIABLE.PHOTO_ASK_EN]: 300,
   [VARIABLE.PHOTO_ASK_FR]: 300,
   [VARIABLE.PRICES_EN]: 60,
@@ -836,6 +850,11 @@ const REQUEST_TEMPLATE = Object.freeze({
   // true, i.e. once Meta has approved it. Its URL button is the same /e/{{1}}
   // (the request's token).
   PACKAGE_PHOTO_REQUEST_2LANG: "package_photo_request_2lang",
+  // Guinea -> USA (docs/GUINEA_TO_USA.md §7): the receiver in the USA asked
+  // for the package, so the sender in Guinea is told where to bring it.
+  // NOT submitted to Meta yet: the owner must approve its text and cost
+  // first. Sent only while TO_US_DROPOFF_TEMPLATE=on (to_us_route.js).
+  PACKAGE_TO_US_DROPOFF_2LANG: "package_to_us_dropoff_2lang",
 });
 
 const REQUEST_TEMPLATE_VARIABLES = Object.freeze({
@@ -873,6 +892,16 @@ const REQUEST_TEMPLATE_VARIABLES = Object.freeze({
     VARIABLE.BUSINESS, VARIABLE.PIECES_FR, VARIABLE.DESTINATION_FR,
     VARIABLE.REQUEST_CODE,
   ]),
+  // 1 sender name, 2 who asked (receiver), 3 business, 4 pieces EN,
+  // 5 who asked, 6 business, 7 pieces FR, 8 office address, 9 office phone,
+  // 10 request code.
+  [REQUEST_TEMPLATE.PACKAGE_TO_US_DROPOFF_2LANG]: Object.freeze([
+    VARIABLE.NAME,
+    VARIABLE.ASKED_BY, VARIABLE.BUSINESS, VARIABLE.PIECES_EN,
+    VARIABLE.ASKED_BY, VARIABLE.BUSINESS, VARIABLE.PIECES_FR,
+    VARIABLE.DROPOFF_ADDRESS, VARIABLE.DROPOFF_PHONE,
+    VARIABLE.REQUEST_CODE,
+  ]),
   // 1 customer name, 2 business, 3 what + note (English), 4 business,
   // 5 what + note (French).
   [REQUEST_TEMPLATE.PACKAGE_PHOTO_REQUEST_2LANG]: Object.freeze([
@@ -885,7 +914,7 @@ const REQUEST_TEMPLATE_VARIABLES = Object.freeze({
 /**
  * @param {string} update A request row's update: `estimate_v{n}`,
  *   `estimate_reminder`, `dropoff_reminder`, `dropoff_today`,
- *   `still_coming` or `request_received`.
+ *   `still_coming`, `request_received`, `photo_ask` or `to_us_dropoff`.
  * @return {string|null} Its template, or null.
  */
 function requestTemplateForUpdate(update) {
@@ -904,6 +933,9 @@ function requestTemplateForUpdate(update) {
   }
   if (value === "photo_ask") {
     return REQUEST_TEMPLATE.PACKAGE_PHOTO_REQUEST_2LANG;
+  }
+  if (value === "to_us_dropoff") {
+    return REQUEST_TEMPLATE.PACKAGE_TO_US_DROPOFF_2LANG;
   }
   return null;
 }
