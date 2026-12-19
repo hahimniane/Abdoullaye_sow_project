@@ -102,6 +102,7 @@ export function PackageInsidePicker({
                 <span aria-hidden="true">$</span>
                 <input
                   aria-describedby={missing || bad ? errorId : undefined}
+                  data-check-field={`paid:${id}`}
                   aria-invalid={missing || bad ? true : undefined}
                   disabled={disabled}
                   inputMode="decimal"
@@ -117,6 +118,7 @@ export function PackageInsidePicker({
             <label className="pkr-field">
               <span>Which one?</span>
               <input
+                data-check-field={`model:${id}`}
                 disabled={disabled}
                 maxLength={INSIDE_LIMIT.model}
                 onChange={(event) => onChange({ ...value, model: { ...(value.model ?? {}), [id]: event.target.value } })}
@@ -139,6 +141,7 @@ export function PackageInsidePicker({
           <span>What is the other thing?</span>
           <input
             aria-invalid={showErrors && !value.otherText.trim() ? true : undefined}
+            data-check-field="description"
             disabled={disabled}
             maxLength={INSIDE_LIMIT.otherText}
             onChange={(event) => onChange({ ...value, otherText: event.target.value })}

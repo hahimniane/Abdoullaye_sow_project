@@ -174,6 +174,20 @@ import {
   type RequestOption,
 } from "@/lib/package-requests";
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
+import { RequestCheckPanel } from "@/components/request-check-panel";
+import {
+  CHECK_WAIT_MS,
+  applyCheckAction,
+  checkInputFor,
+  checkSignature,
+  offeredKinds,
+  readCheckResult,
+  wordListQuestions,
+  type CheckChoice,
+  type CheckFocus,
+  type CheckInput,
+  type CheckQuestion,
+} from "@/lib/request-check";
 
 const LOAD_TIMEOUT_MS = 20_000;
 
@@ -230,6 +244,11 @@ async function call<T>(name: string, data: Record<string, unknown>): Promise<T> 
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+/** The check before Send (docs/AI_REQUEST_CHECK.md); the form waits 3 s at most, this call a little longer. */
+function callCheckDraft(input: CheckInput) {
+  return httpsCallable<CheckInput, unknown>(functions, "checkPackageRequestDraft", { timeout: 10_000 })(input);
 }
 
 /** The businesses behind the form (shared with the router's early request). */
@@ -311,6 +330,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // Asking several businesses (docs/ASK_BUSINESSES.md): the gate, the ticks
   // on the compare step, the businesses of the ask being filled in, its result.
   const [askEnabled, setAskEnabled] = useState(false);
+  // The check before Send (docs/AI_REQUEST_CHECK.md): its switch (from the options answer), the one run per
+  // filled-in form, the questions on screen and which send waits behind them, and the field an answer opens.
+  const [aiCheck, setAiCheck] = useState(false);
+  const checkDraftId = useRef(newIdempotencyKey());
+  const checkRun = useRef<{ sig: string; promise: Promise<CheckQuestion[] | null> } | null>(null);
+  const checkAsked = useRef(false);
+  const [checkShown, setCheckShown] = useState<{ kind: "single" | "ask"; questions: CheckQuestion[] } | null>(null);
+  const [checkFocus, setCheckFocus] = useState<CheckFocus | null>(null);
+  const checkPanel = useRef<HTMLElement | null>(null);
   const [ticks, setTicks] = useState<Ticks | null>(null);
   const [askSend, setAskSend] = useState<string[]>([]);
   const [askSent, setAskSent] = useState<AskSnapshot | null>(null);
@@ -349,12 +377,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   useEffect(() => {
     let active = true;
     setLoadError("");
-    type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean };
+    type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean; aiCheck?: boolean };
     const apply = (result: Answer) => {
       const list = Array.isArray(result.options) ? result.options : [];
       setLoadError("");
       setOptions(list);
       setAskEnabled((result as { askEnabled?: unknown }).askEnabled === true);
+      setAiCheck((result as { aiCheck?: unknown }).aiCheck === true);
       setBusiness(result.business ?? null);
       if (result.business) {
         const countries = [...new Set(list.map((o) => o.country.id))];
@@ -516,6 +545,32 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const shownWhen = tried === "when" ? [...whenErrors, ...serverErrors] : serverErrors;
   const shownPeople = tried === "people" ? [...peopleErrors, ...serverErrors] : serverErrors;
 
+  // The check before Send (docs/AI_REQUEST_CHECK.md): the basket as item facts only.
+  const checkInput: CheckInput = useMemo(
+    () => checkInputFor(draft.lines, { lang, mode: draft.shipMode, countryId: draft.countryId, draftId: checkDraftId.current, kinds: offeredKinds(draft.shipMode, { barrel: catalog.barrel, cars: carsOk }) }),
+    [draft.lines, draft.shipMode, draft.countryId, lang, catalog.barrel, carsOk],
+  );
+  const checkSig = checkSignature(checkInput);
+
+  /** The check for this basket, started once (the same basket reuses the same answer); null when it failed. */
+  function startCheck(input: CheckInput): Promise<CheckQuestion[] | null> {
+    const sig = checkSignature(input);
+    if (checkRun.current?.sig === sig) return checkRun.current.promise;
+    const promise = ensureRequestSession()
+      .then(() => callCheckDraft(input))
+      .then((response) => readCheckResult(response.data, input))
+      .catch(() => null);
+    checkRun.current = { sig, promise };
+    return promise;
+  }
+
+  // The items cannot change on the last look: the check starts as it opens, so Send rarely waits for it.
+  useEffect(() => {
+    if (step !== "people" || !aiCheck || checkAsked.current || checkInput.items.length === 0) return;
+    void startCheck(checkInput);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, aiCheck, checkSig]);
+
   // The old car transport link: one car is added when the items step opens.
   useEffect(() => {
     if (!wantCar || step !== "items" || modeOpts.length === 0) return;
@@ -627,10 +682,101 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   function startOver() {
     clearDraft(draftStorage(), draftScope);
     skipPhotoReminder.current = false;
+    checkAsked.current = false;
+    checkRun.current = null;
     photoLater.current = false;
     setPhotosAgain(false);
     setResume(null);
   }
+
+  /**
+   * The check before Send, once per form: waits at most 3 s from the tap. With questions they show above
+   * Send (true: this send stops here); with none, a failure or a slow answer the send goes on. A failed or
+   * slow call falls back to the word list on this device (docs/AI_REQUEST_CHECK.md §8).
+   */
+  async function checkStops(kind: "single" | "ask"): Promise<boolean> {
+    if (!aiCheck || checkAsked.current || checkInput.items.length === 0) return false;
+    checkAsked.current = true;
+    const input = checkInput;
+    setSending(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let questions: CheckQuestion[] | null = null;
+    try {
+      questions = await Promise.race([
+        startCheck(input),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), CHECK_WAIT_MS);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+      setSending(false);
+    }
+    const shown = questions ?? wordListQuestions(input);
+    if (shown.length === 0) return false;
+    setCheckShown({ kind, questions: shown });
+    return true;
+  }
+
+  /** One tap fixes it: the basket changes, then the last look, or the field that still needs typing. */
+  function answerCheck(question: CheckQuestion, choice: CheckChoice) {
+    if (!checkShown) return;
+    const outcome = applyCheckAction(draft.lines, question.itemId, choice.action, draft.shipMode);
+    const changed = outcome.lines.length !== draft.lines.length || outcome.lines.some((line, i) => line !== draft.lines[i]);
+    if (changed) setLines(() => outcome.lines);
+    const rest = checkShown.questions.filter((q) => q.id !== question.id);
+    if (outcome.step) {
+      setCheckShown(null);
+      if (outcome.focus) setCheckFocus(outcome.focus);
+      go(outcome.step);
+      return;
+    }
+    setCheckShown(rest.length > 0 ? { ...checkShown, questions: rest } : null);
+    // A new picture can change the price: comparing, the businesses are shown again (on a business's own
+    // link the business stays chosen and the last look shows the new total).
+    if (changed && !viaBusiness) {
+      setCheckShown(null);
+      go("compare");
+    }
+  }
+
+  /** "Send anyway": the request goes as it is. */
+  function sendAnyway() {
+    if (!checkShown) return;
+    const kind = checkShown.kind;
+    setCheckShown(null);
+    void (kind === "ask" ? sendAsk() : send());
+  }
+
+  // The questions come into view with their title focused (they replace the Send button).
+  useEffect(() => {
+    if (!checkShown) return;
+    try {
+      checkPanel.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      checkPanel.current?.querySelector<HTMLElement>("#pkr-check-title")?.focus({ preventScroll: true });
+    } catch {
+      // The customer scrolls.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkShown === null]);
+
+  // After an answer that still needs typing: that line on the items step, its field focused.
+  useEffect(() => {
+    if (!checkFocus || step !== "items") return;
+    const focus = checkFocus;
+    setCheckFocus(null);
+    const root = cardRef.current;
+    const esc = (value: string) => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(value) : value);
+    const line = root?.querySelector<HTMLElement>(`[data-line-key="${esc(focus.lineKey)}"]`) ?? null;
+    const name = focus.insideId ? `${focus.field}:${focus.insideId}` : focus.field;
+    const field = line?.querySelector<HTMLElement>(`[data-check-field="${esc(name)}"]`) ?? line?.querySelector<HTMLElement>("input:not([type=file]), select") ?? null;
+    try {
+      (field ?? line)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      field?.focus({ preventScroll: true });
+    } catch {
+      // The customer scrolls.
+    }
+  }, [checkFocus, step]);
 
   /** "Add a photo first?": the pieces and their names, then the dialog. */
   function remindPhoto(kind: "single" | "ask", lacking: PhotoLine[]) {
@@ -1004,6 +1150,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setTried("people");
       return;
     }
+    if (await checkStops("ask")) return;
     // At least one ticked business has no listed price for a piece with no photo: remind once.
     const lacking = photoReminderFor(draft.lines, askRows.map((row) => row.option), draft.shipMode, skipPhotoReminder.current);
     if (lacking.length > 0) {
@@ -1078,6 +1225,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       if (whenErrors.length > 0) setStep("when");
       return;
     }
+    if (await checkStops("single")) return;
     // A box or "something else" with no photo, for a price this business has not listed: remind once.
     const lacking = photoReminderFor(draft.lines, [option], draft.shipMode, skipPhotoReminder.current);
     if (lacking.length > 0) {
@@ -1614,7 +1762,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </h3>
           <p className="pkr-hint">{sea ? "By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp." : "Tap what is inside each package. The business sends you its price on WhatsApp."}</p>
           {otherLines.map((line) => (
-            <article className="pkr-piece" key={line.key}>
+            <article className="pkr-piece" data-line-key={line.key} key={line.key}>
               <header>
                 <strong>{sea ? "Something else" : "Package"}</strong>
                 <button aria-label="Remove this piece" className="icon-button" disabled={sending} onClick={() => setLines((lines) => lines.filter((row) => row.key !== line.key))} type="button">
@@ -1625,6 +1773,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 <label className="pkr-field">
                   <span>What is it?</span>
                   <input
+                    data-check-field="description"
                     maxLength={REQUEST_LIMITS.description}
                     onChange={(event) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))}
                     placeholder="e.g. a TV, a generator, a mattress"
@@ -1989,11 +2138,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <FieldError codes={shownPeople} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <p className="pkr-hint pkr-trust" data-no-translate><Lock aria-hidden="true" size={16} /> {trustLine(true, lang)}</p>
-        <div className="pkr-actions">
-          <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void sendAsk()} type="button">
-            {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(lang)}</span>}
-          </button>
-        </div>
+        {checkShown ? (
+          <RequestCheckPanel onAnswer={answerCheck} onSendAnyway={sendAnyway} questions={checkShown.questions} ref={checkPanel} sending={sending} />
+        ) : (
+          <div className="pkr-actions">
+            <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void sendAsk()} type="button">
+              {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(lang)}</span>}
+            </button>
+          </div>
+        )}
       </section>
     );
   }
@@ -2183,11 +2336,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       <FieldError codes={shownPeople} show={["text_too_long"]} />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
       <p className="pkr-hint pkr-trust" data-no-translate>{trustLine(false, lang)}</p>
-      <div className="pkr-actions">
-        <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void send()} type="button">
-          {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{lang === "fr" ? "Envoyer ma demande" : "Send my request"}</span>}
-        </button>
-      </div>
+      {checkShown ? (
+        <RequestCheckPanel onAnswer={answerCheck} onSendAnyway={sendAnyway} questions={checkShown.questions} ref={checkPanel} sending={sending} />
+      ) : (
+        <div className="pkr-actions">
+          <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void send()} type="button">
+            {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{lang === "fr" ? "Envoyer ma demande" : "Send my request"}</span>}
+          </button>
+        </div>
+      )}
     </section>
   );
   };

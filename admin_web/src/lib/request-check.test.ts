@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+import type { BasketLine } from "./package-compare.ts";
+import { emptyInside } from "./package-inside.ts";
+import * as check from "./request-check.ts";
+
+// The check before Send (docs/AI_REQUEST_CHECK.md). The word list and the
+// validation are a copy of functions/request_ai_check.js: the server's own
+// cases run here exactly as they run there.
+
+const fixtureUrl = new URL("../../../my_flutter_app/functions/test/fixtures/request-ai-check-cases.json", import.meta.url);
+type Case = { name: string; input: Record<string, unknown>; expected: unknown; raw?: unknown; options?: { exclude?: string[]; max?: number } };
+const cases = JSON.parse(readFileSync(fixtureUrl, "utf8")) as { wordList: Case[]; validate: Case[] };
+
+/** The server's cleanInput for the fixture shapes (the fixtures are already clean). */
+function asInput(raw: Record<string, unknown>): check.CheckInput {
+  const items = (raw.items as check.CheckItem[]).map((item) => ({ ...item, description: item.description ?? "", count: item.count ?? 1 }));
+  return {
+    lang: raw.lang === "fr" ? "fr" : "en",
+    mode: raw.mode === "sea" || raw.mode === "air" ? raw.mode : null,
+    country: typeof raw.country === "string" ? raw.country : null,
+    direction: raw.direction === "to_africa" ? "to_africa" : null,
+    draftId: "",
+    kinds: Array.isArray(raw.kinds) ? check.SET_KINDS.filter((kind) => (raw.kinds as string[]).includes(kind)) : null,
+    items,
+  };
+}
+
+describe("the word list matches the server", () => {
+  for (const c of cases.wordList) {
+    it(c.name, () => {
+      assert.deepEqual(check.wordListQuestions(asInput(c.input)), c.expected);
+    });
+  }
+});
+
+describe("validation matches the server", () => {
+  for (const c of cases.validate) {
+    it(c.name, () => {
+      assert.deepEqual(check.validateQuestions(c.raw, asInput(c.input), c.options ?? {}), c.expected);
+    });
+  }
+});
+
+const photo = { key: "p1", path: "requests/x/p1.jpg", previewUrl: "blob:1", status: "ready" as const };
+const airPhone: BasketLine = { key: "l1", type: "other", kind: "box", description: "", photos: [photo], inside: { ...emptyInside(), picks: ["clothes", "other"], otherText: "Un téléphone" } };
+const seaOther = (description: string): BasketLine => ({ key: "s1", type: "other", kind: "other", description, photos: [photo] });
+const car: BasketLine = { key: "c1", type: "car", make: "Toyota", model: "Camry", year: "2015", runs: true, vin: "1HGCM82633A004352", transport: "", photos: [photo] };
+
+describe("what the check sends", () => {
+  it("sends item facts only: no photos, no VIN", () => {
+    const input = check.checkInputFor([airPhone, car, { key: "b1", type: "barrel", quantity: 2 }], {
+      lang: "fr",
+      mode: "air",
+      countryId: "GN",
+      draftId: "d1",
+      kinds: check.offeredKinds("air", { barrel: false, cars: false }),
+    });
+    assert.deepEqual(input.items, [
+      { id: "l1", kind: "package", description: "", count: 1, inside: { picks: ["clothes", "other"], otherText: "Un téléphone", electronics: [] } },
+      { id: "c1", kind: "car", description: "", count: 1, car: { year: "2015", make: "Toyota", model: "Camry", runs: true } },
+      { id: "b1", kind: "barrel", description: "", count: 2 },
+    ]);
+    assert.equal(input.country, "gn");
+    assert.doesNotMatch(JSON.stringify(input), /1HGCM|requests\/x|blob:/);
+  });
+
+  it("offers only the pictures the form has", () => {
+    assert.deepEqual(check.offeredKinds("sea", { barrel: true, cars: false }), ["barrel", "box"]);
+    assert.deepEqual(check.offeredKinds("sea", { barrel: false, cars: true }), ["box", "car"]);
+    assert.ok(check.offeredKinds("air", { barrel: true, cars: true }).includes("phone"));
+    assert.ok(!check.offeredKinds("air", { barrel: true, cars: true }).includes("barrel"));
+  });
+
+  it("'Un téléphone' under Other asks 'Is this a phone?' on this basket", () => {
+    const input = check.checkInputFor([airPhone], { lang: "en", mode: "air", countryId: "gn", draftId: "d", kinds: check.offeredKinds("air", { barrel: false, cars: false }) });
+    assert.deepEqual(check.wordListQuestions(input).map((q) => q.text), ["Is this a phone?"]);
+  });
+
+  it("the same basket is the same check, whatever the draft id", () => {
+    const ctx = { lang: "en" as const, mode: "sea" as const, countryId: "gn", kinds: ["box"] };
+    assert.equal(check.checkSignature(check.checkInputFor([seaOther("x")], { ...ctx, draftId: "a" })), check.checkSignature(check.checkInputFor([seaOther("x")], { ...ctx, draftId: "b" })));
+    assert.notEqual(check.checkSignature(check.checkInputFor([seaOther("x")], { ...ctx, draftId: "a" })), check.checkSignature(check.checkInputFor([seaOther("y")], { ...ctx, draftId: "a" })));
+  });
+});
+
+describe("a tapped answer", () => {
+  it("'Yes, a phone' moves Other to the phone picture and opens its price paid", () => {
+    const out = check.applyCheckAction([airPhone], "l1", { type: "set_kind", kind: "phone" }, "air");
+    const line = out.lines[0];
+    assert.ok(line.type === "other");
+    assert.deepEqual(line.inside?.picks, ["clothes", "phone"]);
+    assert.equal(line.inside?.otherText, "");
+    assert.deepEqual(line.photos, [photo]);
+    assert.equal(out.step, "items");
+    assert.deepEqual(out.focus, { lineKey: "l1", field: "paid", insideId: "phone" });
+  });
+
+  it("'Yes, clothes' needs nothing typed: back to the last look", () => {
+    const out = check.applyCheckAction([airPhone], "l1", { type: "set_kind", kind: "shoes" }, "air");
+    assert.ok(out.lines[0].type === "other");
+    assert.deepEqual(out.lines[0].inside?.picks, ["clothes", "shoes"]);
+    assert.equal(out.step, null);
+    assert.equal(out.focus, null);
+  });
+
+  it("'Yes, a barrel' (sea) adds a barrel in place of the line", () => {
+    const out = check.applyCheckAction([{ key: "b", type: "barrel", quantity: 1 }, seaOther("baril")], "s1", { type: "set_kind", kind: "barrel" }, "sea");
+    assert.deepEqual(out.lines, [{ key: "b", type: "barrel", quantity: 2 }]);
+    assert.equal(out.step, null);
+  });
+
+  it("'Yes, a box' (sea) becomes a box line with the photos, opened on the items", () => {
+    const out = check.applyCheckAction([seaOther("box")], "s1", { type: "set_kind", kind: "box" }, "sea");
+    assert.equal(out.lines.length, 1);
+    const box = out.lines[0];
+    assert.equal(box.type, "box");
+    assert.deepEqual(box.type === "box" ? box.photos : null, [photo]);
+    assert.deepEqual(out.focus, { lineKey: box.key, field: "box" });
+    assert.equal(out.step, "items");
+  });
+
+  it("'Yes, a car' (sea) becomes a car to fill in, in the same place", () => {
+    const keep: BasketLine = { key: "b", type: "barrel", quantity: 1 };
+    const out = check.applyCheckAction([seaOther("toyota"), keep], "s1", { type: "set_kind", kind: "car" }, "sea");
+    assert.equal(out.lines[0].type, "car");
+    assert.equal(out.lines[1], keep);
+    assert.deepEqual(out.focus, { lineKey: out.lines[0].key, field: "car" });
+  });
+
+  it("'No' and a stale answer change nothing", () => {
+    const lines = [seaOther("box")];
+    assert.deepEqual(check.applyCheckAction(lines, "s1", { type: "keep" }, "sea"), { lines, step: null, focus: null });
+    assert.deepEqual(check.applyCheckAction(lines, "gone", { type: "set_kind", kind: "box" }, "sea"), { lines, step: null, focus: null });
+    assert.deepEqual(check.applyCheckAction(lines, "s1", { type: "set_kind", kind: "phone" }, "air"), { lines, step: null, focus: null });
+  });
+
+  it("a missing detail opens that field; Sea or Air goes back to the first step", () => {
+    assert.deepEqual(check.applyCheckAction([seaOther("asdf")], "s1", { type: "focus_field", field: "description" }, "sea").focus, { lineKey: "s1", field: "description" });
+    assert.equal(check.applyCheckAction([car], null, { type: "focus_field", field: "mode" }, "air").step, "where");
+    const phone: BasketLine = { key: "l2", type: "other", kind: "box", description: "", photos: [], inside: { ...emptyInside(), picks: ["phone"], paid: { phone: "300" } } };
+    assert.deepEqual(check.applyCheckAction([phone], "l2", { type: "focus_field", field: "model" }, "air").focus, { lineKey: "l2", field: "model", insideId: "phone" });
+  });
+});
+
+describe("the server's answer is checked again", () => {
+  it("keeps valid questions for this basket and drops the rest", () => {
+    const input = check.checkInputFor([seaOther("asdf")], { lang: "en", mode: "sea", countryId: "gn", draftId: "d", kinds: ["box"] });
+    const raw = {
+      questions: [
+        { id: "ai-1", itemId: "s1", text: "What is it?", choices: [{ label: "Write it", action: { type: "focus_field", field: "description" } }, { label: "No", action: { type: "keep" } }] },
+        { id: "ai-2", itemId: "zz", text: "What?", choices: [{ label: "Write it", action: { type: "focus_field", field: "description" } }] },
+      ],
+      source: "ai",
+    };
+    assert.deepEqual(check.readCheckResult(raw, input).map((q) => q.itemId), ["s1"]);
+    assert.deepEqual(check.readCheckResult({ nope: true }, input), []);
+  });
+});

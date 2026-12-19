@@ -20317,3 +20317,44 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-sent-rows strong { font-size: 16px; font-weight: 700; }
 .pkr-sent-see { align-items: center; color: var(--brand); display: inline-flex; font-size: 16px; font-weight: 700; gap: 6px; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
 :is(.pkr-sent-see, .pkr-sent-code button.copy-value):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* The check before Send (docs/AI_REQUEST_CHECK.md): at most 2 questions above Send, big answer buttons
+   with a picture, "Send anyway" always there. */
+.pkr-check {
+  background: var(--mist);
+  border: 1px solid var(--brand);
+  border-radius: 12px;
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+.pkr-check-title { font-size: 15px; font-weight: 700; }
+.pkr-check-title:focus { outline: none; }
+.pkr-check-title:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+.pkr-check-question { display: grid; gap: 12px; }
+.pkr-check-text { font-size: 20px; font-weight: 700; line-height: 1.3; margin: 0; }
+.pkr-check-choices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.pkr-check-choice {
+  align-items: center;
+  background: #fff;
+  border: 2px solid #dddddd;
+  border-radius: 10px;
+  color: #222;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  gap: 10px;
+  justify-content: center;
+  min-height: 64px;
+  padding: 10px 14px;
+  text-align: left;
+}
+.pkr-check-choice svg { color: #032346; flex: none; }
+.pkr-check-pic { flex: none; height: 32px; object-fit: contain; width: 32px; }
+.pkr-check-fix { border-color: #032346; }
+.pkr-check-choice:hover { background: #eef3f9; }
+.pkr-check-choice:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+.pkr-check-choice:disabled { cursor: default; opacity: 0.6; }
+.pkr-check-send { min-height: 52px; width: 100%; }
