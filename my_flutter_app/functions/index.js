@@ -257,6 +257,7 @@ const requestRing = require("./request_ring");
 const packageAsks = require("./package_asks");
 const hiddenBusinesses = require("./hidden_businesses");
 const newAccountRules = require("./new_accounts");
+const peopleOrigin = require("./people_origin");
 const packageBargain = require("./package_bargain");
 const requestMessages = require("./request_messages");
 const packagePriceList = require("./package_price_list");
@@ -33914,6 +33915,8 @@ function userDirectoryDto(userRecord, profileSnapshot = null) {
     // these so they do not flood the directory.
     accountOrigin: hasProfile ? String(profile.accountOrigin || "") : "",
     notSignedInYet: hasProfile && notSignedInYet(profile),
+    // business | self | customer, for customers (people_origin.js).
+    addedBy: hasProfile ? peopleOrigin.accountAddedBy(profile) : "",
     hasProfile,
     hasAuth,
   };
@@ -34069,8 +34072,9 @@ async function listMarketplacePeopleHandler(request) {
   // "Load more" under it - bounded to DIRECTORY_FILTER_MAX_AUTH_PAGES
   // reads per call (docs/PHONE_ACCOUNTS.md §9).
   const signInState = cleanText(request.data?.signInState, 20);
+  const addedBy = peopleOrigin.addedByFilter(request.data?.addedBy);
   const filtered = signInState === "signed_in" ||
-    signInState === "not_signed_in";
+    signInState === "not_signed_in" || Boolean(addedBy);
   const people = [];
   let authPage = {users: [], pageToken: pageToken};
   let nextToken = pageToken;
@@ -34078,14 +34082,15 @@ async function listMarketplacePeopleHandler(request) {
     DIRECTORY_FILTER_MAX_AUTH_PAGES : 1); read += 1) {
     authPage = await admin.auth().listUsers(pageSize, nextToken);
     const profiles = await profileSnapshotsForAuthUsers(db, authPage.users);
-    people.push(...filterDirectoryBySignIn(authPage.users.map(
-        (record, index) => userDirectoryDto(record, profiles[index])),
-    signInState));
+    people.push(...peopleOrigin.filterByAddedBy(
+        filterDirectoryBySignIn(authPage.users.map(
+            (record, index) => userDirectoryDto(record, profiles[index])),
+        signInState), addedBy));
     nextToken = authPage.pageToken || undefined;
     if (!nextToken || people.length >= pageSize) break;
   }
   authPage = {...authPage, pageToken: nextToken || ""};
-  if (!pageToken && request.data?.includeInvitations !== false) {
+  if (!pageToken && !addedBy && request.data?.includeInvitations !== false) {
     const invitations = await db.collection("accessInvitations")
         .where("status", "==", "pending")
         .limit(50)
@@ -34146,7 +34151,37 @@ async function getMarketplacePersonHandler(request) {
         "User not found",
     );
   }
-  return {person: userDirectoryDto(authUser, profile)};
+  return {person: {
+    ...userDirectoryDto(authUser, profile),
+    addedByBusinessName: await addedByBusinessName(db, profile),
+  }};
+}
+
+/**
+ * The business whose record made this customer's account, for the detail
+ * panel. Best effort: a record that is gone answers "".
+ *
+ * @param {object} db Firestore.
+ * @param {object} profile The users/{uid} snapshot.
+ * @return {Promise<string>} The business name.
+ */
+async function addedByBusinessName(db, profile) {
+  const source = profile.exists ?
+    peopleOrigin.addedByRecord(profile.data() || {}) : null;
+  if (!source) return "";
+  try {
+    const record = await db.collection(source.collection)
+        .doc(source.recordId).get();
+    const data = record.exists ? record.data() || {} : {};
+    const businessId = cleanText(data.businessId, 200);
+    const name = cleanText(data.businessName, 200);
+    if (name || !businessId) return name;
+    const business = await db.collection("businesses").doc(businessId).get();
+    return cleanText(business.get("name"), 200);
+  } catch (error) {
+    logger.warn("Added-by business not read", {error: error?.message || ""});
+    return "";
+  }
 }
 
 async function activeSuperAdminIds(excludeUid = "") {

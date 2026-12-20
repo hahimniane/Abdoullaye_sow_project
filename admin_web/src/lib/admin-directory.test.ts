@@ -12,7 +12,13 @@ import {
   personHasEmail,
   personNotSignedInYet,
   userContactsFromRow,
+  PEOPLE_ADDED_BY,
+  filterPeopleByAddedBy,
+  personAddedBy,
+  personAddedByLabel,
+  signInStateForAddedBy,
 } from "./admin-directory.ts";
+import { translateValue } from "./french-dom.ts";
 
 const profile = (id: string, fullName: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -218,7 +224,8 @@ test("the People view asks the server for the sign-in state and labels the rows"
   assert.match(source, /pageToken: token,\s*signInState,/);
   assert.match(source, /includeInvitations: false,\s*signInState,/);
   assert.equal((source.match(/collectPeoplePages\(/g) || []).length, 2);
-  assert.match(source, /filterPeopleBySignIn\(users, signInState, needle\.length > 0\)/);
+  assert.match(source, /filterPeopleBySignIn\(users, signInState, searching\)/);
+  assert.match(source, /signInState,\s*addedBy,/);
   assert.match(source, /<UserText value=\{personContact\(user\)\} fallback="No contact information" \/>/);
   assert.match(source, /disabled=\{!personHasEmail\(user\)\}/);
   assert.match(source, /personNotSignedInYet\(user\) && \(/);
@@ -253,4 +260,48 @@ test("collectPeoplePages keeps reading until a page is full or none remain", asy
   }, "", { pageSize: 2, maxCalls: 3 });
   assert.equal(calls, 3);
   assert.deepEqual(empty, { rows: [], nextPageToken: "more" });
+});
+
+test("who added a customer: the server's answer, else the same rule on the raw row", () => {
+  const made = (collection: string, field: string) => ({
+    id: "a", role: "customer", accountOrigin: "shipment", createdFrom: { collection, field },
+  });
+  assert.equal(personAddedBy({ id: "a", role: "customer", addedBy: "business" }), "business");
+  assert.equal(personAddedBy(made("parkedCars", "customerPhone")), "business");
+  assert.equal(personAddedBy(made("packageRequests", "sender.phoneE164")), "self");
+  assert.equal(personAddedBy(made("packageRequests", "receiver.phoneE164")), "customer");
+  assert.equal(personAddedBy({ id: "a", role: "customer" }), "self");
+  assert.equal(personAddedBy({ id: "a", role: "staff" }), "");
+  assert.equal(personAddedBy({ id: "a", role: "missing_profile" }), "");
+  assert.equal(personAddedByLabel(made("parkedCars", "customerPhone")), "Added by a business");
+  assert.equal(personAddedByLabel({ id: "a", role: "admin" }), "");
+});
+
+test("the added-by filter, and a search that shows everyone", () => {
+  const rows = [
+    { id: "b", role: "customer", addedBy: "business" },
+    { id: "s", role: "customer", addedBy: "self" },
+    { id: "o", role: "businessOwner", addedBy: "" },
+  ];
+  assert.deepEqual(filterPeopleByAddedBy(rows, "business").map((row) => row.id), ["b"]);
+  assert.deepEqual(filterPeopleByAddedBy(rows, "self").map((row) => row.id), ["s"]);
+  assert.equal(filterPeopleByAddedBy(rows, "all").length, 3);
+  assert.equal(filterPeopleByAddedBy(rows, "business", true).length, 3);
+});
+
+test("picking people someone else added stops hiding those who never signed in", () => {
+  assert.equal(signInStateForAddedBy("business", "signed_in"), "all");
+  assert.equal(signInStateForAddedBy("customer", "signed_in"), "all");
+  assert.equal(signInStateForAddedBy("business", "not_signed_in"), "not_signed_in");
+  assert.equal(signInStateForAddedBy("self", "signed_in"), "signed_in");
+  assert.equal(signInStateForAddedBy("all", "signed_in"), "signed_in");
+});
+
+test("every added-by choice has French", () => {
+  for (const { label } of PEOPLE_ADDED_BY) {
+    assert.notEqual(translateValue(label, "fr"), label, label);
+  }
+  for (const label of ["How they joined", "Filter by how they joined", "more to load", "Added by"]) {
+    assert.notEqual(translateValue(label, "fr"), label, label);
+  }
 });

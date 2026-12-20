@@ -12817,11 +12817,12 @@ html[data-lang-pending] body {
   box-shadow: var(--shadow);
   display: grid;
   gap: 10px;
-  grid-template-columns: minmax(230px, 1fr) minmax(150px, 190px) minmax(150px, 190px) auto auto;
+  grid-template-columns: minmax(200px, 1fr) repeat(4, minmax(120px, 170px)) auto auto;
   padding: 12px;
 }
 .people-toolbar .search-box { margin: 0; min-height: 42px; }
-.people-toolbar > label,
+/* The search box is a label too: it keeps its own one-line layout. */
+.people-toolbar > label:not(.search-box),
 .people-invite-fields label,
 .people-control { display: grid; gap: 5px; min-width: 0; }
 .people-toolbar > label > span,
@@ -13230,7 +13231,8 @@ html[data-lang-pending] body {
 }
 
 @media (max-width: 1180px) {
-  .people-toolbar { grid-template-columns: minmax(220px,1fr) repeat(2,minmax(145px,180px)) auto; }
+  .people-toolbar { grid-template-columns: repeat(4,minmax(0,1fr)) auto; }
+  .people-toolbar .search-box { grid-column: 1 / -1; }
   .people-invite-button { grid-column: 1 / -1; justify-self: end; }
   .people-workspace { grid-template-columns: minmax(280px,320px) minmax(0,1fr); }
   .people-detail-sections { grid-template-columns: minmax(0,1fr); }
@@ -13244,7 +13246,7 @@ html[data-lang-pending] body {
     flex-direction: row;
     grid-column: 1 / -1;
   }
-  .people-toolbar { grid-template-columns: minmax(0,1fr) minmax(140px,180px) auto; }
+  .people-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .people-toolbar .search-box { grid-column: 1 / -1; }
   .people-workspace { grid-template-columns: minmax(0,1fr); }
   .people-master { border-bottom: 1px solid var(--rule); border-right: 0; }

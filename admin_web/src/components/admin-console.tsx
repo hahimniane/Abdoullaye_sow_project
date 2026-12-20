@@ -195,15 +195,20 @@ import { AdminCountryWaitlistView } from "@/components/country-waitlist-view";
 import { AdminRequestsView } from "@/components/admin-requests-view";
 import type { FirestoreRow, Role, UserProfile } from "@/types/admin";
 import {
+  PEOPLE_ADDED_BY,
   PEOPLE_SIGN_IN_STATES,
   buildBusinessDirectory,
   buildUserDirectory,
+  filterPeopleByAddedBy,
   filterPeopleBySignIn,
+  personAddedByLabel,
   personContact,
   personDisplayName,
   personHasEmail,
   personNotSignedInYet,
   collectPeoplePages,
+  signInStateForAddedBy,
+  type PeopleAddedBy,
   type PeoplePage,
   type PeopleSignInState,
 } from "@/lib/admin-directory";
@@ -1738,11 +1743,13 @@ async function fetchPeoplePage(data: Record<string, unknown>): Promise<PeoplePag
 /**
  * The People directory's pages of listMarketplacePeople. `signInState`
  * keeps accounts a shipment made and nobody signed in to yet out of the
- * main list by default (docs/PHONE_ACCOUNTS.md §9); changing it reloads.
+ * main list by default (docs/PHONE_ACCOUNTS.md §9); changing it, or who
+ * added the person (`addedBy`), reloads.
  */
 function useAdminAuthUsers(
   enabled: boolean,
   signInState: PeopleSignInState = "signed_in",
+  addedBy: PeopleAddedBy = "all",
 ) {
   const [rows, setRows] = useState<FirestoreRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1777,6 +1784,7 @@ function useAdminAuthUsers(
         pageSize: 100,
         pageToken: token,
         signInState,
+        addedBy,
         ...(token ? {includeInvitations: false} : {}),
       }),
       "",
@@ -1802,7 +1810,7 @@ function useAdminAuthUsers(
       active = false;
       window.clearTimeout(safetyTimeout);
     };
-  }, [enabled, refreshToken, signInState]);
+  }, [addedBy, enabled, refreshToken, signInState]);
 
   const refresh = useCallback(() => {
     setRefreshToken((value) => value + 1);
@@ -1819,6 +1827,7 @@ function useAdminAuthUsers(
           pageToken: token,
           includeInvitations: false,
           signInState,
+          addedBy,
         }),
         pageToken,
       );
@@ -1836,7 +1845,7 @@ function useAdminAuthUsers(
     } finally {
       setLoadingMore(false);
     }
-  }, [enabled, loadingMore, pageToken, signInState]);
+  }, [addedBy, enabled, loadingMore, pageToken, signInState]);
 
   const searchAll = useCallback(
     async (search: string) => {
@@ -2191,9 +2200,11 @@ export function AdminConsole() {
   // list unless asked for.
   const [peopleSignInState, setPeopleSignInState] =
     useState<PeopleSignInState>("signed_in");
+  const [peopleAddedBy, setPeopleAddedBy] = useState<PeopleAddedBy>("all");
   const authUsers = useAdminAuthUsers(
     tabNeeds("people") && adminEmailVerified,
     peopleSignInState,
+    peopleAddedBy,
   );
   const carRows = previewMode ? previewData.cars : cars.rows;
   const shipmentRows = previewMode
@@ -2746,6 +2757,13 @@ export function AdminConsole() {
               searchAllUsers={authUsers.searchAll}
               signInState={peopleSignInState}
               onSignInStateChange={setPeopleSignInState}
+              addedBy={peopleAddedBy}
+              onAddedByChange={(value) => {
+                setPeopleAddedBy(value);
+                setPeopleSignInState((current) =>
+                  signInStateForAddedBy(value, current),
+                );
+              }}
               runAction={runAction}
               canManage={perms.can("users")}
               canManageBusinesses={perms.can("businesses")}
@@ -3690,6 +3708,8 @@ function UsersView({
   searchAllUsers,
   signInState,
   onSignInStateChange,
+  addedBy,
+  onAddedByChange,
   runAction,
   canManage,
   canManageBusinesses,
@@ -3712,6 +3732,8 @@ function UsersView({
   searchAllUsers: (search: string) => void;
   signInState: PeopleSignInState;
   onSignInStateChange: (state: PeopleSignInState) => void;
+  addedBy: PeopleAddedBy;
+  onAddedByChange: (addedBy: PeopleAddedBy) => void;
   runAction: ActionRunner;
   canManage: boolean;
   canManageBusinesses: boolean;
@@ -3737,7 +3759,12 @@ function UsersView({
   } | null>(null);
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return filterPeopleBySignIn(users, signInState, needle.length > 0).filter((item) => {
+    const searching = needle.length > 0;
+    return filterPeopleByAddedBy(
+      filterPeopleBySignIn(users, signInState, searching),
+      addedBy,
+      searching,
+    ).filter((item) => {
       const kind = peoplePersonKind(item);
       const status = peoplePersonStatus(item);
       if (
@@ -3767,7 +3794,7 @@ function UsersView({
         .join(" ")
         .includes(needle);
     });
-  }, [personStatus, personType, search, signInState, users]);
+  }, [addedBy, personStatus, personType, search, signInState, users]);
   const selectedPerson =
     filtered.find((item) => peoplePersonId(item) === selectedPersonId) ??
     filtered[0] ??
@@ -4066,6 +4093,22 @@ function UsersView({
           </select>
         </label>
         <label>
+          <span>How they joined</span>
+          <select
+            aria-label="Filter by how they joined"
+            value={addedBy}
+            onChange={(event) =>
+              onAddedByChange(event.target.value as PeopleAddedBy)
+            }
+          >
+            {PEOPLE_ADDED_BY.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           <span>Sign-in</span>
           <select
             aria-label="Filter by sign-in"
@@ -4148,7 +4191,15 @@ function UsersView({
           <div className="people-master-head">
             <div>
               <strong>Directory</strong>
-              <span>{filtered.length} people</span>
+              <span>
+                <span>{filtered.length} people</span>
+                {hasMore && (
+                  <>
+                    {" · "}
+                    <span>more to load</span>
+                  </>
+                )}
+              </span>
             </div>
             <span className="status-pill compact">All account types</span>
           </div>
@@ -4510,6 +4561,19 @@ function PersonDetailWorkspace({
                   : user.hasAuth === true
                     ? "Firebase Auth"
                     : "Not reported"}
+              </dd>
+            </div>
+            <div>
+              <dt>How they joined</dt>
+              <dd>
+                {text(user.addedByBusinessName, "") ? (
+                  <>
+                    <span>Added by</span>{" "}
+                    <span data-no-translate>{text(user.addedByBusinessName, "")}</span>
+                  </>
+                ) : (
+                  personAddedByLabel(user) || "Not reported"
+                )}
               </dd>
             </div>
             <div>

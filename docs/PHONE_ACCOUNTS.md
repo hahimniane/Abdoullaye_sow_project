@@ -579,3 +579,13 @@ approved before the WhatsApp path works; until then the code request answers
 - A placeholder that never signs in costs nothing but an Auth row.
 - Anonymous callers cannot use `getMyShipments` or link a number.
 - Staff/admin accounts with a verified number see their own packages too.
+
+## Who added a customer (admin, 2026-12-20)
+
+People & access has a "How they joined" filter. `people_origin.js` answers it
+from `accountOrigin` and `createdFrom`: **Added by a business** (a number typed
+on a package, parked car or shipment), **Joined on their own** (a sign-up, a
+sign-in, or a request they sent), **Named by another customer** (the receiver
+of a customer's request). `listMarketplacePeople` filters on the server
+(`addedBy`), so pages stay full; `getMarketplacePerson` adds the name of the
+business. Signing in later does not change the answer.

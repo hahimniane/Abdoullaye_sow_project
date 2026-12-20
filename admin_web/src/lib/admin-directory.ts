@@ -280,6 +280,63 @@ export function personNotSignedInYet(row: FirestoreRow): boolean {
   return str(row.accountOrigin) === "shipment" && !row.firstSignInAt;
 }
 
+/** Who made a customer's account (functions/people_origin.js is the twin). */
+export type PeopleAddedBy = "all" | "business" | "self" | "customer";
+
+export const PEOPLE_ADDED_BY: ReadonlyArray<{ value: PeopleAddedBy; label: string }> = [
+  { value: "all", label: "Everyone" },
+  { value: "business", label: "Added by a business" },
+  { value: "self", label: "Joined on their own" },
+  { value: "customer", label: "Named by another customer" },
+];
+
+/** Requests a customer sends; every other record is saved by a business. */
+const CUSTOMER_REQUESTS = new Set(["packageRequests", "freightQuoteRequests"]);
+
+/**
+ * Who made the account: the server's `addedBy`, or the same rule on a raw
+ * profile row. "" for anyone who is not a customer with an account.
+ */
+export function personAddedBy(row: FirestoreRow): Exclude<PeopleAddedBy, "all"> | "" {
+  if (row.addedBy === "business" || row.addedBy === "self" || row.addedBy === "customer") {
+    return row.addedBy;
+  }
+  if (str(row.role) !== "customer") return "";
+  if (str(row.accountOrigin) !== "shipment") return "self";
+  const from = (row.createdFrom ?? {}) as Record<string, unknown>;
+  if (!CUSTOMER_REQUESTS.has(str(from.collection))) return "business";
+  return str(from.field).startsWith("receiver") ? "customer" : "self";
+}
+
+/** The words for one person's answer, "" when there is none. */
+export function personAddedByLabel(row: FirestoreRow): string {
+  const addedBy = personAddedBy(row);
+  return PEOPLE_ADDED_BY.find((option) => option.value === addedBy)?.label ?? "";
+}
+
+/** The directory list by who added the person. A search shows everyone. */
+export function filterPeopleByAddedBy(
+  rows: readonly FirestoreRow[],
+  addedBy: PeopleAddedBy,
+  searching = false,
+): FirestoreRow[] {
+  if (searching || addedBy === "all") return [...rows];
+  return rows.filter((row) => personAddedBy(row) === addedBy);
+}
+
+/**
+ * The sign-in filter to use once `addedBy` is picked: most people a business
+ * or a customer added never signed in, so "Signed in" would hide them.
+ */
+export function signInStateForAddedBy(
+  addedBy: PeopleAddedBy,
+  current: PeopleSignInState,
+): PeopleSignInState {
+  return (addedBy === "business" || addedBy === "customer") && current === "signed_in"
+    ? "all"
+    : current;
+}
+
 /** Whether the person has an email anything can be sent to. */
 export function personHasEmail(row: FirestoreRow): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str(row.email));
