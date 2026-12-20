@@ -326,13 +326,14 @@ export function filterPeopleByAddedBy(
 
 /**
  * The sign-in filter to use once `addedBy` is picked: most people a business
- * or a customer added never signed in, so "Signed in" would hide them.
+ * or a customer added never signed in, and neither did a guest who sent a
+ * request, so "Signed in" would hide them.
  */
 export function signInStateForAddedBy(
   addedBy: PeopleAddedBy,
   current: PeopleSignInState,
 ): PeopleSignInState {
-  return (addedBy === "business" || addedBy === "customer") && current === "signed_in"
+  return addedBy !== "all" && current === "signed_in"
     ? "all"
     : current;
 }

@@ -12817,10 +12817,13 @@ html[data-lang-pending] body {
   box-shadow: var(--shadow);
   display: grid;
   gap: 10px;
-  grid-template-columns: minmax(200px, 1fr) repeat(4, minmax(120px, 170px)) auto auto;
-  padding: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 16px;
 }
-.people-toolbar .search-box { margin: 0; min-height: 42px; }
+/* Two rows: search and the buttons, then four filters wide enough to read. */
+.people-toolbar .search-box { grid-area: 1 / 1 / 2 / 3; margin: 0; min-height: 44px; }
+.people-toolbar > .secondary-button { grid-area: 1 / 3 / 2 / 4; justify-self: end; }
+.people-toolbar > .people-invite-button { grid-area: 1 / 4 / 2 / 5; }
 /* The search box is a label too: it keeps its own one-line layout. */
 .people-toolbar > label:not(.search-box),
 .people-invite-fields label,
@@ -13231,9 +13234,6 @@ html[data-lang-pending] body {
 }
 
 @media (max-width: 1180px) {
-  .people-toolbar { grid-template-columns: repeat(4,minmax(0,1fr)) auto; }
-  .people-toolbar .search-box { grid-column: 1 / -1; }
-  .people-invite-button { grid-column: 1 / -1; justify-self: end; }
   .people-workspace { grid-template-columns: minmax(280px,320px) minmax(0,1fr); }
   .people-detail-sections { grid-template-columns: minmax(0,1fr); }
   .people-detail-activity { grid-column: auto; }
@@ -13247,7 +13247,9 @@ html[data-lang-pending] body {
     grid-column: 1 / -1;
   }
   .people-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .people-toolbar .search-box { grid-column: 1 / -1; }
+  .people-toolbar .search-box { grid-area: auto / 1 / auto / -1; }
+  .people-toolbar > .secondary-button,
+  .people-toolbar > .people-invite-button { grid-area: auto; justify-self: stretch; }
   .people-workspace { grid-template-columns: minmax(0,1fr); }
   .people-master { border-bottom: 1px solid var(--rule); border-right: 0; }
   .people-list { max-height: 340px; }
@@ -13275,8 +13277,8 @@ html[data-lang-pending] body {
   .people-toolbar { align-items: stretch; grid-template-columns: minmax(0,1fr); }
   .people-toolbar .search-box,
   .people-toolbar > label,
-  .people-toolbar > button,
-  .people-invite-button { grid-column: auto; width: 100%; }
+  .people-toolbar > .secondary-button,
+  .people-toolbar > .people-invite-button { grid-area: auto; width: 100%; }
   .people-master-head .status-pill { display: none; }
   .people-list-row { grid-template-columns: auto minmax(0,1fr); }
   .people-list-row > .people-state { grid-column: 2; justify-self: start; }

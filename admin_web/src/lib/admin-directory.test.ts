@@ -293,7 +293,7 @@ test("picking people someone else added stops hiding those who never signed in",
   assert.equal(signInStateForAddedBy("business", "signed_in"), "all");
   assert.equal(signInStateForAddedBy("customer", "signed_in"), "all");
   assert.equal(signInStateForAddedBy("business", "not_signed_in"), "not_signed_in");
-  assert.equal(signInStateForAddedBy("self", "signed_in"), "signed_in");
+  assert.equal(signInStateForAddedBy("self", "signed_in"), "all");
   assert.equal(signInStateForAddedBy("all", "signed_in"), "signed_in");
 });
 
