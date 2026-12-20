@@ -45258,11 +45258,59 @@ abstract class AppLocalizations {
   /// **'Which one?'**
   String get insModelLabel;
 
-  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
   ///
   /// In en, this message translates to:
-  /// **'e.g. iPhone 13'**
-  String get insModelHintPhone;
+  /// **'Which phone?'**
+  String get insPhoneBrand;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the brand'**
+  String get insPhoneBrandChoose;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Another brand'**
+  String get insPhoneBrandOther;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Which model?'**
+  String get insPhoneModel;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model'**
+  String get insPhoneModelChoose;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I don’t know the model'**
+  String get insPhoneModelUnknown;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Not in the list'**
+  String get insPhoneModelUnlisted;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write which phone it is'**
+  String get insPhoneTyped;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get insPhoneSearch;
 
   /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
   ///

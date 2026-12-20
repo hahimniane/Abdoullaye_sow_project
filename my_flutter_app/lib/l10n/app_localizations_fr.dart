@@ -27427,7 +27427,31 @@ class AppLocalizationsFr extends AppLocalizations {
   String get insModelLabel => 'Lequel ?';
 
   @override
-  String get insModelHintPhone => 'ex. iPhone 13';
+  String get insPhoneBrand => 'Quel téléphone ?';
+
+  @override
+  String get insPhoneBrandChoose => 'Choisissez la marque';
+
+  @override
+  String get insPhoneBrandOther => 'Une autre marque';
+
+  @override
+  String get insPhoneModel => 'Quel modèle ?';
+
+  @override
+  String get insPhoneModelChoose => 'Choisissez le modèle';
+
+  @override
+  String get insPhoneModelUnknown => 'Je ne connais pas le modèle';
+
+  @override
+  String get insPhoneModelUnlisted => 'Pas dans la liste';
+
+  @override
+  String get insPhoneTyped => 'Écrivez quel téléphone c’est';
+
+  @override
+  String get insPhoneSearch => 'Rechercher';
 
   @override
   String get insModelHintLaptop => 'ex. HP 15';

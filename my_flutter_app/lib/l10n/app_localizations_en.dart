@@ -27028,7 +27028,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get insModelLabel => 'Which one?';
 
   @override
-  String get insModelHintPhone => 'e.g. iPhone 13';
+  String get insPhoneBrand => 'Which phone?';
+
+  @override
+  String get insPhoneBrandChoose => 'Choose the brand';
+
+  @override
+  String get insPhoneBrandOther => 'Another brand';
+
+  @override
+  String get insPhoneModel => 'Which model?';
+
+  @override
+  String get insPhoneModelChoose => 'Choose the model';
+
+  @override
+  String get insPhoneModelUnknown => 'I don’t know the model';
+
+  @override
+  String get insPhoneModelUnlisted => 'Not in the list';
+
+  @override
+  String get insPhoneTyped => 'Write which phone it is';
+
+  @override
+  String get insPhoneSearch => 'Search';
 
   @override
   String get insModelHintLaptop => 'e.g. HP 15';

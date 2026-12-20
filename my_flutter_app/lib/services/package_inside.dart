@@ -6,6 +6,8 @@
 /// drop-off, with an optional weight the customer may know.
 library;
 
+import 'phone_catalog.dart';
+
 const insideElectronics = ['phone', 'laptop', 'tablet', 'electronics'];
 const insideGoods = ['clothes', 'shoes', 'food', 'beauty', 'medicine', 'other'];
 
@@ -68,6 +70,17 @@ class InsideDraft {
   /// "Which one?" per electronic (optional), as typed.
   final models = <String, String>{};
 
+  /// "Which phone?" where [models] alone cannot say it: `typed` when the box
+  /// to write in is open, `choose` when a brand has no model answer yet, and
+  /// the brand it is about. '' = read the words.
+  String phoneStep = '';
+  String phoneBrand = '';
+
+  /// What the two phone lists show.
+  PhoneChoice get phoneChoice => phoneStep.isEmpty
+      ? readPhone(models['phone'] ?? '')
+      : (brand: phoneBrand, model: '', typed: phoneStep == 'typed');
+
   /// `new` or `used` per electronic, as tapped.
   final conditions = <String, String>{};
   String otherText = '';
@@ -81,6 +94,8 @@ class InsideDraft {
     'counts': {...counts},
     'paid': {...paid},
     'models': {...models},
+    if (phoneStep.isNotEmpty) 'phoneStep': phoneStep,
+    if (phoneStep.isNotEmpty) 'phoneBrand': phoneBrand,
     'conditions': {...conditions},
     'otherText': otherText,
     'weight': weight,
@@ -123,6 +138,15 @@ class InsideDraft {
               : v;
         }
       });
+    }
+    final step = raw['phoneStep'];
+    final brand = raw['phoneBrand'];
+    final listed = brand is String && phoneBrandById(brand) != null;
+    if (step == 'typed' && (listed || brand == otherPhoneBrand) ||
+        step == 'choose' && listed) {
+      d
+        ..phoneStep = step as String
+        ..phoneBrand = brand as String;
     }
     final conditions = raw['conditions'];
     if (conditions is Map) {

@@ -345,6 +345,7 @@ class LotPickerField extends StatelessWidget {
     required this.placeholder,
     required this.onTap,
     this.error,
+    this.maxLines = 1,
   });
 
   final String label;
@@ -352,6 +353,9 @@ class LotPickerField extends StatelessWidget {
   final String placeholder;
   final VoidCallback onTap;
   final String? error;
+
+  /// Above 1, a long answer wraps instead of ending in "...".
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -392,7 +396,7 @@ class LotPickerField extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         filled ? value! : placeholder,
-                        maxLines: 1,
+                        maxLines: maxLines,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
@@ -424,7 +428,13 @@ class LotPickerField extends StatelessWidget {
 }
 
 class LotOption<T> {
-  const LotOption(this.value, this.label, {this.detail, this.searchText});
+  const LotOption(
+    this.value,
+    this.label, {
+    this.detail,
+    this.searchText,
+    this.alwaysShown = false,
+  });
 
   final T value;
   final String label;
@@ -432,9 +442,13 @@ class LotOption<T> {
 
   /// Extra words the search also matches (a country's other-language name).
   final String? searchText;
+
+  /// Stays in [pickLotSearchableOption] whatever is searched: the way out when
+  /// nothing matches ("Not in the list").
+  final bool alwaysShown;
 }
 
-/// A titled run of options in [pickLotSearchableOption].
+/// A titled run of options in [pickLotSearchableOption] ('' = no title).
 class LotOptionSection<T> {
   const LotOptionSection(this.title, this.options);
 
@@ -461,6 +475,7 @@ Future<T?> pickLotSearchableOption<T>(
         final q = foldForSearch(query.trim());
         bool matches(LotOption<T> o) =>
             q.isEmpty ||
+            o.alwaysShown ||
             foldForSearch(o.label).contains(q) ||
             foldForSearch(o.detail ?? '').contains(q) ||
             foldForSearch(o.searchText ?? '').contains(q);
@@ -481,26 +496,28 @@ Future<T?> pickLotSearchableOption<T>(
               const SizedBox(height: AppSpacing.md),
               for (final section in sections)
                 if (section.options.any(matches)) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      top: AppSpacing.sm,
-                      bottom: AppSpacing.sm,
-                    ),
-                    child: Text(
-                      section.title,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: AppColors.muted,
+                  if (section.title.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: AppSpacing.sm,
+                        bottom: AppSpacing.sm,
+                      ),
+                      child: Text(
+                        section.title,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ),
-                  ),
                   for (final option in section.options.where(matches))
                     PressableScale(
                       onTap: () => Navigator.of(context).pop(option.value),
                       child: Container(
                         margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        constraints: const BoxConstraints(minHeight: 44),
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppSpacing.lg,
                           vertical: AppSpacing.md,
@@ -569,6 +586,7 @@ Future<T?> pickLotOption<T>(
               onTap: () => Navigator.of(context).pop(option.value),
               child: Container(
                 margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.lg,
                   vertical: AppSpacing.md,

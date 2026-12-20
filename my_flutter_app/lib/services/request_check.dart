@@ -1238,7 +1238,11 @@ void moveInsidePicture(InsideDraft draft, String kind) {
       isInsideElectronic(kind) &&
       draft.modelOf(kind).isEmpty) {
     final model = modelFromWords(draft.otherText);
-    if (model.isNotEmpty) draft.models[kind] = model;
+    if (model.isNotEmpty) {
+      draft.models[kind] = model;
+      // The two phone lists read these words, not what was there before.
+      if (kind == 'phone') draft.phoneStep = '';
+    }
   }
   final keep = [
     for (final p in draft.picks)

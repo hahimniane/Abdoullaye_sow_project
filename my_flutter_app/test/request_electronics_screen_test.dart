@@ -253,7 +253,12 @@ void main() {
     expect(_question, findsNothing);
     expect(find.byKey(const Key('request-inside:0:other')), findsNothing);
     expect(_focused(tester, 'request-inside:0:paid:phone'), isTrue);
-    // The words typed are kept as "Which one?".
+    // The words typed are kept as the phone nobody listed.
+    expect(find.text('Another brand'), findsOneWidget);
+    expect(
+      find.widgetWithText(TextField, 'Write which phone it is'),
+      findsOneWidget,
+    );
     expect(find.text('aifone 13'), findsOneWidget);
 
     tester.view.physicalSize = const Size(375, 7000);

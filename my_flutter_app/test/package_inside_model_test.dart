@@ -26,29 +26,29 @@ Widget _app(Locale locale, InsideDraft draft, {bool showErrors = false}) =>
     );
 
 void main() {
-  testWidgets('pick Phone, type a model: the payload carries it', (
+  testWidgets('pick Laptop, type a model: the payload carries it', (
     tester,
   ) async {
     final draft = InsideDraft();
     await tester.binding.setSurfaceSize(const Size(420, 2400));
     await tester.pumpWidget(_app(const Locale('en'), draft));
-    await tester.tap(find.byKey(const Key('inside:tile:phone')));
+    await tester.tap(find.byKey(const Key('inside:tile:laptop')));
     await tester.pump();
     expect(find.text('Which one?'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('inside:paid:phone')), '600');
+    await tester.enterText(find.byKey(const Key('inside:paid:laptop')), '600');
     await tester.enterText(
-      find.byKey(const Key('inside:model:phone')),
-      ' iPhone 13 ',
+      find.byKey(const Key('inside:model:laptop')),
+      ' HP 15 ',
     );
     await tester.pump();
     final e = (draft.toPayload()['electronics'] as List).single as Map;
-    expect(e['model'], 'iPhone 13');
+    expect(e['model'], 'HP 15');
     expect(draft.problems(), ['inside_condition_required']);
-    await tester.tap(find.byKey(const Key('inside:condition:phone:new')));
+    await tester.tap(find.byKey(const Key('inside:condition:laptop:new')));
     await tester.pump();
     expect(draft.problems(), isEmpty);
     // Left blank, no model is sent.
-    await tester.enterText(find.byKey(const Key('inside:model:phone')), '');
+    await tester.enterText(find.byKey(const Key('inside:model:laptop')), '');
     await tester.pump();
     expect(
       ((draft.toPayload()['electronics'] as List).single as Map).containsKey(
@@ -94,7 +94,7 @@ void main() {
       await tester.pump();
       expect(sent()['condition'], value);
     }
-    // Under the price, above "Which one?".
+    // Under the price, above "Which phone?".
     final state = tester.getTopLeft(find.text('New or second hand?')).dy;
     expect(
       state,
@@ -139,13 +139,25 @@ void main() {
         for (final id in insideElectronics) {
           draft.toggle(id);
         }
-        await tester.binding.setSurfaceSize(Size(width, 4000));
+        tester.view
+          ..physicalSize = Size(width, 4000)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.binding.setSurfaceSize(null);
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(_app(Locale(lang), draft, showErrors: true));
         for (final words in [question, isNew, used, error]) {
           expect(find.text(words), findsNWidgets(4), reason: words);
         }
         expect(tester.takeException(), isNull);
+        // The price question is cut inside the box of a narrow phone.
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('inside:paid:phone')))
+              .decoration!
+              .floatingLabelBehavior,
+          width < 360 ? FloatingLabelBehavior.always : null,
+        );
         // Said for the phone: its line goes, the others stay.
         await tester.tap(find.text(used).first);
         await tester.pump();

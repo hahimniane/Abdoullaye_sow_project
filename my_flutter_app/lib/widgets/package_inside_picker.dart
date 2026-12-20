@@ -6,6 +6,7 @@ import '../services/package_inside.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'package_request_compare_widgets.dart' show RequestQuantityStepper;
+import 'phone_picker.dart';
 
 /// The name of an "inside" picture in the reader's language.
 String insideName(AppLocalizations l10n, String id) => switch (id) {
@@ -231,8 +232,8 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
       final node = _focus[field];
       if (node?.context case final target?) {
         node!.requestFocus();
-        // A text field scrolls itself into view, a button does not.
-        if (field.startsWith('condition:')) {
+        // A text field scrolls itself into view, a button or a list does not.
+        if (field.startsWith('condition:') || field == 'model:phone') {
           Scrollable.ensureVisible(
             target,
             alignment: 0.5,
@@ -406,20 +407,22 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                     horizontal: 6,
                     vertical: 8,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  // On a narrow phone the words go under the picture, whole.
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    runAlignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
                     children: [
                       Icon(icon, size: 22, color: color),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          words,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            height: 1.2,
-                            color: color,
-                          ),
+                      Text(
+                        words,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                          color: color,
                         ),
                       ),
                     ],
@@ -513,6 +516,12 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
             },
             decoration: InputDecoration(
               labelText: count > 1 ? l10n.insPaidEach : l10n.insPaidOne,
+              // Where it is too long to be whole inside the box, the question
+              // stays small above it.
+              floatingLabelBehavior:
+                  count > 1 || MediaQuery.sizeOf(context).width < 360
+                  ? FloatingLabelBehavior.always
+                  : null,
               prefixText: r'$ ',
               helperText: l10n.insPaidHelp,
               helperMaxLines: 3,
@@ -527,27 +536,34 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
           const SizedBox(height: AppSpacing.md),
           _condition(l10n, id),
           const SizedBox(height: AppSpacing.lg),
-          TextField(
-            key: Key('${widget.keyPrefix}:model:$id'),
-            controller: _modelFor(id),
-            focusNode: _focusFor('model:$id'),
-            maxLength: insideMaxModel,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (v) {
-              draft.models[id] = v;
-              _changed();
-            },
-            decoration: InputDecoration(
-              labelText: l10n.insModelLabel,
-              hintText: switch (id) {
-                'phone' => l10n.insModelHintPhone,
-                'laptop' => l10n.insModelHintLaptop,
-                'tablet' => l10n.insModelHintTablet,
-                _ => l10n.insModelHintElectronics,
+          if (id == 'phone')
+            PhonePicker(
+              draft: draft,
+              keyPrefix: widget.keyPrefix,
+              focusNode: _focusFor('model:phone'),
+              onChanged: _changed,
+            )
+          else
+            TextField(
+              key: Key('${widget.keyPrefix}:model:$id'),
+              controller: _modelFor(id),
+              focusNode: _focusFor('model:$id'),
+              maxLength: insideMaxModel,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (v) {
+                draft.models[id] = v;
+                _changed();
               },
-              counterText: '',
+              decoration: InputDecoration(
+                labelText: l10n.insModelLabel,
+                hintText: switch (id) {
+                  'laptop' => l10n.insModelHintLaptop,
+                  'tablet' => l10n.insModelHintTablet,
+                  _ => l10n.insModelHintElectronics,
+                },
+                counterText: '',
+              ),
             ),
-          ),
         ],
       ),
     );
