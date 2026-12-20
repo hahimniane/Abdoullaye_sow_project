@@ -2206,35 +2206,37 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           ? requestWindowShortText(parts[0], parts[1], _language)
           : null;
       final dayText = compareDayText(day, locale);
+      // Built here, once: the route rebuilds its page later (a language
+      // change, a finished sign-in), when this form is gone and can no longer
+      // answer for its language.
+      final page = PackageRequestSentScreen(
+        submitted: sent,
+        businessName: option.businessName,
+        businessArea: option.area.text,
+        collect: collect,
+        service: _service,
+        when: windowText == null
+            ? dayText
+            : l10n.prqDayWindow(dayText, windowText),
+        where: collect
+            ? _composedAddress
+            : (_location?.address.isNotEmpty ?? false)
+            ? _location!.address
+            : (_location?.title ?? ''),
+        weighs: row.basket.weighsAtCounter,
+        cars: carSummaryLines([
+          for (final c in _cars) c.value,
+        ], carWords(l10n)),
+        pieces: [
+          for (final p in draft.pieces)
+            if (p.kind != requestPieceCar)
+              requestDraftPieceTitle(l10n, p, _language),
+        ],
+        arrange: arrangesHandover(option, _handoff),
+        photoLater: photoLater,
+      );
       await Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => PackageRequestSentScreen(
-            submitted: sent,
-            businessName: option.businessName,
-            businessArea: option.area.text,
-            collect: collect,
-            service: _service,
-            when: windowText == null
-                ? dayText
-                : l10n.prqDayWindow(dayText, windowText),
-            where: collect
-                ? _composedAddress
-                : (_location?.address.isNotEmpty ?? false)
-                ? _location!.address
-                : (_location?.title ?? ''),
-            weighs: row.basket.weighsAtCounter,
-            cars: carSummaryLines([
-              for (final c in _cars) c.value,
-            ], carWords(l10n)),
-            pieces: [
-              for (final p in draft.pieces)
-                if (p.kind != requestPieceCar)
-                  requestDraftPieceTitle(l10n, p, _language),
-            ],
-            arrange: arrangesHandover(option, _handoff),
-            photoLater: photoLater,
-          ),
-        ),
+        MaterialPageRoute<void>(builder: (_) => page),
       );
     } on RequestFailure catch (failure) {
       if (!mounted) return;

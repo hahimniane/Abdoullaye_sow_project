@@ -429,6 +429,18 @@ void main() {
       );
       expect(plan.data, startsWith('You bring it '));
       expect(plan.data, contains('1 Main St, Bronx'));
+
+      // The language changes while the sent page is open: the page is built
+      // again after the form is gone. It used to throw and could go blank.
+      await _pump(
+        tester,
+        _form(fake),
+        locale: const Locale('fr'),
+        size: const Size(430, 7000),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('request-sent-title')), findsOneWidget);
+      expect(find.byKey(const Key('request-piece-line:0')), findsOneWidget);
     });
   });
 
