@@ -13,11 +13,17 @@ import {
   isChosenAsk,
   isClosedAsk,
   isOpenAsk,
+  mayAskAbout,
   mayAskQuestion,
+  itemQuestionPayload,
+  itemQuestionProblem,
+  questionIsAnswered,
+  questionsAbout,
+  QUESTION_ASKS,
+  QUESTION_ASK_LABELS,
   monthKeyIn,
   notForUsPayload,
   openToText,
-  priceHigherProblem,
   priceNoteProblem,
   priceWasText,
   questionPayload,
@@ -69,10 +75,11 @@ test("a list price sent for the business, and what it sent", () => {
   assert.equal(sentHeldText(child(), ZONE, "en"), "");
 });
 
-test("questions: two per business, never a phone number, a link or an email", () => {
+test("questions: six per business, never a phone number, a link or an email", () => {
   assert.equal(mayAskQuestion(child()), true);
   const two = child({}, { questions: [{ id: "q1", text: "a" }, { id: "q2", text: "b" }] });
-  assert.equal(mayAskQuestion(two), false);
+  assert.equal(mayAskQuestion(two), true);
+  assert.equal(mayAskQuestion(child({}, { questions: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `q${n}`, text: "a" })) })), false);
   assert.equal(mayAskQuestion(child({}, { state: "chosen" })), false);
   assert.equal(questionProblem(""), "question_required");
   assert.equal(questionProblem("x".repeat(ASK_QUESTION_MAX + 1)), "text_too_long");
@@ -91,12 +98,32 @@ test("Not for us takes an optional reason", () => {
   assert.deepEqual(notForUsPayload("biz", "r1", "  We do not ship there  "), { businessId: "biz", requestId: "r1", reason: "We do not ship there" });
 });
 
-test("a new price may not be above the last one sent", () => {
-  assert.equal(priceHigherProblem(19000, 18800), "ask_price_higher");
-  assert.equal(priceHigherProblem(18800, 18800), "");
-  assert.equal(priceHigherProblem(17000, 18800), "");
-  assert.equal(priceHigherProblem(19000, null), "", "a first price has nothing to be higher than");
-  assert.equal(priceHigherProblem(null, 18800), "");
+// docs/REQUEST_FIXES.md §1 (owner, 2026-12-18: "the business should be able
+// to send questions directly about the one they didn't understand").
+test("a question about one item: ready questions, one open question per item", () => {
+  const glove = { id: "q1", text: "\"Glove\": What is it?", pieceId: "p2", asks: ["what", "photo", "nonsense"], askedAtMs: 1 };
+  const waiting = child({}, { questions: [glove] });
+  assert.deepEqual(questionsAbout(waiting, "p2").map((q) => [q.id, q.asks]), [["q1", ["what", "photo"]]]);
+  assert.deepEqual(questionsAbout(waiting, "p1"), []);
+  // One question about an item at a time; another item can still be asked about.
+  assert.equal(mayAskAbout(waiting, "p2"), false);
+  assert.equal(mayAskAbout(waiting, "p1"), true);
+  // Words answer it; so does the photo it asked for.
+  assert.equal(mayAskAbout(child({}, { questions: [{ ...glove, answer: "Work gloves" }] }), "p2"), true);
+  assert.equal(mayAskAbout(child({}, { questions: [{ ...glove, photoAtMs: 5 }] }), "p2"), true);
+  assert.equal(questionIsAnswered({ answer: "", asks: ["what"], photoAtMs: 5 }), false, "a photo nobody asked for answers nothing");
+  // Six questions for one business, then no more.
+  const six = child({}, { questions: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `q${n}`, text: "x", answer: "y" })) });
+  assert.equal(mayAskAbout(six, "p1"), false);
+  assert.equal(mayAskAbout(child({}, { state: "chosen" }), "p1"), false);
+  // The payload: the ready questions in the list's order, own words only when written.
+  assert.deepEqual(itemQuestionPayload("biz", "r1", "p2", ["photo", "what"], "  "), { action: "question", businessId: "biz", requestId: "r1", pieceId: "p2", asks: ["what", "photo"] });
+  assert.deepEqual(itemQuestionPayload("biz", "r1", "p2", [], " Is it new? "), { action: "question", businessId: "biz", requestId: "r1", pieceId: "p2", asks: [], text: "Is it new?" });
+  assert.equal(itemQuestionProblem([], ""), "question_required");
+  assert.equal(itemQuestionProblem(["size"], ""), "");
+  assert.equal(itemQuestionProblem(["size"], "call 718 555 0199"), "ask_no_contact");
+  assert.equal(itemQuestionProblem([], "x".repeat(ASK_QUESTION_MAX + 1)), "text_too_long");
+  for (const ask of QUESTION_ASKS) assert.notEqual(translateValue(QUESTION_ASK_LABELS[ask], "fr"), QUESTION_ASK_LABELS[ask], ask);
 });
 
 test("the usual price range", () => {

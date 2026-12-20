@@ -26,7 +26,8 @@ test("validates a submission and cleans it", () => {
 test("refuses each bad field with its own reason", () => {
   const reasons = (patch) => waitlist.validateJoin({...GOOD, ...patch}).errors;
   assert.deepEqual(reasons({countryId: "atlantis"}), ["country_invalid"]);
-  assert.deepEqual(reasons({name: " "}), ["name_required"]);
+  // Only the number is asked: no name and no kind is a good answer.
+  assert.deepEqual(reasons({name: " ", itemKind: ""}), []);
   assert.deepEqual(reasons({phone: "70123456"}), ["phone_invalid"]);
   assert.deepEqual(reasons({itemKind: "boat"}), ["item_kind_invalid"]);
   assert.deepEqual(reasons({consent: "yes"}), ["consent_required"]);
@@ -211,6 +212,11 @@ test("join: writes one document, repeats update it", async () => {
   assert.equal(second.created, false);
   assert.equal(store[key].name, "Awa T");
   assert.equal(store[key].notifiedAt, "TOLD");
+  // The short form sends only the number: the name and kind are kept.
+  await handlers.join({...GOOD, name: "", itemKind: ""},
+      {uid: "", source: "web"});
+  assert.equal(store[key].name, "Awa T");
+  assert.equal(store[key].itemKind, "barrel");
   assert.equal(Object.keys(store).length, 1);
 });
 

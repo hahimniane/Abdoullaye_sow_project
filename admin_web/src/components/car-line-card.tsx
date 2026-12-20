@@ -4,7 +4,8 @@ import { useEffect, useId, useState } from "react";
 import { Trash2 } from "lucide-react";
 
 import { canonicalMake, canonicalModel, getMakes, getModels, getYears, loadCarCatalog } from "@/lib/car-catalog";
-import { carDescription, cleanVin, vinProblem, type CarLine, type CarTransport } from "@/lib/package-cars";
+import { CAR_PHOTO_LIMIT, carDescription, cleanVin, vinProblem, type CarLine, type CarTransport } from "@/lib/package-cars";
+import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { useCarCatalog } from "@/lib/use-car-catalog";
 import { CAR_TEXT_MAX, OTHER_VALUE, chooseFirstText, cleanOther, emptyCarFields, formMakes, formModels, formYears, isListed, typingOther } from "@/lib/car-form-lists";
 import { currentWebLanguage } from "@/lib/language";
@@ -12,10 +13,13 @@ import { currentWebLanguage } from "@/lib/language";
 type Props = {
   line: CarLine;
   disabled?: boolean;
-  /** The error codes to show now (`car_invalid`, `car_vin_invalid`). */
+  /** The error codes to show now (`car_invalid`, `car_vin_invalid`, `car_photo_required`). */
   errors?: readonly string[];
   onChange: (next: CarLine) => void;
   onRemove: () => void;
+  /** The form keeps the chosen files and uploads them at Send, as for any piece. */
+  onAddPhotos: (files: FileList | null) => void;
+  onRemovePhoto: (photoKey: string) => void;
 };
 
 /** How long the car list may take before the card says so instead of waiting for ever. */
@@ -24,10 +28,11 @@ const CATALOG_TIMEOUT_MS = 10_000;
 /**
  * One car on the Send a package form. Make, model and year are the SAME
  * cascading drop-down lists the old car transport form used (`car-catalog`),
- * with an "Other (type it)" way out on make and model; then "Does it run and drive?", an optional VIN and an
+ * with an "Other (type it)" way out on make and model; then at least one photo of the car (needed: it shows the
+ * business the car is real), "Does it run and drive?", an optional VIN and an
  * optional open / enclosed choice. A car is always priced on request.
  */
-export function CarLineCard({ line, disabled = false, errors = [], onChange, onRemove }: Props) {
+export function CarLineCard({ line, disabled = false, errors = [], onChange, onRemove, onAddPhotos, onRemovePhoto }: Props) {
   const ready = useCarCatalog();
   const [timedOut, setTimedOut] = useState(false);
   useEffect(() => {
@@ -55,8 +60,9 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
   const badTypedModel = missing.model && otherModel;
   const name = carDescription(line);
   const vinBad = vinProblem(line.vin);
+  const photoMissing = errors.includes("car_photo_required") && line.photos.length === 0;
   return (
-    <article className="pkr-piece pkr-car-line">
+    <article className="pkr-piece pkr-car-line" data-line-key={line.key}>
       <header>
         <span className="pkr-item-name">
           <strong>Car</strong>
@@ -171,7 +177,19 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
         {!hasModel && <small className="pkr-hint" data-no-translate id={`${uid}-year-help`}>{chooseFirstText("year", lang)}</small>}
         {bad.year && <small className="customer-field-error" id={`${uid}-year-error`} role="alert">Choose the year.</small>}
       </label>
-      
+      <div aria-describedby={photoMissing ? `${uid}-photo-error` : undefined} aria-labelledby={`${uid}-photo-label`} className={`pkr-field pkr-car-photos${photoMissing ? " pkr-invalid-group" : ""}`} role="group">
+        <span id={`${uid}-photo-label`}>Photo of the car</span>
+        <RequestPhotoStrip
+          disabled={disabled}
+          hint="One photo is needed, up to 5. A picture from the seller works too. Only the business sees them."
+          limit={CAR_PHOTO_LIMIT}
+          lineKey={line.key}
+          onAdd={onAddPhotos}
+          onRemove={onRemovePhoto}
+          photos={line.photos}
+        />
+        {photoMissing && <small className="customer-field-error" id={`${uid}-photo-error`} role="alert">Add a photo of the car.</small>}
+      </div>
       <fieldset className="pkr-segments">
         <legend>Does it run and drive?</legend>
         {([true, false] as const).map((runs) => (

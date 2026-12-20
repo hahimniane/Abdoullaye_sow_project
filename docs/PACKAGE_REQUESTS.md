@@ -429,6 +429,7 @@ no `sender.uid` and read through `getPackageRequestByToken`). Fields:
 | `payment` | `{timing: at_handoff \| card, paidCents}` | card = paid online (card barrel order) |
 | `cardOrder` | `{orderId, shipmentId}` \| null | card barrel orders only |
 | `language` | `en` \| `fr` | the page language the customer used |
+| `customerLanguage` | `en` \| `fr` | what staff are told ("Writes in French"): `language`, or `fr` when what the customer typed is French on an English page (`customer_language.js`). Only a label: messages to the customer follow `language` |
 | `idempotencyKey` | string | |
 | `declineReason` | string | decline / cancel / customer's "No thanks" note |
 | `whatsapp` | `{update, status, error, atMs}` \| null | the last request message's state (`containerUpdates` statuses) |

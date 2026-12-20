@@ -201,15 +201,17 @@ test("the checkout form offers a separate, optional apartment field", () => {
   );
   // The suggestion must feed named inputs, not one opaque string.
   assert.match(fields, /export function StructuredAddressFields/);
-  assert.match(fields, /Apartment, suite, or unit \(optional\)/);
+  assert.match(fields, /Apt, suite, floor \(optional\)/);
   assert.match(fields, /id=\{`\$\{idPrefix\}-apartment`\}/);
   assert.match(fields, /id=\{`\$\{idPrefix\}-city`\}/);
   assert.match(fields, /id=\{`\$\{idPrefix\}-state`\}/);
   assert.match(fields, /id=\{`\$\{idPrefix\}-postal-code`\}/);
-  assert.match(fields, /id=\{`\$\{idPrefix\}-country`\}/);
+  // US-only by default: no Country field unless a caller asks for one.
+  assert.match(fields, /allowOtherCountries = false/);
+  assert.match(fields, /<p className="addr-country">United States<\/p>/);
   // The apartment input is never marked required.
   assert.doesNotMatch(
-    fields.slice(fields.indexOf("-apartment`}"), fields.indexOf("-city`}")),
+    fields.slice(fields.indexOf("-apartment`}"), fields.indexOf("  return (", fields.indexOf("-apartment`}"))),
     /required/,
   );
   assert.match(source, /<StructuredAddressFields/);
@@ -223,12 +225,17 @@ test("every new address label is translated for French users", () => {
   );
   [
     "Street address",
-    "Apartment, suite, or unit (optional)",
+    "Apt, suite, floor (optional)",
+    "Start typing your address",
+    "Use my current location",
+    "Enter the address yourself",
+    "United States",
+    "No suggestions right now. You can type the address.",
+    "Add the building number.",
     "City",
     "State or region",
     "ZIP or postal code",
     "Country",
-    "Apartment numbers are rarely in the suggestion — add yours here.",
   ].forEach((label) => {
     assert.ok(
       dictionary.includes(`"${label}":`) ||

@@ -5,6 +5,7 @@ import { httpsCallable } from "firebase/functions";
 import { Camera, CheckCircle2, RefreshCw } from "lucide-react";
 
 import { functions } from "@/lib/firebase";
+import { questionPhotoPayload } from "@/lib/package-ask";
 import { base64Of } from "@/lib/package-photo-ask";
 import { askPhotoCopy } from "@/lib/package-photo-reminder";
 import { requestFailure, type Lang } from "@/lib/package-requests";
@@ -23,7 +24,13 @@ function blobDataUrl(blob: Blob): Promise<string> {
  * The photo upload of an ask to several businesses, on the ask's sent screen and its /a/ page. The customer
  * adds the photo once; the server files it on the open request and hands it to every business of the ask.
  */
-export function AskPhotoUpload({ askToken, lang, onAdded }: { askToken: string; lang: Lang; onAdded?: () => void }) {
+export function AskPhotoUpload({ askToken, lang, onAdded, target }: {
+  askToken: string;
+  lang: Lang;
+  onAdded?: () => void;
+  /** The item a business asked a photo of (docs/REQUEST_FIXES.md §1): the photo lands on that item. */
+  target?: { requestId: string; pieceId: string };
+}) {
   const copy = askPhotoCopy(lang);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(0);
@@ -36,7 +43,8 @@ export function AskPhotoUpload({ askToken, lang, onAdded }: { askToken: string; 
     try {
       const blob = await compressRequestPhoto(file);
       const dataUrl = await blobDataUrl(blob);
-      const payload = { askToken, imageBase64: base64Of(dataUrl) };
+      const image = base64Of(dataUrl);
+      const payload = target ? questionPhotoPayload(askToken, target.requestId, target.pieceId, image) : { askToken, imageBase64: image };
       await httpsCallable<Record<string, unknown>, unknown>(functions, "addPackageRequestPhotoByToken")(payload);
       setAdded((n) => n + 1);
       onAdded?.();

@@ -1,5 +1,7 @@
 "use client";
 
+import { CustomerLanguageTag } from "@/components/customer-language-tag";
+import { conversationLanguage } from "@/lib/customer-language";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   collection,
@@ -96,6 +98,8 @@ export type SupportCasesPanelProps = {
   whatsappOnly?: boolean;
   /** Admin: open on the WhatsApp view (a WhatsApp notification). */
   initialView?: SupportInboxView;
+  /** Business scope: open on WhatsApp conversations (Today's waiting card). */
+  initialChannel?: "all" | "whatsapp";
   /** The signed-in person's name on WhatsApp (chatDisplayName, else first name). */
   chatName?: string;
   /** Local preview: sample conversations, nothing read or sent. */
@@ -413,6 +417,7 @@ export function SupportCasesPanel({
   caseId = "",
   whatsappOnly = false,
   initialView = "cases",
+  initialChannel = "all",
   chatName = "",
   previewMode = false,
 }: SupportCasesPanelProps) {
@@ -438,7 +443,7 @@ export function SupportCasesPanel({
   const [search, setSearch] = useState("");
   const [showResolved, setShowResolved] = useState(false);
   // Business with the Support permission: every case, or just WhatsApp.
-  const [channel, setChannel] = useState<"all" | "whatsapp">("all");
+  const [channel, setChannel] = useState<"all" | "whatsapp">(initialChannel);
   const [waFilter, setWaFilter] = useState<WhatsAppFilter>("needs_reply");
   const [showPlatformRequest, setShowPlatformRequest] = useState(false);
   const [platformDraft, setPlatformDraft] = useState({
@@ -764,6 +769,7 @@ export function SupportCasesPanel({
                   <span className="sup-inbox-preview"><UserText value={row.lastMessage} fallback="No messages yet" /></span>
                   <span className="sup-inbox-foot">
                     <span className="sup-inbox-time">{formatDateTime(row.lastMessageAt ?? row.updatedAt)}</span>
+                    <CustomerLanguageTag language={conversationLanguage(row)} />
                     {whatsapp && row.updatesStopped === true && <StoppedUpdatesTag />}
                     {whatsapp && unread > 0 && whatsappFilterMatches(row, "needs_reply") && (
                       <span className="wa-unread" title="Unread messages" data-no-translate>{unread}</span>
@@ -1136,6 +1142,7 @@ function SupportThread({
           <span className={`status-pill compact ${isResolved ? "" : "warning"}`}>
             {statusLabel(supportCase.status)}
           </span>
+          <CustomerLanguageTag language={conversationLanguage(supportCase)} />
           {isEscalated && (
             <span className="status-pill compact warning">
               <AlertTriangle size={12} /> Escalated

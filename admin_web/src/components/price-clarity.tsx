@@ -2,6 +2,7 @@
 
 import type { Clarity } from "@/lib/estimate-display";
 import { moneyText, type Lang } from "@/lib/package-requests";
+import { currentRaise, raiseLineText, raiseReasonText, type PriceRaise } from "@/lib/package-ask";
 
 // What the customer sees of a price (docs/PRICE_CLARITY.md): a Free line, a
 // crossed-out normal price when there is a real one, and one total that
@@ -63,5 +64,22 @@ export function SavingNote({ clarity, totalCents, lang }: { clarity: Clarity | n
     <small className="pc-saving-note">
       <s data-no-translate>{moneyText(totalCents + clarity.savedCents, lang)}</s> <span>You save</span> <span data-no-translate>{moneyText(clarity.savedCents, lang)}</span>
     </small>
+  );
+}
+
+/**
+ * A price that went up (docs/REQUEST_FIXES.md §2): the old price, the new
+ * one and the business's reason. Nothing when the price never went up, or
+ * came back down under the old one.
+ */
+export function PriceRaiseNote({ raises, totalCents, lang }: { raises: readonly PriceRaise[]; totalCents: number | null; lang: Lang }) {
+  const raise = currentRaise(raises, totalCents);
+  if (!raise || totalCents === null) return null;
+  const reason = raiseReasonText(raise, lang);
+  return (
+    <p className="pkr-ask-change" role="status">
+      <strong data-no-translate>{raiseLineText(raise.fromCents, totalCents, lang)}</strong>
+      {reason && <span><span>Why:</span> <span data-no-translate>{reason}</span></span>}
+    </p>
   );
 }

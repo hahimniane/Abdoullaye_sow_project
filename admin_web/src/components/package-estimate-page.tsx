@@ -37,7 +37,12 @@ import {
   type Lang,
   type PublicRequest,
 } from "@/lib/package-requests";
-import { LinePrice, SavingLines } from "@/components/price-clarity";
+import { BargainBlock } from "@/components/bargain-block";
+import { TalkButton } from "@/components/request-messages";
+import { readMessageSummary } from "@/lib/request-messages";
+import { askFailureOf, askPayload as bargainAskPayload, readBargainInfo, type AskFailure } from "@/lib/package-bargain";
+import { LinePrice, PriceRaiseNote, SavingLines } from "@/components/price-clarity";
+import { notTakenText, readDeclined, readRaises } from "@/lib/package-ask";
 import { clarityOf, sendLessOf } from "@/lib/estimate-display";
 import { SendLessBlock, type SendLessName } from "@/components/send-less-block";
 import { customerPayView, paidOnlineText, payNowButtonText, publicPayNowOf, money } from "@/lib/pay-now";
@@ -151,6 +156,20 @@ export function PackageEstimatePage({ token }: { token: string }) {
 
   // "I will send less" (docs/DISCOUNT_FOR_EVERYTHING.md): the rest goes back
   // to the normal price, which the customer saw before tapping.
+  /** "Ask for a better price": "" when sent, else the refusal in words. */
+  async function askBetter(cents: number): Promise<AskFailure | null> {
+    if (!request) return null;
+    try {
+      await call("askBetterPrice", bargainAskPayload({ requestId: request.id, cents, token }));
+      await load();
+      return null;
+    } catch (err) {
+      const failure = requestFailure(err);
+      if ((failure.reason.startsWith("bargain_") && failure.reason !== "bargain_too_low") || failure.reason === "estimate_changed") await load();
+      return askFailureOf(failure);
+    }
+  }
+
   async function sendLess(pieces: { id: string; quantity: number }[], totalCents: number) {
     if (!request?.estimate) return;
     setBusy("less");
@@ -244,6 +263,10 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const rows = estimateRows(request);
   const estimate = request.estimate;
   const clarity = clarityOf(estimate?.clarity);
+  // docs/REQUEST_FIXES.md: items the business cannot take, and a price that went up.
+  const notTaken = readDeclined(estimate?.declined);
+  const notTakenIds = new Set(notTaken.map((line) => line.id));
+  const raises = readRaises(estimate?.raises);
   const location = request.location;
   const open = state === "confirm" || state === "confirmed" || state === "price_dropped" || state === "waiting_estimate";
   const plan = requestPlanText(request, lang);
@@ -314,7 +337,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
           const explanation = priceExplanation(pricesById.get(row.id), lang);
           const cents = row.cents ?? listCentsById.get(row.id) ?? null;
           return (
-            <div className="pkr-estimate-line" key={row.id}>
+            <div className={`pkr-estimate-line${notTakenIds.has(row.id) ? " not-taken" : ""}`} key={row.id}>
               <span>
                 <strong data-no-translate>{pieceKindLabel(row.kind, lang)}</strong>
                 {row.description && pieceDescriptionAddsToBox(piecesById.get(row.id), row.description, lang) && <small data-no-translate>{row.description}</small>}
@@ -322,7 +345,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
                 <RequestCarDetail lang={lang} piece={piecesById.get(row.id)} />
                 <RequestBox lang={lang} piece={piecesById.get(row.id)} />
               </span>
-              <LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} />
+              {notTakenIds.has(row.id) ? <span className="pc-in-total">Not taken</span> : <LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} />}
             </div>
           );
         })}
@@ -341,6 +364,17 @@ export function PackageEstimatePage({ token }: { token: string }) {
         )}
         <SavingLines clarity={clarity} lang={lang} part="saving" />
       </div>
+      {notTaken.length > 0 && <p className="pkr-banner warn" data-no-translate role="status">{notTakenText(notTaken, lang)}</p>}
+      {estimate && <PriceRaiseNote lang={lang} raises={raises} totalCents={estimate.totalCents} />}
+      {estimate && (state === "confirm" || state === "price_dropped") && (
+        <BargainBlock disabled={Boolean(busy)} info={readBargainInfo(request)} businessName={request.business.name} lang={lang} onAsk={askBetter} totalCents={estimate.totalCents} />
+      )}
+      {(() => {
+        const summary = readMessageSummary(request);
+        return summary.open || summary.count > 0 ? (
+          <TalkButton base={{ requestId: request.id, token }} businessName={request.business.name} lang={lang} summary={summary} />
+        ) : null;
+      })()}
       {estimate?.listChange && open && (
         <p className="pkr-banner warn" role="status"><span>You changed your list. The discount was for everything, so this is the normal price.</span></p>
       )}

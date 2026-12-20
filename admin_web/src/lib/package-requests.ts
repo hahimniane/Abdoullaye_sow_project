@@ -16,6 +16,7 @@ import { destinationCountryOptionForRow } from "./destination-countries.ts";
 import { centsToInput as ledgerCentsToInput, moneyText as ledgerMoneyText } from "./invoice-ledger.ts";
 import { pickupFeeOf, pieceSizeOf, piecesLineFields } from "./line-pieces.ts";
 import { payNowOn } from "./pay-now.ts";
+import { bargainIsWaiting, bargainSettingProblems, bargainSettingsOf, bargainSettingsPayload, type BargainSettings } from "./package-bargain-settings.ts";
 import { discountIsForAll, estimateSavings, listCentsOf, normalPriceOfRow, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import type { BoxSizeId, NextDepartureResult, PriceItem } from "./package-price-list.ts";
@@ -177,6 +178,9 @@ export type PublicRequest = {
     version: number;
     totalCents: number;
     pieces: { id: string; cents: number }[];
+    /** docs/REQUEST_FIXES.md: the items the business cannot take, and each time the price went up with its reason. */
+    declined?: unknown;
+    raises?: unknown;
     /** docs/PRICE_CLARITY.md: Free / quoted lines, normal price, saving (older servers: absent). */
     clarity?: unknown;
     /** docs/DISCOUNT_FOR_EVERYTHING.md: what "I will send less" may keep (absent or null: not offered). */
@@ -194,6 +198,10 @@ export type PublicRequest = {
   /** The optional card link: null until the price is final and the business turned Pay now on. */
   payNow?: { status: string; amountCents: number; linkUrl: string; paidCents: number; refundedCents: number } | null;
   priceDropped: boolean;
+  /** docs/ASK_DISCOUNT.md: the bargain view fields (raw; read with readBargainInfo). */
+  bargain?: unknown;
+  bargainOpen?: boolean;
+  bargainClosedReason?: string;
   declineReason: string;
   expiresAt: string;
   payment: { timing: string; paidCents: number };
@@ -525,7 +533,8 @@ export function countryName(country: { id: string; name: string }, lang: Lang): 
  * country.
  */
 export function linkedCountryId(search: string, options: readonly RequestOption[]): string {
-  const want = String(new URLSearchParams(search).get("to") ?? "").trim().toUpperCase();
+  const params = new URLSearchParams(search);
+  const want = String(params.get("country") ?? params.get("to") ?? "").trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(want)) return "";
   const hit = options.find((option) =>
     String(destinationCountryOptionForRow({ id: option.country.id, name: option.country.name }).code ?? "")
@@ -555,8 +564,17 @@ export const REQUEST_ERROR_STEP: Record<string, RequestFieldStep> = {
   too_many_pieces: "items",
   piece_kind_invalid: "items",
   piece_description_required: "items",
+  inside_invalid: "items",
+  inside_empty: "items",
+  inside_quantity_invalid: "items",
+  inside_paid_required: "items",
+  inside_paid_invalid: "items",
+  inside_condition_required: "items",
+  inside_condition_invalid: "items",
+  inside_other_required: "items",
   car_invalid: "items",
   car_vin_invalid: "items",
+  car_photo_required: "items",
   car_not_offered: "items",
   packages_not_offered: "items",
   too_many_cars: "items",
@@ -640,8 +658,17 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   too_many_pieces: "A request can hold at most 20 pieces.",
   piece_kind_invalid: "Choose what each piece is.",
   piece_description_required: "Say what each box or item is.",
+  inside_invalid: "Tap what is inside again.",
+  inside_empty: "Tap what is inside each package.",
+  inside_quantity_invalid: "Say how many, from 1 to 50.",
+  inside_paid_required: "Write the price you paid for each phone or electronic item.",
+  inside_paid_invalid: "Write the price you paid, in dollars.",
+  inside_condition_required: "Say if each phone or electronic item is new or second hand.",
+  inside_condition_invalid: "Say if each phone or electronic item is new or second hand.",
+  inside_other_required: "Say what the other thing is.",
   car_invalid: "Choose the make, model and year of each car.",
   car_vin_invalid: "A VIN has 17 letters and numbers (no I, O or Q).",
+  car_photo_required: "Add a photo of each car.",
   car_not_offered: "This business does not ship cars. Remove the car or choose another business.",
   packages_not_offered: "This business ships cars only. Remove the other items or choose another business.",
   vin_required: "Enter the VIN of each car.",
@@ -659,6 +686,20 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   request_not_found: "We could not find that request.",
   request_closed: "This request is closed.",
   estimate_changed: "This estimate changed. See the new one.",
+  // docs/ASK_DISCOUNT.md: asking for a better price.
+  bargain_price_required: "Type the price you want.",
+  bargain_not_lower: "Type a price lower than the price now.",
+  bargain_too_low: "That is too low. Try a higher price.",
+  bargain_no_tries: "That is too low. You can still choose their price.",
+  bargain_used: "You already asked this business for a better price.",
+  bargain_off: "This business does not bargain.",
+  bargain_late: "Too late to bargain. You can still choose this price.",
+  bargain_no_price: "This business has not sent a price yet.",
+  bargain_agreed: "You already chose this price.",
+  bargain_answered: "This was already answered.",
+  bargain_counter_invalid: "Your price must be lower than the price now and higher than what the customer asked.",
+  bargain_none: "The customer did not ask for a better price.",
+  bargain_setting_invalid: "Choose a percent from 5 to 50.",
   send_less_unavailable: "This list cannot be changed here. Message the business.",
   nothing_changed: "Nothing was taken off the list.",
   price_changed: "The price changed. Look at the new price first.",
@@ -725,10 +766,16 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   ask_switch_closed: "It is too late to change: your package was picked up or dropped off, or the prices have ended.",
   ask_paid: "You already paid this business by card. Contact it to change.",
   ask_answer_late: "The time to answer this request is over.",
-  ask_price_higher: "Your new price cannot be higher than the price you sent.",
   ask_no_contact: "Do not write a phone number, link or email. Laawol passes messages on.",
-  ask_question_limit: "You already asked this customer two questions.",
-  question_required: "Write your question.",
+  ask_question_limit: "You already asked this customer six questions.",
+  ask_question_open: "You already asked about this item. Wait for the answer.",
+  question_piece_unknown: "That item is not on the request any more. Close this and open it again.",
+  question_required: "Choose a question or write one.",
+  answer_required: "Write your answer.",
+  estimate_all_declined: "You cannot take any item. Use Not for us instead.",
+  decline_after_agreed: "The customer already agreed. Take the item off when you receive the package, or cancel the request.",
+  raise_reason_required: "The price is higher than the one you sent. Choose why.",
+  raise_reason_invalid: "Say why the price is higher, in a few words.",
   ask_not_chosen: "The customer has not chosen you yet.",
   photo_ask_not_new: "A photo can only be asked for while the request waits for your price.",
   photo_ask_too_soon: "You asked a moment ago. You can ask again in a little while.",
@@ -786,7 +833,8 @@ export function requestFilterCounts(rows: readonly unknown[]): Record<RequestFil
   let waiting = 0;
   for (const row of rows) {
     const status = requestStatus(row);
-    if (status === "new") needs += 1;
+    // A customer asking for a better price needs this business's answer: it counts as needing it.
+    if (status === "new" || (status === "estimate_sent" && bargainIsWaiting(row))) needs += 1;
     else if (status === "estimate_sent") waiting += 1;
   }
   return { needs_estimate: needs, waiting_customer: waiting };
@@ -794,7 +842,11 @@ export function requestFilterCounts(rows: readonly unknown[]): Record<RequestFil
 
 export function filterRequests(rows: readonly Row[], filter: RequestFilter): Row[] {
   const status: RequestStatus = filter === "needs_estimate" ? "new" : "estimate_sent";
-  return rows.filter((row) => requestStatus(row) === status);
+  return rows.filter((row) => {
+    const s = requestStatus(row);
+    if (s === "estimate_sent" && bargainIsWaiting(row)) return filter === "needs_estimate";
+    return s === status;
+  });
 }
 
 /** The confirmed ones: Expected in the Waiting list. */
@@ -823,7 +875,7 @@ export function lockView(row: unknown, uid: string, nowMs = Date.now()): LockVie
   };
 }
 
-export function requestPieces(row: unknown): { id: string; kind: RequestPieceKind; description: string; car: CarDetails | null; photoPaths: string[]; estimateCents: number | null }[] {
+export function requestPieces(row: unknown): { id: string; kind: RequestPieceKind; description: string; car: CarDetails | null; photoPaths: string[]; estimateCents: number | null; said: string }[] {
   const list = Array.isArray(asRow(row).pieces) ? (asRow(row).pieces as unknown[]) : [];
   return list.map((raw) => {
     const piece = asRow(raw);
@@ -835,6 +887,8 @@ export function requestPieces(row: unknown): { id: string; kind: RequestPieceKin
       description: text(piece.description, REQUEST_LIMITS.description),
       photoPaths: Array.isArray(piece.photoPaths) ? piece.photoPaths.map((p) => text(p, 300)).filter(Boolean) : [],
       estimateCents: Number.isInteger(piece.estimateCents) ? Number(piece.estimateCents) : null,
+      // The customer's own words about this item, from a question (docs/REQUEST_FIXES.md §1).
+      said: text(piece.said, 500),
     };
   });
 }
@@ -849,19 +903,23 @@ export function pickupScheduleOf(raw: unknown): PickupSchedule | null {
   return dateKeyValid(date) && PICKUP_WINDOWS.includes(window) ? { date, window } : null;
 }
 
-export function requestEstimate(row: unknown): { version: number; totalCents: number; pieces: Map<string, number>; pickupFeeCents: number; pickupSchedule: PickupSchedule | null; note: string } | null {
+export function requestEstimate(row: unknown): { version: number; totalCents: number; pieces: Map<string, number>; declined: Set<string>; pickupFeeCents: number; pickupSchedule: PickupSchedule | null; note: string } | null {
   const estimate = asRow(asRow(row).estimate);
   const version = Number(estimate.version || 0);
   if (!Number.isInteger(version) || version <= 0) return null;
   const pieces = new Map<string, number>();
+  const declined = new Set<string>();
   for (const raw of Array.isArray(estimate.pieces) ? estimate.pieces : []) {
     const piece = asRow(raw);
     if (Number.isInteger(piece.cents)) pieces.set(text(piece.id, 10), Number(piece.cents));
+    // "We cannot take this" (docs/REQUEST_FIXES.md §3).
+    if (piece.declined === true) declined.add(text(piece.id, 10));
   }
   return {
     version,
     totalCents: Number(estimate.totalCents) || 0,
     pieces,
+    declined,
     pickupFeeCents: Number(estimate.pickupFeeCents) || 0,
     pickupSchedule: pickupScheduleOf(estimate.pickupSchedule),
     note: text(estimate.note, REQUEST_LIMITS.note),
@@ -951,7 +1009,41 @@ export type EstimateDraftExtras = {
   normals: Record<string, string>;
   /** "Only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md): on unless the last discount was sent without it. */
   forAll?: boolean;
+  /** "We cannot take this" (docs/REQUEST_FIXES.md §3): the line is left out of the price. */
+  declined?: Record<string, boolean>;
 };
+
+/** Why a price goes up (the server's `RAISE_REASONS`), in the order the list shows them. */
+export const RAISE_REASONS = ["more_items", "bigger", "typo", "other"] as const;
+export type RaiseReason = (typeof RAISE_REASONS)[number];
+export const RAISE_REASON_LABELS: Record<RaiseReason, string> = {
+  more_items: "More items than I counted",
+  bigger: "Bigger or heavier than I thought",
+  typo: "I typed the wrong number",
+  other: "Another reason",
+};
+export const RAISE_TEXT_MAX = 120;
+export type RaiseDraft = { reason: RaiseReason | ""; text: string };
+
+/**
+ * Whether the price typed now is a raise that must say why (the server's
+ * `raiseDecision`): above the last total sent, unless it now takes a line
+ * that was refused before.
+ */
+export function isPriceRaise(row: unknown, newTotalCents: number | null, declined: Record<string, boolean> = {}): boolean {
+  const last = requestEstimate(row);
+  if (!last || !(last.totalCents > 0) || newTotalCents === null || newTotalCents <= last.totalCents) return false;
+  for (const id of last.declined) if (!declined[id]) return false;
+  return true;
+}
+
+/** The first problem with a raise's reason (a server code), or "". */
+export function raiseProblem(raise: RaiseDraft): "raise_reason_required" | "raise_reason_invalid" | "" {
+  if (!raise.reason) return "raise_reason_required";
+  const words = raise.text.trim();
+  if (words.length > RAISE_TEXT_MAX || (raise.reason === "other" && !words)) return "raise_reason_invalid";
+  return "";
+}
 
 /** Each piece's list price (null for a line the business quotes). */
 export function requestListPrices(row: unknown): Map<string, number | null> {
@@ -967,9 +1059,11 @@ export function estimateDraftExtras(row: unknown, oneTotalByDefault: boolean, la
   const rows = (Array.isArray(estimate.pieces) ? estimate.pieces : []) as unknown[];
   const free: Record<string, boolean> = {};
   const normals: Record<string, string> = {};
+  const declined: Record<string, boolean> = {};
   for (const raw of sent ? rows : []) {
     const line = asRow(raw);
     const id = text(line.id, 10);
+    if (line.declined === true) declined[id] = true;
     if (line.free === true) free[id] = true;
     if (Number.isInteger(line.normalCents)) normals[id] = centsToInput(Number(line.normalCents), lang);
   }
@@ -977,7 +1071,7 @@ export function estimateDraftExtras(row: unknown, oneTotalByDefault: boolean, la
   const items = rows.reduce<number>((sum, raw) => sum + (Number.isInteger(asRow(raw).cents) ? Number(asRow(raw).cents) : 0), 0);
   // The tick starts on. It stays off only when the last price was a discount sent without it.
   const forAll = !(sent && estimate.forAll !== true && estimateSavings(estimate).savedCents > 0);
-  return { oneTotal, totalText: sent && estimate.oneTotal === true ? centsToInput(items, lang) : "", free, normals, forAll };
+  return { oneTotal, totalText: sent && estimate.oneTotal === true ? centsToInput(items, lang) : "", free, normals, forAll, declined };
 }
 
 /** The sendPackageEstimate payload, or the first problem. */
@@ -985,18 +1079,25 @@ export function sendEstimatePayload(
   businessId: string,
   row: Row,
   prices: Record<string, string>,
-  extra: { pickupFee: string; note: string; schedule?: { date: string; window: string }; nowMs?: number; draft?: EstimateDraftExtras },
+  extra: { pickupFee: string; note: string; schedule?: { date: string; window: string }; nowMs?: number; draft?: EstimateDraftExtras; raise?: RaiseDraft },
 ): { payload: Record<string, unknown> | null; error: string } {
   const draft = extra.draft;
   const lists = requestListPrices(row);
-  const pieces: { id: string; cents?: number; free?: true; normalCents?: number }[] = [];
+  const pieces: { id: string; cents?: number; free?: true; normalCents?: number; declined?: true }[] = [];
+  // Every line refused is "Not for us", not a price.
+  const all = requestPieces(row);
+  if (all.length > 0 && all.every((piece) => draft?.declined?.[piece.id])) return { payload: null, error: "estimate_all_declined" };
   let itemsCents: number | undefined;
   if (draft?.oneTotal) {
     const total = readDollars(draft.totalText);
     if (total === null || total <= 0) return { payload: null, error: draft.totalText.trim() && total === null ? "amount_invalid" : "total_required" };
     itemsCents = total;
   }
-  for (const piece of requestPieces(row)) {
+  for (const piece of all) {
+    if (draft?.declined?.[piece.id]) {
+      pieces.push({ id: piece.id, declined: true });
+      continue;
+    }
     const line: { id: string; cents?: number; free?: true; normalCents?: number } = { id: piece.id };
     const normalText = lists.get(piece.id) == null ? (draft?.normals[piece.id] ?? "").trim() : "";
     if (normalText) {
@@ -1033,6 +1134,13 @@ export function sendEstimatePayload(
     pickupSchedule = { date: extra.schedule.date.trim(), window: extra.schedule.window };
   }
   if (extra.note.trim().length > REQUEST_LIMITS.note) return { payload: null, error: "text_too_long" };
+  // A higher price says why (docs/REQUEST_FIXES.md §2).
+  let raise: { reason: RaiseReason; text: string } | undefined;
+  if (extra.raise) {
+    const problem = raiseProblem(extra.raise);
+    if (problem) return { payload: null, error: problem };
+    raise = { reason: extra.raise.reason as RaiseReason, text: extra.raise.text.trim() };
+  }
   return {
     error: "",
     payload: {
@@ -1045,6 +1153,7 @@ export function sendEstimatePayload(
       ...(draft?.forAll === true ? { forAll: true } : {}),
       ...(pickupFeeCents !== undefined ? { pickupFeeCents } : {}),
       ...(pickupSchedule ? { pickupSchedule } : {}),
+      ...(raise ? { raise } : {}),
       note: extra.note.trim(),
     },
   };
@@ -1056,7 +1165,8 @@ export function sendEstimatePayload(
  */
 export function draftSavings(row: Row, prices: Record<string, string>, draft: EstimateDraftExtras): Clarity | null {
   const lists = requestListPrices(row);
-  const ids = requestPieces(row).map((p) => p.id);
+  // A refused line is no part of the price, so no part of the saving.
+  const ids = requestPieces(row).map((p) => p.id).filter((id) => !draft.declined?.[id]);
   const items = draft.oneTotal ? readDollars(draft.totalText) : null;
   if (draft.oneTotal && items === null) return null;
   const rows: Row[] = [];
@@ -1080,7 +1190,7 @@ export function draftTotalCents(row: Row, prices: Record<string, string>, pickup
     total = items;
   } else {
     for (const piece of requestPieces(row)) {
-      if (draft?.free[piece.id]) continue;
+      if (draft?.free[piece.id] || draft?.declined?.[piece.id]) continue;
       const cents = readDollars(prices[piece.id] ?? "");
       if (cents === null) return null;
       total += cents;
@@ -1508,6 +1618,8 @@ export type RequestSettingsDraft = {
   /** Pay now: the one card switch (it was "card payment for barrels"), now for every priced item. */
   payNow: boolean;
   proof: ProofSettings;
+  /** docs/ASK_DISCOUNT.md: may customers ask for a better price, and how much off. */
+  bargain: BargainSettings;
 };
 
 export function requestSettingsDraft(business: unknown, locations: readonly SettingsLocation[]): RequestSettingsDraft {
@@ -1525,6 +1637,7 @@ export function requestSettingsDraft(business: unknown, locations: readonly Sett
     pickupAreas: text(pickup.areas, REQUEST_LIMITS.areas),
     payNow: payNowOn(settings),
     proof: proofSettingsOf(business),
+    bargain: bargainSettingsOf(settings),
   };
 }
 
@@ -1564,6 +1677,7 @@ export function requestSettingsProblems(draft: RequestSettingsDraft): string[] {
   const slug = draft.slug.trim().toLowerCase();
   if (slug && (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug) || slug.includes("--"))) errors.push("slug_invalid");
   if (PROOF_SETTING_KEYS.some((key) => typeof asRow(draft.proof)[key] !== "boolean")) errors.push("proof_settings_invalid");
+  errors.push(...bargainSettingProblems(draft.bargain));
   return errors;
 }
 
@@ -1588,6 +1702,8 @@ export function requestSettingsPayload(businessId: string, draft: RequestSetting
       senderConfirm: draft.proof.senderConfirm === true,
       pickupCode: draft.proof.pickupCode === true,
     },
+    // Always sent, like `proof`: what the dialog shows is what is saved.
+    bargain: bargainSettingsPayload(draft.bargain),
     ...(slug && slug !== currentSlug ? { requestSlug: slug } : {}),
   };
 }

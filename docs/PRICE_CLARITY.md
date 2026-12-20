@@ -129,3 +129,36 @@ Until that build:
 
 - An old staff app that sends a $0 line gets `piece_price_required`.
 - Old app customers see equal-share line prices for one-total estimates.
+
+## A quoted line of several: "Each" or "All N together" (2026-12-18)
+
+A box line can hold several boxes ("3 × Large box"). When the size is on the
+business's price list the system multiplies. When the business types the
+price itself, the price form used to show one "Price ($)" field that meant
+the whole line, with nothing saying so - a business thinking per box sent a
+price three times too low.
+
+The form now shows two choices on such a line: **Each** (default) and
+**All N together**, the field is labelled "Price for 1 ($)" or "Price for
+all N ($)", and under a per-box price the line says what it comes to
+("3 × $40.00 = $120.00"). The optional normal price follows the same choice.
+
+Rules (pure, `admin_web/src/lib/estimate-row-price.ts`, tested):
+
+- Only a line the business prices itself with a quantity above one gets the
+  choice. List-priced lines and single pieces are unchanged.
+- Flipping the choice keeps the typed number.
+- Nothing is stored about how a line was typed: the server still receives
+  the line's total. A saved total that divides evenly reopens as "Each",
+  any other as "All N together".
+
+The app's price screen owes the same choice (next store build).
+
+## A request's card counts boxes, not lines (2026-12-18)
+
+A request's box line stands for several boxes ("50 × Large box" is one piece row with
+`price.quantity` 50). The card, the waiting pop-up and the customer's prices page used
+`pieceSummaryText`, which counts rows, and said "1 box". A business priced 50 boxes as one
+(R-WB2SJ). They now use `requestSummaryText` (`admin_web/src/lib/package-box.ts`; the app:
+`requestSummaryPieces` in `package_requests.dart`), which counts each box line for what it
+holds. Packages and containers keep `pieceSummaryText`: there every piece is one physical thing.

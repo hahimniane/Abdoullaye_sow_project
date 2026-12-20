@@ -6724,16 +6724,6 @@ html[data-lang-pending] body {
   gap: 8px;
 }
 
-/* "Get the Laawol app" under a tracking result: the upsell's layout, with
-   store links for buttons. */
-.get-app-banner .guest-tracking-upsell-actions {
-  flex-wrap: wrap;
-}
-
-.get-app-banner .guest-tracking-upsell-actions > a {
-  text-decoration: none;
-}
-
 .customer-entry-locked-note {
   align-items: center;
   background: rgba(236, 253, 245, 0.78);
@@ -15653,6 +15643,134 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
   width: 40px;
 }
 
+/* The first screens of "Send a package" (lib/package-form-start.ts): pictures first, big targets, one tap moves on.
+   Country buttons with flags, the "Another country" list below them, and "Nothing to pay now" in one short line. */
+.pkr-nothing-now { align-items: center; color: var(--money); display: flex; font-size: 15px; font-weight: 600; gap: 6px; margin: -4px 0 0; }
+.pkr-nothing-now svg { flex: none; }
+.pkr-countries { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pkr-country-btn {
+  align-items: center;
+  background: var(--paper);
+  border: 2px solid var(--rule-strong);
+  border-radius: 14px;
+  box-shadow: 0 2px 0 var(--rule-strong);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 12px;
+  position: relative;
+  text-align: left;
+}
+.pkr-country-btn strong { font-size: 17px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+.pkr-country-flag { align-items: center; display: inline-flex; flex: none; font-size: 32px; height: 36px; justify-content: center; line-height: 1; width: 40px; }
+.pkr-country-flag svg { color: var(--brand); }
+.pkr-country-btn:hover { border-color: var(--brand); }
+.pkr-country-btn:active { box-shadow: none; transform: translateY(2px); }
+.pkr-country-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.pkr-country-btn.active { background: var(--mist); border-color: var(--money); box-shadow: 0 0 0 2px var(--money); }
+.pkr-country-tick {
+  align-items: center;
+  background: var(--money);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  display: flex;
+  height: 26px;
+  justify-content: center;
+  position: absolute;
+  right: -6px;
+  top: -8px;
+  width: 26px;
+}
+.pkr-other-country > span { color: var(--muted); font-weight: 500; }
+/* The chosen country alone, with "Change" (the other buttons and the list fold away). */
+.pkr-country-chosen {
+  align-items: center;
+  background: var(--mist);
+  border: 2px solid var(--money);
+  border-radius: 16px;
+  display: flex;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 16px;
+}
+.pkr-country-chosen strong { flex: 1; font-size: 18px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+.pkr-country-chosen-tick { align-items: center; background: var(--money); border-radius: 50%; color: #fff; display: flex; flex: none; height: 26px; justify-content: center; width: 26px; }
+.pkr-country-change {
+  background: #fff;
+  border: 1px solid var(--line, #d0d5dd);
+  border-radius: 999px;
+  color: var(--brand);
+  cursor: pointer;
+  flex: none;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 16px;
+}
+.pkr-country-change:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* A picture beside Barrel, Boxes, Car and Something else. */
+.pkr-pic { align-items: center; background: #f7f7f7; border-radius: 12px; display: inline-flex; flex: none; height: 56px; justify-content: center; overflow: hidden; width: 56px; }
+.pkr-pic img { display: block; height: 100%; object-fit: contain; width: 100%; }
+.pkr-pic-drawing img { transform: scale(1.45); }
+.pkr-pic-car img { object-fit: cover; object-position: 30% 50%; }
+.pkr-pic-icon { color: var(--brand); }
+.pkr-item .pkr-item-name { flex: 1 1 auto; }
+.pkr-card h3.pkr-group-title { align-items: center; display: flex; font-size: 17px; gap: 12px; }
+
+/* Items: Continue stays at the bottom of the phone while the list scrolls. */
+.pkr-actions-sticky {
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  bottom: 0;
+  justify-content: space-between;
+  margin: 0 -20px -20px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+  position: sticky;
+  z-index: 3;
+}
+.pkr-actions-sticky .primary-button { flex: 1 1 160px; justify-content: center; min-height: 48px; }
+.pkr-actions-count { font-weight: 600; }
+@media (max-width: 540px) {
+  .pkr-actions-sticky { margin: 0 -16px -16px; padding-left: 16px; padding-right: 16px; }
+}
+@media (max-width: 480px) {
+  .pkr-actions-sticky { margin: 0 -14px -14px; padding-left: 14px; padding-right: 14px; }
+}
+
+/* "How will the business get it?": two big buttons; a tap answers and moves on. */
+.pkr-handoff-q { font-weight: 600; margin: 0 0 -4px; }
+button.pkr-handoff-card {
+  align-items: center;
+  background: var(--paper);
+  border: 2px solid var(--rule-strong);
+  border-radius: 14px;
+  box-shadow: 0 2px 0 var(--rule-strong);
+  color: var(--ink);
+  display: flex;
+  font: inherit;
+  gap: 14px;
+  min-height: 76px;
+  padding: 12px 14px;
+  text-align: left;
+  width: 100%;
+}
+button.pkr-handoff-card:hover { border-color: var(--brand); }
+button.pkr-handoff-card:active { box-shadow: none; transform: translateY(2px); }
+button.pkr-handoff-card:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+button.pkr-handoff-card.active { background: var(--mist); border-color: var(--money); box-shadow: 0 0 0 2px var(--money); }
+button.pkr-handoff-card:disabled { cursor: progress; opacity: 0.7; }
+.pkr-handoff-icon { align-items: center; background: var(--mist); border-radius: 12px; color: var(--brand); display: inline-flex; flex: none; height: 52px; justify-content: center; width: 52px; }
+.pkr-handoff-words { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+.pkr-handoff-words strong { font-size: 18px; line-height: 1.2; }
+.pkr-handoff-go { align-items: center; background: var(--brand); border-radius: 50%; color: #fff; display: flex; flex: none; height: 36px; justify-content: center; width: 36px; }
+button.pkr-handoff-card.active .pkr-handoff-go { background: var(--money); }
+button.pkr-handoff-card .pkr-handoff-go svg { color: #fff; }
+
 .pkr-gap {
   background: var(--paper-soft);
   border: 1px solid var(--rule-strong);
@@ -15861,6 +15979,8 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
 .pkr-cars-list li { font-size: 14px; }
 .pkr-car-detail { color: var(--muted); display: block; font-size: 13px; overflow-wrap: anywhere; }
 .pkr-car-line { overflow-wrap: anywhere; }
+/* The car's photo is a needed field: when it is missing at Continue, its add button carries the same red outline as an empty field. */
+.pkr-car-photos.pkr-invalid-group .pkr-photo-add { border-color: #b91c1c; box-shadow: 0 0 0 1px #b91c1c; }
 
 .pkr-sent { justify-items: center; text-align: center; }
 .pkr-sent-icon { color: var(--money); }
@@ -15910,6 +16030,7 @@ p.prf-air { margin: 4px 0 0; font-size: 13px; }
 .pkr-estimate-line > span:first-child { display: grid; gap: 2px; }
 .pkr-estimate-line small { color: var(--muted); }
 .pkr-estimate-line.total { border-bottom: 0; font-size: 18px; }
+.pkr-estimate-line.not-taken > span:first-child > strong { color: var(--muted); text-decoration: line-through; }
 .pkr-confirm { justify-content: stretch; flex-direction: column; }
 
 /* A discount "only if they send everything" and "I will send less"
@@ -16010,6 +16131,7 @@ button.pkq-card:hover { border-color: var(--brand); }
 .pkq-card.expected { background: #fffbeb; border-color: #fcd34d; }
 .pkq-card small { color: var(--muted); }
 .pkq-title, .pkq-people { display: grid; gap: 2px; }
+.pkq-car-line { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .pkq-when { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 4px; }
 /* The customer's pickup note: their words, on every card that shows a pickup. */
 .pkq-note { color: var(--ink) !important; overflow-wrap: anywhere; }
@@ -16079,6 +16201,10 @@ button.pkq-card:hover { border-color: var(--brand); }
 .pkq-piece.needs { border-color: var(--warning); background: #fffbeb; }
 .pkq-price-col { display: grid; gap: 6px; justify-items: stretch; min-width: 140px; }
 .pkq-free { align-items: center; cursor: pointer; display: inline-flex; font-size: 13px; gap: 6px; }
+/* A quoted line of several: priced per piece or for the whole line. */
+.pkq-row-mode { display: flex; flex-wrap: wrap; gap: 6px; }
+.pkq-row-mode .segment { flex: 1 1 auto; font-size: 14px; justify-content: center; min-height: 44px; padding: 8px 12px; }
+.pkq-row-sum { color: var(--ink, #0f172a); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .pkq-saving { color: var(--muted); margin: -6px 0 12px; text-align: right; }
 .pkq-forall {
   align-items: flex-start;
@@ -17319,7 +17445,6 @@ button.pkq-card:hover { border-color: var(--brand); }
 .guest-tracking-parking .guest-parking-settled { background: rgba(16, 185, 129, .1); border: 1px solid rgba(16, 185, 129, .3); }
 .guest-tracking-parking .guest-parking-settled dd { color: #047857; font-size: 18px; }
 .guest-tracking-result .get-app-banner { margin-top: 14px; flex-direction: column; align-items: stretch; gap: 12px; }
-.guest-tracking-result .get-app-banner .guest-tracking-upsell-actions { flex-wrap: wrap; }
 .pk-whatsapp-switch { display: grid; gap: 6px; }
 .pk-welcome-bar { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 8px; }
 .pk-welcome-list { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
@@ -19115,6 +19240,43 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .pkq-ask-head > :first-child { flex: 1 1 140px; min-width: 0; }
 .pkq-ask-questions { display: grid; gap: 8px; }
 .pkq-ask-questions p { margin: 0; }
+/* Request fixes (docs/REQUEST_FIXES.md): a question about one item, a line
+   the business cannot take, the reason for a higher price. */
+.pkq-piece > span:first-child { flex: 1 1 auto; min-width: 0; }
+.pkq-piece .pkq-ask-questions { background: var(--paper-soft); border-radius: 8px; font-size: 14px; padding: 8px 12px; }
+.pkq-said { background: #ecfdf5; border-radius: 8px; color: var(--ink); font-size: 14px; padding: 8px 12px; }
+.pkq-line-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pkq-line-actions .lst-btn { font-size: 14px; min-height: 44px; }
+.pkq-piece.declined { background: var(--paper-soft); border-style: dashed; }
+.pkq-piece.declined > span:first-child > strong { color: var(--muted); text-decoration: line-through; }
+.pkq-tag.declined { color: var(--danger, #b91c1c); }
+.pkq-taken { color: var(--muted); font-size: 14px; margin: -6px 0 12px; text-align: right; }
+.pkq-taken.none { color: var(--danger); font-weight: 600; }
+.pkq-raise { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; display: grid; gap: 8px; margin: 0 0 12px; padding: 12px 16px; }
+.pkq-raise small { color: var(--ink); font-size: 14px; }
+.pkq-raise select, .pkq-raise input { min-height: 44px; }
+.pkq-question-asks { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+.pkq-question-asks button {
+  background: #fff;
+  border: 1.5px solid var(--rule);
+  border-radius: 12px;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 52px;
+  padding: 10px 12px;
+}
+.pkq-question-asks button.active { background: var(--brand-soft, #eef2ff); border-color: var(--brand); color: var(--brand-strong); }
+@media (max-width: 640px) {
+  .pkq-taken { text-align: left; }
+}
+/* The customer's page: what changed on an offer, and a question's photo. */
+.pkr-ask-change { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; display: grid; gap: 4px; font-size: 14px; margin: 0; padding: 10px 12px; }
+.pkr-ask-change strong { font-size: 15px; }
+.pkr-ask-takes { background: var(--paper-soft); border-radius: 8px; font-size: 14px; margin: 0; padding: 10px 12px; }
+.pkr-ask-said { color: var(--muted); font-size: 14px; margin: 0; }
 .pkq-breakdown { background: var(--paper-soft); border-radius: 8px; display: grid; gap: 6px; padding: 12px 16px; }
 .pkq-breakdown p { align-items: baseline; display: flex; gap: 12px; justify-content: space-between; margin: 0; }
 .pkq-breakdown p.total { border-top: 1px solid var(--rule); font-size: 15px; padding-top: 8px; }
@@ -19443,10 +19605,30 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .waitlist-page .waitlist-selected { background: #f3f6fb; }
 .waitlist-page .waitlist-pick { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-weight: 600; padding: 4px 0; text-align: left; }
 .waitlist-page .vol-table-scroll { border: 1px solid #ebebeb; border-radius: 8px; }
-.pkr-waitlist { display: grid; gap: 14px; }
-.pkr-waitlist-consent { align-items: flex-start; display: flex; gap: 10px; font-size: 14px; }
-.pkr-waitlist-consent input { margin-top: 3px; }
-.pkr-waitlist-done { align-items: center; display: grid; gap: 12px; }
+/* A country nobody ships to yet: picture edge to edge, then one question. */
+.pkr-card.pkr-card-soon { margin-left: auto; margin-right: auto; max-width: 520px; overflow: hidden; padding: 0; }
+.pkr-soon { display: block; scroll-margin-top: 72px; }
+.pkr-soon-picture { background: #cbd9de; display: block; }
+.pkr-soon-picture img { aspect-ratio: 900 / 504; display: block; height: auto; object-fit: cover; width: 100%; }
+.pkr-soon-route { align-items: center; border-bottom: 1px solid var(--rule); color: var(--brand-strong); display: flex; flex-wrap: wrap; font-size: 18px; gap: 10px; justify-content: center; margin: 0; padding: 14px 20px; }
+.pkr-soon-route svg { color: var(--muted); flex: none; margin: 0 6px; }
+.pkr-soon-flag { font-size: 24px; line-height: 1; }
+.pkr-soon-body { display: grid; gap: 12px; margin: 0 auto; max-width: 480px; padding: 20px; text-align: center; }
+.pkr-soon-body > h2 { color: var(--brand-strong); font-size: 28px; line-height: 1.2; margin: 0; }
+.pkr-soon-body > p { color: var(--ink); font-size: 17px; line-height: 1.4; margin: 0; text-wrap: balance; }
+.pkr-soon-body > p.pkr-soon-sorry { color: var(--muted); margin-top: -6px; }
+.pkr-soon-counts { color: var(--money); }
+.pkr-soon-body .customer-phone-label { margin-top: 4px; text-align: left; }
+.pkr-soon-body .customer-phone-control { border-radius: 12px; grid-template-columns: 112px minmax(0, 1fr); min-height: 56px; }
+.pkr-soon-body .customer-phone-country .customer-searchable-control { border-radius: 12px 0 0 12px; min-height: 54px; }
+.pkr-soon-body .customer-phone-country .customer-searchable-control > input { font-size: 16px; min-height: 54px; }
+.pkr-soon-body .customer-phone-control > input { border-radius: 0 12px 12px 0 !important; font-size: 17px; min-width: 0; padding: 0 12px; }
+.customer-entry-shell .pkr-card .pkr-soon-body .primary-button.pkr-soon-send { align-items: center; display: flex; font-size: 18px; gap: 10px; height: auto; justify-content: center; min-height: 56px; width: 100%; }
+.pkr-soon-body > p.pkr-soon-fine { color: var(--muted); font-size: 14px; }
+.pkr-soon-body > p.customer-field-error { color: #b91c1c; font-size: 15px; }
+.pkr-soon-other { align-items: center; background: none; border: 0; color: var(--money); cursor: pointer; display: inline-flex; font: inherit; font-size: 17px; font-weight: 700; gap: 8px; justify-content: center; justify-self: center; min-height: 48px; padding: 0 12px; }
+.pkr-soon-done { align-items: center; display: flex; gap: 10px; justify-content: center; }
+.pkr-soon-done svg { color: var(--money); }
 
 /* "Ask for a photo": the block at the top of the customer's /e/ page, and the console's box. */
 .pkr-photo-ask { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; display: grid; gap: 12px; padding: 16px; }
@@ -19589,9 +19771,6 @@ body:has([data-lang-header]) .console-lang-toggle { display: none; }
   .guest-tracking-hero { min-height: 0; }
 }
 
-.pkr-waitlist-from { border: 1px solid var(--rule); border-radius: 8px; padding: 12px 16px; }
-.pkr-waitlist-from > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
-.pkr-waitlist-from[open] > summary { margin-bottom: 8px; }
 
 /* Phone field: the wrapper is outlined red when the number is in error, and the international-number line,
    the helper and the error are each their own line (the error last). */
@@ -19707,3 +19886,507 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
   padding: 20px;
   width: calc(100% - 32px);
 }
+
+/* Air: "What is inside?" pictures (docs/PACKAGE_INSIDE.md, boards 18-20). */
+.pkr-inside { display: flex; flex-direction: column; gap: 12px; }
+.pkr-inside-head { display: flex; flex-direction: column; gap: 2px; }
+.pkr-inside-head strong { font-size: 16px; }
+.pkr-inside-head small { color: #6a6a6a; font-size: 14px; }
+.pkr-inside-grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 560px) { .pkr-inside-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pkr-inside-tile {
+  align-items: center;
+  background: #fff;
+  border: 2px solid #dddddd;
+  border-radius: 10px;
+  color: #222;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  gap: 6px;
+  justify-content: center;
+  min-height: 88px;
+  padding: 10px 6px;
+  position: relative;
+}
+.pkr-inside-tile span { font-size: 14px; font-weight: 600; line-height: 1.2; text-align: center; }
+.pkr-inside-tile svg { color: #032346; }
+.pkr-inside-tile.active { background: #eef3f9; border-color: #032346; }
+.pkr-inside-tile:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+.pkr-inside-tick {
+  align-items: center;
+  background: #032346;
+  border-radius: 50%;
+  color: #fff;
+  display: flex;
+  height: 22px;
+  justify-content: center;
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 22px;
+}
+.pkr-inside-tick svg { color: #fff; }
+.pkr-inside-item { background: #f7f7f7; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.pkr-inside-row { align-items: center; display: flex; font-size: 14px; gap: 12px; justify-content: space-between; min-height: 44px; }
+.pkr-money { align-items: center; display: flex; gap: 6px; }
+.pkr-money > span { font-weight: 600; }
+.pkr-money input { flex: 1; min-width: 0; }
+.pkr-phone-pick { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.pkr-phone-pick select { appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%23032346' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; padding-right: 40px; }
+.pkr-state { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pkr-state button { align-items: center; background: #fff; border: 1px solid #c9cdd3; border-radius: 10px; color: #032346; cursor: pointer; display: flex; flex-direction: column; font: inherit; font-size: 15px; font-weight: 600; gap: 4px; justify-content: center; line-height: 1.2; min-height: 64px; padding: 8px; }
+.pkr-state button svg { flex-shrink: 0; }
+.pkr-state button.active { background: #032346; border-color: #032346; color: #fff; }
+.pkr-state button:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+.pkr-state.invalid button { border-color: #c0392b; }
+.pkr-field small.pkr-inside-cover { align-items: center; background: #fff7e6; border-radius: 8px; color: #5c3d00; display: flex; font-size: 14px; font-weight: 600; gap: 10px; line-height: 1.35; padding: 10px 12px; }
+.pkr-inside-cover svg { flex-shrink: 0; }
+.pkr-inside-weight { display: flex; flex-direction: column; gap: 8px; }
+.pkr-inside-weight .pkr-field small { color: #6a6a6a; font-weight: 400; }
+.pkq-inside { background: #f4f7fb; border-radius: 8px; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 10px 12px; }
+.pkq-inside-title { color: #6a6a6a; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.pkq-inside-line { display: flex; flex-direction: column; gap: 2px; }
+.pkq-inside-line strong { font-size: 14px; }
+.pkq-inside-price { align-items: center; align-self: flex-start; color: #032346; display: inline-flex; font-size: 14px; font-weight: 600; gap: 6px; min-height: 44px; text-decoration: underline; }
+
+/* Request messages (docs/REQUEST_VOICE.md): bubbles, slim composer, talk button. */
+.rvm { display: flex; flex-direction: column; gap: 12px; padding: 16px; min-height: 0; }
+.rvm-note { margin: 0; font-size: 14px; color: var(--muted, #5b6b7d); }
+.rvm-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 50vh; min-height: 120px; padding: 4px 0; }
+.rvm-empty { margin: auto; font-size: 14px; color: var(--muted, #5b6b7d); }
+.rvm-bubble { max-width: 82%; padding: 10px 12px; border-radius: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.rvm-bubble.left { align-self: flex-start; background: #eef2f6; border-bottom-left-radius: 4px; }
+.rvm-bubble.right { align-self: flex-end; background: #dbeafe; border-bottom-right-radius: 4px; }
+.rvm-text-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rvm-by, .rvm-when { font-size: 14px; color: var(--muted, #5b6b7d); }
+.rvm-when { align-self: flex-end; }
+.rvm-expired { margin: 0; font-style: italic; font-size: 14px; }
+.rvm-player { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+.rvm-play { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--primary, #0b5fff); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.rvm-bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(0,0,0,.15); overflow: hidden; }
+.rvm-bar-fill { display: block; height: 100%; background: var(--primary, #0b5fff); }
+.rvm-length { font-size: 14px; font-variant-numeric: tabular-nums; }
+.rvm-fail { font-size: 14px; color: var(--danger, #b42318); }
+.rvm-composer { display: flex; flex-direction: column; gap: 4px; }
+.rvm-row { display: flex; align-items: center; gap: 8px; }
+.rvm-field { flex: 1; min-height: 48px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 24px; padding: 12px 16px; font-size: 16px; font-family: inherit; background: #fff; resize: none; }
+.rvm-text { max-height: 48px; line-height: 22px; }
+.rvm-live { display: flex; align-items: center; gap: 10px; padding-top: 0; padding-bottom: 0; }
+.rvm-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger, #d92d20); animation: wa-pulse 1s ease-in-out infinite; flex: none; }
+.rvm-timer { font-size: 16px; font-variant-numeric: tabular-nums; color: var(--danger, #d92d20); font-weight: 600; }
+.rvm-cancel { margin-left: auto; min-height: 44px; min-width: 44px; background: none; border: 0; font-size: 15px; color: inherit; cursor: pointer; }
+.rvm-mic { flex: none; border-radius: 50%; border: 0; background: var(--primary, #0b5fff); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.rvm-mic.live { background: var(--danger, #d92d20); }
+.rvm-mic:disabled { opacity: .6; cursor: default; }
+.rvm-hint, .rvm-error { font-size: 14px; padding-left: 16px; }
+.rvm-error { color: var(--danger, #b42318); }
+.rvm-closed { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 12px 16px; background: #f1f5f9; border-radius: 12px; font-size: 15px; }
+.rvm-closed p { margin: 0; }
+.rvm-link { background: none; border: 0; text-decoration: underline; cursor: pointer; font-size: 14px; min-height: 44px; }
+.rvm-talk { display: block; }
+.rvm-talk-btn { position: relative; }
+.rvm-unread { position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--danger, #d92d20); }
+.rvm-sheet { max-width: 480px; }
+.rvm-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
+.rvm-sheet-head h3 { margin: 0; font-size: 18px; }
+.rvm-block { margin-top: 12px; border: 1px solid #e2e8f0; border-radius: 14px; }
+.rvm-block > h4 { margin: 0; padding: 16px 16px 0; font-size: 16px; }
+.rvm-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--danger, #b42318); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .rvm-dot { animation: none; } }
+.rvm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Search-first address entry (docs/ADDRESS_ENTRY.md). One field style for the
+   search box, the manual fields and the apartment; 44px rows, 14px+ text. */
+.addr {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  position: relative;
+}
+.addr-search,
+.addr-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  position: relative;
+}
+.addr-pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.addr-label {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+.addr-control {
+  align-items: center;
+  background: var(--paper-soft);
+  border: 1px solid var(--rule-strong, #c8c8c8);
+  border-radius: 12px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 48px;
+  padding: 0 16px;
+}
+.addr-control:focus-within,
+.addr-input.plain:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(3, 35, 70, 0.16);
+}
+.addr-icon {
+  color: var(--brand);
+  flex: 0 0 auto;
+}
+.addr-input {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font-size: 16px;
+  min-height: 46px;
+  min-width: 0;
+  outline: none;
+  width: 100%;
+}
+.addr-input.plain {
+  background: var(--paper-soft);
+  border: 1px solid var(--rule-strong, #c8c8c8);
+  border-radius: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+}
+.addr-spinner {
+  height: 18px;
+  width: 18px;
+}
+.addr-list {
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.14);
+  display: grid;
+  left: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+}
+.addr-row {
+  align-items: center;
+  background: #fff;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 16px;
+}
+.addr-row:last-child {
+  border-bottom: 0;
+}
+.addr-row.active,
+.addr-row:hover {
+  background: #f4f6fa;
+}
+.addr-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.addr-row-text strong {
+  font-size: 15px;
+}
+.addr-row-text small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.addr-note {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.addr-note.error {
+  color: #b42318;
+}
+.addr-card {
+  align-items: center;
+  background: var(--paper-soft);
+  border: 1px solid var(--rule-strong, #c8c8c8);
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+}
+.addr-card .addr-row-text {
+  flex: 1 1 auto;
+}
+.addr-change,
+.addr-link {
+  background: transparent;
+  border: 0;
+  color: var(--brand);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.addr-link {
+  justify-self: start;
+}
+.addr-country {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+.lst-field.fleet-address-street .addr-label { color: var(--ink-soft, #0b2f5b); }
+
+/* WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md). */
+.nav-badge.is-red { background: #dc2626; }
+.admin-nav-badge { background: #dc2626; border-radius: 999px; color: #fff; flex: none; font-size: 12px; font-weight: 700; line-height: 1; margin-left: auto; min-width: 20px; padding: 4px 7px; text-align: center; }
+.wa-waiting-card {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  color: inherit;
+  display: flex;
+  font: inherit;
+  gap: 12px;
+  min-height: 56px;
+  padding: 16px;
+  text-align: left;
+  width: 100%;
+}
+.wa-waiting-card.is-calm { color: #4b5563; }
+.wa-waiting-card.is-waiting { background: #fef2f2; border-color: #fecaca; cursor: pointer; }
+.wa-waiting-card.is-waiting svg:first-child { color: #dc2626; }
+.wa-waiting-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.wa-waiting-text small { color: #6b7280; font-size: 13px; }
+.wa-waiting-figure { color: #b91c1c; font-size: 22px; font-variant-numeric: tabular-nums; }
+.wa-waiting-open { align-items: center; color: #b91c1c; display: inline-flex; font-weight: 600; gap: 4px; min-height: 44px; }
+.wa-waiting-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+.wa-waiting-oldest { color: #6b7280; font-size: 13px; margin: 0 0 4px; }
+
+/* "Get the Laawol app" moments on the customer site (get-app-banner.tsx, lib/app-promo.ts):
+   the sent screen, the prices page and the tracking pages. One soft mist panel, the real app
+   icon, black store badges in the stores' own style; a phone's own store big, the other small. */
+.app-promo {
+  background: var(--mist);
+  border-radius: 16px;
+  box-sizing: border-box;
+  color: var(--ink);
+  display: grid;
+  gap: 14px;
+  justify-self: stretch;
+  padding: 16px;
+  text-align: left;
+  width: 100%;
+}
+.app-promo-hero { gap: 16px; margin-top: 4px; padding: 20px; }
+.app-promo-head { align-items: center; display: grid; gap: 14px; grid-template-columns: auto minmax(0, 1fr); }
+.app-promo-icon {
+  border-radius: 22.5%;
+  box-shadow: 0 1px 2px rgba(3, 35, 70, 0.2), 0 6px 16px rgba(3, 35, 70, 0.18);
+  display: block;
+  flex: none;
+}
+.app-promo-words { min-width: 0; }
+.app-promo-words strong { display: block; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.app-promo-hero .app-promo-words strong { font-size: 20px; }
+.customer-entry-shell .app-promo-words p,
+.app-promo-words p { color: #4f5b6b; font-size: 15px; line-height: 1.4; margin: 4px 0 0; }
+.app-promo-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
+.app-promo-hero .app-promo-actions { justify-content: center; }
+.app-promo-hero .app-promo-actions:not(.both) .app-store-badge,
+.app-promo-hero .app-promo-open { flex-basis: 100%; }
+.app-promo-actions.both .app-store-badge { flex: 1 1 0; }
+
+.get-app-banner a.app-store-badge,
+.app-store-badge {
+  align-items: center;
+  background: #000;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 4px 12px rgba(0, 0, 0, 0.12);
+  box-sizing: border-box;
+  color: #fff;
+  display: inline-flex;
+  flex: 1 0 auto;
+  gap: 10px;
+  justify-content: center;
+  min-height: 56px;
+  padding: 7px 16px;
+  text-decoration: none;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.app-store-badge:hover { background: #1f1f1f; color: #fff; }
+.app-store-badge:active { transform: translateY(1px); }
+.app-store-badge-text { display: grid; line-height: 1.1; text-align: left; white-space: nowrap; }
+.app-store-badge-text small { font-size: 14px; font-weight: 500; opacity: 0.88; }
+.app-store-badge-text strong { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+
+.get-app-banner a.app-store-chip,
+.app-store-chip {
+  align-items: center;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-sizing: border-box;
+  color: var(--ink);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  text-decoration: none;
+}
+.app-store-chip:hover { border-color: var(--rule-strong); }
+
+.get-app-banner a.app-promo-open,
+.app-promo-open {
+  align-items: center;
+  background: var(--brand);
+  border-radius: 12px;
+  box-sizing: border-box;
+  color: #fff;
+  display: inline-flex;
+  flex: 1 0 auto;
+  font-size: 16px;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 20px;
+  text-decoration: none;
+}
+.app-promo-open:hover { background: var(--brand-mid); color: #fff; }
+.get-app-banner .app-promo-actions-open > a { flex: 1 1 auto; justify-content: center; min-height: 48px; padding: 0 14px; }
+:is(.app-store-badge, .app-store-chip, .app-promo-open):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* Sent screen (owner 12/19): the dark card with a phone picture; the badge sits on navy. */
+.app-promo-sent {
+  align-items: center;
+  background: var(--brand);
+  color: #fff;
+  gap: 18px;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-top: 4px;
+  padding: 20px;
+}
+.app-promo-phone {
+  align-items: center;
+  background: #fff;
+  border: 3px solid #0b1220;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 132px;
+  justify-content: center;
+  position: relative;
+  transform: rotate(-8deg);
+  width: 80px;
+}
+.app-promo-phone .app-promo-icon { box-shadow: none; height: 40px; width: 40px; }
+.app-promo-phone b { color: var(--brand); font-size: 12px; font-weight: 700; }
+.app-promo-phone i { background: #0b1220; border-radius: 999px; left: 50%; position: absolute; transform: translateX(-50%); }
+.app-promo-phone-notch { height: 5px; top: 8px; width: 24px; }
+.app-promo-phone-home { bottom: 8px; height: 3px; width: 26px; }
+.app-promo-sent-side { display: grid; gap: 12px; justify-items: start; min-width: 0; }
+.app-promo-sent-side > strong { color: #fff; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.app-promo-sent .app-promo-actions { align-items: flex-start; flex-direction: column; }
+.get-app-banner.app-promo-sent a.app-store-badge { border: 1px solid rgba(255, 255, 255, 0.55); box-shadow: none; flex: 0 0 auto; gap: 8px; min-height: 48px; padding: 6px 12px; }
+.app-promo-sent .app-store-badge-text small { font-size: 12px; }
+.app-promo-sent .app-store-badge-text strong { font-size: 18px; }
+@media (max-width: 359px) {
+  .app-promo-sent { grid-template-columns: minmax(0, 1fr); }
+  .app-promo-phone { display: none; }
+}
+
+/* Tracking and prices: one slim row under what the person came for. */
+.app-promo.app-promo-row { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 14px; }
+.app-promo-row > .app-promo-icon { border-radius: 10px; height: 40px; width: 40px; }
+.app-promo-row > strong { color: var(--brand); flex: 1 1 90px; font-size: 16px; font-weight: 700; line-height: 1.2; min-width: 0; }
+.app-promo-row .app-promo-actions { flex: 0 0 auto; }
+.get-app-banner.app-promo-row a.app-store-badge { box-shadow: none; flex: 0 0 auto; gap: 8px; min-height: 44px; padding: 5px 12px; }
+.app-promo-row .app-store-badge svg { height: 22px; width: 22px; }
+.app-promo-row .app-store-badge-text small { font-size: 12px; }
+.app-promo-row .app-store-badge-text strong { font-size: 16px; }
+.get-app-banner.app-promo-row a.app-promo-open { flex: 0 0 auto; font-size: 15px; min-height: 44px; padding: 0 18px; }
+
+/* The one-business sent screen: a tick, the code in its own box with Copy, two rows with pictures. */
+.pkr-sent-one { gap: 16px; }
+.pkr-sent-tick { align-items: center; background: var(--money); border-radius: 50%; color: #fff; display: inline-flex; height: 56px; justify-content: center; width: 56px; }
+.pkr-sent-one > h2 { color: var(--brand); margin: 0; }
+.pkr-sent-summary { background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; box-sizing: border-box; padding: 16px; text-align: left; width: 100%; }
+.pkr-sent-code { align-items: center; border-bottom: 1px solid var(--rule); display: flex; gap: 12px; justify-content: space-between; padding-bottom: 14px; }
+.pkr-sent-code > div { display: grid; gap: 2px; min-width: 0; }
+.pkr-sent-code span { color: var(--muted); font-size: 14px; }
+.pkr-sent-code strong { color: var(--brand); font-size: 26px; font-weight: 700; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.pkr-sent-code button.copy-value { align-items: center; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); cursor: pointer; display: inline-flex; flex: none; height: 44px; justify-content: center; padding: 0; width: 44px; }
+.pkr-sent-code button.copy-value svg { height: 18px; width: 18px; }
+.pkr-sent-rows { display: grid; gap: 14px; list-style: none; margin: 14px 0 0; padding: 0; }
+.pkr-sent-rows li { align-items: flex-start; display: flex; gap: 12px; }
+.pkr-sent-rows svg { color: var(--brand); flex: none; margin-top: 2px; }
+.pkr-sent-rows li > div { display: grid; gap: 1px; min-width: 0; }
+.pkr-sent-rows small { color: var(--muted); font-size: 14px; }
+.pkr-sent-rows strong { font-size: 16px; font-weight: 700; }
+.pkr-sent-see { align-items: center; color: var(--brand); display: inline-flex; font-size: 16px; font-weight: 700; gap: 6px; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+:is(.pkr-sent-see, .pkr-sent-code button.copy-value):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* The check before Send (docs/AI_REQUEST_CHECK.md): at most 2 questions above Send, big answer buttons
+   with a picture, "Send anyway" always there. */
+.pkr-check {
+  background: var(--mist);
+  border: 1px solid var(--brand);
+  border-radius: 12px;
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+.pkr-check-title { font-size: 15px; font-weight: 700; }
+.pkr-check-title:focus { outline: none; }
+.pkr-check-title:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+.pkr-check-question { display: grid; gap: 12px; }
+.pkr-check-text { font-size: 20px; font-weight: 700; line-height: 1.3; margin: 0; }
+.pkr-check-choices { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); }
+.pkr-check-choice {
+  align-items: center;
+  background: #fff;
+  border: 2px solid #dddddd;
+  border-radius: 10px;
+  color: #222;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  gap: 10px;
+  justify-content: center;
+  min-height: 64px;
+  padding: 12px 16px;
+  text-align: left;
+}
+.pkr-check-choice svg { color: #032346; flex: none; }
+.pkr-check-pic { flex: none; height: 32px; object-fit: contain; width: 32px; }
+.pkr-check-fix { border-color: #032346; }
+.pkr-check-choice:hover { background: #eef3f9; }
+.pkr-check-choice:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+.pkr-check-choice:disabled { cursor: default; opacity: 0.6; }
+.pkr-check-send { min-height: 52px; width: 100%; }
+.pkr-check-inline { margin: 4px 0 8px; }
+.pkr-check-must { margin: 4px 0 0; color: #6a6a6a; font-size: 15px; font-weight: 500; text-align: center; }
+
+.customer-language { align-items: center; align-self: flex-start; background: #eef3f9; border-radius: 999px; color: #032346; display: inline-flex; font-size: 13px; font-weight: 600; gap: 5px; line-height: 1.2; padding: 4px 10px; white-space: nowrap; width: fit-content; }

@@ -113,3 +113,14 @@ test("once the photo comes, the wait counts from its arrival", () => {
   // It sorts by that wait: a request that arrived 3 h ago is older.
   assert.deepEqual(waitingItems([came, { id: "n", status: "new", createdAtMs: NOW - 3 * HOUR }], "en").map((i) => i.id), ["n", "p"]);
 });
+
+test("an unread customer message makes a request waiting, whatever its status", () => {
+  const unread = { id: "m", status: "estimate_sent", code: "R-M", createdAtMs: NOW - 9 * HOUR, messages: { count: 1, lastAtMs: NOW - 2 * HOUR, lastFrom: "customer", unreadForBusiness: 1, unreadForCustomer: 0 } };
+  assert.equal(isWaitingForBusiness(unread), true);
+  const [item] = waitingItems([unread], "en");
+  assert.equal(item.hasMessage, true);
+  assert.equal(item.sinceMs, NOW - 2 * HOUR);
+  assert.equal(isWaitingForBusiness({ ...unread, messages: { ...unread.messages, unreadForBusiness: 0 } }), false);
+  assert.equal(isWaitingForBusiness({ ...unread, status: "cancelled" }), false);
+  assert.equal(waitingItems(rows, "en")[0].hasMessage, false);
+});

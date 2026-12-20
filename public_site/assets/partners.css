@@ -1,0 +1,11 @@
+/* Partners page: logo cards. Panels keep 16px+ inner padding, text 14px+, taps 44px+. */
+.pt-grid{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px}
+.pt-card{display:flex; flex-direction:column; gap:14px; padding:24px; background:#fff; border:1px solid var(--line-soft); border-radius:var(--radius); box-shadow:var(--shadow-pill)}
+.pt-logo{display:flex; align-items:center; justify-content:center; height:140px; padding:16px; border-radius:12px; background:var(--surface)}
+.pt-logo img{display:block; max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain}
+.pt-card h2{margin:0; font-size:22px; font-weight:800; letter-spacing:-.02em; color:var(--text)}
+.pt-wa{margin:0; font-size:16px; line-height:1.5; color:var(--text-2)}
+.pt-wa a,.pt-link{display:inline-flex; align-items:center; min-height:44px; font-weight:600; color:var(--text); text-decoration:underline; text-underline-offset:3px}
+.pt-link{align-self:flex-start; font-size:16px}
+.pt-note{max-width:720px; margin:28px 0 0; padding:16px 20px; font-size:16px; line-height:1.55; color:var(--text); background:var(--surface); border-radius:12px}
+@media (max-width:640px){.pt-grid{grid-template-columns:1fr}.pt-card{padding:20px}}

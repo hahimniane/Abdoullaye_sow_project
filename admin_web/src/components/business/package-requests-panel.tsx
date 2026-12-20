@@ -1,7 +1,7 @@
 "use client";
 
 import { confirmedWaitingAction, confirmedWaitingText } from "@/lib/confirmed-waiting-note";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import {
   CheckCircle2,
@@ -11,6 +11,7 @@ import {
   History,
   Lock,
   MapPin,
+  MessageCircle,
   Phone,
   RefreshCw,
   Search,
@@ -22,11 +23,31 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { BusinessMessagesBlock } from "@/components/request-messages";
+import { readMessageSummary } from "@/lib/request-messages";
 import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
 import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-ask-box";
-import { pieceDescriptionAddsToBox } from "@/lib/package-box";
+import { pieceDescriptionAddsToBox, requestSummaryText } from "@/lib/package-box";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
+import { CustomerLanguageTag } from "@/components/customer-language-tag";
+import { requestLanguage } from "@/lib/customer-language";
+import { RequestInsideDetail, pieceInside } from "@/components/business/request-inside-detail";
 import { RequestCarDetail } from "@/components/request-car-detail";
+import { lineTotalTexts, openRowDrafts, quotedRowQuantity, rowModeWords, rowSumText, type RowMode } from "@/lib/estimate-row-price";
+import { carPieceLine } from "@/lib/package-cars";
+import {
+  BARGAIN_PERCENTS,
+  answerPayload as bargainAnswerPayload,
+  bargainCardTitle,
+  bargainNoticeText,
+  bargainSettingsOf,
+  counterReading,
+  dismissNotice,
+  noticeDismissed,
+  percentOptionText,
+  waitingBargainOf,
+  yesButtonText,
+} from "@/lib/package-bargain";
 import { ReceivedByOptions } from "@/components/business/received-by-options";
 import { ContainerLabelsDialog } from "@/components/business/container-labels-dialog";
 import { PiecesEditor } from "@/components/business/pieces-editor";
@@ -82,12 +103,17 @@ import {
   estimateDraftExtras,
   estimateDraftPrices,
   requestListPrices,
+  isPriceRaise,
+  RAISE_REASONS,
+  RAISE_REASON_LABELS,
+  RAISE_TEXT_MAX,
+  type RaiseDraft,
+  type RaiseReason,
   type EstimateDraftExtras,
   expectedRequests,
   filterRequests,
   lockView,
   moneyText,
-  pieceSummaryText,
   plannedDayText,
   readDollars,
   receiveDraftsFrom,
@@ -135,11 +161,19 @@ import {
   isAutoPriced,
   isChosenAsk,
   isOpenAsk,
+  mayAskAbout,
   mayAskQuestion,
+  itemQuestionPayload,
+  itemQuestionProblem,
+  questionIsAnswered,
+  questionsAbout,
+  QUESTION_ASKS,
+  QUESTION_ASK_LABELS,
+  type AskQuestionRow,
+  type QuestionAsk,
   monthKeyIn,
   notForUsPayload,
   openToText,
-  priceHigherProblem,
   priceNoteProblem,
   priceWasText,
   questionPayload,
@@ -252,6 +286,7 @@ function PersonLines({ row, withMessage = false }: { row: Row; withMessage?: boo
       <strong data-no-translate>{str(sender.name)}</strong>
       {!sealed && <small data-no-translate>{str(sender.phoneE164)}</small>}
       {str(receiver.name) && <small data-no-translate>→ {str(receiver.name)}{str(receiver.phoneE164) ? ` · ${str(receiver.phoneE164)}` : ""}</small>}
+      <CustomerLanguageTag language={requestLanguage(row)} />
       {sealed && <ContactLockLine />}
       {/* Never inside the clickable request card (a button in a button). */}
       {withMessage && <MessageCustomerButton row={row} />}
@@ -262,9 +297,14 @@ function PersonLines({ row, withMessage = false }: { row: Row; withMessage?: boo
 function RequestTitle({ row }: { row: Row }) {
   const l = lang();
   const destination = { id: str(row.destinationCountryId, 60), name: str(row.destinationCountryName, 120) };
+  const pieces = requestPieces(row);
   return (
     <span className="pkq-title">
-      <strong data-no-translate>{pieceSummaryText(requestPieces(row), l)}</strong>
+      <strong data-no-translate>{requestSummaryText(pieces, l)}</strong>
+      {/* Which car: the business sees it before it opens the request. */}
+      {pieces.filter((piece) => piece.kind === "car").map((piece) => (
+        <span className="pkq-car-line" data-no-translate key={piece.id}>{carPieceLine(piece, l)}</span>
+      ))}
       <small>
         <span data-no-translate>{str(row.code, 20)}</span>
         {destination.id && <span data-no-translate>{` · ${countryName(destination, l)}`}</span>}
@@ -361,6 +401,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
         </span>
       </div>
       {tabs}
+      <BargainNotice business={business} onOpenSettings={() => setSettingsOpen(true)} />
       <div className="pkq-chips" role="tablist" aria-label="Request filters">
         {([
           ["needs_estimate", "Needs estimate", counts.needs_estimate],
@@ -391,24 +432,29 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
       ) : (
         <div className="pkq-cards">
           {shown.map((row) => {
+            const bargainCard = waitingBargainOf(row) ? <BargainCard businessId={businessId} enabled={enabled} key={`bargain-${str(row.id)}`} onFlash={onFlash} row={row} /> : null;
             if (isOpenAsk(row)) {
               return (
+                <Fragment key={str(row.id)}>
+                {bargainCard}
                 <AskRequestCard
                   enabled={enabled}
                   focus={str(row.id) === focusId}
-                  key={str(row.id)}
                   onAsk={() => setAsking(str(row.id))}
                   onDecline={() => setDeclining(str(row.id))}
                   onPrice={() => setOpenId(str(row.id))}
                   row={row}
                   timeZone={timeZone}
                 />
+                </Fragment>
               );
             }
             const lock = lockView(row, uid);
             const estimate = requestEstimate(row);
             return (
-              <button className={`pkq-card ${str(row.id) === focusId ? "focus" : ""}`} key={str(row.id)} onClick={() => setOpenId(str(row.id))} type="button">
+              <Fragment key={str(row.id)}>
+              {bargainCard}
+              <button className={`pkq-card ${str(row.id) === focusId ? "focus" : ""}`} onClick={() => setOpenId(str(row.id))} type="button">
                 <RequestTitle row={row} />
                 <PersonLines row={row} />
                 <WhenLine row={row} />
@@ -422,7 +468,9 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                   <small className="pkq-lock"><Lock aria-hidden="true" size={13} /> <span data-no-translate>{lock.name}</span> <span>is writing the estimate</span></small>
                 )}
                 <WhatsAppLine row={row} />
+                <NewMessageLine row={row} />
               </button>
+              </Fragment>
             );
           })}
         </div>
@@ -459,6 +507,101 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
  * (docs/DISCOUNT_FOR_EVERYTHING.md): the price shown is the normal one,
  * until the business sends its own.
  */
+// ---------------------------------------------------------------------------
+// "Ask for a better price" (docs/ASK_DISCOUNT.md section 6): the customer's ask, answered here.
+// ---------------------------------------------------------------------------
+
+/** The card on a request whose customer asked for a better price: yes, my own price, or my best price. */
+function BargainCard({ businessId, row, enabled, onFlash }: { businessId: string; row: Row; enabled: boolean; onFlash: (message: string) => void }) {
+  const l = lang();
+  const bargain = waitingBargainOf(row);
+  const [counting, setCounting] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  if (!bargain) return null;
+  const requestId = str(row.id);
+
+  async function answer(kind: "yes" | "counter" | "best", cents?: number) {
+    setBusy(kind);
+    setError("");
+    try {
+      await callRequest("answerBetterPrice", bargainAnswerPayload(businessId, requestId, kind, cents));
+      onFlash("Answer sent.");
+      setCounting(false);
+    } catch (err) {
+      setError(requestFailure(err).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function sendCounter() {
+    if (!bargain) return;
+    const reading = counterReading(typed, bargain.askedCents, bargain.fromCents);
+    if (reading.cents === null) {
+      setError(REQUEST_ERROR_MESSAGES[reading.problem] ?? "");
+      return;
+    }
+    void answer("counter", reading.cents);
+  }
+
+  return (
+    <div className="pkq-card bargain" id={`pkq-bargain-${requestId}`} role="group" aria-label="The customer asks for a better price" style={{ padding: 16 }}>
+      <RequestTitle row={row} />
+      <strong data-no-translate>{bargainCardTitle(bargain, l)}</strong>
+      <span className="pkq-actions">
+        <button className="lst-add" data-loading={busy === "yes"} disabled={!enabled || busy !== ""} onClick={() => void answer("yes")} style={{ minHeight: 44 }} type="button"><span data-no-translate>{yesButtonText(bargain.askedCents, l)}</span></button>
+        {!counting && <button className="lst-btn ghost" disabled={!enabled || busy !== ""} onClick={() => { setCounting(true); setTyped(""); setError(""); }} style={{ minHeight: 44 }} type="button">I can do...</button>}
+        <button className="lst-btn ghost" data-loading={busy === "best"} disabled={!enabled || busy !== ""} onClick={() => void answer("best")} style={{ minHeight: 44 }} type="button">This is my best price</button>
+      </span>
+      {counting && (
+        <div className="pkq-group">
+          <label className="lst-field">
+            <span>Your price</span>
+            <input autoFocus inputMode="decimal" onChange={(event) => setTyped(event.target.value)} style={{ minHeight: 44, fontSize: 16 }} value={typed} />
+          </label>
+          <small className="lst-hint">Between what the customer asks and your price.</small>
+          <button className="lst-add" data-loading={busy === "counter"} disabled={!enabled || busy !== ""} onClick={sendCounter} style={{ minHeight: 44 }} type="button">{busy === "counter" ? "Sending your answer..." : "Send my price"}</button>
+        </div>
+      )}
+      {error && <div className="lst-form-error" role="alert">{error}</div>}
+    </div>
+  );
+}
+
+/** The one-time notice after launch: customers may now ask for up to N% off. Remembered on this device. */
+function BargainNotice({ business, onOpenSettings }: { business: FirestoreRow | null; onOpenSettings: () => void }) {
+  const [gone, setGone] = useState(true);
+  useEffect(() => {
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { storage = null; }
+    setGone(noticeDismissed(storage));
+  }, []);
+  if (gone || !business) return null;
+  const settings = bargainSettingsOf(asRow(business.packageRequestSettings));
+  if (!settings.on) return null;
+  function dismiss() {
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { storage = null; }
+    dismissNotice(storage);
+    setGone(true);
+  }
+  return (
+    <p className="pkq-banner" role="status" style={{ padding: 16, gap: 12, flexWrap: "wrap" }}>
+      <span data-no-translate>{bargainNoticeText(settings.maxPercent, lang())}</span>
+      <button className="lst-btn ghost" onClick={() => { dismiss(); onOpenSettings(); }} style={{ minHeight: 44 }} type="button"><span>Open settings</span></button>
+      <button aria-label="Dismiss" className="lst-icon-btn" onClick={dismiss} style={{ minHeight: 44, minWidth: 44 }} type="button"><X aria-hidden="true" size={18} /></button>
+    </p>
+  );
+}
+
+/** "New message from the customer" on a request whose customer wrote or spoke (docs/REQUEST_VOICE.md). */
+function NewMessageLine({ row }: { row: Row }) {
+  if (readMessageSummary(row).unreadForBusiness === 0) return null;
+  return <small className="rvm-badge"><MessageCircle aria-hidden="true" size={14} /> <span>New message from the customer</span></small>;
+}
+
 function ListChangeLine({ row }: { row: Row }) {
   if (!requestListChange(row)) return null;
   return <small className="pkq-listchange">The customer is sending less. The price is back to normal. You can still send a discount.</small>;
@@ -474,22 +617,26 @@ function AskLockLine() {
 }
 
 /** The questions this business asked, and what the customer answered. */
-function AskQuestions({ row }: { row: Row }) {
-  const questions = questionsOf(row);
+/** One question and what came back: words, the photo it asked for, or nothing yet. */
+function QuestionLine({ q }: { q: AskQuestionRow }) {
+  return (
+    <p>
+      <span>You asked:</span> <span data-no-translate>{q.text}</span>
+      <br />
+      {q.answer && <small><span>The customer answered:</span> <span data-no-translate>{q.answer}</span></small>}
+      {q.answer && q.photoAtMs > 0 && <br />}
+      {q.photoAtMs > 0 && <small>The customer sent the photo</small>}
+      {!questionIsAnswered(q) && <small className="pkq-muted">No answer yet</small>}
+    </p>
+  );
+}
+
+function AskQuestions({ row, pieceId }: { row: Row; pieceId?: string }) {
+  const questions = pieceId === undefined ? questionsOf(row) : questionsAbout(row, pieceId);
   if (questions.length === 0) return null;
   return (
     <div className="pkq-ask-questions">
-      {questions.map((q) => (
-        <p key={q.id}>
-          <span>You asked:</span> <span data-no-translate>{q.text}</span>
-          <br />
-          {q.answer ? (
-            <small><span>The customer answered:</span> <span data-no-translate>{q.answer}</span></small>
-          ) : (
-            <small className="pkq-muted">No answer yet</small>
-          )}
-        </p>
-      ))}
+      {questions.map((q) => <QuestionLine key={q.id} q={q} />)}
     </div>
   );
 }
@@ -553,6 +700,7 @@ function AskRequestCard({ row, timeZone, enabled, focus, onPrice, onDecline, onA
       ) : (
         by && <small className="pkq-note" data-no-translate>{by}</small>
       )}
+      <CustomerLanguageTag language={requestLanguage(row)} />
       <AskLockLine />
       <AskQuestions row={row} />
       <span className="pkq-actions">
@@ -612,6 +760,73 @@ function AskQuestionDialog({ businessId, requestId, onClose, onFlash }: { busine
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost" disabled={busy} onClick={onClose} type="button">Back</button>
           <button className="lst-add" data-loading={busy} disabled={busy || !text.trim()} onClick={() => void submit()} type="button">{busy ? "Sending..." : "Send question"}</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Ask about this item" (docs/REQUEST_FIXES.md §1): ready questions to tap,
+ * own words optional. The customer's message names the item, in their language.
+ */
+function ItemQuestionDialog({ businessId, requestId, pieceId, title, onClose, onFlash }: { businessId: string; requestId: string; pieceId: string; title: string; onClose: () => void; onFlash: (message: string) => void }) {
+  const [asks, setAsks] = useState<QuestionAsk[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    const problem = itemQuestionProblem(asks, text);
+    if (problem) {
+      setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.text_too_long);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await callRequest("sendPackageEstimate", itemQuestionPayload(businessId, requestId, pieceId, asks, text));
+      onFlash("Question sent. The answer shows on this item.");
+      onClose();
+    } catch (err) {
+      setError(requestFailure(err).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="lst-modal-overlay" role="dialog" aria-modal="true" {...overlayDismiss(onClose)}>
+      <div className="lst-modal" onClick={(event) => event.stopPropagation()} style={{ maxWidth: 480 }}>
+        <header className="lst-modal-head">
+          <div>
+            <h3>Ask about this item</h3>
+            <p data-no-translate>{title}</p>
+          </div>
+          <button aria-label="Close" className="lst-icon-btn" onClick={onClose} type="button"><X size={18} /></button>
+        </header>
+        <div className="lst-modal-body">
+          <div aria-label="What do you need to know?" className="pkq-question-asks" role="group">
+            {QUESTION_ASKS.map((ask) => (
+              <button
+                aria-pressed={asks.includes(ask)}
+                className={asks.includes(ask) ? "active" : ""}
+                key={ask}
+                onClick={() => setAsks((all) => (all.includes(ask) ? all.filter((a) => a !== ask) : [...all, ask]))}
+                type="button"
+              >
+                {QUESTION_ASK_LABELS[ask]}
+              </button>
+            ))}
+          </div>
+          <label className="lst-field wide">
+            <span>Your own words (optional)</span>
+            <textarea maxLength={ASK_QUESTION_MAX} onChange={(event) => setText(event.target.value)} rows={2} value={text} />
+          </label>
+          <small className="pkq-muted">Goes through Laawol&apos;s WhatsApp, in the customer&apos;s language. Do not write a phone number, link or email.</small>
+          {error && <div className="lst-form-error" role="alert">{error}</div>}
+        </div>
+        <footer className="lst-modal-foot">
+          <button className="lst-btn ghost" disabled={busy} onClick={onClose} type="button">Back</button>
+          <button className="lst-add" data-loading={busy} disabled={busy || (asks.length === 0 && !text.trim())} onClick={() => void submit()} type="button">{busy ? "Sending..." : "Send question"}</button>
         </footer>
       </div>
     </div>
@@ -679,14 +894,21 @@ function HistoryList({ row }: { row: Row }) {
 function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose, onFlash }: { businessId: string; row: Row; canRefund: boolean; oneTotalByDefault: boolean; onClose: () => void; onFlash: (m: string) => void }) {
   const l = lang();
   const requestId = str(row.id);
-  const [prices, setPrices] = useState<Record<string, string>>(() => estimateDraftPrices(row, l));
+  // A quoted line of several ("3 × Large box") is typed per box or for the
+  // whole line (estimate-row-price.ts): the saved totals open divided when
+  // they divide evenly.
+  const [opened] = useState(() => {
+    const start = estimateDraftExtras(row, oneTotalByDefault, l);
+    const rows = openRowDrafts(Array.isArray(row.pieces) ? row.pieces : [], requestListPrices(row), estimateDraftPrices(row, l), start.normals, l);
+    return { prices: rows.prices, modes: rows.modes, start: { ...start, normals: rows.normals } };
+  });
+  const [prices, setPrices] = useState<Record<string, string>>(opened.prices);
+  const [rowModes, setRowModes] = useState<Record<string, RowMode>>(opened.modes);
   // docs/PRICE_CLARITY.md: one price for everything, Free lines, the normal
   // price of quoted lines.
-  const [draft, setDraft] = useState<EstimateDraftExtras>(() => {
-    const start = estimateDraftExtras(row, oneTotalByDefault, l);
+  const [draft, setDraft] = useState<EstimateDraftExtras>(() =>
     // One item: "one price for everything" is just its price.
-    return requestPieces(row).length > 1 ? start : { ...start, oneTotal: false };
-  });
+    requestPieces(row).length > 1 ? opened.start : { ...opened.start, oneTotal: false });
   const listPrices = useMemo(() => requestListPrices(row), [row]);
   const [pickupFee, setPickupFee] = useState(() => centsToInput(requestEstimate(row)?.pickupFeeCents || null, l));
   const [note, setNote] = useState(() => requestEstimate(row)?.note ?? "");
@@ -704,6 +926,10 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
   const [closing, setClosing] = useState(false);
+  // docs/REQUEST_FIXES.md: the item a question is being written about, and
+  // why a price went up.
+  const [askingAbout, setAskingAbout] = useState("");
+  const [raise, setRaise] = useState<RaiseDraft>({ reason: "", text: "" });
   // An ask to several businesses (docs/ASK_BUSINESSES.md §8): a price, not an estimate.
   const isAsk = isOpenAsk(row);
   const [usualRange, setUsualRange] = useState<{ lowCents: number; highCents: number } | null>(null);
@@ -711,10 +937,20 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   const pieces = requestPieces(row);
   const rawPieces: unknown[] = Array.isArray(row.pieces) ? row.pieces : [];
   const estimate = requestEstimate(row);
-  const total = draftTotalCents(row, prices, pickupFee, draft);
-  const savings = draftSavings(row, prices, draft);
+  // What is typed, as whole-line totals: the total, the discount and the
+  // payload all read these.
+  const linePrices = lineTotalTexts(rawPieces, listPrices, prices, rowModes, l);
+  const lineDraft: EstimateDraftExtras = { ...draft, normals: lineTotalTexts(rawPieces, listPrices, draft.normals, rowModes, l) };
+  const total = draftTotalCents(row, linePrices, pickupFee, lineDraft);
+  const savings = draftSavings(row, linePrices, lineDraft);
   const collect = str(row.handoff) === "collect";
   const status = requestStatus(row);
+  const declined = draft.declined ?? {};
+  const takenCount = pieces.filter((piece) => !declined[piece.id]).length;
+  // A line can be refused while the customer has not agreed, and never the only one.
+  const mayDecline = pieces.length > 1 && status !== "confirmed";
+  // Above the last price sent: it cannot go without a reason.
+  const raising = isPriceRaise(row, total, declined);
 
   const takeLock = useCallback(async () => {
     setBusy("lock");
@@ -755,16 +991,16 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   }, [businessId, requestId]);
 
   async function send() {
-    const { payload, error: problem } = sendEstimatePayload(businessId, row, prices, { pickupFee, note, schedule, draft });
+    const { payload, error: problem } = sendEstimatePayload(businessId, row, linePrices, { pickupFee, note, schedule, draft: lineDraft, ...(raising ? { raise } : {}) });
     if (!payload) {
       setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.amount_invalid);
       return;
     }
     if (isAsk) {
-      // The price is held: a new one may not be higher (the server refuses it too).
-      const tooHigh = priceHigherProblem(total, estimate ? estimate.totalCents : null) || priceNoteProblem(note);
-      if (tooHigh) {
-        setError(REQUEST_ERROR_MESSAGES[tooHigh]);
+      // No contact details in the note or the reason (the server refuses them too).
+      const contact = priceNoteProblem(note) || (raising ? priceNoteProblem(raise.text) : "");
+      if (contact) {
+        setError(REQUEST_ERROR_MESSAGES[contact]);
         return;
       }
     }
@@ -828,7 +1064,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           )}
           {lockState === "taking" && <div className="pkq-banner" role="status"><RefreshCw className="spin" size={14} aria-hidden="true" /> Opening…</div>}
           <div className="pkq-detail">
-            {isAsk ? <AskLockLine /> : <PersonLines row={row} withMessage />}
+            {isAsk ? <><CustomerLanguageTag language={requestLanguage(row)} /><AskLockLine /></> : <PersonLines row={row} withMessage />}
             <WhenLine row={row} />
             {!isAsk && <WhatsAppLine row={row} />}
           </div>
@@ -845,30 +1081,72 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           <div className="pkq-pieces">
             {pieces.map((piece, index) => {
               const listCents = listPrices.get(piece.id) ?? null;
+              const out = declined[piece.id] === true;
               const free = !draft.oneTotal && draft.free[piece.id] === true;
               const typed = readDollars(prices[piece.id] ?? "");
-              const needs = listCents === null && !draft.oneTotal && !free && !(typed !== null && typed > 0);
+              const needs = !out && listCents === null && !draft.oneTotal && !free && !(typed !== null && typed > 0);
+              const several = quotedRowQuantity(rawPieces[index], listCents, l);
+              const mode: RowMode = rowModes[piece.id] ?? "each";
+              const words = rowModeWords(several, l);
+              const sum = several > 1 && !free ? rowSumText(prices[piece.id] ?? "", mode, several, l) : null;
               return (
-                <div className={`pkq-piece${needs ? " needs" : ""}`} key={piece.id}>
+                <div className={`pkq-piece${needs ? " needs" : ""}${out ? " declined" : ""}`} key={piece.id}>
                   <span>
                     <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, lang())}</span></strong>
-                    {listCents !== null ? (
+                    {out ? (
+                      <small className="pkq-tag declined">You do not take this item</small>
+                    ) : listCents !== null ? (
                       <small className="pkq-tag list"><span>From your price list</span><span data-no-translate>{` · ${moneyText(listCents, l)}`}</span></small>
                     ) : (
                       <small className="pkq-tag quote">Needs your price</small>
                     )}
-                    {piece.description && pieceDescriptionAddsToBox(rawPieces[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
+                    {piece.description && !pieceInside(rawPieces[index]) && pieceDescriptionAddsToBox(rawPieces[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
                     <RequestCarDetail lang={l} piece={rawPieces[index]} />
                     <RequestBoxDetail lang={l} piece={rawPieces[index]} />
+                    <RequestInsideDetail lang={l} piece={rawPieces[index]} />
                     <RequestPhotos paths={piece.photoPaths} />
+                    {piece.said && <small className="pkq-said"><span>The customer says:</span> <span data-no-translate>{piece.said}</span></small>}
+                    <AskQuestions pieceId={piece.id} row={row} />
+                    {(mayDecline || (isAsk && mayAskAbout(row, piece.id))) && (
+                      <span className="pkq-line-actions">
+                        {isAsk && !out && mayAskAbout(row, piece.id) && (
+                          <button className="lst-btn ghost" disabled={!editable} onClick={() => setAskingAbout(piece.id)} type="button">Ask about this item</button>
+                        )}
+                        {mayDecline && (
+                          <button className="lst-btn ghost" disabled={!editable} onClick={() => setDraft((d) => ({ ...d, declined: { ...(d.declined ?? {}), [piece.id]: !out } }))} type="button">
+                            {out ? "Undo" : "We cannot take this"}
+                          </button>
+                        )}
+                      </span>
+                    )}
                   </span>
+                  {!out && (
                   <span className="pkq-price-col">
+                    {several > 1 && (
+                      <div aria-label="Price for one or for all" className="service-segments pkq-row-mode" role="radiogroup">
+                        {(["each", "all"] as const).map((choice) => (
+                          <button
+                            aria-checked={mode === choice}
+                            className={`segment${mode === choice ? " active" : ""}`}
+                            data-no-translate
+                            disabled={!editable || (free && !draft.oneTotal)}
+                            key={choice}
+                            onClick={() => setRowModes((current) => ({ ...current, [piece.id]: choice }))}
+                            role="radio"
+                            type="button"
+                          >
+                            {choice === "each" ? words.each : words.all}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {!draft.oneTotal && (
                       <label className="lst-field pkq-price">
-                        <span>Price ($)</span>
+                        {several > 1 ? <span data-no-translate>{mode === "each" ? words.priceEach : words.priceAll}</span> : <span>Price ($)</span>}
                         <input disabled={!editable || free} inputMode="decimal" onChange={(event) => setPrices((p) => ({ ...p, [piece.id]: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={free ? "" : (prices[piece.id] ?? "")} />
                       </label>
                     )}
+                    {!draft.oneTotal && sum && <small className="pkq-row-sum" data-no-translate>{sum}</small>}
                     {!draft.oneTotal && (
                       <label className="pkq-free">
                         <input checked={free} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, free: { ...d.free, [piece.id]: event.target.checked } }))} type="checkbox" />
@@ -877,17 +1155,18 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                     )}
                     {listCents === null && (
                       <label className="lst-field pkq-price">
-                        <span>Normal price ($, optional)</span>
+                        {several > 1 ? <span data-no-translate>{mode === "each" ? words.normalEach : words.normalAll}</span> : <span>Normal price ($, optional)</span>}
                         <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, normals: { ...d.normals, [piece.id]: event.target.value } }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.normals[piece.id] ?? ""} />
                       </label>
                     )}
                   </span>
+                  )}
                 </div>
               );
             })}
             {draft.oneTotal && (
               <div className="pkq-piece">
-                <span><strong>Price for everything</strong><small>Shared equally between the items on the receipt.</small></span>
+                <span><strong>{takenCount < pieces.length ? "Price for the items you take" : "Price for everything"}</strong><small>Shared equally between the items on the receipt.</small></span>
                 <label className="lst-field pkq-price">
                   <span>Price ($)</span>
                   <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, totalText: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.totalText} />
@@ -935,7 +1214,33 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               <small className="lst-hint">The customer sees this day and time on their estimate.</small>
             </div>
           )}
-          <p className="pkq-total"><span>{isAsk ? "Total the customer sees" : "Estimated total"}</span> <strong data-no-translate>{total === null ? "—" : moneyText(total, l)}</strong></p>
+          <p className="pkq-total"><span>{isAsk ? "Total the customer sees" : "Estimated total"}</span> <strong data-no-translate>{total === null || takenCount === 0 ? "—" : moneyText(total, l)}</strong></p>
+          {takenCount === 0 && <p className="pkq-taken none" role="status">You cannot take any item. Use Not for us instead.</p>}
+          {takenCount > 0 && takenCount < pieces.length && (
+            <p className="pkq-taken" role="status">
+              <span data-no-translate>{l === "fr" ? `Pour ${takenCount} article${takenCount > 1 ? "s" : ""} sur ${pieces.length}.` : `For ${takenCount} of ${pieces.length} items.`}</span>{" "}
+              <span>The customer is told which items you do not take.</span>
+            </p>
+          )}
+          {raising && estimate && (
+            <div className="pkq-raise">
+              <strong><span>This price is higher than the one you sent</span> <span data-no-translate>{`(${moneyText(estimate.totalCents, l)})`}</span></strong>
+              <small>The customer sees the old price, the new price and your reason.</small>
+              <label className="lst-field wide">
+                <span>Why is it higher?</span>
+                <select disabled={!editable} onChange={(event) => setRaise((r) => ({ ...r, reason: event.target.value as RaiseReason | "" }))} value={raise.reason}>
+                  <option value="">Choose a reason</option>
+                  {RAISE_REASONS.map((reason) => (
+                    <option key={reason} value={reason}>{RAISE_REASON_LABELS[reason]}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="lst-field wide">
+                <span>{raise.reason === "other" ? "Say why" : "More details (optional)"}</span>
+                <input disabled={!editable} maxLength={RAISE_TEXT_MAX} onChange={(event) => setRaise((r) => ({ ...r, text: event.target.value }))} value={raise.text} />
+              </label>
+            </div>
+          )}
           {savings && savings.savedCents > 0 && savings.normalItemsCents !== null && (
             <p className="pkq-saving">
               <span>The customer sees a discount:</span>{" "}
@@ -969,10 +1274,12 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               <li>The customer also sees your rating and your next container.</li>
               <li>Other businesses never see your price.</li>
               <li>Your price is held for 48 hours.</li>
+              <li>You can correct your price until the customer chooses. A higher price needs a reason.</li>
             </ul>
           )}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
           {estimate && status === "confirmed" && <p className="lst-hint">The customer confirmed <span data-no-translate>{moneyText(Number(row.confirmedTotalCents) || 0, l)}</span>. A higher total asks them to confirm again; a lower one is only told.</p>}
+          <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
           <HistoryList row={row} />
           {error && <div className="lst-form-error" ref={errorRef} role="alert">{error}</div>}
         </div>
@@ -988,6 +1295,19 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
       </div>
       {closing && (
         <CloseRequestDialog businessId={businessId} kind={status === "confirmed" ? "cancel" : "decline"} onClose={() => setClosing(false)} onDone={(message) => { onFlash(message); onClose(); }} optionalReason={isAsk} requestId={requestId} />
+      )}
+      {askingAbout && (
+        <ItemQuestionDialog
+          businessId={businessId}
+          onClose={() => setAskingAbout("")}
+          onFlash={onFlash}
+          pieceId={askingAbout}
+          requestId={requestId}
+          title={(() => {
+            const piece = pieces.find((p) => p.id === askingAbout);
+            return piece ? piece.description || pieceKindLabel(piece.kind, l) : "";
+          })()}
+        />
       )}
     </div>
   );
@@ -1256,9 +1576,10 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
               <div className="pkq-piece" key={piece.id}>
                 <span>
                   <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, l)}</span></strong>
-                  {piece.description && pieceDescriptionAddsToBox(raw[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
+                  {piece.description && !pieceInside(raw[index]) && pieceDescriptionAddsToBox(raw[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
                   <RequestCarDetail lang={l} piece={raw[index]} />
                   <RequestBoxDetail lang={l} piece={raw[index]} />
+                  <RequestInsideDetail lang={l} piece={raw[index]} />
                   <RequestPhotos paths={piece.photoPaths} />
                 </span>
                 {piece.estimateCents !== null && <span data-no-translate>{moneyText(piece.estimateCents, l)}</span>}
@@ -1267,6 +1588,7 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
           </div>
           {estimate && <p className="pkq-total"><span>Estimated total</span> <strong data-no-translate>{moneyText(estimate.totalCents, l)}</strong></p>}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
+          <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
         </div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost" onClick={onClose} type="button">Close</button>
@@ -1843,6 +2165,24 @@ function RequestSettingsDialog({ businessId, business, officeLocations, onClose,
                 ? "Stripe is connected: card payments go straight to your account."
                 : "Stripe is not connected: Laawol collects the card payments and pays you every Monday. See Laawol owes you under This month."}
             </small>
+          </section>
+
+          <section className="pkq-settings-block">
+            <h4>Bargaining</h4>
+            <label className="ctn-notify">
+              <input checked={draft.bargain.on} disabled={!isOwner} onChange={(event) => setDraft((d) => ({ ...d, bargain: { ...d.bargain, on: event.target.checked } }))} role="switch" type="checkbox" />
+              <span>Let customers ask for a better price</span>
+            </label>
+            {draft.bargain.on && (
+              <label className="lst-field">
+                <span>Customers may ask for up to this much off</span>
+                <select disabled={!isOwner} onChange={(event) => setDraft((d) => ({ ...d, bargain: { ...d.bargain, maxPercent: Number(event.target.value) } }))} style={{ minHeight: 44 }} value={draft.bargain.maxPercent}>
+                  {BARGAIN_PERCENTS.map((percent) => (
+                    <option data-no-translate key={percent} value={percent}>{percentOptionText(percent)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
           </section>
 
           {isOwner && <PackageReceiptsSetting business={business} businessId={businessId} />}

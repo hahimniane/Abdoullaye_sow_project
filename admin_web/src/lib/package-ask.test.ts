@@ -27,6 +27,16 @@ import {
   endedText,
   heldUntilText,
   loadPayload,
+  questionPhotoPayload,
+  currentRaise,
+  leavesOutText,
+  notTakenText,
+  questionText,
+  questionWantsPhoto,
+  questionWantsWords,
+  raiseLineText,
+  raiseReasonText,
+  takesText,
   mayChoose,
   offerBadges,
   offerIsQuiet,
@@ -269,7 +279,9 @@ test("the choose payload is exactly the contract's", () => {
 });
 
 test("the other actions' payloads", () => {
-  assert.deepEqual(loadPayload(TOKEN), { askToken: TOKEN });
+  // The page shows refused items itself, so it asks the server to keep them out of the note.
+  assert.deepEqual(loadPayload(TOKEN), { askToken: TOKEN, partialAware: true });
+  assert.deepEqual(questionPhotoPayload(TOKEN, "r-a", "p2", "AAAA"), { askToken: TOKEN, requestId: "r-a", pieceId: "p2", imageBase64: "AAAA" });
   assert.deepEqual(askAgainPayload(TOKEN), { askToken: TOKEN, action: "ask_again" });
   assert.deepEqual(cancelPayload(TOKEN), { askToken: TOKEN, action: "cancel" });
   assert.deepEqual(answerPayload(TOKEN, "r-a", "q1", "  Yes, 2 boxes "), { askToken: TOKEN, action: "answer", requestId: "r-a", questionId: "q1", text: "Yes, 2 boxes" });
@@ -300,4 +312,81 @@ test("every fixed word of the ask page has a French entry", () => {
     ...Object.values(OFFER_SORT_LABELS), ...Object.values(OFFER_BADGE_TEXT), ...Object.values(OFFER_LABEL_TEXT),
   ];
   for (const text of fixed) assert.notEqual(translateValue(text, "fr"), text, text);
+});
+
+// ---------------------------------------------------------------------------
+// docs/REQUEST_FIXES.md (owner, 2026-12-18): a business can refuse one item,
+// correct its price with a reason, and ask about one item.
+// ---------------------------------------------------------------------------
+
+test("a business that takes some of the items: said plainly, and ranked after a price for everything", () => {
+  const glove = { id: "p2", kind: "other", description: "Glove" };
+  const v = readAskView(rawView({ offers: [
+    offer("a", { totalCents: 5000, declined: [glove], takes: { count: 1, of: 2 } }),
+    offer("b", { totalCents: 9000, takes: { count: 2, of: 2 } }),
+  ] })) as AskView;
+  const [part, whole] = v.offers;
+  assert.equal(takesText(part, "en"), "Takes 1 of 2 items. Not: Glove.");
+  assert.equal(takesText(part, "fr"), "Prend 1 article sur 2. Ne prend pas : Glove.");
+  assert.equal(takesText(whole, "en"), "", "nothing to say when it takes everything");
+  assert.equal(leavesOutText(part, "en"), "Company A does not take: Glove. This price is for the rest only.");
+  assert.equal(leavesOutText(part, "fr"), "Company A ne prend pas : Glove. Ce prix est pour le reste seulement.");
+  assert.equal(leavesOutText(whole, "en"), "");
+  // $50 for one item is not a lower price than $90 for both.
+  assert.deepEqual(sortOffers(v.offers, "price").map((o) => o.businessId), ["b", "a"]);
+  const badges = offerBadges(v.offers);
+  assert.equal(badges["r-b"], "lowest");
+  assert.notEqual(badges["r-a"], "lowest");
+  // An item with no words is named by its kind, in the reader's language.
+  assert.equal(notTakenText([{ id: "p1", kind: "barrel", description: "" }], "fr"), "L’entreprise ne peut pas prendre : Baril. Ce prix est pour le reste seulement.");
+  assert.equal(notTakenText([], "en"), "");
+  // An older server sends none of this: the page still reads.
+  const old = readAskView(rawView({ offers: [offer("a")] })) as AskView;
+  assert.deepEqual([old.offers[0].declined, old.offers[0].takes, old.offers[0].raises], [[], null, []]);
+});
+
+test("a price that went up shows the old price, the new one and why", () => {
+  const raises = [
+    { fromCents: 7500, toCents: 9000, reason: "typo", text: "", at: "" },
+    { fromCents: 8000, toCents: 101500, reason: "more_items", text: "50 boxes, not 1", at: "" },
+  ];
+  const v = readAskView(rawView({ offers: [offer("a", { totalCents: 101500, raises: [...raises, { fromCents: 0, toCents: 5 }, { fromCents: 9, toCents: 9 }] })] })) as AskView;
+  assert.equal(v.offers[0].raises.length, 2, "a row that is no raise is dropped");
+  const now = currentRaise(v.offers[0].raises, 101500);
+  assert.equal(now?.fromCents, 8000);
+  assert.equal(raiseLineText(8000, 101500, "en"), "Price corrected: was $80.00, now $1,015.00.");
+  assert.match(raiseLineText(8000, 101500, "fr"), /^Prix corrigé : c’était 80,00\s\$, maintenant 1\s015,00\s\$\.$/u);
+  assert.equal(raiseReasonText(now!, "en"), "More items than first counted. 50 boxes, not 1");
+  assert.equal(raiseReasonText(now!, "fr"), "Plus d’articles que compté au départ. 50 boxes, not 1");
+  assert.equal(raiseReasonText({ reason: "other", text: "Customs fee" }, "en"), "Customs fee");
+  assert.equal(raiseReasonText({ reason: "", text: "" }, "en"), "", "an older app sent no reason");
+  // Lowered back under the old price: no longer a corrected price.
+  assert.equal(currentRaise(v.offers[0].raises, 7500), null);
+  assert.equal(currentRaise(v.offers[0].raises, 7800)?.fromCents, 7500);
+  assert.equal(currentRaise([], 5000), null);
+  assert.equal(currentRaise(v.offers[0].raises, null), null);
+});
+
+test("a question about one item is read in the customer's language and knows what it waits for", () => {
+  const v = readAskView(rawView({
+    pieces: [{ id: "p2", kind: "other", description: "Glove", photoCount: 0, said: "Work gloves" }],
+    offers: [offer("a", { questions: [
+      { id: "q1", text: "\"Glove\": What is it? Please send a photo.", textFr: "« Glove » : C'est quoi ? Merci d'envoyer une photo.", pieceId: "p2", asks: ["what", "photo", "x"], answer: "", photo: false, answered: false },
+      { id: "q2", text: "\"Glove\": Please send a photo.", pieceId: "p2", asks: ["photo"], answer: "", photo: false },
+      { id: "q3", text: "How heavy?", answer: "20 kg" },
+    ] })],
+  })) as AskView;
+  const [both, photoOnly, old] = v.offers[0].questions;
+  assert.equal(v.pieces[0].said, "Work gloves");
+  assert.equal(questionText(both, "fr"), "« Glove » : C'est quoi ? Merci d'envoyer une photo.");
+  assert.equal(questionText(both, "en"), "\"Glove\": What is it? Please send a photo.");
+  assert.deepEqual(both.asks, ["what", "photo"]);
+  assert.equal(questionWantsPhoto(both), true);
+  assert.equal(questionWantsWords(both), true);
+  // Only a photo was asked: no box to type in.
+  assert.equal(questionWantsWords(photoOnly), false);
+  assert.equal(questionText(photoOnly, "fr"), "\"Glove\": Please send a photo.", "no French written: the text as it is");
+  assert.equal(questionWantsPhoto({ ...both, photo: true }), false);
+  // A question from before item questions: words only, answered.
+  assert.deepEqual([old.pieceId, old.asks, old.answered, questionWantsWords(old), questionWantsPhoto(old)], ["", [], true, false, false]);
 });

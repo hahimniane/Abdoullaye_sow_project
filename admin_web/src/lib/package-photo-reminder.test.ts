@@ -39,7 +39,7 @@ const box = (key: string, boxSize: "small" | "large", photos = false): BasketLin
 const other = (key: string, description: string, photos = false): BasketLine => ({ key, type: "other", kind: "other", description, photos: photos ? [photo] : [] });
 const barrel: BasketLine = { key: "b", type: "barrel", quantity: 2 };
 const weight: BasketLine = { key: "w", type: "weight", categoryId: "clothing", weightLb: "20", weightUnit: "lb", sizePreset: "" };
-const car: BasketLine = { key: "c", type: "car", make: "Toyota", model: "Camry", year: "2015", runs: true, vin: "", transport: "" };
+const car: BasketLine = { key: "c", type: "car", make: "Toyota", model: "Camry", year: "2015", runs: true, vin: "", transport: "", photos: [] };
 
 const PRICES_SMALL = option("a", { small: 3000 });
 

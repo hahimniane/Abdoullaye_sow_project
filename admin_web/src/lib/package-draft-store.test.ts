@@ -169,7 +169,7 @@ test("a link to another country, or the car link without a car, is a different i
   assert.equal(draftConflictsWithUrl(saved, { linkedCountryId: "guinea", startWithCar: false }), false);
   assert.equal(draftConflictsWithUrl(saved, { linkedCountryId: "sierra", startWithCar: false }), true);
   assert.equal(draftConflictsWithUrl(saved, { linkedCountryId: "", startWithCar: true }), true);
-  const withCar = { draft: draftWith({ lines: [{ key: "c", type: "car", make: "A", model: "B", year: "2015", runs: true, vin: "", transport: "" }] }) };
+  const withCar = { draft: draftWith({ lines: [{ key: "c", type: "car", make: "A", model: "B", year: "2015", runs: true, vin: "", transport: "", photos: [] }] }) };
   assert.equal(draftConflictsWithUrl(withCar, { linkedCountryId: "", startWithCar: true }), false);
 });
 
@@ -196,6 +196,16 @@ test("restoring keeps what is still offered and lands on the saved step", () => 
   assert.equal(out.draft.plannedDate, "2026-11-05");
   assert.equal(out.draft.receiverName, "Mariama");
   assert.equal(out.dropped, false);
+});
+
+test("a language switch keeps a country nobody ships to yet; a later visit does not land on it", () => {
+  const saved = load(draftWith({ countryId: "mali", lines: [] }), "where");
+  const switched = restoreDraft(saved, { ...ctx([option("a")]), keepUncovered: true });
+  assert.equal(switched.draft.countryId, "mali");
+  assert.equal(switched.step, "where");
+  assert.equal(restoreDraft(saved, ctx([option("a")])).draft.countryId, "");
+  // A business's own link never shows that screen.
+  assert.equal(restoreDraft(saved, { ...ctx([option("a")], { onlyBusinessId: "a" }), keepUncovered: true }).draft.countryId, "");
 });
 
 test("a country nobody ships to any more starts over at the first step", () => {

@@ -922,6 +922,41 @@ describe("platform insights rules", () => {
   });
 });
 
+// WhatsApp "waiting for your reply" counters (docs/WHATSAPP_WAITING.md):
+// server-written; a business's owner and staff read their own, Laawol's
+// support admins read all. Needs the Firestore emulator (not run offline).
+describe("WhatsApp waiting counter rules", () => {
+  it("lets a business read its own counter, nobody write it", async () => {
+    const path = "businesses/biz_a/supportCounters/whatsapp";
+    for (const uid of ["owner-a", "staff-listings-a", "support-admin",
+      "super-admin"]) {
+      await assertSucceeds(firestoreFor(uid).doc(path).get());
+    }
+    for (const uid of ["owner-b", "staff-transport-b", "content-admin", null]) {
+      await assertFails(firestoreFor(uid).doc(path).get());
+    }
+    for (const uid of ["owner-a", "staff-listings-a", "support-admin",
+      "super-admin", null]) {
+      await assertFails(firestoreFor(uid).doc(path)
+          .set({waiting: 0, oldestWaitingAtMs: 0}));
+    }
+  });
+
+  it("lets only support admins read Laawol's waiting numbers", async () => {
+    const path = "appConfig/whatsappWaiting";
+    for (const uid of ["support-admin", "super-admin"]) {
+      await assertSucceeds(firestoreFor(uid).doc(path).get());
+    }
+    for (const uid of ["owner-a", "content-admin", "finance-admin", null]) {
+      await assertFails(firestoreFor(uid).doc(path).get());
+    }
+    for (const uid of ["support-admin", "super-admin", "owner-a", null]) {
+      await assertFails(firestoreFor(uid).doc(path)
+          .set({laawolWaiting: 0, byBusiness: {}}));
+    }
+  });
+});
+
 describe("country waitlist rules", () => {
   it("lets admins read the list; nobody writes it from a client", async () => {
     await assertSucceeds(firestoreFor("content-admin")
@@ -3081,6 +3116,7 @@ describe("server-authoritative and granular admin Firestore rules", () => {
             "callableRateLimits/secret",
             "stripeWebhookEvents/event_secret",
             "paymentReconciliationFailures/failure_secret",
+            "aiCheckLog/log_secret",
           ]) {
             await assertFails(db.doc(path).get());
             await assertFails(db.doc(path).set({count: 0}));
@@ -5088,5 +5124,51 @@ describe("full access stays out of a user's own reach", () => {
     }
     await assertFails(updateDoc(doc(firestoreFor("full-access-a"),
         "users/full-access-a"), {fullAccess: false}));
+  });
+});
+
+// A business's own WhatsApp number (docs/WHATSAPP_BUSINESS_NUMBERS.md) is
+// written by the server only: not even a super admin's client can set it.
+describe("a business's WhatsApp sender is server-owned", () => {
+  it("no client adds, changes or removes whatsappSender", async () => {
+    const {
+      deleteField,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+    } = require("firebase/firestore");
+    const adminDb = firestoreFor("super-admin");
+    const sender = {
+      phoneNumberId: "1555000111222",
+      displayPhone: "+1 914 555 0100",
+      displayName: "Nensona Shipping by Laawol",
+      enabled: true,
+    };
+    await assertFails(updateDoc(doc(adminDb, "businesses/biz_a"),
+        {whatsappSender: sender}));
+    await assertFails(setDoc(doc(adminDb, "businesses/biz_wa_new"),
+        {name: "New", whatsappSender: sender}));
+    // An ordinary edit of the same document is still allowed.
+    await assertSucceeds(updateDoc(doc(adminDb, "businesses/biz_a"),
+        {name: "Business A"}));
+    // Written by the server (rules bypassed), it cannot then be changed.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businesses/biz_wa"),
+          {name: "WA", whatsappSender: sender});
+    });
+    await assertFails(updateDoc(doc(adminDb, "businesses/biz_wa"),
+        {whatsappSender: deleteField()}));
+    await assertFails(updateDoc(doc(adminDb, "businesses/biz_wa"),
+        {"whatsappSender.enabled": false}));
+    await assertSucceeds(updateDoc(doc(adminDb, "businesses/biz_wa"),
+        {name: "WA 2"}));
+    // The webhook's number map is for the server alone.
+    for (const uid of ["super-admin", "owner-a", null]) {
+      const db = firestoreFor(uid);
+      await assertFails(getDoc(doc(db, "appConfig/whatsappSenders")));
+      await assertFails(setDoc(doc(db, "appConfig/whatsappSenders"),
+          {byPhoneNumberId: {}}));
+    }
   });
 });

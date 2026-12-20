@@ -209,7 +209,9 @@ describe("function instance budget", () => {
   // the regional CPU quota; ~1,800 reserved CPUs already failed a deploy
   // (see the setGlobalOptions comment). Keep well under it.
   // 2026-12-14: +2 for Insights; 2026-12-15: +3 for addPackageRequestPhoto
-  const RESERVED_CPU_BUDGET = 1013;
+  // 2026-12-19: +1 for remindWhatsAppWaiting (docs/WHATSAPP_WAITING.md)
+  // 2026-12-19: +2 for checkPackageRequestDraft (docs/AI_REQUEST_CHECK.md)
+  const RESERVED_CPU_BUDGET = 1016;
 
   it("stays under the reserved-CPU budget", () => {
     const globalMatch =

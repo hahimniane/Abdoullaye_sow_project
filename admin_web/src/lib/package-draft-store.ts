@@ -13,6 +13,7 @@
  * the storage does (private mode, full disk, hand-edited values).
  */
 
+import { INSIDE_ELECTRONICS, INSIDE_LIMIT, isCondition, isInsideId, type InsideDraft } from "./package-inside.ts";
 import { isBoxSizeId } from "./package-box.ts";
 import {
   buildCatalog,
@@ -29,6 +30,7 @@ import {
   type ShipMode,
 } from "./package-compare.ts";
 import { carsOffered } from "./package-cars.ts";
+import { needsWaitlist } from "./country-waitlist.ts";
 import { dateKeyValid, todayKeyIn, type RequestOption } from "./package-requests.ts";
 
 /** The storage key prefix; the scope follows. Bump the version when the shape changes. */
@@ -87,7 +89,7 @@ export function draftIsOnlyFirstStep(loaded: { step: string; draft: Pick<SendDra
 
 /** A line as stored: its photos are dropped (they are files on this tab only). */
 function lineForStorage(line: BasketLine): BasketLine {
-  return line.type === "other" || line.type === "box" ? { ...line, photos: [] } : line;
+  return line.type === "other" || line.type === "box" || line.type === "car" ? { ...line, photos: [] } : line;
 }
 
 function hasPhotos(lines: readonly BasketLine[]): boolean {
@@ -144,7 +146,8 @@ function readLine(raw: unknown): BasketLine | null {
     case "other": {
       const description = str(raw.description);
       if (description === null || (raw.kind !== "box" && raw.kind !== "other")) return null;
-      return { key, type: "other", kind: raw.kind, description, photos: [] };
+      const inside = readInsideDraft(raw.inside);
+      return { key, type: "other", kind: raw.kind, description, photos: [], ...(inside ? { inside } : {}) };
     }
     case "box": {
       const quantity = int(raw.quantity, 1, 999);
@@ -161,11 +164,41 @@ function readLine(raw: unknown): BasketLine | null {
       const make = str(raw.make), model = str(raw.model), year = str(raw.year), vin = str(raw.vin);
       if (make === null || model === null || year === null || vin === null || typeof raw.runs !== "boolean") return null;
       if (raw.transport !== "" && raw.transport !== "open" && raw.transport !== "enclosed") return null;
-      return { key, type: "car", make, model, year, runs: raw.runs, vin, transport: raw.transport };
+      return { key, type: "car", make, model, year, runs: raw.runs, vin, transport: raw.transport, photos: [] };
     }
     default:
       return null;
   }
+}
+
+/** A kept "what is inside" read back; anything that does not read is dropped (the customer taps again). */
+function readInsideDraft(raw: unknown): InsideDraft | null {
+  if (!isRow(raw) || !Array.isArray(raw.picks)) return null;
+  const picks = raw.picks.filter(isInsideId).filter((id, i, all) => all.indexOf(id) === i);
+  const counts: InsideDraft["counts"] = {};
+  const paid: InsideDraft["paid"] = {};
+  const model: NonNullable<InsideDraft["model"]> = {};
+  const condition: NonNullable<InsideDraft["condition"]> = {};
+  for (const id of INSIDE_ELECTRONICS) {
+    const n = isRow(raw.counts) ? int(raw.counts[id], 1, INSIDE_LIMIT.quantity) : null;
+    if (n !== null) counts[id] = n;
+    const typed = isRow(raw.paid) ? str(raw.paid[id]) : null;
+    if (typed !== null) paid[id] = typed;
+    const which = isRow(raw.model) ? str(raw.model[id]) : null;
+    if (which) model[id] = which.slice(0, INSIDE_LIMIT.model);
+    const state = isRow(raw.condition) ? raw.condition[id] : null;
+    if (isCondition(state)) condition[id] = state;
+  }
+  return {
+    picks,
+    counts,
+    paid,
+    ...(Object.keys(model).length ? { model } : {}),
+    ...(Object.keys(condition).length ? { condition } : {}),
+    otherText: str(raw.otherText) ?? "",
+    weight: str(raw.weight) ?? "",
+    weightUnit: raw.weightUnit === "kg" ? "kg" : "lb",
+  };
 }
 
 /** The text read back as a checked draft, or null (too old, another version or scope, or not a draft). */
@@ -283,6 +316,8 @@ export type RestoreContext = {
   onlyBusinessId: string;
   sender: { name?: string; phone?: string };
   nowMs: number;
+  /** A language switch: the customer is still on a country nobody ships to yet ("We’re working on it"). */
+  keepUncovered?: boolean;
 };
 
 export type Restored = { draft: SendDraft; step: DraftStep; dropped: boolean };
@@ -305,7 +340,8 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   const sender = { name: saved.senderName || ctx.sender.name || "", phone: saved.senderPhone || ctx.sender.phone || "" };
   const base = { ...emptySendDraft(sender), receiverName: saved.receiverName, receiverPhone: saved.receiverPhone, businessId: ctx.onlyBusinessId };
   if (!ctx.options.some((option) => option.country.id === saved.countryId)) {
-    return { draft: base, step: "where", dropped: saved.lines.length > 0 };
+    const uncovered = ctx.keepUncovered === true && !ctx.onlyBusinessId && needsWaitlist(ctx.options, saved.countryId);
+    return { draft: uncovered ? { ...base, countryId: saved.countryId } : base, step: "where", dropped: saved.lines.length > 0 };
   }
   // The mode first: where nobody ships by sea any more, start on Air.
   let mode: ShipMode = saved.shipMode;
@@ -367,7 +403,7 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   // The earliest step that needs an answer, up to the one the customer was on.
   const satisfied: Record<DraftStep, boolean> = {
     where: true,
-    items: !dropped && itemsProblems(draft.lines).length === 0,
+    items: !dropped && itemsProblems(draft.lines, draft.shipMode).length === 0,
     handoff: handoffProblems(draft).length === 0,
     compare: Boolean(ctx.onlyBusinessId) || Boolean(chosenRow),
     when: Boolean(option) && whenProblems(draft, option, ctx.nowMs).length === 0,

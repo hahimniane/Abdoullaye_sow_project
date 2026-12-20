@@ -30,6 +30,13 @@ const {agreedFreightPrice} = require("./agreed_freight_price");
 const {resumableFreightSetup} = require("./resume_freight_setup");
 const {humanStatusLabel} = require("./status_label");
 const {
+  ADDRESS_ERROR_MESSAGES,
+  cleanSearchInput,
+  cleanSessionToken,
+  mapFastPredictions,
+  validateDetailsRequest,
+} = require("./address_search");
+const {
   guestRateLimitKeys,
   isAnonymousCaller,
   resolveBookingContact,
@@ -46,12 +53,15 @@ const {
   publicGuestTrackingRecord,
   shippedContainerOf,
 } = require("./guest_tracking");
+const {supportCustomerLanguage} = require("./customer_language");
 const packageProof = require("./package_proof");
 const receiptSend = require("./package_receipt_send");
 const smsFallback = require("./sms_fallback");
 const packagePriceMode = require("./package_price_mode");
 const {createPhoneAccounts, notSignedInYet} = require("./phone_accounts");
 const whatsappInbox = require("./whatsapp_inbox");
+const whatsappWaiting = require("./whatsapp_waiting");
+const whatsappSenderLib = require("./whatsapp_senders");
 const {
   createWhatsAppConversations,
   STOPPED_ERROR_CODE: WHATSAPP_STOPPED_ERROR_CODE,
@@ -245,6 +255,8 @@ const {
 const requestRing = require("./request_ring");
 // Asking several businesses for a price (docs/ASK_BUSINESSES.md).
 const packageAsks = require("./package_asks");
+const packageBargain = require("./package_bargain");
+const requestMessages = require("./request_messages");
 const packagePriceList = require("./package_price_list");
 // Pay now on package requests (docs/PACKAGE_BOX_SIZES_PAY_NOW.md §3): the
 // pure rules, and the glue that index.js wires further down.
@@ -639,6 +651,7 @@ const platformActivity = require("./platform_activity_alerts");
 const {createAppDownloads} = require("./app_downloads_handlers");
 const countryWaitlist = require("./country_waitlist");
 const {createCountryWaitlist} = require("./country_waitlist_handlers");
+const requestAiCheck = require("./request_ai_check");
 const inventoryTransfers = require("./inventory_transfers");
 const {renderInventoryTags} = require("./inventory_tags");
 const {
@@ -1715,6 +1728,8 @@ exports.syncVerifiedCustomerPhone = onCall(
 //   requestPhoneLoginCode - a six-digit code by WhatsApp to a typed number,
 //     to the number on a tracking code's record (the caller never learns
 //     it), or to a number a signed-in account is adding;
+//   codeStatus            - how the WhatsApp message carrying a code fared
+//     (pending | sent | delivered | read | failed);
 //   verifyPhoneLoginCode  - a custom token for the number's account, or
 //     (link) the number added to the caller's account;
 //   completePhoneSignIn   - after a Firebase SMS sign-in; with a
@@ -3156,6 +3171,9 @@ exports.subscribeToContainerTracking = onCall(
 // equivalent of push updates.
 exports.pollContainerTracking = onSchedule(
     {
+      // A scheduled job runs one copy at a time; the CPU budget
+      // (test/scaling-contract.test.js) pays for customer paths instead.
+      maxInstances: 1,
       schedule: "every 4 hours",
       timeZone: "America/New_York",
       timeoutSeconds: 480,
@@ -6918,6 +6936,9 @@ exports.syncSmsNotificationDeliveryStatus = onDocumentWritten(
 
 exports.retryNotificationDelivery = onCall(
     {
+      // A super admin's manual retry: one copy is plenty (and pays for
+      // requestMessages in the CPU budget, test/scaling-contract.test.js).
+      maxInstances: 1,
       enforceAppCheck: ENFORCE_APP_CHECK,
       cors: true,
     },
@@ -9608,6 +9629,9 @@ async function runMonthlySubscriptionBilling(month, options = {}) {
 
 exports.chargeMonthlySubscriptions = onSchedule(
     {
+      // A scheduled job runs one copy at a time; the CPU budget
+      // (test/scaling-contract.test.js) pays for customer paths instead.
+      maxInstances: 1,
       // Hourly through the 1st: the first firing does the work, and any
       // later one resumes a run that hit its deadline. A finished month
       // makes the rest a single read.
@@ -13271,8 +13295,13 @@ async function createParkingMessageRow(ref, fields) {
  * @return {Promise<string>} The row's final status.
  */
 async function deliverParkingMessage(ref, row, body, businessName) {
+  // Parked-car messages, invoices and receipts are the business's own
+  // record: from its number when it has one
+  // (docs/WHATSAPP_BUSINESS_NUMBERS.md).
   const result = containerWhatsAppConfigured() ?
-    await sendWhatsAppMessage(body) :
+    await sendWhatsAppAs({businessId: row.businessId,
+      kind: [parkingWhatsApp.KIND.INVOICE, parkingWhatsApp.KIND.BILL_RECEIPT]
+          .includes(row.kind) ? "parking_invoice" : "parking"}, body) :
     {ok: false, httpStatus: 0, messageId: "",
       error: "WhatsApp is not connected yet."};
   const status = result.ok ? parkingWhatsApp.STATUS.SENT :
@@ -13283,6 +13312,8 @@ async function deliverParkingMessage(ref, row, body, businessName) {
     attempts: 1,
     wamid: result.messageId || "",
     whatsappMessageId: result.messageId || "",
+    ...(result.fromPhoneNumberId ?
+      {sentFromPhoneNumberId: result.fromPhoneNumberId} : {}),
     error: result.ok ? "" : String(result.error || "").slice(0, 300),
     ...(result.errorCode ? {errorCode: Number(result.errorCode)} : {}),
     ...(result.ok ? {sentAt: FirestoreFieldValue.serverTimestamp()} : {}),
@@ -20374,7 +20405,7 @@ exports.createLotActivity = onCall(
       // transaction, so a double tap lands once. No VIN, no check.
       let repeatOf = [];
       if (lotVinKey(record.vinNumber) && lotJobKey(record)) {
-        await db.runTransaction(async (tx) => {
+        const recordOnce = () => db.runTransaction(async (tx) => {
           const state = await readLotVinJobState(tx, db, businessId, record);
           repeatOf = applyLotVinJobRule({
             candidate: record, rows: state.rows,
@@ -20393,6 +20424,16 @@ exports.createLotActivity = onCall(
                 lotVinJobLockRecord(businessId, activityRef.id, record));
           }
         });
+        // Two taps at once: the losing transaction can fail with a raw
+        // contention error instead of reading the winner. Try it once more,
+        // so it reads the winner and answers "already recorded".
+        try {
+          await recordOnce();
+        } catch (error) {
+          if (error instanceof HttpsError) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          await recordOnce();
+        }
       } else {
         await activityRef.set(body);
       }
@@ -26121,10 +26162,15 @@ exports.undoContainerShipped = onCall(
  * Sends one WhatsApp template message.
  *
  * @param {object} body The /messages request body.
+ * @param {object} [opts] {phoneNumberId}: send from this business number
+ *   (docs/WHATSAPP_BUSINESS_NUMBERS.md); "" or none = Laawol's main number.
  * @return {Promise<{ok: boolean, httpStatus: number, messageId: string,
- *   error: string}>} httpStatus is 0 when no answer came (network, timeout).
+ *   error: string, fromPhoneNumberId: string}>} httpStatus is 0 when no
+ *   answer came (network, timeout); fromPhoneNumberId is "" for the main
+ *   number.
  */
-async function sendWhatsAppMessage(body) {
+async function sendWhatsAppMessage(body, opts = {}) {
+  const from = String(opts?.phoneNumberId || "").trim();
   // A customer who replied STOP gets no more templates (login codes and
   // staff invites are asked for by the person, so they still go).
   if (body?.type === "template" &&
@@ -26132,11 +26178,11 @@ async function sendWhatsAppMessage(body) {
           String(body.template?.name || "")) &&
       await whatsappConversations().isStopped(body.to).catch(() => false)) {
     return {ok: false, httpStatus: 400, messageId: "",
-      errorCode: WHATSAPP_STOPPED_ERROR_CODE,
+      fromPhoneNumberId: from, errorCode: WHATSAPP_STOPPED_ERROR_CODE,
       error: "The customer replied STOP to WhatsApp updates."};
   }
   const token = safeSecretValue(whatsappAccessToken).trim();
-  const numberId = safeSecretValue(whatsappPhoneNumberId).trim();
+  const numberId = from || safeSecretValue(whatsappPhoneNumberId).trim();
   try {
     const response = await fetch(
         `${WHATSAPP_GRAPH_URL}/${encodeURIComponent(numberId)}/messages`, {
@@ -26153,6 +26199,7 @@ async function sendWhatsAppMessage(body) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       return {ok: false, httpStatus: response.status, messageId: "",
+        fromPhoneNumberId: from,
         errorCode: Number(data?.error?.code) || 0,
         // Meta's headline ("(#100) Invalid parameter") rarely names the
         // cause; error_data.details does (e.g. a value over 30 characters).
@@ -26161,11 +26208,50 @@ async function sendWhatsAppMessage(body) {
             .slice(0, 300)};
     }
     return {ok: true, httpStatus: response.status,
-      messageId: String(data?.messages?.[0]?.id || ""), error: ""};
+      messageId: String(data?.messages?.[0]?.id || ""), error: "",
+      fromPhoneNumberId: from};
   } catch (error) {
     return {ok: false, httpStatus: 0, messageId: "",
-      error: String(error).slice(0, 300)};
+      fromPhoneNumberId: from, error: String(error).slice(0, 300)};
   }
+}
+
+/**
+ * The lookup of which number sends what (whatsapp_senders.js).
+ *
+ * @return {object} {senderFor, businessForPhoneNumberId}.
+ */
+function whatsappSenders() {
+  if (!whatsappSendersService) {
+    whatsappSendersService = whatsappSenderLib.createWhatsAppSenders({
+      db: () => admin.firestore(), logger});
+  }
+  return whatsappSendersService;
+}
+
+let whatsappSendersService = null;
+
+/**
+ * Sends one WhatsApp message as a business's record when that business has
+ * an enabled number of its own, else from Laawol's main number.
+ *
+ * @param {object} who {businessId, kind, business?}: kind is one of
+ *   whatsapp_senders.BUSINESS_KINDS.
+ * @param {object} body The /messages request body.
+ * @return {Promise<object>} sendWhatsAppMessage's answer. A failed lookup of
+ *   the business's number is a transient failure (httpStatus 0): the message
+ *   is never sent from Laawol's number instead.
+ */
+async function sendWhatsAppAs(who, body) {
+  let phoneNumberId = "";
+  try {
+    phoneNumberId = await whatsappSenders().senderFor(who);
+  } catch (error) {
+    return {ok: false, httpStatus: 0, messageId: "", fromPhoneNumberId: "",
+      error: `WhatsApp number lookup failed: ${String(error?.message ||
+        error).slice(0, 200)}`};
+  }
+  return sendWhatsAppMessage(body, {phoneNumberId});
 }
 
 /**
@@ -26209,9 +26295,11 @@ function whatsappConversations() {
     Timestamp: FirestoreTimestamp,
     logger,
     send: sendWhatsAppMessage,
+    senders: whatsappSenders(),
     graphMedia: downloadWhatsAppMedia,
     notifyConversation: notifyWhatsAppConversation,
     recordUpdateDelivery: recordWhatsAppUpdateDelivery,
+    loginCodeStatus: (st) => phoneAccounts.recordCodeStatus(st),
     shipmentQueries: require("./phone_accounts").shipmentQueries,
     // Fleet payment reports (docs/FLEET_PAYMENT_PROOF.md): offered every
     // message first; it handles only drivers Fleet takes part for.
@@ -26469,29 +26557,12 @@ async function downloadWhatsAppMedia(mediaId) {
  */
 async function notifyWhatsAppConversation(conversation, preview) {
   const db = admin.firestore();
-  const recipients = [];
-  if (conversation.businessId) {
-    const people = await db.collection("users")
-        .where("businessId", "==", conversation.businessId)
-        .where("role", "in", ["businessOwner", "staff"])
-        .limit(300).get();
-    for (const doc of people.docs) {
-      const user = doc.data() || {};
-      if (user.accountAccessBlocked === true) continue;
-      const prefs = user.notificationPreferences || {};
-      const wants = user.role === "businessOwner" ?
-        prefs.whatsappMessages !== false : prefs.whatsappMessages === true;
-      if (wants) recipients.push(doc.id);
-    }
-  } else {
-    const admins = await db.collection("users")
-        .where("role", "==", "admin").limit(100).get();
-    for (const doc of admins.docs) {
-      if (hasAdminCapability({id: doc.id, ...doc.data()}, "support")) {
-        recipients.push(doc.id);
-      }
-    }
-  }
+  const people = await whatsappConversationPeople(db, conversation);
+  const recipients = people
+      .filter((person) => person.role === "businessOwner" ?
+        person.prefs.whatsappMessages !== false :
+        (person.role === "admin" || person.prefs.whatsappMessages === true))
+      .map((person) => person.id);
   const name = String(conversation.customerName ||
     conversation.whatsappPhone || "Customer");
   await Promise.all(recipients.map((uid) => safeSendPreferenceNotification({
@@ -26504,6 +26575,99 @@ async function notifyWhatsAppConversation(conversation, preview) {
     pushOnly: true,
   })));
 }
+
+/**
+ * Everyone who can answer a conversation: the business's owner and staff
+ * (not blocked), or Laawol's support admins for Laawol's own inbox. The one
+ * audience both the new-message push and the waiting reminder start from.
+ *
+ * @param {object} db Firestore.
+ * @param {object} conversation The supportCases record.
+ * @return {Promise<object[]>} [{id, role, prefs, user}].
+ */
+async function whatsappConversationPeople(db, conversation) {
+  const out = [];
+  if (conversation.businessId) {
+    const people = await db.collection("users")
+        .where("businessId", "==", conversation.businessId)
+        .where("role", "in", ["businessOwner", "staff"])
+        .limit(300).get();
+    for (const doc of people.docs) {
+      const user = doc.data() || {};
+      if (user.accountAccessBlocked === true) continue;
+      out.push({id: doc.id, role: user.role,
+        prefs: user.notificationPreferences || {}, user});
+    }
+  } else {
+    const admins = await db.collection("users")
+        .where("role", "==", "admin").limit(100).get();
+    for (const doc of admins.docs) {
+      const user = {id: doc.id, ...doc.data()};
+      if (hasAdminCapability(user, "support")) {
+        out.push({id: doc.id, role: "admin",
+          prefs: user.notificationPreferences || {}, user});
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The waiting reminder (docs/WHATSAPP_WAITING.md §2): a push and a bell
+ * entry in each person's language. A business's reminder goes to its owner
+ * (unless they switched WhatsApp messages off) and to every staff member,
+ * whatever their toggle; Laawol's goes to its support admins. Never throws.
+ *
+ * @param {{kind: string, conv: object}} claimed The reminder claimed.
+ * @return {Promise<void>}
+ */
+async function notifyWhatsAppWaitingReminder({kind, conv}) {
+  const db = admin.firestore();
+  const people = await whatsappConversationPeople(db, kind === "laawol" ?
+    {...conv, businessId: ""} : conv);
+  const waitedMs = Date.now() - (Number(conv.waitingSinceMs) || Date.now());
+  const hours = Math.floor(waitedMs / (60 * 60 * 1000));
+  await Promise.all(people
+      .filter((person) => !(person.role === "businessOwner" &&
+        person.prefs.whatsappMessages === false))
+      .map((person) => {
+        const words = whatsappWaiting.reminderText(kind, hours,
+            recipientLanguage({id: person.id, ...person.user}));
+        return safeSendPreferenceNotification({
+          uid: person.id,
+          // The staff's own "WhatsApp messages" toggle does not silence a
+          // waiting customer; the business-activity switch is the one they
+          // already use for work alerts.
+          preferenceKey: "businessActivity",
+          title: words.title,
+          body: words.body,
+          data: {type: "whatsapp_message", caseId: conv.id,
+            businessId: conv.businessId || "", reminder: "waiting"},
+          pushOnly: true,
+        });
+      }));
+}
+
+// Every 15 minutes: customers who waited 2 hours (a business's) or 6 hours
+// (Laawol's) for a WhatsApp reply are reminded, once per stretch; the
+// counters of the inboxes it sees are recounted as a safety net
+// (docs/WHATSAPP_WAITING.md).
+exports.remindWhatsAppWaiting = onSchedule(
+    {
+      schedule: "every 15 minutes",
+      timeZone: "America/New_York",
+      timeoutSeconds: 240,
+      // One run every 15 minutes: one instance is all it uses.
+      maxInstances: 1,
+    },
+    async () => {
+      const outcome = await whatsappConversations().waiting.sweepReminders({
+        notify: notifyWhatsAppWaitingReminder,
+        deadlineMs: Date.now() + 200 * 1000,
+      });
+      logger.info("WhatsApp waiting reminders", outcome);
+    },
+);
 
 /**
  * Meta's delivery report for a package update: the line's latest update
@@ -28243,6 +28407,13 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
       // cannot use yet never holds the news back: it goes out without it.
       let sent = null;
       let photoState = "";
+      // The business's own record goes out from its own WhatsApp number when
+      // it has one (docs/WHATSAPP_BUSINESS_NUMBERS.md); "" = Laawol's number.
+      // Every attempt of this row (photo, receipt, fallbacks) uses the same.
+      const sendVia = {phoneNumberId: await whatsappSenders().senderFor({
+        businessId: String(row.businessId || line.businessId || ""),
+        kind: "container_update", business: businessDoc?.exists ? business :
+          undefined})};
       if (photoHeaderWanted({update: row.update}) &&
           updatePhotoPath(line, row.update)) {
         if (!String(line.documentToken || "").trim()) {
@@ -28258,7 +28429,7 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
         if ([WHATSAPP_TEMPLATE.SHIPMENT_RECEIVED_PHOTO_2LANG,
           WHATSAPP_TEMPLATE.SHIPMENT_DELIVERED_PHOTO_2LANG,
         ].includes(withPhoto?.template?.name)) {
-          const attempt = await sendWhatsAppMessage(withPhoto);
+          const attempt = await sendWhatsAppMessage(withPhoto, sendVia);
           if (photoFallbackDecision(true, attempt)) {
             logger.info("Photo template not usable; sending without it", {
               messageId: rowRef.id, errorCode: attempt.errorCode || 0,
@@ -28325,7 +28496,7 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
               `No WhatsApp template for the update "${row.update}".`});
           return;
         }
-        sent = await sendWhatsAppMessage(message);
+        sent = await sendWhatsAppMessage(message, sendVia);
         receiptState = wantsReceipt ?
           (receipt ? "attached" : "unavailable") : "";
         if (isReceiptRow &&
@@ -28340,7 +28511,7 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
             photoHeader: false, receiptDocument: receipt,
             receiptFallback: true});
           if (older) {
-            sent = await sendWhatsAppMessage(older);
+            sent = await sendWhatsAppMessage(older, sendVia);
             receiptState = "attached_older_template";
           }
         }
@@ -28358,7 +28529,7 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
           const plain = whatsappUpdateMessage(
               {...messageArgs, photoHeader: false, receiptDocument: null});
           if (plain) {
-            sent = await sendWhatsAppMessage(plain);
+            sent = await sendWhatsAppMessage(plain, sendVia);
             receiptState = "fallback";
           }
         }
@@ -28377,6 +28548,8 @@ exports.deliverContainerCustomerUpdate = onDocumentWritten(
         ...(waitingForTemplate ?
           {attempts: Math.max(0, claim.attempts - 1)} : {}),
         whatsappMessageId: sent.messageId,
+        ...(sendVia.phoneNumberId ?
+          {sentFromPhoneNumberId: sendVia.phoneNumberId} : {}),
         error: status === CONTAINER_UPDATE_STATUS.SENT ? "" : sent.error,
         ...(status === CONTAINER_UPDATE_STATUS.SENT ?
           {sentAt: FirestoreFieldValue.serverTimestamp()} : {}),
@@ -36782,12 +36955,35 @@ exports.suggestPickupAddresses = onCall(
         limit: 30,
         windowSeconds: 60,
       });
-      const input = String(request.data?.input || "").trim();
+      if (request.data?.placeId !== undefined) {
+        return pickupAddressDetailsFor(request.data);
+      }
+      const input = cleanSearchInput(request.data?.input);
+      if (input === null) {
+        throw new HttpsError("invalid-argument", "Address is too long");
+      }
       if (!input) {
         return [];
       }
 
       const key = googleMapsApiKey.value();
+      if (request.data?.fast === true) {
+        // Fast mode: one Autocomplete call, predictions only, no Details.
+        const sessionToken = cleanSessionToken(request.data?.sessionToken);
+        if (sessionToken === null) {
+          throw new HttpsError("invalid-argument", "Bad session token");
+        }
+        const fastParams = new URLSearchParams({
+          input,
+          key,
+          types: "address",
+          components: "country:us",
+        });
+        if (sessionToken) fastParams.set("sessiontoken", sessionToken);
+        const fastData = await googlePlacesJson("autocomplete", fastParams);
+        return mapFastPredictions(fastData.predictions);
+      }
+
       const params = new URLSearchParams({
         input,
         key,
@@ -36820,6 +37016,58 @@ exports.suggestPickupAddresses = onCall(
           .slice(0, 6);
     },
 );
+
+// One Details call for the prediction the customer picked
+// (suggestPickupAddresses with {placeId}). Same session token as the
+// Autocomplete calls, so Google bills a single session. Folded into the
+// existing callable: a new function would break the reserved-CPU budget.
+async function pickupAddressDetailsFor(data) {
+  const parsed = validateDetailsRequest(data);
+  if (!parsed.ok) {
+    throw new HttpsError(
+            parsed.error === "bad_session_token" ?
+              "invalid-argument" : "not-found",
+            ADDRESS_ERROR_MESSAGES[parsed.error] || "Bad session token",
+            {code: parsed.error},
+    );
+  }
+  const detailParams = new URLSearchParams({
+    place_id: parsed.placeId,
+    key: googleMapsApiKey.value(),
+    fields: "place_id,formatted_address,address_component,geometry",
+  });
+  if (parsed.sessionToken) {
+    detailParams.set("sessiontoken", parsed.sessionToken);
+  }
+  let detail;
+  try {
+    detail = await googlePlacesJson("details", detailParams);
+  } catch (error) {
+    // Google answers INVALID_REQUEST / NOT_FOUND for an unknown placeId.
+    throw new HttpsError(
+        "not-found",
+        ADDRESS_ERROR_MESSAGES.address_not_found,
+        {code: "address_not_found"},
+    );
+  }
+  const place = detail.result;
+  if (!place || !place.address_components) {
+    throw new HttpsError(
+        "not-found",
+        ADDRESS_ERROR_MESSAGES.address_not_found,
+        {code: "address_not_found"},
+    );
+  }
+  const suggestion = pickupSuggestionFromPlace(place);
+  if (!suggestion) {
+    throw new HttpsError(
+        "failed-precondition",
+        ADDRESS_ERROR_MESSAGES.address_needs_number,
+        {code: "address_needs_number"},
+    );
+  }
+  return suggestion;
+}
 
 // Public, rate-limited barrel pickup quote. The server resolves the address
 // and recomputes the same fee again during checkout, so clients never choose
@@ -48731,6 +48979,7 @@ exports.createOrOpenSupportCase = onCall(
       const relatedId = cleanText(request.data?.relatedId, 180);
       const subject = cleanText(request.data?.subject, 160) || "Support";
       const initialMessage = cleanText(request.data?.message, 4000);
+      const screenLanguage = cleanText(request.data?.language, 5);
       const priority = cleanText(request.data?.priority, 32) || "normal";
       if (!relatedCollection || !relatedId) {
         throw new HttpsError(
@@ -48808,6 +49057,14 @@ exports.createOrOpenSupportCase = onCall(
           reopenedAt: existing.exists ? now : (base.reopenedAt || null),
           createdAt: base.createdAt || now,
           updatedAt: now,
+          // How staff should answer: from what the customer does, never from
+          // what staff write.
+          ...(uid === (related.customerUid || uid) ? {
+            customerLanguage: supportCustomerLanguage({
+              text: initialMessage, previous: base.customerLanguage,
+              screen: screenLanguage, profile: caller.preferredLanguage,
+            }),
+          } : {}),
         };
         transaction.set(caseRef, payload, {merge: true});
         transaction.set(caseRef.collection("participants").doc(uid), {
@@ -49097,7 +49354,14 @@ exports.sendSupportMessage = onCall(
         status: supportCaseStatusAfterMessage(senderRole, supportCase),
         updatedAt: now,
       };
-      if (senderRole === "customer") updates.lastCustomerMessageAt = now;
+      if (senderRole === "customer") {
+        updates.lastCustomerMessageAt = now;
+        updates.customerLanguage = supportCustomerLanguage({
+          text: content, previous: supportCase.customerLanguage,
+          screen: cleanText(request.data?.language, 5),
+          profile: user.preferredLanguage,
+        });
+      }
       if (senderRole === "business") updates.lastBusinessMessageAt = now;
       if (senderRole === "admin") updates.lastAdminMessageAt = now;
       await db.runTransaction(async (transaction) => {
@@ -53039,6 +53303,9 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
       ...(data.pickup ? {pickup: {address: data.pickup.address}} : {}),
     }, {option: entry.option, business: entry.business,
       businessId: photoBusinessId, uid, nowMs, deferWhen: true,
+      // "Ask again" re-sends a request that was already accepted: a car
+      // sent before the photo rule (2026-12-17) is not refused now.
+      carPhotoWaived: previousAskId !== "",
       priceListDoc: entry.option ? entry.option.priceListDoc : null});
     if (checked.precondition) {
       skipped.push({businessId: entry.businessId,
@@ -53356,7 +53623,8 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
  * @param {number} nowMs Now.
  * @return {Promise<object>} {ask: view}.
  */
-async function packageAskPage(db, askDoc, nowMs) {
+async function packageAskPage(db, askDoc, nowMs, {partialAware = false} =
+{}) {
   await processPackageAsk(db, askDoc.id, nowMs);
   const fresh = await askDoc.ref.get();
   const ask = {id: fresh.id, ...fresh.data()};
@@ -53389,6 +53657,7 @@ async function packageAskPage(db, askDoc, nowMs) {
       slow: packageAsks.isSlow(stats.get(child.businessId)),
       timeZone: option ? option.timeZone : child.timeZone,
       locations: option ? option.bringIn.locations : [],
+      bargain: packageRequests.requestSettingsOf(business).bargain,
     };
   }));
   let nextAskToken = "";
@@ -53398,7 +53667,7 @@ async function packageAskPage(db, askDoc, nowMs) {
   }
   return {ask: packageAsks.askView(ask, children, {options,
     chosenBusinessPhone: phones[ask.chosenBusinessId] || "",
-    nextAskToken}, nowMs)};
+    nextAskToken, partialAware}, nowMs)};
 }
 
 /**
@@ -53459,6 +53728,9 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
     const ranks = packageAsks.ranks(children);
     const total = Number(chosen.estimate?.totalCents) || 0;
     const version = packageRequests.estimateVersion(chosen);
+    // A price that leaves items out: those items go off this business's
+    // request (kept in removedPieces); the customer was shown which.
+    const taken = packageRequests.takenPlan(chosen, nowMs);
     const sender = {name: String(ask.sender?.name || ""),
       phoneE164: String(ask.sender?.phoneE164 || ""),
       ...(ask.sender?.uid ? {uid: ask.sender.uid} : {})};
@@ -53497,6 +53769,7 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
       sender,
       receiver,
       ...where,
+      ...(taken || {}),
       ask: {...chosen.ask, state: packageAsks.ASK_STATE.CHOSEN,
         rank: ranks[chosen.id] || null, closedAtMs: 0},
       history: packageRequests.appendHistory(chosen.history, {
@@ -53570,7 +53843,8 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
     tx.create(db.collection(PACKAGE_ASK_PRICES).doc(), {
       countryId: String(ask.destinationCountryId || ""),
       shipMode: shipModeOf(ask.shipMode),
-      signature: packageAsks.askSignature(chosen.pieces),
+      signature: packageAsks.askSignature(taken ? taken.pieces :
+        chosen.pieces),
       itemsCents: Math.max(0, total - (Number(chosen.estimate?.
           pickupFeeCents) || 0)),
       businessId: chosen.businessId,
@@ -53739,9 +54013,11 @@ async function answerPackageAskQuestion(db, askDoc, data, nowMs) {
   }
   const ref = db.collection(PACKAGE_REQUESTS).doc(requestId);
   const result = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const child = snap.exists ? {id: snap.id, ...snap.data()} : null;
-    if (!child || child.askId !== askDoc.id) {
+    const kids = await tx.get(db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", askDoc.id));
+    const children = kids.docs.map((doc) => ({id: doc.id, ...doc.data()}));
+    const child = children.find((c) => c.id === requestId) || null;
+    if (!child) {
       throw requestError("failed-precondition", "ask_offer_unavailable");
     }
     if (child.ask?.state !== packageAsks.ASK_STATE.OPEN) {
@@ -53753,16 +54029,41 @@ async function answerPackageAskQuestion(db, askDoc, data, nowMs) {
     if (!found) {
       throw requestError("failed-precondition", "ask_offer_unavailable");
     }
-    if (found.answer) return {already: true, child};
-    const patch = {ask: {...child.ask, questions: questions.map((q) =>
-      q.id === questionId ? {...q, answer: body, answeredAtMs: nowMs} : q)},
-    updatedAt: FirestoreFieldValue.serverTimestamp()};
-    tx.update(ref, patch);
-    return {already: false, child: askChildAfter(child, patch)};
+    if (found.answer) return {already: true, child, others: []};
+    let next = {...child, ask: {...child.ask, questions: questions.map((q) =>
+      q.id === questionId ? {...q, answer: body,
+        answeredAtMs: Number(q.answeredAtMs) || nowMs} : q)}};
+    // About one item: the item says it for every business still asked, and
+    // their own open question about the same item is answered too.
+    const own = packageAsks.shareAnswerPatch(next, found.pieceId, body,
+        nowMs);
+    if (own) next = {...next, pieces: own.pieces, ask: own.ask};
+    tx.update(ref, {ask: next.ask,
+      ...(own ? {pieces: next.pieces} : {}),
+      updatedAt: FirestoreFieldValue.serverTimestamp()});
+    const others = [];
+    if (found.pieceId) {
+      for (const sibling of children) {
+        if (sibling.id === child.id ||
+            sibling.ask?.state !== packageAsks.ASK_STATE.OPEN) continue;
+        const target = packageRequests.siblingPieceId(child.pieces,
+            String(found.pieceId), sibling.pieces);
+        const shared = target ? packageAsks.shareAnswerPatch(sibling, target,
+            body, nowMs) : null;
+        if (!shared) continue;
+        tx.update(db.collection(PACKAGE_REQUESTS).doc(sibling.id), {
+          pieces: shared.pieces, ask: shared.ask,
+          updatedAt: FirestoreFieldValue.serverTimestamp()});
+        if (shared.answered) {
+          others.push({...sibling, pieces: shared.pieces, ask: shared.ask});
+        }
+      }
+    }
+    return {already: false, child: next, others};
   });
   if (!result.already) {
-    await notifyPackageAskBusiness(db, "ask_answer", result.child,
-        {answer: body});
+    await Promise.all([result.child, ...result.others].map((row) =>
+      notifyPackageAskBusiness(db, "ask_answer", row, {answer: body})));
   }
   return {success: true};
 }
@@ -53802,28 +54103,110 @@ async function packageAskAction(db, data, mapsKey) {
  * @param {object} args {ref, businessId, user, data {text}, nowMs}.
  * @return {Promise<object>} {success, questionId}.
  */
-async function sendPackageAskQuestion(db, {ref, businessId, user, data,
-  nowMs}) {
+async function sendPackageAskQuestion(db, {ref, businessId, user, uid,
+  data, nowMs}) {
   const name = requestStaffName(user);
   const result = await db.runTransaction(async (tx) => {
     const row = await readBusinessRequestIn(tx, ref, businessId);
-    const refusal = packageAsks.questionRefusal(row, data.text);
+    const refusal = packageAsks.questionRefusal(row, data.text,
+        {pieceId: data.pieceId, asks: data.asks});
     if (refusal) {
-      if (["question_required", "text_too_long", "ask_no_contact"]
-          .includes(refusal)) {
+      if (["question_required", "text_too_long", "ask_no_contact",
+        "question_piece_unknown"].includes(refusal)) {
         throw requestInvalid([refusal]);
       }
       throw requestError("failed-precondition", refusal);
     }
     const id = crypto.randomBytes(5).toString("hex");
-    tx.update(ref, requestPatch(row, {ask: {...row.ask, questions: [
-      ...row.ask.questions, {id, text: String(data.text).trim(),
-        byName: name, askedAtMs: nowMs, answer: "", answeredAtMs: 0}]}}));
+    const question = packageAsks.newQuestion(row, data,
+        {id, byName: name, nowMs});
+    const questions = [...(Array.isArray(row.ask.questions) ?
+      row.ask.questions : []), question];
+    // "Send a photo" of an item: the customer's next photo (the page, the
+    // app or a WhatsApp reply) lands on that item.
+    const photoAsk = question.asks.includes("photo") ?
+      packageRequests.questionPhotoAsk(row, question.pieceId,
+          {nowMs, uid: String(uid || ""), name}) : null;
+    tx.update(ref, requestPatch(row, {
+      ask: {...row.ask, questions},
+      ...(photoAsk ? {photoAsk} : {})}));
     return {id, askId: String(row.askId)};
   });
   await queuePackageAskMessage(db, {askId: result.askId,
     update: `ask_question_${result.id}`});
   return {success: true, questionId: result.id};
+}
+
+/**
+ * A business changed an offer the customer may already have seen (a new
+ * price, or an item it cannot take): an app notification every time, and
+ * the WhatsApp prices message at most once an hour for the ask. Before the
+ * first prices message has gone out, that message says it all. Never fails
+ * the price that was just sent.
+ *
+ * @param {object} db Firestore.
+ * @param {string} askId The ask.
+ * @param {string} requestId The business's request.
+ * @param {number} nowMs Now.
+ * @return {Promise<void>}
+ */
+async function tellPackageAskOfferChanged(db, askId, requestId, nowMs) {
+  try {
+    const askRef = db.collection(PACKAGE_ASKS).doc(askId);
+    const snap = await askRef.get();
+    if (!snap.exists) return;
+    const ask = {id: snap.id, ...snap.data()};
+    if (!(Number(ask.messages?.firstAtMs) > 0)) return;
+    await pushPackageAskChanged(db, ask, requestId);
+    const claimed = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(askRef);
+      const last = Number(fresh.data()?.messages?.changedAtMs) || 0;
+      if (!fresh.exists || nowMs - last < ASK_RESEND_GAP_MS) return false;
+      tx.update(askRef, {"messages.changedAtMs": nowMs});
+      return true;
+    });
+    if (claimed) {
+      await queuePackageAskMessage(db, {askId, update: "ask_changed",
+        rowKey: `ask_changed_${nowMs}`});
+    }
+  } catch (error) {
+    logger.warn("Offer change not told to the customer",
+        {askId, requestId, error: String(error?.message || error)});
+  }
+}
+
+/**
+ * The app notification of a changed offer, to the customer's own account
+ * (signed in when they asked, else the account of their verified number).
+ *
+ * @param {object} db Firestore.
+ * @param {object} ask The ask ({id, ...data}).
+ * @param {string} requestId The business's request.
+ * @return {Promise<"sent"|"not_sent">}
+ */
+async function pushPackageAskChanged(db, ask, requestId) {
+  const uid = await packageRequestOwnerUid(db, {sender: ask.sender || {}});
+  if (!uid) return "not_sent";
+  const user = (await db.collection("users").doc(uid).get()).data() || {};
+  const saved = ["preferredLanguage", "language", "locale"]
+      .some((key) => String(user[key] || "").trim());
+  const language = saved ? recipientLanguage(user) :
+    (ask.language === "fr" ? "fr" : "en");
+  const words = packageAsks.askChangedPushText(ask, language,
+      containerDestinationName(ask, null, "fr"));
+  const stored = await sendPreferenceNotification({
+    uid,
+    preferenceKey: "shipmentActivity",
+    title: words.title,
+    body: words.body,
+    data: {
+      type: "package_ask",
+      event: "ask_changed",
+      askToken: String(ask.token || ""),
+      requestId: String(requestId || ""),
+    },
+  });
+  return stored ? "sent" : "not_sent";
 }
 
 /**
@@ -53942,6 +54325,7 @@ exports.listPackageRequestOptions = onCall(
         const askEnabled = await addAskFields(db, options);
         return {
           askEnabled,
+          aiCheck: (await requestAiCheckGate(db)).enabled,
           business: {
             businessId,
             name: String(business.name || businessId),
@@ -53959,7 +54343,7 @@ exports.listPackageRequestOptions = onCall(
       const options = await allPackageRequestOptions(db,
           {allowCarsOnly: true});
       return {business: null, askEnabled: await packageAsksEnabled(db),
-        options};
+        aiCheck: (await requestAiCheckGate(db)).enabled, options};
     },
 );
 
@@ -53997,6 +54381,101 @@ exports.submitPackageRequest = onCall(
         anonymous: isAnonymousCaller(request.auth), data,
         rateIdentity: submitterRateIdentity(request),
         mapsKey: googleMapsApiKey.value()});
+    },
+);
+
+let requestAiCheckGateCache = {value: {enabled: false, ai: false}, atMs: 0};
+
+/**
+ * The switch of the check before Send (docs/AI_REQUEST_CHECK.md):
+ * platformConfig/requestAiCheck {enabled, ai?}, off when missing, read at
+ * most once a minute (every time in the emulator, so a test can switch it).
+ *
+ * @param {object} db Firestore.
+ * @return {Promise<object>} {enabled, ai}.
+ */
+async function requestAiCheckGate(db) {
+  const nowMs = Date.now();
+  const emulator = process.env.FUNCTIONS_EMULATOR === "true";
+  if (!emulator && nowMs - requestAiCheckGateCache.atMs < 60 * 1000) {
+    return requestAiCheckGateCache.value;
+  }
+  try {
+    const snap = await db.collection("platformConfig")
+        .doc("requestAiCheck").get();
+    const data = snap.data() || {};
+    requestAiCheckGateCache = {atMs: nowMs, value: {
+      enabled: data.enabled === true,
+      ai: data.enabled === true && data.ai !== false,
+    }};
+  } catch (error) {
+    logger.warn("AI check switch not read",
+        {error: String(error?.message || error)});
+    return {enabled: false, ai: false};
+  }
+  return requestAiCheckGateCache.value;
+}
+
+// The check before Send (docs/AI_REQUEST_CHECK.md): at most 2 questions
+// about a draft request's items, from a word list then Claude. Guest-callable
+// like submitPackageRequest (anonymous session + App Check). Never refuses
+// the customer: any failure answers {questions: [], source: "none"}.
+exports.checkPackageRequestDraft = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      secrets: [anthropicApiKey, deepseekApiKey],
+      maxInstances: 2,
+      timeoutSeconds: 20,
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const db = admin.firestore();
+      // Claude when a real Claude key is set; otherwise DeepSeek, the key
+      // the support chat already uses (owner 12/19).
+      let apiKey = "";
+      let dsKey = "";
+      try {
+        apiKey = cleanText(anthropicApiKey.value(), 240);
+      } catch (error) {
+        apiKey = "";
+      }
+      try {
+        dsKey = cleanText(deepseekApiKey.value(), 240);
+      } catch (error) {
+        dsKey = "";
+      }
+      return requestAiCheck.runCheck(request.data, {
+        gate: () => requestAiCheckGate(db),
+        aiAllowed: async (input) => {
+          try {
+            for (const limit of requestAiCheck.aiCheckLimits(
+                {uid, draftId: input.draftId, stage: input.stage})) {
+              const options = {name: limit.name, limit: limit.limit,
+                windowSeconds: limit.windowSeconds};
+              if (limit.kind === "address") {
+                await enforceCallableRateLimit(request, options);
+              } else {
+                await enforceRateLimitForIdentity(limit.identity, options);
+              }
+            }
+            return true;
+          } catch (error) {
+            if (error?.code === "resource-exhausted") return false;
+            throw error;
+          }
+        },
+        callModel: apiKey.startsWith("sk-ant-") ?
+          requestAiCheck.anthropicCaller({apiKey}) :
+          dsKey.startsWith("sk-") ?
+            requestAiCheck.deepseekCaller({apiKey: dsKey}) : null,
+        log: (entry) => db.collection("aiCheckLog").add({
+          ...entry,
+          kind: "package_request_check",
+          createdAt: FirestoreFieldValue.serverTimestamp(),
+        }),
+      });
     },
 );
 
@@ -54274,7 +54753,8 @@ exports.getPackageRequestByToken = onCall(
       // The page of an ask (docs/ASK_BUSINESSES.md §5.3).
       if (request.data?.askToken) {
         return packageAskPage(db, await packageAskByToken(db,
-            request.data.askToken), Date.now());
+            request.data.askToken), Date.now(),
+        {partialAware: request.data.partialAware === true});
       }
       const doc = await requestByToken(db, request.data?.token);
       const row = doc.data() || {};
@@ -54291,7 +54771,8 @@ exports.getPackageRequestByToken = onCall(
       }
       return {request: {...packageRequests.publicRequestView(doc.id, row,
           business, {hours: settings.openingHours[
-              String(row.locationId || "")] || null}), payNow}};
+              String(row.locationId || "")] || null,
+          bargain: settings.bargain, nowMs: Date.now()}), payNow}};
     },
 );
 
@@ -54467,6 +54948,8 @@ exports.confirmPackageEstimate = onCall(
             nowMs);
         tx.update(doc.ref, requestPatch(row, {
           ...shown.patch,
+          // The items the business cannot take go off the request.
+          ...(packageRequests.takenPlan(row, nowMs) || {}),
           status: packageRequests.STATUS.CONFIRMED,
           confirmedVersion: version,
           confirmedAt: FirestoreTimestamp.fromMillis(nowMs),
@@ -54823,7 +55306,8 @@ exports.setPackageRequestSettings = onCall(
       const checked = packageRequests.validateRequestSettings({
         ...data,
         timeZone: business.packageRequestSettings?.timeZone,
-      }, {locationIds: locations.map((loc) => String(loc.id))});
+      }, {locationIds: locations.map((loc) => String(loc.id)),
+        bargain: business.packageRequestSettings?.bargain});
       if (checked.errors.length > 0) throw requestInvalid(checked.errors);
       // Pay now is the old card switch extended to every priced item: one
       // switch, both fields always the same value.
@@ -55014,7 +55498,7 @@ exports.sendPackageEstimate = onCall(
         await processPackageAsk(db, String(first.askId), nowMs);
       }
       if (data.action === "question") {
-        return sendPackageAskQuestion(db, {ref, businessId, user, data,
+        return sendPackageAskQuestion(db, {ref, businessId, user, uid, data,
           nowMs});
       }
       const sent = await db.runTransaction(async (tx) => {
@@ -55029,6 +55513,13 @@ exports.sendPackageEstimate = onCall(
           packageRequests.cleanEstimateInput(data, row, nowMs);
         if (errors.length > 0) throw requestInvalid(errors);
         const asked = packageRequests.askIsOpen(row);
+        // A higher price says why (docs/REQUEST_FIXES.md): needed on a
+        // request open to several businesses, kept whenever it is given.
+        const raised = packageRequests.raiseDecision(row, body, data, {
+          required: asked, hasContact: asked ? packageAsks.hasContact : null});
+        if (raised.code) throw requestInvalid([raised.code]);
+        if (raised.raise) body.raise = raised.raise;
+        const sentBefore = Number(row.estimate?.totalCents) > 0;
         if (asked) {
           const late = packageAsks.priceSendRefusal(row, body.totalCents,
               nowMs);
@@ -55045,6 +55536,10 @@ exports.sendPackageEstimate = onCall(
         const version = packageRequests.estimateVersion(row) + 1;
         const after = packageRequests.statusAfterEstimate(row,
             body.totalCents);
+        // A new price while a customer waits for an answer to "a better
+        // price" is the answer (docs/ASK_DISCOUNT.md).
+        const bargainAnswered = packageBargain.implicitAnswer(row.bargain,
+            body.totalCents, {uid, nowMs});
         const estimate = {
           ...body,
           version,
@@ -55071,17 +55566,27 @@ exports.sendPackageEstimate = onCall(
               {listCents: lists.get(p.id)} : {})})),
           priceDropped: after.priceDropped,
           lock: null,
+          ...(bargainAnswered ? {bargain: bargainAnswered} : {}),
           ...(asked ? {ask: {...row.ask, listPriceAuto: false}} : {}),
           history: packageRequests.appendHistory(row.history, {
             atMs: nowMs, action: "estimate_sent", byUid: uid, byName: name,
             version, totalCents: body.totalCents}),
         }));
+        // The customer is told when an offer they may have seen changes: a
+        // different total, or a different set of items taken.
+        const changed = sentBefore && (
+          body.totalCents !== Number(row.estimate.totalCents) ||
+          packageRequests.declinedPieceIds(body).join() !==
+            packageRequests.declinedPieceIds(row.estimate).join());
         return {version, ...after, totalCents: body.totalCents, asked,
-          askId: String(row.askId || "")};
+          askId: String(row.askId || ""), changed};
       });
       if (sent.asked) {
         // The ask's own messages tell the customer (no message per price).
         await processPackageAsk(db, sent.askId, nowMs);
+        if (sent.changed) {
+          await tellPackageAskOfferChanged(db, sent.askId, ref.id, nowMs);
+        }
         return {success: true, version: sent.version, status: sent.status,
           totalCents: sent.totalCents,
           reconfirmRequired: sent.reconfirmRequired,
@@ -55095,6 +55600,625 @@ exports.sendPackageEstimate = onCall(
         totalCents: sent.totalCents,
         reconfirmRequired: sent.reconfirmRequired,
         priceDropped: sent.priceDropped};
+    },
+);
+
+// ---------------------------------------------------------------------------
+// "Ask for a better price" (docs/ASK_DISCOUNT.md): the customer types the
+// price they want once; the business answers yes, a counter or "best price".
+// ---------------------------------------------------------------------------
+
+/**
+ * The customer's app notification when the business keeps its price ("This
+ * is my best price"): their own account, in the language saved there. Never
+ * fails the answer.
+ *
+ * @param {object} db Firestore.
+ * @param {string} requestId The business's request.
+ * @param {object} row The request as stored.
+ * @return {Promise<"sent"|"not_sent">} Whether the customer was notified.
+ */
+async function pushBargainBest(db, requestId, row) {
+  try {
+    let ask = null;
+    if (row.askId) {
+      const snap = await db.collection(PACKAGE_ASKS)
+          .doc(String(row.askId)).get();
+      ask = snap.exists ? {id: snap.id, ...snap.data()} : null;
+    }
+    const uid = ask ? await packageRequestOwnerUid(db,
+        {sender: ask.sender || {}}) :
+      await packageRequestOwnerUid(db, row, requestId);
+    if (!uid) return "not_sent";
+    const user = (await db.collection("users").doc(uid).get()).data() || {};
+    const saved = ["preferredLanguage", "language", "locale"]
+        .some((key) => String(user[key] || "").trim());
+    const fallback = (ask || row).language === "fr" ? "fr" : "en";
+    const language = saved ? recipientLanguage(user) : fallback;
+    const businessName = String(row.businessName || (await db
+        .collection("businesses").doc(String(row.businessId)).get())
+        .data()?.name || "");
+    const words = packageBargain.bestPriceText(businessName,
+        Number(row.estimate?.totalCents) || 0, language);
+    const stored = await sendPreferenceNotification({
+      uid,
+      preferenceKey: "shipmentActivity",
+      title: words.title,
+      body: words.body,
+      data: ask ? {type: "package_ask", event: "bargain_best",
+        askToken: String(ask.token || ""), requestId} :
+        {type: "package_request", event: "bargain_best", requestId,
+          businessId: String(row.businessId || ""),
+          code: String(row.code || ""),
+          ...relatedRecordFields(PACKAGE_REQUESTS, requestId)},
+    });
+    return stored ? "sent" : "not_sent";
+  } catch (error) {
+    logger.warn("Best price push failed",
+        {requestId, error: String(error?.message || error)});
+    return "not_sent";
+  }
+}
+
+exports.askBetterPrice = onCall(
+    {
+      // Low traffic (one ask per business per request); fits the CPU budget.
+      maxInstances: 2,
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+    },
+    async (request) => {
+      await enforceCallableRateLimit(request, {
+        name: "askBetterPrice",
+        limit: 30,
+        windowSeconds: 60 * 60,
+      });
+      const db = admin.firestore();
+      const data = request.data || {};
+      const nowMs = Date.now();
+      const requestId = String(data.requestId || "").trim();
+      // The customer is authorised as for choosing that price: the token of
+      // the ask for a child of an ask, the request's own token otherwise.
+      // Clients send the ask page's token as `token` with the ask's `askId`
+      // (or as `askToken`); an `askId` alone is read as the ask's token.
+      const askId = String(data.askId || "").trim();
+      const askToken = String(data.askToken ||
+        (askId ? data.token || askId : "")).trim();
+      let askDoc = null;
+      let doc;
+      if (askToken) {
+        askDoc = await packageAskByToken(db, askToken);
+        if (askId && askId !== askToken && askDoc.id !== askId) {
+          throw requestError("not-found", "ask_not_found");
+        }
+        if (!requestId || requestId.includes("/")) {
+          throw requestError("failed-precondition", "ask_offer_unavailable");
+        }
+        await processPackageAsk(db, askDoc.id, nowMs);
+        doc = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+        if (!doc.exists || String(doc.data()?.askId) !== askDoc.id) {
+          throw requestError("failed-precondition", "ask_offer_unavailable");
+        }
+      } else {
+        doc = await requestByToken(db, data.token);
+        if (requestId && requestId !== doc.id) {
+          throw requestError("not-found", "request_not_found");
+        }
+      }
+      const first = doc.data() || {};
+      const businessDoc = await db.collection("businesses")
+          .doc(String(first.businessId || "-")).get();
+      const settings = packageRequests.requestSettingsOf(
+          businessDoc.data() || {});
+      const outcome = await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(doc.ref);
+        const row = fresh.data() || {};
+        if (!askDoc) requireAskChosen(row);
+        const decision = packageBargain.askDecision(row, settings.bargain,
+            data.cents, nowMs);
+        if (decision.code) {
+          // A typed price below the limit counts as a try: stored here,
+          // the refusal thrown after the transaction commits.
+          if (decision.countTooLow) {
+            tx.update(doc.ref, {bargainTooLowCount: decision.tooLowCount});
+          }
+          return {refused: decision};
+        }
+        tx.update(doc.ref, requestPatch(row, {
+          bargain: decision.bargain,
+          history: packageRequests.appendHistory(row.history, {
+            atMs: nowMs, action: "bargain_asked", byUid: "",
+            byName: String(row.sender?.name || ""),
+            totalCents: decision.bargain.askedCents,
+            fromCents: decision.bargain.fromCents}),
+        }));
+        return {row, bargain: decision.bargain};
+      });
+      if (outcome.refused) {
+        throw requestError("failed-precondition", outcome.refused.code,
+            outcome.refused.details || {});
+      }
+      // At once, the way a new request is told: a push to everyone who may
+      // answer (a bargain waiting is a request waiting for an answer).
+      await notifyPackageRequestStaff(db, {
+        businessId: String(outcome.row.businessId), requestId: doc.id,
+        request: {...outcome.row, bargain: outcome.bargain},
+        event: "bargain",
+        words: (language) => packageBargain.businessPushText(
+            outcome.bargain, language)});
+      return {ok: true, success: true,
+        bargain: packageBargain.publicBargain(outcome.bargain)};
+    },
+);
+
+exports.answerBetterPrice = onCall(
+    {
+      // Low traffic (one ask per business per request); fits the CPU budget.
+      maxInstances: 2,
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      secrets: [whatsappAccessToken, whatsappPhoneNumberId, stripeSecretKey],
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const db = admin.firestore();
+      const data = request.data || {};
+      const {ref, user, businessId} =
+        await loadStaffPackageRequest(db, uid, data);
+      const name = requestStaffName(user);
+      const nowMs = Date.now();
+      const first = (await ref.get()).data() || {};
+      if (first.askId) await processPackageAsk(db, String(first.askId), nowMs);
+      const done = await db.runTransaction(async (tx) => {
+        const row = await readBusinessRequestIn(tx, ref, businessId);
+        const decision = packageBargain.answerDecision(row, data,
+            {uid, nowMs});
+        if (decision.code === "bargain_counter_invalid") {
+          throw requestInvalid([decision.code]);
+        }
+        if (decision.code) {
+          throw requestError("failed-precondition", decision.code);
+        }
+        const answeredEntry = {atMs: nowMs, action: "bargain_answered",
+          byUid: uid, byName: name, answer: decision.bargain.state,
+          totalCents: decision.totalCents ??
+            (Number(row.estimate?.totalCents) || 0)};
+        if (decision.totalCents === null) {
+          tx.update(ref, requestPatch(row, {
+            bargain: decision.bargain,
+            history: packageRequests.appendHistory(row.history,
+                answeredEntry),
+          }));
+          return {row: {...row, bargain: decision.bargain}, changed: false,
+            bargain: decision.bargain,
+            totalCents: Number(row.estimate?.totalCents) || 0};
+        }
+        // yes / counter: the whole price is lowered (a new estimate version).
+        const lock = packageRequests.lockState(row, nowMs);
+        if (lock.live && lock.uid !== uid) {
+          throw requestError("failed-precondition", "estimate_locked",
+              {lockedByName: lock.name, untilMs: lock.untilMs});
+        }
+        const body = packageBargain.loweredEstimate(row.estimate,
+            decision.totalCents);
+        if (!body) throw requestInvalid(["bargain_counter_invalid"]);
+        const version = packageRequests.estimateVersion(row) + 1;
+        const after = packageRequests.statusAfterEstimate(row,
+            body.totalCents);
+        const estimate = {
+          ...body, version, sentByUid: uid, sentByName: name,
+          sentAtMs: nowMs, sentAt: FirestoreTimestamp.fromMillis(nowMs),
+          auto: false,
+        };
+        const cents = new Map(body.pieces.map((p) => [p.id, p.cents]));
+        const patch = {
+          status: after.status,
+          estimate,
+          estimateHistory: [...(Array.isArray(row.estimateHistory) ?
+            row.estimateHistory : []), estimate].slice(-50),
+          pieces: (row.pieces || []).map((p) => ({...p,
+            estimateCents: cents.has(p.id) ? cents.get(p.id) :
+              p.estimateCents})),
+          priceDropped: after.priceDropped,
+          lock: null,
+          bargain: decision.bargain,
+          ...(row.askId ? {ask: {...row.ask, listPriceAuto: false}} : {}),
+          history: packageRequests.appendHistory(
+              packageRequests.appendHistory(row.history, answeredEntry), {
+                atMs: nowMs, action: "estimate_sent", byUid: uid,
+                byName: name, version, totalCents: body.totalCents}),
+        };
+        tx.update(ref, requestPatch(row, patch));
+        return {row: {...row, ...patch}, changed: true, version,
+          bargain: decision.bargain, totalCents: body.totalCents};
+      });
+      if (done.changed) {
+        if (done.row.askId) {
+          // The ask's own messages tell the customer of the new price.
+          await processPackageAsk(db, String(done.row.askId), nowMs);
+          await tellPackageAskOfferChanged(db, String(done.row.askId),
+              ref.id, nowMs);
+        } else {
+          await queuePackageRequestMessage(db, {requestId: ref.id,
+            update: `estimate_v${done.version}`});
+          await packagePayNowHandlers.syncRequest(ref.id);
+        }
+      } else {
+        await pushBargainBest(db, ref.id, done.row);
+      }
+      return {ok: true, success: true,
+        bargain: packageBargain.publicBargain(done.bargain),
+        totalCents: done.totalCents};
+    },
+);
+
+// ---------------------------------------------------------------------------
+// Voice and typed messages on a request (docs/REQUEST_VOICE.md). One callable;
+// the rules are pure in request_messages.js. Clients never read the
+// messages subcollection or Storage: the server returns signed URLs.
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {object} requestRef A request.
+ * @return {object} Its messages collection.
+ */
+function requestMessagesOf(requestRef) {
+  return requestRef.collection("messages");
+}
+
+/**
+ * @param {string} code A request_messages REASON.
+ * @return {HttpsError} failed-precondition with details.reason.
+ */
+function messageRefusal(code) {
+  return new HttpsError("failed-precondition",
+      requestMessages.REASON_TEXT[code] || "The message was refused.",
+      {reason: code});
+}
+
+/**
+ * Who is calling and on which request: the customer (signed-in owner, or
+ * the holder of the request/ask token), the business's staff who answer
+ * requests, or a super admin (read only).
+ *
+ * @param {object} db Firestore.
+ * @param {object} request The callable request.
+ * @param {number} nowMs Now.
+ * @return {Promise<{side: string, ref: object, row: object, ask: ?object,
+ *   uid: string, name: string}>} side is customer | business | admin.
+ */
+async function requestMessagesContext(db, request, nowMs) {
+  const data = request.data || {};
+  const requestId = String(data.requestId || "").trim();
+  const askId = String(data.askId || "").trim();
+  const askToken = String(data.askToken ||
+    (askId ? data.token || askId : "")).trim();
+  const tokenGiven = Boolean(askToken || String(data.token || "").trim());
+  let doc;
+  let askDoc = null;
+  if (askToken) {
+    askDoc = await packageAskByToken(db, askToken);
+    if (askId && askId !== askToken && askDoc.id !== askId) {
+      throw requestError("not-found", "ask_not_found");
+    }
+    if (!requestId || requestId.includes("/")) {
+      throw requestError("not-found", "request_not_found");
+    }
+    doc = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+    if (!doc.exists || String(doc.data()?.askId) !== askDoc.id) {
+      throw requestError("not-found", "request_not_found");
+    }
+    await processPackageAsk(db, askDoc.id, nowMs);
+    doc = await doc.ref.get();
+  } else if (tokenGiven) {
+    doc = await requestByToken(db, data.token);
+    if (requestId && requestId !== doc.id) {
+      throw requestError("not-found", "request_not_found");
+    }
+  } else {
+    const uid = requireAuth(request);
+    if (!requestId || requestId.includes("/")) {
+      throw requestError("not-found", "request_not_found");
+    }
+    doc = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+    if (!doc.exists) throw requestError("not-found", "request_not_found");
+    const row = doc.data() || {};
+    const businessId = String(data.businessId || "").trim();
+    if (businessId) {
+      const user = await requireBusinessPermission(uid, businessId,
+          CONTAINER_SECTION);
+      if (String(row.businessId) !== businessId) {
+        throw requestError("not-found", "request_not_found");
+      }
+      return {side: requestMessages.SIDE.BUSINESS, ref: doc.ref, row,
+        ask: null, uid, name: requestStaffName(user)};
+    }
+    let ask = null;
+    if (row.askId) {
+      const snap = await db.collection(PACKAGE_ASKS)
+          .doc(String(row.askId)).get();
+      ask = snap.exists ? {id: snap.id, ...snap.data()} : null;
+    }
+    const owner = ask ? String(ask.sender?.uid || "") :
+      await packageRequestOwnerUid(db, row, doc.id);
+    if (owner && owner === uid) {
+      return {side: requestMessages.SIDE.CUSTOMER, ref: doc.ref, row, ask,
+        uid, name: ""};
+    }
+    const profile = await getUserProfile(uid);
+    if (data.action === "list" && platformAdminRole(profile) ===
+        "superAdmin") {
+      return {side: "admin", ref: doc.ref, row, ask, uid, name: ""};
+    }
+    throw messageRefusal(requestMessages.REASON.NOT_ALLOWED);
+  }
+  let ask = null;
+  if (askDoc) ask = {id: askDoc.id, ...(await askDoc.ref.get()).data()};
+  return {side: requestMessages.SIDE.CUSTOMER, ref: doc.ref,
+    row: doc.data() || {}, ask, uid: String(request.auth?.uid || ""),
+    name: ""};
+}
+
+/**
+ * A Firebase download link for a voice file (the same kind of link the
+ * WhatsApp inbox uses): works without a signing key, also on the emulator.
+ *
+ * @param {string} bucketName The bucket.
+ * @param {string} path The file path.
+ * @param {string} token The file's firebaseStorageDownloadTokens value.
+ * @return {string} The link.
+ */
+function voiceDownloadUrl(bucketName, path, token) {
+  const host = process.env.FIREBASE_STORAGE_EMULATOR_HOST ?
+    `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}` :
+    "https://firebasestorage.googleapis.com";
+  return `${host}/v0/b/${bucketName}/o/${encodeURIComponent(String(path))}` +
+    `?alt=media&token=${encodeURIComponent(String(token))}`;
+}
+
+/**
+ * The messages of a request, oldest first, with download links for voice.
+ *
+ * @param {object} ref The request.
+ * @return {Promise<object[]>} Message views.
+ */
+async function requestMessageViews(ref) {
+  const snap = await requestMessagesOf(ref).orderBy("createdAtMs", "desc")
+      .limit(requestMessages.LIMIT.LIST_MAX).get();
+  const bucket = requestPhotoBucket();
+  const views = await Promise.all(snap.docs.reverse().map(async (doc) => {
+    const m = doc.data() || {};
+    let url = "";
+    if (m.kind === "voice" && m.expired !== true && m.audioPath) {
+      url = m.audioToken ? voiceDownloadUrl(bucket.name, m.audioPath,
+          m.audioToken) : "";
+      if (!url) {
+        logger.warn("Voice link not made", {path: m.audioPath});
+      }
+    }
+    return requestMessages.messageView(doc.id, m, url);
+  }));
+  return views;
+}
+
+/**
+ * Tells the other side. Never fails the send.
+ *
+ * @param {object} db Firestore.
+ * @param {object} ctx The context of the send.
+ * @param {object} message The validated message.
+ * @return {Promise<void>}
+ */
+async function tellRequestMessage(db, ctx, message) {
+  try {
+    const {row, ref, ask} = ctx;
+    const businessId = String(row.businessId || "");
+    if (ctx.side === requestMessages.SIDE.CUSTOMER) {
+      // The new-request audience; not ringing.
+      await notifyPackageRequestStaff(db, {
+        businessId, requestId: ref.id, request: row, event: "message",
+        words: (language) => requestMessages.staffPushText(message.kind,
+            language)});
+      return;
+    }
+    const uid = ask ? String(ask.sender?.uid || "") :
+      await packageRequestOwnerUid(db, row, ref.id);
+    const businessName = String(row.businessName || "");
+    const link = ask ?
+      `https://customer.laawoldigital.com/a/${ask.token}` :
+      `https://customer.laawoldigital.com/e/${row.token}`;
+    let pushed = false;
+    if (uid) {
+      const tokens = await db.collection("users").doc(uid)
+          .collection("fcmTokens").where("enabled", "==", true)
+          .limit(1).get();
+      if (!tokens.empty) {
+        const user = (await db.collection("users").doc(uid).get()).data() ||
+          {};
+        const saved = ["preferredLanguage", "language", "locale"]
+            .some((key) => String(user[key] || "").trim());
+        const language = saved ? recipientLanguage(user) :
+          ((ask || row).language === "fr" ? "fr" : "en");
+        const words = requestMessages.customerPushText(businessName,
+            message.kind, language);
+        await sendPreferenceNotification({
+          uid, preferenceKey: "shipmentActivity",
+          title: words.title, body: words.body,
+          data: {type: ask ? "package_ask" : "package_request",
+            event: "message", requestId: ref.id, businessId,
+            askToken: ask ? String(ask.token || "") : "",
+            code: String(row.code || ""),
+            ...relatedRecordFields(PACKAGE_REQUESTS, ref.id)}});
+        pushed = true;
+      }
+    }
+    if (pushed) return;
+    // BUILT DARK: no WhatsApp until the owner OKs the Meta cost.
+    const gate = (await db.collection("platformConfig")
+        .doc("requestVoice").get()).data() || {};
+    if (gate.whatsapp !== true || !containerWhatsAppConfigured()) return;
+    const source = ask ? {sender: ask.sender} : row;
+    const phone = packageRequests.e164(requestContact.senderPhone(source,
+        ask ? null : await loadRequestContact(db, ref.id, row)));
+    if (!phone) return;
+    const contacts = await Promise.all([phone, phone.replace(/\D/g, "")]
+        .map((key) => db.collection("whatsappContacts").doc(key).get()));
+    const lastInboundAtMs = Math.max(...contacts.map((c) =>
+      Number(c.data()?.lastInboundAtMs) || 0));
+    // Outside the customer's 24 hours a template is needed.
+    // TODO: create the Meta template `request_voice_message`; until then
+    // nothing is sent outside the window.
+    if (!whatsappInbox.withinWindow(lastInboundAtMs, Date.now())) return;
+    const words = requestMessages.whatsappText(businessName, message.kind,
+        (ask || row).language === "fr" ? "fr" : "en");
+    await sendWhatsAppMessage({
+      messaging_product: "whatsapp", to: phone.replace(/\D/g, ""),
+      type: "interactive",
+      interactive: {type: "cta_url", body: {text: words.body},
+        action: {name: "cta_url", parameters: {
+          display_text: words.button, url: link}}}});
+  } catch (error) {
+    logger.warn("Request message not announced", {requestId: ctx.ref.id,
+      error: String(error?.message || error)});
+  }
+}
+
+/**
+ * Super admin: every conversation of one request or ask.
+ *
+ * @param {object} db Firestore.
+ * @param {object} data {requestId} or {askId}.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {conversations}.
+ */
+async function adminRequestConversations(db, data, nowMs) {
+  const askId = String(data.askId || "").trim();
+  const requestId = String(data.requestId || "").trim();
+  let docs = [];
+  if (askId && !askId.includes("/")) {
+    docs = (await db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", askId).get()).docs;
+  } else if (requestId && !requestId.includes("/")) {
+    const one = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+    if (one.exists) docs = [one];
+  }
+  if (!docs.length) throw requestError("not-found", "request_not_found");
+  const conversations = await Promise.all(docs.map(async (doc) => {
+    const row = doc.data() || {};
+    const state = requestMessages.conversationState(row, nowMs);
+    const messages = await requestMessageViews(doc.ref);
+    return {requestId: doc.id, businessId: String(row.businessId || ""),
+      businessName: String(row.businessName || ""),
+      chosen: row.askId ? row.ask?.state === "chosen" :
+        ["confirmed", "received"].includes(String(row.status)),
+      closedReason: state.closedReason,
+      count: messages.length, messages};
+  }));
+  return {conversations};
+}
+
+exports.requestMessages = onCall(
+    {
+      // Low traffic (one conversation per request); fits the CPU budget.
+      maxInstances: 2,
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      timeoutSeconds: 120,
+      memory: "512MiB",
+      secrets: [whatsappAccessToken, whatsappPhoneNumberId],
+    },
+    async (request) => {
+      const db = admin.firestore();
+      const data = request.data || {};
+      const action = String(data.action || "").trim();
+      const nowMs = Date.now();
+      if (action === "adminList") {
+        const uid = requireAuth(request);
+        requireSuperAdmin(await getUserProfile(uid),
+            "Only super admins can read every conversation");
+        return {success: true, ...(await adminRequestConversations(db, data,
+            nowMs))};
+      }
+      if (action !== "list" && action !== "send") {
+        throw new HttpsError("invalid-argument", "Unknown action");
+      }
+      await enforceCallableRateLimit(request, action === "send" ? {
+        name: "requestMessagesSend",
+        limit: requestMessages.LIMIT.SEND_PER_HOUR,
+        windowSeconds: 60 * 60,
+      } : {
+        name: "requestMessagesList", limit: 1200, windowSeconds: 60 * 60,
+      });
+      const ctx = await requestMessagesContext(db, request, nowMs);
+      if (action === "list") {
+        const state = requestMessages.conversationState(ctx.row, nowMs);
+        const messages = await requestMessageViews(ctx.ref);
+        const mine = ctx.side;
+        if (mine !== "admin" && requestMessages.summaryOf(ctx.row.messages)[
+            mine === "customer" ? "unreadForCustomer" :
+              "unreadForBusiness"] > 0) {
+          await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ctx.ref);
+            const next = requestMessages.summaryAfterRead(
+                snap.data()?.messages, mine);
+            tx.update(ctx.ref, {messages: next});
+          });
+        }
+        return {success: true, messages, open: state.open,
+          closedReason: state.closedReason,
+          canSend: state.open && mine !== "admin"};
+      }
+      // send
+      if (ctx.side === "admin") {
+        throw messageRefusal(requestMessages.REASON.NOT_ALLOWED);
+      }
+      const checked = requestMessages.validateSend(data);
+      if (!checked.ok) throw messageRefusal(checked.reason);
+      if (!requestMessages.conversationState(ctx.row, nowMs).open) {
+        throw messageRefusal(requestMessages.REASON.CLOSED);
+      }
+      const message = checked.message;
+      const messageRef = requestMessagesOf(ctx.ref).doc();
+      let path = "";
+      let audioToken = "";
+      const bucket = requestPhotoBucket();
+      if (message.kind === "voice") {
+        path = requestMessages.audioPath(String(ctx.row.businessId),
+            ctx.ref.id, messageRef.id, message.ext);
+        audioToken = crypto.randomUUID();
+        await bucket.file(path).save(
+            Buffer.from(String(data.audioBase64), "base64"),
+            {contentType: message.mime, resumable: false,
+              metadata: {metadata: {firebaseStorageDownloadTokens:
+                audioToken}}});
+      }
+      let doc;
+      try {
+        doc = await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ctx.ref);
+          const row = snap.data() || {};
+          if (!requestMessages.conversationState(row, nowMs).open) {
+            throw messageRefusal(requestMessages.REASON.CLOSED);
+          }
+          const stored = {...requestMessages.messageDoc({from: ctx.side,
+            uid: ctx.uid, name: ctx.name, message, path, nowMs}),
+          ...(audioToken ? {audioToken} : {})};
+          tx.create(messageRef, stored);
+          tx.update(ctx.ref, {messages: requestMessages.summaryAfterSend(
+              row.messages, ctx.side, nowMs)});
+          return stored;
+        });
+      } catch (error) {
+        if (path) await bucket.file(path).delete().catch(() => {});
+        throw error;
+      }
+      await tellRequestMessage(db, ctx, message);
+      return {success: true, message: requestMessages.messageView(
+          messageRef.id, doc, audioToken ?
+            voiceDownloadUrl(bucket.name, path, audioToken) : "")};
     },
 );
 
@@ -55281,19 +56405,22 @@ async function pushPackagePhotoAsk(db, requestId, request,
  * @return {Promise<void>} Resolves when done.
  */
 async function sharePhotoWithAskSiblings(db, {ref, row, pieceId, upload,
-  uploader, fileId, nowMs}) {
+  uploader, fileId, nowMs, forQuestion = false}) {
   const ask = row.photoAsk;
-  if (!row.askId || ask?.source !== packageRequests.PHOTO_ASK.SOURCE_CUSTOMER) {
-    return;
-  }
+  const later = ask?.source === packageRequests.PHOTO_ASK.SOURCE_CUSTOMER;
+  // A photo a business asked for in a question goes to every business still
+  // in the ask: they price the same item.
+  if (!row.askId || (!later && !forQuestion)) return;
   try {
     const siblings = await db.collection(PACKAGE_REQUESTS)
         .where("askId", "==", row.askId).get();
     for (const doc of siblings.docs) {
       if (doc.id === ref.id) continue;
       const sibling = doc.data() || {};
-      const open = sibling.photoAsk && !sibling.photoAsk.doneAtMs &&
+      const waiting = sibling.photoAsk && !sibling.photoAsk.doneAtMs &&
         sibling.photoAsk.source === packageRequests.PHOTO_ASK.SOURCE_CUSTOMER;
+      const open = forQuestion ?
+        sibling.ask?.state === packageAsks.ASK_STATE.OPEN : waiting;
       const target = open ? packageRequests.siblingPieceId(row.pieces,
           pieceId, sibling.pieces) : "";
       if (!target) continue;
@@ -55301,7 +56428,7 @@ async function sharePhotoWithAskSiblings(db, {ref, row, pieceId, upload,
         await storePackageRequestPhoto(db, {ref: doc.ref, row: sibling,
           pieceId: target, upload, uploader,
           fileId: `${fileId}-${doc.id.slice(0, 8)}`, nowMs,
-          propagate: false});
+          propagate: false, shared: forQuestion});
       } catch (error) {
         logger.warn("Photo not shared with a sibling request",
             {requestId: doc.id, error: String(error?.message || error)});
@@ -55326,14 +56453,15 @@ async function sharePhotoWithAskSiblings(db, {ref, row, pieceId, upload,
  * @return {Promise<object>} {success, pieceId, done, photoCount}.
  */
 async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
-  uploader, fileId, nowMs, propagate = true}) {
+  uploader, fileId, nowMs, propagate = true, shared = false}) {
   const first = row || {};
   // Where the business console already reads: the business's folder.
   const path = `${packageRequests.PHOTO_ROOT}/` +
     `${String(first.businessId)}/${uploader}/${fileId}.${upload.ext}`;
   const data = {pieceId};
   // Refuse before storing anything when the decision is already no.
-  const early = packageRequests.addPhotoDecision(first, data, {nowMs, path});
+  const early = packageRequests.addPhotoDecision(first, data,
+      {nowMs, path, shared});
   if (early.code) {
     throw requestError("failed-precondition", early.code, early.details);
   }
@@ -55346,13 +56474,18 @@ async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
       const snap = await tx.get(ref);
       const current = snap.data() || {};
       const decision = packageRequests.addPhotoDecision(current, data,
-          {nowMs, path});
+          {nowMs, path, shared});
       if (decision.code) {
         throw requestError("failed-precondition", decision.code,
             decision.details);
       }
-      tx.update(ref, requestPatch(current, decision.patch));
-      return {...decision, row: {...current, ...decision.patch}};
+      // A photo of an item a business asked about answers that question.
+      const asked = current.askId ? packageAsks.questionPhotoPatch(current,
+          pieceId, nowMs) : null;
+      const patch = {...decision.patch, ...(asked ? {ask: asked} : {})};
+      tx.update(ref, requestPatch(current, patch));
+      return {...decision, row: {...current, ...patch},
+        forQuestion: Boolean(asked)};
     });
   } catch (error) {
     // A duplicate means the file is the one already attached: keep it.
@@ -55361,14 +56494,17 @@ async function storePackageRequestPhoto(db, {ref, row, pieceId, upload,
     }
     throw error;
   }
-  if (outcome.firstForPiece) {
+  if (outcome.forQuestion) {
+    await notifyPackageAskBusiness(db, "ask_answer",
+        {...outcome.row, id: ref.id}, {photo: true});
+  } else if (outcome.firstForPiece) {
     await notifyPackageRequestStaff(db, {
       businessId: String(outcome.row.businessId), requestId: ref.id,
       request: outcome.row, event: "photo_added"});
   }
   if (propagate) {
     await sharePhotoWithAskSiblings(db, {ref, row: outcome.row, pieceId,
-      upload, uploader, fileId, nowMs});
+      upload, uploader, fileId, nowMs, forQuestion: outcome.forQuestion});
   }
   return {success: true, pieceId,
     done: Boolean(outcome.row.photoAsk?.doneAtMs),
@@ -55400,8 +56536,14 @@ exports.addPackageRequestPhotoByToken = onCall(
         const askUpload = packageRequests.cleanPhotoUpload(data.imageBase64);
         if (askUpload.code) throw requestInvalid([askUpload.code]);
         const children = await packageAskChildren(db, askDoc.id);
-        const target = packageRequests.photoAskTargetForPhone(children,
-            Date.now());
+        // From a question's own answer box the page names the item; else
+        // the first asked item still without a photo.
+        const named = data.requestId && data.pieceId ?
+          children.find((c) => c.id === String(data.requestId) &&
+            c.ask?.state === packageAsks.ASK_STATE.OPEN) : null;
+        const target = named ? {requestId: named.id,
+          pieceId: String(data.pieceId).slice(0, 10), request: named} :
+          packageRequests.photoAskTargetForPhone(children, Date.now());
         if (!target) {
           throw requestError("failed-precondition", "photo_not_asked");
         }
@@ -55566,6 +56708,7 @@ exports.confirmPackageRequestByPhone = onCall(
         }
         if (decision.action === "already") return true;
         tx.update(ref, requestPatch(row, {
+          ...(packageRequests.takenPlan(row, nowMs) || {}),
           status: packageRequests.STATUS.CONFIRMED,
           confirmedVersion: data.version,
           confirmedAt: FirestoreTimestamp.fromMillis(nowMs),
@@ -56434,6 +57577,32 @@ async function sweepPackagePhotos(db, nowMs) {
   return {visited: snap.size, cleaned};
 }
 
+/**
+ * Voice messages 12 months after they were sent (docs/REQUEST_VOICE.md,
+ * rule 6): the file goes, the message stays with `expired: true`. Reads the
+ * single field `expireAtMs` across every request's messages.
+ *
+ * @param {object} db Firestore.
+ * @param {number} nowMs Now.
+ * @return {Promise<object>} {visited, cleaned}.
+ */
+async function sweepRequestVoice(db, nowMs) {
+  const snap = await db.collectionGroup("messages")
+      .where("expireAtMs", ">", 0).where("expireAtMs", "<", nowMs)
+      .limit(100).get();
+  const bucket = requestPhotoBucket();
+  let cleaned = 0;
+  for (const doc of snap.docs) {
+    const m = doc.data() || {};
+    if (m.audioPath) {
+      await bucket.file(String(m.audioPath)).delete().catch(() => {});
+    }
+    await doc.ref.update(requestMessages.expiredPatch(m));
+    cleaned += 1;
+  }
+  return {visited: snap.size, cleaned};
+}
+
 const PHOTO_REMINDER_PAGE = 50;
 
 /**
@@ -56528,6 +57697,14 @@ exports.sweepPackageRequests = onSchedule(
         if (swept.cleaned > 0) logger.info("Old package photos deleted", swept);
       } catch (error) {
         logger.warn("Package photo sweep failed",
+            {error: String(error?.message || error)});
+      }
+      // Voice messages on requests, 12 months old (docs/REQUEST_VOICE.md).
+      try {
+        const voice = await sweepRequestVoice(db, startedMs);
+        if (voice.cleaned > 0) logger.info("Old voice messages deleted", voice);
+      } catch (error) {
+        logger.warn("Voice message sweep failed",
             {error: String(error?.message || error)});
       }
       // From the 3rd (New York), monthly parking invoices nobody sent go out

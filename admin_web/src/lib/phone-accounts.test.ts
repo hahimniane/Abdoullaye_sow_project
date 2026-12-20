@@ -401,9 +401,10 @@ test("the merge proof signs in on a secondary app that is always signed out and 
   assert.match(read("./phone-accounts-client.ts"), /callPhoneAccount\("completePhoneSignIn", \{ placeholderIdToken \}\)/);
 });
 
-test("the tracking page is app-first for everyone but staff, whose page is unchanged", () => {
+test("the tracking page offers the app under the status for everyone but staff, whose page is unchanged", () => {
   const guest = read("../components/guest-tracking.tsx");
-  assert.match(guest, /\{offerApp \? \(\s*<>[\s\S]*?(?:\{!record\?\.parking && )?<GetAppBanner variant=\{arrivedWithCode \? "track" : "follow"\} \/>\}?\s*\{resultSection\}\s*\{lookupSection\}\s*<\/>\s*\) : \(\s*<>\s*\{lookupSection\}\s*\{resultSection\}\s*<\/>\s*\)\}/);
+  // Owner 12/19: the status first, then one slim "Get the app" row.
+  assert.match(guest, /\{offerApp \? \(\s*<>[\s\S]*?\{resultSection\}\s*\{!record\?\.parking && <GetAppBanner variant=\{arrivedWithCode \? "track" : "follow"\} \/>\}\s*\{lookupSection\}\s*<\/>\s*\) : \(\s*<>\s*\{lookupSection\}\s*\{resultSection\}\s*<\/>\s*\)\}/);
   assert.match(guest, /onSignedIn=\{\(\) => window\.location\.assign\(MY_PACKAGES_PATH\)\}/);
   assert.match(guest, /\{!authenticated && record\.signIn && record\.signIn\.length > 0 && \(/);
 });

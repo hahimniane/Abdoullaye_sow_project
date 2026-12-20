@@ -2561,9 +2561,45 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "supportCases",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "caseType",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "inbox",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "whatsappState",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "waitingSinceMs",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
+    {
+      "collectionGroup": "messages",
+      "fieldPath": "expireAtMs",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
+    },
     {
       "collectionGroup": "callableRateLimits",
       "fieldPath": "expiresAt",

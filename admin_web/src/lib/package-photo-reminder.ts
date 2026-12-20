@@ -18,6 +18,7 @@
 import { boxLineSize, boxSizeLabel } from "./package-box.ts";
 import { lineWaitsForPrice, type BasketLine, type ShipMode } from "./package-compare.ts";
 import { localizedDescription, pieceTitles } from "./package-photo-ask.ts";
+import { INSIDE_LABELS, cleanModel } from "./package-inside.ts";
 import type { Lang, RequestOption } from "./package-requests.ts";
 
 export type PhotoLine = Extract<BasketLine, { type: "box" | "other" }>;
@@ -41,13 +42,24 @@ export function linesNeedingPhoto(lines: readonly BasketLine[], options: readonl
   return lines.filter(lacksPhoto).filter((line) => options.length === 0 || options.some((option) => lineWaitsForPrice(option, line, mode)));
 }
 
+/** An air package with no words: the pictures tapped ("Phone, Clothes"), docs/PACKAGE_INSIDE.md. */
+function insideName(line: Extract<BasketLine, { type: "other" }>, lang: Lang): string {
+  const inside = line.inside;
+  if (!inside) return "";
+  return inside.picks.map((id) => {
+    if (id === "other" && inside.otherText.trim()) return inside.otherText.trim();
+    const which = cleanModel((inside.model as Record<string, string> | undefined)?.[id]);
+    return which ? `${INSIDE_LABELS[id][lang]} (${which})` : INSIDE_LABELS[id][lang];
+  }).join(", ");
+}
+
 /** What to call each of those lines, in the reader's language; numbered when two share a name ("Other 1", "Other 2"). */
 export function photoLineTitles(lines: readonly PhotoLine[], lang: Lang): { key: string; title: string }[] {
   const titles = pieceTitles(
     lines.map((line) => ({
       id: line.key,
       kind: line.type === "box" ? ("box" as const) : line.kind,
-      description: line.type === "box" ? boxSizeLabel(boxLineSize(line), "en") : localizedDescription(line.description, lang),
+      description: line.type === "box" ? boxSizeLabel(boxLineSize(line), "en") : localizedDescription(line.description, lang) || insideName(line, lang),
     })),
     lang,
   );

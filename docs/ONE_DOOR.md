@@ -41,7 +41,30 @@ Stripe) is **unchanged** and keeps serving every existing request.
   - `car_not_offered`: the request has a car and the business does not take
     cars to that country.
   - `too_many_cars`: more than 3 cars.
+  - `car_photo_required` (2026-12-17): a car with no photo, on a channel in
+    `CAR_PHOTO_CHANNELS` (today `["web"]`). See "A car needs a photo" below.
   Each has an English message in `REQUEST_MESSAGES`; clients show their own.
+- **A car needs a photo** (owner, 2026-12-17). A request for a car that did
+  not exist ("a Ferrari") rang three businesses; year, make, model and
+  "does it run" take ten seconds to invent. So each car carries at least one
+  photo (up to 5), from the camera or the saved pictures: the seller's or the
+  auction's picture counts, since many customers ship a car they are buying.
+  The VIN stays optional (17 letters is too hard for most customers).
+  - Website: `CarLine.photos`, a needed field on the car card
+    (`carLineProblems` -> `car_photo_required`); the files upload at Send
+    with every other piece's photos and travel as `photoPaths`.
+  - Server: `cleanPieces` refuses a car with no `photoPaths` when the
+    request's `channel` is in `CAR_PHOTO_CHANNELS`. The app's form cannot
+    attach a car photo yet, so `"app"` is added there only once the store
+    build that can is the minimum version; `"whatsapp"` makes no cars.
+  - "Ask again" (`createPackageAsk` with a `previousAskId`) waives it
+    (`carPhotoWaived`): that request was accepted when first sent, and its
+    page has nowhere to add a photo.
+  - The business's request card names each car ("2019 Toyota Camry · Runs:
+    Yes · VIN ...", `carPieceLine`) and shows its photos before it is opened.
+  - Packages do not get this rule: the barrel or box often does not exist
+    yet when the customer asks for prices. Their guard is on the person (a
+    new number confirmed on WhatsApp), still being designed on 2026-12-17.
 - Counts on the request: `pieceCount`, `barrelPieces`, `carPieces` (new),
   `packagePieces` (now excludes cars).
 - The customer's `/e/<token>` page and the ask page get the car on each

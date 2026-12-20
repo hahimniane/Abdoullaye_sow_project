@@ -145,6 +145,13 @@ describe("STOP, language and the 24 hour window", () => {
     assert.equal(wa.detectLanguage("👍", "+224621000000"), "fr");
     assert.equal(wa.detectLanguage("👍", "+13475551234"), "en");
     assert.equal(wa.detectLanguage("ok", "+13475551234", "fr"), "fr");
+    // Staff are only told a language we know.
+    assert.equal(wa.knownLanguage("👍", "+13475551234"), "");
+    assert.equal(wa.knownLanguage("👍", "+224621000000"), "fr");
+    assert.equal(wa.knownLanguage("Hello, where is my barrel?", "+13475551234"), "en");
+    assert.equal(wa.knownLanguage("Bonjour", "+13475551234"), "fr");
+    assert.equal(wa.knownLanguage("ok", "+13475551234", "fr"), "fr");
+    assert.equal(wa.knownLanguage("Hello merci", "+13475551234"), "");
   });
 
   it("allows free text only within 24 hours of the customer's last message", () => {

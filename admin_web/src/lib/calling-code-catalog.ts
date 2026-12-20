@@ -187,7 +187,9 @@ function pinnedIndex(code: string) {
   return index < 0 ? Number.MAX_SAFE_INTEGER : index;
 }
 
-function countryFlag(code: string) {
+/** The flag emoji for an ISO code ("GN" -> the Guinea flag); "" for anything that is not two letters. */
+export function countryFlag(code: string) {
+  if (!/^[A-Za-z]{2}$/.test(code)) return "";
   return String.fromCodePoint(
     ...code.toUpperCase().split("").map((letter) => 127397 + letter.charCodeAt(0)),
   );

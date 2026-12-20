@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 
-import { BOX_PHOTO_LIMIT, BOX_PRICED_IDS, BOX_SIZE_IDS, boxBadge, boxLineProblems, boxLineSize, boxLineText, boxPicture, boxPieceFor, boxPricesOf, boxSizeExample, boxSizeLabel, boxSizeLimit, boxSizeName, lowestBoxPrices, typicalDims, newBoxLine, pickBoxSize, requestBoxOf, requestBoxText, setBoxDims, setBoxQuantity, shortMoney, sizeForDims } from "./package-box.ts";
+import { BOX_PHOTO_LIMIT, BOX_PRICED_IDS, BOX_SIZE_IDS, boxBadge, boxLineProblems, boxLineSize, boxLineText, boxPicture, boxPieceFor, boxPricesOf, boxSizeExample, boxSizeLabel, boxSizeLimit, boxSizeName, lowestBoxPrices, typicalDims, newBoxLine, pickBoxSize, requestBoxOf, requestBoxText, requestSummaryText, setBoxDims, setBoxQuantity, shortMoney, sizeForDims } from "./package-box.ts";
 import { pricePiece } from "./package-price-list.ts";
 
 test("four sizes, three priced, in order", () => {
@@ -159,4 +159,21 @@ test("a box piece's description is not shown twice beside its box line", async (
   assert.equal(pieceDescriptionAddsToBox(piece, "Wedding dresses", "en"), true);
   assert.equal(pieceDescriptionAddsToBox({ kind: "other", description: "Clothes" }, "Clothes", "en"), true);
   assert.equal(pieceDescriptionAddsToBox(piece, "", "en"), false);
+});
+
+test("a request's card counts the boxes in a line, not the lines (R-WB2SJ: 50 boxes read as 1 box)", () => {
+  const pieces = [
+    { id: "p1", kind: "box", boxSize: "large", description: "50 × Large box", price: { boxSize: "large", quantity: 50 } },
+    { id: "p2", kind: "other", description: "Glove" },
+    { id: "p3", kind: "other", description: "Price" },
+  ];
+  assert.equal(requestSummaryText(pieces, "en"), "50 boxes, Glove, Price");
+  assert.equal(requestSummaryText(pieces, "fr"), "50 cartons, Glove, Price");
+  // The count is read from the words too, when the price block is missing.
+  assert.equal(requestSummaryText([{ kind: "box", boxSize: "xl", description: "3 × Extra large box" }], "en"), "3 boxes");
+  // One box, a barrel and a car stay as they were.
+  assert.equal(requestSummaryText([{ kind: "barrel" }, { kind: "box", boxSize: "small", description: "Small box" }, { kind: "car" }], "en"), "1 car, 1 barrel, 1 box");
+  // An old described box (no size) is one box.
+  assert.equal(requestSummaryText([{ kind: "box", description: "a box" }], "en"), "1 box");
+  assert.equal(requestSummaryText(null, "en"), "");
 });

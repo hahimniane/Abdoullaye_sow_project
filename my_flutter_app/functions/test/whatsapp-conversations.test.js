@@ -233,6 +233,7 @@ describe("a customer writes", () => {
     assert.equal(conv.whatsappState, "needs_reply");
     assert.equal(conv.customerName, "Aissatou Bah");
     assert.equal(conv.whatsappLang, "fr");
+    assert.equal(conv.customerLanguage, "fr");
     const msgs = await messagesOf(caseRef(BIZ, P1));
     assert.equal(msgs[0].senderRole, "customer");
     assert.equal(msgs[0].content, "Bonjour, mon baril est arrivé ?");

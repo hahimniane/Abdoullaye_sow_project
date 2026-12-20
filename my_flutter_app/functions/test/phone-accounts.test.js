@@ -11,8 +11,14 @@ const {
   proofAcceptable,
   trackingLimitKey,
   PHONE_RECORD_SOURCES,
+  challengeTag,
   codeAttempt,
   codeHash,
+  codeSendLine,
+  codeStatusUpdate,
+  codeStatusView,
+  codeVerifyLine,
+  createPhoneAccounts,
   hiddenDocId,
   isPlaceholderAccount,
   limitDecision,
@@ -30,7 +36,6 @@ const {
   recordPhones,
   shipmentQueries,
   RECENT_RECORD_MS,
-  createPhoneAccounts,
   phoneEventNeedsSync,
   stampIsCurrent,
 } = require("../phone_accounts");
@@ -611,5 +616,103 @@ describe("trigger pre-checks (no reads)", () => {
         assert.deepEqual(await accounts.syncRecordPhones("parkedCars", "p1",
             {after: null}), {written: false, accounts: []});
         assert.deepEqual(touched, []);
+      });
+});
+
+describe("sign-in code delivery logging and status", () => {
+  const stored = (extra = {}) => ({phoneE164: "+224621000000",
+    purpose: "sign_in", attempts: 0, createdAtMs: 1000, sentAtMs: 2000,
+    expiresAtMs: 602000, codeHash: codeHash("c1", "123456"),
+    status: "open", ...extra});
+
+  it("logs a send without the number, the code or the challenge id", () => {
+    const line = codeSendLine({challengeId: "abc123", callingCode: "224",
+      ok: false, errorCode: 131026, source: "phone", purpose: "sign_in"});
+    assert.equal(line.outcome, "failed");
+    assert.equal(line.errorCode, 131026);
+    assert.equal(line.callingCode, "224");
+    assert.equal(line.challenge, challengeTag("abc123"));
+    assert.equal(line.challenge.length, 8);
+    assert.ok(!JSON.stringify(line).includes("abc123"));
+    assert.equal(codeSendLine({challengeId: "x", callingCode: "1",
+      ok: true}).errorCode, undefined);
+  });
+
+  it("logs a verify outcome with seconds since the code was sent", () => {
+    const line = codeVerifyLine({challengeId: "c1", outcome: "code_expired",
+      challenge: stored({attempts: 2}), nowMs: 662000});
+    assert.equal(line.secondsSinceSent, 660);
+    assert.equal(line.callingCode, "224");
+    assert.equal(line.attempts, 2);
+    const text = JSON.stringify(line);
+    assert.ok(!text.includes("621000000"));
+    assert.equal(codeVerifyLine({challengeId: "c1",
+      outcome: "challenge_not_found", challenge: null, nowMs: 5})
+        .secondsSinceSent, -1);
+  });
+
+  it("a status only moves forward and failed wins until read", () => {
+    const st = (status, extra = {}) => ({status, timestampMs: 9000, ...extra});
+    assert.equal(codeStatusUpdate(stored(), st("delivered"), 1)
+        .whatsappStatus, "delivered");
+    assert.equal(codeStatusUpdate(stored({whatsappStatus: "delivered"}),
+        st("sent"), 1), null);
+    assert.equal(codeStatusUpdate(stored({whatsappStatus: "read"}),
+        st("failed"), 1), null);
+    const failed = codeStatusUpdate(stored({whatsappStatus: "sent"}),
+        st("failed", {errorCode: 131049}), 1);
+    assert.equal(failed.whatsappErrorCode, 131049);
+    assert.equal(codeStatusUpdate(stored(), st("deleted"), 1), null);
+    assert.equal(codeStatusUpdate(stored(), {status: "sent"}, 777)
+        .whatsappStatusAtMs, 777);
+  });
+
+  it("the app view hides unsent challenges as pending", () => {
+    assert.deepEqual(codeStatusView(null), {whatsappStatus: "pending"});
+    assert.deepEqual(codeStatusView(stored({status: "open"})),
+        {whatsappStatus: "pending"});
+    assert.deepEqual(codeStatusView(stored({whatsappStatus: "read"})),
+        {whatsappStatus: "read"});
+    assert.deepEqual(codeStatusView(stored({whatsappStatus: "failed",
+      whatsappErrorCode: 131026})),
+    {whatsappStatus: "failed", errorCode: 131026});
+  });
+
+  it("codeAttempt: a used code is not found, never expired; the edge " +
+      "of the window still accepts", () => {
+    const used = codeAttempt(stored({status: "used"}), "123456", "c1",
+        999999999);
+    assert.equal(used.outcome, "challenge_not_found");
+    assert.equal(codeAttempt(stored(), "123456", "c1", 602000).outcome, "ok");
+    assert.equal(codeAttempt(stored(), "123456", "c1", 602001).outcome,
+        "code_expired");
+    // A clock that is behind (now < sent) is not an expiry.
+    assert.equal(codeAttempt(stored(), "123456", "c1", 1).outcome, "ok");
+  });
+
+  it("recordCodeStatus saves and logs a status, ignores other messages",
+      async () => {
+        const doc = {id: "c1", data: stored({whatsappMessageId: "wamid.1"})};
+        const logged = [];
+        const ref = {id: "c1"};
+        const db = {
+          collection: () => ({where: (field, op, value) => ({
+            limit: () => ({get: async () => ({
+              empty: value !== "wamid.1", docs: [{ref}]})})})}),
+          runTransaction: async (fn) => fn({
+            get: async () => ({exists: true, data: () => doc.data}),
+            update: (r, u) => Object.assign(doc.data, u)}),
+        };
+        const accounts = createPhoneAccounts({db: () => db,
+          logger: {info: (m, f) => logged.push(f), warn() {}, error() {}},
+          nowMs: () => 50000});
+        assert.equal(await accounts.recordCodeStatus({wamid: "wamid.2",
+          status: "sent"}), false);
+        assert.equal(await accounts.recordCodeStatus({wamid: "wamid.1",
+          status: "delivered", timestampMs: 12000}), true);
+        assert.equal(doc.data.whatsappStatus, "delivered");
+        assert.equal(logged[0].event, "login_code_status");
+        assert.equal(logged[0].secondsSinceSent, 10);
+        assert.ok(!JSON.stringify(logged).includes("621000000"));
       });
 });

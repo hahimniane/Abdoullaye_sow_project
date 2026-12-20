@@ -18,7 +18,7 @@ const SITE = "https://laawoldigital.com";
 const read = (f) => readFileSync(path.join(root, f), "utf8");
 
 /** French pages whose English twin is generated. */
-export const TWINS = ["index", "services", "about", "app", "contact", "partner", "tracking"];
+export const TWINS = ["index", "services", "about", "app", "contact", "partner", "partners", "tracking"];
 /** Pages written by hand in both languages. */
 const LEGAL = ["privacy", "terms", "sms"];
 const START = "<!-- seo:start (build-seo.mjs) -->";

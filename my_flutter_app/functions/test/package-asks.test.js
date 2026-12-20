@@ -80,7 +80,7 @@ describe("constants and messages", () => {
     assert.equal(asks.ASK_TIMER.ANSWER_MS, 24 * HOUR);
     assert.equal(asks.ASK_TIMER.HOLD_MS, 48 * HOUR);
     assert.equal(asks.ASK_TIMER.REMIND_BEFORE_MS, 6 * HOUR);
-    assert.equal(asks.ASK_TIMER.QUESTIONS_PER_BUSINESS, 2);
+    assert.equal(asks.ASK_TIMER.QUESTIONS_PER_BUSINESS, 6);
     assert.equal(asks.ASK_TIMER.QUESTION_MAX, 300);
     assert.equal(asks.ASK_TIMER.MAX_BUSINESSES, 20);
     assert.equal(asks.ASK_TIMER.MIN_BUSINESSES, 2);
@@ -94,6 +94,7 @@ describe("constants and messages", () => {
           "ask_open", "ask_not_found", "ask_closed", "ask_offer_unavailable",
           "ask_switch_closed", "ask_paid", "ask_answer_late",
           "ask_price_higher", "ask_no_contact", "ask_question_limit",
+          "ask_question_open", "question_piece_unknown",
           "question_required", "ask_not_chosen"];
         for (const code of codes) {
           assert.ok(asks.ASK_MESSAGES[code].length > 5, code);
@@ -563,9 +564,11 @@ describe("priceSendRefusal", () => {
     assert.equal(asks.priceSendRefusal(sent, 5000, ANSWER_BY + HOUR), null);
     assert.equal(asks.priceSendRefusal(sent, 4000, ENDS), "ask_closed");
   });
-  it("refuses a higher price", () => {
+  it("no longer refuses a higher price: the reason rule decides", () => {
+    // Owner, 2026-12-18: a wrong price can be corrected upward until the
+    // customer chooses (packageRequests.raiseDecision asks for the reason).
     assert.equal(asks.priceSendRefusal(priced("a", 5000), 5001, T0 + HOUR),
-        "ask_price_higher");
+        null);
   });
   it("refuses when the ask is closed for this business", () => {
     for (const state of ["chosen", "lost", "declined", "no_answer",
@@ -590,9 +593,37 @@ describe("questionRefusal", () => {
     assert.equal(asks.questionRefusal(withState(child("a"), "lost"), "Hi?"),
         "ask_closed");
   });
-  it("refuses a third question", () => {
-    assert.equal(asks.questionRefusal(withQuestions(2), "Another?"),
+  it("refuses a seventh question", () => {
+    assert.equal(asks.questionRefusal(withQuestions(5), "Another?"), null);
+    assert.equal(asks.questionRefusal(withQuestions(6), "Another?"),
         "ask_question_limit");
+  });
+  it("a question about one item needs a tap or words, and a known item",
+      () => {
+        const c = child("a");
+        assert.equal(asks.questionRefusal(c, "", {pieceId: "p2",
+          asks: ["what", "photo"]}), null);
+        assert.equal(asks.questionRefusal(c, "", {pieceId: "p2", asks: []}),
+            "question_required");
+        assert.equal(asks.questionRefusal(c, "", {pieceId: "p2",
+          asks: ["nonsense"]}), "question_required");
+        assert.equal(asks.questionRefusal(c, "", {pieceId: "p9",
+          asks: ["what"]}), "question_piece_unknown");
+        assert.equal(asks.questionRefusal(c, "Call me 6465550100",
+            {pieceId: "p2", asks: ["what"]}), "ask_no_contact");
+      });
+  it("one open question per item", () => {
+    const open = child("a", {ask: {...child("a").ask, questions: [
+      {id: "q1", pieceId: "p2", asks: ["what"], text: "x", answer: ""}]}});
+    assert.equal(asks.questionRefusal(open, "", {pieceId: "p2",
+      asks: ["size"]}), "ask_question_open");
+    assert.equal(asks.questionRefusal(open, "", {pieceId: "p1",
+      asks: ["size"]}), null);
+    const answered = child("a", {ask: {...child("a").ask, questions: [
+      {id: "q1", pieceId: "p2", asks: ["photo"], text: "x", answer: "",
+        answeredAtMs: T0 + HOUR, photoAtMs: T0 + HOUR}]}});
+    assert.equal(asks.questionRefusal(answered, "", {pieceId: "p2",
+      asks: ["size"]}), null);
   });
   it("refuses an empty question", () => {
     assert.equal(asks.questionRefusal(child("a"), "   "),
@@ -614,7 +645,7 @@ describe("questionRefusal", () => {
     assert.equal(asks.questionRefusal(child("a"), "Is it 24x18x18?"), null);
   });
   it("checks the limit before the text", () => {
-    assert.equal(asks.questionRefusal(withQuestions(2), ""),
+    assert.equal(asks.questionRefusal(withQuestions(6), ""),
         "ask_question_limit");
   });
 });
@@ -866,11 +897,15 @@ describe("askView", () => {
 
   it("exposes only the listed offer fields", () => {
     assert.deepEqual(Object.keys(view().offers[0]).sort(), [
-      "auto", "businessId", "businessName", "choosable", "clarity",
-      "coversLoss",
-      "departureKey", "itemsCents", "note", "pickupFeeCents", "pieces",
-      "profileImageUrl", "questions", "rating", "requestId", "reviewCount",
-      "sentAt", "slow", "state", "totalCents", "version", "when"]);
+      "auto", "bargain", "bargainClosedReason",
+      "bargainOpen", "businessId", "businessName",
+      "choosable", "clarity",
+      "coversLoss", "declined",
+      "departureKey", "itemsCents", "messages", "messagesClosedReason",
+      "messagesOpen", "note", "pickupFeeCents", "pieces",
+      "profileImageUrl", "questions", "raises", "rating", "requestId",
+      "reviewCount",
+      "sentAt", "slow", "state", "takes", "totalCents", "version", "when"]);
   });
 
   it("the pieces carry no price and no photo path", () => {
@@ -898,8 +933,10 @@ describe("askView", () => {
       answer: "Yes", answeredAtMs: T0 + 4 * HOUR}]};
     const o = view(a4(), list).offers.find((x) => x.businessId === "a");
     assert.deepEqual(o.questions, [{id: "q1", text: "Is it fragile?",
+      textFr: "Is it fragile?", words: "", pieceId: "", asks: [],
       askedAt: new Date(T0 + 3 * HOUR).toISOString(), answer: "Yes",
-      answeredAt: new Date(T0 + 4 * HOUR).toISOString()}]);
+      answeredAt: new Date(T0 + 4 * HOUR).toISOString(), photo: false,
+      answered: true}]);
     assert.ok(!JSON.stringify(o).includes("Awa"));
   });
 
@@ -1126,10 +1163,10 @@ describe("words: dates, ranks, values", () => {
         "1 baril, 1 carton · Bronx, NY 10456 · Répondez avant ven. 4 déc., " +
         "18:00"],
       ["ask_list_price", "Your list price was sent",
-        `${what} · Bronx, NY 10456 · $175.00 · You can lower it until ` +
+        `${what} · Bronx, NY 10456 · $175.00 · You can change it until ` +
         "Fri, Dec 4, 6:00 PM",
         "Votre prix de liste a été envoyé",
-        "1 baril, 1 carton · Bronx, NY 10456 · 175,00 $ · Baissez-le " +
+        "1 baril, 1 carton · Bronx, NY 10456 · 175,00 $ · Modifiez-le " +
         "avant ven. 4 déc., 18:00"],
       ["ask_won", "The customer chose you",
         `Fatou Diallo · ${what} · R-48KQ2`, "Le client vous a choisi",
@@ -1257,5 +1294,170 @@ describe("what package_requests.js now does for an ask", () => {
       "pickup_window_invalid"]);
     assert.deepEqual(pr.cleanWhen({}, {option, handoff: "nope",
       nowMs: T0}).errors, []);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// docs/REQUEST_FIXES.md (owner, 2026-12-18): a question about one item, a
+// line a business cannot take, a raised price with its reason.
+// ---------------------------------------------------------------------------
+
+describe("a question about one item", () => {
+  it("is worded in both languages with the item first", () => {
+    const q = asks.newQuestion(child("a"), {pieceId: "p2",
+      asks: ["photo", "what"], text: " One carton? "},
+    {id: "q1", byName: "Awa", nowMs: T0 + HOUR});
+    assert.equal(q.text,
+        "\"Shoes\": What is it? Please send a photo. One carton?");
+    assert.equal(q.textFr,
+        "« Shoes » : C'est quoi ? Merci d'envoyer une photo. One carton?");
+    assert.deepEqual([q.pieceId, q.asks, q.words, q.answer, q.photoAtMs],
+        ["p2", ["what", "photo"], "One carton?", "", 0]);
+  });
+  it("a piece with no description is called by its kind", () => {
+    const q = asks.newQuestion(child("a"), {pieceId: "p1", asks: ["count"]},
+        {id: "q1", byName: "Awa", nowMs: T0});
+    assert.equal(q.text, "\"Barrel\": How many are there?");
+    assert.equal(q.textFr, "« Baril » : Combien y en a-t-il ?");
+  });
+  it("a general question keeps the business's own words", () => {
+    const q = asks.newQuestion(child("a"), {text: "Is it a gift?",
+      asks: ["what"]}, {id: "q1", byName: "Awa", nowMs: T0});
+    assert.deepEqual([q.text, q.textFr, q.pieceId, q.asks],
+        ["Is it a gift?", "Is it a gift?", "", []]);
+  });
+  it("never passes the template's 300 characters", () => {
+    const q = asks.newQuestion(child("a"), {pieceId: "p2", asks: ["what"],
+      text: "x".repeat(300)}, {id: "q1", byName: "", nowMs: T0});
+    assert.equal(q.text.length, 300);
+  });
+  it("a photo of the item answers the question that asked for one", () => {
+    const c = child("a", {ask: {...child("a").ask, questions: [
+      {id: "q1", pieceId: "p2", asks: ["what", "photo"], answer: "",
+        answeredAtMs: 0, photoAtMs: 0},
+      {id: "q2", pieceId: "p1", asks: ["photo"], answer: "",
+        answeredAtMs: 0, photoAtMs: 0}]}});
+    const next = asks.questionPhotoPatch(c, "p2", T0 + 2 * HOUR);
+    assert.equal(next.questions[0].photoAtMs, T0 + 2 * HOUR);
+    assert.equal(next.questions[0].answeredAtMs, T0 + 2 * HOUR);
+    assert.equal(next.questions[1].photoAtMs, 0);
+    assert.equal(asks.questionAnswered(next.questions[0]), true);
+    // No question asked for a photo of that item: nothing to mark.
+    assert.equal(asks.questionPhotoPatch(child("a"), "p2", T0), null);
+    assert.equal(asks.questionPhotoPatch(c, "p9", T0), null);
+  });
+  it("the customer's words reach the item and every open question on it",
+      () => {
+        const c = child("b", {ask: {...child("b").ask, questions: [
+          {id: "q7", pieceId: "p2", asks: ["what"], answer: "",
+            answeredAtMs: 0},
+          {id: "q8", pieceId: "p1", asks: ["what"], answer: "",
+            answeredAtMs: 0}]}});
+        const shared = asks.shareAnswerPatch(c, "p2", " Work gloves ",
+            T0 + HOUR);
+        assert.equal(shared.pieces[1].said, "Work gloves");
+        assert.equal(shared.pieces[0].said, undefined);
+        assert.equal(shared.ask.questions[0].answer, "Work gloves");
+        assert.equal(shared.ask.questions[1].answer, "");
+        assert.equal(shared.answered, true);
+        // A business that asked nothing still sees what was said.
+        const quiet = asks.shareAnswerPatch(child("c"), "p2", "Work gloves",
+            T0);
+        assert.equal(quiet.pieces[1].said, "Work gloves");
+        assert.equal(quiet.answered, false);
+        assert.equal(asks.shareAnswerPatch(child("c"), "", "x", T0), null);
+        assert.equal(asks.shareAnswerPatch(child("c"), "p9", "x", T0), null);
+      });
+  it("the WhatsApp message carries each language's own words", () => {
+    const c = child("a", {ask: {...child("a").ask, questions: [
+      asks.newQuestion(child("a"), {pieceId: "p2", asks: ["what"]},
+          {id: "q1", byName: "Awa", nowMs: T0})]}});
+    const v = asks.askMessageValues(ask(), [c, child("b")],
+        "ask_question_q1", T0 + HOUR);
+    assert.equal(v.question, "\"Shoes\": What is it?");
+    assert.equal(v.questionFr, "« Shoes » : C'est quoi ?");
+    assert.equal(v.business, "Company A");
+  });
+});
+
+describe("a line the business cannot take, on the customer's page", () => {
+  const partial = (id, cents) => priced(id, cents, T0 + HOUR, {
+    estimate: {version: 1, totalCents: cents, sentAtMs: T0 + HOUR,
+      pieces: [{id: "p1", cents}, {id: "p2", cents: 0, declined: true}],
+      pickupFeeCents: 0, note: "Fragile items welcome"}});
+  const viewOf = (list, extras = {}) => asks.askView(ask(), list,
+      {options: {}, ...extras}, T0 + 2 * HOUR);
+
+  it("names what is left out and how many it takes", () => {
+    const o = viewOf([partial("a", 4000), child("b")],
+        {partialAware: true}).offers[0];
+    assert.deepEqual(o.takes, {count: 1, of: 2});
+    assert.deepEqual(o.declined, [{id: "p2", kind: "box",
+      description: "Shoes"}]);
+    assert.deepEqual(o.pieces, [{id: "p1", cents: 4000}]);
+    assert.equal(o.note, "Fragile items welcome");
+    assert.equal(o.clarity.pieces.length, 1);
+  });
+  it("an older page or app reads it in the note", () => {
+    const o = viewOf([partial("a", 4000), child("b")]).offers[0];
+    assert.equal(o.note, "Cannot take: Shoes. Fragile items welcome");
+    const fr = asks.askView(ask({language: "fr"}),
+        [partial("a", 4000), child("b")], {options: {}}, T0 + 2 * HOUR);
+    assert.equal(fr.offers[0].note,
+        "Ne prend pas : Shoes. Fragile items welcome");
+  });
+  it("a price for everything comes before a lower price for less", () => {
+    const v = viewOf([partial("a", 4000), priced("b", 9000), child("c")]);
+    assert.deepEqual(v.offers.map((o) => o.businessId), ["b", "a", "c"]);
+    assert.equal(v.lowestCents, 9000);
+    const m = asks.askMessageValues(ask(),
+        [partial("a", 4000), priced("b", 9000)], "ask_first", T0 + HOUR);
+    assert.equal(m.lowestEn, "$90.00");
+    // Only partial prices: the lowest of them is what there is.
+    const only = asks.askMessageValues(ask(), [partial("a", 4000)],
+        "ask_first", T0 + HOUR);
+    assert.equal(only.lowestEn, "$40.00");
+  });
+  it("a full offer takes everything", () => {
+    const o = viewOf([priced("a", 5000)]).offers[0];
+    assert.deepEqual(o.takes, {count: 2, of: 2});
+    assert.deepEqual(o.declined, []);
+    assert.deepEqual(o.raises, []);
+  });
+});
+
+describe("a raised price, on the customer's page and in messages", () => {
+  it("shows every raise with old price, new price and reason", () => {
+    const raised = priced("a", 101500, T0 + 3 * HOUR, {estimateHistory: [
+      {version: 1, totalCents: 7500, sentAtMs: T0 + HOUR},
+      {version: 2, totalCents: 101500, sentAtMs: T0 + 3 * HOUR,
+        raise: {fromCents: 7500, reason: "more_items", text: ""}}]});
+    const o = asks.askView(ask(), [raised], {options: {}},
+        T0 + 4 * HOUR).offers[0];
+    assert.deepEqual(o.raises, [{fromCents: 7500, toCents: 101500,
+      reason: "more_items", text: "",
+      at: new Date(T0 + 3 * HOUR).toISOString()}]);
+  });
+  it("words the changed-offer message and notification", () => {
+    const v = asks.askMessageValues(ask(), [priced("a", 5000),
+      priced("b", 6000)], "ask_changed", T0 + HOUR);
+    assert.equal(v.pricesEn,
+        "a business changed its offer (2 prices are ready)");
+    assert.equal(v.pricesFr,
+        "une entreprise a modifié son offre (2 prix sont prêts)");
+    assert.deepEqual(asks.askChangedPushText(ask(), "en"), {
+      title: "An offer changed",
+      body: "A business changed its offer for your package to Guinea. " +
+        "Tap to see the new price."});
+    assert.deepEqual(asks.askChangedPushText(ask(), "fr", "Guinée"), {
+      title: "Une offre a changé",
+      body: "Une entreprise a modifié son offre pour votre envoi vers " +
+        "Guinée. Touchez pour voir le nouveau prix."});
+  });
+  it("a photo answer is worded for the business", () => {
+    assert.equal(asks.askNotificationText("ask_answer", child("a"), "en",
+        {photo: true}).body.startsWith("Photo added"), true);
+    assert.equal(asks.askNotificationText("ask_answer", child("a"), "fr",
+        {photo: true}).body.startsWith("Photo ajoutée"), true);
   });
 });

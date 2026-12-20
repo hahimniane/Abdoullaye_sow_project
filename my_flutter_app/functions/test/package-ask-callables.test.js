@@ -505,51 +505,74 @@ describe("creating an ask", () => {
 });
 
 describe("the business side", () => {
-  it("sends a lower price, never a higher one, without contact details",
-      async () => {
-        const sent = await ask(["A", "B", "C"]);
-        const a = await childOf(sent.askId, "A");
-        const c = await childOf(sent.askId, "C");
-        assert.equal(await reasonOf(staff("A", "sendPackageEstimate",
-            {requestId: a.id, baseVersion: 1,
-              pieces: [{id: "p1", cents: 9000}]})),
-        "ask_price_higher");
-        assert.deepEqual(await reasonsOf(staff("A", "sendPackageEstimate",
-            {requestId: a.id, baseVersion: 1,
-              pieces: [{id: "p1", cents: 7500}],
-              note: "call me on 646 555 0123"})), ["ask_no_contact"]);
-        const lowered = await staff("A", "sendPackageEstimate",
-            {requestId: a.id, baseVersion: 1,
-              pieces: [{id: "p1", cents: 7500}],
-              note: "Two phones, 24 x 18 x 18"});
-        assert.equal(lowered.totalCents, 7500);
-        const storedA = await db.collection("packageRequests").doc(a.id)
-            .get();
-        assert.equal(storedA.data().ask.listPriceAuto, false);
-        // The customer is told by the ask, not by a message per price.
-        assert.equal((await db.collection("containerUpdates")
-            .doc(`req_${a.id}_estimate_v2`).get()).exists, false);
-        // A silent business sends its first price: counted as an answer.
-        const before = await statsOf("C");
-        const first = await staff("C", "sendPackageEstimate",
-            {requestId: c.id, baseVersion: 0,
-              pieces: [{id: "p1", cents: 6500}]});
-        assert.equal(first.status, "estimate_sent");
-        const after = await statsOf("C");
-        assert.equal(after.months[monthKey()].priced,
-            (before.months?.[monthKey()]?.priced || 0) + 1);
-        assert.equal(after.missStreak, 0);
-        // Nothing but the ask's own messages: a summary once everyone spoke.
-        const view1 = await view(sent.token);
-        assert.equal(view1.pricedCount, 3);
-        assert.equal(view1.lowestCents, 6500);
-        // Other businesses' prices never show to a business: the child holds
-        // only its own. A whole number only: timestamps like 1796617500123
-        // hold "7500" too (failed CI on 2026-12-07).
-        assert.doesNotMatch(JSON.stringify(await db
-            .collection("packageRequests").doc(c.id).get()
-            .then((d) => d.data())), /(^|[^0-9])7500([^0-9]|$)/);
-      });
+  it("sends a lower price freely, a higher one only with a reason, and " +
+      "never contact details", async () => {
+    const sent = await ask(["A", "B", "C"]);
+    const a = await childOf(sent.askId, "A");
+    const c = await childOf(sent.askId, "C");
+    assert.deepEqual(await reasonsOf(staff("A", "sendPackageEstimate",
+        {requestId: a.id, baseVersion: 1,
+          pieces: [{id: "p1", cents: 9000}]})),
+    ["raise_reason_required"]);
+    assert.deepEqual(await reasonsOf(staff("A", "sendPackageEstimate",
+        {requestId: a.id, baseVersion: 1,
+          pieces: [{id: "p1", cents: 9000}],
+          raise: {reason: "other", text: ""}})),
+    ["raise_reason_invalid"]);
+    assert.deepEqual(await reasonsOf(staff("A", "sendPackageEstimate",
+        {requestId: a.id, baseVersion: 1,
+          pieces: [{id: "p1", cents: 7500}],
+          note: "call me on 646 555 0123"})), ["ask_no_contact"]);
+    const lowered = await staff("A", "sendPackageEstimate",
+        {requestId: a.id, baseVersion: 1,
+          pieces: [{id: "p1", cents: 7500}],
+          note: "Two phones, 24 x 18 x 18"});
+    assert.equal(lowered.totalCents, 7500);
+    const storedA = await db.collection("packageRequests").doc(a.id)
+        .get();
+    assert.equal(storedA.data().ask.listPriceAuto, false);
+    assert.equal(storedA.data().estimate.raise, undefined);
+    // A wrong price is corrected upward with a reason; the customer
+    // sees the old price, the new one and why.
+    const raised = await staff("A", "sendPackageEstimate",
+        {requestId: a.id, baseVersion: 2,
+          pieces: [{id: "p1", cents: 8200}],
+          raise: {reason: "typo", text: ""}});
+    assert.equal(raised.totalCents, 8200);
+    assert.deepEqual((await db.collection("packageRequests").doc(a.id)
+        .get()).data().estimate.raise,
+    {fromCents: 7500, reason: "typo", text: ""});
+    const shown = (await view(sent.token)).offers
+        .find((o) => o.requestId === a.id);
+    assert.deepEqual(shown.raises.map((r) => [r.fromCents, r.toCents,
+      r.reason]), [[7500, 8200, "typo"]]);
+    // The customer is told an offer changed: a WhatsApp row for the ask.
+    assert.ok((await rowsOf(sent.askId)).some((r) =>
+      r.update === "ask_changed"));
+    // The customer is told by the ask, not by a message per price.
+    assert.equal((await db.collection("containerUpdates")
+        .doc(`req_${a.id}_estimate_v2`).get()).exists, false);
+    // A silent business sends its first price: counted as an answer.
+    const before = await statsOf("C");
+    const first = await staff("C", "sendPackageEstimate",
+        {requestId: c.id, baseVersion: 0,
+          pieces: [{id: "p1", cents: 6500}]});
+    assert.equal(first.status, "estimate_sent");
+    const after = await statsOf("C");
+    assert.equal(after.months[monthKey()].priced,
+        (before.months?.[monthKey()]?.priced || 0) + 1);
+    assert.equal(after.missStreak, 0);
+    // Nothing but the ask's own messages: a summary once everyone spoke.
+    const view1 = await view(sent.token);
+    assert.equal(view1.pricedCount, 3);
+    assert.equal(view1.lowestCents, 6500);
+    // Other businesses' prices never show to a business: the child holds
+    // only its own. A whole number only: timestamps like 1796617500123
+    // hold "7500" too (failed CI on 2026-12-07).
+    assert.doesNotMatch(JSON.stringify(await db
+        .collection("packageRequests").doc(c.id).get()
+        .then((d) => d.data())), /(^|[^0-9])7500([^0-9]|$)/);
+  });
 
   it("refuses a price after the ask closed", async () => {
     const sent = await ask(["C", "E"]);
@@ -610,12 +633,17 @@ describe("the business side", () => {
     assert.equal(row.data().askId, sent.askId);
     await staff("C", "sendPackageEstimate", {requestId: c.id,
       action: "question", text: "And the size?"});
+    // Six questions at most for one business.
+    for (const text of ["Three?", "Four?", "Five?", "Six?"]) {
+      await staff("C", "sendPackageEstimate", {requestId: c.id,
+        action: "question", text});
+    }
     assert.equal(await reasonOf(staff("C", "sendPackageEstimate",
         {requestId: c.id, action: "question", text: "One more?"})),
     "ask_question_limit");
     const page = await view(sent.token);
     const offer = page.offers.find((o) => o.requestId === c.id);
-    assert.equal(offer.questions.length, 2);
+    assert.equal(offer.questions.length, 6);
     assert.equal(offer.questions[0].answer, "");
     // The customer answers.
     assert.equal(await reasonOf(act(sent.token, {action: "answer",
@@ -639,6 +667,121 @@ describe("the business side", () => {
     assert.equal((await view(sent.token)).offers
         .find((o) => o.requestId === c.id).questions[0].answer,
     "About 20 kg");
+  });
+
+  it("asks about one item; the answer and the photo reach every business",
+      async () => {
+        const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+          Buffer.alloc(300, 9)]).toString("base64");
+        const sent = await ask(["C", "E"]);
+        const c = await childOf(sent.askId, "C");
+        const e = await childOf(sent.askId, "E");
+        assert.deepEqual(await reasonsOf(staff("C", "sendPackageEstimate",
+            {requestId: c.id, action: "question", pieceId: "p9",
+              asks: ["what"]})), ["question_piece_unknown"]);
+        assert.deepEqual(await reasonsOf(staff("C", "sendPackageEstimate",
+            {requestId: c.id, action: "question", pieceId: "p1",
+              asks: []})), ["question_required"]);
+        const asked = await staff("C", "sendPackageEstimate",
+            {requestId: c.id, action: "question", pieceId: "p1",
+              asks: ["what", "photo"]});
+        const afterAsk = await childOf(sent.askId, "C");
+        assert.equal(afterAsk.ask.questions[0].text,
+            "\"Phones\": What is it? Please send a photo.");
+        assert.equal(afterAsk.ask.questions[0].textFr,
+            "« Phones » : C'est quoi ? Merci d'envoyer une photo.");
+        assert.deepEqual([afterAsk.photoAsk.pieceIds,
+          afterAsk.photoAsk.source], [["p1"], "business"]);
+        // One open question per item.
+        assert.equal(await reasonOf(staff("C", "sendPackageEstimate",
+            {requestId: c.id, action: "question", pieceId: "p1",
+              asks: ["size"]})), "ask_question_open");
+        const other = await staff("E", "sendPackageEstimate",
+            {requestId: e.id, action: "question", pieceId: "p1",
+              asks: ["what"]});
+        const page = await view(sent.token);
+        assert.equal(page.photoAskOpen, true);
+        const shownQ = page.offers.find((o) => o.requestId === c.id)
+            .questions[0];
+        assert.deepEqual([shownQ.pieceId, shownQ.asks, shownQ.answered],
+            ["p1", ["what", "photo"], false]);
+        // The customer answers one business: both read it, on the item.
+        await act(sent.token, {action: "answer", requestId: c.id,
+          questionId: asked.questionId, text: "Two iPhones"});
+        const [c2, e2] = [await childOf(sent.askId, "C"),
+          await childOf(sent.askId, "E")];
+        assert.equal(c2.pieces[0].said, "Two iPhones");
+        assert.equal(e2.pieces[0].said, "Two iPhones");
+        assert.equal(c2.ask.questions[0].answer, "Two iPhones");
+        assert.equal(e2.ask.questions.find((q) =>
+          q.id === other.questionId).answer, "Two iPhones");
+        for (const shop of ["C", "E"]) {
+          const told = (await bells(shop, "ask_answer")).filter((b) =>
+            b.data.requestId === (shop === "C" ? c.id : e.id));
+          assert.equal(told.length, 1, shop);
+        }
+        assert.equal((await view(sent.token)).pieces[0].said, "Two iPhones");
+        // The photo, sent from the question's own box, lands on that item
+        // for both businesses and marks the question.
+        const photo = await functions.addPackageRequestPhotoByToken.run({
+          data: {askToken: sent.token, imageBase64: JPEG, requestId: c.id,
+            pieceId: "p1"}, rawRequest: {}});
+        assert.equal(photo.success, true);
+        const [c3, e3] = [await childOf(sent.askId, "C"),
+          await childOf(sent.askId, "E")];
+        assert.equal(c3.pieces[0].photoPaths.length, 1);
+        assert.equal(e3.pieces[0].photoPaths.length, 1);
+        assert.ok(e3.pieces[0].photoPaths[0].startsWith(
+            `packageRequestPhotos/${e3.businessId}/`));
+        assert.ok(c3.ask.questions[0].photoAtMs > 0);
+        assert.equal((await view(sent.token)).offers
+            .find((o) => o.requestId === c.id).questions[0].photo, true);
+      });
+
+  it("prices some items and says which it cannot take; choosing it takes " +
+      "them off", async () => {
+    const two = [{kind: "box", description: "Phones"},
+      {kind: "box", description: "Glove"}];
+    const sent = await ask(["C", "E"], {piecesByBusiness: {
+      [ID.C]: two, [ID.E]: two}});
+    const c = await childOf(sent.askId, "C");
+    const e = await childOf(sent.askId, "E");
+    assert.deepEqual(await reasonsOf(staff("C", "sendPackageEstimate",
+        {requestId: c.id, baseVersion: 0, pieces: [
+          {id: "p1", declined: true}, {id: "p2", declined: true}]})),
+    ["estimate_all_declined"]);
+    const part = await staff("C", "sendPackageEstimate",
+        {requestId: c.id, baseVersion: 0, pieces: [
+          {id: "p1", cents: 5000}, {id: "p2", declined: true}]});
+    assert.equal(part.totalCents, 5000);
+    await staff("E", "sendPackageEstimate", {requestId: e.id,
+      baseVersion: 0, pieces: [{id: "p1", cents: 6000},
+        {id: "p2", cents: 3000}]});
+    const page = await call("getPackageRequestByToken",
+        {askToken: sent.token, partialAware: true}, "anon-view")
+        .then((r) => r.ask);
+    // The price for everything comes first, though it is higher.
+    assert.deepEqual(page.offers.map((o) => o.requestId), [e.id, c.id]);
+    assert.equal(page.lowestCents, 9000);
+    const offer = page.offers[1];
+    assert.deepEqual(offer.takes, {count: 1, of: 2});
+    assert.deepEqual(offer.declined.map((d) => d.description), ["Glove"]);
+    assert.equal(offer.note, "");
+    // A page that does not know refused lines reads them in the note.
+    assert.equal((await view(sent.token)).offers[1].note,
+        "Cannot take: Glove.");
+    // Taking the refused item after all is not a raise: no reason asked.
+    // (Left as it is here.) The customer chooses the partial price.
+    await act(sent.token, {action: "choose", requestId: c.id, version: 1,
+      when: {locationId: "default", plannedDate: todayPlus(3),
+        plannedWindow: {from: "10:00", to: "12:00"}}});
+    const chosen = await childOf(sent.askId, "C");
+    assert.equal(chosen.status, "confirmed");
+    assert.deepEqual(chosen.pieces.map((p) => p.description), ["Phones"]);
+    assert.equal(chosen.pieceCount, 1);
+    assert.deepEqual(chosen.removedPieces.map((p) => [p.description,
+      p.removedBy]), [["Glove", "business"]]);
+    assert.equal(chosen.confirmedTotalCents, 5000);
   });
 
   it("answers 'Not for us' without a reason, and counts it as an answer",
@@ -1107,6 +1250,40 @@ describe("choosing and switching", () => {
         assert.equal((await children(second.askId)).length, 3);
       });
 
+  // Owner, 2026-12-17: a request for a car that did not exist rang three
+  // businesses. A website car needs its photo; a car sent before the rule
+  // can still be asked again from its page, which has nowhere to add one.
+  it("refuses a website car without a photo, and still asks an older car " +
+      "again", async () => {
+    const gn = (shop) => db.collection("businesses").doc(ID[shop])
+        .collection("destinationCountries").doc("gn");
+    await Promise.all(["A", "B"].map((shop) =>
+      gn(shop).update({carTransportAvailable: true})));
+    try {
+      const car = {kind: "car",
+        car: {year: 2019, make: "Toyota", model: "Camry", runs: true}};
+      const cars = (extra = {}) => asksFor(["A", "B"], {
+        piecesByBusiness: {[ID.A]: [car], [ID.B]: [car]}, ...extra});
+      assert.deepEqual(await reasonsOf(call("submitPackageRequest", cars(),
+          "anon-car-1")), ["car_photo_required"]);
+      // The app's form cannot attach a car photo yet: not asked there.
+      const sent = await call("submitPackageRequest",
+          cars({channel: "app"}), "anon-car-2");
+      assert.equal(sent.count, 2);
+      // As if the website had sent it before the rule.
+      await db.collection("packageAsks").doc(sent.askId)
+          .update({channel: "web"});
+      await age(sent.askId, 49 * HOUR);
+      const second = await act(sent.token, {action: "ask_again"});
+      assert.equal(second.ask, true);
+      assert.equal(second.count, 2);
+      assert.equal((await askDoc(second.askId)).channel, "web");
+    } finally {
+      await Promise.all(["A", "B"].map((shop) => gn(shop).update(
+          {carTransportAvailable: admin.firestore.FieldValue.delete()})));
+    }
+  });
+
   it("cancels an ask nobody was chosen in", async () => {
     const sent = await ask(["A", "B", "C"]);
     const done = await act(sent.token, {action: "cancel"});
@@ -1329,5 +1506,200 @@ describe("the WhatsApp form's finish", () => {
     } finally {
       disconnectWhatsApp();
     }
+  });
+});
+
+// "Ask for a better price" (docs/ASK_DISCOUNT.md): the customer types the
+// price they want once; the business says yes, a counter, or best price.
+describe("asking for a better price", () => {
+  const when = () => ({locationId: "default", plannedDate: todayPlus(3),
+    plannedWindow: {from: "10:00", to: "12:00"}});
+  const askFor = (token, requestId, cents) => call("askBetterPrice",
+      {askToken: token, requestId, cents}, "anon-bargain");
+  const answer = (shop, requestId, data) => staff(shop,
+      "answerBetterPrice", {requestId, ...data});
+  const offerOf = async (token, requestId) => (await view(token)).offers
+      .find((o) => o.requestId === requestId);
+
+  it("asks, the business says yes, the total is lowered and the " +
+      "customer can choose it", async () => {
+    const sent = await ask(["A", "B"]);
+    const a = await childOf(sent.askId, "A");
+    const total = a.estimate.totalCents;
+    const floor = Math.ceil(total * 0.9);
+    // Not lower, below the floor, not a number: refused.
+    assert.equal(await reasonOf(askFor(sent.token, a.id, total)),
+        "bargain_not_lower");
+    assert.equal(await reasonOf(askFor(sent.token, a.id, floor - 1)),
+        "bargain_too_low");
+    assert.equal(await reasonOf(askFor(sent.token, a.id, 0)),
+        "bargain_too_low");
+    // The wrong ask link is not the customer of this request.
+    assert.equal(await reasonOf(call("askBetterPrice", {askToken:
+      "z".repeat(43), requestId: a.id, cents: floor}, "anon-bargain")),
+    "ask_not_found");
+    const open = await offerOf(sent.token, a.id);
+    assert.equal(open.bargainOpen, true);
+    assert.equal("bargainFloorCents" in open, false);
+    assert.equal("bargainMaxPercent" in open, false);
+    assert.equal(open.bargainClosedReason, "");
+    const asked = await askFor(sent.token, a.id, floor + 100);
+    assert.equal(asked.ok, true);
+    assert.equal(asked.bargain.state, "waiting");
+    assert.equal(asked.bargain.askedCents, floor + 100);
+    assert.equal(asked.bargain.fromCents, total);
+    assert.equal(await reasonOf(askFor(sent.token, a.id, floor + 200)),
+        "bargain_used");
+    // The customer's page: waiting, no second ask, the old price stays
+    // choosable, the other business is not told.
+    const waiting = await offerOf(sent.token, a.id);
+    assert.equal(waiting.bargain.state, "waiting");
+    assert.equal(waiting.bargain.answeredByUid, undefined);
+    assert.equal(waiting.bargainOpen, false);
+    assert.equal(waiting.bargainClosedReason, "used");
+    assert.equal(waiting.choosable, true);
+    const b = await childOf(sent.askId, "B");
+    assert.equal(b.bargain, undefined);
+    assert.equal((await offerOf(sent.token, b.id)).bargainOpen, true);
+    // The business answers: a counter must sit strictly between.
+    assert.equal(await reasonOf(answer("A", a.id, {answer: "counter",
+      cents: floor + 100})), "bargain_counter_invalid");
+    assert.equal(await reasonOf(answer("A", a.id, {answer: "counter",
+      cents: total})), "bargain_counter_invalid");
+    const yes = await answer("A", a.id, {answer: "yes"});
+    assert.equal(yes.ok, true);
+    assert.equal(yes.totalCents, floor + 100);
+    assert.equal(yes.bargain.state, "yes");
+    assert.equal(await reasonOf(answer("A", a.id, {answer: "best"})),
+        "bargain_answered");
+    const stored = await childOf(sent.askId, "A");
+    assert.equal(stored.estimate.totalCents, floor + 100);
+    assert.equal(stored.estimate.version, 2);
+    assert.equal(stored.estimate.oneTotal, true);
+    assert.equal(stored.estimateHistory.at(-1).totalCents, floor + 100);
+    assert.equal(stored.bargain.answeredCents, floor + 100);
+    assert.ok(stored.history.some((h) => h.action === "bargain_asked"));
+    assert.ok(stored.history.some((h) => h.action === "bargain_answered"));
+    // The customer is told the offer changed.
+    assert.ok((await rowsOf(sent.askId)).some((r) =>
+      r.update === "ask_changed"));
+    const shown = await offerOf(sent.token, a.id);
+    assert.equal(shown.totalCents, floor + 100);
+    assert.equal(shown.version, 2);
+    assert.equal(shown.bargain.state, "yes");
+    assert.equal(shown.bargain.answeredCents, floor + 100);
+    assert.equal(shown.clarity.savedCents, total - (floor + 100));
+    // The old version is refused; the new one can be chosen.
+    assert.equal(await reasonOf(act(sent.token, {action: "choose",
+      requestId: a.id, version: 1, when: when()})), "estimate_changed");
+    const chosen = await act(sent.token, {action: "choose",
+      requestId: a.id, version: 2, when: when()});
+    assert.equal(chosen.success, true);
+    assert.equal((await childOf(sent.askId, "A"))
+        .confirmedTotalCents, floor + 100);
+    // Agreed: the other business can no longer be asked.
+    assert.equal(await reasonOf(askFor(sent.token, b.id, floor)),
+        "bargain_agreed");
+  });
+
+  it("accepts the ask page token with the ask id, as the app sends it",
+      async () => {
+        const sent = await ask(["A", "B"]);
+        const a = await childOf(sent.askId, "A");
+        const floor = Math.ceil(a.estimate.totalCents * 0.9);
+        try {
+          await call("askBetterPrice", {requestId: a.id, token: sent.token,
+            askId: sent.askId, cents: floor - 1}, "anon-bargain");
+          assert.fail("should refuse");
+        } catch (error) {
+          assert.equal(error.details.reason, "bargain_too_low");
+          assert.equal(error.details.triesLeft, 2);
+          assert.equal("floorCents" in error.details, false);
+        }
+        assert.equal(await reasonOf(call("askBetterPrice", {requestId: a.id,
+          token: sent.token, askId: "other-ask", cents: floor},
+        "anon-bargain")), "ask_not_found");
+        const ok = await call("askBetterPrice", {requestId: a.id,
+          token: sent.token, askId: sent.askId, cents: floor},
+        "anon-bargain");
+        assert.equal(ok.bargain.state, "waiting");
+      });
+
+  it("counters, keeps the best price, hides in the last 2 hours and " +
+      "obeys the business's setting", async () => {
+    const sent = await ask(["A", "B"]);
+    const a = await childOf(sent.askId, "A");
+    const b = await childOf(sent.askId, "B");
+    const total = a.estimate.totalCents;
+    const floor = Math.ceil(total * 0.9);
+    await askFor(sent.token, a.id, floor);
+    const counter = await answer("A", a.id, {answer: "counter",
+      cents: floor + 300});
+    assert.equal(counter.totalCents, floor + 300);
+    assert.equal((await childOf(sent.askId, "A")).estimate.totalCents,
+        floor + 300);
+    // "This is my best price": nothing changes but the answer.
+    const bTotal = b.estimate.totalCents;
+    await askFor(sent.token, b.id, Math.ceil(bTotal * 0.9));
+    const best = await answer("B", b.id, {answer: "best"});
+    assert.equal(best.totalCents, bTotal);
+    assert.equal(best.bargain.state, "best");
+    const after = await childOf(sent.askId, "B");
+    assert.equal(after.estimate.version, 1);
+    assert.equal(after.bargain.answeredCents, undefined);
+    // Too late: the last 2 hours of the comparison.
+    const sent2 = await ask(["A", "B"]);
+    const a2 = await childOf(sent2.askId, "A");
+    await db.collection("packageRequests").doc(a2.id).update(
+        {"ask.endsAtMs": Date.now() + HOUR});
+    assert.equal(await reasonOf(askFor(sent2.token, a2.id,
+        Math.ceil(a2.estimate.totalCents * 0.95))), "bargain_late");
+    assert.equal((await offerOf(sent2.token, a2.id)).bargainClosedReason,
+        "late");
+    // The business's setting: invalid refused; off hides; 20% moves floor.
+    const settings = (bargain) => call("setPackageRequestSettings",
+        {businessId: ID.B, acceptRequests: true, openingHours:
+          {default: WEEK}, pickup: {enabled: true, areas: "Bronx, Queens"},
+        cardBarrelBooking: false, ...(bargain ? {bargain} : {})},
+        OWNER.B, {});
+    assert.equal(await reasonOf(settings({on: true, maxPercent: 3})),
+        "bargain_setting_invalid");
+    await settings({on: false, maxPercent: 10});
+    const sent3 = await ask(["A", "B"]);
+    const b3 = await childOf(sent3.askId, "B");
+    assert.equal(await reasonOf(askFor(sent3.token, b3.id,
+        Math.ceil(b3.estimate.totalCents * 0.95))), "bargain_off");
+    assert.equal((await offerOf(sent3.token, b3.id)).bargainClosedReason,
+        "off");
+    // An older page saves without `bargain`: the setting is kept.
+    await settings(null);
+    assert.equal((await db.collection("businesses").doc(ID.B).get())
+        .data().packageRequestSettings.bargain.on, false);
+    await settings({on: true, maxPercent: 20});
+    const sent4 = await ask(["A", "B"]);
+    const b4 = await childOf(sent4.askId, "B");
+    const seen = await offerOf(sent4.token, b4.id);
+    // The customer never sees the business's limit.
+    assert.equal(seen.bargainMaxPercent, undefined);
+    assert.equal(seen.bargainFloorCents, undefined);
+    assert.equal(seen.bargainOpen, true);
+    // 15% off fits a 20% setting (it would be too low under 10%).
+    await askFor(sent4.token, b4.id, Math.ceil(b4.estimate.totalCents * 0.85));
+    assert.equal((await offerOf(sent4.token, b4.id)).bargain.state,
+        "waiting");
+    await settings({on: true, maxPercent: 10});
+  });
+
+  it("a new price while the customer waits is the answer", async () => {
+    const sent = await ask(["A", "B"]);
+    const a = await childOf(sent.askId, "A");
+    const total = a.estimate.totalCents;
+    const target = Math.ceil(total * 0.9);
+    await askFor(sent.token, a.id, target);
+    await staff("A", "sendPackageEstimate", {requestId: a.id,
+      baseVersion: 1, pieces: [{id: "p1", cents: target - 100}]});
+    const stored = await childOf(sent.askId, "A");
+    assert.equal(stored.bargain.state, "yes");
+    assert.equal(stored.bargain.answeredCents, target - 100);
   });
 });

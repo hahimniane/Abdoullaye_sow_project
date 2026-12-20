@@ -1,10 +1,14 @@
 "use client";
 
 import { AskPhotoUpload } from "@/components/ask-photo-upload";
+import { GetAppBanner } from "@/components/get-app-banner";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
-import { ForAllNote, SavingNote } from "@/components/price-clarity";
+import { BargainBlock } from "@/components/bargain-block";
+import { TalkButton } from "@/components/request-messages";
+import { askFailureOf, askPayload as bargainAskPayload, type AskFailure } from "@/lib/package-bargain";
+import { ForAllNote, PriceRaiseNote, SavingNote } from "@/components/price-clarity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, MapPin, Phone, RefreshCw, Star, Store } from "lucide-react";
@@ -57,12 +61,17 @@ import {
   timeLeftText,
   whenHeadingText,
   youChoseText,
+  leavesOutText,
+  questionText,
+  questionWantsPhoto,
+  questionWantsWords,
+  takesText,
   type AskOffer,
   type AskView,
   type ChooseWhen,
   type OfferSort,
 } from "@/lib/package-ask";
-import { pieceSummaryText } from "@/lib/line-pieces";
+import { requestSummaryText } from "@/lib/package-box";
 import { carName } from "@/lib/package-cars";
 import {
   REQUEST_ERROR_MESSAGES,
@@ -95,7 +104,7 @@ async function call<T>(name: string, data: Record<string, unknown>): Promise<T> 
 type Busy = "" | "choose" | "ask_again" | "cancel" | `answer:${string}`;
 
 function itemsText(view: AskView, lang: Lang): string {
-  const summary = pieceSummaryText(view.pieces, lang) || piecesCountText(view.pieces.length, lang);
+  const summary = requestSummaryText(view.pieces, lang) || piecesCountText(view.pieces.length, lang);
   // The cars by name ("2015 Toyota Camry"), after the counts.
   const cars = view.pieces.map((piece) => (piece.car ? carName(piece.car) : "")).filter(Boolean);
   return cars.length ? `${summary} (${cars.join(", ")})` : summary;
@@ -270,10 +279,24 @@ export function PackageAskPage({ token }: { token: string }) {
     });
   }
 
+  /** "Ask for a better price" to one business: "" when sent, else the refusal in words. */
+  async function askBetter(offer: AskOffer, cents: number): Promise<AskFailure | null> {
+    try {
+      await call("askBetterPrice", bargainAskPayload({ requestId: offer.requestId, cents, token, askId: view?.id }));
+      await load(true);
+      return null;
+    } catch (err) {
+      const failure = requestFailure(err);
+      const refusal = askRefusal(failure.reason);
+      if ((failure.reason.startsWith("bargain_") && failure.reason !== "bargain_too_low") || refusal.reload) await load(true);
+      return askFailureOf({ ...failure, message: refusal.message || failure.message });
+    }
+  }
+
   async function sendAnswer(offer: AskOffer, questionId: string) {
     const text = (answers[questionId] ?? "").trim();
     if (!text) {
-      setError(REQUEST_ERROR_MESSAGES.question_required);
+      setError(REQUEST_ERROR_MESSAGES.answer_required);
       return;
     }
     await run(`answer:${questionId}`, async () => {
@@ -326,6 +349,8 @@ export function PackageAskPage({ token }: { token: string }) {
         <p className="pkr-sent-total" data-no-translate>{offerPriceText(choosing, lang)}</p>
         <SavingNote clarity={choosing.clarity} lang={lang} totalCents={choosing.totalCents} />
         <ForAllNote clarity={choosing.clarity} />
+        {choosing.declined.length > 0 && <p className="pkr-banner warn" data-no-translate role="status">{leavesOutText(choosing, lang)}</p>}
+        <PriceRaiseNote lang={lang} raises={choosing.raises} totalCents={choosing.totalCents} />
         {view.photoAskOpen && <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} />}
       {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
         {!collect && choosing.when.locations.length > 1 && (
@@ -557,7 +582,24 @@ export function PackageAskPage({ token }: { token: string }) {
                   label && <span className="pkr-ask-label">{label === "waiting" && <Clock3 aria-hidden="true" size={14} />} {OFFER_LABEL_TEXT[label]}</span>
                 )}
               </div>
+              {offer.totalCents !== null && offer.state !== "declined" && takesText(offer, lang) && (
+                <p className="pkr-ask-takes" data-no-translate>{takesText(offer, lang)}</p>
+              )}
+              {offer.totalCents !== null && offer.state !== "declined" && <PriceRaiseNote lang={lang} raises={offer.raises} totalCents={offer.totalCents} />}
               {offer.note && <p className="pkr-note" data-no-translate>{offer.note}</p>}
+              {offer.totalCents !== null && offer.state !== "declined" && offer.state !== "chosen" && view.status === "open" && (
+                <BargainBlock disabled={busy !== ""} businessName={offer.businessName} info={offer.bargain} lang={lang} onAsk={(cents) => askBetter(offer, cents)} totalCents={offer.totalCents} />
+              )}
+              {offer.state !== "declined" && offer.messages && (offer.messages.open || offer.messages.count > 0) && (
+                <TalkButton
+                  base={{ requestId: offer.requestId, businessId: offer.businessId, token, askId: view.id }}
+                  businessName={offer.businessName}
+                  chosenBusiness={offer.messages.closedReason === "chosen_other" ? view.chosen?.businessName ?? "" : ""}
+                  hidePhone={!view.chosen}
+                  lang={lang}
+                  summary={offer.messages}
+                />
+              )}
               {(badge || offer.state === "chosen" || mayChoose(view, offer)) && (
                 <div className="pkr-ask-card-foot">
                   {offer.state === "chosen" ? <span className="pkr-tag">Your choice</span> : badge ? <span className="pkr-tag">{OFFER_BADGE_TEXT[badge]}</span> : <span />}
@@ -581,10 +623,13 @@ export function PackageAskPage({ token }: { token: string }) {
               {offer.questions.map((q) => (
                 <div className="pkr-ask-question" key={q.id}>
                   <small data-no-translate>{questionFromText(offer.businessName, lang)}</small>
-                  <p data-no-translate>{q.text}</p>
-                  {q.answer ? (
-                    <p className="pkr-hint"><span>Your answer:</span> <span data-no-translate>{q.answer}</span></p>
-                  ) : (
+                  <p data-no-translate>{questionText(q, lang)}</p>
+                  {q.answer && <p className="pkr-hint"><span>Your answer:</span> <span data-no-translate>{q.answer}</span></p>}
+                  {q.photo && <p className="pkr-hint">Photo sent. Thank you.</p>}
+                  {view.status === "open" && q.pieceId && questionWantsPhoto(q) && (
+                    <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} target={{ requestId: offer.requestId, pieceId: q.pieceId }} />
+                  )}
+                  {!questionWantsWords(q) ? null : (
                     view.status === "open" && (
                       <div className="pkr-ask-answer">
                         <label className="pkr-field">
@@ -608,6 +653,8 @@ export function PackageAskPage({ token }: { token: string }) {
           );
         })}
       </ul>
+      {/* Below the prices, never above them: the prices are why the visitor came. */}
+      <GetAppBanner askToken={token} variant="prices" />
       <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
       <p className="pkr-hint">When you choose, the other businesses are told for you.</p>
       {errorLine}

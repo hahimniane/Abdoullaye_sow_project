@@ -64,7 +64,9 @@ function normalCentsOf(row) {
  *   normalItemsCents: ?number, savedCents: number}}
  */
 function estimateSavings(estimate) {
-  const rows = Array.isArray(estimate?.pieces) ? estimate.pieces : [];
+  // A line the business cannot take ("declined") is not part of the price.
+  const rows = (Array.isArray(estimate?.pieces) ? estimate.pieces : [])
+      .filter((row) => row?.declined !== true);
   const oneTotal = estimate?.oneTotal === true;
   const itemsCents = rows.reduce((sum, row) =>
     sum + (isCents(row?.cents) ? row.cents : 0), 0);

@@ -26,6 +26,8 @@
 const crypto = require("crypto");
 const wa = require("./whatsapp_inbox");
 const welcome = require("./whatsapp_welcome");
+const {createWhatsAppWaiting} = require("./whatsapp_waiting");
+const senders = require("./whatsapp_senders");
 const {
   CONFIRMATION,
   MAX_CUSTOMER_PHOTOS,
@@ -84,7 +86,9 @@ function monthKey(ms) {
 /**
  * Builds the conversation service.
  *
- * @param {object} deps {db, bucket, FieldValue, Timestamp, send(body),
+ * @param {object} deps {db, bucket, FieldValue, Timestamp,
+ *   send(body, {phoneNumberId}), senders: {businessForPhoneNumberId(id),
+ *   senderFor({businessId, kind})} (docs/WHATSAPP_BUSINESS_NUMBERS.md),
  *   graphMedia(mediaId) -> {buffer, mimeType}, notifyConversation(conv,
  *   preview, opts), recordUpdateDelivery(rowRef, row, delivery, error),
  *   shipmentQueries(),
@@ -95,6 +99,17 @@ function createWhatsAppConversations(deps) {
   const {db, FieldValue, Timestamp, logger} = deps;
   const now = deps.now || (() => Date.now());
   const conversations = () => db.collection("supportCases");
+  // The "waiting for your reply" counters (docs/WHATSAPP_WAITING.md): kept
+  // by every path below that changes a conversation's state.
+  const waiting = deps.waiting || createWhatsAppWaiting({db, FieldValue,
+    logger, now: deps.now});
+  const inboxOf = (conv) => String(conv?.inbox || conv?.businessId ||
+    wa.LAAWOL_INBOX);
+
+  // The number a conversation's messages go out from: the one the customer
+  // last wrote to ("" = Laawol's main number).
+  const sendFrom = (conv) => ({
+    phoneNumberId: senders.conversationNumber(conv)});
 
   async function inboxMode() {
     const doc = await db.collection("appConfig").doc("whatsappInbox").get();
@@ -218,7 +233,7 @@ function createWhatsAppConversations(deps) {
   }
 
   async function sendAndRecord(caseRef, conv, body, message) {
-    const sent = await deps.send(body);
+    const sent = await deps.send(body, sendFrom(conv));
     const messageRef = caseRef.collection("messages").doc(
         sent.ok && sent.messageId ? messageDocId("out", sent.messageId) :
           caseRef.collection("messages").doc().id);
@@ -303,7 +318,7 @@ function createWhatsAppConversations(deps) {
    * @return {Promise<{caseRef, conv, isNew: boolean, previous: object}>}
    */
   async function appendInbound({inboxId, inboxName, suggested, event, lang,
-    state, extra}) {
+    state, extra, via = ""}) {
     const caseId = wa.conversationId(inboxId, event.from);
     const caseRef = conversations().doc(caseId);
     const media = event.media ? await storeMedia(caseId, event) : null;
@@ -343,7 +358,11 @@ function createWhatsAppConversations(deps) {
         ...(suggested ? {suggestedBusinessId: suggested.businessId,
           suggestedBusinessName: suggested.businessName} : {}),
         whatsappLang: lang,
+        customerLanguage: event.customerLanguage || "",
         whatsappState: state || wa.CONVERSATION_STATE.NEEDS_REPLY,
+        ...waiting.stretchFields(previous,
+            state || wa.CONVERSATION_STATE.NEEDS_REPLY, atMs,
+            {inbox: inboxId, businessId: isLaawol ? "" : inboxId}),
         status: "waiting_for_business",
         lastMessage: content,
         lastMessageAt: ts,
@@ -351,6 +370,9 @@ function createWhatsAppConversations(deps) {
         lastCustomerMessageAt: ts,
         lastCustomerMessageAtMs: atMs,
         lastActivityAtMs: atMs,
+        // The number the customer wrote to: replies go out from it, and its
+        // 24-hour window is the one that counts.
+        viaPhoneNumberId: via,
         unreadCount: FieldValue.increment(1),
         ...(extra || {}),
         updatedAt: FieldValue.serverTimestamp(),
@@ -380,8 +402,9 @@ function createWhatsAppConversations(deps) {
       });
       return {previous: previous || {}, isNew: reopened};
     });
+    await waiting.recount(inboxId);
     const conv = {...result.previous, whatsappPhone: event.from,
-      whatsappLang: lang, inbox: inboxId,
+      whatsappLang: lang, inbox: inboxId, viaPhoneNumberId: via,
       businessId: isLaawol ? "" : inboxId, businessName: inboxName};
     return {caseRef, conv, isNew: result.isNew, previous: result.previous,
       preview: content, media};
@@ -607,16 +630,30 @@ function createWhatsAppConversations(deps) {
     const contactRef = db.collection("whatsappContacts").doc(phone);
     const contact = (await contactRef.get()).data() || {};
     const lang = wa.detectLanguage(event.text, phone, contact.lang);
+    // What staff are told; "" when English is only our fallback.
+    event.customerLanguage = wa.knownLanguage(event.text, phone,
+        contact.customerLanguage);
     const request = event.media ? "" : wa.stopOrStart(event.text);
     if (request) await markStopped(phone, request === "stop");
-    await contactRef.set({phone, lang, lastInboundAtMs: now(),
+    // A message to a business's own number (docs/WHATSAPP_BUSINESS_NUMBERS.md)
+    // is that business's, never Laawol's marketplace's: no "which business?",
+    // no Send a package button, no package form. Anything to Laawol's main
+    // number, or to a number we do not know, goes on exactly as before.
+    const eventNumber = String(event.phoneNumberId || "").trim();
+    const numberBusinessId = deps.senders && eventNumber ?
+      await deps.senders.businessForPhoneNumberId(eventNumber) : "";
+    const viaNumber = numberBusinessId ? eventNumber : "";
+    await contactRef.set({phone, lang,
+      customerLanguage: event.customerLanguage,
+      ...senders.inboundContactFields({phoneNumberId: viaNumber,
+        nowMs: now()}),
       ...(event.profileName ? {profileName: event.profileName} : {}),
       updatedAt: FieldValue.serverTimestamp()}, {merge: true});
 
     // "Send a package" (docs/PACKAGE_PRICE_LIST.md §5): a finished form
     // is answered with its request; the send words open the form. Neither
     // becomes a conversation.
-    if (event.flowReply && deps.packageFlow) {
+    if (event.flowReply && deps.packageFlow && !numberBusinessId) {
       await deps.packageFlow.completed({phone, lang, reply: event.flowReply,
         wamid: event.wamid});
       return "package_flow_done";
@@ -624,14 +661,16 @@ function createWhatsAppConversations(deps) {
     // Opening the chat for the first time, before typing anything
     // (docs/WHATSAPP_START.md): the button at once. Not a conversation.
     if (event.type === "request_welcome") {
-      if (!deps.packageFlow?.open) return "first_open_skipped";
+      if (!deps.packageFlow?.open || numberBusinessId) {
+        return "first_open_skipped";
+      }
       const opened = await deps.packageFlow.open({phone, lang, slug: "",
         bodyText: welcome.firstOpenText(),
         profileName: event.profileName || contact.profileName || ""});
       if (opened) await markWelcomed(phone);
       return opened ? "first_open_welcomed" : "first_open_skipped";
     }
-    const opening = !event.media && deps.packageFlow ?
+    const opening = !event.media && deps.packageFlow && !numberBusinessId ?
       deps.packageFlow.openRequest(wa.fold(event.text)) : null;
     if (opening) {
       const opened = await deps.packageFlow.open({phone, lang,
@@ -643,7 +682,7 @@ function createWhatsAppConversations(deps) {
     // Fleet: a driver's payment report (docs/FLEET_PAYMENT_PROOF.md). Only
     // phones Fleet takes part for are handled; every other message goes on
     // exactly as before.
-    if (deps.fleetClaims && !request) {
+    if (deps.fleetClaims && !request && !numberBusinessId) {
       const step = await fleetClaimStep(event, lang, contact);
       if (step) return step;
     }
@@ -653,7 +692,7 @@ function createWhatsAppConversations(deps) {
     const answer = await confirmationAnswer(event);
     if (answer?.status === CONFIRMATION.CONFIRMED) {
       await deps.send(wa.freeFormBody({phone, text: wa.autoReplyText({
-        kind: "confirm_ok", lang})}));
+        kind: "confirm_ok", lang})}), {phoneNumberId: viaNumber});
       return "confirmed";
     }
     const problem = answer?.status === CONFIRMATION.PROBLEM ? answer : null;
@@ -688,7 +727,11 @@ function createWhatsAppConversations(deps) {
     let inboxId = wa.LAAWOL_INBOX;
     let suggested = null;
     let outcome = "laawol";
-    if (problem && problem.businessId) {
+    if (numberBusinessId) {
+      // The number is the business's: the customer already chose it.
+      inboxId = numberBusinessId;
+      outcome = "business_number";
+    } else if (problem && problem.businessId) {
       // The package's business answers (through Laawol in launch week).
       outcome = "problem";
       if (mode === wa.INBOX_MODE.BUSINESSES) {
@@ -757,8 +800,9 @@ function createWhatsAppConversations(deps) {
     }
     const inboxName = await businessName(inboxId);
     const added = await appendInbound({inboxId, inboxName, suggested, event,
-      lang});
-    const photo = request || problem ? null : await photoAskStep(event, added);
+      lang, via: viaNumber});
+    const photo = request || problem || numberBusinessId ? null :
+      await photoAskStep(event, added);
     if (photo) {
       if (photo.status === "more" || photo.status === "done") {
         await addSystemNote(added.caseRef,
@@ -799,6 +843,9 @@ function createWhatsAppConversations(deps) {
     await flushWaiting(added.caseRef, added.conv);
     for (const doc of threads) {
       if (doc.id === added.caseRef.id) continue;
+      // Held messages go out only from the number the customer just wrote
+      // to: its window is the one that opened.
+      if (!senders.sameNumber(doc.data() || {}, viaNumber)) continue;
       await flushWaiting(doc.ref, doc.data() || {});
     }
     await notifyNew(added.caseRef, added.preview);
@@ -1043,13 +1090,24 @@ function createWhatsAppConversations(deps) {
     batch.set(targetRef, {
       ...base,
       whatsappLang: src.whatsappLang || "en",
+      ...(src.customerLanguage === undefined ? {} :
+        {customerLanguage: src.customerLanguage}),
       whatsappState: wa.CONVERSATION_STATE.NEEDS_REPLY,
+      ...waiting.stretchFields(target.exists ? target.data() : null,
+          wa.CONVERSATION_STATE.NEEDS_REPLY,
+          Number(src.waitingSinceMs) || now(), {inbox, businessId:
+            isLaawol ? "" : inbox}),
       status: "waiting_for_business",
       lastMessage: src.lastMessage || text,
       lastMessageAt: src.lastMessageAt || FieldValue.serverTimestamp(),
       lastMessageSenderRole: src.lastMessageSenderRole || "customer",
       lastCustomerMessageAt: src.lastCustomerMessageAt || null,
-      lastCustomerMessageAtMs: Number(src.lastCustomerMessageAtMs) || 0,
+      // The window belongs to the number the customer wrote to: a
+      // conversation that came in on a business's number opens none on the
+      // main number the receiving inbox answers from.
+      lastCustomerMessageAtMs: senders.conversationNumber(src) ? 0 :
+        Number(src.lastCustomerMessageAtMs) || 0,
+      viaPhoneNumberId: "",
       lastActivityAtMs: now(),
       updatesStopped: src.updatesStopped === true,
       ...(isLaawol ? {handedToLaawolAtMs: now()} : {}),
@@ -1057,6 +1115,7 @@ function createWhatsAppConversations(deps) {
     }, {merge: true});
     batch.set(sourceRef, {
       whatsappState: wa.CONVERSATION_STATE.DONE,
+      ...waiting.stretchFields(src, wa.CONVERSATION_STATE.DONE, 0, src),
       status: "resolved",
       handedTo: targetId,
       lastActivityAtMs: 0,
@@ -1073,6 +1132,7 @@ function createWhatsAppConversations(deps) {
       updatedAt: FieldValue.serverTimestamp(),
     });
     await flush();
+    await waiting.recountMany([inboxOf(src), inbox]);
     return {targetId};
   }
 
@@ -1103,10 +1163,21 @@ function createWhatsAppConversations(deps) {
     // WhatsApp's 24-hour window belongs to the customer's number, not to
     // one conversation: a reply the customer sent in another thread (say
     // Laawol's, in launch week) opens it for this one too.
-    const lastInboundAtMs = opts.flush ? now() : Math.max(
-        Number(conv.lastCustomerMessageAtMs) || 0,
-        Number((await db.collection("whatsappContacts").doc(phone).get())
-            .data()?.lastInboundAtMs) || 0);
+    // Meta's window is per business number: the customer writing to
+    // Nensona's number does not open it on Laawol's (and the other way
+    // round), so it is read for the number this thread answers from.
+    const viaNumber = senders.conversationNumber(conv);
+    let lastInboundAtMs = 0;
+    if (opts.windowClosed) {
+      lastInboundAtMs = 0;
+    } else if (opts.flush) {
+      lastInboundAtMs = now();
+    } else {
+      const known = (await db.collection("whatsappContacts").doc(phone)
+          .get()).data() || {};
+      lastInboundAtMs = senders.lastInboundAtMs({contact: known, conv,
+        phoneNumberId: viaNumber});
+    }
     if (!wa.withinWindow(lastInboundAtMs, now())) {
       await setStatus("waiting_for_reply");
       if (opts.flush) return "waiting";
@@ -1126,7 +1197,11 @@ function createWhatsAppConversations(deps) {
       const body = wa.waitingTemplateBody({phone,
         name: String(conv.customerName || "").split(" ")[0],
         businessName: conv.businessName || "Laawol", reference});
-      const sent = await deps.send(body);
+      // The template is the business's own message: it goes from its number
+      // when it has one, so the customer's reply lands in its conversation.
+      const templateFrom = deps.senders ? await deps.senders.senderFor({
+        businessId: conv.businessId, kind: "conversation_template"}) : "";
+      const sent = await deps.send(body, {phoneNumberId: templateFrom});
       await caseRef.set({waitingTemplateAtMs: t,
         waitingTemplateError: sent.ok ? "" : String(sent.error || "")
             .slice(0, 300)}, {merge: true});
@@ -1153,14 +1228,16 @@ function createWhatsAppConversations(deps) {
       return "failed";
     }
     if (extraText) {
-      await deps.send(wa.freeFormBody({phone, text: extraText}));
+      await deps.send(wa.freeFormBody({phone, text: extraText}),
+          {phoneNumberId: viaNumber});
     }
-    const sent = await deps.send(body);
+    const sent = await deps.send(body, {phoneNumberId: viaNumber});
     if (!sent.ok && Number(sent.errorCode) === 131047) {
       // The window closed on Meta's side: hold it like any late message.
       await caseRef.set({lastCustomerMessageAtMs: 0}, {merge: true});
       return deliverThreadMessage(caseRef, {...conv,
-        lastCustomerMessageAtMs: 0}, messageRef, message, opts);
+        lastCustomerMessageAtMs: 0}, messageRef, message,
+      {...opts, windowClosed: true});
     }
     await setStatus(sent.ok ? "sent" : "failed", {
       wamid: sent.messageId || "",
@@ -1193,10 +1270,13 @@ function createWhatsAppConversations(deps) {
       whatsappLabel: label}}, {merge: true});
     await caseRef.set({
       whatsappState: wa.CONVERSATION_STATE.WAITING_CUSTOMER,
+      ...waiting.stretchFields(conv,
+          wa.CONVERSATION_STATE.WAITING_CUSTOMER, 0, conv),
       lastActivityAtMs: now(),
       lastStaffMessageAtMs: now(),
       unreadCount: 0,
     }, {merge: true});
+    await waiting.recount(inboxOf(conv));
     return deliverThreadMessage(caseRef, conv, messageRef,
         {...message, metadata: {...(message.metadata || {}),
           whatsappLabel: label}});
@@ -1236,7 +1316,13 @@ function createWhatsAppConversations(deps) {
           .where("whatsappMessageId", "==", st.wamid).limit(1).get();
       parkingRow = !rows.empty;
     }
-    if (rows.empty) return "unknown";
+    if (rows.empty) {
+      // A sign-in code's message (docs/PHONE_ACCOUNTS.md §5.1a).
+      if (deps.loginCodeStatus && await deps.loginCodeStatus(st)) {
+        return "login_code";
+      }
+      return "unknown";
+    }
     const rowRef = rows.docs[0].ref;
     let changed = null;
     await db.runTransaction(async (tx) => {
@@ -1321,6 +1407,7 @@ function createWhatsAppConversations(deps) {
         relatedLabel: `${label} · ${e164}`, priority: "normal",
         escalationStatus: isLaawol ? "escalated" : "business_first",
         whatsappLang: wa.detectLanguage("", e164),
+        customerLanguage: wa.knownLanguage("", e164),
         whatsappState: wa.CONVERSATION_STATE.WAITING_CUSTOMER,
         status: "waiting_for_customer",
         lastMessage: "", lastCustomerMessageAtMs: 0, lastActivityAtMs: now(),
@@ -1333,12 +1420,16 @@ function createWhatsAppConversations(deps) {
 
   async function setState(caseId, state) {
     const done = state === wa.CONVERSATION_STATE.DONE;
-    await conversations().doc(caseId).set({
+    const ref = conversations().doc(caseId);
+    const before = (await ref.get()).data() || {};
+    await ref.set({
       whatsappState: state,
+      ...waiting.stretchFields(before, state, now(), before),
       status: done ? "resolved" : "waiting_for_business",
       ...(done ? {unreadCount: 0} : {}),
       updatedAt: FieldValue.serverTimestamp(),
     }, {merge: true});
+    await waiting.recount(inboxOf(before));
   }
 
   async function addNote(caseId, {text, user, isAdmin}) {
@@ -1445,6 +1536,7 @@ function createWhatsAppConversations(deps) {
     customerPackages,
     sweepMedia,
     businessName,
+    waiting,
   };
 }
 

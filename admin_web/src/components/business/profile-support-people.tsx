@@ -3,6 +3,7 @@
 import { FULL_ACCESS_EXPLAINED, fullAccessRequest, hasFullAccess } from "@/lib/full-access";
 import { ParkingLotsSettings } from "@/components/business/parking-lots";
 import { LabelLogoCard } from "@/components/business/label-logo-card";
+import { WhatsAppNumberLine } from "@/components/business/whatsapp-number-line";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -591,6 +592,7 @@ export function BusinessProfilePanel({
         />
       </form>
 
+      <WhatsAppNumberLine sender={business?.whatsappSender} />
       {businessId && <LabelLogoCard businessId={businessId} saved={business?.labelLogo} canEdit />}
     </section>
   );

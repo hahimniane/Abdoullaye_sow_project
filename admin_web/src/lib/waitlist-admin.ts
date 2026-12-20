@@ -69,5 +69,7 @@ export function totalWaiting(list: WaitingList): number {
 }
 
 export function kindText(kind: string): string {
+  // Not asked since 12/19: an empty one is not "Something else".
+  if (!kind) return "—";
   return WAITLIST_KIND_LABELS[kind as WaitlistItemKind] ?? "Something else";
 }

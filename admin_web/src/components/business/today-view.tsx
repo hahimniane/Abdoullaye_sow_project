@@ -304,6 +304,7 @@ export function TodayView({
   onOpenLedger,
   extraAttention = NO_EXTRA_ATTENTION,
   airOnly = false,
+  waitingCard = null,
   children,
 }: {
   today: BusinessToday | null;
@@ -317,6 +318,8 @@ export function TodayView({
   extraAttention?: TodayAttentionItem[];
   /** The business flies and never had a sea container: nothing here says "container". */
   airOnly?: boolean;
+  /** WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md), above the tiles. */
+  waitingCard?: ReactNode;
   /** What follows the month (the payouts panel). */
   children?: ReactNode;
 }) {
@@ -368,6 +371,8 @@ export function TodayView({
           />
         )}
       </header>
+
+      {waitingCard}
 
       {tiles.length > 0 && (
         <div className="today-tiles">
