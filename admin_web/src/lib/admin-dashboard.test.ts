@@ -34,6 +34,7 @@ import {
   namedText,
   remindResult,
   storeCountry,
+  todayWord,
   todoText,
   waitingTitle,
   weekdayText,
@@ -133,6 +134,9 @@ test("downloads by country: the rows add up, and the unplaced ones are said", ()
   assert.equal(storeCountry("GN", "fr"), "Guinée");
   assert.equal(storeCountry("US", "en"), "United States");
   assert.match(namedText(1, "fr"), /^1 autre compte est/);
+  assert.equal(todayWord("askedPackages", 1, "en"), "package from a request");
+  assert.equal(todayWord("accounts", 0, "fr"), "compte créé par un client");
+  assert.equal(todayWord("accounts", 0, "en"), "accounts customers made");
 });
 
 test("the axis uses round steps, never half a request", () => {

@@ -73,6 +73,7 @@ import {
   STAGE_TEXT,
   storeCountry,
   throughText,
+  todayWord,
   todoText,
   TREND_LABEL,
   waitingTitle,
@@ -271,16 +272,15 @@ function Hero({ data, waiting, cut, lang, navigate }: { data: Dashboard; waiting
   );
 }
 
+const TODAY_SHOWN = ["requests", "accounts", "accountsAdded", "askedPackages", "savedPackages", "billedCents"] as const;
+
 function TodayStrip({ data, lang }: { data: Dashboard; lang: DashLang }) {
   const w = DASH_WORDS[lang];
-  const items = [
-    { key: "requests", label: w.todayRequests, show: (n: number) => count(n, lang) },
-    { key: "accounts", label: w.todayAccounts, show: (n: number) => count(n, lang) },
-    { key: "accountsAdded", label: w.todayAdded, show: (n: number) => count(n, lang) },
-    { key: "askedPackages", label: w.todayAsked, show: (n: number) => count(n, lang) },
-    { key: "savedPackages", label: w.todayPackages, show: (n: number) => count(n, lang) },
-    { key: "billedCents", label: w.todayBilled, show: (n: number) => formatDollars(n, lang) },
-  ] as const;
+  const items = TODAY_SHOWN.map((key) => ({
+    key,
+    show: (n: number) => (key === "billedCents" ? formatDollars(n, lang) : count(n, lang)),
+    label: key === "billedCents" ? w.todayBilled : todayWord(key, data.today[key].value, lang),
+  }));
   return (
     <section aria-label={w.today} className="dash-today">
       <h2>{w.today}</h2>
@@ -309,15 +309,6 @@ function Kpis({ data, lang, navigate }: { data: Dashboard; lang: DashLang; navig
       note: speed.medianMinutes === null ? w.nobodyAnswered : fr ? `${formatPercent(speed.withinHourPct, lang)} en moins d’une heure` : `${formatPercent(speed.withinHourPct, lang)} within an hour` },
     { id: "downloads", label: w.downloads, value: count(kpis.downloads.value, lang), pair: kpis.downloads, spark: sparkValues(series, (d) => (d.apple === null || d.google === null ? null : d.apple + d.google)), to: "",
       note: `${count(data.downloads.apple, lang)} iPhone, ${count(data.downloads.google, lang)} Android` },
-    { id: "accounts", label: w.accounts, value: count(kpis.accounts.value, lang), pair: kpis.accounts, spark: sparkValues(series, (d) => d.accounts), to: "people",
-      note: fr ? `faits par les clients ; ${count(kpis.accountsAdded.value, lang)} ajoutés par les entreprises` : `made by customers; ${count(kpis.accountsAdded.value, lang)} added by companies` },
-    { id: "packages", label: w.packages, value: count(kpis.packages.value, lang), pair: kpis.packages, spark: sparkValues(series, (d) => d.packages), to: "volume",
-      note: fr ? `${count(kpis.askedPackages.value, lang)} venus de demandes, ${count(kpis.savedPackages.value, lang)} saisis par les entreprises` : `${count(kpis.askedPackages.value, lang)} from requests, ${count(kpis.savedPackages.value, lang)} saved by companies` },
-    { id: "billed", label: w.billed, value: formatDollars(kpis.billedCents.value, lang), pair: kpis.billedCents, spark: sparkValues(series, (d) => d.billedCents), to: "volume",
-      note: fr ? `dont ${formatDollars(kpis.askedBilledCents.value, lang)} venus de demandes` : `${formatDollars(kpis.askedBilledCents.value, lang)} of it from requests` },
-    { id: "paid", label: w.paid, value: formatDollars(kpis.paidCents.value, lang), meter: share(kpis.paidCents.value, kpis.billedCents.value), to: "volume",
-      // No comparison: older packages have had longer to be paid, so it would always look like a fall.
-      note: fr ? `${formatPercent(share(kpis.paidCents.value, kpis.billedCents.value), lang)} de ce qui est facturé` : `${formatPercent(share(kpis.paidCents.value, kpis.billedCents.value), lang)} of what was billed` },
   ];
   return (
     <section aria-label={fr ? "Chiffres clés" : "Key numbers"} className="dash-kpis">
@@ -341,40 +332,51 @@ function Kpis({ data, lang, navigate }: { data: Dashboard; lang: DashLang; navig
 }
 
 /** Laawol's own side by side with what companies typed in: never one number for both. */
-function Sources({ data, lang }: { data: Dashboard; lang: DashLang }) {
+function Sources({ data, lang, navigate }: { data: Dashboard; lang: DashLang; navigate: Navigate }) {
   const w = DASH_WORDS[lang];
   const { kpis } = data;
   const n = (value: number) => count(value, lang);
   const money = (value: number) => formatDollars(value, lang);
   const rows = [
-    { id: "packages", label: w.sourcePackages, ours: kpis.askedPackages, theirs: kpis.savedPackages, show: n },
-    { id: "billed", label: w.sourceBilled, ours: kpis.askedBilledCents, theirs: kpis.savedBilledCents, show: money },
-    { id: "paid", label: w.sourcePaid, ours: kpis.askedPaidCents, theirs: kpis.savedPaidCents, show: money },
-    { id: "accounts", label: w.sourceAccounts, ours: kpis.accounts, theirs: kpis.accountsAdded, show: n },
+    { id: "packages", label: w.sourcePackages, ours: kpis.askedPackages, theirs: kpis.savedPackages, show: n, compare: true, to: "volume" },
+    { id: "billed", label: w.sourceBilled, ours: kpis.askedBilledCents, theirs: kpis.savedBilledCents, show: money, compare: true, to: "volume" },
+    // No comparison: older packages have had longer to be paid, so it would always look like a fall.
+    { id: "paid", label: w.sourcePaid, ours: kpis.askedPaidCents, theirs: kpis.savedPaidCents, show: money, compare: false, to: "volume" },
+    { id: "accounts", label: w.sourceAccounts, ours: kpis.accounts, theirs: kpis.accountsAdded, show: n, compare: true, to: "people" },
   ];
+  const cell = (pair: Compared, show: (value: number) => string, compare: boolean) => (
+    <td><b>{show(pair.value)}</b>{compare && <DeltaLine days={data.days} lang={lang} pair={pair} />}</td>
+  );
   return (
     <Card note={w.sourceNote} title={w.sourceTitle}>
-      <div className="dash-source-heads">
-        <p><i aria-hidden="true" style={{ background: BLUE }} /><b>{w.throughLaawol}</b> {w.throughLaawolNote}</p>
-        <p><i aria-hidden="true" style={{ background: AMBER }} /><b>{w.byCompanies}</b> {w.byCompaniesNote}</p>
-      </div>
-      <ul className="dash-source">
-        {rows.map((row) => {
-          const total = row.ours.value + row.theirs.value;
-          return (
-            <li key={row.id}>
-              <h3>{row.label}</h3>
-              <span><b>{row.show(row.ours.value)}</b><small className="dash-hidden">{w.throughLaawol}</small></span>
-              <span><b>{row.show(row.theirs.value)}</b><small className="dash-hidden">{w.byCompanies}</small></span>
-              <span aria-hidden="true" className="dash-source-bar">
-                {row.ours.value > 0 && <span style={{ background: BLUE, flexGrow: row.ours.value }} />}
-                {row.theirs.value > 0 && <span style={{ background: AMBER, flexGrow: row.theirs.value }} />}
-              </span>
-              <small>{total > 0 ? throughText(share(row.ours.value, total), lang) : "\u00a0"}</small>
-            </li>
-          );
-        })}
-      </ul>
+      <table className="dash-source">
+        <thead>
+          <tr>
+            <td />
+            <th scope="col"><i aria-hidden="true" style={{ background: BLUE }} />{w.throughLaawol}<small>{w.throughLaawolNote}</small></th>
+            <th scope="col"><i aria-hidden="true" style={{ background: AMBER }} />{w.byCompanies}<small>{w.byCompaniesNote}</small></th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const total = row.ours.value + row.theirs.value;
+            return (
+              <tr key={row.id}>
+                <th scope="row">
+                  <button className="dash-link" onClick={() => navigate(row.to)} type="button">{row.label}</button>
+                  <span aria-hidden="true" className="dash-source-bar">
+                    {row.ours.value > 0 && <span style={{ background: BLUE, flexGrow: row.ours.value }} />}
+                    {row.theirs.value > 0 && <span style={{ background: AMBER, flexGrow: row.theirs.value }} />}
+                  </span>
+                  {total > 0 && <small>{throughText(share(row.ours.value, total), row.show(total), lang)}</small>}
+                </th>
+                {cell(row.ours, row.show, row.compare)}
+                {cell(row.theirs, row.show, row.compare)}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
       {kpis.accountsNamed.value > 0 && <p className="dash-empty">{namedText(kpis.accountsNamed.value, lang)}</p>}
     </Card>
   );
@@ -765,7 +767,7 @@ export function AdminDashboard({ firstName, metrics, waiting, businessNames, nav
           <TodayStrip data={data} lang={lang} />
           <Kpis data={data} lang={lang} navigate={navigate} />
           <div className="dash-row is-main">
-            <Sources data={data} lang={lang} />
+            <Sources data={data} lang={lang} navigate={navigate} />
             <DownloadCountries data={data} lang={lang} />
           </div>
           <div className="dash-row is-main">

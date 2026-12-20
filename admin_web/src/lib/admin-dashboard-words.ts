@@ -26,11 +26,6 @@ const EN = {
   partial: "There were too many records to read at once, so some numbers may be a little low.",
   today: "Today so far",
   yesterday: "yesterday by this time",
-  todayRequests: "requests",
-  todayAccounts: "accounts customers made",
-  todayAdded: "accounts companies added",
-  todayAsked: "packages from requests",
-  todayPackages: "packages companies saved",
   todayBilled: "billed by companies",
   nobodyWaits: "Every customer has a price",
   nobodyWaitsNote: "Nobody is waiting for a company right now.",
@@ -188,11 +183,6 @@ const FR: Words = {
   partial: "Il y avait trop de fiches à lire d’un coup : certains chiffres peuvent être un peu bas.",
   today: "Aujourd’hui jusqu’ici",
   yesterday: "hier à la même heure",
-  todayRequests: "demandes",
-  todayAccounts: "comptes créés par les clients",
-  todayAdded: "comptes ajoutés par les entreprises",
-  todayAsked: "colis venus de demandes",
-  todayPackages: "colis saisis par les entreprises",
   todayBilled: "facturés par les entreprises",
   nobodyWaits: "Chaque client a un prix",
   nobodyWaitsNote: "Personne n’attend une entreprise en ce moment.",
@@ -460,9 +450,33 @@ export function storeCountry(code: string, lang: DashLang): string {
     return code;
   }
 }
-/** "48% of packages": how much of the whole came through Laawol. */
-export function throughText(pct: number, lang: DashLang): string {
-  return lang === "fr" ? `${pct} % par Laawol` : `${pct}% through Laawol`;
+/** "67 in all, 25% through Laawol": the whole, and how much of it is Laawol's. */
+export function throughText(pct: number, total: string, lang: DashLang): string {
+  return lang === "fr" ? `${total} en tout, ${pct} % par Laawol` : `${total} in all, ${pct}% through Laawol`;
+}
+/** The words beside today's number; the number stands apart, in bold. */
+export function todayWord(
+  key: "requests" | "accounts" | "accountsAdded" | "askedPackages" | "savedPackages",
+  n: number,
+  lang: DashLang,
+): string {
+  const one = lang === "fr" ? n < 2 : n === 1;
+  if (lang === "fr") {
+    return {
+      requests: one ? "demande" : "demandes",
+      accounts: one ? "compte créé par un client" : "comptes créés par les clients",
+      accountsAdded: one ? "compte ajouté par une entreprise" : "comptes ajoutés par les entreprises",
+      askedPackages: one ? "colis venu d’une demande" : "colis venus de demandes",
+      savedPackages: one ? "colis saisi par une entreprise" : "colis saisis par les entreprises",
+    }[key];
+  }
+  return {
+    requests: one ? "request" : "requests",
+    accounts: one ? "account a customer made" : "accounts customers made",
+    accountsAdded: one ? "account a company added" : "accounts companies added",
+    askedPackages: one ? "package from a request" : "packages from requests",
+    savedPackages: one ? "package a company saved" : "packages companies saved",
+  }[key];
 }
 export function namedText(n: number, lang: DashLang): string {
   if (lang === "fr") return `${count(n, lang)} ${n > 1 ? "autres comptes sont des destinataires nommés par un client" : "autre compte est un destinataire nommé par un client"}. Compté à part.`;
