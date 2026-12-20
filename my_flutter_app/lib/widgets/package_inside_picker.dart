@@ -613,6 +613,8 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: const [NumbersOnlyFormatter()],
             maxLength: 12,
+            // Room for the red words under the box above the keyboard.
+            scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
             onChanged: (v) {
               draft.paid[id] = v;
               _changed();
@@ -722,34 +724,44 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
         ?widget.otherQuestion,
         if (draft.hasGoods) ...[
           const SizedBox(height: 10),
+          // Above the box, like the website: beside lb / kg the question is
+          // too long to be whole inside it.
+          ExcludeSemantics(
+            child: Text(
+              l10n.insWeightLabel,
+              key: Key('${widget.keyPrefix}:weight:label'),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: TextField(
-                  key: Key('${widget.keyPrefix}:weight'),
-                  controller: _weight,
-                  focusNode: _focusFor('weight'),
-                  inputFormatters: const [NumbersOnlyFormatter()],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  maxLength: 7,
-                  onChanged: (v) {
-                    draft.weight = v;
-                    _changed();
-                  },
-                  decoration: InputDecoration(
-                    labelText: l10n.insWeightLabel,
-                    helperText: l10n.insWeightHelp,
-                    helperMaxLines: 3,
-                    errorMaxLines: 3,
-                    errorText: widget.showErrors && draft.weightUnreadable
-                        ? (draft.weightUnit == 'kg'
-                              ? l10n.spkErrWeightKg
-                              : l10n.spkErrWeight)
-                        : null,
-                    counterText: '',
+                child: Semantics(
+                  label: l10n.insWeightLabel,
+                  child: TextField(
+                    key: Key('${widget.keyPrefix}:weight'),
+                    controller: _weight,
+                    focusNode: _focusFor('weight'),
+                    inputFormatters: const [NumbersOnlyFormatter()],
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    maxLength: 7,
+                    onChanged: (v) {
+                      draft.weight = v;
+                      _changed();
+                    },
+                    decoration: InputDecoration(
+                      errorMaxLines: 3,
+                      errorText: widget.showErrors && draft.weightUnreadable
+                          ? (draft.weightUnit == 'kg'
+                                ? l10n.spkErrWeightKg
+                                : l10n.spkErrWeight)
+                          : null,
+                      counterText: '',
+                    ),
                   ),
                 ),
               ),
@@ -768,6 +780,11 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                 },
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            l10n.insWeightHelp,
+            style: const TextStyle(fontSize: 13, color: AppColors.muted),
           ),
         ],
         if (widget.showErrors && draft.picks.isEmpty)

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
@@ -178,7 +180,16 @@ const _questionStyle = TextStyle(
   color: AppColors.ink,
 );
 
-/// The answers side by side (two to a row; one per row on a narrow phone).
+const _choiceStyle = TextStyle(
+  fontSize: 15,
+  height: 1.2,
+  fontWeight: FontWeight.w600,
+  color: AppColors.ink,
+);
+
+/// The answers side by side (two to a row). One per row on a narrow phone, or
+/// when an answer would need more than two lines in half the width: an answer
+/// is never cut.
 class CheckChoices extends StatelessWidget {
   const CheckChoices({
     super.key,
@@ -196,7 +207,14 @@ class CheckChoices extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         const gap = AppSpacing.md;
-        final columns = box.maxWidth >= 280 ? 2 : 1;
+        final half = (box.maxWidth - gap) / 2;
+        final columns =
+            box.maxWidth >= 280 &&
+                question.choices.every(
+                  (c) => _ChoiceButton.fits(context, c, half),
+                )
+            ? 2
+            : 1;
         final width = (box.maxWidth - (columns - 1) * gap) / columns;
         return Wrap(
           spacing: gap,
@@ -224,6 +242,30 @@ class _ChoiceButton extends StatelessWidget {
   final CheckChoice choice;
   final VoidCallback? onTap;
 
+  static const _pictureWidth = 32.0;
+
+  /// The words go whole on two lines of a button this wide, no word broken.
+  static bool fits(BuildContext context, CheckChoice choice, double width) {
+    final room = math.max(
+      0.0,
+      width - 2 * AppSpacing.md - _pictureWidth - AppSpacing.sm,
+    );
+    final painter = TextPainter(
+      text: TextSpan(
+        text: choice.label,
+        style: DefaultTextStyle.of(context).style.merge(_choiceStyle),
+      ),
+      maxLines: 2,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout(maxWidth: room);
+    final whole =
+        !painter.didExceedMaxLines && painter.minIntrinsicWidth <= room;
+    painter.dispose();
+    return whole;
+  }
+
   @override
   Widget build(BuildContext context) {
     final fix = !choice.action.isKeep;
@@ -250,19 +292,7 @@ class _ChoiceButton extends StatelessWidget {
               children: [
                 _ChoicePicture(action: choice.action),
                 const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    choice.label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      height: 1.2,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                ),
+                Expanded(child: Text(choice.label, style: _choiceStyle)),
               ],
             ),
           ),
@@ -285,7 +315,7 @@ class _ChoicePicture extends StatelessWidget {
         (action.kind == 'barrel' || action.kind == 'box')) {
       return Image.asset(
         boxSizeAsset(action.kind == 'barrel' ? 'barrel' : 'medium'),
-        width: 32,
+        width: _ChoiceButton._pictureWidth,
         height: 32,
         fit: BoxFit.contain,
         excludeFromSemantics: true,

@@ -506,6 +506,31 @@ void main() {
     expect(fake.of('submitPackageRequest'), hasLength(1));
   });
 
+  // Build 84: the weight question was cut inside its box, and the red words
+  // under an empty price were behind the keyboard.
+  for (final lang in const ['en', 'fr']) {
+    testWidgets('the weight question is whole above its box, and the price '
+        'keeps room for its red words ($lang)', (tester) async {
+      final l10n = await AppLocalizations.delegate.load(Locale(lang));
+      await _pump(tester, _fake(const {}), locale: Locale(lang));
+      await _tap(tester, 'request-mode:air');
+      await _tap(tester, 'request-add-else');
+      await _tap(tester, 'request-inside:0:tile:phone');
+      await _tap(tester, 'request-inside:0:tile:clothes');
+      final label = find.byKey(const Key('request-inside:0:weight:label'));
+      final box = find.byKey(const Key('request-inside:0:weight'));
+      expect(tester.widget<Text>(label).data, l10n.insWeightLabel);
+      expect(tester.widget<Text>(label).maxLines, isNull);
+      expect(tester.getRect(label).bottom, lessThan(tester.getRect(box).top));
+      expect(tester.widget<TextField>(box).decoration?.labelText, isNull);
+      expect(find.text(l10n.insWeightHelp), findsOneWidget);
+      final price = tester.widget<TextField>(
+        find.byKey(const Key('request-inside:0:paid:phone')),
+      );
+      expect(price.scrollPadding.bottom, greaterThanOrEqualTo(96));
+    });
+  }
+
   testWidgets('with the check off, nothing is asked', (tester) async {
     final off = _fake({'aifone': 'phone'})
       ..options = RequestOptions.fromResponse({

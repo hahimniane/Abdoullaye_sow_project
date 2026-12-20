@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/screens/package_request_form_screen.dart';
@@ -510,6 +511,63 @@ void main() {
       expect(answered, ['q-1:Oui, produits de beauté']);
       expect(anyway, 1);
     });
+
+    // Build 84: "Yes, another device" ended in "..." on a phone.
+    for (final width in const [320.0, 375.0]) {
+      for (final lang in const ['en', 'fr']) {
+        testWidgets('every answer is whole, $lang at ${width.toInt()} px', (
+          tester,
+        ) async {
+          tester.view.physicalSize = Size(width, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final l10n = await AppLocalizations.delegate.load(Locale(lang));
+          final labels = [
+            l10n.rqcYesPhone,
+            l10n.rqcYesAnotherDevice,
+            l10n.rqcNo,
+          ];
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              locale: Locale(lang),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: CheckChoices(
+                    question: CheckQuestion(
+                      id: 'q-1',
+                      itemId: 'l1',
+                      text: l10n.rqcAskPhone,
+                      choices: [
+                        for (final label in labels)
+                          CheckChoice(label, const CheckAction.keep()),
+                      ],
+                    ),
+                    enabled: true,
+                    onAnswer: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          for (final label in labels) {
+            final text = tester.renderObject<RenderParagraph>(
+              find.descendant(
+                of: find.text(label),
+                matching: find.byType(RichText),
+              ),
+            );
+            expect(text.didExceedMaxLines, isFalse, reason: label);
+            expect(text.overflow, isNot(TextOverflow.ellipsis));
+          }
+        });
+      }
+    }
 
     testWidgets('a laptop question has no Send anyway (owner 12/19)', (
       tester,

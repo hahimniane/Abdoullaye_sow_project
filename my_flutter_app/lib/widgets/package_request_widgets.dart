@@ -154,13 +154,14 @@ String? requestPieceNote(AppLocalizations l10n, RequestPiece piece) {
   final car = piece.car == null
       ? null
       : carDetailLines(piece.car!, carWords(l10n)).join(' · ');
-  // Air: how each part of the package is priced (docs/PACKAGE_INSIDE.md).
+  // Air: how each part of the package is priced (docs/PACKAGE_INSIDE.md), in
+  // the form's words: this line is the customer's, the business has its own.
   final inside = InsideView.from(piece.inside);
   final insideNote = inside == null
       ? null
       : [
-          if (inside.electronics.isNotEmpty) l10n.insPriceOnValue,
-          if (inside.goods.isNotEmpty) l10n.insWeighAtDropoff,
+          if (inside.electronics.isNotEmpty) l10n.insElecNote,
+          if (inside.goods.isNotEmpty) l10n.insGoodsNote,
         ].join(' ');
   final parts = [
     ?car,
