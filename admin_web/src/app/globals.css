@@ -20407,7 +20407,7 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .arq-panel { display: grid; gap: 16px; padding: 16px 20px 20px; }
 .arq-filters { align-items: end; display: flex; flex-wrap: wrap; gap: 12px 16px; }
 .arq-filters label { display: grid; flex: 1 1 220px; font-size: 13.5px; font-weight: 600; gap: 6px; min-width: 0; }
-.arq-filters select, .arq-filters input[type="search"] { min-height: 44px; width: 100%; }
+.arq-filters select, .arq-filters input[type="search"] { background: #fff; border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); font: inherit; font-weight: 500; min-height: 44px; padding: 0 12px; width: 100%; }
 .arq-filters .arq-check { align-items: center; display: flex; flex: 0 1 auto; font-weight: 500; min-height: 44px; }
 .arq-filters .arq-check input { height: 20px; margin: 0; width: 20px; }
 .arq-row { gap: 6px; padding: 16px; }
@@ -20422,6 +20422,12 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .arq-whatsapp { align-items: center; color: #14613a; display: inline-flex; font-weight: 600; gap: 6px; min-height: 44px; }
 .arq-muted { color: var(--muted); font-size: 13.5px; }
 .arq-receiver { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.arq-piece { font-size: 14.5px; overflow-wrap: anywhere; }
 .arq-companies { border-top: 1px solid var(--rule); display: grid; gap: 6px; list-style: none; margin: 6px 0 0; padding: 10px 0 0; }
 .arq-companies li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+/* The conversations: every one inside the box's padding, an empty one no taller than its sentence. */
+.rvm-admin .rvm-block { display: grid; gap: 16px; padding: 16px; }
+.rvm-admin .rvm-block h4 { margin: 0 0 4px; }
+.rvm-admin .rvm-list:has(> .rvm-empty) { min-height: 0; padding: 0; }
+.rvm-admin .rvm-empty { margin: 0; padding: 0; text-align: left; }
 .arq-more { justify-self: start; min-height: 44px; }

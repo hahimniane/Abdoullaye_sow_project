@@ -2,7 +2,8 @@
 // from requestMessages {action: "adminRequests"}, parsed defensively, and the
 // pure helpers the view uses. Nothing here reads Firestore.
 
-import { requestSummaryText } from "./package-box.ts";
+import { pieceDescriptionAddsToBox, requestBoxOf, requestBoxText, requestSummaryText } from "./package-box.ts";
+import { carPieceLine, readCarDetails } from "./package-cars.ts";
 
 type Lang = "en" | "fr";
 
@@ -134,6 +135,22 @@ export function companyStatusText(status: string): string {
 
 export function whatText(request: Pick<AdminRequest, "pieces">, lang: Lang): string {
   return requestSummaryText(request.pieces, lang);
+}
+
+/**
+ * One line per piece, saying what it is ("2005 Toyota Corolla · Runs: Yes", "50 × Small box · gloves"), so the
+ * person calling knows what to ask about. A piece that only repeats the summary ("Barrel") has no line.
+ */
+export function pieceLines(request: Pick<AdminRequest, "pieces">, lang: Lang): string[] {
+  const lines = rows(request.pieces).map((piece) => {
+    const description = str(piece.description, 300).trim();
+    if (piece.kind === "car") return carPieceLine({ description, car: readCarDetails(piece) }, lang);
+    const box = requestBoxOf(piece, lang);
+    if (!box) return description;
+    return [requestBoxText(box, lang), pieceDescriptionAddsToBox(piece, description, lang) ? description : ""].filter(Boolean).join(" · ");
+  });
+  const said = [plain(whatText(request, "en")), plain(whatText(request, "fr"))];
+  return [...new Set(lines)].filter((line) => line && !said.some((text) => text === plain(line) || text === `1 ${plain(line)}`));
 }
 
 /** "tel:" and WhatsApp links; "" without a usable number. */

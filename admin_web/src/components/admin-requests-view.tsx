@@ -17,6 +17,7 @@ import {
   companyStatusText,
   joinPages,
   parseAdminRequests,
+  pieceLines,
   REQUEST_STAGE_LABELS,
   REQUEST_STAGES,
   shownRequests,
@@ -27,8 +28,7 @@ import {
   type RequestListFilter,
 } from "@/lib/admin-requests";
 import { functions } from "@/lib/firebase";
-import { formatDateTime } from "@/lib/format";
-import { currentLanguage } from "@/lib/format";
+import { currentLanguage, formatDateTime } from "@/lib/format";
 import { countryName, moneyText } from "@/lib/package-requests";
 
 function PhoneLine({ phone }: { phone: string }) {
@@ -59,6 +59,7 @@ function RequestCard({ request, lang }: { request: AdminRequest; lang: "en" | "f
       </div>
       <PhoneLine phone={request.phone} />
       <span className="wr-item-main" data-no-translate>{whatText(request, lang)}</span>
+      {pieceLines(request, lang).map((line) => <span className="arq-piece" data-no-translate key={line}>{line}</span>)}
       <span className="wr-item-meta">
         <span data-no-translate>{countryName({ id: request.countryId, name: request.countryName }, lang)}</span>
         <span className="wr-tag">{request.shipMode === "air" ? "By air" : "By sea"}</span>
