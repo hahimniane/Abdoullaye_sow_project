@@ -24627,6 +24627,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askSentWaiting => 'Waiting';
 
   @override
+  String get askSentPriceIn => 'Price in';
+
+  @override
   String get askSentLeftOut =>
       'Some businesses could not take this and were left out.';
 

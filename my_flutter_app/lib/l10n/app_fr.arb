@@ -14376,6 +14376,7 @@
   "askSentFromList": "D’après sa grille de prix",
   "askSentAskedNow": "Demandé à l’instant",
   "askSentWaiting": "En attente",
+  "askSentPriceIn": "Prix reçu",
   "askSentLeftOut": "Certaines entreprises ne peuvent pas prendre cet envoi et ont été écartées.",
   "askSentUntil": "Les entreprises ont jusqu’à {when} pour répondre. Vous pouvez choisir maintenant ou attendre.",
   "@askSentUntil": {

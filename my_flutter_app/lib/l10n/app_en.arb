@@ -14386,6 +14386,7 @@
   "askSentFromList": "From its price list",
   "askSentAskedNow": "Asked just now",
   "askSentWaiting": "Waiting",
+  "askSentPriceIn": "Price in",
   "askSentLeftOut": "Some businesses could not take this and were left out.",
   "askSentUntil": "Businesses have until {when} to answer. You can choose now or wait.",
   "@askSentUntil": {

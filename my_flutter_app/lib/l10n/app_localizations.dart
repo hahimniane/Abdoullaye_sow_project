@@ -41490,6 +41490,12 @@ abstract class AppLocalizations {
   /// **'Waiting'**
   String get askSentWaiting;
 
+  /// No description provided for @askSentPriceIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Price in'**
+  String get askSentPriceIn;
+
   /// No description provided for @askSentLeftOut.
   ///
   /// In en, this message translates to:

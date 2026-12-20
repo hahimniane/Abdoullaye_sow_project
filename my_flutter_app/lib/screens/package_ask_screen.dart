@@ -111,6 +111,11 @@ class PackageAskSentScreen extends StatelessWidget {
     final priced = submitted.pricedCount > 0;
     final lowest = submitted.lowestCents;
     final endsAt = submitted.endsAt;
+    // The phone may not know a price the server used (barrel prices hidden,
+    // docs/HIDE_BARREL_PRICES.md): never "Waiting" under "2 have a price".
+    final knownPrices = shown.where((b) => b.listPriceCents != null).length;
+    final allPriced = submitted.pricedCount >= shown.length;
+    final unknownPriced = submitted.pricedCount > knownPrices;
     return Scaffold(
       backgroundColor: AppColors.cream,
       body: SafeArea(
@@ -210,14 +215,18 @@ class PackageAskSentScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: AppSpacing.sm),
                           Text(
-                            b.listPriceCents == null
-                                ? l10n.askSentWaiting
-                                : formatRequestCents(b.listPriceCents!),
+                            b.listPriceCents != null
+                                ? formatRequestCents(b.listPriceCents!)
+                                : allPriced
+                                ? l10n.askSentPriceIn
+                                : unknownPriced
+                                ? ''
+                                : l10n.askSentWaiting,
                             key: Key('ask-sent-row:${b.businessId}'),
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: b.listPriceCents == null
+                              color: b.listPriceCents == null && !allPriced
                                   ? AppColors.muted
                                   : AppColors.cobaltDeep,
                             ),

@@ -477,8 +477,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// the other one differently (company names shown or hidden), so what was
   /// read for the last one is dropped at once and read again. What the
   /// customer typed stays.
-  void _watchAudience() {
-    final uid = (widget.customer ?? RequestCustomer.of(context))?.uid ?? '';
+  void _watchAudience({bool listen = true}) {
+    final uid =
+        (widget.customer ?? RequestCustomer.of(context, listen: listen))?.uid ??
+        '';
     final before = _audience;
     _audience = uid;
     if (before == null || before == uid) return;
@@ -4267,9 +4269,22 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     await Navigator.of(
       context,
     ).pushNamed('/login', arguments: const {'returnToPrevious': true});
-    if (!mounted || !_hasAccount) return;
+    if (!mounted) return;
+    // The account may not have been announced yet, or the read made when it
+    // was went out on the guest's session (simulator, 12/20): the guest view
+    // stayed. Now the sign-in is over, so a read is the account's.
+    final ticket = _loadTicket;
+    _watchAudience(listen: false);
+    if (!_hasAccount) return;
     _showCompanies = true;
-    if (!_loading) _goToCompanies();
+    // Noticed only now: that read is the account's.
+    if (_loadTicket != ticket) return;
+    // A read still on its way may be the guest's: a newer one replaces it.
+    if (_namesHidden || _loading) {
+      unawaited(_load());
+      return;
+    }
+    _goToCompanies();
   }
 
   /// Signed in at the last step: on to the companies to choose, or to the

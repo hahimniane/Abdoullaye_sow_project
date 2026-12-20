@@ -25002,6 +25002,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get askSentWaiting => 'En attente';
 
   @override
+  String get askSentPriceIn => 'Prix reçu';
+
+  @override
   String get askSentLeftOut =>
       'Certaines entreprises ne peuvent pas prendre cet envoi et ont été écartées.';
 
