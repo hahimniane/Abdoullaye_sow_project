@@ -91,17 +91,10 @@ void main() {
   });
 
   group('payload and problems', () {
-    const ok = WaitlistForm(
-      name: '  Fatou  ',
-      phone: '+223 ',
-      itemKind: 'barrel',
-      consent: true,
-    );
-
     test('a complete form builds the call', () {
       final form = WaitlistForm(
         name: '  Fatou ',
-        phone: '+22370123456',
+        phone: '+19175177935',
         fromText: ' ',
         itemKind: 'car',
         consent: true,
@@ -110,7 +103,7 @@ void main() {
       expect(waitlistPayload('mali', form, 'fr'), {
         'countryId': 'mali',
         'name': 'Fatou',
-        'phone': '+22370123456',
+        'phone': '+19175177935',
         'fromText': 'United States',
         'itemKind': 'car',
         'consent': true,
@@ -120,22 +113,27 @@ void main() {
       expect(waitlistPayload('mali', form, 'de')['lang'], 'en');
     });
 
-    test('each missing answer is named', () {
+    test('only the number is asked: no name and no kind is fine', () {
+      const form = WaitlistForm(phone: '+19175177935', consent: true);
+      expect(waitlistProblems(form), isEmpty);
+      final payload = waitlistPayload('mali', form, 'en');
+      expect(payload['name'], '');
+      expect(payload['fromText'], 'United States');
+      expect(payload['itemKind'], '');
+    });
+
+    test('what is still wrong is named', () {
       expect(waitlistProblems(const WaitlistForm()), [
-        'name_required',
         'phone_invalid',
-        'item_kind_invalid',
         'consent_required',
       ]);
-      expect(waitlistProblems(ok), ['phone_invalid']);
+      expect(
+        waitlistProblems(const WaitlistForm(phone: '+223 ', consent: true)),
+        ['phone_invalid'],
+      );
       expect(
         waitlistProblems(
-          WaitlistForm(
-            name: 'x' * 81,
-            phone: '+22370123456',
-            itemKind: 'other',
-            consent: true,
-          ),
+          WaitlistForm(name: 'x' * 81, phone: '+19175177935', consent: true),
         ),
         ['text_too_long'],
       );

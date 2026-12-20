@@ -2,18 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../data/country_catalog.dart';
 import '../l10n/app_localizations.dart';
 import '../services/country_waitlist.dart';
-import '../services/package_requests.dart' show requestMaxName;
+import '../services/package_form_start.dart' show startCountryFlag;
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'country_phone_field.dart';
-import 'lot_sheets.dart';
 
-/// "Tell me when you ship to my country": shown in place of the normal next
-/// steps when the picked country has no business. Draws the form; the call
-/// is [joiner] (a fake in tests).
+/// The box that opens on a ringing bell, and its still for "Done!" and for
+/// people who turned motion off.
+const waitlistPicture = 'assets/images/country-soon.webp';
+const waitlistStillPicture = 'assets/images/country-soon-still.webp';
+
+/// "We're working on it": a country no business ships to yet
+/// (docs/COUNTRY_WAITLIST.md, the website's country-waitlist-form.tsx). Takes
+/// the whole step: the picture edge to edge, then one question, the WhatsApp
+/// number (owner 12/19). Draws it; the call is [joiner] (a fake in tests).
+/// Goes in a scroll view with no padding of its own at the sides.
 class CountryWaitlistForm extends StatefulWidget {
   const CountryWaitlistForm({
     super.key,
@@ -22,13 +27,19 @@ class CountryWaitlistForm extends StatefulWidget {
     required this.language,
     required this.joiner,
     required this.onServed,
-    this.onChooseAnother,
+    required this.onChooseAnother,
+    this.countryFlag = '',
     this.seedName = '',
     this.seedPhone = '',
   });
 
   final String countryId;
+
+  /// The country's name in the reader's language.
   final String countryName;
+
+  /// Its flag emoji, '' when it has none.
+  final String countryFlag;
 
   /// `en` or `fr`.
   final String language;
@@ -37,8 +48,10 @@ class CountryWaitlistForm extends StatefulWidget {
   /// "Continue" after "Good news": the screen reloads its options.
   final VoidCallback onServed;
 
-  /// "Choose another country": opens the country picker again.
-  final VoidCallback? onChooseAnother;
+  /// "Choose another destination": back to the country list.
+  final VoidCallback onChooseAnother;
+
+  /// A name already known goes along; it is not asked.
   final String seedName;
   final String seedPhone;
 
@@ -47,97 +60,69 @@ class CountryWaitlistForm extends StatefulWidget {
 }
 
 class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
-  late final _name = TextEditingController(text: widget.seedName);
   late final _phone = TextEditingController(text: widget.seedPhone);
-  String _from = waitlistDefaultFrom;
-  String _kind = '';
+  final _phoneFocus = FocusNode();
   bool _sending = false;
   bool _done = false;
   bool _served = false;
   bool _tried = false;
-  String _error = '';
+
+  /// Why the last send was refused (a reason code), '' when it was not. The
+  /// words are picked while drawing, so they follow a language change.
+  String _refusal = '';
 
   @override
   void dispose() {
-    _name.dispose();
     _phone.dispose();
+    _phoneFocus.dispose();
     super.dispose();
   }
 
-  WaitlistForm get _form => WaitlistForm(
-    name: _name.text,
-    phone: _phone.text,
-    fromText: _from,
-    itemKind: _kind,
-    // Pressing the button is the consent (the sentence under it says so).
-    consent: true,
-  );
-
-  List<String> get _problems => _tried ? waitlistProblems(_form) : const [];
+  WaitlistForm get _form {
+    final name = widget.seedName.trim();
+    return WaitlistForm(
+      // Not on the screen, so it must never be what refuses the send.
+      name: name.length > waitlistMaxText
+          ? name.substring(0, waitlistMaxText)
+          : name,
+      phone: _phone.text,
+      // Pressing the button is the consent (the sentence under it says so).
+      consent: true,
+    );
+  }
 
   String _message(AppLocalizations l10n, String reason) => switch (reason) {
     'country_invalid' => l10n.cwlErrCountry,
-    'name_required' => l10n.cwlErrName,
     'phone_invalid' => l10n.cwlErrPhone,
-    'item_kind_invalid' => l10n.cwlErrKind,
     'consent_required' => l10n.cwlErrConsent,
     'text_too_long' => l10n.cwlErrTooLong,
     'rate_limited' => l10n.cwlErrRate,
     _ => l10n.cwlErrGeneric,
   };
 
-  String _kindLabel(AppLocalizations l10n, String kind) => switch (kind) {
-    'barrel' => l10n.cwlKindBarrel,
-    'packages' => l10n.cwlKindPackages,
-    'car' => l10n.cwlKindCar,
-    _ => l10n.cwlKindOther,
-  };
-
-  Future<void> _chooseFrom() async {
-    final l10n = AppLocalizations.of(context)!;
-    final locale = Localizations.localeOf(context);
-    final picked = await pickLotSearchableOption<String>(
-      context,
-      title: l10n.cwlFrom,
-      searchHint: l10n.prqSearchCountry,
-      selected: _from,
-      sections: [
-        LotOptionSection(l10n.cwlFrom, [
-          for (final c in CountryCatalog.all)
-            LotOption(
-              c.name,
-              localizedCountryName(c.displayCode, c.name, locale),
-              searchText: c.name,
-            ),
-        ]),
-      ],
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _from = picked);
-  }
-
-  Future<void> _chooseKind() async {
-    final l10n = AppLocalizations.of(context)!;
-    final picked = await pickLotOption<String>(
-      context,
-      title: l10n.cwlWhat,
-      selected: _kind,
-      options: [
-        for (final kind in waitlistItemKinds)
-          LotOption(kind, _kindLabel(l10n, kind)),
-      ],
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _kind = picked);
+  /// The answer starts at the picture, wherever the page was scrolled.
+  void _showTop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   Future<void> _submit() async {
     if (_sending) return;
     setState(() {
       _tried = true;
-      _error = '';
+      _refusal = '';
     });
-    if (waitlistProblems(_form).isNotEmpty) return;
+    if (waitlistProblems(_form).isNotEmpty) {
+      _phoneFocus.requestFocus();
+      return;
+    }
+    _phoneFocus.unfocus();
     setState(() => _sending = true);
     try {
       // The call that never answers is a button that never comes back.
@@ -146,6 +131,7 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
           .timeout(waitlistTimeout);
       if (!mounted) return;
       setState(() => _done = true);
+      _showTop();
     } catch (error) {
       if (!mounted) return;
       final reason = waitlistReasonOf(error);
@@ -153,178 +139,282 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
         if (reason == 'country_served') {
           _served = true;
         } else {
-          _error = _message(AppLocalizations.of(context)!, reason);
+          _refusal = reason;
         }
       });
+      if (_served) _showTop();
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
-  Widget _notice(String text, {Key? key, IconData? icon}) => Container(
-    key: key,
-    width: double.infinity,
-    padding: const EdgeInsets.all(AppSpacing.lg),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: AppColors.hairline),
+  /// Android says "no animations", an iPhone says "reduce motion".
+  bool _motionOff(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context) ||
+      View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
+
+  Widget _picture(BuildContext context) => AspectRatio(
+    aspectRatio: 900 / 504,
+    child: ColoredBox(
+      color: const Color(0xFFCBD9DE),
+      child: Image.asset(
+        _done || _motionOff(context) ? waitlistStillPicture : waitlistPicture,
+        key: const Key('waitlist-picture'),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        excludeFromSemantics: true,
+      ),
     ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  );
+
+  /// 🇺🇸 USA -> flag + country.
+  Widget _route(AppLocalizations l10n) {
+    Widget place(String flag, String name) => Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[
-          Icon(icon, size: 20, color: AppColors.ink),
-          const SizedBox(width: AppSpacing.md),
-        ],
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontSize: 14,
-              height: 1.4,
-              color: AppColors.ink,
+        if (flag.isNotEmpty) ...[
+          ExcludeSemantics(
+            child: Text(
+              flag,
+              style: const TextStyle(fontSize: 24, height: 1.1),
             ),
           ),
+          const SizedBox(width: 10),
+        ],
+        Flexible(
+          child: Text(name, style: _bold.copyWith(color: AppColors.cobalt)),
         ),
+      ],
+    );
+    return Container(
+      key: const Key('waitlist-route'),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.hairline)),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 14,
+        runSpacing: 6,
+        children: [
+          place(
+            startCountryFlag('united-states', 'United States'),
+            l10n.cwlUsa,
+          ),
+          const Icon(
+            Icons.arrow_forward_rounded,
+            size: 22,
+            color: AppColors.muted,
+          ),
+          place(widget.countryFlag, widget.countryName),
+        ],
+      ),
+    );
+  }
+
+  // From the theme: the typeface's own bold.
+  TextStyle get _title => Theme.of(
+    context,
+  ).textTheme.displayLarge!.copyWith(height: 1.2, color: AppColors.cobalt);
+  TextStyle get _bold => Theme.of(context).textTheme.headlineMedium!;
+  static const _text = TextStyle(
+    fontSize: 17,
+    height: 1.4,
+    color: AppColors.ink,
+  );
+  static final _button = FilledButton.styleFrom(
+    minimumSize: const Size(double.infinity, 56),
+  );
+
+  // On the words, not in the button's style: there it would replace the
+  // app's typeface.
+  static const _buttonText = TextStyle(
+    fontSize: 18,
+    fontWeight: FontWeight.w700,
+  );
+
+  Widget _another(AppLocalizations l10n) => TextButton(
+    key: const Key('waitlist-choose-another'),
+    style: TextButton.styleFrom(
+      minimumSize: const Size(0, 48),
+      foregroundColor: AppColors.sage,
+    ),
+    onPressed: widget.onChooseAnother,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Flexible(
+          child: Text(
+            l10n.cwlChooseAnother,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        const Icon(Icons.arrow_forward_rounded, size: 20),
       ],
     ),
   );
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    if (_done) {
-      return Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.lg),
-        child: _notice(
-          l10n.cwlThanks(widget.countryName),
-          key: const Key('waitlist-done'),
-          icon: Icons.check_circle_outline_rounded,
-        ),
-      );
-    }
-    if (_served) {
-      return Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  List<Widget> _doneBody(AppLocalizations l10n) => [
+    Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(Icons.check_circle_rounded, size: 30, color: AppColors.sage),
+        const SizedBox(width: 10),
+        Flexible(child: Text(l10n.cwlDone, style: _title)),
+      ],
+    ),
+    const SizedBox(height: AppSpacing.md),
+    Text(
+      l10n.cwlDoneBody(widget.countryName),
+      textAlign: TextAlign.center,
+      style: _text,
+    ),
+    const SizedBox(height: AppSpacing.md),
+    _another(l10n),
+  ];
+
+  List<Widget> _servedBody(AppLocalizations l10n) => [
+    Text(l10n.cwlServed, textAlign: TextAlign.center, style: _text),
+    const SizedBox(height: AppSpacing.lg),
+    FilledButton(
+      key: const Key('waitlist-continue'),
+      style: _button,
+      onPressed: widget.onServed,
+      child: Text(l10n.cwlContinue, style: _buttonText),
+    ),
+  ];
+
+  List<Widget> _formBody(AppLocalizations l10n) {
+    final badPhone =
+        _tried && waitlistProblems(_form).contains('phone_invalid');
+    return [
+      Text(l10n.cwlTitle, textAlign: TextAlign.center, style: _title),
+      const SizedBox(height: 6),
+      Text(
+        l10n.cwlSorry,
+        textAlign: TextAlign.center,
+        style: _text.copyWith(color: AppColors.muted),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      Text.rich(
+        TextSpan(
           children: [
-            _notice(l10n.cwlServed, key: const Key('waitlist-served')),
-            const SizedBox(height: AppSpacing.md),
-            FilledButton(
-              key: const Key('waitlist-continue'),
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: widget.onServed,
-              child: Text(l10n.cwlContinue),
+            TextSpan(
+              text: l10n.cwlCounts,
+              style: _bold.copyWith(
+                fontSize: 17,
+                height: 1.4,
+                letterSpacing: 0,
+                color: AppColors.sage,
+              ),
+            ),
+            TextSpan(text: ' ${l10n.cwlCountsWhy}'),
+          ],
+        ),
+        key: const Key('waitlist-counts'),
+        textAlign: TextAlign.center,
+        style: _text,
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      CountryPhoneField(
+        key: const Key('waitlist-phone'),
+        controller: _phone,
+        focusNode: _phoneFocus,
+        labelText: l10n.cwlPhone,
+        errorText: badPhone ? l10n.cwlErrPhone : null,
+        textInputAction: TextInputAction.done,
+        onChanged: (_) => setState(() {}),
+      ),
+      if (_refusal.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.md),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              _message(l10n, _refusal),
+              key: const Key('waitlist-error'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, color: AppColors.errorRed),
+            ),
+          ),
+        ),
+      const SizedBox(height: AppSpacing.md),
+      FilledButton(
+        key: const Key('waitlist-submit'),
+        style: _button,
+        onPressed: _sending ? null : _submit,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (_sending)
+              const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              const Icon(Icons.notifications_none_rounded, size: 24),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                _sending ? l10n.prqSending : l10n.cwlSubmit,
+                textAlign: TextAlign.center,
+                style: _buttonText,
+              ),
             ),
           ],
         ),
-      );
-    }
-    final problems = _problems;
-    String? error(String code, String text) =>
-        problems.contains(code) ? text : null;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.lg),
-      child: Column(
-        key: const Key('waitlist-form'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _notice(
-            l10n.cwlNotice(widget.countryName),
-            key: const Key('waitlist-notice'),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          TextField(
-            key: const Key('waitlist-name'),
-            controller: _name,
-            maxLength: requestMaxName,
-            textCapitalization: TextCapitalization.words,
-            autofillHints: const [AutofillHints.name],
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: l10n.cwlName,
-              counterText: '',
-              errorText: error('name_required', l10n.cwlErrName),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          CountryPhoneField(
-            key: const Key('waitlist-phone'),
-            controller: _phone,
-            labelText: l10n.cwlPhone,
-            errorText: error('phone_invalid', l10n.cwlErrPhone),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          LotPickerField(
-            key: const Key('waitlist-from'),
-            label: l10n.cwlFrom,
-            value: localizedCountryName(
-              CountryCatalog.all
-                  .where((c) => c.name == _from)
-                  .firstOrNull
-                  ?.displayCode,
-              _from,
-              Localizations.localeOf(context),
-            ),
-            placeholder: l10n.cwlFrom,
-            onTap: _chooseFrom,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          LotPickerField(
-            key: const Key('waitlist-kind'),
-            label: l10n.cwlWhat,
-            value: _kind.isEmpty ? '' : _kindLabel(l10n, _kind),
-            placeholder: l10n.cwlWhat,
-            error: error('item_kind_invalid', l10n.cwlErrKind),
-            onTap: _chooseKind,
-          ),
-          if (_error.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
-              child: Text(
-                _error,
-                key: const Key('waitlist-error'),
-                style: const TextStyle(color: AppColors.errorRed),
-              ),
-            ),
-          const SizedBox(height: AppSpacing.lg),
-          FilledButton(
-            key: const Key('waitlist-submit'),
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: _sending ? null : _submit,
-            child: _sending
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l10n.cwlSubmit),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: Text(
-              l10n.cwlConsentNote,
-              key: const Key('waitlist-consent-note'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 14,
-                height: 1.4,
-                color: AppColors.muted,
-              ),
-            ),
-          ),
-          if (widget.onChooseAnother != null)
-            TextButton(
-              key: const Key('waitlist-choose-another'),
-              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: widget.onChooseAnother,
-              child: Text(l10n.cwlChooseAnother),
-            ),
-        ],
       ),
+      const SizedBox(height: AppSpacing.md),
+      Text(
+        l10n.cwlConsentNote,
+        key: const Key('waitlist-consent-note'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 14,
+          height: 1.4,
+          color: AppColors.muted,
+        ),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      _another(l10n),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final (key, body) = _done
+        ? ('waitlist-done', _doneBody(l10n))
+        : _served
+        ? ('waitlist-served', _servedBody(l10n))
+        : ('waitlist-form', _formBody(l10n));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _picture(context),
+        _route(l10n),
+        Center(
+          child: ConstrainedBox(
+            // A tablet: the question stays a readable width.
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Semantics(
+                liveRegion: _done || _served,
+                child: Column(
+                  key: Key(key),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: body,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

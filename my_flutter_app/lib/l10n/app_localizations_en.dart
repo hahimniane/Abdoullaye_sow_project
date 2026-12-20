@@ -26083,47 +26083,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cwlOtherCountries => 'Other countries';
 
   @override
-  String cwlNotice(String country) {
-    return 'We\'re vetting trusted shipping companies for $country. Leave your WhatsApp number and we\'ll tell you as soon as one is available.';
+  String get cwlUsa => 'USA';
+
+  @override
+  String get cwlTitle => 'We’re working on it';
+
+  @override
+  String get cwlSorry => 'Sorry, shipping isn’t available yet.';
+
+  @override
+  String get cwlCounts => 'Your request counts.';
+
+  @override
+  String get cwlCountsWhy => 'We focus on the countries people ask for most.';
+
+  @override
+  String get cwlDone => 'Done!';
+
+  @override
+  String cwlDoneBody(String country) {
+    return 'We’ll message you on WhatsApp as soon as shipping to $country opens.';
   }
 
   @override
-  String get cwlName => 'Your name';
+  String get cwlPhone => 'WhatsApp number';
 
   @override
-  String get cwlPhone => 'Your WhatsApp number';
-
-  @override
-  String get cwlFrom => 'Shipping from';
-
-  @override
-  String get cwlWhat => 'What are you sending?';
-
-  @override
-  String get cwlChooseOne => 'Choose one';
-
-  @override
-  String get cwlKindBarrel => 'Barrel';
-
-  @override
-  String get cwlKindPackages => 'Boxes or packages';
-
-  @override
-  String get cwlKindCar => 'Car';
-
-  @override
-  String get cwlKindOther => 'Something else';
-
-  @override
-  String get cwlConsent => 'Message me on WhatsApp when it\'s available';
-
-  @override
-  String get cwlSubmit => 'Tell me when it\'s available';
-
-  @override
-  String cwlThanks(String country) {
-    return 'Thanks. We’ll message you on WhatsApp as soon as shipping to $country opens.';
-  }
+  String get cwlSubmit => 'Notify me when it opens';
 
   @override
   String get cwlServed => 'Good news, companies already ship there.';
@@ -26135,13 +26121,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cwlErrCountry => 'Choose a country.';
 
   @override
-  String get cwlErrName => 'Enter your name.';
-
-  @override
   String get cwlErrPhone => 'Enter your WhatsApp number with its country code.';
-
-  @override
-  String get cwlErrKind => 'Choose what you are sending.';
 
   @override
   String get cwlErrConsent => 'Tick the box so we can message you on WhatsApp.';
@@ -26634,10 +26614,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cwlConsentNote =>
-      'By pressing the button, you agree that we message you on WhatsApp when shipping to this country opens.';
+      'By tapping, you agree to get a WhatsApp message when shipping opens.';
 
   @override
-  String get cwlChooseAnother => 'Choose another country';
+  String get cwlChooseAnother => 'Choose another destination';
 
   @override
   String get pfcWindowHint => 'Pick a 2-hour window during opening hours.';

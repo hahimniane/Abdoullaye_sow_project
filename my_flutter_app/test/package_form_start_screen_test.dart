@@ -216,7 +216,7 @@ void main() {
         );
       }
       expect(CountryCatalog.all.length, greaterThan(240));
-      // A pick from the sheet stands alone too.
+      // Nobody ships there: "We're working on it" takes the whole step.
       await tester.tap(
         find
             .descendant(
@@ -226,7 +226,8 @@ void main() {
             .last,
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('request-country-chosen')), findsOneWidget);
+      expect(find.byKey(const Key('waitlist-form')), findsOneWidget);
+      expect(find.byKey(const Key('request-country-chosen')), findsNothing);
       expect(find.text('Afghanistan'), findsOneWidget);
     });
 

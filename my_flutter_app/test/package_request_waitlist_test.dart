@@ -8,17 +8,19 @@ import 'package:my_flutter_app/screens/package_request_form_screen.dart';
 import 'package:my_flutter_app/services/country_waitlist.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
+import 'package:my_flutter_app/widgets/country_waitlist_form.dart';
+import 'package:my_flutter_app/widgets/package_form_clarity_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
 
-/// "Tell me when": the country picker's Other countries, and the short form
-/// a country nobody ships to opens. Firebase is the fake service and a fake
+/// "We're working on it": the country picker's Other countries, and the
+/// screen a country nobody ships to opens. Firebase is the fake service and a fake
 /// joiner.
 
 const _customer = RequestCustomer(
   uid: 'u1',
   name: 'Fatou Diallo',
-  phone: '+19175551234',
+  phone: '+19175177935',
 );
 
 Map<String, Object?> _option(String id, String country) => {
@@ -59,8 +61,9 @@ Future<void> _pump(
   RequestCustomer? customer = _customer,
   Locale locale = const Locale('en'),
   double width = 430,
+  double height = 4000,
 }) async {
-  tester.view.physicalSize = Size(width, 4000);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -107,6 +110,7 @@ Future<(FakePackageRequests, _Joiner)> _toMali(
   RequestCustomer? customer = _customer,
   Locale locale = const Locale('en'),
   double width = 430,
+  double height = 4000,
 }) async {
   final fake = FakePackageRequests()..options = _guineaAndSierraLeone();
   final joiner = _Joiner();
@@ -117,16 +121,23 @@ Future<(FakePackageRequests, _Joiner)> _toMali(
     customer: customer,
     locale: locale,
     width: width,
+    height: height,
   );
   await _pickCountry(tester, 'Mali');
   return (fake, joiner);
 }
 
-Future<void> _fillAll(WidgetTester tester) async {
-  await _tap(tester, 'waitlist-kind');
-  await tester.tap(find.text('Barrel').last);
-  await tester.pumpAndSettle();
+String _shownPicture(WidgetTester tester) {
+  final image = tester.widget<Image>(find.byKey(const Key('waitlist-picture')));
+  return (image.image as AssetImage).assetName;
 }
+
+TextField _phoneField(WidgetTester tester) => tester.widget<TextField>(
+  find.descendant(
+    of: find.byKey(const Key('waitlist-phone')),
+    matching: find.byType(TextField),
+  ),
+);
 
 void main() {
   group('the country picker', () {
@@ -187,27 +198,67 @@ void main() {
     });
   });
 
-  group('tell me when', () {
-    testWidgets('an unserved country opens the form, prefilled', (
-      tester,
-    ) async {
+  group('we are working on it', () {
+    testWidgets('an uncovered country takes the whole step', (tester) async {
       await _toMali(tester);
       expect(find.byKey(const Key('waitlist-form')), findsOneWidget);
+      expect(find.text('USA'), findsOneWidget);
+      expect(find.text('Mali'), findsOneWidget);
+      expect(find.text('🇺🇸'), findsWidgets);
+      expect(find.text('🇲🇱'), findsOneWidget);
+      expect(find.text('We’re working on it'), findsOneWidget);
+      expect(find.text('Sorry, shipping isn’t available yet.'), findsOneWidget);
       expect(
         find.text(
-          "We're vetting trusted shipping companies for Mali. Leave your "
-          "WhatsApp number and we'll tell you as soon as one is available.",
+          'Your request counts. We focus on the countries people ask for most.',
+          findRichText: true,
         ),
         findsOneWidget,
       );
-      // The normal next steps are gone.
-      expect(find.byKey(const Key('request-mode:sea')), findsNothing);
+      expect(find.text('Notify me when it opens'), findsOneWidget);
+      expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
       expect(
-        find.text('No business takes requests for this country yet.'),
-        findsNothing,
+        find.text(
+          'By tapping, you agree to get a WhatsApp message when shipping opens.',
+        ),
+        findsOneWidget,
       );
-      expect(find.text('Fatou Diallo'), findsOneWidget);
-      expect(find.text('United States'), findsOneWidget);
+      // One question only, the number, already filled in.
+      expect(find.byType(TextField), findsOneWidget);
+      expect(_phoneField(tester).controller!.text, '9175177935');
+      expect(find.text('Fatou Diallo'), findsNothing);
+      // Nothing of the normal step is left around it.
+      expect(find.byKey(const Key('request-form')), findsNothing);
+      expect(find.byType(RequestProgressBar), findsNothing);
+      expect(find.byKey(const Key('request-country-chosen')), findsNothing);
+      expect(find.byKey(const Key('request-mode:sea')), findsNothing);
+      expect(find.textContaining('Nothing to pay now'), findsNothing);
+      expect(find.text('Continue'), findsNothing);
+    });
+
+    testWidgets('its buttons keep the app typeface', (tester) async {
+      await _toMali(tester);
+      TextStyle styleOf(String text) => tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.text(text),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style!;
+      final family = styleOf('We’re working on it').fontFamily;
+      expect(family, contains('PlusJakartaSans'));
+      for (final words in [
+        'Notify me when it opens',
+        'Choose another destination',
+      ]) {
+        expect(
+          styleOf(words).fontFamily,
+          contains('PlusJakartaSans'),
+          reason: words,
+        );
+      }
     });
 
     testWidgets('a served country does not open it', (tester) async {
@@ -215,64 +266,141 @@ void main() {
       await _pump(tester, fake: fake, joiner: _Joiner());
       await _pickCountry(tester, 'Guinea');
       expect(find.byKey(const Key('waitlist-form')), findsNothing);
+      expect(find.byType(RequestProgressBar), findsOneWidget);
     });
 
-    testWidgets('each missing answer is named and nothing is sent', (
+    testWidgets('the picture runs from edge to edge and moves', (tester) async {
+      await _toMali(tester, width: 375);
+      final box = tester.getRect(find.byKey(const Key('waitlist-picture')));
+      expect(box.left, 0);
+      expect(box.width, 375);
+      expect(box.height, closeTo(210, 0.5));
+      expect(_shownPicture(tester), waitlistPicture);
+    });
+
+    testWidgets('motion turned off shows the still', (tester) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      // Android's setting, then the iPhone's.
+      for (final features in const [
+        FakeAccessibilityFeatures(disableAnimations: true),
+        FakeAccessibilityFeatures(reduceMotion: true),
+      ]) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+        await tester.pumpWidget(const SizedBox());
+        await _toMali(tester);
+        expect(_shownPicture(tester), waitlistStillPicture);
+      }
+    });
+
+    testWidgets('a bad number says so, gets the focus, and is not sent', (
       tester,
     ) async {
       final (_, joiner) = await _toMali(tester, customer: null);
-      await _tap(tester, 'waitlist-submit');
-      expect(find.text('Enter your name.'), findsOneWidget);
-      expect(
-        find.text('Enter your WhatsApp number with its country code.'),
-        findsOneWidget,
+      final field = find.descendant(
+        of: find.byKey(const Key('waitlist-phone')),
+        matching: find.byType(TextField),
       );
-      expect(find.text('Choose what you are sending.'), findsOneWidget);
-      // No checkbox: pressing the button is the consent.
-      expect(find.byKey(const Key('waitlist-consent')), findsNothing);
+      const message = 'Enter your WhatsApp number with its country code.';
+      expect(find.text(message), findsNothing);
+      await _tap(tester, 'waitlist-submit');
+      expect(find.text(message), findsOneWidget);
+      expect(_phoneField(tester).focusNode!.hasFocus, isTrue);
       expect(joiner.calls, isEmpty);
+      // A good number clears it, and goes out with no name and no kind.
+      await tester.enterText(field, '9175177935');
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsNothing);
+      await _tap(tester, 'waitlist-submit');
+      expect(joiner.calls.single, {
+        'countryId': 'mali',
+        'name': '',
+        'phone': '+19175177935',
+        'fromText': 'United States',
+        'itemKind': '',
+        'consent': true,
+        'lang': 'en',
+        'source': 'app',
+      });
     });
 
-    testWidgets('a good send says thanks and sends the payload', (
-      tester,
-    ) async {
+    testWidgets('Done: the still, one sentence, and a name already known is '
+        'sent along', (tester) async {
       final (_, joiner) = await _toMali(tester);
-      await _fillAll(tester);
       await _tap(tester, 'waitlist-submit');
-      expect(joiner.calls, hasLength(1));
-      final payload = joiner.calls.single;
-      expect(payload['countryId'], 'mali');
-      expect(payload['name'], 'Fatou Diallo');
-      expect(payload['phone'], '+19175551234');
-      expect(payload['fromText'], 'United States');
-      expect(payload['itemKind'], 'barrel');
-      expect(payload['consent'], true);
-      expect(payload['lang'], 'en');
-      expect(payload['source'], 'app');
+      expect(joiner.calls.single['name'], 'Fatou Diallo');
+      expect(joiner.calls.single['phone'], '+19175177935');
+      expect(find.byKey(const Key('waitlist-done')), findsOneWidget);
+      expect(find.text('Done!'), findsOneWidget);
       expect(
         find.text(
-          'Thanks. We’ll message you on WhatsApp as soon as shipping to Mali opens.',
+          'We’ll message you on WhatsApp as soon as shipping to Mali opens.',
         ),
         findsOneWidget,
       );
+      expect(_shownPicture(tester), waitlistStillPicture);
       expect(find.byKey(const Key('waitlist-submit')), findsNothing);
+      await _tap(tester, 'waitlist-choose-another');
+      expect(find.byKey(const Key('request-country-buttons')), findsOneWidget);
     });
 
-    testWidgets('Shipping from is a country list; its English name is sent', (
-      tester,
-    ) async {
-      final (_, joiner) = await _toMali(tester);
-      await _tap(tester, 'waitlist-from');
-      await tester.enterText(
-        find.byKey(const Key('lot-option-search')),
-        'Canada',
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Canada').last);
-      await tester.pumpAndSettle();
-      await _fillAll(tester);
+    testWidgets('Done starts at the picture on a short phone', (tester) async {
+      await _toMali(tester, width: 375, height: 560);
       await _tap(tester, 'waitlist-submit');
-      expect(joiner.calls.single['fromText'], 'Canada');
+      expect(find.byKey(const Key('waitlist-done')), findsOneWidget);
+      final list = tester.getRect(find.byKey(const Key('request-waitlist')));
+      final picture = tester.getRect(find.byKey(const Key('waitlist-picture')));
+      expect(picture.top, list.top);
+    });
+
+    testWidgets('Choose another destination goes back to the list, none '
+        'picked', (tester) async {
+      await _toMali(tester);
+      await _tap(tester, 'waitlist-choose-another');
+      expect(find.byKey(const Key('waitlist-form')), findsNothing);
+      expect(find.byKey(const Key('request-country-buttons')), findsOneWidget);
+      expect(find.byKey(const Key('request-country-chosen')), findsNothing);
+      expect(find.byKey(const Key('request-mode:sea')), findsNothing);
+      expect(find.byType(RequestProgressBar), findsOneWidget);
+      // And the normal flow goes on from there.
+      await _tap(tester, 'request-country:guinea');
+      expect(find.byKey(const Key('request-mode:sea')), findsOneWidget);
+    });
+
+    testWidgets('changing the language keeps the country, the number and the '
+        'error in the new language', (tester) async {
+      final fake = FakePackageRequests()..options = _guineaAndSierraLeone();
+      final joiner = _Joiner()
+        ..error = FirebaseFunctionsException(
+          message: 'x',
+          code: 'resource-exhausted',
+          details: {'reason': 'rate_limited'},
+        );
+      await _pump(tester, fake: fake, joiner: joiner, customer: null);
+      await _pickCountry(tester, 'Mali');
+      await tester.enterText(find.byType(TextField), '9175177935');
+      await _tap(tester, 'waitlist-submit');
+      expect(
+        find.text('Too many tries. Please try again later.'),
+        findsOneWidget,
+      );
+      await _pump(
+        tester,
+        fake: fake,
+        joiner: joiner,
+        customer: null,
+        locale: const Locale('fr'),
+      );
+      expect(find.byKey(const Key('waitlist-form')), findsOneWidget);
+      expect(find.text('On y travaille'), findsOneWidget);
+      expect(find.text('Mali'), findsOneWidget);
+      expect(_phoneField(tester).controller!.text, '9175177935');
+      expect(find.text('Trop d’essais. Réessayez plus tard.'), findsOneWidget);
+      joiner.error = null;
+      await _tap(tester, 'waitlist-submit');
+      expect(joiner.calls.last['countryId'], 'mali');
+      expect(joiner.calls.last['lang'], 'fr');
     });
 
     testWidgets('country_served shows Good news; Continue reloads', (
@@ -284,7 +412,6 @@ void main() {
         code: 'failed-precondition',
         details: {'reason': 'country_served'},
       );
-      await _fillAll(tester);
       await _tap(tester, 'waitlist-submit');
       expect(
         find.text('Good news, companies already ship there.'),
@@ -306,7 +433,6 @@ void main() {
       tester,
     ) async {
       final (_, joiner) = await _toMali(tester);
-      await _fillAll(tester);
       joiner.error = FirebaseFunctionsException(
         message: 'x',
         code: 'resource-exhausted',
@@ -336,11 +462,13 @@ void main() {
         joiner: never,
       );
       await _pickCountry(tester, 'Mali');
-      await _fillAll(tester);
       await tester.ensureVisible(find.byKey(const Key('waitlist-submit')));
       await tester.tap(find.byKey(const Key('waitlist-submit')));
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Sending…'), findsOneWidget);
+      // A second tap while it is out sends nothing more.
+      await tester.tap(find.byKey(const Key('waitlist-submit')));
       await tester.pump(const Duration(seconds: 21));
       await tester.pumpAndSettle();
       expect(
@@ -351,18 +479,89 @@ void main() {
       expect(never.started, 1);
     });
 
-    testWidgets('in French on a narrow phone', (tester) async {
-      await _toMali(tester, locale: const Locale('fr'), width: 320);
-      expect(find.text('Autres pays'), findsNothing); // sheet closed
+    testWidgets('the French words', (tester) async {
+      await _toMali(tester, locale: const Locale('fr'), width: 375);
+      for (final words in [
+        'USA',
+        'On y travaille',
+        'Désolé, l’envoi n’est pas encore disponible.',
+        'Numéro WhatsApp',
+        'Prévenez-moi à l’ouverture',
+        'En appuyant, vous acceptez de recevoir un message WhatsApp à l’ouverture.',
+        'Choisir une autre destination',
+      ]) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
       expect(
-        find.textContaining('nous vérifions des entreprises'),
+        find.text(
+          'Votre demande compte. Nous donnons la priorité aux pays les plus '
+          'demandés.',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
-      expect(find.text('Votre nom'), findsOneWidget);
-      expect(find.text('Votre numéro WhatsApp'), findsOneWidget);
       await _tap(tester, 'waitlist-submit');
-      expect(find.text('Saisissez votre nom.'), findsNothing); // prefilled
-      expect(find.text('Choisissez ce que vous envoyez.'), findsOneWidget);
+      expect(find.text('C’est noté !'), findsOneWidget);
+      expect(
+        find.text(
+          'Nous vous écrirons sur WhatsApp dès que l’envoi vers ce pays ouvre.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    for (final locale in const [Locale('en'), Locale('fr')]) {
+      for (final width in const [375.0, 320.0]) {
+        testWidgets('fits ${width.round()} px in ${locale.languageCode}, '
+            'empty, refused and done', (tester) async {
+          final (_, joiner) = await _toMali(
+            tester,
+            customer: null,
+            locale: locale,
+            width: width,
+            height: 667,
+          );
+          expect(tester.takeException(), isNull);
+          await _tap(tester, 'waitlist-submit');
+          expect(tester.takeException(), isNull);
+          await tester.enterText(find.byType(TextField), '9175177935');
+          await _tap(tester, 'waitlist-submit');
+          expect(joiner.calls, hasLength(1));
+          expect(find.byKey(const Key('waitlist-done')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('the longest country name wraps at 320 px', (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ListView(
+              children: [
+                CountryWaitlistForm(
+                  countryId: 'x',
+                  countryName:
+                      'South Georgia and the South Sandwich Islands (far away)',
+                  countryFlag: '🇬🇸',
+                  language: 'en',
+                  joiner: _Joiner().call,
+                  onServed: () {},
+                  onChooseAnother: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
   });

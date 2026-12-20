@@ -10,9 +10,9 @@ import 'waiting_package_service.dart' show callContainerCallable;
 
 // "Tell me when you ship to my country" (the website's country-waitlist.ts):
 // the destination picker offers every country; one nobody ships to opens a
-// short form instead of the normal flow. Pure logic: the widget only draws it.
+// screen of its own instead of the normal flow. Pure logic: the widget only
+// draws it.
 
-const waitlistItemKinds = ['barrel', 'packages', 'car', 'other'];
 const waitlistDefaultFrom = 'United States';
 const waitlistMaxText = 80;
 
@@ -81,11 +81,10 @@ class WaitlistForm {
 }
 
 /// The refusal codes the form would get from the server, found on the phone
-/// first.
+/// first. Only the number is asked (owner 12/19); a name already known goes
+/// along, and what they send is optional.
 List<String> waitlistProblems(WaitlistForm form) => [
-  if (form.name.trim().isEmpty) 'name_required',
   if (!isRequestPhone(form.phone)) 'phone_invalid',
-  if (!waitlistItemKinds.contains(form.itemKind)) 'item_kind_invalid',
   if (!form.consent) 'consent_required',
   if (form.name.trim().length > waitlistMaxText ||
       form.fromText.trim().length > waitlistMaxText)

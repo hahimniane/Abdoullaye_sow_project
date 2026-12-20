@@ -12,6 +12,7 @@ class CountryPhoneField extends StatefulWidget {
     required this.controller,
     required this.labelText,
     this.fieldKey,
+    this.focusNode,
     this.hintText,
     this.helperText,
     this.errorText,
@@ -29,6 +30,9 @@ class CountryPhoneField extends StatefulWidget {
 
   final TextEditingController controller;
   final Key? fieldKey;
+
+  /// To send the customer to the number when it is wrong.
+  final FocusNode? focusNode;
   final String labelText;
   final String? hintText;
   final String? helperText;
@@ -252,6 +256,7 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
     final field = TextFormField(
       key: widget.fieldKey,
       controller: _visibleController,
+      focusNode: widget.focusNode,
       enabled: widget.enabled,
       keyboardType: TextInputType.phone,
       textInputAction: widget.textInputAction,

@@ -434,7 +434,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// Where the customer is on the form ("Step 2 of 6"), set while it builds.
   RequestProgress _progress = const RequestProgress(1, 6);
 
-  /// No progress line on the "tell me when" form: it is not part of the path.
+  /// No progress line on the "We're working on it" screen: it is not part of
+  /// the path.
   bool _showProgress = true;
 
   @override
@@ -1303,6 +1304,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     } else if (_mode.isNotEmpty) {
       _scrollTo(_itemsKey);
     }
+  }
+
+  /// "Choose another destination": back to the country list, none picked.
+  void _leaveWaitlist() {
+    AppHaptics.selection();
+    setState(() {
+      _changingCountry = false;
+      _pickCountryId('');
+    });
   }
 
   Future<void> _chooseLocation() async {
@@ -2334,6 +2344,33 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _progress =
         requestProgressOf(RequestStep.where, viaBusiness: _fromBusinessLink) ??
         const RequestProgress(1, 6);
+    // Nobody ships there yet: a screen of its own, not a form squeezed under
+    // the country list (docs/COUNTRY_WAITLIST.md).
+    if (waitlist) {
+      return ColoredBox(
+        color: AppColors.paper,
+        child: ListView(
+          key: const Key('request-waitlist'),
+          padding: const EdgeInsets.only(bottom: 48),
+          children: [
+            CountryWaitlistForm(
+              key: ValueKey('waitlist:$_countryId'),
+              countryId: _countryId,
+              countryName: countryName,
+              countryFlag: startCountryFlag(_countryId, englishCountryName),
+              onChooseAnother: _leaveWaitlist,
+              language: _language,
+              joiner: widget.waitlistJoiner,
+              seedName: _senderName.text.trim(),
+              seedPhone: isRequestPhone(_senderPhone.text)
+                  ? _senderPhone.text.trim()
+                  : '',
+              onServed: _load,
+            ),
+          ],
+        ),
+      );
+    }
     return ListView(
       key: const Key('request-form'),
       controller: _formScroll,
@@ -2352,21 +2389,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           ),
         RequestSectionTitle(l10n.prqStepCountry),
         KeyedSubtree(key: _countryKey, child: _countryPart(l10n, countryName)),
-        if (waitlist)
-          CountryWaitlistForm(
-            key: ValueKey('waitlist:$_countryId'),
-            countryId: _countryId,
-            countryName: countryName,
-            onChooseAnother: _chooseCountry,
-            language: _language,
-            joiner: widget.waitlistJoiner,
-            seedName: _senderName.text.trim(),
-            seedPhone: isRequestPhone(_senderPhone.text)
-                ? _senderPhone.text.trim()
-                : '',
-            onServed: _load,
-          ),
-        if (!waitlist && _countryId.isNotEmpty && countryOptions.isEmpty)
+        if (_countryId.isNotEmpty && countryOptions.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.md),
             child: Text(
@@ -2374,11 +2397,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               style: const TextStyle(color: AppColors.muted),
             ),
           ),
-        if (!waitlist && _modeAsked) ..._modeStep(l10n, countryName),
-        if (!waitlist &&
-            _countryId.isNotEmpty &&
-            _mode.isNotEmpty &&
-            _modeGap == null)
+        if (_modeAsked) ..._modeStep(l10n, countryName),
+        if (_countryId.isNotEmpty && _mode.isNotEmpty && _modeGap == null)
           ..._afterMode(l10n, countryName),
       ],
     );

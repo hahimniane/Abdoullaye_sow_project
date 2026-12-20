@@ -43674,83 +43674,59 @@ abstract class AppLocalizations {
   /// **'Other countries'**
   String get cwlOtherCountries;
 
-  /// No description provided for @cwlNotice.
+  /// No description provided for @cwlUsa.
   ///
   /// In en, this message translates to:
-  /// **'We\'re vetting trusted shipping companies for {country}. Leave your WhatsApp number and we\'ll tell you as soon as one is available.'**
-  String cwlNotice(String country);
+  /// **'USA'**
+  String get cwlUsa;
 
-  /// No description provided for @cwlName.
+  /// No description provided for @cwlTitle.
   ///
   /// In en, this message translates to:
-  /// **'Your name'**
-  String get cwlName;
+  /// **'We’re working on it'**
+  String get cwlTitle;
+
+  /// No description provided for @cwlSorry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorry, shipping isn’t available yet.'**
+  String get cwlSorry;
+
+  /// No description provided for @cwlCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request counts.'**
+  String get cwlCounts;
+
+  /// No description provided for @cwlCountsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'We focus on the countries people ask for most.'**
+  String get cwlCountsWhy;
+
+  /// No description provided for @cwlDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done!'**
+  String get cwlDone;
+
+  /// No description provided for @cwlDoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We’ll message you on WhatsApp as soon as shipping to {country} opens.'**
+  String cwlDoneBody(String country);
 
   /// No description provided for @cwlPhone.
   ///
   /// In en, this message translates to:
-  /// **'Your WhatsApp number'**
+  /// **'WhatsApp number'**
   String get cwlPhone;
-
-  /// No description provided for @cwlFrom.
-  ///
-  /// In en, this message translates to:
-  /// **'Shipping from'**
-  String get cwlFrom;
-
-  /// No description provided for @cwlWhat.
-  ///
-  /// In en, this message translates to:
-  /// **'What are you sending?'**
-  String get cwlWhat;
-
-  /// No description provided for @cwlChooseOne.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose one'**
-  String get cwlChooseOne;
-
-  /// No description provided for @cwlKindBarrel.
-  ///
-  /// In en, this message translates to:
-  /// **'Barrel'**
-  String get cwlKindBarrel;
-
-  /// No description provided for @cwlKindPackages.
-  ///
-  /// In en, this message translates to:
-  /// **'Boxes or packages'**
-  String get cwlKindPackages;
-
-  /// No description provided for @cwlKindCar.
-  ///
-  /// In en, this message translates to:
-  /// **'Car'**
-  String get cwlKindCar;
-
-  /// No description provided for @cwlKindOther.
-  ///
-  /// In en, this message translates to:
-  /// **'Something else'**
-  String get cwlKindOther;
-
-  /// No description provided for @cwlConsent.
-  ///
-  /// In en, this message translates to:
-  /// **'Message me on WhatsApp when it\'s available'**
-  String get cwlConsent;
 
   /// No description provided for @cwlSubmit.
   ///
   /// In en, this message translates to:
-  /// **'Tell me when it\'s available'**
+  /// **'Notify me when it opens'**
   String get cwlSubmit;
-
-  /// No description provided for @cwlThanks.
-  ///
-  /// In en, this message translates to:
-  /// **'Thanks. We’ll message you on WhatsApp as soon as shipping to {country} opens.'**
-  String cwlThanks(String country);
 
   /// No description provided for @cwlServed.
   ///
@@ -43770,23 +43746,11 @@ abstract class AppLocalizations {
   /// **'Choose a country.'**
   String get cwlErrCountry;
 
-  /// No description provided for @cwlErrName.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your name.'**
-  String get cwlErrName;
-
   /// No description provided for @cwlErrPhone.
   ///
   /// In en, this message translates to:
   /// **'Enter your WhatsApp number with its country code.'**
   String get cwlErrPhone;
-
-  /// No description provided for @cwlErrKind.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose what you are sending.'**
-  String get cwlErrKind;
 
   /// No description provided for @cwlErrConsent.
   ///
@@ -44583,13 +44547,13 @@ abstract class AppLocalizations {
   /// No description provided for @cwlConsentNote.
   ///
   /// In en, this message translates to:
-  /// **'By pressing the button, you agree that we message you on WhatsApp when shipping to this country opens.'**
+  /// **'By tapping, you agree to get a WhatsApp message when shipping opens.'**
   String get cwlConsentNote;
 
   /// No description provided for @cwlChooseAnother.
   ///
   /// In en, this message translates to:
-  /// **'Choose another country'**
+  /// **'Choose another destination'**
   String get cwlChooseAnother;
 
   /// No description provided for @pfcWindowHint.
