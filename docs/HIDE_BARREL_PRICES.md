@@ -61,3 +61,9 @@ Installed apps (1.0.46 and older) show the Barrel button only when
 Switch off = byte-for-byte today's answers. Switch on with and without the
 capability. Submit cannot smuggle a price. Barrel button with price hidden.
 EN + FR.
+
+## Public pages (2026-12-20)
+
+The Google pages, the Services page, the home questions and the chat bubble show no
+shipping price and never promise one before the request. `public_site/seo-routes.mjs`
+holds no number; `deploy/test/seo-pages.test.mjs` fails if one comes back.
