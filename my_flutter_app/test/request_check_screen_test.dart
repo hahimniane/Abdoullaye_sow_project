@@ -270,6 +270,35 @@ void main() {
     expect(fake.of('submitPackageRequest'), hasLength(1));
   });
 
+  testWidgets('a phone with no price: Send goes to the price, its error on '
+      'the screen (owner 12/19)', (tester) async {
+    final fake = _fake();
+    await _pump(tester, fake);
+    await _tap(tester, 'request-mode:air');
+    await _tap(tester, 'request-add-else');
+    await _tap(tester, 'request-inside:0:tile:phone');
+    await _ready(tester);
+    tester.view.physicalSize = const Size(390, 700);
+    await tester.pumpAndSettle();
+    // Twice: the second refusal must come back to the price as well.
+    for (var i = 0; i < 2; i++) {
+      await _tap(tester, 'request-send');
+      expect(fake.of('submitPackageRequest'), isEmpty);
+      final error = find.text('Write the price you paid.');
+      expect(error, findsOneWidget);
+      final box = tester.getRect(error);
+      expect(box.top, greaterThan(0));
+      expect(box.bottom, lessThan(700));
+      final editable = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key('request-inside:0:paid:phone')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(editable.focusNode.hasFocus, isTrue);
+    }
+  });
+
   testWidgets('"No" closes the question; Send then sends without asking '
       'again', (tester) async {
     final fake = _fake()

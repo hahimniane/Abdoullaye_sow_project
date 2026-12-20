@@ -1655,11 +1655,34 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     'car_not_offered',
   };
 
+  static const _insideFieldReasons = {
+    'inside_paid_required',
+    'inside_paid_invalid',
+    'inside_other_required',
+  };
+
   /// A refused Send: scroll the first section with a problem into view, so
   /// the error is not far above or below the button that was pressed.
   void _showFirstProblem(Iterable<String> reasons) {
     final section = firstProblemSection(reasons);
     if (section == null) return;
+    // A phone with no price: go to the price itself, its error is further
+    // down than the top of the section (seen on the simulator 12/19).
+    if (section == RequestFormSection.items &&
+        reasons.any(_insideFieldReasons.contains)) {
+      for (final piece in _others) {
+        final field = piece.inside.firstProblemField();
+        if (field.isEmpty) continue;
+        FocusManager.instance.primaryFocus?.unfocus();
+        setState(() => _checkFocus = null);
+        _scrollBackTo(
+          piece.anchor,
+          then: () =>
+              setState(() => _checkFocus = (lineKey: piece.key, field: field)),
+        );
+        return;
+      }
+    }
     final key = switch (section) {
       RequestFormSection.items => _itemsKey,
       RequestFormSection.handoff => _handoffKey,
@@ -1781,11 +1804,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       mode: _mode,
       countryId: _countryId,
       draftId: _checkDraftId,
-      kinds: offeredCheckKinds(
-        _mode,
-        barrel: catalog.barrel,
-        cars: _carsOk,
-      ),
+      kinds: offeredCheckKinds(_mode, barrel: catalog.barrel, cars: _carsOk),
     );
   }
 
@@ -1797,7 +1816,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (run != null && run.sig == sig) return run.answer;
     Future<List<CheckQuestion>?> ask() async {
       try {
-        return readCheckResult(await _service.checkDraft(input.toJson()), input);
+        return readCheckResult(
+          await _service.checkDraft(input.toJson()),
+          input,
+        );
       } catch (_) {
         return null;
       }

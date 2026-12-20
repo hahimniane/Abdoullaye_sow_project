@@ -135,6 +135,19 @@ class InsideDraft {
 
   bool get hasGoods => insideGoods.any(picks.contains);
 
+  /// The first field that still needs typing, named as the picker's
+  /// `focusField`: `paid:<id>` for a phone with no (or an unreadable) price,
+  /// `other` for an Other with no words; '' when there is none.
+  String firstProblemField() {
+    for (final id in insideElectronics) {
+      if (picks.contains(id) &&
+          readPaidCents((paid[id] ?? '').trim()) == null) {
+        return 'paid:$id';
+      }
+    }
+    return picks.contains('other') && otherText.trim().isEmpty ? 'other' : '';
+  }
+
   /// What is wrong, as the server's codes (empty when it can be sent).
   List<String> problems() {
     final out = <String>[];
