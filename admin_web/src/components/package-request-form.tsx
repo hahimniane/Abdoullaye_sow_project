@@ -495,7 +495,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const weightUnit = useMemo(() => catalogWeightUnit(modeOpts, viaBusiness ? onlyBusinessId : ""), [modeOpts, viaBusiness, onlyBusinessId]);
   const catalog = useMemo(() => buildCatalog(modeOpts, draft.shipMode, weightUnit), [modeOpts, draft.shipMode, weightUnit]);
   // The Car choice exists only where a business takes cars (never a dead end).
-  const carsOk = useMemo(() => carsOffered(modeOpts), [modeOpts]);
+  const carsOk = useMemo(() => carsOffered(modeOpts, draft.shipMode), [modeOpts, draft.shipMode]);
   const carsAnywhere = useMemo(() => carsOffered(options), [options]);
   const canBring = modeOpts.some((o) => o.bringIn.available);
   const canCollect = modeOpts.some((o) => o.collect.available);

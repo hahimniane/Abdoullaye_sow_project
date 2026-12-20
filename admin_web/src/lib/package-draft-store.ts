@@ -352,7 +352,7 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   }
   const modeOpts = modeOptions(ctx.options, saved.countryId, mode);
   const catalog = buildCatalog(modeOpts, mode, catalogWeightUnit(modeOpts, ctx.onlyBusinessId));
-  const carsOk = carsOffered(modeOpts);
+  const carsOk = carsOffered(modeOpts, mode);
   const keep = (line: BasketLine): boolean => {
     switch (line.type) {
       case "item": return catalog.items.some((entry) => entry.key === line.catalogKey);
