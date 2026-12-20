@@ -269,6 +269,7 @@ const {
 const packageFlow = require("./whatsapp_package_flow");
 const requestReceive = require("./request_receive");
 const requestContact = require("./request_contact");
+const adminRequests = require("./admin_requests");
 const {
   TEMPLATE: WHATSAPP_TEMPLATE,
   loginCodeTemplateMessage,
@@ -56256,6 +56257,43 @@ async function adminRequestConversations(db, data, nowMs) {
   return {conversations};
 }
 
+/**
+ * One page of every package request, with names and numbers, for Laawol's
+ * super admins (docs/ADMIN_REQUESTS.md).
+ *
+ * @param {object} db Firestore.
+ * @param {object} data {beforeMs}: where the page starts, 0 for the newest.
+ * @return {Promise<object>} {requests, nextBeforeMs}.
+ */
+async function adminPackageRequests(db, data) {
+  const before = Number(data.beforeMs);
+  let query = db.collection(PACKAGE_REQUESTS).orderBy("createdAtMs", "desc");
+  if (Number.isFinite(before) && before > 0) {
+    query = query.where("createdAtMs", "<", before);
+  }
+  const snap = await query.limit(adminRequests.PAGE_ROWS).get();
+  const page = adminRequests.cutPage(snap.docs.map((d) =>
+    ({id: d.id, data: d.data() || {}})));
+  const byId = async (collection, ids) => {
+    if (!ids.length) return {};
+    const docs = await db.getAll(...ids.map((id) =>
+      db.collection(collection).doc(id)));
+    return Object.fromEntries(docs.filter((d) => d.exists)
+        .map((d) => [d.id, d.data() || {}]));
+  };
+  const askIds = [...new Set(page.rows.map((r) =>
+    String(r.data.askId || "").trim()).filter(Boolean))];
+  const [contacts, asks, marked] = await Promise.all([
+    byId(requestContact.COLLECTION, page.rows.filter((r) =>
+      requestContact.isSealed(r.data)).map((r) => r.id)),
+    byId(PACKAGE_ASKS, askIds),
+    db.collection("platformConfig").doc("testRecords").get(),
+  ]);
+  return {requests: adminRequests.buildRequests(page.rows, {contacts, asks,
+    tests: newAccountRules.testSets(marked.data()?.entries)}),
+  nextBeforeMs: page.nextBeforeMs};
+}
+
 exports.requestMessages = onCall(
     {
       // Low traffic (one conversation per request); fits the CPU budget.
@@ -56278,6 +56316,12 @@ exports.requestMessages = onCall(
             "Only super admins can read every conversation");
         return {success: true, ...(await adminRequestConversations(db, data,
             nowMs))};
+      }
+      if (action === "adminRequests") {
+        const uid = requireAuth(request);
+        requireSuperAdmin(await getUserProfile(uid),
+            "Only super admins can see every request");
+        return {success: true, ...(await adminPackageRequests(db, data))};
       }
       if (action !== "list" && action !== "send") {
         throw new HttpsError("invalid-argument", "Unknown action");

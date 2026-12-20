@@ -9958,6 +9958,26 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Now waiting as": "Maintenant en attente sous",
   "stay on": "restent dans",
 });
+// Admin: every customer request (docs/ADMIN_REQUESTS.md).
+Object.assign(TEXT_TRANSLATIONS, {
+  "Who asked, and what happened": "Qui a demandé, et la suite",
+  "Every request customers sent, newest first, with their name and number. Call them to ask what happened.": "Toutes les demandes des clients, les plus récentes d’abord, avec leur nom et leur numéro. Appelez-les pour savoir ce qui s’est passé.",
+  "Shown:": "Affichées :",
+  "All requests": "Toutes les demandes",
+  "Name, number, code or company": "Nom, numéro, code ou entreprise",
+  "Show our tests": "Afficher nos tests",
+  "No request matches.": "Aucune demande ne correspond.",
+  "Show older requests": "Voir les demandes plus anciennes",
+  "No number": "Pas de numéro",
+  "Person receiving it": "Personne qui reçoit",
+  "Price sent, no answer yet": "Prix envoyé, pas encore de réponse",
+  "Customer accepted": "Le client a accepté",
+  "Companies said no": "Les entreprises ont refusé",
+  "Price sent": "Prix envoyé",
+  "Company said no": "L’entreprise a refusé",
+  "Customer cancelled": "Le client a annulé",
+  "Ran out of time": "Délai dépassé",
+});
 // Waiting for a country (docs/COUNTRY_WAITLIST.md).
 Object.assign(TEXT_TRANSLATIONS, {
   "Other countries": "Autres pays",
