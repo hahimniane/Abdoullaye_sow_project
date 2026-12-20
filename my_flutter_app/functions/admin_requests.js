@@ -62,6 +62,17 @@ function personFrom(sources) {
 }
 
 /**
+ * A guest request has no account to mark as a test, so ours say it in the
+ * name ("Hassimiou Niane TEST"): the whole word, in capitals.
+ *
+ * @param {string} name The sender's name.
+ * @return {boolean} Whether the name says it is a test.
+ */
+function namedTest(name) {
+  return /(^|\s)TEST(\s|$)/.test(String(name || ""));
+}
+
+/**
  * One page of requests, newest first, one entry per customer request: the
  * companies of one ask are lines of the same entry.
  *
@@ -112,6 +123,7 @@ function buildRequests(rows, {contacts = {}, asks = {}, tests = {}} = {}) {
       pieces: Array.isArray(widest.pieces) ? widest.pieces : [],
       stage: stageOf(shown.map((r) => text(r.status, 40))),
       test: isPerson(uid) || isPerson(text(ask.sender?.uid, 128)) ||
+        namedTest(sender.name) ||
         shown.every((r) => Boolean(tests.businesses?.has(r.businessId))),
       companies: shown.map((r, i) => ({
         requestId: list[i].id,

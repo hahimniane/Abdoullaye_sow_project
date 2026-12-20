@@ -63,6 +63,17 @@ test("tests are marked, never dropped", () => {
   assert.deepEqual(marks, [true, true, false]);
 });
 
+test("a guest request named TEST is a test, a real name is not", () => {
+  const flag = (name) => buildRequests([{id: "g1", data: {
+    businessId: "keren", status: "declined",
+    sender: {name, phoneE164: "+10000000000"}}}])[0].test;
+  assert.equal(flag("Hassimiou Niane TEST"), true);
+  assert.equal(flag("TEST Laawol"), true);
+  assert.equal(flag("Testa Diallo"), false);
+  assert.equal(flag("Mamadou Test"), false);
+  assert.equal(flag(""), false);
+});
+
 test("a page never cuts an ask in half", () => {
   const at = (id, ms) => row(id, {createdAtMs: ms});
   const full = [at("a", 30), at("b", 20), at("c", 10), at("d", 10)];
