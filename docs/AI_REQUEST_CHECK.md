@@ -14,7 +14,10 @@ The server is `checkPackageRequestDraft` in
 
 ## 1. Rules that never bend
 
-- **Never blocks.** "Send anyway" is always on screen while questions show.
+- **Never blocks, except a device with no price.** "Send anyway" is on
+  screen while questions show - unless a question asks about a phone, laptop,
+  tablet or electronics: then the customer answers Yes (and writes the price)
+  or No (owner 12/19).
   If the check takes more than **3 seconds** on the client, or fails in any
   way, the request sends normally and the customer sees no message.
 - **Quiet by default.** Most requests get zero questions. A request the
@@ -218,3 +221,71 @@ which the server and website tests both run.
   of the word-list questions (same fixture) instead of nothing; otherwise it
   sends at once.
 - English and French for every static string ("Quick check", "Send anyway").
+
+## 9. "Is it electronic?" while filling in (owner 2026-12-19)
+
+The customer types "phone", "aifone" or "televizion" under the **Other**
+picture of an air package. It must be caught **right there**, misspelled or
+not, and for anything electronic, not only phones.
+
+### 9.1 Call
+
+Same callable, same input as §3.1 plus `"stage": "electronics"`. Send only
+the air `package` items that have the `other` pick and words (nothing to send
+= do not call). Own limits: 90 an hour per address, 20 per draft. Answer:
+
+```jsonc
+{"questions": [], "source": "ai" | "rules" | "none",
+ "checked": true,                              // the AI read every item
+ "electronics": [{"id": "line id", "kind": "phone" | "laptop" | "tablet" | "electronics"}]}
+```
+
+Items not listed are not electronic. An old server answers without
+`electronics`: treat it as a failed call. On a failure or after 3 s a client
+uses its own word list (§6, only the four device kinds) with
+`checked: false`.
+
+### 9.2 When
+
+- Start the call when the "What is the other thing?" field loses focus
+  (and on Continue / Send if it never did). The same words are never asked
+  twice: keep the answer by line + words.
+- The question shows **inside that package, right under the field**.
+- Website: Continue waits for the answer (3 s at most) and does not leave
+  the step while a question is open; it scrolls to it.
+- App (one scrolling form): Send does the same.
+- Typing different words removes the question; leaving the field asks again.
+
+### 9.3 The question (each client's own copy, EN / FR)
+
+| kind | EN | FR |
+| --- | --- | --- |
+| phone | Is this a phone? | Est-ce un téléphone ? |
+| laptop | Is this a laptop? | Est-ce un ordinateur portable ? |
+| tablet | Is this a tablet? | Est-ce une tablette ? |
+| electronics | Is this electronic? | Est-ce un appareil électronique ? |
+
+Buttons, big, with the picture:
+
+1. "Yes, a phone" / "Oui, un téléphone" (laptop: "Yes, a laptop" / "Oui, un
+   ordinateur"; tablet: "Yes, a tablet" / "Oui, une tablette"; electronics:
+   "Yes" / "Oui").
+2. Only for phone, laptop, tablet: "Yes, another device" / "Oui, un autre
+   appareil" -> `electronics`. (The guess can be the wrong device; a "No"
+   must never let a phone through.)
+3. "No" / "Non".
+
+If the picture is already ticked in that package, use `electronics` instead;
+if that is ticked too, do not ask.
+
+### 9.4 What an answer does
+
+- **Yes**: the `other` pick becomes that picture (as §4.1 `set_kind`), the
+  price field is focused, and the price is required as always. The typed
+  words are kept in "Which one?" when they say more than the kind of thing
+  (not for "phone", "un téléphone", "ordinateur"...): see
+  `modelFromWords` (website `request-check.ts`, app `request_check.dart`).
+- **No**: the question closes; the item stays as typed.
+- The check before Send (§8) never asks about a device again for the same
+  line and words once the customer answered, or once `checked: true` said it
+  is not electronic.

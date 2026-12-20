@@ -54434,7 +54434,7 @@ exports.checkPackageRequestDraft = onCall(
         aiAllowed: async (input) => {
           try {
             for (const limit of requestAiCheck.aiCheckLimits(
-                {uid, draftId: input.draftId})) {
+                {uid, draftId: input.draftId, stage: input.stage})) {
               const options = {name: limit.name, limit: limit.limit,
                 windowSeconds: limit.windowSeconds};
               if (limit.kind === "address") {

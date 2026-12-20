@@ -43,8 +43,8 @@ describe("the input keeps only item facts", () => {
           electronics: []}}],
     });
     assert.deepEqual(input, {
-      lang: "fr", mode: "air", country: "gn", direction: "to_africa",
-      draftId: "d-1", kinds: null,
+      lang: "fr", stage: "send", mode: "air", country: "gn",
+      direction: "to_africa", draftId: "d-1", kinds: null,
       items: [{id: "l1", kind: "package", description: "", count: 1,
         inside: {picks: ["other"], otherText: "Un téléphone",
           electronics: []}}],
@@ -306,5 +306,103 @@ describe("deepseekCaller (owner 12/19: the support chat's key)", () => {
         });
       })});
     await assert.rejects(slow(params()), (e) => e.name === "TimeoutError");
+  });
+});
+
+describe("is it electronic? (while filling in, owner 12/19)", () => {
+  const raw = (...words) => ({stage: "electronics", lang: "fr", mode: "air",
+    country: "gn", items: words.map((otherText, i) => ({id: `l${i + 1}`,
+      kind: "package", inside: {picks: ["other"], otherText}}))});
+  const reply = (value, stop = "end_turn") => async () => ({
+    stop_reason: stop, content: [{type: "text",
+      text: JSON.stringify(value)}]});
+  const deps = (callModel, over = {}) => ({
+    gate: async () => ({enabled: true, ai: true}),
+    aiAllowed: async () => true, log: async () => {}, callModel, ...over});
+
+  it("takes the model's word for a misspelled device", async () => {
+    let sent = null;
+    const logs = [];
+    const out = await check.runCheck(raw("aifone", "bazin"), deps(
+        async (params) => {
+          sent = params;
+          return reply({items: [{id: "l1", kind: "phone"},
+            {id: "l2", kind: "none"}]})();
+        }, {log: async (row) => logs.push(row)}));
+    assert.deepEqual(out, {questions: [], source: "ai", checked: true,
+      electronics: [{id: "l1", kind: "phone"}]});
+    assert.deepEqual(JSON.parse(sent.messages[0].content), {items: [
+      {id: "l1", words: "aifone"}, {id: "l2", words: "bazin"}]});
+    assert.equal(sent.output_config.format.schema, check.ELECTRONICS_SCHEMA);
+    assert.equal(logs[0].stage, "electronics");
+    assert.equal(JSON.stringify(logs).includes("aifone"), false);
+  });
+
+  it("masks a phone number typed as the item", async () => {
+    let sent = "";
+    await check.runCheck(raw("appelez +1 917 555 0100"), deps(
+        async (params) => {
+          sent = params.messages[0].content;
+          return reply({items: [{id: "l1", kind: "none"}]})();
+        }));
+    assert.equal(sent.includes("917"), false);
+  });
+
+  it("falls back to the word list when the model fails", async () => {
+    const expected = {questions: [], source: "rules", checked: false,
+      electronics: [{id: "l1", kind: "phone"}]};
+    const bad = [
+      async () => {
+        throw new Error("down");
+      },
+      reply({items: [{id: "l1", kind: "phone"}]}, "max_tokens"),
+      reply({items: []}),
+      reply({items: [{id: "l1", kind: "car"}]}),
+      null,
+    ];
+    for (const call of bad) {
+      assert.deepEqual(await check.runCheck(raw("telephone"), deps(call)),
+          expected);
+    }
+    assert.deepEqual(await check.runCheck(raw("telephone"), deps(
+        reply({items: []}), {aiAllowed: async () => false})), expected);
+  });
+
+  it("never calls the model by sea, without words or switched off",
+      async () => {
+        const never = async () => assert.fail("called");
+        assert.deepEqual((await check.runCheck({...raw("phone"), mode: "sea"},
+            deps(never))).electronics, []);
+        assert.deepEqual((await check.runCheck(raw(""), deps(never)))
+            .electronics, []);
+        assert.deepEqual(await check.runCheck(raw("phone"), deps(never,
+            {gate: async () => ({enabled: false})})),
+        {questions: [], source: "none"});
+      });
+
+  it("has its own, larger limits", () => {
+    assert.deepEqual(check.aiCheckLimits({uid: "u1", draftId: "d9",
+      stage: "electronics"}), [
+      {kind: "address", name: "requestElectronicsAddress", limit: 90,
+        windowSeconds: 3600},
+      {kind: "identity", identity: "u1|d9", name: "requestElectronicsDraft",
+        limit: 20, windowSeconds: 3600},
+    ]);
+  });
+
+  it("DeepSeek gets this check's schema, thinking off", async () => {
+    let body = null;
+    const call = check.deepseekCaller({apiKey: "sk-test",
+      fetch: async (url, init) => {
+        body = JSON.parse(init.body);
+        return {ok: true, status: 200, json: async () => ({choices: [
+          {finish_reason: "stop", message: {content:
+            "{\"items\":[{\"id\":\"l1\",\"kind\":\"laptop\"}]}"}}]})};
+      }});
+    const out = await check.runCheck(raw("labtop"), deps(call));
+    assert.deepEqual(out.electronics, [{id: "l1", kind: "laptop"}]);
+    assert.deepEqual(body.thinking, {type: "disabled"});
+    assert.ok(body.messages[0].content.includes("\"none\""));
+    assert.equal(body.messages[0].content.includes("\"questions\""), false);
   });
 });
