@@ -181,6 +181,8 @@ const REQUEST_MESSAGES = Object.freeze({
   inside_paid_required:
     "Write the price you paid for each phone or electronic item.",
   inside_paid_invalid: "Write the price you paid, in dollars.",
+  inside_condition_invalid:
+    "Say if each phone or electronic item is new or second hand.",
   inside_other_required: "Say what the other thing is.",
   text_too_long: "One of the answers is too long.",
   size_invalid: "Sizes are inches, all three or none.",

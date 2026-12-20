@@ -1072,6 +1072,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   async function continueFromItems() {
     if (itemErrors.length > 0) {
       setTried("items");
+      // What is missing can be far above Continue: go to the first one.
+      window.setTimeout(() => {
+        const missing = cardRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], .pkr-state.invalid button');
+        missing?.scrollIntoView({ block: "center", behavior: "smooth" });
+        missing?.focus({ preventScroll: true });
+      }, 60);
       return;
     }
     if (checkingItems) return;
@@ -1929,7 +1935,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </button>
         </div>
 
-        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "inside_empty", "inside_invalid", "inside_quantity_invalid", "inside_paid_required", "inside_paid_invalid", "inside_other_required", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
+        <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "inside_empty", "inside_invalid", "inside_quantity_invalid", "inside_paid_required", "inside_paid_invalid", "inside_condition_required", "inside_condition_invalid", "inside_other_required", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         {/* Kept on screen at the bottom of the phone while the list scrolls, with the piece count beside it. */}
         <div className="pkr-actions pkr-actions-sticky">

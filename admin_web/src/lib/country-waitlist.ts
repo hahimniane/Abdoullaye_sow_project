@@ -41,7 +41,9 @@ export function emptyWaitlistForm(seed: { name?: string; phone?: string } = {}):
 
 /** The catalog id a served destination stands for (an old spelling still maps). */
 function canonicalId(country: { id: string; name: string }): string {
-  return destinationCountryOptionForRow({ id: country.id, name: country.name }).id || country.id;
+  const known = destinationCountryOptionForRow({ id: country.id, name: country.name });
+  // "sierra_leone", "gn": another spelling of the id is still that country.
+  return COUNTRY_CATALOG.find((entry) => entry.code === known.code)?.id ?? (known.id || country.id);
 }
 
 /** The catalog ids somebody ships to. */

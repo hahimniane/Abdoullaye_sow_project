@@ -13,7 +13,7 @@
  * the storage does (private mode, full disk, hand-edited values).
  */
 
-import { INSIDE_ELECTRONICS, INSIDE_LIMIT, isInsideId, type InsideDraft } from "./package-inside.ts";
+import { INSIDE_ELECTRONICS, INSIDE_LIMIT, isCondition, isInsideId, type InsideDraft } from "./package-inside.ts";
 import { isBoxSizeId } from "./package-box.ts";
 import {
   buildCatalog,
@@ -178,6 +178,7 @@ function readInsideDraft(raw: unknown): InsideDraft | null {
   const counts: InsideDraft["counts"] = {};
   const paid: InsideDraft["paid"] = {};
   const model: NonNullable<InsideDraft["model"]> = {};
+  const condition: NonNullable<InsideDraft["condition"]> = {};
   for (const id of INSIDE_ELECTRONICS) {
     const n = isRow(raw.counts) ? int(raw.counts[id], 1, INSIDE_LIMIT.quantity) : null;
     if (n !== null) counts[id] = n;
@@ -185,12 +186,15 @@ function readInsideDraft(raw: unknown): InsideDraft | null {
     if (typed !== null) paid[id] = typed;
     const which = isRow(raw.model) ? str(raw.model[id]) : null;
     if (which) model[id] = which.slice(0, INSIDE_LIMIT.model);
+    const state = isRow(raw.condition) ? raw.condition[id] : null;
+    if (isCondition(state)) condition[id] = state;
   }
   return {
     picks,
     counts,
     paid,
     ...(Object.keys(model).length ? { model } : {}),
+    ...(Object.keys(condition).length ? { condition } : {}),
     otherText: str(raw.otherText) ?? "",
     weight: str(raw.weight) ?? "",
     weightUnit: raw.weightUnit === "kg" ? "kg" : "lb",

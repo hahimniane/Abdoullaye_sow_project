@@ -1257,6 +1257,25 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
     assert.deepEqual(codes("phone"), ["inside_invalid"]);
   });
 
+  it("air: new or second hand is kept and said; older apps may omit it", () => {
+    const send = (condition, language) => check(submission({shipMode: "air",
+      ...(language ? {language} : {}), pieces: [{kind: "box", inside: {
+        electronics: [{id: "phone", quantity: 1, paidCents: 60000,
+          model: "iPhone 13", ...(condition ? {condition} : {})}]}}]}));
+    const used = send("used");
+    assert.deepEqual(used.errors, []);
+    assert.equal(used.record.pieces[0].inside.electronics[0].condition,
+        "used");
+    assert.equal(used.record.pieces[0].description,
+        "Phone (iPhone 13), second hand, bought for $600");
+    assert.equal(send("new", "fr").record.pieces[0].description,
+        "Téléphone (iPhone 13), état neuf, acheté $600");
+    assert.deepEqual(send("").errors, []);
+    assert.deepEqual(send("broken").errors, ["inside_condition_invalid"]);
+    assert.deepEqual(send("constructor").errors,
+        ["inside_condition_invalid"]);
+  });
+
   it("air without inside (app 1.0.43) and sea with inside keep working", () => {
     const old = check(submission({shipMode: "air", pieces: [{kind: "box",
       description: "Clothes"}]}));

@@ -84,3 +84,9 @@ test("shipping from is a full country list, United States among it", () => {
   const fr = fromCountryChoices("fr");
   assert.equal(fr.find((c) => c.value === "United States")?.label, "États-Unis");
 });
+
+test("a served country with another spelling of its id never opens the waiting list", () => {
+  const odd = [{ country: { id: "sierra_leone", name: "Sierra Leone" } }, { country: { id: "gn", name: "Guinea" } }] as unknown as Parameters<typeof needsWaitlist>[0];
+  for (const id of ["sierra_leone", "sierra-leone", "gn", "guinea"]) assert.equal(needsWaitlist(odd, id), false, id);
+  assert.equal(needsWaitlist(odd, "mali"), true);
+});

@@ -15,6 +15,9 @@ as pictures to tap (more than one allowed):
   **What price did you buy it for?** (one item, in dollars). Required.
   **Which one?** (e.g. iPhone 13), optional, up to 40 characters (owner
   2026-12-18, after an Android air request said only "Telephone").
+  **New or second hand?** (owner 2026-12-19): two buttons, required like the
+  price. The price and weight boxes take figures only: letters never appear.
+  Continue goes to the first thing missing.
 - **Everything else** (weighed at drop-off): Clothes, Shoes, Food, Beauty
   products, Medicine, Other. **Other** asks for a few words (required).
   **Do you know the weight?** lb/kg, optional: with it the business can
@@ -28,7 +31,7 @@ package is stored as kind `box`.
 
 ```
 inside: {
-  electronics: [{id: "phone"|"laptop"|"tablet"|"electronics", quantity, paidCents, model?}],
+  electronics: [{id: "phone"|"laptop"|"tablet"|"electronics", quantity, paidCents, model?, condition?: "new"|"used"}],
   goods: ["clothes"|"shoes"|"food"|"beauty"|"medicine"|"other"],
   otherText?: string,            // only with "other"
   weight?: {value, unit: "lb"|"kg"}
@@ -42,6 +45,9 @@ $900 each · Clothes · about 40 lb"; the model in brackets only when typed), so
 still reads something true. Codes: `inside_invalid`, `inside_empty`,
 `inside_quantity_invalid`, `inside_paid_required`, `inside_paid_invalid`,
 `inside_other_required`, `weight_invalid`, `weight_kg_invalid`.
+
+`condition` is checked only when sent (app 1.0.45 and older do not send it):
+`inside_condition_invalid`; the form's own code is `inside_condition_required`.
 
 A client that sends no `inside` (app 1.0.43) still works with its typed
 description. A sea piece that sends `inside` keeps only its description.

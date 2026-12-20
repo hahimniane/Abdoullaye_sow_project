@@ -43,6 +43,13 @@ const INSIDE_LIMIT = Object.freeze({
   WEIGHT_KG: 900,
 });
 
+// New or second hand (owner 2026-12-19). The website and the app require it;
+// an app from before it does not send it, so a missing one is not an error.
+const CONDITIONS = Object.freeze({
+  new: {en: "new", fr: "état neuf"},
+  used: {en: "second hand", fr: "d’occasion"},
+});
+
 /**
  * @param {*} value Any value.
  * @param {number} max Longest kept.
@@ -83,7 +90,8 @@ function cleanWeight(raw) {
  * client from before this existed (app 1.0.43) sends a description only.
  *
  * @param {*} raw What the client sent: electronics [{id, quantity,
- *   paidCents, model?}], goods [id], otherText, weight {value, unit}.
+ *   paidCents, model?, condition?}], goods [id], otherText,
+ *   weight {value, unit}.
  * @return {object} {inside: the cleaned inside or null, errors}.
  */
 function cleanInside(raw) {
@@ -126,8 +134,13 @@ function cleanInside(raw) {
       continue;
     }
     const model = words(modelTyped, INSIDE_LIMIT.MODEL_TEXT);
+    const condition = words(row?.condition, 10);
+    if (condition && !Object.hasOwn(CONDITIONS, condition)) {
+      add("inside_condition_invalid");
+      continue;
+    }
     electronics.push({id, quantity, paidCents: paid,
-      ...(model ? {model} : {})});
+      ...(model ? {model} : {}), ...(condition ? {condition} : {})});
   }
   const goods = [];
   const goodsRaw = Array.isArray(raw.goods) ? raw.goods : [];
@@ -192,7 +205,9 @@ function insideSummary(inside, lang) {
   const parts = [];
   for (const row of inside.electronics || []) {
     const kind = row.model ? `${label(row.id)} (${row.model})` : label(row.id);
-    const name = row.quantity > 1 ? `${row.quantity} × ${kind}` : kind;
+    const state = CONDITIONS[row.condition];
+    const name = `${row.quantity > 1 ? `${row.quantity} × ${kind}` : kind}${
+      state ? `, ${state[fr ? "fr" : "en"]}` : ""}`;
     const paid = dollars(row.paidCents);
     parts.push(fr ?
       `${name}, acheté${row.quantity > 1 ? "s" : ""} ${paid}${
@@ -216,6 +231,7 @@ module.exports = {
   GOODS,
   LABELS,
   INSIDE_LIMIT,
+  CONDITIONS,
   cleanInside,
   insideSummary,
 };

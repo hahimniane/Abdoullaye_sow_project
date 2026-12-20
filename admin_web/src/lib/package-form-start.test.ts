@@ -42,6 +42,9 @@ test("a link that names a country preselects it", () => {
   // A country nobody ships to yet opens its waiting list on the general form, never on a business's own link.
   assert.equal(linkedStartCountry("?service=barrel&to=ML", OPTIONS, false), "mali");
   assert.equal(linkedStartCountry("?country=ML", OPTIONS, false), "mali");
+  // `country=` finds a served country as `to=` does, whatever spelling its id has.
+  assert.equal(linkedStartCountry("?country=SL", OPTIONS, false), "sierra_leone");
+  assert.equal(linkedStartCountry("?country=GN", [option("gn", "Guinea")], false), "gn");
   assert.equal(linkedStartCountry("?to=ML", OPTIONS, true), "");
   assert.equal(linkedStartCountry("?service=barrel", OPTIONS, false), "");
   assert.equal(linkedStartCountry("?to=guinea", OPTIONS, false), "", "ISO codes only");

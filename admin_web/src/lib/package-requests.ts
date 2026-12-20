@@ -533,7 +533,8 @@ export function countryName(country: { id: string; name: string }, lang: Lang): 
  * country.
  */
 export function linkedCountryId(search: string, options: readonly RequestOption[]): string {
-  const want = String(new URLSearchParams(search).get("to") ?? "").trim().toUpperCase();
+  const params = new URLSearchParams(search);
+  const want = String(params.get("country") ?? params.get("to") ?? "").trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(want)) return "";
   const hit = options.find((option) =>
     String(destinationCountryOptionForRow({ id: option.country.id, name: option.country.name }).code ?? "")
@@ -568,6 +569,8 @@ export const REQUEST_ERROR_STEP: Record<string, RequestFieldStep> = {
   inside_quantity_invalid: "items",
   inside_paid_required: "items",
   inside_paid_invalid: "items",
+  inside_condition_required: "items",
+  inside_condition_invalid: "items",
   inside_other_required: "items",
   car_invalid: "items",
   car_vin_invalid: "items",
@@ -660,6 +663,8 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   inside_quantity_invalid: "Say how many, from 1 to 50.",
   inside_paid_required: "Write the price you paid for each phone or electronic item.",
   inside_paid_invalid: "Write the price you paid, in dollars.",
+  inside_condition_required: "Say if each phone or electronic item is new or second hand.",
+  inside_condition_invalid: "Say if each phone or electronic item is new or second hand.",
   inside_other_required: "Say what the other thing is.",
   car_invalid: "Choose the make, model and year of each car.",
   car_vin_invalid: "A VIN has 17 letters and numbers (no I, O or Q).",

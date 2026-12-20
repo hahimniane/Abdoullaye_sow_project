@@ -9,6 +9,7 @@ import {
   emptyInside,
   insideLines,
   insidePayload,
+  numbersOnly,
   insideProblems,
   readInside,
   readPaidCents,
@@ -20,7 +21,7 @@ import { photoLineTitles } from "./package-photo-reminder.ts";
 
 const phoneAndClothes = (): InsideDraft => {
   let d = togglePick(togglePick(emptyInside(), "phone"), "clothes");
-  d = { ...d, counts: { phone: 2 }, paid: { phone: "$900" }, weight: "40,5" };
+  d = { ...d, counts: { phone: 2 }, paid: { phone: "$900" }, condition: { phone: "used" }, weight: "40,5" };
   return d;
 };
 
@@ -34,8 +35,8 @@ test("prices paid read like a person types them", () => {
 
 test("an electronic item needs its price; Other needs a word; weight is optional", () => {
   assert.deepEqual(insideProblems(emptyInside()), ["inside_empty"]);
-  assert.deepEqual(insideProblems(togglePick(emptyInside(), "laptop")), ["inside_paid_required"]);
-  assert.deepEqual(insideProblems({ ...togglePick(emptyInside(), "laptop"), paid: { laptop: "lots" } }), ["inside_paid_invalid"]);
+  assert.deepEqual(insideProblems(togglePick(emptyInside(), "laptop")), ["inside_paid_required", "inside_condition_required"]);
+  assert.deepEqual(insideProblems({ ...togglePick(emptyInside(), "laptop"), paid: { laptop: "lots" } }), ["inside_paid_invalid", "inside_condition_required"]);
   assert.deepEqual(insideProblems(togglePick(emptyInside(), "other")), ["inside_other_required"]);
   assert.deepEqual(insideProblems(togglePick(emptyInside(), "food")), []);
   assert.deepEqual(insideProblems({ ...togglePick(emptyInside(), "food"), weight: "5000" }), ["weight_invalid"]);
@@ -48,7 +49,7 @@ test("an electronic item needs its price; Other needs a word; weight is optional
 test("the payload is the server's shape, in picture order", () => {
   const d = togglePick(phoneAndClothes(), "other");
   assert.deepEqual(insidePayload({ ...d, otherText: "  rice   cooker " }), {
-    electronics: [{ id: "phone", quantity: 2, paidCents: 90000 }],
+    electronics: [{ id: "phone", quantity: 2, paidCents: 90000, condition: "used" }],
     goods: ["clothes", "other"],
     otherText: "rice cooker",
     weight: { value: 40.5, unit: "lb" },
@@ -65,7 +66,7 @@ test("air: a package is checked by its pictures and sends them; sea is unchanged
   assert.deepEqual(itemsProblems([air], "air"), []);
   const [piece] = piecesFor([air], option, "air");
   assert.equal(piece.description, "", "the server writes the words");
-  assert.deepEqual(piece.inside?.electronics, [{ id: "phone", quantity: 2, paidCents: 90000 }]);
+  assert.deepEqual(piece.inside?.electronics, [{ id: "phone", quantity: 2, paidCents: 90000, condition: "used" }]);
   const named = priceNotes(option, [{ ...air, description: "" }], "air", null, false).waitingItems[0];
   assert.deepEqual([named.en, named.fr], ["Phone, Clothes", "Téléphone, Vêtements"], "the business will price: what is inside, not Other");
   const [seaPiece] = piecesFor([{ ...air, kind: "other" }], option, "sea");
@@ -84,6 +85,7 @@ test("a kept draft keeps what is inside", () => {
   assert.deepEqual(kept.inside?.picks, ["phone", "clothes"]);
   assert.equal(kept.inside?.paid.phone, "$900");
   assert.equal(kept.inside?.counts.phone, 2);
+  assert.equal(kept.inside?.condition?.phone, "used");
   assert.equal(kept.inside?.weight, "40,5");
 });
 
@@ -97,7 +99,7 @@ test("staff read what is inside, in English and French", () => {
 });
 
 test("every new code has words, and every new string has French", () => {
-  for (const code of ["inside_invalid", "inside_empty", "inside_quantity_invalid", "inside_paid_required", "inside_paid_invalid", "inside_other_required"]) {
+  for (const code of ["inside_invalid", "inside_empty", "inside_quantity_invalid", "inside_paid_required", "inside_paid_invalid", "inside_condition_required", "inside_condition_invalid", "inside_other_required"]) {
     const words = (REQUEST_ERROR_MESSAGES as Record<string, string>)[code];
     assert.ok(words, code);
     assert.notEqual(translateValue(words, "fr"), words, `French for ${code}`);
@@ -110,7 +112,7 @@ test("every new code has words, and every new string has French", () => {
     "What is inside?", "Tap every picture that fits.", "Phones and electronics", "Priced on the price you bought it for.",
     "What price did you buy it for?", "What price did you buy one for?", "Everything else", "Weighed when you bring it.",
     "What is the other thing?", "Do you know the weight?", "(optional)", "If you write it, the business can tell you the price before you come.",
-    "Tap what is inside.", "Write the price you paid.", "Inside", "Price it on the value.", "Weigh it at drop-off.",
+    "Tap what is inside.", "Write the price you paid.", "New or second hand?", "Brand new", "Second hand", "Tap new or second hand.", "Inside", "Price it on the value.", "Weigh it at drop-off.",
     "The price you paid when you bought it. The business needs it to give you its price.",
   ]) {
     assert.ok(sources.includes(english), `still used: ${english}`);
@@ -127,11 +129,11 @@ test("the photo reminder names an air package by its pictures, not 'Box'", () =>
 
 test("Which one? goes in the payload only when typed, trimmed, and a draft keeps it", () => {
   let d = togglePick(togglePick(emptyInside(), "phone"), "laptop");
-  d = { ...d, paid: { phone: "600", laptop: "400" }, model: { phone: "  iPhone   13 ", laptop: "   " } };
+  d = { ...d, paid: { phone: "600", laptop: "400" }, model: { phone: "  iPhone   13 ", laptop: "   " }, condition: { phone: "new", laptop: "used" } };
   const payload = insidePayload(d);
   assert.deepEqual(payload.electronics, [
-    { id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13" },
-    { id: "laptop", quantity: 1, paidCents: 40000 },
+    { id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13", condition: "new" },
+    { id: "laptop", quantity: 1, paidCents: 40000, condition: "used" },
   ]);
   assert.deepEqual(insideProblems(d), []);
   assert.deepEqual(insideProblems({ ...d, model: { phone: "x".repeat(41) } }), ["text_too_long"]);
@@ -154,4 +156,21 @@ test("staff read the model in English and French", () => {
     assert.ok(src.includes(english), english);
     assert.equal(translateValue(english, "fr"), { "Which one?": "Lequel ?", "e.g. iPhone 13": "ex. iPhone 13", "e.g. HP 15": "ex. HP 15", "e.g. iPad 9": "ex. iPad 9", "e.g. PlayStation 5": "ex. PlayStation 5" }[english]);
   }
+});
+
+test("the price box keeps figures, never letters", () => {
+  assert.equal(numbersOnly("nine900abc"), "900");
+  assert.equal(numbersOnly("$1,200.50"), "1,200.50");
+  assert.equal(numbersOnly("12.3.4"), "12.34");
+  assert.equal(numbersOnly("450,50"), "450,50");
+  assert.equal(numbersOnly("abc"), "");
+  const src = readFileSync(new URL("../components/package-inside-picker.tsx", import.meta.url), "utf8");
+  assert.match(src, /\[id\]: numbersOnly\(event\.target\.value\)/);
+});
+
+test("staff read new or second hand in English and French", () => {
+  const inside = readInside({ electronics: [{ id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13", condition: "used" }, { id: "tablet", quantity: 2, paidCents: 20000, condition: "new" }, { id: "laptop", quantity: 1, paidCents: 100, condition: "broken" }], goods: [] });
+  assert.ok(inside);
+  assert.deepEqual(insideLines(inside, "en").electronics, ["Phone (iPhone 13) · second hand · bought for $600", "2 × Tablet · new · bought for $200 each", "Laptop · bought for $1"]);
+  assert.deepEqual(insideLines(inside, "fr").electronics, ["Téléphone (iPhone 13) · d’occasion · acheté $600", "2 × Tablette · état neuf · achetés $200 chacun", "Ordinateur portable · acheté $1"]);
 });
