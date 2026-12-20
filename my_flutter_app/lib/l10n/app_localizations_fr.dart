@@ -25720,7 +25720,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get pointsTitle => 'points Laawol';
+  String get pointsTitle => 'Points Laawol';
 
   @override
   String get pointsLevelBronze => 'Bronze';
@@ -25736,7 +25736,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String pointsCardTitle(String level) {
-    return 'points Laawol · $level';
+    return 'Points Laawol · $level';
   }
 
   @override

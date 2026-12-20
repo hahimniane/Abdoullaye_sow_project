@@ -816,15 +816,27 @@ class _PointsScreenState extends State<PointsScreen> {
           l10n.pointsBadgesTitle,
           trailing: l10n.pointsBadgesCount(s.unlockedBadges, s.badges.length),
         ),
-        GridView.count(
-          crossAxisCount: 4,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.72,
-          children: [for (final b in s.badges) _badgeTile(l10n, s, b, locale)],
-        ),
+        // Rows of four that grow to their tallest tile: a two-line badge
+        // name (or large text) must never cut off the line under it, which
+        // a fixed-ratio grid did.
+        for (var i = 0; i < s.badges.length; i += 4) ...[
+          if (i > 0) const SizedBox(height: 8),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = i; j < i + 4; j++) ...[
+                  if (j > i) const SizedBox(width: 8),
+                  Expanded(
+                    child: j < s.badges.length
+                        ? _badgeTile(l10n, s, s.badges[j], locale)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1248,9 +1260,18 @@ class _PointsScreenState extends State<PointsScreen> {
     Widget line(String left, String right) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: Text(left)),
-          Text(right, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(width: 8),
+          // Long French amounts wrap instead of running off a narrow phone.
+          Flexible(
+            child: Text(
+              right,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
     );

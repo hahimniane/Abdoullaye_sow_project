@@ -110,8 +110,9 @@ Future<void> _pump(
   WidgetTester tester,
   Widget child, {
   String locale = 'en',
+  Size size = const Size(900, 3200),
 }) async {
-  tester.view.physicalSize = const Size(900, 3200);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -273,7 +274,7 @@ void main() {
         PointsScreen(service: _FakeService(_json())),
         locale: 'fr',
       );
-      expect(find.text('points Laawol'), findsOneWidget);
+      expect(find.text('Points Laawol'), findsOneWidget);
       expect(find.text('Argent'), findsWidgets);
       expect(find.textContaining('points avant Or'), findsOneWidget);
       expect(
@@ -307,6 +308,24 @@ void main() {
       expect(find.text('1 of 8'), findsOneWidget);
       expect(find.text('3 of 5'), findsOneWidget);
     });
+
+    // Regression (12/20 simulator): a fixed-ratio badge grid cut off the
+    // "Not yet" line under two-line names ("Invited a friend") on a phone.
+    for (final locale in ['en', 'fr']) {
+      testWidgets('badges fit on a narrow phone ($locale)', (tester) async {
+        await _pump(
+          tester,
+          PointsScreen(service: _FakeService(_json())),
+          locale: locale,
+          size: const Size(360, 3200),
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('points-badge-invited_friend-locked')),
+          findsOneWidget,
+        );
+      });
+    }
 
     testWidgets('invite field is hidden unless the server allows it', (
       tester,

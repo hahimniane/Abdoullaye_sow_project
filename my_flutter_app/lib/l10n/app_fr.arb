@@ -14748,12 +14748,12 @@
       }
     }
   },
-  "pointsTitle": "points Laawol",
+  "pointsTitle": "Points Laawol",
   "pointsLevelBronze": "Bronze",
   "pointsLevelSilver": "Argent",
   "pointsLevelGold": "Or",
   "pointsLevelDiamond": "Diamant",
-  "pointsCardTitle": "points Laawol · {level}",
+  "pointsCardTitle": "Points Laawol · {level}",
   "@pointsCardTitle": {
     "placeholders": {
       "level": {
