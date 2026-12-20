@@ -926,6 +926,18 @@ void main() {
       expect(_has('ask-footer'), isTrue);
     });
 
+    testWidgets('the day in French ends the sentence once', (tester) async {
+      await _openAsk(
+        tester,
+        _ask(offers: [_offer('a', total: 10000)]),
+        locale: const Locale('fr'),
+      );
+      final text = tester.widget<Text>(find.byKey(const Key('ask-held-until')));
+      expect(text.data, startsWith('Vous pouvez choisir'));
+      expect(text.data, endsWith('nov.'));
+      expect(text.data, isNot(endsWith('..')));
+    });
+
     testWidgets('in French', (tester) async {
       await _openAsk(
         tester,

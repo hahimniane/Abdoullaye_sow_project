@@ -254,7 +254,7 @@ class PackageAskSentScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.md),
                 child: Text(
-                  l10n.hbnChooseUntil(askDayText(endsAt, locale)),
+                  askChooseUntilText(l10n, endsAt, locale),
                   key: const Key('ask-sent-choose-until'),
                   style: const TextStyle(
                     fontSize: 14,
@@ -1031,7 +1031,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
         if (ask.endsAt != null)
           Text(
             ask.namesHidden
-                ? l10n.hbnChooseUntil(askDayText(ask.endsAt!, locale))
+                ? askChooseUntilText(l10n, ask.endsAt!, locale)
                 : l10n.askHeldUntil(askMomentText(ask.endsAt!, locale)),
             key: const Key('ask-held-until'),
             style: const TextStyle(fontSize: 13.5, color: AppColors.muted),

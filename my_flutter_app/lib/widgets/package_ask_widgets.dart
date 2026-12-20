@@ -36,6 +36,17 @@ String askMomentText(DateTime instant, String locale) {
 String askOfferName(AppLocalizations l10n, AskOffer offer) =>
     offer.anonymous ? l10n.hbnCompany : offer.businessName;
 
+/// "You can choose until Wed, Nov 4." A short French month ends in a period
+/// of its own ("4 nov."), so the sentence never shows two.
+String askChooseUntilText(
+  AppLocalizations l10n,
+  DateTime endsAt,
+  String locale,
+) {
+  final text = l10n.hbnChooseUntil(askDayText(endsAt, locale));
+  return text.endsWith('..') ? text.substring(0, text.length - 1) : text;
+}
+
 /// "This price is for the packages only, not the car.", '' when the company
 /// was asked for everything.
 String askLeftOutText(AppLocalizations l10n, AskOffer offer) =>
