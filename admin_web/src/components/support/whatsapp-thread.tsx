@@ -29,9 +29,11 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { CustomerLanguageTag } from "@/components/customer-language-tag";
 import { AttachmentPreview } from "@/components/support/attachment-preview";
 import { UserText } from "@/components/user-text";
 import { useVoiceRecorder } from "@/components/voice-recorder";
+import { conversationLanguage } from "@/lib/customer-language";
 import { asDate, currentLanguage, currentLocale } from "@/lib/format";
 import type { ActionConfirmationOptions } from "@/lib/action-confirmation";
 import type { SupportAttachmentPayload } from "@/lib/support-attachments";
@@ -634,6 +636,7 @@ export function WhatsAppThread({
         <div className="sup-thread-tags">
           <WhatsAppBadge />
           <WhatsAppStatePill row={supportCase} />
+          <CustomerLanguageTag language={conversationLanguage(supportCase)} />
           {supportCase.updatesStopped === true && <StoppedUpdatesTag />}
         </div>
       </header>

@@ -20388,3 +20388,5 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-check-send { min-height: 52px; width: 100%; }
 .pkr-check-inline { margin: 4px 0 8px; }
 .pkr-check-must { margin: 4px 0 0; color: #6a6a6a; font-size: 15px; font-weight: 500; text-align: center; }
+
+.customer-language { align-items: center; align-self: flex-start; background: #eef3f9; border-radius: 999px; color: #032346; display: inline-flex; font-size: 13px; font-weight: 600; gap: 5px; line-height: 1.2; padding: 4px 10px; white-space: nowrap; width: fit-content; }

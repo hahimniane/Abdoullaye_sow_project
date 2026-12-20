@@ -1,5 +1,7 @@
 "use client";
 
+import { CustomerLanguageTag } from "@/components/customer-language-tag";
+import { conversationLanguage } from "@/lib/customer-language";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   collection,
@@ -767,6 +769,7 @@ export function SupportCasesPanel({
                   <span className="sup-inbox-preview"><UserText value={row.lastMessage} fallback="No messages yet" /></span>
                   <span className="sup-inbox-foot">
                     <span className="sup-inbox-time">{formatDateTime(row.lastMessageAt ?? row.updatedAt)}</span>
+                    {whatsapp && <CustomerLanguageTag language={conversationLanguage(row)} />}
                     {whatsapp && row.updatesStopped === true && <StoppedUpdatesTag />}
                     {whatsapp && unread > 0 && whatsappFilterMatches(row, "needs_reply") && (
                       <span className="wa-unread" title="Unread messages" data-no-translate>{unread}</span>

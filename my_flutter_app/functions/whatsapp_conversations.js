@@ -358,6 +358,7 @@ function createWhatsAppConversations(deps) {
         ...(suggested ? {suggestedBusinessId: suggested.businessId,
           suggestedBusinessName: suggested.businessName} : {}),
         whatsappLang: lang,
+        customerLanguage: event.customerLanguage || "",
         whatsappState: state || wa.CONVERSATION_STATE.NEEDS_REPLY,
         ...waiting.stretchFields(previous,
             state || wa.CONVERSATION_STATE.NEEDS_REPLY, atMs,
@@ -629,6 +630,9 @@ function createWhatsAppConversations(deps) {
     const contactRef = db.collection("whatsappContacts").doc(phone);
     const contact = (await contactRef.get()).data() || {};
     const lang = wa.detectLanguage(event.text, phone, contact.lang);
+    // What staff are told; "" when English is only our fallback.
+    event.customerLanguage = wa.knownLanguage(event.text, phone,
+        contact.customerLanguage);
     const request = event.media ? "" : wa.stopOrStart(event.text);
     if (request) await markStopped(phone, request === "stop");
     // A message to a business's own number (docs/WHATSAPP_BUSINESS_NUMBERS.md)
@@ -640,6 +644,7 @@ function createWhatsAppConversations(deps) {
       await deps.senders.businessForPhoneNumberId(eventNumber) : "";
     const viaNumber = numberBusinessId ? eventNumber : "";
     await contactRef.set({phone, lang,
+      customerLanguage: event.customerLanguage,
       ...senders.inboundContactFields({phoneNumberId: viaNumber,
         nowMs: now()}),
       ...(event.profileName ? {profileName: event.profileName} : {}),
@@ -1085,6 +1090,8 @@ function createWhatsAppConversations(deps) {
     batch.set(targetRef, {
       ...base,
       whatsappLang: src.whatsappLang || "en",
+      ...(src.customerLanguage === undefined ? {} :
+        {customerLanguage: src.customerLanguage}),
       whatsappState: wa.CONVERSATION_STATE.NEEDS_REPLY,
       ...waiting.stretchFields(target.exists ? target.data() : null,
           wa.CONVERSATION_STATE.NEEDS_REPLY,
@@ -1400,6 +1407,7 @@ function createWhatsAppConversations(deps) {
         relatedLabel: `${label} · ${e164}`, priority: "normal",
         escalationStatus: isLaawol ? "escalated" : "business_first",
         whatsappLang: wa.detectLanguage("", e164),
+        customerLanguage: wa.knownLanguage("", e164),
         whatsappState: wa.CONVERSATION_STATE.WAITING_CUSTOMER,
         status: "waiting_for_customer",
         lastMessage: "", lastCustomerMessageAtMs: 0, lastActivityAtMs: now(),

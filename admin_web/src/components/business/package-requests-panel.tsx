@@ -29,6 +29,8 @@ import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-
 import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-ask-box";
 import { pieceDescriptionAddsToBox, requestSummaryText } from "@/lib/package-box";
 import { RequestBoxDetail, RequestPayNow } from "@/components/business/request-box-and-pay";
+import { CustomerLanguageTag } from "@/components/customer-language-tag";
+import { requestLanguage } from "@/lib/customer-language";
 import { RequestInsideDetail, pieceInside } from "@/components/business/request-inside-detail";
 import { RequestCarDetail } from "@/components/request-car-detail";
 import { lineTotalTexts, openRowDrafts, quotedRowQuantity, rowModeWords, rowSumText, type RowMode } from "@/lib/estimate-row-price";
@@ -284,6 +286,7 @@ function PersonLines({ row, withMessage = false }: { row: Row; withMessage?: boo
       <strong data-no-translate>{str(sender.name)}</strong>
       {!sealed && <small data-no-translate>{str(sender.phoneE164)}</small>}
       {str(receiver.name) && <small data-no-translate>→ {str(receiver.name)}{str(receiver.phoneE164) ? ` · ${str(receiver.phoneE164)}` : ""}</small>}
+      <CustomerLanguageTag language={requestLanguage(row)} />
       {sealed && <ContactLockLine />}
       {/* Never inside the clickable request card (a button in a button). */}
       {withMessage && <MessageCustomerButton row={row} />}
@@ -697,6 +700,7 @@ function AskRequestCard({ row, timeZone, enabled, focus, onPrice, onDecline, onA
       ) : (
         by && <small className="pkq-note" data-no-translate>{by}</small>
       )}
+      <CustomerLanguageTag language={requestLanguage(row)} />
       <AskLockLine />
       <AskQuestions row={row} />
       <span className="pkq-actions">
@@ -1060,7 +1064,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           )}
           {lockState === "taking" && <div className="pkq-banner" role="status"><RefreshCw className="spin" size={14} aria-hidden="true" /> Opening…</div>}
           <div className="pkq-detail">
-            {isAsk ? <AskLockLine /> : <PersonLines row={row} withMessage />}
+            {isAsk ? <><CustomerLanguageTag language={requestLanguage(row)} /><AskLockLine /></> : <PersonLines row={row} withMessage />}
             <WhenLine row={row} />
             {!isAsk && <WhatsAppLine row={row} />}
           </div>

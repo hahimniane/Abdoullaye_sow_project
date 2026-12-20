@@ -56,6 +56,7 @@ const threads: Row[] = [
     updatedAt: ago(90),
     updatesStopped: true,
     whatsappLang: "en",
+    customerLanguage: "en",
   },
   {
     id: "wa_preview-business_224622000002",

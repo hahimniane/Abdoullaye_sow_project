@@ -311,6 +311,25 @@ function detectLanguage(text, phone, previous = "") {
 }
 
 /**
+ * The customer's language when we really know it, for staff to read: what
+ * they wrote, what we knew before, or a French-speaking country's number.
+ * "" when nothing says so: detectLanguage's English is then only a fallback.
+ *
+ * @param {string} text The message.
+ * @param {string} phone The customer's number.
+ * @param {string} previous The language known so far ("" when unknown).
+ * @return {"fr"|"en"|""} The language, or "".
+ */
+function knownLanguage(text, phone, previous = "") {
+  const value = String(text ?? "");
+  const clear = FRENCH_MARKERS.test(value) !== ENGLISH_MARKERS.test(value);
+  if (clear || previous === "fr" || previous === "en") {
+    return detectLanguage(text, phone, previous);
+  }
+  return detectLanguage("", phone) === "fr" ? "fr" : "";
+}
+
+/**
  * Where a customer's new message goes.
  *
  * @param {object} args {candidates: [{businessId, businessName,
@@ -708,6 +727,7 @@ module.exports = {
   fold,
   stopOrStart,
   detectLanguage,
+  knownLanguage,
   routeInbound,
   choiceFromReply,
   withinWindow,

@@ -7706,6 +7706,8 @@ Object.assign(TEXT_TRANSLATIONS, {
   "If it gets lost, you cannot get back more than this price.": "En cas de perte, on ne peut pas vous rembourser plus que ce prix.",
   "See today’s price": "Voir le prix d’aujourd’hui",
   "Write the price you paid.": "Écrivez le prix payé.",
+  "Writes in French": "Écrit en français",
+  "Writes in English": "Écrit en anglais",
   "Which phone?": "Quel téléphone ?",
   "Choose the brand": "Choisissez la marque",
   "Another brand": "Une autre marque",
