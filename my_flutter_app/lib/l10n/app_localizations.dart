@@ -46116,6 +46116,24 @@ abstract class AppLocalizations {
   /// **'Yes, a TV'**
   String get rqcYesTv;
 
+  /// Air package, under the Other field: the words typed look like a device (docs/AI_REQUEST_CHECK.md section 9)
+  ///
+  /// In en, this message translates to:
+  /// **'Is this electronic?'**
+  String get rqcAskElectronic;
+
+  /// Answer to 'Is this electronic?'
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get rqcYes;
+
+  /// Second answer to 'Is this a phone?': it is another electronic device
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, another device'**
+  String get rqcYesAnotherDevice;
+
   /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
   ///
   /// In en, this message translates to:

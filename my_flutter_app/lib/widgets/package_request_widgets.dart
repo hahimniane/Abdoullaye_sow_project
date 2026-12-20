@@ -24,6 +24,7 @@ import '../utils/date_display.dart';
 import 'app_back_button.dart';
 import 'box_size_widgets.dart' show boxPieceLabel;
 import 'lot_sheets.dart';
+import 'package_inside_picker.dart' show insideName;
 import 'price_clarity.dart';
 import 'proof_refusal_text.dart';
 
@@ -134,8 +135,12 @@ String requestDraftPieceTitle(
     final label = boxPieceLabel(l10n, piece.boxSize);
     return count > 1 ? l10n.boxQuantityLine(count, label) : label;
   }
+  // Air: what is inside ("Phone, Clothes"), never only "Other".
+  final inside = InsideView.from(piece.inside);
   final label = piece.description.trim().isNotEmpty
       ? piece.description.trim()
+      : inside != null
+      ? inside.names((id) => insideName(l10n, id))
       : requestPieceKindLabel(l10n, piece.kind);
   return count > 1 ? '$count × $label' : label;
 }
@@ -214,12 +219,25 @@ String? _pricingNote(AppLocalizations l10n, RequestPiece piece) {
 }
 
 /// "2 barrels · 1 box" - only the kinds there are.
-String requestPiecesSummary(AppLocalizations l10n, PieceCounts counts) {
+///
+/// [insides] (air) names what is inside each package ("Phone, Clothes"):
+/// those are said by name, not counted among the others.
+String requestPiecesSummary(
+  AppLocalizations l10n,
+  PieceCounts counts, {
+  List<String> insides = const [],
+}) {
+  final named = [
+    for (final names in insides)
+      if (names.trim().isNotEmpty) names.trim(),
+  ];
+  final others = counts.others - named.length;
   final parts = [
     if (counts.cars > 0) l10n.odrCarsCount(counts.cars),
     if (counts.barrels > 0) l10n.prqBarrelsCount(counts.barrels),
     if (counts.boxes > 0) l10n.prqBoxesCount(counts.boxes),
-    if (counts.others > 0) l10n.prqOthersCount(counts.others),
+    if (others > 0) l10n.prqOthersCount(others),
+    ...named,
   ];
   return parts.isEmpty ? l10n.prqPiecesCount(0) : parts.join(' · ');
 }

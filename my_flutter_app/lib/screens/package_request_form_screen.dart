@@ -222,6 +222,9 @@ class _ElsePiece {
   final photos = <_Photo>[];
   final InsideDraft inside;
 
+  /// The open "Is this a phone?" under its Other field.
+  final questionAnchor = GlobalKey();
+
   void dispose() {
     description.dispose();
     descriptionFocus.dispose();
@@ -418,6 +421,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   ({String lineKey, String field})? _checkFocus;
   final _checkKey = GlobalKey();
 
+  // "Is it electronic?" while filling in (§9): what is known about the
+  // words under each package's Other, the answers still on their way (each
+  // settled within 3 s), and the timers that see to it.
+  final _electronics = ElectronicsMemory();
+  Future<void> _electronicsWait = Future.value();
+  final _electronicsTimers = <Timer>{};
+
   /// "Show more" was tapped: every business is listed.
   bool _showAllRows = false;
 
@@ -446,6 +456,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _draftTimer?.cancel();
     _flushDraft();
     _safety?.cancel();
+    for (final timer in _electronicsTimers) {
+      timer.cancel();
+    }
     _formScroll.dispose();
     for (final c in [
       _pickupAddress,
@@ -1151,7 +1164,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// Brings a part of the form that is ABOVE back into view (the last look's
   /// Change, a refused Send). A section far off-screen is not built in this
   /// lazy list, so walk up until it is (a handful of frames at most).
-  void _scrollBackTo(GlobalKey key, {VoidCallback? then}) {
+  void _scrollBackTo(
+    GlobalKey key, {
+    VoidCallback? then,
+    double alignment = 0.05,
+  }) {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       for (var step = 0; step < 24; step++) {
         if (!mounted || !_formScroll.hasClients) return;
@@ -1161,7 +1178,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             target,
             duration: const Duration(milliseconds: 350),
             curve: Curves.easeOutCubic,
-            alignment: 0.05,
+            alignment: alignment,
           );
           if (mounted) then?.call();
           return;
@@ -1666,6 +1683,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   void _showFirstProblem(Iterable<String> reasons) {
     final section = firstProblemSection(reasons);
     if (section == null) return;
+    // An open "Is this a phone?" is the first thing to answer.
+    if (_showElectronics()) return;
     // A phone with no price: go to the price itself, its error is further
     // down than the top of the section (seen on the simulator 12/19).
     if (section == RequestFormSection.items &&
@@ -1830,10 +1849,115 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     return answer;
   }
 
+  // -------------------------------------------------------------------------
+  // "Is it electronic?" while filling in (docs/AI_REQUEST_CHECK.md §9).
+  // -------------------------------------------------------------------------
+
+  /// The package as the check reads it.
+  CheckItem _insideItem(_ElsePiece piece) =>
+      checkElseItem(piece.key, air: true, inside: piece.inside);
+
+  /// Asks about the words under Other nobody asked about yet. After 3 s, or
+  /// when the call fails, the word list answers; an answer that comes later
+  /// can still open a question.
+  void _askElectronics() {
+    if (!_checkOn || _mode != 'air') return;
+    final input = _electronics.start(_checkInput());
+    if (input == null) return;
+    final settled = Completer<void>();
+    void settle(ElectronicsReading? reading) {
+      _electronics.settle(input, reading);
+      if (!settled.isCompleted) settled.complete();
+      if (mounted) setState(() {});
+    }
+
+    final slow = Timer(checkWait, () => settle(null));
+    _electronicsTimers.add(slow);
+    Future<void> ask() async {
+      ElectronicsReading? reading;
+      try {
+        reading = readElectronics(
+          await _service.checkDraft(input.toJson()),
+          input,
+        );
+      } catch (_) {
+        // The word list answers.
+      }
+      slow.cancel();
+      _electronicsTimers.remove(slow);
+      settle(reading);
+    }
+
+    unawaited(ask());
+    _electronicsWait = Future.wait([_electronicsWait, settled.future]);
+  }
+
+  /// The question under this package's Other field, or null.
+  CheckQuestion? _electronicsQuestion(
+    _ElsePiece piece,
+    AppLocalizations l10n,
+  ) => _checkOn && _mode == 'air'
+      ? _electronics.question(_insideItem(piece), CheckCopy.of(l10n))
+      : null;
+
+  /// The first package whose question is still open, or null.
+  _ElsePiece? get _openElectronics {
+    final l10n = AppLocalizations.of(context)!;
+    for (final piece in _others) {
+      if (_electronicsQuestion(piece, l10n) != null) return piece;
+    }
+    return null;
+  }
+
+  /// Scrolls to the open "Is this a phone?"; false when there is none.
+  bool _showElectronics() {
+    final piece = _openElectronics;
+    if (piece == null) return false;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _scrollBackTo(piece.questionAnchor, alignment: 0.3);
+    return true;
+  }
+
+  /// Send is refused while that question is open, like a missing field.
+  bool _stopAtElectronics() {
+    if (!_showElectronics()) return false;
+    AppHaptics.refuse();
+    setState(() => _banner = AppLocalizations.of(context)!.rqcMustAnswer);
+    return true;
+  }
+
+  /// Yes: the words move to that picture and its price is asked for. No: the
+  /// question closes and the item stays as typed.
+  void _answerElectronics(_ElsePiece piece, CheckChoice choice) {
+    if (_busy) return;
+    AppHaptics.selection();
+    final kind = choice.action.kind;
+    setState(() {
+      _banner = '';
+      _checkFocus = null;
+      if (choice.action.isKeep) {
+        _electronics.answeredNo(_insideItem(piece));
+      } else {
+        moveInsidePicture(piece.inside, kind);
+        _errors = {};
+        _reconcileBusiness();
+      }
+    });
+    if (choice.action.isKeep) return;
+    _scrollBackTo(
+      piece.anchor,
+      then: () => setState(
+        () => _checkFocus = (lineKey: piece.key, field: 'paid:$kind'),
+      ),
+    );
+  }
+
   /// The last look is on screen: the check starts now, so Send rarely
   /// waits for it.
   void _preStartCheck() {
     if (!_checkOn || _checkAsked || _checkRun != null) return;
+    // The words are about to move to another picture: asked after that.
+    if (_openElectronics != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _checkAsked || _checkRun != null) return;
       final input = _checkInput();
@@ -1841,27 +1965,40 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     });
   }
 
-  /// The check before Send, once per form: waits at most 3 s from the tap.
+  /// The check before Send. First "is it electronic?" for words under Other
+  /// nobody answered about: an open question refuses this Send. Then the
+  /// check itself, once per form. Both wait at most 3 s from the tap.
   /// With questions they show in place of Send (true: this Send stops
   /// here); with none the Send goes on. A failed or slow call falls back to
   /// the word list on this phone (§8).
   Future<bool> _checkStops({required bool asking}) async {
-    if (!_checkOn || _checkAsked) return false;
+    if (!_checkOn) return false;
+    if (_stopAtElectronics()) return true;
     final input = _checkInput();
     if (input.items.isEmpty) return false;
-    _checkAsked = true;
     final copy = CheckCopy.of(AppLocalizations.of(context)!);
-    setState(() => _busy = true);
     List<CheckQuestion>? questions;
+    Future<void> ask() async {
+      await _electronicsWait;
+      if (!mounted || _checkAsked || _openElectronics != null) return;
+      questions = await _startCheck(input);
+    }
+
+    setState(() => _busy = true);
     try {
-      questions = await _startCheck(
-        input,
-      ).timeout(checkWait, onTimeout: () => null);
+      _askElectronics();
+      if (!_checkAsked) unawaited(_startCheck(input));
+      await ask().timeout(checkWait, onTimeout: () {});
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    if (!mounted) return true;
-    final shown = questions ?? wordListQuestions(input, copy);
+    if (!mounted || _stopAtElectronics()) return true;
+    if (_checkAsked) return false;
+    _checkAsked = true;
+    final shown = _electronics.keepOpen(
+      questions ?? wordListQuestions(input, copy),
+      input,
+    );
     if (shown.isEmpty) return false;
     AppHaptics.refuse();
     setState(() => _checkShown = (asking: asking, questions: shown));
@@ -1891,7 +2028,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   void _answerCheck(CheckQuestion question, CheckChoice choice) {
     final shown = _checkShown;
     if (shown == null || _busy) return;
-    final fix = planCheckFix(_checkInput(), question.itemId, choice.action);
+    final input = _checkInput();
+    final fix = planCheckFix(input, question.itemId, choice.action);
+    if (choice.action.isKeep && checkMustAnswer([question])) {
+      for (final item in input.items) {
+        if (item.id == question.itemId) _electronics.answeredNo(item);
+      }
+    }
     final rest = [
       for (final q in shown.questions)
         if (q.id != question.id) q,
@@ -2014,6 +2157,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (await _checkStops(asking: false) || !mounted) return;
     final reminder = await _remindPhoto([option]);
     if (!reminder.send || !mounted) return;
+    // A slow answer may have come in behind the reminder.
+    if (_stopAtElectronics()) return;
     final photoLater = reminder.later && _photoGaps([option]).isNotEmpty;
     setState(() {
       _busy = true;
@@ -3062,6 +3207,18 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               showErrors: _errors.any((e) => e.startsWith('inside_')),
               focusField: focus,
               onFocused: () => _checkFocus = null,
+              onOtherDone: _askElectronics,
+              otherQuestion: switch (_electronicsQuestion(piece, l10n)) {
+                final question? => KeyedSubtree(
+                  key: piece.questionAnchor,
+                  child: ElectronicsQuestionCard(
+                    question: question,
+                    enabled: !_busy,
+                    onAnswer: (choice) => _answerElectronics(piece, choice),
+                  ),
+                ),
+                null => null,
+              },
               onChanged: () => setState(
                 () => _clear(const [
                   'inside_empty',
@@ -4042,6 +4199,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 basket.others.length,
             cars: basket.cars.length,
           ),
+          insides: [for (final o in basket.others) o.insideNames],
         ),
         onChange: () => _scrollBackTo(_itemsKey),
       ),
@@ -4071,6 +4229,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               basket.others.length,
           cars: basket.cars.length,
         ),
+        insides: [for (final o in basket.others) o.insideNames],
       ),
       ...carSummaryLines(basket.cars, carWords(l10n)),
       if (basket.cars.isNotEmpty && picked.any((r) => r.carsLeftOut > 0))
@@ -4167,6 +4326,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (await _checkStops(asking: true) || !mounted) return;
     final reminder = await _remindPhoto([for (final r in picked) r.option]);
     if (!reminder.send || !mounted) return;
+    // A slow answer may have come in behind the reminder.
+    if (_stopAtElectronics()) return;
     final photoLater =
         reminder.later &&
         _photoGaps([for (final r in picked) r.option]).isNotEmpty;

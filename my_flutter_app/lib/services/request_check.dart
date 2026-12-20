@@ -296,6 +296,7 @@ class CheckInput {
     this.direction = 'to_africa',
     this.draftId = '',
     this.kinds,
+    this.stage = '',
   });
 
   /// "en" or "fr".
@@ -309,6 +310,9 @@ class CheckInput {
 
   /// The set_kind targets the form offers right now; null = any.
   final List<String>? kinds;
+
+  /// [electronicsStage] while the form is filled in (§9), '' before Send.
+  final String stage;
   final List<CheckItem> items;
 
   Map<String, Object?> toJson() => {
@@ -318,8 +322,21 @@ class CheckInput {
     'direction': direction,
     if (draftId.isNotEmpty) 'draftId': draftId,
     if (kinds != null) 'kinds': kinds,
+    if (stage.isNotEmpty) 'stage': stage,
     'items': [for (final i in items) i.toJson()],
   };
+
+  /// The same form, other lines (the electronics stage keeps some of them).
+  CheckInput _with(List<CheckItem> items, {String? stage}) => CheckInput(
+    lang: lang,
+    mode: mode,
+    country: country,
+    direction: direction,
+    draftId: draftId,
+    kinds: kinds,
+    stage: stage ?? this.stage,
+    items: items,
+  );
 
   /// The same basket asks the same check (the draft id aside).
   String get signature => jsonEncode({...toJson(), 'draftId': ''});
@@ -556,7 +573,19 @@ const List<_Rule> _airRules = [
     ],
     unless: [],
   ),
-  (kind: 'tablet', words: ['tablet', 'tablette', 'ipad'], unless: []),
+  (
+    kind: 'tablet',
+    words: ['tablet', 'tablette', 'ipad'],
+    unless: [
+      'chocolat',
+      'chocolate',
+      'medicament',
+      'medicine',
+      'vitamin',
+      'vitamine',
+      'paracetamol',
+    ],
+  ),
   (
     kind: 'phone',
     words: [
@@ -656,11 +685,22 @@ const List<_Rule> _seaRules = [
 /// The word-list questions in the reader's language: ARB strings, pinned to
 /// the server's by the shared fixture.
 class CheckCopy {
-  const CheckCopy(this._ask, this.no);
+  const CheckCopy(
+    this._ask,
+    this.no, {
+    required this.electronic,
+    required this.anotherDevice,
+  });
 
   /// "Is this a phone?" / "Yes, a phone" for a set_kind target.
   final (String, String) Function(String kind) _ask;
   final String no;
+
+  /// "Is this electronic?" / "Yes" (§9.3).
+  final (String, String) electronic;
+
+  /// "Yes, another device" (§9.3).
+  final String anotherDevice;
 
   (String, String) ask(String kind) => _ask(kind);
 
@@ -680,10 +720,18 @@ class CheckCopy {
       _ => (l10n.rqcAskCar, l10n.rqcYesCar),
     },
     l10n.rqcNo,
+    electronic: (l10n.rqcAskElectronic, l10n.rqcYes),
+    anotherDevice: l10n.rqcYesAnotherDevice,
   );
 }
 
-String? _wordListKind(CheckInput input, CheckItem item) {
+/// The picture the words ask about; null when it is already ticked, unless
+/// [evenTicked].
+String? _wordListKind(
+  CheckInput input,
+  CheckItem item, {
+  bool evenTicked = false,
+}) {
   String text;
   List<_Rule> rules;
   if (input.mode == 'air' && item.picks.contains('other')) {
@@ -702,7 +750,7 @@ String? _wordListKind(CheckInput input, CheckItem item) {
   for (final rule in rules) {
     if (!_hasWord(words, rule.words)) continue;
     if (rule.unless.isNotEmpty && _hasWord(words, rule.unless)) continue;
-    return targets.contains(rule.kind) ? rule.kind : null;
+    return evenTicked || targets.contains(rule.kind) ? rule.kind : null;
   }
   return null;
 }
@@ -728,6 +776,220 @@ List<CheckQuestion> wordListQuestions(CheckInput input, CheckCopy copy) {
     );
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// "Is it electronic?" while filling in (§9): asked right under the Other
+// field, misspelled or not.
+// ---------------------------------------------------------------------------
+
+const electronicsStage = 'electronics';
+
+/// The words under Other, however they are spaced or capitalised.
+String _sameWords(CheckItem item) =>
+    _oneLine(item.inside?.otherText ?? '', _limitOtherText).toLowerCase();
+
+/// Only the air packages whose Other has words; null when there is nothing
+/// to ask about.
+CheckInput? electronicsInput(CheckInput input) {
+  if (input.mode != 'air') return null;
+  final items = [
+    for (final item in input.items)
+      if (item.picks.contains('other') && _sameWords(item).isNotEmpty) item,
+  ];
+  return items.isEmpty ? null : input._with(items, stage: electronicsStage);
+}
+
+/// Which lines are a device (line id -> phone, laptop, tablet or
+/// electronics; a line that is not there is not electronic), and whether the
+/// AI read the words.
+typedef ElectronicsReading = ({bool checked, Map<String, String> kinds});
+
+/// The callable's answer for [input]; null when it cannot be used (an old
+/// server answers without `electronics`). Unknown lines and kinds are left
+/// out.
+ElectronicsReading? readElectronics(Object? raw, CheckInput input) {
+  final rows = raw is Map ? raw['electronics'] : null;
+  if (rows is! List) return null;
+  final ids = {for (final item in input.items) item.id};
+  final kinds = <String, String>{};
+  for (final row in rows) {
+    if (row is! Map) continue;
+    final id = row['id'];
+    final kind = row['kind'];
+    if (id is String &&
+        kind is String &&
+        ids.contains(id) &&
+        checkPricedKinds.contains(kind)) {
+      kinds.putIfAbsent(id, () => kind);
+    }
+  }
+  return (checked: (raw as Map)['checked'] == true, kinds: kinds);
+}
+
+/// The word list's reading, the four device kinds only: when the call failed
+/// or is slow.
+ElectronicsReading wordListElectronics(CheckInput input) {
+  final kinds = <String, String>{};
+  for (final item in input.items) {
+    final kind = _wordListKind(input, item, evenTicked: true);
+    if (kind != null && checkPricedKinds.contains(kind)) kinds[item.id] = kind;
+  }
+  return (checked: false, kinds: kinds);
+}
+
+/// "Is this a phone?" with "Yes, a phone", "Yes, another device" (the guess
+/// can be the wrong device: a "No" must never let a phone through) and "No".
+/// A picture already ticked in this package becomes "Is this electronic?";
+/// null when that one is ticked too.
+CheckQuestion? electronicsQuestion(
+  CheckItem item,
+  String kind,
+  CheckCopy copy,
+) {
+  if (!checkPricedKinds.contains(kind)) return null;
+  final ticked = item.picks;
+  final target = ticked.contains(kind) ? 'electronics' : kind;
+  if (ticked.contains(target)) return null;
+  final (text, yes) = target == 'electronics'
+      ? copy.electronic
+      : copy.ask(target);
+  return CheckQuestion(
+    id: 'el-${item.id}',
+    itemId: item.id,
+    text: text,
+    choices: [
+      CheckChoice(yes, CheckAction.setKind(target)),
+      if (target != 'electronics' && !ticked.contains('electronics'))
+        CheckChoice(
+          copy.anotherDevice,
+          const CheckAction.setKind('electronics'),
+        ),
+      CheckChoice(copy.no, const CheckAction.keep()),
+    ],
+  );
+}
+
+class _ElectronicsRow {
+  /// Null while the answer is on its way; '' = not electronic.
+  String? kind;
+  bool checked = false;
+  bool answered = false;
+}
+
+/// What is known about each line's words: the same words on the same line
+/// are never asked about twice, and other words start afresh.
+class ElectronicsMemory {
+  final _rows = <String, _ElectronicsRow>{};
+
+  static String _key(CheckItem item) => '${item.id}\n${_sameWords(item)}';
+
+  /// The lines of [input] nobody asked about yet, now marked as asked; null
+  /// when there is none.
+  CheckInput? start(CheckInput input) {
+    final asked = electronicsInput(input);
+    if (asked == null) return null;
+    final fresh = [
+      for (final item in asked.items)
+        if (!_rows.containsKey(_key(item))) item,
+    ];
+    for (final item in fresh) {
+      _rows[_key(item)] = _ElectronicsRow();
+    }
+    return fresh.isEmpty ? null : asked._with(fresh);
+  }
+
+  /// The answer for [input]'s lines; null = the call failed or is slow. What
+  /// the AI did not read is looked up in the word list as well. An answer
+  /// that comes later never changes a question already on the screen or
+  /// answered.
+  void settle(CheckInput input, ElectronicsReading? reading) {
+    final words = wordListElectronics(input);
+    final checked = reading?.checked ?? false;
+    for (final item in input.items) {
+      final row = _rows[_key(item)];
+      if (row == null || row.answered || (row.kind ?? '').isNotEmpty) continue;
+      final kind = reading?.kinds[item.id];
+      row
+        ..kind = kind ?? (checked ? '' : words.kinds[item.id] ?? '')
+        ..checked = checked;
+    }
+  }
+
+  /// The question open under this line's words, or null.
+  CheckQuestion? question(CheckItem item, CheckCopy copy) {
+    if (!item.picks.contains('other')) return null;
+    final row = _rows[_key(item)];
+    if (row == null || row.answered) return null;
+    return electronicsQuestion(item, row.kind ?? '', copy);
+  }
+
+  /// "No": the customer said it is not a device (here or before Send). A
+  /// "Yes" is not kept: the words leave Other, and typed there again they
+  /// are asked about again.
+  void answeredNo(CheckItem item) =>
+      (_rows[_key(item)] ??= _ElectronicsRow()).answered = true;
+
+  /// Nothing more to ask about a device for these words: the customer said
+  /// No, or the AI read them and they are not electronic.
+  bool isSettled(CheckItem item) {
+    final row = _rows[_key(item)];
+    return row != null && (row.answered || (row.checked && row.kind == ''));
+  }
+
+  /// The questions before Send without the device ones already settled here.
+  List<CheckQuestion> keepOpen(
+    List<CheckQuestion> questions,
+    CheckInput input,
+  ) => [
+    for (final q in questions)
+      if (!checkMustAnswer([q]) ||
+          !input.items.any((item) => item.id == q.itemId && isSettled(item)))
+        q,
+  ];
+}
+
+const _genericWords = {
+  'un',
+  'une',
+  'le',
+  'la',
+  'mon',
+  'ma',
+  'my',
+  'a',
+  'an',
+  'the',
+  'de',
+  'des',
+  'phone',
+  'telephone',
+  'portable',
+  'smartphone',
+  'cellphone',
+  'laptop',
+  'ordinateur',
+  'ordi',
+  'computer',
+  'pc',
+  'tablet',
+  'tablette',
+  'tv',
+  'tele',
+  'television',
+  'televiseur',
+};
+
+/// The typed words worth keeping in "Which one?" ("samsung s23"), '' when
+/// they only name the thing ("un téléphone").
+String modelFromWords(String text) {
+  bool generic(String word) =>
+      _genericWords.contains(word) ||
+      (word.endsWith('s') &&
+          _genericWords.contains(word.substring(0, word.length - 1)));
+  return checkWordsOf(text).every(generic)
+      ? ''
+      : _oneLine(text, insideMaxModel).trim();
 }
 
 // ---------------------------------------------------------------------------
@@ -969,8 +1231,15 @@ CheckFix planCheckFix(CheckInput input, String? itemId, CheckAction action) {
 }
 
 /// Air: the Other picture becomes [kind] (kept last, as the website does)
-/// and the words under Other are cleared.
+/// and the words under Other are cleared. "samsung s23" is kept as the
+/// device's "Which one?" (§9.4), never over a model already typed.
 void moveInsidePicture(InsideDraft draft, String kind) {
+  if (draft.picked('other') &&
+      isInsideElectronic(kind) &&
+      draft.modelOf(kind).isEmpty) {
+    final model = modelFromWords(draft.otherText);
+    if (model.isNotEmpty) draft.models[kind] = model;
+  }
   final keep = [
     for (final p in draft.picks)
       if (p != 'other' && p != kind) p,

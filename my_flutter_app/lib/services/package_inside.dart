@@ -308,6 +308,12 @@ class InsideView {
       id == 'other' && otherText.isNotEmpty ? otherText : label(id),
   ].join(', ');
 
+  /// "2 × Phone, Clothes": what a row calls this package.
+  String names(InsideLabel label) => [
+    for (final row in electronics) itemName(row, label),
+    if (goods.isNotEmpty) goodsLine(label),
+  ].join(', ');
+
   /// The weight number as the reader writes it ("40.5" / "40,5"), or ''.
   String weightText(String lang) {
     final w = weight;

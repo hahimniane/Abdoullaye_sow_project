@@ -27935,6 +27935,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get rqcYesTv => 'Oui, une télé';
 
   @override
+  String get rqcAskElectronic => 'Est-ce un appareil électronique ?';
+
+  @override
+  String get rqcYes => 'Oui';
+
+  @override
+  String get rqcYesAnotherDevice => 'Oui, un autre appareil';
+
+  @override
   String get rqcAskClothes => 'Ce sont des vêtements ?';
 
   @override

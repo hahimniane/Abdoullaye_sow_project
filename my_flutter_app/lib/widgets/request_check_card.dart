@@ -57,15 +57,10 @@ class RequestCheckCard extends StatelessWidget {
             Text(
               q.text,
               key: Key('request-ai-check-question:${q.id}'),
-              style: const TextStyle(
-                fontSize: 19,
-                height: 1.3,
-                fontWeight: FontWeight.w700,
-                color: AppColors.ink,
-              ),
+              style: _questionStyle,
             ),
             const SizedBox(height: AppSpacing.md),
-            _Choices(
+            CheckChoices(
               question: q,
               enabled: !busy,
               onAnswer: (choice) => onAnswer(q, choice),
@@ -132,9 +127,61 @@ class RequestCheckCard extends StatelessWidget {
   }
 }
 
+/// "Is this a phone?" right under the words typed for Other, while the form
+/// is filled in (docs/AI_REQUEST_CHECK.md §9): the same big buttons.
+class ElectronicsQuestionCard extends StatelessWidget {
+  const ElectronicsQuestionCard({
+    super.key,
+    required this.question,
+    required this.onAnswer,
+    this.enabled = true,
+  });
+
+  final CheckQuestion question;
+  final ValueChanged<CheckChoice> onAnswer;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: Key('request-electronics-question:${question.itemId}'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.mist,
+        border: Border.all(color: AppColors.cobalt),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(question.text, style: _questionStyle),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          CheckChoices(
+            question: question,
+            enabled: enabled,
+            onAnswer: onAnswer,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const _questionStyle = TextStyle(
+  fontSize: 19,
+  height: 1.3,
+  fontWeight: FontWeight.w700,
+  color: AppColors.ink,
+);
+
 /// The answers side by side (two to a row; one per row on a narrow phone).
-class _Choices extends StatelessWidget {
-  const _Choices({
+class CheckChoices extends StatelessWidget {
+  const CheckChoices({
+    super.key,
     required this.question,
     required this.enabled,
     required this.onAnswer,

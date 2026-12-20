@@ -27533,6 +27533,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rqcYesTv => 'Yes, a TV';
 
   @override
+  String get rqcAskElectronic => 'Is this electronic?';
+
+  @override
+  String get rqcYes => 'Yes';
+
+  @override
+  String get rqcYesAnotherDevice => 'Yes, another device';
+
+  @override
   String get rqcAskClothes => 'Are these clothes?';
 
   @override

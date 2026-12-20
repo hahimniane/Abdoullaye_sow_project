@@ -767,6 +767,78 @@
         ]
       },
       "expected": []
+    },
+    {
+      "name": "air: 'tablette de chocolat' is not a tablet (fr)",
+      "input": {
+        "lang": "fr",
+        "mode": "air",
+        "country": "gn",
+        "direction": "to_africa",
+        "kinds": [
+          "phone",
+          "laptop",
+          "tablet",
+          "electronics",
+          "clothes",
+          "shoes",
+          "food",
+          "beauty",
+          "medicine"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "tablette de chocolat",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "air: 'vitamin tablets' is not a tablet (en)",
+      "input": {
+        "lang": "en",
+        "mode": "air",
+        "country": "gn",
+        "direction": "to_africa",
+        "kinds": [
+          "phone",
+          "laptop",
+          "tablet",
+          "electronics",
+          "clothes",
+          "shoes",
+          "food",
+          "beauty",
+          "medicine"
+        ],
+        "items": [
+          {
+            "id": "l1",
+            "kind": "package",
+            "description": "",
+            "count": 1,
+            "inside": {
+              "picks": [
+                "other"
+              ],
+              "otherText": "vitamin tablets",
+              "electronics": []
+            }
+          }
+        ]
+      },
+      "expected": []
     }
   ],
   "validate": [

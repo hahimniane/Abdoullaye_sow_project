@@ -15859,6 +15859,18 @@
   "@rqcYesTv": {
     "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
   },
+  "rqcAskElectronic": "Est-ce un appareil électronique ?",
+  "@rqcAskElectronic": {
+    "description": "Air package, under the Other field: the words typed look like a device (docs/AI_REQUEST_CHECK.md section 9)"
+  },
+  "rqcYes": "Oui",
+  "@rqcYes": {
+    "description": "Answer to 'Is this electronic?'"
+  },
+  "rqcYesAnotherDevice": "Oui, un autre appareil",
+  "@rqcYesAnotherDevice": {
+    "description": "Second answer to 'Is this a phone?': it is another electronic device"
+  },
   "rqcAskClothes": "Ce sont des vêtements ?",
   "@rqcAskClothes": {
     "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."

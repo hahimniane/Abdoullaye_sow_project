@@ -49,6 +49,8 @@ class PackageInsidePicker extends StatefulWidget {
     this.showErrors = false,
     this.focusField = '',
     this.onFocused,
+    this.onOtherDone,
+    this.otherQuestion,
   });
 
   final InsideDraft draft;
@@ -62,6 +64,14 @@ class PackageInsidePicker extends StatefulWidget {
 
   /// [focusField] was focused (or cannot be): the caller clears it.
   final VoidCallback? onFocused;
+
+  /// The customer is done with the words under Other: the field lost the
+  /// focus, or something else on the page was touched (on a phone that alone
+  /// keeps the focus and the keyboard).
+  final VoidCallback? onOtherDone;
+
+  /// "Is this a phone?", right under the Other field (null = nothing to ask).
+  final Widget? otherQuestion;
 
   @override
   State<PackageInsidePicker> createState() => _PackageInsidePickerState();
@@ -79,7 +89,16 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
   @override
   void initState() {
     super.initState();
+    _focusFor('other').addListener(_otherFocusChanged);
     _focusSoon();
+  }
+
+  bool _otherHadFocus = false;
+
+  void _otherFocusChanged() {
+    final focused = _focusFor('other').hasFocus;
+    if (_otherHadFocus && !focused) widget.onOtherDone?.call();
+    _otherHadFocus = focused;
   }
 
   @override
@@ -89,6 +108,11 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
     // the item to another picture).
     if (_other.text != widget.draft.otherText) {
       _other.text = widget.draft.otherText;
+    }
+    // A device moved out of Other brings its words along as "Which one?".
+    for (final MapEntry(key: id, value: field) in _model.entries) {
+      final model = widget.draft.models[id] ?? '';
+      if (field.text != model) field.text = model;
     }
     if (widget.focusField != old.focusField) _focusSoon();
   }
@@ -347,6 +371,7 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
               key: Key('${widget.keyPrefix}:other'),
               controller: _other,
               focusNode: _focusFor('other'),
+              onTapOutside: (_) => widget.onOtherDone?.call(),
               maxLength: insideMaxOtherText,
               textCapitalization: TextCapitalization.sentences,
               onChanged: (v) {
@@ -361,6 +386,7 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
               ),
             ),
           ),
+        ?widget.otherQuestion,
         if (draft.hasGoods) ...[
           const SizedBox(height: 10),
           Row(

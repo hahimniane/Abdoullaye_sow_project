@@ -203,6 +203,7 @@ void main() {
       expect(InsideView.itemName(view.electronics.single, _en), '2 × Phone');
       expect(InsideView.dollars(view.electronics.single.paidCents), r'$900');
       expect(view.goodsLine(_en), 'Clothes, rice cooker');
+      expect(view.names(_en), '2 × Phone, Clothes, rice cooker');
       expect(view.weightText('fr'), '40,5');
       expect(
         InsideView.from({

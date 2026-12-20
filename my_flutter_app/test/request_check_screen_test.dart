@@ -152,6 +152,12 @@ Future<void> _withoutPhoto(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// The calls of the check before Send (not "is it electronic?").
+List<Map<String, Object?>> _beforeSend(FakePackageRequests fake) => [
+  for (final call in fake.of('checkPackageRequestDraft'))
+    if (call['stage'] == null) call,
+];
+
 const _phoneQuestion = {
   'questions': [
     {
@@ -174,20 +180,29 @@ const _phoneQuestion = {
 };
 
 void main() {
-  testWidgets("'Un téléphone' under Other: the question replaces Send, "
-      "'Yes, a phone' moves it and opens the price paid", (tester) async {
+  testWidgets("a phone only the check before Send recognised: the question "
+      "replaces Send, 'Yes, a phone' moves it and opens the price paid", (
+    tester,
+  ) async {
     final fake = _fake()
-      // The server's rules answer for the line it was sent.
-      ..onCheck = (input) => jsonDecode(
-        jsonEncode(_phoneQuestion).replaceFirst(
-          'WILL_BE_SET',
-          '${((input['items'] as List).single as Map)['id']}',
-        ),
-      );
+      // Nothing while filling in (no AI), then the model's question.
+      ..onCheck = (input) => input['stage'] == 'electronics'
+          ? {
+              'questions': const [],
+              'source': 'none',
+              'checked': false,
+              'electronics': const [],
+            }
+          : jsonDecode(
+              jsonEncode(_phoneQuestion).replaceFirst(
+                'WILL_BE_SET',
+                '${((input['items'] as List).single as Map)['id']}',
+              ),
+            );
     await _pump(tester, fake);
-    await _airOther(tester, 'Un téléphone');
+    await _airOther(tester, 'Un aifone');
     // The check starts as the last look opens: item facts only.
-    final asked = fake.of('checkPackageRequestDraft');
+    final asked = _beforeSend(fake);
     expect(asked, hasLength(1));
     final input = asked.single;
     expect(input.keys.toSet(), {
@@ -207,7 +222,7 @@ void main() {
     }
     final item = (input['items'] as List).single as Map;
     expect(item['kind'], 'package');
-    expect((item['inside'] as Map)['otherText'], 'Un téléphone');
+    expect((item['inside'] as Map)['otherText'], 'Un aifone');
     await _tap(tester, 'request-send');
     expect(find.byKey(const Key('request-ai-check')), findsOneWidget);
     expect(find.text('Quick check'), findsOneWidget);
@@ -218,7 +233,7 @@ void main() {
     expect(find.text('Answer the question to send.'), findsOneWidget);
     expect(fake.of('submitPackageRequest'), isEmpty);
     // The same basket reuses the run the last look started.
-    expect(fake.of('checkPackageRequestDraft'), hasLength(1));
+    expect(_beforeSend(fake), hasLength(1));
     // Big buttons.
     final yes = find.byKey(const Key('request-ai-check-choice:q-1:0'));
     expect(tester.getSize(yes).height, greaterThanOrEqualTo(56));
@@ -247,22 +262,19 @@ void main() {
     expect((inside['electronics'] as List).single, containsPair('id', 'phone'));
   });
 
-  testWidgets('a failed check falls back to the word list (French); '
-      'a phone must be answered: Non sends, then the photo reminder', (
-    tester,
-  ) async {
+  testWidgets('a failed check falls back to the word list (French); Non, '
+      'then the photo reminder', (tester) async {
     final fake = _fake()
       ..refuse['checkPackageRequestDraft'] = FakePackageRequests.failure(
         'internal',
       );
     await _pump(tester, fake, locale: const Locale('fr'));
-    await _airOther(tester, 'Un téléphone');
+    await _airOther(tester, 'Du parfum');
     await _tap(tester, 'request-send');
     expect(find.text('Petite vérification'), findsOneWidget);
-    expect(find.text('Est-ce un téléphone ?'), findsOneWidget);
-    expect(find.text('Oui, un téléphone'), findsOneWidget);
-    expect(find.text('Envoyer quand même'), findsNothing);
-    expect(find.text('Répondez à la question pour envoyer.'), findsOneWidget);
+    expect(find.text('Ce sont des produits de beauté ?'), findsOneWidget);
+    expect(find.text('Oui, produits de beauté'), findsOneWidget);
+    expect(find.text('Envoyer quand même'), findsOneWidget);
     expect(fake.of('submitPackageRequest'), isEmpty);
     await _tap(tester, 'request-ai-check-choice:wl-${_firstElseKey(fake)}:1');
     await _tap(tester, 'request-send');
@@ -306,7 +318,7 @@ void main() {
         'internal',
       );
     await _pump(tester, fake);
-    await _airOther(tester, 'Un téléphone');
+    await _airOther(tester, 'Perfume');
     await _tap(tester, 'request-send');
     await _tap(tester, 'request-ai-check-choice:wl-${_firstElseKey(fake)}:1');
     expect(find.byKey(const Key('request-ai-check')), findsNothing);
@@ -320,7 +332,7 @@ void main() {
       'list on the phone asks', (tester) async {
     final fake = _fake()..hold['checkPackageRequestDraft'] = Completer<void>();
     await _pump(tester, fake);
-    await _airOther(tester, 'Un téléphone');
+    await _airOther(tester, 'Perfume');
     final send = find.byKey(const Key('request-send'));
     await tester.scrollUntilVisible(
       send,
@@ -335,7 +347,7 @@ void main() {
     expect(find.byKey(const Key('request-ai-check')), findsNothing);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
-    expect(find.text('Is this a phone?'), findsOneWidget);
+    expect(find.text('Are these beauty products?'), findsOneWidget);
     expect(fake.of('submitPackageRequest'), isEmpty);
   });
 
