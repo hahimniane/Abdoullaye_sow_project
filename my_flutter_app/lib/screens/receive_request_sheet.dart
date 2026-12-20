@@ -22,6 +22,7 @@ import '../services/waiting_packages.dart'
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/received_by_options.dart';
 import '../widgets/package_request_widgets.dart';
@@ -561,6 +562,13 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
             style: const TextStyle(fontSize: 13, color: AppColors.muted),
           ),
           RequestPickupNote(request: request),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: CustomerLanguageTag(
+              language: request.customerLanguage,
+              padding: const EdgeInsets.only(top: 6),
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           // "Ships by: Sea · Air" (docs/AIR_PACKAGES.md §7).
           if (_offersShipMode) ...[

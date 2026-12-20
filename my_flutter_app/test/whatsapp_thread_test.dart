@@ -77,6 +77,7 @@ class _FakeSupport implements SupportRepository {
   Future<String?> sendMessage({
     required String caseId,
     required String content,
+    required String language,
     SupportReplyReference? replyTo,
   }) async {
     sentContent = content;

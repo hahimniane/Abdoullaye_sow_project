@@ -12,6 +12,7 @@ import '../services/whatsapp_conversations.dart'
     show voiceNoteClock, voiceNoteMaxDuration, whatsAppVoiceNoteFormat;
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/package_request_widgets.dart' show requestRefusalText;
 import '../widgets/whatsapp_widgets.dart'
     show PackageVoiceNoteRecorder, VoiceNoteRecorder, WhatsAppVoicePlayer;
@@ -94,6 +95,7 @@ Future<void> openRequestMessages(
   String askId = '',
   bool phoneHidden = false,
   String chosenBusinessName = '',
+  String customerLanguage = '',
   PackageRequestService? service,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute<void>(
@@ -106,6 +108,7 @@ Future<void> openRequestMessages(
       askId: askId,
       phoneHidden: phoneHidden,
       chosenBusinessName: chosenBusinessName,
+      customerLanguage: customerLanguage,
       service: service,
     ),
   ),
@@ -125,6 +128,7 @@ class RequestMessagesScreen extends StatefulWidget {
     this.askId = '',
     this.phoneHidden = false,
     this.chosenBusinessName = '',
+    this.customerLanguage = '',
     this.service,
     this.recorderFactory,
     this.readRecording = _readFile,
@@ -145,6 +149,10 @@ class RequestMessagesScreen extends StatefulWidget {
 
   /// The business the customer chose instead, for "You chose {business}".
   final String chosenBusinessName;
+
+  /// Business: the language the customer writes in, so staff know how to
+  /// answer. Never shown to the customer.
+  final String customerLanguage;
   final PackageRequestService? service;
   final VoiceNoteRecorder Function()? recorderFactory;
   final RecordingReader readRecording;
@@ -420,6 +428,14 @@ class _RequestMessagesScreenState extends State<RequestMessagesScreen> {
                     height: 1.35,
                     color: AppColors.muted,
                   ),
+                ),
+              )
+            else if (widget.customerLanguage.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: CustomerLanguageTag(
+                  language: widget.customerLanguage,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 ),
               ),
             Expanded(child: _body(l10n, list)),

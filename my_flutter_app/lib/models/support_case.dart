@@ -206,6 +206,7 @@ class SupportCaseOpenRequest {
     required this.relatedCollection,
     required this.relatedId,
     required this.subject,
+    required this.language,
     this.message,
     this.priority = 'normal',
   });
@@ -213,6 +214,10 @@ class SupportCaseOpenRequest {
   final String relatedCollection;
   final String relatedId;
   final String subject;
+
+  /// The app's language on the customer's screen, 'en' or 'fr': tells staff
+  /// how to answer.
+  final String language;
   final String? message;
   final String priority;
 
@@ -221,6 +226,7 @@ class SupportCaseOpenRequest {
       'relatedCollection': relatedCollection,
       'relatedId': relatedId,
       'subject': subject,
+      'language': language,
       if (message != null && message!.trim().isNotEmpty)
         'message': message!.trim(),
       'priority': priority,

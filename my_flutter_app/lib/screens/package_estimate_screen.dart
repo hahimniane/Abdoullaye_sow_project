@@ -1045,6 +1045,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
               requestId: request.id,
               asCustomer: false,
               businessId: widget.businessId,
+              customerLanguage: request.customerLanguage,
               service: _service,
             ),
           ),

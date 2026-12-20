@@ -374,6 +374,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen> {
     if (text.isEmpty || _sending) return;
     final replyTo = _replyingTo;
     final editingMessage = _editingMessage;
+    final language = Localizations.localeOf(context).languageCode;
     _typingTimer?.cancel();
     _typing = false;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -396,6 +397,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen> {
         final delivery = await _supportService.sendMessage(
           caseId: widget.caseId,
           content: text,
+          language: language,
           replyTo: replyTo,
         );
         _showDeliveryNotice(delivery);
@@ -822,7 +824,13 @@ class _SupportThreadScreenState extends State<SupportThreadScreen> {
                     ),
                   ),
                 ] else
-                  _ThreadHeader(supportCase: supportCase),
+                  _ThreadHeader(
+                    supportCase: supportCase,
+                    // Never to the customer themselves.
+                    forStaff:
+                        isAdmin ||
+                        (uid.isNotEmpty && uid != supportCase.customerUid),
+                  ),
                 Expanded(
                   child: StreamBuilder<SupportMessageWindow>(
                     stream: _messagesFor(uid),
@@ -1481,9 +1489,12 @@ class _AttachmentActionTile extends StatelessWidget {
 }
 
 class _ThreadHeader extends StatelessWidget {
-  const _ThreadHeader({required this.supportCase});
+  const _ThreadHeader({required this.supportCase, required this.forStaff});
 
   final SupportCase supportCase;
+
+  /// Staff also read the language the customer writes in.
+  final bool forStaff;
 
   @override
   Widget build(BuildContext context) {
@@ -1532,6 +1543,11 @@ class _ThreadHeader extends StatelessWidget {
                     context,
                   ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
                 ),
+                if (forStaff)
+                  CustomerLanguageTag(
+                    language: supportCase.customerLanguage,
+                    padding: const EdgeInsets.only(top: 4),
+                  ),
               ],
             ),
           ),
