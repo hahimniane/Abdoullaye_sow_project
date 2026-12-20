@@ -42,6 +42,8 @@ const KIND = Object.freeze({
   CUSTOMER_REFUSED: "customer_refused",
   ACCOUNT: "account",
   PACKAGES: "packages",
+  // Packages a company received from customers' requests.
+  RECEIVED: "received",
   APPLICATION: "application",
   WAITLIST: "waitlist",
 });
@@ -232,8 +234,9 @@ function customerRequests(requests, {contacts, asks, tests}) {
  *
  * @param {Array<object>} lines containerLines with `id`.
  * @param {object} tests testSets' answer.
- * @return {Array<object>} {atMs, part, businessId, billedCents, paidCents,
- *   line}.
+ * @return {Array<object>} {atMs, part, asked, businessId, billedCents,
+ *   paidCents, line}. `asked`: it began as a customer's request on Laawol;
+ *   the others were saved by the company itself.
  */
 function customerPackages(lines, tests) {
   return (lines || []).filter((line) => line.ownerKind !== "stock" &&
@@ -241,7 +244,7 @@ function customerPackages(lines, tests) {
     !adminRequests.namedTest(line.customerName)).map((line) => {
     const part = Boolean(line.splitFromLineId);
     return {
-      line, part,
+      line, part, asked: Boolean(text(line.requestId, 160)),
       atMs: (part ? ms(line.receivedAt) : 0) || ms(line.createdAt),
       businessId: text(line.businessId, 128),
       billedCents: Math.max(0, num(line.priceCents)),
@@ -303,15 +306,25 @@ function requestFigures(entries, span) {
 /**
  * @param {Array<object>} packages customerPackages' answer.
  * @param {{fromMs: number, toMs: number}} span The window.
- * @return {object} {packages, billedCents, paidCents}.
+ * @return {object} {packages, billedCents, paidCents}, and the same three
+ *   for those that began as a request (asked…) and for those the company
+ *   saved itself (saved…): the two always add up to the first three.
  */
 function packageFigures(packages, span) {
-  const out = {packages: 0, billedCents: 0, paidCents: 0};
+  const out = {packages: 0, billedCents: 0, paidCents: 0,
+    askedPackages: 0, askedBilledCents: 0, askedPaidCents: 0,
+    savedPackages: 0, savedBilledCents: 0, savedPaidCents: 0};
   for (const row of packages) {
     if (!inSpan(row.atMs, span)) continue;
-    if (!row.part) out.packages += 1;
+    const from = row.asked ? "asked" : "saved";
+    if (!row.part) {
+      out.packages += 1;
+      out[`${from}Packages`] += 1;
+    }
     out.billedCents += row.billedCents;
+    out[`${from}BilledCents`] += row.billedCents;
     out.paidCents += row.paidCents;
+    out[`${from}PaidCents`] += row.paidCents;
   }
   return out;
 }
@@ -319,13 +332,15 @@ function packageFigures(packages, span) {
 /**
  * @param {Array<object>} accounts customerAccounts' answer.
  * @param {{fromMs: number, toMs: number}} span The window.
- * @return {object} {accounts, accountsAdded}.
+ * @return {object} {accounts (made by the customer), accountsAdded (by a
+ *   company), accountsNamed (a receiver another customer named)}.
  */
 function accountFigures(accounts, span) {
   const made = (addedBy) => accounts.filter((user) =>
     user.addedBy === addedBy && inSpan(user.atMs, span)).length;
   return {accounts: made(ADDED_BY.SELF),
-    accountsAdded: made(ADDED_BY.BUSINESS)};
+    accountsAdded: made(ADDED_BY.BUSINESS),
+    accountsNamed: made(ADDED_BY.CUSTOMER)};
 }
 
 /**
@@ -347,12 +362,12 @@ function storeDays(rows, store, through) {
 
 /**
  * @param {object} input {rows (appDownloadDays), state
- *   (appDownloadState/summary)}.
+ *   (appDownloadState/summary), countryState (appDownloadState/countries)}.
  * @param {object} windows dashboardWindows' answer.
  * @return {object} {days: [{apple, google}], totals (the answer's
  *   `downloads`), kpi: {value, prev}}.
  */
-function downloadFigures({rows, state}, windows) {
+function downloadFigures({rows, state, countryState}, windows) {
   const throughApple = text(state?.apple?.through, 10);
   const throughGoogle = text(state?.play?.through, 10);
   const stores = [storeDays(rows, "apple", throughApple),
@@ -378,7 +393,50 @@ function downloadFigures({rows, state}, windows) {
     allTime: {apple: Math.max(0, num(state?.apple?.first)),
       google: Math.max(0, num(state?.play?.first))},
     throughApple, throughGoogle,
+    ...downloadCountries({rows, state, countryState}, windows),
   }};
+}
+
+/**
+ * Where the downloads are from (docs/APP_DOWNLOADS.md): each store's country
+ * figures are read after its totals, so a day can have one without the
+ * other; what no store placed is `noCountry`, never hidden.
+ *
+ * @param {object} input {rows (appDownloadDays), state, countryState}.
+ * @param {object} windows dashboardWindows' answer.
+ * @return {object} {countries: ?Array<object> ({code, apple, google,
+ *   allTime}, most downloads of the window first; null when no store's
+ *   countries were read yet), noCountry: {period, allTime}}.
+ */
+function downloadCountries({rows, state, countryState}, windows) {
+  const stores = [["apple", "apple"], ["play", "google"]];
+  const read = stores.some(([store]) => countryState?.[store]?.through);
+  const by = new Map();
+  const of = (code) => rowOf(by, code, () => ({code, apple: 0, google: 0,
+    allTime: 0}));
+  const noCountry = {period: 0, allTime: 0};
+  const window = new Set(windows.dayKeys);
+  for (const [store, key] of stores) {
+    let placed = 0;
+    for (const [code, count] of Object.entries(
+        countryState?.[store]?.byCountry || {})) {
+      of(code).allTime += Math.max(0, num(count));
+      placed += Math.max(0, num(count));
+    }
+    noCountry.allTime += Math.max(0, num(state?.[store]?.first) - placed);
+    for (const row of rows || []) {
+      if (row.store !== store || !window.has(text(row.day, 10))) continue;
+      let known = 0;
+      for (const [code, count] of Object.entries(row.countries || {})) {
+        of(code)[key] += Math.max(0, num(count));
+        known += Math.max(0, num(count));
+      }
+      noCountry.period += Math.max(0, num(row.first) - known);
+    }
+  }
+  return {countries: read ? [...by.values()].sort((a, b) =>
+    (b.apple + b.google) - (a.apple + a.google) || b.allTime - a.allTime ||
+      a.code.localeCompare(b.code)) : null, noCountry};
 }
 
 /**
@@ -389,7 +447,8 @@ function downloadFigures({rows, state}, windows) {
  */
 function dailySeries({entries, packages, accounts, downloads, windows}) {
   const series = windows.dayKeys.map((day, i) => ({day, requests: 0,
-    accepted: 0, accounts: 0, packages: 0, billedCents: 0, paidCents: 0,
+    accepted: 0, accounts: 0, accountsAdded: 0, packages: 0, askedPackages: 0,
+    billedCents: 0, askedBilledCents: 0, paidCents: 0,
     ...downloads.days[i]}));
   const add = (atMs, key, value = 1) => {
     const i = dayIndex(atMs, windows);
@@ -401,10 +460,13 @@ function dailySeries({entries, packages, accounts, downloads, windows}) {
   }
   for (const user of accounts) {
     if (user.addedBy === ADDED_BY.SELF) add(user.atMs, "accounts");
+    if (user.addedBy === ADDED_BY.BUSINESS) add(user.atMs, "accountsAdded");
   }
   for (const row of packages) {
     if (!row.part) add(row.atMs, "packages");
+    if (!row.part && row.asked) add(row.atMs, "askedPackages");
     add(row.atMs, "billedCents", row.billedCents);
+    if (row.asked) add(row.atMs, "askedBilledCents", row.billedCents);
     add(row.atMs, "paidCents", row.paidCents);
   }
   return series;
@@ -448,7 +510,7 @@ function companyRows({rows, packages, businesses, bills}) {
     status: text(known.get(id)?.status, 40), asked: 0, answered: 0,
     waiting: 0, declined: 0, replied: 0, accepted: 0, automatic: 0,
     minutes: [],
-    packages: 0, billedCents: 0, paidCents: 0,
+    packages: 0, askedPackages: 0, billedCents: 0, paidCents: 0,
     unpaidCents: bills ? bills.get(id) || 0 : null}));
   for (const business of businesses) {
     if (business.status === "approved") of(business.id);
@@ -471,6 +533,7 @@ function companyRows({rows, packages, businesses, bills}) {
     if (!row.businessId) continue;
     const company = of(row.businessId);
     if (!row.part) company.packages += 1;
+    if (!row.part && row.asked) company.askedPackages += 1;
     company.billedCents += row.billedCents;
     company.paidCents += row.paidCents;
   }
@@ -492,7 +555,8 @@ function routeRows(entries, packages) {
     const id = countryWaitlist.servedKey({id: text(rawId, 80), name});
     if (!id && !name) return null;
     const row = rowOf(by, id || name.toLowerCase(), () => ({countryId: id,
-      countryName: "", requests: 0, packages: 0, billedCents: 0}));
+      countryName: "", requests: 0, packages: 0, askedPackages: 0,
+      billedCents: 0}));
     row.countryName = row.countryName || name;
     return row;
   };
@@ -505,6 +569,7 @@ function routeRows(entries, packages) {
         one.line.destinationCountryName);
     if (!row) continue;
     if (!one.part) row.packages += 1;
+    if (!one.part && one.asked) row.askedPackages += 1;
     row.billedCents += one.billedCents;
   }
   return [...by.values()]
@@ -524,6 +589,8 @@ function mixOf(entries) {
     kinds: {barrel: 0, box: 0, car: 0, other: 0},
     language: {fr: 0, en: 0, unknown: 0},
     channel: {web: 0, app: 0, whatsapp: 0, other: 0},
+    // Found the company on Laawol, or came by the company's own link.
+    found: {laawol: 0, business: 0, unknown: 0},
   };
   const into = (group, key, rest) => {
     group[Object.hasOwn(group, key) ? key : rest] += 1;
@@ -532,6 +599,7 @@ function mixOf(entries) {
     mix.ship[entry.shipMode] += 1;
     into(mix.language, entry.customerLanguage, "unknown");
     into(mix.channel, entry.channel, "other");
+    into(mix.found, text(entry.rows[0].foundVia, 20), "unknown");
     // A company that cannot take everything holds only its part.
     const kinds = new Set(entry.rows.flatMap((row) =>
       Array.isArray(row.pieces) ? row.pieces : []).map((piece) =>
@@ -703,14 +771,16 @@ function activityOf({entries, packages, accounts, applications, waiting,
   for (const row of packages) {
     if (row.part || !inSpan(row.atMs, span)) continue;
     const key = zonedDayKey(new Date(row.atMs), ZONE);
-    const day = rowOf(saved, `packages_${row.businessId}_${key}`,
-        () => ({atMs: 0, count: 0, cents: 0, businessName: nameOf(row)}));
+    const from = row.asked ? "asked_" : "";
+    const day = rowOf(saved, `packages_${from}${row.businessId}_${key}`,
+        () => ({kind: row.asked ? KIND.RECEIVED : KIND.PACKAGES, atMs: 0,
+          count: 0, cents: 0, businessName: nameOf(row)}));
     day.atMs = Math.max(day.atMs, row.atMs);
     day.count += 1;
     day.cents += row.billedCents;
   }
-  for (const [id, {atMs, ...more}] of saved) {
-    add(atMs, id, KIND.PACKAGES, more);
+  for (const [id, {atMs, kind, ...more}] of saved) {
+    add(atMs, id, kind, more);
   }
   for (const row of applications || []) {
     if (tests.businesses.has(text(row.businessId, 128)) ||
@@ -739,7 +809,8 @@ function activityOf({entries, packages, accounts, applications, waiting,
 /**
  * @param {object} input What console_totals.js read: {nowMs, days, requests,
  *   contacts (by request id), asks (by ask id), lines, users, businesses,
- *   applications, waitlist, downloadDays, downloadState, bills (unpaid
+ *   applications, waitlist, downloadDays, downloadState, downloadCountries,
+ *   bills (unpaid
  *   closed months, null when not read), testEntries, complete}. Every row
  *   carries its `id`.
  * @return {object} The answer of docs/ADMIN_DASHBOARD.md, without
@@ -758,7 +829,8 @@ function buildDashboard(input) {
       .filter((business) => !tests.businesses.has(business.id));
   const names = new Map(businesses.map((b) => [b.id, text(b.name)]));
   const downloads = downloadFigures({rows: input.downloadDays,
-    state: input.downloadState}, windows);
+    state: input.downloadState, countryState: input.downloadCountries},
+  windows);
   const waiting = waitingPeople(input.waitlist, tests);
 
   let bills = null;
@@ -792,12 +864,16 @@ function buildDashboard(input) {
     complete: input.complete !== false,
     kpis: {
       ...compare(["requests", "people", "priced", "accepted", "dealsCents",
-        "accounts", "accountsAdded", "packages", "billedCents", "paidCents"],
+        "accounts", "accountsAdded", "accountsNamed", "packages",
+        "billedCents", "paidCents", "askedPackages", "askedBilledCents",
+        "askedPaidCents", "savedPackages", "savedBilledCents",
+        "savedPaidCents"],
       now, figures(prev)),
       downloads: downloads.kpi,
     },
-    today: compare(["requests", "accounts", "packages", "billedCents"],
-        figures(today), figures(yesterday)),
+    today: compare(["requests", "accounts", "accountsAdded", "packages",
+      "askedPackages", "savedPackages", "billedCents"],
+    figures(today), figures(yesterday)),
     series: dailySeries({entries, packages, accounts, downloads, windows}),
     funnel: {sent: now.requests, priced: now.priced, accepted: now.accepted,
       received: now.received},

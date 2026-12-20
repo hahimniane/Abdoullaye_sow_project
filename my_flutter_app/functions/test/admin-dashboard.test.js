@@ -256,6 +256,7 @@ describe("requests", () => {
       kinds: {barrel: 1, box: 0, car: 1, other: 1},
       language: {fr: 1, en: 1, unknown: 1},
       channel: {web: 1, app: 0, whatsapp: 1, other: 1},
+      found: {laawol: 0, business: 0, unknown: 3},
     });
   });
 
@@ -352,11 +353,45 @@ describe("packages and money", () => {
     assert.equal(answer.series[4].packages, 1);
     // A country typed by name only is the same country.
     assert.deepEqual(answer.routes, [{countryId: "guinea",
-      countryName: "Guinea", requests: 0, packages: 2, billedCents: 20000}]);
+      countryName: "Guinea", requests: 0, packages: 2, askedPackages: 0,
+      billedCents: 20000}]);
     // A suspended company shows because it did something.
     assert.deepEqual(answer.companies.map((c) => [c.businessId, c.status,
       c.packages]), [["b1", "approved", 1], ["b3", "suspended", 1],
       ["b2", "approved", 0]]);
+  });
+
+  it("from a customer's request, or saved by the company itself", () => {
+    const answer = build({
+      requests: [req({foundVia: "laawol"}), req({foundVia: "business"}),
+        req()],
+      lines: [
+        line({requestId: "r1", priceCents: 20000, paidCents: 5000}),
+        // Its second half, on another container, is the same package.
+        line({requestId: "r1", splitFromLineId: "x", priceCents: 1000,
+          receivedAt: NOW - HOUR}),
+        line({priceCents: 300, paidCents: 300}),
+        line({priceCents: 400, businessId: "b2"})],
+    });
+    const value = (key) => answer.kpis[key].value;
+    assert.deepEqual([value("askedPackages"), value("savedPackages"),
+      value("packages")], [1, 2, 3]);
+    assert.deepEqual([value("askedBilledCents"), value("savedBilledCents"),
+      value("billedCents")], [21000, 700, 21700]);
+    assert.deepEqual([value("askedPaidCents"), value("savedPaidCents"),
+      value("paidCents")], [5000, 300, 5300]);
+    assert.deepEqual([answer.today.askedPackages.value,
+      answer.today.savedPackages.value], [1, 2]);
+    assert.deepEqual([answer.series[6].askedPackages,
+      answer.series[6].askedBilledCents], [1, 21000]);
+    assert.deepEqual(answer.companies.slice(0, 2).map((c) =>
+      [c.name, c.packages, c.askedPackages]),
+    [["Keren", 2, 1], ["Nensona", 1, 0]]);
+    assert.equal(answer.routes[0].askedPackages, 1);
+    assert.deepEqual(answer.mix.found, {laawol: 1, business: 1, unknown: 1});
+    assert.deepEqual(answer.activity.filter((a) => a.businessName === "Keren" &&
+      ["received", "packages"].includes(a.kind)).map((a) => [a.kind, a.count,
+      a.cents]).sort(), [["packages", 1, 300], ["received", 1, 20000]]);
   });
 
   it("a package split over two containers is one package, on its day", () => {
@@ -416,6 +451,9 @@ describe("accounts", () => {
     ]});
     assert.deepEqual(answer.kpis.accounts, {value: 3, prev: 0});
     assert.deepEqual(answer.kpis.accountsAdded, {value: 1, prev: 0});
+    assert.deepEqual(answer.kpis.accountsNamed, {value: 1, prev: 0});
+    assert.deepEqual(answer.today.accountsAdded, {value: 1, prev: 0});
+    assert.equal(answer.series[6].accountsAdded, 1);
     assert.deepEqual(answer.today.accounts, {value: 2, prev: 1});
     assert.deepEqual(answer.series.map((d) => d.accounts),
         [0, 0, 0, 0, 0, 1, 2]);
@@ -439,7 +477,26 @@ describe("downloads", () => {
       [null, null]]);
     assert.deepEqual(answer.downloads, {apple: 2, google: 1,
       allTime: {apple: 60, google: 20}, throughApple: "2026-12-18",
-      throughGoogle: "2026-12-16"});
+      throughGoogle: "2026-12-16", countries: null,
+      noCountry: {period: 3, allTime: 80}});
+  });
+
+  it("by country: most first, and what no store placed is said", () => {
+    const answer = build({downloadState, downloadDays: [
+      {store: "apple", day: "2026-12-10", first: 4, countries: {GN: 4}},
+      {store: "apple", day: "2026-12-17", first: 5,
+        countries: {US: 3, GN: 1}},
+      {store: "play", day: "2026-12-16", first: 2, countries: {GN: 2}},
+    ], downloadCountries: {
+      apple: {through: "2026-12-18", byCountry: {US: 40, GN: 10, FR: 5}},
+      play: {through: "2026-12-16", byCountry: {GN: 20}}}});
+    assert.deepEqual(answer.downloads.countries, [
+      {code: "GN", apple: 1, google: 2, allTime: 30},
+      {code: "US", apple: 3, google: 0, allTime: 40},
+      {code: "FR", apple: 0, google: 0, allTime: 5}]
+        .sort((a, b) => (b.apple + b.google) - (a.apple + a.google) ||
+          b.allTime - a.allTime));
+    assert.deepEqual(answer.downloads.noCountry, {period: 1, allTime: 5});
   });
 
   it("compares the known days only with the same days before", () => {
@@ -538,10 +595,12 @@ describe("the answer", () => {
       "repeat", "downloads", "waitlist", "bills", "activity"]);
     assert.deepEqual(Object.keys(answer.kpis), ["requests", "people",
       "priced", "accepted", "dealsCents", "accounts", "accountsAdded",
-      "packages", "billedCents", "paidCents", "downloads"]);
+      "accountsNamed", "packages", "billedCents", "paidCents",
+      "askedPackages", "askedBilledCents", "askedPaidCents",
+      "savedPackages", "savedBilledCents", "savedPaidCents", "downloads"]);
     assert.deepEqual(Object.keys(answer.series[0]), ["day", "requests",
-      "accepted", "accounts", "packages", "billedCents", "paidCents",
-      "apple", "google"]);
+      "accepted", "accounts", "accountsAdded", "packages", "askedPackages",
+      "billedCents", "askedBilledCents", "paidCents", "apple", "google"]);
     assert.equal(answer.series.length, 30);
     assert.equal(answer.speed.medianMinutes, null);
     assert.equal(answer.complete, true);

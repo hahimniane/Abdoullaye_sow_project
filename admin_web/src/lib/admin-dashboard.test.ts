@@ -13,6 +13,7 @@ import {
   labelledColumns,
   oddPrices,
   parseDashboard,
+  topCountries,
   sparkPath,
   sparkValues,
   todoList,
@@ -30,7 +31,9 @@ import {
   deltaText,
   funnelText,
   greeting,
+  namedText,
   remindResult,
+  storeCountry,
   todoText,
   waitingTitle,
   weekdayText,
@@ -38,7 +41,7 @@ import {
 
 const day = (n: number, extra: Partial<DashDay> = {}): DashDay => ({
   day: new Date(Date.UTC(2026, 8, 1 + n)).toISOString().slice(0, 10),
-  requests: 1, accepted: 0, accounts: 2, packages: 3, billedCents: 1000, paidCents: 400, apple: 4, google: 1, ...extra,
+  requests: 1, accepted: 0, accounts: 2, accountsAdded: 5, packages: 3, askedPackages: 1, billedCents: 1000, askedBilledCents: 300, paidCents: 400, apple: 4, google: 1, ...extra,
 });
 const clean = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 
@@ -103,6 +106,33 @@ test("money is what was paid plus what is left, and overpaying never goes under 
   const [a, b] = trendColumns([day(0), day(1, { billedCents: 100, paidCents: 300 })], "money", 1);
   assert.deepEqual(a.parts, [400, 600]);
   assert.deepEqual(b.parts, [300, 0]);
+});
+
+test("Laawol's own and what companies typed in are never one colour", () => {
+  const parts = (metric: "packages" | "accounts" | "source") => trendColumns([day(0)], metric, 1)[0].parts;
+  assert.deepEqual(parts("packages"), [1, 2]);
+  assert.deepEqual(parts("accounts"), [2, 5]);
+  assert.deepEqual(parts("source"), [300, 700]);
+});
+
+test("downloads by country: the rows add up, and the unplaced ones are said", () => {
+  const parse = (downloads: unknown) => parseDashboard({ computedAtMs: 1, kpis: {}, downloads })!.downloads;
+  const downloads = parse({
+    countries: [
+      { code: "GN", apple: 1, google: 4, allTime: 10 }, { code: "US", apple: 3, google: 0, allTime: 40 },
+      { code: "FR", apple: 0, google: 0, allTime: 6 }, { code: "bad", apple: 9 },
+    ],
+    noCountry: { period: 2, allTime: 5 },
+  });
+  assert.deepEqual(topCountries(downloads, false), { rows: [{ code: "GN", value: 5, apple: 1, google: 4 }, { code: "US", value: 3, apple: 3, google: 0 }], others: 0, unknown: 2, total: 10 });
+  const all = topCountries(downloads, true, 2);
+  assert.deepEqual(all.rows.map((row) => [row.code, row.value]), [["US", 40], ["GN", 10]]);
+  assert.deepEqual([all.others, all.unknown, all.total], [6, 5, 61]);
+  // Never read yet is not the same as no download.
+  assert.equal(parse({}).countries, null);
+  assert.equal(storeCountry("GN", "fr"), "Guinée");
+  assert.equal(storeCountry("US", "en"), "United States");
+  assert.match(namedText(1, "fr"), /^1 autre compte est/);
 });
 
 test("the axis uses round steps, never half a request", () => {
@@ -207,6 +237,7 @@ test("an activity line reads well in both languages, with or without a name", ()
   assert.equal(activityText(row, words), "Keren sent a customer a price: $1,250");
   assert.match(clean(activityText(row, { ...words, lang: "fr" })), /^Keren a envoyé un prix de 1 250 \$(US)? à un client$/);
   assert.equal(activityText({ ...row, kind: "packages", count: 12, cents: 0 }, words), "Keren saved 12 packages");
+  assert.equal(activityText({ ...row, kind: "received", count: 2, cents: 0 }, words), "Keren received 2 packages from Laawol requests");
   assert.equal(activityText({ ...row, kind: "request_sent", name: "Awa" }, { ...words, what: "1 phone", country: "Guinea" }), "Awa asked for a price: 1 phone, Guinea");
 });
 

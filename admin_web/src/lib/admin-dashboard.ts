@@ -10,20 +10,26 @@ export type DashPeriod = (typeof DASH_PERIODS)[number];
 
 export type Compared = { value: number; prev: number };
 export const KPI_KEYS = [
-  "requests", "people", "priced", "accepted", "dealsCents", "accounts", "accountsAdded",
-  "packages", "billedCents", "paidCents", "downloads",
+  "requests", "people", "priced", "accepted", "dealsCents", "accounts", "accountsAdded", "accountsNamed",
+  "packages", "billedCents", "paidCents", "askedPackages", "askedBilledCents", "askedPaidCents",
+  "savedPackages", "savedBilledCents", "savedPaidCents", "downloads",
 ] as const;
 export type KpiKey = (typeof KPI_KEYS)[number];
-export const TODAY_KEYS = ["requests", "accounts", "packages", "billedCents"] as const;
+export const TODAY_KEYS = ["requests", "accounts", "accountsAdded", "packages", "askedPackages", "savedPackages", "billedCents"] as const;
 export type TodayKey = (typeof TODAY_KEYS)[number];
 
 export type DashDay = {
   day: string;
   requests: number;
   accepted: number;
+  /** Made by the customer; `accountsAdded` by a company. */
   accounts: number;
+  accountsAdded: number;
+  /** Every package; `askedPackages` began as a customer's request. */
   packages: number;
+  askedPackages: number;
   billedCents: number;
+  askedBilledCents: number;
   paidCents: number;
   /** null: the store has not published that day yet. */
   apple: number | null;
@@ -44,13 +50,14 @@ export type DashCompany = {
   automatic: number;
   medianMinutes: number | null;
   packages: number;
+  askedPackages: number;
   billedCents: number;
   paidCents: number;
   unpaidCents: number | null;
 };
 
 export const ACTIVITY_KINDS = [
-  "request_sent", "price_sent", "accepted", "refused", "customer_refused", "account", "packages", "application", "waitlist",
+  "request_sent", "price_sent", "accepted", "refused", "customer_refused", "account", "packages", "received", "application", "waitlist",
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export type DashActivity = {
@@ -67,6 +74,8 @@ export type DashActivity = {
   requestId: string;
 };
 
+export type DownloadCountry = { code: string; apple: number; google: number; allTime: number };
+
 export type Dashboard = {
   days: DashPeriod;
   fromMs: number;
@@ -79,12 +88,14 @@ export type Dashboard = {
   funnel: { sent: number; priced: number; accepted: number; received: number };
   speed: { medianMinutes: number | null; answered: number; automatic: number; withinHourPct: number };
   companies: DashCompany[];
-  routes: Array<{ countryId: string; countryName: string; requests: number; packages: number; billedCents: number }>;
+  routes: Array<{ countryId: string; countryName: string; requests: number; packages: number; askedPackages: number; billedCents: number }>;
   mix: {
     ship: { sea: number; air: number };
     kinds: { barrel: number; box: number; car: number; other: number };
     language: { fr: number; en: number; unknown: number };
     channel: { web: number; app: number; whatsapp: number; other: number };
+    /** How the customer reached the company: on Laawol, or by the company's own link. */
+    found: { laawol: number; business: number; unknown: number };
   };
   whenSent: { days: number; cells: number[][]; total: number };
   lost: {
@@ -99,6 +110,10 @@ export type Dashboard = {
     allTime: { apple: number; google: number };
     throughApple: string;
     throughGoogle: string;
+    /** Most downloads first; null until the stores' country figures were read once. */
+    countries: DownloadCountry[] | null;
+    /** Downloads no store placed in a country. */
+    noCountry: { period: number; allTime: number };
   };
   waitlist: Array<{ countryId: string; countryName: string; count: number }>;
   /** null when the bills could not be read: never shown as $0. */
@@ -148,7 +163,7 @@ export function parseDashboard(raw: unknown): Dashboard | null {
     today: comparisons(d.today, TODAY_KEYS),
     series: rows(d.series).filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(str(row.day))).map((row) => ({
       day: str(row.day),
-      ...numbers(row, ["requests", "accepted", "accounts", "packages", "billedCents", "paidCents"]),
+      ...numbers(row, ["requests", "accepted", "accounts", "accountsAdded", "packages", "askedPackages", "billedCents", "askedBilledCents", "paidCents"]),
       apple: numOrNull(row.apple),
       google: numOrNull(row.google),
     })),
@@ -161,20 +176,21 @@ export function parseDashboard(raw: unknown): Dashboard | null {
       businessId: str(row.businessId),
       name: str(row.name) || str(row.businessId),
       status: str(row.status),
-      ...numbers(row, ["asked", "answered", "waiting", "declined", "replied", "accepted", "automatic", "packages", "billedCents", "paidCents"]),
+      ...numbers(row, ["asked", "answered", "waiting", "declined", "replied", "accepted", "automatic", "packages", "askedPackages", "billedCents", "paidCents"]),
       medianMinutes: numOrNull(row.medianMinutes),
       unpaidCents: numOrNull(row.unpaidCents),
     })),
     routes: rows(d.routes).map((row) => ({
       countryId: str(row.countryId),
       countryName: str(row.countryName),
-      ...numbers(row, ["requests", "packages", "billedCents"]),
+      ...numbers(row, ["requests", "packages", "askedPackages", "billedCents"]),
     })),
     mix: {
       ship: numbers(mix.ship, ["sea", "air"]),
       kinds: numbers(mix.kinds, ["barrel", "box", "car", "other"]),
       language: numbers(mix.language, ["fr", "en", "unknown"]),
       channel: numbers(mix.channel, ["web", "app", "whatsapp", "other"]),
+      found: numbers(mix.found, ["laawol", "business", "unknown"]),
     },
     whenSent: {
       days: num(when.days) || 90,
@@ -195,6 +211,10 @@ export function parseDashboard(raw: unknown): Dashboard | null {
       allTime: numbers(downloads.allTime, ["apple", "google"]),
       throughApple: str(downloads.throughApple),
       throughGoogle: str(downloads.throughGoogle),
+      countries: Array.isArray(downloads.countries) ? rows(downloads.countries)
+        .filter((row) => /^[A-Z]{2}$/.test(str(row.code)))
+        .map((row) => ({ code: str(row.code), ...numbers(row, ["apple", "google", "allTime"]) })) : null,
+      noCountry: numbers(downloads.noCountry, ["period", "allTime"]),
     },
     waitlist: rows(d.waitlist).map((row) => ({ countryId: str(row.countryId), countryName: str(row.countryName), count: num(row.count) })),
     bills: {
@@ -241,11 +261,30 @@ export function share(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
+/**
+ * The countries with the most downloads, of the window or of all time, then
+ * the rest and the ones no store placed, so the rows always add up.
+ */
+export function topCountries(downloads: Dashboard["downloads"], allTime: boolean, size = 6): {
+  rows: Array<{ code: string; value: number; apple: number; google: number }>;
+  others: number;
+  unknown: number;
+  total: number;
+} {
+  const value = (row: DownloadCountry) => (allTime ? row.allTime : row.apple + row.google);
+  const all = (downloads.countries ?? []).map((row) => ({ code: row.code, value: value(row), apple: row.apple, google: row.google }))
+    .filter((row) => row.value > 0)
+    .sort((a, b) => b.value - a.value || a.code.localeCompare(b.code));
+  const others = all.slice(size).reduce((sum, row) => sum + row.value, 0);
+  const unknown = allTime ? downloads.noCountry.allTime : downloads.noCountry.period;
+  return { rows: all.slice(0, size), others, unknown, total: all.reduce((sum, row) => sum + row.value, unknown) };
+}
+
 // ---------------------------------------------------------------------------
 // The trend chart.
 // ---------------------------------------------------------------------------
 
-export const TREND_METRICS = ["requests", "downloads", "accounts", "packages", "money"] as const;
+export const TREND_METRICS = ["requests", "downloads", "accounts", "packages", "money", "source"] as const;
 export type TrendMetric = (typeof TREND_METRICS)[number];
 
 /** One column: its days, and the parts stacked in it (bottom first). `null` parts are not known yet. */
@@ -256,9 +295,10 @@ const PARTS: Record<TrendMetric, (day: DashDay) => Array<number | null>> = {
   // same day's requests, so requests is one series.
   requests: (day) => [day.requests],
   downloads: (day) => [day.apple, day.google],
-  accounts: (day) => [day.accounts],
-  packages: (day) => [day.packages],
+  accounts: (day) => [day.accounts, day.accountsAdded],
+  packages: (day) => [day.askedPackages, Math.max(0, day.packages - day.askedPackages)],
   money: (day) => [day.paidCents, Math.max(0, day.billedCents - day.paidCents)],
+  source: (day) => [day.askedBilledCents, Math.max(0, day.billedCents - day.askedBilledCents)],
 };
 
 /** Days per column: each day up to a month, then whole weeks ending today. */

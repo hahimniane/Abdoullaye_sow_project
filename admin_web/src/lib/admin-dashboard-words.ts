@@ -27,8 +27,10 @@ const EN = {
   today: "Today so far",
   yesterday: "yesterday by this time",
   todayRequests: "requests",
-  todayAccounts: "new accounts",
-  todayPackages: "packages saved",
+  todayAccounts: "accounts customers made",
+  todayAdded: "accounts companies added",
+  todayAsked: "packages from requests",
+  todayPackages: "packages companies saved",
   todayBilled: "billed by companies",
   nobodyWaits: "Every customer has a price",
   nobodyWaitsNote: "Nobody is waiting for a company right now.",
@@ -48,6 +50,31 @@ const EN = {
   deals: "Accepted prices",
   downloads: "App downloads",
   accounts: "New accounts",
+  sourceTitle: "Where it comes from",
+  sourceNote: "What customers did on Laawol, apart from what companies typed in themselves",
+  throughLaawol: "Through Laawol",
+  throughLaawolNote: "Customers did it themselves",
+  byCompanies: "By companies",
+  byCompaniesNote: "Companies typed it in",
+  sourcePackages: "Packages",
+  sourceBilled: "Price of these packages",
+  sourcePaid: "Paid so far",
+  sourceAccounts: "New accounts",
+  fromRequests: "from requests",
+  companyPart: "Saved by companies",
+  requestPart: "From requests",
+  selfPart: "Made by customers",
+  addedPart: "Added by companies",
+  sourceMoney: "Money by source",
+  mixFound: "How they found the company",
+  foundLaawol: "On Laawol",
+  foundBusiness: "Company’s own link",
+  downloadsFrom: "Where downloads come from",
+  downloadsFromWait: "The stores’ country figures are being read. Look again in a few minutes.",
+  downloadsNone: "No download in this period yet.",
+  allTime: "All time",
+  otherCountries: "Other countries",
+  noCountry: "Country not given by the store",
   packages: "Packages",
   billed: "Billed by companies",
   paid: "Paid by customers",
@@ -162,8 +189,10 @@ const FR: Words = {
   today: "Aujourd’hui jusqu’ici",
   yesterday: "hier à la même heure",
   todayRequests: "demandes",
-  todayAccounts: "nouveaux comptes",
-  todayPackages: "colis enregistrés",
+  todayAccounts: "comptes créés par les clients",
+  todayAdded: "comptes ajoutés par les entreprises",
+  todayAsked: "colis venus de demandes",
+  todayPackages: "colis saisis par les entreprises",
   todayBilled: "facturés par les entreprises",
   nobodyWaits: "Chaque client a un prix",
   nobodyWaitsNote: "Personne n’attend une entreprise en ce moment.",
@@ -183,6 +212,31 @@ const FR: Words = {
   deals: "Prix acceptés",
   downloads: "Téléchargements",
   accounts: "Nouveaux comptes",
+  sourceTitle: "D’où ça vient",
+  sourceNote: "Ce que les clients ont fait sur Laawol, à part de ce que les entreprises ont saisi",
+  throughLaawol: "Par Laawol",
+  throughLaawolNote: "Les clients l’ont fait eux-mêmes",
+  byCompanies: "Par les entreprises",
+  byCompaniesNote: "Les entreprises l’ont saisi",
+  sourcePackages: "Colis",
+  sourceBilled: "Prix de ces colis",
+  sourcePaid: "Payé jusqu’ici",
+  sourceAccounts: "Nouveaux comptes",
+  fromRequests: "venus de demandes",
+  companyPart: "Saisis par les entreprises",
+  requestPart: "Venus de demandes",
+  selfPart: "Créés par les clients",
+  addedPart: "Ajoutés par les entreprises",
+  sourceMoney: "Argent par origine",
+  mixFound: "Comment ils ont trouvé l’entreprise",
+  foundLaawol: "Sur Laawol",
+  foundBusiness: "Lien de l’entreprise",
+  downloadsFrom: "D’où viennent les téléchargements",
+  downloadsFromWait: "Les chiffres par pays arrivent des magasins. Revenez dans quelques minutes.",
+  downloadsNone: "Aucun téléchargement sur cette période.",
+  allTime: "Depuis le début",
+  otherCountries: "Autres pays",
+  noCountry: "Pays non donné par le magasin",
   packages: "Colis",
   billed: "Facturé par les entreprises",
   paid: "Payé par les clients",
@@ -358,7 +412,7 @@ export function funnelText(funnel: { sent: number; priced: number; accepted: num
 }
 
 export const TREND_LABEL: Record<TrendMetric, keyof Words> = {
-  requests: "requests", downloads: "downloads", accounts: "accounts", packages: "packages", money: "money",
+  requests: "requests", downloads: "downloads", accounts: "accounts", packages: "packages", money: "money", source: "sourceMoney",
 };
 
 export const STAGE_TEXT: Record<DashLang, Record<RequestStage, string>> = {
@@ -398,6 +452,22 @@ export function packagesText(n: number, lang: DashLang): string {
   if (lang === "fr") return `${count(n, lang)} colis`;
   return `${count(n, lang)} ${n === 1 ? "package" : "packages"}`;
 }
+/** "GN" as "Guinea" / "Guinée": the stores give two letters. */
+export function storeCountry(code: string, lang: DashLang): string {
+  try {
+    return new Intl.DisplayNames(locale(lang), { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+/** "48% of packages": how much of the whole came through Laawol. */
+export function throughText(pct: number, lang: DashLang): string {
+  return lang === "fr" ? `${pct} % par Laawol` : `${pct}% through Laawol`;
+}
+export function namedText(n: number, lang: DashLang): string {
+  if (lang === "fr") return `${count(n, lang)} ${n > 1 ? "autres comptes sont des destinataires nommés par un client" : "autre compte est un destinataire nommé par un client"}. Compté à part.`;
+  return `${count(n, lang)} more ${n === 1 ? "account is a receiver" : "accounts are receivers"} a customer named. Counted apart.`;
+}
 export function peopleText(n: number, lang: DashLang): string {
   if (lang === "fr") return `${count(n, lang)} ${n > 1 ? "personnes" : "personne"}`;
   return `${count(n, lang)} ${n === 1 ? "person" : "people"}`;
@@ -421,6 +491,7 @@ export function activityText(
     customer_refused: () => (fr ? `${who} a refusé le prix de ${company}` : `${who} said no to ${company}’s price`),
     account: () => (fr ? `${row.name || "Une personne"} a créé un compte` : `${row.name || "Someone"} made an account`),
     packages: () => (fr ? `${company} a enregistré ${packagesText(row.count || 1, lang)}${money ? `, ${money}` : ""}` : `${company} saved ${packagesText(row.count || 1, lang)}${money ? `, ${money}` : ""}`),
+    received: () => (fr ? `${company} a reçu ${packagesText(row.count || 1, lang)} de ${row.count > 1 ? "demandes" : "demande"} Laawol${money ? `, ${money}` : ""}` : `${company} received ${packagesText(row.count || 1, lang)} from Laawol requests${money ? `, ${money}` : ""}`),
     application: () => (fr ? `${row.businessName || row.name || "Une entreprise"} veut rejoindre Laawol` : `${row.businessName || row.name || "A company"} wants to join Laawol`),
     waitlist: () => (fr ? `${who} attend Laawol dans un nouveau pays${country ? ` : ${country}` : ""}` : `${who} is waiting for Laawol to reach ${country || "their country"}`),
   };

@@ -15,6 +15,14 @@ Rules:
 - "Requests" and "accounts" mean what **customers** did themselves. Packages
   and accounts saved by companies are counted apart.
 - Test records are left out everywhere (`testSets`, `namedTest`).
+- **Two sources, never one number** (owner, 2026-12-20: "data that came
+  through laawol requests to be different from things that were added by the
+  business"). `asked…`: packages that began as a customer's request (the
+  line keeps its `requestId`, a split half too); `saved…`: the company typed
+  them in. The two add up to `packages`, `billedCents`, `paidCents`.
+  Accounts: `accounts` the customer made, `accountsAdded` a company did,
+  `accountsNamed` a receiver another customer named. Shown side by side in
+  "Where it comes from", and stacked apart in the day-by-day chart.
 - One ask to several companies is one request (`buildRequests`).
 - Days are New York days.
 
@@ -40,7 +48,10 @@ time of day**, so a morning is never compared with a full day.
     priced, accepted,             // of the requests sent in the window
     dealsCents,                   // accepted prices, same requests
     accounts, accountsAdded,      // made by customers / made by companies
+    accountsNamed,                // receivers a customer named
     packages, billedCents, paidCents, // containerLines created in window
+    askedPackages, askedBilledCents, askedPaidCents, // began as a request
+    savedPackages, savedBilledCents, savedPaidCents, // typed by a company
     downloads                     // both stores, days that are known
   },
   today: {                        // {value, prev}: prev = yesterday to the
@@ -110,6 +121,11 @@ How the figures are decided (`functions/admin_dashboard.js`):
   holds light pieces: `kind`, `description`, `boxSize`, `price.quantity`,
   `car {year, make, model}`.
 - Phone numbers typed inside names, reasons or descriptions are taken out.
+- `mix.found`: the customer found the company on Laawol, or came by the
+  company's own link (`foundVia`); older requests did not say.
+- `downloads.countries` `[{code, apple, google, allTime}]`, null until the
+  stores' country figures were read once; `downloads.noCountry {period,
+  allTime}` is what no store placed (docs/APP_DOWNLOADS.md).
 - `complete: false` also when a side read failed (its part is empty); such an
   answer is not cached.
 

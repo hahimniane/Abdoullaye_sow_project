@@ -43,6 +43,23 @@ a push and an inbox entry to the **super admins** (preference
 - Each morning the log line `Store figures` says what each store answered
   (`through`, `fresh`, `days`), so a store that is silently never read shows.
 
+## Where the downloads are from
+
+Owner, 2026-12-20: "we want to know which countries the downloads are mostly
+from". Shown on the admin dashboard; no message.
+
+- `syncCountries` runs last in `flushStaffActivityAlerts`, only when the
+  alerts left time. It reads the days the totals already cover and the
+  countries do not, history since September 2026 included, then nothing until
+  new totals come. A store that is late is asked again two hours later.
+- **Apple:** the "Country Code" column of the same daily report.
+- **Google:** `installs_{package}_{yyyyMM}_country.csv`, beside the overview.
+- Kept as `countries {US: 3}` on each `appDownloadDays` document and, all
+  time, in `appDownloadState/countries` `{apple: {through, byCountry}, play}`.
+- The country is the one of the person's **store account**, not where they
+  stand: someone from Guinea with a US account counts as United States. What a
+  store does not place is shown as such, never spread over the others.
+
 ## Before it goes live
 
 1. Owner: create the reports-only key in App Store Connect and save

@@ -79,8 +79,8 @@ const DASHBOARD_FIELDS = Object.freeze({
     "closedAtMs", "confirmedAtMs", "confirmedTotalCents", "contactSealed",
     "createdAtMs", "customerLanguage", "declineReason",
     "destinationCountryId", "destinationCountryName", "estimate",
-    "estimateHistory", "language", "lineId", "pieces", "receivedAtMs",
-    "sender", "shipMode", "status", "submittedByUid"],
+    "estimateHistory", "foundVia", "language", "lineId", "pieces",
+    "receivedAtMs", "sender", "shipMode", "status", "submittedByUid"],
   packageAsks: ["createdAtMs", "sender"],
   containerLines: ["businessId", "createdAt", "customerId", "customerName",
     "customerPhone", "customerUid", "destinationCountryId",
@@ -876,7 +876,8 @@ function createConsoleTotalsHandlers(deps) {
     });
     const oldest = Timestamp.fromMillis(windows.readFromMs);
     const [requests, asks, lines, users, businesses, tests, applications,
-      waitlist, downloadDays, downloadState, bills] = await Promise.all([
+      waitlist, downloadDays, downloadState, downloadCountries,
+      bills] = await Promise.all([
       since("packageRequests", "createdAtMs", windows.readFromMs),
       since("packageAsks", "createdAtMs", windows.readFromMs),
       since("containerLines", "createdAt", oldest),
@@ -896,6 +897,10 @@ function createConsoleTotalsHandlers(deps) {
       deadline)),
       aside("downloads", db().collection(appDownloads.APP_DOWNLOAD_STATE)
           .doc("summary").get()
+          .then((doc) => ({rows: doc.data() || {}, complete: true}))),
+      aside("downloadCountries", db()
+          .collection(appDownloads.APP_DOWNLOAD_STATE)
+          .doc(appDownloads.COUNTRIES_DOC).get()
           .then((doc) => ({rows: doc.data() || {}, complete: true}))),
       aside("bills", readAll(db().collection("billingMonths")
           .where("status", "==", "closed").where("unpaidCents", ">", 0)
@@ -922,10 +927,11 @@ function createConsoleTotalsHandlers(deps) {
       waitlist: waitlist.rows,
       downloadDays: downloadDays.rows,
       downloadState: downloadState.rows,
+      downloadCountries: downloadCountries.rows,
       bills: bills.rows,
       testEntries: tests.data()?.entries,
       complete: [requests, asks, lines, users, businesses, applications,
-        waitlist, downloadDays, downloadState, bills]
+        waitlist, downloadDays, downloadState, downloadCountries, bills]
           .every((part) => part.complete),
     };
   }
@@ -933,7 +939,7 @@ function createConsoleTotalsHandlers(deps) {
   // The super admins' dashboard, kept five minutes per period.
   function adminDashboardFor(data) {
     const days = adminDashboard.cleanDays(data.days);
-    return cached(`adminDashboard__v1__${days}`, DASHBOARD_TTL_MS,
+    return cached(`adminDashboard__v2__${days}`, DASHBOARD_TTL_MS,
         data.refresh === true, async () => adminDashboard.buildDashboard(
             await readDashboard(now().getTime(), days)));
   }

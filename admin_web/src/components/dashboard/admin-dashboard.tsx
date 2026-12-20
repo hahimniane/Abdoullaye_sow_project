@@ -40,6 +40,7 @@ import {
   share,
   sparkValues,
   todoList,
+  topCountries,
   TREND_METRICS,
   trendColumns,
   type ActivityKind,
@@ -61,6 +62,7 @@ import {
   greeting,
   longDateText,
   moreWaiting,
+  namedText,
   packagesText,
   peopleText,
   periodText,
@@ -69,6 +71,8 @@ import {
   shortDateText,
   spanText,
   STAGE_TEXT,
+  storeCountry,
+  throughText,
   todoText,
   TREND_LABEL,
   waitingTitle,
@@ -272,7 +276,9 @@ function TodayStrip({ data, lang }: { data: Dashboard; lang: DashLang }) {
   const items = [
     { key: "requests", label: w.todayRequests, show: (n: number) => count(n, lang) },
     { key: "accounts", label: w.todayAccounts, show: (n: number) => count(n, lang) },
-    { key: "packages", label: w.todayPackages, show: (n: number) => count(n, lang) },
+    { key: "accountsAdded", label: w.todayAdded, show: (n: number) => count(n, lang) },
+    { key: "askedPackages", label: w.todayAsked, show: (n: number) => count(n, lang) },
+    { key: "savedPackages", label: w.todayPackages, show: (n: number) => count(n, lang) },
     { key: "billedCents", label: w.todayBilled, show: (n: number) => formatDollars(n, lang) },
   ] as const;
   return (
@@ -306,9 +312,9 @@ function Kpis({ data, lang, navigate }: { data: Dashboard; lang: DashLang; navig
     { id: "accounts", label: w.accounts, value: count(kpis.accounts.value, lang), pair: kpis.accounts, spark: sparkValues(series, (d) => d.accounts), to: "people",
       note: fr ? `faits par les clients ; ${count(kpis.accountsAdded.value, lang)} ajoutés par les entreprises` : `made by customers; ${count(kpis.accountsAdded.value, lang)} added by companies` },
     { id: "packages", label: w.packages, value: count(kpis.packages.value, lang), pair: kpis.packages, spark: sparkValues(series, (d) => d.packages), to: "volume",
-      note: fr ? "enregistrés par les entreprises" : "saved by companies" },
+      note: fr ? `${count(kpis.askedPackages.value, lang)} venus de demandes, ${count(kpis.savedPackages.value, lang)} saisis par les entreprises` : `${count(kpis.askedPackages.value, lang)} from requests, ${count(kpis.savedPackages.value, lang)} saved by companies` },
     { id: "billed", label: w.billed, value: formatDollars(kpis.billedCents.value, lang), pair: kpis.billedCents, spark: sparkValues(series, (d) => d.billedCents), to: "volume",
-      note: fr ? "prix des colis de la période" : "price of this period’s packages" },
+      note: fr ? `dont ${formatDollars(kpis.askedBilledCents.value, lang)} venus de demandes` : `${formatDollars(kpis.askedBilledCents.value, lang)} of it from requests` },
     { id: "paid", label: w.paid, value: formatDollars(kpis.paidCents.value, lang), meter: share(kpis.paidCents.value, kpis.billedCents.value), to: "volume",
       // No comparison: older packages have had longer to be paid, so it would always look like a fall.
       note: fr ? `${formatPercent(share(kpis.paidCents.value, kpis.billedCents.value), lang)} de ce qui est facturé` : `${formatPercent(share(kpis.paidCents.value, kpis.billedCents.value), lang)} of what was billed` },
@@ -334,6 +340,73 @@ function Kpis({ data, lang, navigate }: { data: Dashboard; lang: DashLang; navig
   );
 }
 
+/** Laawol's own side by side with what companies typed in: never one number for both. */
+function Sources({ data, lang }: { data: Dashboard; lang: DashLang }) {
+  const w = DASH_WORDS[lang];
+  const { kpis } = data;
+  const n = (value: number) => count(value, lang);
+  const money = (value: number) => formatDollars(value, lang);
+  const rows = [
+    { id: "packages", label: w.sourcePackages, ours: kpis.askedPackages, theirs: kpis.savedPackages, show: n },
+    { id: "billed", label: w.sourceBilled, ours: kpis.askedBilledCents, theirs: kpis.savedBilledCents, show: money },
+    { id: "paid", label: w.sourcePaid, ours: kpis.askedPaidCents, theirs: kpis.savedPaidCents, show: money },
+    { id: "accounts", label: w.sourceAccounts, ours: kpis.accounts, theirs: kpis.accountsAdded, show: n },
+  ];
+  return (
+    <Card note={w.sourceNote} title={w.sourceTitle}>
+      <div className="dash-source-heads">
+        <p><i aria-hidden="true" style={{ background: BLUE }} /><b>{w.throughLaawol}</b> {w.throughLaawolNote}</p>
+        <p><i aria-hidden="true" style={{ background: AMBER }} /><b>{w.byCompanies}</b> {w.byCompaniesNote}</p>
+      </div>
+      <ul className="dash-source">
+        {rows.map((row) => {
+          const total = row.ours.value + row.theirs.value;
+          return (
+            <li key={row.id}>
+              <h3>{row.label}</h3>
+              <span><b>{row.show(row.ours.value)}</b><small className="dash-hidden">{w.throughLaawol}</small></span>
+              <span><b>{row.show(row.theirs.value)}</b><small className="dash-hidden">{w.byCompanies}</small></span>
+              <span aria-hidden="true" className="dash-source-bar">
+                {row.ours.value > 0 && <span style={{ background: BLUE, flexGrow: row.ours.value }} />}
+                {row.theirs.value > 0 && <span style={{ background: AMBER, flexGrow: row.theirs.value }} />}
+              </span>
+              <small>{total > 0 ? throughText(share(row.ours.value, total), lang) : "\u00a0"}</small>
+            </li>
+          );
+        })}
+      </ul>
+      {kpis.accountsNamed.value > 0 && <p className="dash-empty">{namedText(kpis.accountsNamed.value, lang)}</p>}
+    </Card>
+  );
+}
+
+function DownloadCountries({ data, lang }: { data: Dashboard; lang: DashLang }) {
+  const w = DASH_WORDS[lang];
+  const [allTime, setAllTime] = useState(true);
+  const { rows, others, unknown, total } = topCountries(data.downloads, allTime);
+  const line = (id: string, label: string, value: number, note = "") =>
+    ({ id, label, value, text: `${count(value, lang)} (${formatPercent(share(value, total), lang)})`, note });
+  return (
+    <Card title={w.downloadsFrom}>
+      {data.downloads.countries === null ? <p className="dash-empty">{w.downloadsFromWait}</p> : (
+        <>
+          <div aria-label={w.period} className="dash-tabs" role="group">
+            <button aria-pressed={allTime} onClick={() => setAllTime(true)} type="button">{w.allTime}</button>
+            <button aria-pressed={!allTime} onClick={() => setAllTime(false)} type="button">{periodText(data.days, lang)}</button>
+          </div>
+          {total === 0 ? <p className="dash-empty">{w.downloadsNone}</p> : (
+            <Bars rows={[
+              ...rows.map((row) => line(row.code, storeCountry(row.code, lang), row.value, allTime ? "" : `${count(row.apple, lang)} iPhone, ${count(row.google, lang)} Android`)),
+              ...(others > 0 ? [line("others", w.otherCountries, others)] : []),
+              ...(unknown > 0 ? [line("unknown", w.noCountry, unknown)] : []),
+            ]} />
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
 function Trends({ data, lang }: { data: Dashboard; lang: DashLang }) {
   const w = DASH_WORDS[lang];
   const [metric, setMetric] = useState<TrendMetric>("requests");
@@ -343,8 +416,10 @@ function Trends({ data, lang }: { data: Dashboard; lang: DashLang }) {
   const parts: ChartPart[] =
     metric === "downloads" ? [{ label: w.iphone, color: BLUE }, { label: w.android, color: AMBER }] :
     metric === "money" ? [{ label: w.paidPart, color: BLUE }, { label: w.owedPart, color: AMBER }] :
+    metric === "packages" || metric === "source" ? [{ label: w.requestPart, color: BLUE }, { label: w.companyPart, color: AMBER }] :
+    metric === "accounts" ? [{ label: w.selfPart, color: BLUE }, { label: w.addedPart, color: AMBER }] :
     [{ label: w[TREND_LABEL[metric]], color: BLUE }];
-  const money = metric === "money";
+  const money = metric === "money" || metric === "source";
   const format = (value: number) => (money ? formatDollars(value, lang) : count(value, lang));
   const axisFormat = (value: number) =>
     money ? new Intl.NumberFormat(lang === "fr" ? "fr-FR" : "en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(value / 100) : count(value, lang);
@@ -509,7 +584,7 @@ function Companies({ data, lang, navigate }: { data: Dashboard; lang: DashLang; 
                     <td className="is-number" data-label={w.answered}>{company.asked > 0 ? formatPercent(share(company.replied, company.asked), lang) : "–"}{company.automatic > 0 && <small>{count(company.automatic, lang)} {w.automatic}</small>}</td>
                     <td className="is-number" data-label={w.answerTime}>{company.medianMinutes === null ? "–" : formatMinutes(company.medianMinutes, lang)}</td>
                     <td className="is-number" data-label={w.accepted}>{count(company.accepted, lang)}</td>
-                    <td className="is-number" data-label={w.packages}>{count(company.packages, lang)}</td>
+                    <td className="is-number" data-label={w.packages}>{count(company.packages, lang)}{company.askedPackages > 0 && <small>{count(company.askedPackages, lang)} {w.fromRequests}</small>}</td>
                     <td className="is-number" data-label={w.billed}>{formatDollars(company.billedCents, lang)}</td>
                     <td data-label={w.paidShare}>
                       {company.billedCents > 0 ? (
@@ -536,6 +611,7 @@ const ACTIVITY_ICON: Record<ActivityKind, ReactNode> = {
   customer_refused: <XCircle size={16} />,
   account: <UserPlus size={16} />,
   packages: <Package size={16} />,
+  received: <Package size={16} />,
   application: <Building2 size={16} />,
   waitlist: <Globe2 size={16} />,
 };
@@ -579,7 +655,7 @@ function Countries({ data, lang, navigate }: { data: Dashboard; lang: DashLang; 
         label: name(row),
         value: row.packages + row.requests,
         text: packagesText(row.packages, lang),
-        note: [requestsText(row.requests, lang), row.billedCents > 0 ? formatDollars(row.billedCents, lang) : ""].filter(Boolean).join(", "),
+        note: [requestsText(row.requests, lang), row.askedPackages > 0 ? `${packagesText(row.askedPackages, lang)} ${w.fromRequests}` : "", row.billedCents > 0 ? formatDollars(row.billedCents, lang) : ""].filter(Boolean).join(", "),
       }))} />
       <h3>{w.wanted}</h3>
       {data.waitlist.length === 0 ? <p className="dash-empty">{w.wantedNothing}</p> : (
@@ -689,6 +765,10 @@ export function AdminDashboard({ firstName, metrics, waiting, businessNames, nav
           <TodayStrip data={data} lang={lang} />
           <Kpis data={data} lang={lang} navigate={navigate} />
           <div className="dash-row is-main">
+            <Sources data={data} lang={lang} />
+            <DownloadCountries data={data} lang={lang} />
+          </div>
+          <div className="dash-row is-main">
             <Trends data={data} lang={lang} />
             <TodoCard lang={lang} navigate={navigate} todos={todos} />
           </div>
@@ -709,6 +789,7 @@ export function AdminDashboard({ firstName, metrics, waiting, businessNames, nav
               <Split lang={lang} parts={[{ id: "barrel", label: w.barrel, value: data.mix.kinds.barrel }, { id: "box", label: w.box, value: data.mix.kinds.box }, { id: "car", label: w.car, value: data.mix.kinds.car }, { id: "other", label: w.other, value: data.mix.kinds.other }]} title={w.mixKinds} />
               <Split lang={lang} parts={[{ id: "fr", label: w.french, value: data.mix.language.fr }, { id: "en", label: w.english, value: data.mix.language.en }, { id: "unknown", label: w.unknown, value: data.mix.language.unknown }]} title={w.mixLanguage} />
               <Split lang={lang} parts={[{ id: "web", label: w.web, value: data.mix.channel.web }, { id: "app", label: w.app, value: data.mix.channel.app }, { id: "whatsapp", label: w.whatsapp, value: data.mix.channel.whatsapp }, { id: "other", label: w.other, value: data.mix.channel.other }]} title={w.mixChannel} />
+              <Split lang={lang} parts={[{ id: "laawol", label: w.foundLaawol, value: data.mix.found.laawol }, { id: "business", label: w.foundBusiness, value: data.mix.found.business }, { id: "unknown", label: w.unknown, value: data.mix.found.unknown }]} title={w.mixFound} />
             </Card>
           </div>
           <div className="dash-row">

@@ -797,7 +797,7 @@ describe("the super admins' dashboard (getAdminOverview view)", () => {
         dashboard("superAdmin", more));
     assert.equal((await ask()).days, 30);
     assert.deepEqual(db.writes,
-        ["consoleSummaryCache/adminDashboard__v1__30"]);
+        ["consoleSummaryCache/adminDashboard__v2__30"]);
     data.packageRequests.r2 = {...data.packageRequests.r1,
       submittedByUid: "u2"};
     const reads = db.reads.length;

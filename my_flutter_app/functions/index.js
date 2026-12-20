@@ -58802,6 +58802,18 @@ exports.flushStaffActivityAlerts = onSchedule(
         logger.warn("Unanswered asks not announced",
             {error: String(error?.message || error)});
       }
+      // Which countries the downloads are from (docs/APP_DOWNLOADS.md): last,
+      // and only when the alerts left time for it.
+      if (Date.now() - nowMs > STAFF_ACTIVITY_FLUSH_TIMEOUT_S * 250) return;
+      try {
+        await appDownloads().syncCountries({
+          appleKey: safeSecretValue(appleSalesKey),
+          playBucket: playReportsBucket(),
+        });
+      } catch (error) {
+        logger.warn("Download countries not read",
+            {error: String(error?.message || error).slice(0, 300)});
+      }
     },
 );
 
