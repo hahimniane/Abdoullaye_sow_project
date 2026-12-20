@@ -54,7 +54,7 @@ test("a link names a country from the full catalog", () => {
 
 test("the form needs a name, a number, what is sent and the tick", () => {
   const form = emptyWaitlistForm();
-  assert.deepEqual(waitlistProblems(form), ["name_required", "phone_invalid", "item_kind_invalid", "consent_required"]);
+  assert.deepEqual(waitlistProblems(form), ["phone_invalid", "consent_required"]);
   const good = { ...form, name: "Awa", phone: "+223 70 12 34 56", itemKind: "barrel" as const, consent: true };
   assert.deepEqual(waitlistProblems(good), []);
   assert.equal(form.fromText, "United States");

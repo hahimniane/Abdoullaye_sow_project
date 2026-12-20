@@ -47,6 +47,11 @@ function createCountryWaitlist(deps) {
       if (snap.exists) {
         // Never undo a "told" mark or the first date: a repeat only
         // refreshes what the person typed.
+        // The short form asks only for the number, so an empty answer never
+        // wipes a name or a kind given before.
+        for (const key of ["name", "itemKind"]) {
+          if (!fields[key]) delete fields[key];
+        }
         tx.set(ref, fields, {merge: true});
         return false;
       }

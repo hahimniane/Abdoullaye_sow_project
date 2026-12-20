@@ -198,6 +198,16 @@ test("restoring keeps what is still offered and lands on the saved step", () => 
   assert.equal(out.dropped, false);
 });
 
+test("a language switch keeps a country nobody ships to yet; a later visit does not land on it", () => {
+  const saved = load(draftWith({ countryId: "mali", lines: [] }), "where");
+  const switched = restoreDraft(saved, { ...ctx([option("a")]), keepUncovered: true });
+  assert.equal(switched.draft.countryId, "mali");
+  assert.equal(switched.step, "where");
+  assert.equal(restoreDraft(saved, ctx([option("a")])).draft.countryId, "");
+  // A business's own link never shows that screen.
+  assert.equal(restoreDraft(saved, { ...ctx([option("a")], { onlyBusinessId: "a" }), keepUncovered: true }).draft.countryId, "");
+});
+
 test("a country nobody ships to any more starts over at the first step", () => {
   const out = restoreDraft(load(draftWith({ countryId: "atlantis", handoff: "bring_in" }), "compare"), ctx([option("a")]));
   assert.equal(out.step, "where");

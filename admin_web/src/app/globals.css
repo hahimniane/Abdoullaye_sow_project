@@ -19605,10 +19605,30 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .waitlist-page .waitlist-selected { background: #f3f6fb; }
 .waitlist-page .waitlist-pick { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-weight: 600; padding: 4px 0; text-align: left; }
 .waitlist-page .vol-table-scroll { border: 1px solid #ebebeb; border-radius: 8px; }
-.pkr-waitlist { display: grid; gap: 14px; }
-.pkr-waitlist-consent { align-items: flex-start; display: flex; gap: 10px; font-size: 14px; }
-.pkr-waitlist-consent input { margin-top: 3px; }
-.pkr-waitlist-done { align-items: center; display: grid; gap: 12px; }
+/* A country nobody ships to yet: picture edge to edge, then one question. */
+.pkr-card.pkr-card-soon { margin-left: auto; margin-right: auto; max-width: 520px; overflow: hidden; padding: 0; }
+.pkr-soon { display: block; scroll-margin-top: 72px; }
+.pkr-soon-picture { background: #cbd9de; display: block; }
+.pkr-soon-picture img { aspect-ratio: 900 / 504; display: block; height: auto; object-fit: cover; width: 100%; }
+.pkr-soon-route { align-items: center; border-bottom: 1px solid var(--rule); color: var(--brand-strong); display: flex; flex-wrap: wrap; font-size: 18px; gap: 10px; justify-content: center; margin: 0; padding: 14px 20px; }
+.pkr-soon-route svg { color: var(--muted); flex: none; margin: 0 6px; }
+.pkr-soon-flag { font-size: 24px; line-height: 1; }
+.pkr-soon-body { display: grid; gap: 12px; margin: 0 auto; max-width: 480px; padding: 20px; text-align: center; }
+.pkr-soon-body > h2 { color: var(--brand-strong); font-size: 28px; line-height: 1.2; margin: 0; }
+.pkr-soon-body > p { color: var(--ink); font-size: 17px; line-height: 1.4; margin: 0; text-wrap: balance; }
+.pkr-soon-body > p.pkr-soon-sorry { color: var(--muted); margin-top: -6px; }
+.pkr-soon-counts { color: var(--money); }
+.pkr-soon-body .customer-phone-label { margin-top: 4px; text-align: left; }
+.pkr-soon-body .customer-phone-control { border-radius: 12px; grid-template-columns: 112px minmax(0, 1fr); min-height: 56px; }
+.pkr-soon-body .customer-phone-country .customer-searchable-control { border-radius: 12px 0 0 12px; min-height: 54px; }
+.pkr-soon-body .customer-phone-country .customer-searchable-control > input { font-size: 16px; min-height: 54px; }
+.pkr-soon-body .customer-phone-control > input { border-radius: 0 12px 12px 0 !important; font-size: 17px; min-width: 0; padding: 0 12px; }
+.customer-entry-shell .pkr-card .pkr-soon-body .primary-button.pkr-soon-send { align-items: center; display: flex; font-size: 18px; gap: 10px; height: auto; justify-content: center; min-height: 56px; width: 100%; }
+.pkr-soon-body > p.pkr-soon-fine { color: var(--muted); font-size: 14px; }
+.pkr-soon-body > p.customer-field-error { color: #b91c1c; font-size: 15px; }
+.pkr-soon-other { align-items: center; background: none; border: 0; color: var(--money); cursor: pointer; display: inline-flex; font: inherit; font-size: 17px; font-weight: 700; gap: 8px; justify-content: center; justify-self: center; min-height: 48px; padding: 0 12px; }
+.pkr-soon-done { align-items: center; display: flex; gap: 10px; justify-content: center; }
+.pkr-soon-done svg { color: var(--money); }
 
 /* "Ask for a photo": the block at the top of the customer's /e/ page, and the console's box. */
 .pkr-photo-ask { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; display: grid; gap: 12px; padding: 16px; }
@@ -19751,9 +19771,6 @@ body:has([data-lang-header]) .console-lang-toggle { display: none; }
   .guest-tracking-hero { min-height: 0; }
 }
 
-.pkr-waitlist-from { border: 1px solid var(--rule); border-radius: 8px; padding: 12px 16px; }
-.pkr-waitlist-from > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
-.pkr-waitlist-from[open] > summary { margin-bottom: 8px; }
 
 /* Phone field: the wrapper is outlined red when the number is in error, and the international-number line,
    the helper and the error are each their own line (the error last). */

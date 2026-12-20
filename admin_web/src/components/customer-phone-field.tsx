@@ -25,6 +25,8 @@ type CustomerPhoneFieldProps = {
   initialCountryCode?: string;
   /** A line under the field (already in the reader's language). */
   hint?: string;
+  /** One line on the page: the label is the placeholder, no number echo. */
+  compact?: boolean;
 };
 
 export function CustomerPhoneField({
@@ -38,6 +40,7 @@ export function CustomerPhoneField({
   required = false,
   initialCountryCode = "US",
   hint,
+  compact = false,
 }: CustomerPhoneFieldProps) {
   // The country the person picked, kept apart from the digits. It is never
   // overwritten by the form's default (initialCountryCode), and an empty
@@ -60,7 +63,7 @@ export function CustomerPhoneField({
 
   return (
     <div className="customer-phone-label">
-      <label htmlFor={id}>{label}</label>
+      <label className={compact ? "sr-only" : undefined} htmlFor={id}>{label}</label>
       <span className="customer-phone-control">
         <SearchableSelect
           className="customer-phone-country"
@@ -109,16 +112,18 @@ export function CustomerPhoneField({
             )
           }
           onBlur={onBlur}
-          placeholder="Phone number"
+          placeholder={compact ? label : "Phone number"}
           required={required}
           type="tel"
           value={nationalNumber}
         />
       </span>
-      <small>
-        <span>International number:</span>{" "}
-        <span data-no-translate>{value || option.dialCode}</span>
-      </small>
+      {!compact && (
+        <small>
+          <span>International number:</span>{" "}
+          <span data-no-translate>{value || option.dialCode}</span>
+        </small>
+      )}
       {hint && <small data-no-translate id={id ? `${id}-hint` : undefined}>{hint}</small>}
       {error && (
         <small className="customer-field-error" id={id ? `${id}-error` : undefined} role="alert">

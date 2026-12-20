@@ -95,11 +95,10 @@ export function catalogCountryForLink(search: string): string {
   return COUNTRY_CATALOG.find((entry) => entry.code === want)?.id ?? "";
 }
 
+/** Only the number is asked (owner 12/19); a name already typed goes along. */
 export function waitlistProblems(form: WaitlistForm): string[] {
   const errors: string[] = [];
-  if (!form.name.trim()) errors.push("name_required");
   if (!e164(form.phone)) errors.push("phone_invalid");
-  if (!form.itemKind) errors.push("item_kind_invalid");
   if (!form.consent) errors.push("consent_required");
   if (form.name.trim().length > WAITLIST_LIMITS.name || form.fromText.trim().length > WAITLIST_LIMITS.fromText) {
     errors.push("text_too_long");

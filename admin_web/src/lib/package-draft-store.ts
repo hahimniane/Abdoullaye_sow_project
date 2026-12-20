@@ -30,6 +30,7 @@ import {
   type ShipMode,
 } from "./package-compare.ts";
 import { carsOffered } from "./package-cars.ts";
+import { needsWaitlist } from "./country-waitlist.ts";
 import { dateKeyValid, todayKeyIn, type RequestOption } from "./package-requests.ts";
 
 /** The storage key prefix; the scope follows. Bump the version when the shape changes. */
@@ -311,6 +312,8 @@ export type RestoreContext = {
   onlyBusinessId: string;
   sender: { name?: string; phone?: string };
   nowMs: number;
+  /** A language switch: the customer is still on a country nobody ships to yet ("We’re working on it"). */
+  keepUncovered?: boolean;
 };
 
 export type Restored = { draft: SendDraft; step: DraftStep; dropped: boolean };
@@ -333,7 +336,8 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   const sender = { name: saved.senderName || ctx.sender.name || "", phone: saved.senderPhone || ctx.sender.phone || "" };
   const base = { ...emptySendDraft(sender), receiverName: saved.receiverName, receiverPhone: saved.receiverPhone, businessId: ctx.onlyBusinessId };
   if (!ctx.options.some((option) => option.country.id === saved.countryId)) {
-    return { draft: base, step: "where", dropped: saved.lines.length > 0 };
+    const uncovered = ctx.keepUncovered === true && !ctx.onlyBusinessId && needsWaitlist(ctx.options, saved.countryId);
+    return { draft: uncovered ? { ...base, countryId: saved.countryId } : base, step: "where", dropped: saved.lines.length > 0 };
   }
   // The mode first: where nobody ships by sea any more, start on Air.
   let mode: ShipMode = saved.shipMode;

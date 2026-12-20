@@ -715,7 +715,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if (!switched && draftConflictsWithUrl(saved, { linkedCountryId: linked, startWithCar })) return;
     // Silent after a language switch (no banner): the form comes back exactly where the customer was.
     if (switched || draftIsOnlyFirstStep(saved)) {
-      applyDraft(saved);
+      applyDraft(saved, switched);
       return;
     }
     resumeBase.current = { draft, step };
@@ -764,8 +764,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if (resume) applyDraft(resume);
   }
 
-  function applyDraft(saved: LoadedDraft) {
-    const restored = restoreDraft(saved, { options, onlyBusinessId, sender: { name: senderName, phone: senderPhone }, nowMs: Date.now() });
+  function applyDraft(saved: LoadedDraft, languageSwitch = false) {
+    const restored = restoreDraft(saved, { options, onlyBusinessId, sender: { name: senderName, phone: senderPhone }, nowMs: Date.now(), keepUncovered: languageSwitch });
     setQuotes([]);
     setQuotedKey("");
     setServerErrors([]);
@@ -1573,6 +1573,24 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const showWhereError = tried === "where" && (!draft.countryId || modeOpts.length === 0);
     const whereName = choices.served.find((c) => c.id === draft.countryId)?.name ?? "";
     const notTaking = business && (!business.acceptRequests || options.length === 0);
+    // Nobody ships there yet: one screen of its own, not a form squeezed under the country list.
+    if (waiting) {
+      return (
+        <section className="pkr-card pkr-card-soon" ref={cardRef}>
+          <CountryWaitlistForm
+            countryFlag={pickedCountry?.flag}
+            countryId={draft.countryId}
+            countryLabel={choices.others.find((c) => c.id === draft.countryId)?.name ?? ""}
+            key={draft.countryId}
+            lang={lang}
+            onChooseOther={() => pickCountry("")}
+            onServed={() => setReload((r) => r + 1)}
+            seedName={draft.senderName}
+            seedPhone={draft.senderPhone}
+          />
+        </section>
+      );
+    }
     return (
       <section className="pkr-card" ref={cardRef}>
         {progressBar}
@@ -1632,18 +1650,6 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                   )}
                 </select>
               </label>
-            )}
-            {waiting && (
-              <CountryWaitlistForm
-                countryId={draft.countryId}
-                countryLabel={choices.others.find((c) => c.id === draft.countryId)?.name ?? ""}
-                key={draft.countryId}
-                lang={lang}
-                onChooseOther={() => pickCountry("")}
-                onServed={() => setReload((r) => r + 1)}
-                seedName={draft.senderName}
-                seedPhone={draft.senderPhone}
-              />
             )}
             {modeAsked && (
               <div aria-labelledby="pkr-travel-q" className="pkr-travel" role="group">

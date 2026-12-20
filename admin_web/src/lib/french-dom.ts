@@ -9882,6 +9882,14 @@ Object.assign(TEXT_TRANSLATIONS, {
 // Waiting for a country (docs/COUNTRY_WAITLIST.md).
 Object.assign(TEXT_TRANSLATIONS, {
   "Other countries": "Autres pays",
+  "We’re working on it": "On y travaille",
+  "Done!": "C’est noté !",
+  "Sorry, shipping isn’t available yet.": "Désolé, l’envoi n’est pas encore disponible.",
+  "Your request counts.": "Votre demande compte.",
+  "We focus on the countries people ask for most.": "Nous donnons la priorité aux pays les plus demandés.",
+  "Notify me when it opens": "Prévenez-moi à l’ouverture",
+  "By tapping, you agree to get a WhatsApp message when shipping opens.": "En appuyant, vous acceptez de recevoir un message WhatsApp à l’ouverture.",
+  "Choose another destination": "Choisir une autre destination",
   "We're vetting trusted shipping companies for": "Nous vérifions des entreprises d’expédition de confiance pour",
   ". Leave your WhatsApp number and we'll tell you as soon as one is available.": ". Laissez votre numéro WhatsApp et nous vous préviendrons dès qu’une est disponible.",
   "Thanks. We'll message you on WhatsApp as soon as a company ships to": "Merci. Nous vous écrirons sur WhatsApp dès qu’une entreprise expédie vers",
