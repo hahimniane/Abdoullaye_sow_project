@@ -697,6 +697,27 @@ void main() {
     });
   });
 
+  testWidgets('signed in: the address button says Continue, not "See prices"', (
+    tester,
+  ) async {
+    // Owner, 12/20 on 1.0.47: a signed-in pickup said "Voir les prix" over
+    // the companies to choose. Prices come after Send; the website says
+    // Continue.
+    final fake = FakePackageRequests()..options = _named();
+    await _pump(tester, _Host(fake: fake, customer: _customer));
+    await _tap(tester, 'request-mode:sea');
+    await _tap(tester, _tvPlus);
+    await _tap(tester, 'request-collect');
+    final l10n = _l10n(tester, PackageRequestFormScreen);
+    final button = find.byKey(const Key('request-see-prices'));
+    expect(button, findsOneWidget);
+    expect(
+      find.descendant(of: button, matching: find.text(l10n.continueLabel)),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.spkSeePrices), findsNothing);
+  });
+
   group('signing in while the form is open', () {
     testWidgets('the companies come, ticked, and nothing is retyped', (
       tester,

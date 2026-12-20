@@ -3636,7 +3636,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         const SizedBox(height: AppSpacing.md),
         RequestPrimaryButton(
           key: const Key('request-see-prices'),
-          label: _namesHidden ? l10n.continueLabel : l10n.spkSeePrices,
+          // Never "See prices": prices come after Send (barrels too), and a
+          // signed-in customer chooses companies next (owner 12/20). As the
+          // website: Continue.
+          label: l10n.continueLabel,
           busyLabel: l10n.spkSeePricesBusy,
           busy: _quoting,
           onTap: _seePrices,
