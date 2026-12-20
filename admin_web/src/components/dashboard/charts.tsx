@@ -54,6 +54,7 @@ export function TrendChart({
   lang,
   unknown,
   totalLabel,
+  soFar,
 }: {
   columns: TrendColumn[];
   parts: ChartPart[];
@@ -64,6 +65,7 @@ export function TrendChart({
   lang: DashLang;
   unknown: string;
   totalLabel: string;
+  soFar: string;
 }) {
   const { ref, width } = useWidth<HTMLDivElement>(640);
   const [active, setActive] = useState<number | null>(null);
@@ -145,7 +147,7 @@ export function TrendChart({
         <div className="dash-tip" id={tipId} role="status" style={{ left: Math.min(width - 96, Math.max(96, at)) }}>
           <span className="dash-tip-day">{spanText(read.from, read.to, lang)}</span>
           {parts.length > 1 && read.known && (
-            <span className="dash-tip-row"><b>{format(read.total)}</b> {totalLabel}</span>
+            <span className="dash-tip-row"><b>{format(read.total)}</b> {read.partial ? `${totalLabel}, ${soFar}` : totalLabel}</span>
           )}
           {parts.map((part, p) => (
             <span className="dash-tip-row" key={part.label}>

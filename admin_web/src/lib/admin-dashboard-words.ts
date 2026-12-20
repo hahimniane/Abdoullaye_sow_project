@@ -65,6 +65,7 @@ const EN = {
   day: "Day",
   week: "Week",
   total: "Total",
+  soFar: "so far",
   notKnown: "not known yet",
   latest: "Latest requests",
   latestNote: "What customers asked for, and what each company answered",
@@ -199,6 +200,7 @@ const FR: Words = {
   day: "Jour",
   week: "Semaine",
   total: "Total",
+  soFar: "pour l’instant",
   notKnown: "pas encore connu",
   latest: "Dernières demandes",
   latestNote: "Ce que les clients demandent et la réponse de chaque entreprise",
@@ -442,7 +444,7 @@ export function remindResult(
   if (why("recent").length) return { done: true, text: fr ? "Déjà relancé il y a moins d’une heure." : "Already reminded less than an hour ago." };
   if (why("quiet").length) return { done: false, text: fr ? "Il fait nuit chez eux. Réessayez après 8 h." : "It is night for them. Try again after 8 AM." };
   if (why("photo").length) return { done: false, text: fr ? "L’entreprise attend une photo du client." : "The company is waiting for a photo from the customer." };
-  if (why("nobody").length) return { done: false, text: fr ? `${names(why("nobody"))} : personne à prévenir. Appelez-les.` : `${names(why("nobody"))} has nobody to remind. Call them.` };
+  if (why("nobody").length) return { done: false, text: fr ? `${names(why("nobody"))} : aucun téléphone ne reçoit nos alertes. Appelez-les.` : `${names(why("nobody"))} has no phone that gets our alerts. Call them.` };
   return { done: true, text: fr ? "Déjà répondu, ou la demande est fermée." : "Already answered, or the request is closed." };
 }
 

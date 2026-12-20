@@ -87,9 +87,16 @@ test("a store's day that is not published yet stays unknown, not zero", () => {
   assert.deepEqual(a.parts, [4, 1]);
   assert.deepEqual(b.parts, [4, null]);
   assert.equal(b.total, 4);
+  // Half a day's total is never shown as the whole day's.
+  assert.deepEqual([a.partial, b.partial], [false, true]);
   assert.equal(c.known, false);
   // And the small line stops at the last known day instead of falling to 0.
   assert.deepEqual(sparkValues([day(0), day(1), day(2, { apple: null })], (d) => d.apple), [4, 4]);
+});
+
+test("a small line is not bent down by days one store still owes", () => {
+  const both = (d: DashDay) => (d.apple === null || d.google === null ? null : d.apple + d.google);
+  assert.deepEqual(sparkValues([day(0), day(1), day(2, { google: null })], both), [5, 5]);
 });
 
 test("money is what was paid plus what is left, and overpaying never goes under the base", () => {

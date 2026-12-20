@@ -305,6 +305,36 @@ describe("requests", () => {
   });
 });
 
+describe("what the review found (2026-12-20)", () => {
+  it("a chosen company that cancels is the reason, not the others", () => {
+    const answer = build({requests: [
+      req({askId: "A1", businessId: "b1", status: "cancelled",
+        closedAtMs: NOW - HOUR, declineReason: "Container is full",
+        ask: {state: "chosen"}}),
+      req({askId: "A1", businessId: "b2", status: "customer_declined",
+        closedAtMs: NOW - 2 * HOUR,
+        declineReason: "Customer chose another business",
+        ask: {state: "lost"}}),
+    ]});
+    assert.equal(answer.lost.byStatus.cancelled, 1);
+    assert.equal(answer.lost.byStatus.customerDeclined, 0);
+    assert.deepEqual(answer.lost.byReason,
+        [{reason: "Container is full", count: 1}]);
+  });
+
+  it("a price taken back is one reply, not two", () => {
+    const created = NOW - 5 * HOUR;
+    const answer = build({requests: [
+      req({businessId: "b1", createdAtMs: created,
+        ...priced(created, 30, 12000), status: "declined",
+        closedAtMs: NOW - HOUR}),
+      req({businessId: "b1", createdAtMs: created, status: "new"}),
+    ]});
+    const keren = answer.companies.find((c) => c.businessId === "b1");
+    assert.deepEqual([keren.asked, keren.replied, keren.waiting], [2, 1, 1]);
+  });
+});
+
 describe("packages and money", () => {
   it("counts the customers' packages, never the shop's stock", () => {
     const answer = build({lines: [

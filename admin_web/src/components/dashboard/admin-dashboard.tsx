@@ -86,24 +86,43 @@ const BLUE = "#2463b4";
 const AMBER = "#e08a00";
 const HERO_ROWS = 4;
 const TABLE_ROWS = 8;
+/** The longest a request stays open (30 days), and the most pages read to find them. */
+const OPEN_DAYS = 31;
+const REQUEST_PAGES = 5;
 const ACTIVITY_ROWS = 9;
 
 type Navigate = (tab: string, view?: "whatsapp") => void;
 
-/** The newest requests, with names and numbers. Every path leaves `loading` false. */
-function useLatestRequests(reload: number) {
-  const [state, setState] = useState<{ list: AdminRequest[] | null; failed: boolean }>({ list: null, failed: false });
+/** Every request that can still be waiting: a company has at most 30 days to answer. */
+async function readRequests(): Promise<{ list: AdminRequest[]; cut: boolean }> {
+  const list: AdminRequest[] = [];
+  const oldest = Date.now() - OPEN_DAYS * 24 * 60 * 60 * 1000;
+  let beforeMs = 0;
+  for (let page = 0; page < REQUEST_PAGES; page += 1) {
+    const answer = parseAdminRequests((await httpsCallable(functions, "requestMessages")({ action: "adminRequests", beforeMs })).data);
+    list.push(...answer.requests.filter((row) => !row.test));
+    beforeMs = answer.nextBeforeMs;
+    if (!beforeMs || beforeMs < oldest) return { list, cut: false };
+  }
+  return { list, cut: true };
+}
+
+type Requests = { list: AdminRequest[] | null; cut: boolean; failed: boolean };
+
+/** The newest requests, with names and numbers. Every path ends. */
+function useLatestRequests(reload: number): Requests {
+  const [state, setState] = useState<Requests>({ list: null, cut: false, failed: false });
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     Promise.race([
-      httpsCallable(functions, "requestMessages")({ action: "adminRequests", beforeMs: 0 }),
+      readRequests(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("timeout")), 45_000);
+        timer = setTimeout(() => reject(new Error("timeout")), 60_000);
       }),
     ])
-      .then((result) => {
-        if (live) setState({ list: parseAdminRequests(result.data).requests.filter((row) => !row.test), failed: false });
+      .then((answer) => {
+        if (live) setState({ ...answer, failed: false });
       })
       .catch(() => {
         if (live) setState((old) => ({ ...old, failed: true }));
@@ -193,7 +212,7 @@ function DeltaLine({ pair, days, lang, upIsGood = true }: { pair: Compared; days
   );
 }
 
-function Hero({ data, waiting, lang, navigate }: { data: Dashboard; waiting: AdminRequest[] | null; lang: DashLang; navigate: Navigate }) {
+function Hero({ data, waiting, cut, lang, navigate }: { data: Dashboard; waiting: AdminRequest[] | null; cut: boolean; lang: DashLang; navigate: Navigate }) {
   const w = DASH_WORDS[lang];
   const { funnel } = data;
   const steps = [
@@ -208,7 +227,7 @@ function Hero({ data, waiting, lang, navigate }: { data: Dashboard; waiting: Adm
         {waiting && (
           <>
             <h2>{waitingTitle(waiting.length, lang)}</h2>
-            {waiting.length === 0 && <p className="dash-hero-calm"><CheckCircle2 aria-hidden="true" size={20} /> {w.nobodyWaitsNote}</p>}
+            {waiting.length === 0 && !cut && <p className="dash-hero-calm"><CheckCircle2 aria-hidden="true" size={20} /> {w.nobodyWaitsNote}</p>}
             <ul>
               {waiting.slice(0, HERO_ROWS).map((request) => (
                 <li key={request.id}>
@@ -282,7 +301,7 @@ function Kpis({ data, lang, navigate }: { data: Dashboard; lang: DashLang; navig
       note: fr ? `${count(kpis.accepted.value, lang)} sur ${count(kpis.priced.value, lang)} qui avaient un prix` : `${count(kpis.accepted.value, lang)} of ${count(kpis.priced.value, lang)} who had a price` },
     { id: "speed", label: w.speed, value: speed.medianMinutes === null ? "–" : formatMinutes(speed.medianMinutes, lang), meter: speed.medianMinutes === null ? undefined : speed.withinHourPct, to: "insights",
       note: speed.medianMinutes === null ? w.nobodyAnswered : fr ? `${formatPercent(speed.withinHourPct, lang)} en moins d’une heure` : `${formatPercent(speed.withinHourPct, lang)} within an hour` },
-    { id: "downloads", label: w.downloads, value: count(kpis.downloads.value, lang), pair: kpis.downloads, spark: sparkValues(series, (d) => (d.apple === null && d.google === null ? null : (d.apple ?? 0) + (d.google ?? 0))), to: "",
+    { id: "downloads", label: w.downloads, value: count(kpis.downloads.value, lang), pair: kpis.downloads, spark: sparkValues(series, (d) => (d.apple === null || d.google === null ? null : d.apple + d.google)), to: "",
       note: `${count(data.downloads.apple, lang)} iPhone, ${count(data.downloads.google, lang)} Android` },
     { id: "accounts", label: w.accounts, value: count(kpis.accounts.value, lang), pair: kpis.accounts, spark: sparkValues(series, (d) => d.accounts), to: "people",
       note: fr ? `faits par les clients ; ${count(kpis.accountsAdded.value, lang)} ajoutés par les entreprises` : `made by customers; ${count(kpis.accountsAdded.value, lang)} added by companies` },
@@ -290,7 +309,8 @@ function Kpis({ data, lang, navigate }: { data: Dashboard; lang: DashLang; navig
       note: fr ? "enregistrés par les entreprises" : "saved by companies" },
     { id: "billed", label: w.billed, value: formatDollars(kpis.billedCents.value, lang), pair: kpis.billedCents, spark: sparkValues(series, (d) => d.billedCents), to: "volume",
       note: fr ? "prix des colis de la période" : "price of this period’s packages" },
-    { id: "paid", label: w.paid, value: formatDollars(kpis.paidCents.value, lang), pair: kpis.paidCents, spark: sparkValues(series, (d) => d.paidCents), to: "volume",
+    { id: "paid", label: w.paid, value: formatDollars(kpis.paidCents.value, lang), meter: share(kpis.paidCents.value, kpis.billedCents.value), to: "volume",
+      // No comparison: older packages have had longer to be paid, so it would always look like a fall.
       note: fr ? `${formatPercent(share(kpis.paidCents.value, kpis.billedCents.value), lang)} de ce qui est facturé` : `${formatPercent(share(kpis.paidCents.value, kpis.billedCents.value), lang)} of what was billed` },
   ];
   return (
@@ -357,7 +377,7 @@ function Trends({ data, lang }: { data: Dashboard; lang: DashLang }) {
                 <tr key={column.from}>
                   <th scope="row">{spanText(column.from, column.to, lang)}</th>
                   {column.parts.map((part, i) => <td className="is-number" key={parts[i].label}>{part === null ? w.notKnown : format(part)}</td>)}
-                  {parts.length > 1 && <td className="is-number">{column.known ? format(column.total) : w.notKnown}</td>}
+                  {parts.length > 1 && <td className="is-number">{column.known ? format(column.total) : w.notKnown}{column.known && column.partial && <small>{w.soFar}</small>}</td>}
                 </tr>
               ))}
             </tbody>
@@ -371,6 +391,7 @@ function Trends({ data, lang }: { data: Dashboard; lang: DashLang }) {
           label={`${w[TREND_LABEL[metric]]}, ${periodText(data.days, lang)}`}
           lang={lang}
           parts={parts}
+          soFar={w.soFar}
           totalLabel={w.total}
           unknown={w.notKnown}
           whole={!money}
@@ -481,12 +502,11 @@ function Companies({ data, lang, navigate }: { data: Dashboard; lang: DashLang; 
             <tbody>
               {data.companies.map((company) => {
                 const paid = share(company.paidCents, company.billedCents);
-                const done = company.answered + company.automatic + company.declined;
                 return (
                   <tr key={company.businessId}>
                     <th scope="row">{company.name}{company.waiting > 0 && <small className="dash-late">{count(company.waiting, lang)} {w.waitingNow}</small>}</th>
                     <td className="is-number" data-label={w.gotRequests}>{count(company.asked, lang)}</td>
-                    <td className="is-number" data-label={w.answered}>{company.asked > 0 ? formatPercent(Math.min(100, share(done, company.asked)), lang) : "–"}{company.automatic > 0 && <small>{count(company.automatic, lang)} {w.automatic}</small>}</td>
+                    <td className="is-number" data-label={w.answered}>{company.asked > 0 ? formatPercent(share(company.replied, company.asked), lang) : "–"}{company.automatic > 0 && <small>{count(company.automatic, lang)} {w.automatic}</small>}</td>
                     <td className="is-number" data-label={w.answerTime}>{company.medianMinutes === null ? "–" : formatMinutes(company.medianMinutes, lang)}</td>
                     <td className="is-number" data-label={w.accepted}>{count(company.accepted, lang)}</td>
                     <td className="is-number" data-label={w.packages}>{count(company.packages, lang)}</td>
@@ -611,6 +631,16 @@ export function AdminDashboard({ firstName, metrics, waiting, businessNames, nav
     waitlist: data?.waitlist ?? [],
   }), [data, metrics, requests.list, waiting.laawolWaiting, waiting.oldestLaawolWaitingAtMs]);
 
+  const handoverCard = (
+    <Card link={w.openSupport} note={w.handoverNote} onLink={() => navigate("support", "whatsapp")} title={w.handover}>
+      {handover.length === 0 ? <p className="dash-empty">{w.handoverNothing}</p> : (
+        <>
+          <p className="dash-figure"><b>{count(waiting.belongingWaiting, lang)}</b></p>
+          <Bars rows={handover.map((row) => ({ id: row.id, label: row.name, value: row.count, text: count(row.count, lang) }))} />
+        </>
+      )}
+    </Card>
+  );
   // A period that could not be read leaves the old numbers: show whose they are.
   const shownDays = totals.error && data ? data.days : days;
   const now = Date.now();
@@ -642,10 +672,20 @@ export function AdminDashboard({ firstName, metrics, waiting, businessNames, nav
           {totals.error && <button className="dash-button" onClick={refreshAll} type="button">{w.tryAgain}</button>}
         </section>
       )}
+      {/* What waits does not depend on the numbers: it stays when they cannot be read. */}
+      {!data && (
+        <>
+          <div className="dash-row">
+            <TodoCard lang={lang} navigate={navigate} todos={todos} />
+            {handoverCard}
+          </div>
+          <Latest failed={requests.failed} lang={lang} list={requests.list} navigate={navigate} />
+        </>
+      )}
 
       {data && (
         <div className={totals.loading ? "dash-body is-loading" : "dash-body"}>
-          <Hero data={data} lang={lang} navigate={navigate} waiting={waitingRequests} />
+          <Hero cut={requests.cut} data={data} lang={lang} navigate={navigate} waiting={waitingRequests} />
           <TodayStrip data={data} lang={lang} />
           <Kpis data={data} lang={lang} navigate={navigate} />
           <div className="dash-row is-main">
@@ -704,14 +744,7 @@ export function AdminDashboard({ firstName, metrics, waiting, businessNames, nav
                 </>
               )}
             </Card>
-            <Card link={w.openSupport} note={w.handoverNote} onLink={() => navigate("support", "whatsapp")} title={w.handover}>
-              {handover.length === 0 ? <p className="dash-empty">{w.handoverNothing}</p> : (
-                <>
-                  <p className="dash-figure"><b>{count(waiting.belongingWaiting, lang)}</b></p>
-                  <Bars rows={handover.map((row) => ({ id: row.id, label: row.name, value: row.count, text: count(row.count, lang) }))} />
-                </>
-              )}
-            </Card>
+            {handoverCard}
             <Card link={w.openBills} note={w.billsNote} onLink={() => navigate("bills")} title={w.bills}>
               {data.bills.unpaidCents === null ? <p className="dash-empty">{w.notRead}</p> : data.bills.unpaidCents === 0 ? <p className="dash-empty">{w.billsNothing}</p> : (
                 <>

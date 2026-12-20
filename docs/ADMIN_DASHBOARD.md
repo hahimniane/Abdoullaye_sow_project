@@ -54,7 +54,7 @@ time of day**, so a morning is never compared with a full day.
   speed: {medianMinutes, answered, automatic, withinHourPct}, // null median
                                   // when nobody answered by hand
   companies: [{businessId, name, status, asked, answered, waiting, declined,
-    accepted, automatic, medianMinutes, packages, billedCents, paidCents,
+    replied, accepted, automatic, medianMinutes, packages, billedCents, paidCents,
     unpaidCents}],                // approved ones always listed; unpaidCents =
                                   // closed months owed to Laawol, null when
                                   // not read. Sorted billedCents, then asked
@@ -89,6 +89,9 @@ How the figures are decided (`functions/admin_dashboard.js`):
   or accepted by its own end.
 - **A package split over two containers** is one package; its money stays on
   the day it came in.
+- **Paid** is what was paid so far on the window's packages. The console shows
+  no comparison: older packages have had longer to be paid.
+- `replied` counts a request once, even when its price was taken back.
 - **Accounts** follow the People page (`people_origin.js`). A receiver named
   by another customer is in neither `accounts` nor `accountsAdded`.
 - **Downloads** are first-time downloads. `kpis.downloads.prev` covers only
@@ -125,8 +128,10 @@ skipped: [{businessId, businessName, why: "quiet" | "recent" | "answered" |
 "photo" | "nobody"}]}`.
 
 "answered" also means closed or out of time: the company can no longer send a
-first price. The stamp is taken back when the push reached nobody, so the
-button can be pressed again.
+first price. "nobody": no one who may answer has a phone that gets our alerts
+(alerts off, or never signed in on the app), so nothing is sent and the admin
+calls. `people` counts those who do. The stamp is taken back when the push
+reached nobody, so the button can be pressed again.
 
 ## Console
 

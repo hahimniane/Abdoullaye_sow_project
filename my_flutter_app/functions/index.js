@@ -56331,6 +56331,24 @@ async function adminPackageRequests(db, data) {
   nextBeforeMs: page.nextBeforeMs};
 }
 
+/**
+ * Whether a push can reach someone: business alerts on, and a phone signed
+ * in.
+ *
+ * @param {object} db Firestore.
+ * @param {object} user The user, with `id`.
+ * @return {Promise<boolean>} True when a phone gets it.
+ */
+async function pushReaches(db, user) {
+  const prefs = normalizeNotificationPreferences(user.notificationPreferences);
+  if (prefs.businessActivity === false || prefs.pushNotifications === false) {
+    return false;
+  }
+  const phones = await db.collection("users").doc(user.id)
+      .collection("fcmTokens").where("enabled", "==", true).limit(1).get();
+  return !phones.empty;
+}
+
 // "Remind the companies" on the admin dashboard (docs/ADMIN_DASHBOARD.md).
 const adminRemindCompanies = createAdminRemind({
   HttpsError,
@@ -56340,6 +56358,7 @@ const adminRemindCompanies = createAdminRemind({
   roleOf: platformAdminRole,
   staffOf: packageRequestStaffOf,
   patch: (row, fields) => requestPatch(row, fields),
+  reaches: pushReaches,
   notify: notifyPackageRequestStaff,
   audit: setAdminAuditLog,
 });

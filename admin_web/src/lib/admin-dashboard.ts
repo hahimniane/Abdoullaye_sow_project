@@ -38,6 +38,8 @@ export type DashCompany = {
   answered: number;
   waiting: number;
   declined: number;
+  /** Requests it replied to, by a price or a no: each counted once. */
+  replied: number;
   accepted: number;
   automatic: number;
   medianMinutes: number | null;
@@ -159,7 +161,7 @@ export function parseDashboard(raw: unknown): Dashboard | null {
       businessId: str(row.businessId),
       name: str(row.name) || str(row.businessId),
       status: str(row.status),
-      ...numbers(row, ["asked", "answered", "waiting", "declined", "accepted", "automatic", "packages", "billedCents", "paidCents"]),
+      ...numbers(row, ["asked", "answered", "waiting", "declined", "replied", "accepted", "automatic", "packages", "billedCents", "paidCents"]),
       medianMinutes: numOrNull(row.medianMinutes),
       unpaidCents: numOrNull(row.unpaidCents),
     })),
@@ -247,7 +249,7 @@ export const TREND_METRICS = ["requests", "downloads", "accounts", "packages", "
 export type TrendMetric = (typeof TREND_METRICS)[number];
 
 /** One column: its days, and the parts stacked in it (bottom first). `null` parts are not known yet. */
-export type TrendColumn = { from: string; to: string; parts: Array<number | null>; total: number; known: boolean };
+export type TrendColumn = { from: string; to: string; parts: Array<number | null>; total: number; known: boolean; /** A day of it is not published yet: the total is only so far. */ partial: boolean };
 
 const PARTS: Record<TrendMetric, (day: DashDay) => Array<number | null>> = {
   // Stacked parts always add up to the whole: accepted is not a part of the
@@ -279,6 +281,7 @@ export function trendColumns(series: readonly DashDay[], metric: TrendMetric, si
       parts,
       total: parts.reduce<number>((sum, value) => sum + (value ?? 0), 0),
       known: parts.some((value) => value !== null),
+      partial: perDay.some((day) => day.some((value) => value === null)),
     });
   }
   return columns;
@@ -328,9 +331,10 @@ export function sparkValues(series: readonly DashDay[], pick: (day: DashDay) => 
   const size = Math.max(1, Math.ceil(series.length / 15));
   const values: number[] = [];
   for (let end = series.length; end > 0; end -= size) {
-    const known = series.slice(Math.max(0, end - size), end).map(pick).filter((value): value is number => value !== null);
-    // A store's days still to come are left off, not drawn as a fall to zero.
-    if (known.length || values.length) values.unshift(known.reduce((sum, value) => sum + value, 0));
+    const picked = series.slice(Math.max(0, end - size), end).map(pick);
+    // Days a store has not published yet are left off, not drawn as a fall.
+    if (!values.length && picked.includes(null)) continue;
+    values.unshift(picked.reduce<number>((sum, value) => sum + (value ?? 0), 0));
   }
   return values;
 }

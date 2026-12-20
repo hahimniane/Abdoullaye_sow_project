@@ -30,10 +30,11 @@ class HttpsError extends Error {
 /**
  * @param {Object<string, object>} rows packageRequests by id.
  * @param {object} [options] {staff (people per business), told (people a
- *   push reaches, null: everyone)}.
+ *   push reaches, null: everyone), phones (uids with a phone that gets our
+ *   alerts, null: everyone)}.
  * @return {object} {remind, rows, pushes, audits}.
  */
-function setup(rows, {staff = {}, told = null} = {}) {
+function setup(rows, {staff = {}, told = null, phones = null} = {}) {
   const pushes = [];
   const audits = [];
   const warnings = [];
@@ -71,7 +72,8 @@ function setup(rows, {staff = {}, told = null} = {}) {
     },
     roleOf: (user) => user.adminRole,
     staffOf: async (_, businessId) => new Map(Array.from(
-        {length: staff[businessId] ?? 2}, (__, i) => [`u${i}`, {}])),
+        {length: staff[businessId] ?? 2}, (__, i) => [`u${i}`, {id: `u${i}`}])),
+    reaches: async (_, person) => !phones || phones.includes(person.id),
     patch: (_, fields) => ({...fields, patched: true}),
     notify: async (_, push) => {
       pushes.push(push);
@@ -186,6 +188,18 @@ describe("adminRemind", () => {
       ["b5", "quiet"], ["b6", "nobody"]]);
     assert.deepEqual(pushes.map((p) => p.requestId), ["k2"]);
     assert.deepEqual(warnings, []);
+  });
+
+  it("staff without a phone that gets alerts: not reminded", async () => {
+    const none = setup({r1: row()}, {phones: []});
+    const answer = await none.remind("r1");
+    assert.deepEqual(answer.reminded, []);
+    assert.equal(answer.skipped[0].why, "nobody");
+    assert.equal(none.pushes.length, 0);
+    assert.equal(none.rows.r1.reminders.adminRemindAt, undefined);
+    assert.equal(none.audits.length, 0);
+    const one = setup({r1: row()}, {phones: ["u1"]});
+    assert.equal((await one.remind("r1")).reminded[0].people, 1);
   });
 
   it("nobody was told: the hour is given back, no audit line", async () => {

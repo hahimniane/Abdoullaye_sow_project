@@ -446,7 +446,8 @@ function companyRows({rows, packages, businesses, bills}) {
   const of = (id, name) => rowOf(by, id, () => ({
     businessId: id, name: text(known.get(id)?.name) || text(name) || id,
     status: text(known.get(id)?.status, 40), asked: 0, answered: 0,
-    waiting: 0, declined: 0, accepted: 0, automatic: 0, minutes: [],
+    waiting: 0, declined: 0, replied: 0, accepted: 0, automatic: 0,
+    minutes: [],
     packages: 0, billedCents: 0, paidCents: 0,
     unpaidCents: bills ? bills.get(id) || 0 : null}));
   for (const business of businesses) {
@@ -461,6 +462,9 @@ function companyRows({rows, packages, businesses, bills}) {
     if (answer.kind) company[answer.kind] += 1;
     if (answer.kind === "answered") company.minutes.push(answer.minutes);
     if (row.status === "declined") company.declined += 1;
+    // A price taken back later is one reply, not two.
+    if (["answered", "automatic"].includes(answer.kind) ||
+      row.status === "declined") company.replied += 1;
     if (isAccepted(row)) company.accepted += 1;
   }
   for (const row of packages) {
@@ -563,10 +567,14 @@ function lostRequest(entry) {
   if (entry.deal || ![STAGE.REFUSED, STAGE.ENDED].includes(entry.stage)) {
     return null;
   }
+  // Choosing one company closes the others: how those closed is no reason.
+  const chosen = entry.rows.filter((row) =>
+    !(row.status === "customer_declined" && row.ask?.state === "lost"));
+  const rows = chosen.length ? chosen : entry.rows;
   // What the customer did says more than a company that had no time left.
   const status = ["customer_declined", "cancelled", "expired", "declined"]
-      .find((wanted) => entry.rows.some((row) => row.status === wanted));
-  const ended = entry.rows.filter((row) => row.status === status)
+      .find((wanted) => rows.some((row) => row.status === wanted));
+  const ended = rows.filter((row) => row.status === status)
       .sort((a, b) => num(b.closedAtMs) - num(a.closedAtMs));
   return {
     status,

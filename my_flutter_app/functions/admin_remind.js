@@ -55,6 +55,7 @@ function remindRefusal(row, nowMs) {
  * @param {object} deps {HttpsError, logger, collection (packageRequests),
  *   requireSuperAdmin(user, message), roleOf(user) -> the admin's role,
  *   staffOf(db, businessId, request) -> Map of who may answer,
+ *   reaches(db, person) -> whether a push gets to a phone of theirs,
  *   patch(request, fields) -> the write with its timers, notify(db,
  *   {businessId, requestId, request, event}) -> people told, audit(batch,
  *   entry)}.
@@ -78,7 +79,11 @@ function createAdminRemind(deps) {
     const businessId = String(doc.data().businessId || "");
     const staff = businessId ?
       await deps.staffOf(db, businessId, doc.data()) : new Map();
-    if (!staff.size) return {people: 0, why: WHY.NOBODY};
+    // People without a phone that gets our alerts were not reminded: the
+    // admin must know to call the company instead.
+    const reached = (await Promise.all([...staff.values()].map((person) =>
+      deps.reaches(db, person)))).filter(Boolean).length;
+    if (!reached) return {people: 0, why: WHY.NOBODY};
     const claim = await db.runTransaction(async (tx) => {
       const row = (await tx.get(doc.ref)).data() || {};
       const why = remindRefusal(row, nowMs);
@@ -90,7 +95,7 @@ function createAdminRemind(deps) {
     if (claim.why) return {people: 0, why: claim.why};
     const people = await deps.notify(db, {businessId, requestId: doc.id,
       request: claim.row, event: EVENT});
-    if (people > 0) return {people, why: ""};
+    if (people > 0) return {people: reached, why: ""};
     await doc.ref.update({"reminders.adminRemindAt":
       Number(claim.row.reminders?.adminRemindAt) || 0});
     return {people: 0, why: WHY.NOBODY};
