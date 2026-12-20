@@ -19941,12 +19941,15 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-state button.active { background: #032346; border-color: #032346; color: #fff; }
 .pkr-state button:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
 .pkr-state.invalid button { border-color: #c0392b; }
+.pkr-field small.pkr-inside-cover { align-items: center; background: #fff7e6; border-radius: 8px; color: #5c3d00; display: flex; font-size: 14px; font-weight: 600; gap: 10px; line-height: 1.35; padding: 10px 12px; }
+.pkr-inside-cover svg { flex-shrink: 0; }
 .pkr-inside-weight { display: flex; flex-direction: column; gap: 8px; }
 .pkr-inside-weight .pkr-field small { color: #6a6a6a; font-weight: 400; }
 .pkq-inside { background: #f4f7fb; border-radius: 8px; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 10px 12px; }
 .pkq-inside-title { color: #6a6a6a; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .pkq-inside-line { display: flex; flex-direction: column; gap: 2px; }
 .pkq-inside-line strong { font-size: 14px; }
+.pkq-inside-price { align-items: center; align-self: flex-start; color: #032346; display: inline-flex; font-size: 14px; font-weight: 600; gap: 6px; min-height: 44px; text-decoration: underline; }
 
 /* Request messages (docs/REQUEST_VOICE.md): bubbles, slim composer, talk button. */
 .rvm { display: flex; flex-direction: column; gap: 12px; padding: 16px; min-height: 0; }

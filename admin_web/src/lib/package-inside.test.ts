@@ -9,6 +9,7 @@ import {
   emptyInside,
   insideLines,
   insidePayload,
+  marketPriceUrl,
   numbersOnly,
   insideProblems,
   readInside,
@@ -113,11 +114,19 @@ test("every new code has words, and every new string has French", () => {
     "What price did you buy it for?", "What price did you buy one for?", "Everything else", "Weighed when you bring it.",
     "What is the other thing?", "Do you know the weight?", "(optional)", "If you write it, the business can tell you the price before you come.",
     "Tap what is inside.", "Write the price you paid.", "New or second hand?", "Brand new", "Second hand", "Tap new or second hand.", "Inside", "Price it on the value.", "Weigh it at drop-off.",
-    "The price you paid when you bought it. The business needs it to give you its price.",
+    "Write the real price you paid. The business can check it.", "If it gets lost, you cannot get back more than this price.", "See today’s price",
   ]) {
     assert.ok(sources.includes(english), `still used: ${english}`);
     assert.notEqual(translateValue(english, "fr"), english, `French for: ${english}`);
   }
+});
+
+test("the business looks up today's price by the model, never by anything else", () => {
+  const url = (row: Parameters<typeof marketPriceUrl>[0]) => { const link = marketPriceUrl(row); return link && new URL(link).searchParams.get("q"); };
+  assert.equal(url({ id: "phone", quantity: 1, paidCents: 20000, condition: "used", model: "Samsung Galaxy S24" }), "Samsung Galaxy S24 used price");
+  assert.equal(url({ id: "phone", quantity: 2, paidCents: 20000, condition: "new", model: "iPhone 13 & case" }), "iPhone 13 & case price");
+  assert.equal(url({ id: "phone", quantity: 1, paidCents: 20000 }), "");
+  assert.equal(url({ id: "phone", quantity: 1, paidCents: 20000, model: "Samsung" }), "", "a brand alone has no price");
 });
 
 test("the photo reminder names an air package by its pictures, not 'Box'", () => {

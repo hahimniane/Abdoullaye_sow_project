@@ -7,6 +7,8 @@
  * optional weight the customer may know.
  */
 
+import { PHONE_BRANDS } from "./phone-catalog.ts";
+
 export const INSIDE_ELECTRONICS = ["phone", "laptop", "tablet", "electronics"] as const;
 export const INSIDE_GOODS = ["clothes", "shoes", "food", "beauty", "medicine", "other"] as const;
 export type InsideElectronicId = (typeof INSIDE_ELECTRONICS)[number];
@@ -216,4 +218,15 @@ export function insideLines(inside: Inside, lang: "en" | "fr"): { electronics: s
       : `Customer says about ${inside.weight.value} ${inside.weight.unit}`
     : "";
   return { electronics, goods, weight };
+}
+
+/**
+ * Where a business sees what the item sells for today (owner 2026-12-19: some
+ * customers write $200 for a $400 phone). Only the model goes in the search;
+ * "" when there is none, or when it is a phone brand alone.
+ */
+export function marketPriceUrl(row: Inside["electronics"][number]): string {
+  const model = (row.model ?? "").trim();
+  if (!model || PHONE_BRANDS.some((brand) => brand.name.toLowerCase() === model.toLowerCase())) return "";
+  return `https://www.google.com/search?q=${encodeURIComponent(`${model} ${row.condition === "used" ? "used price" : "price"}`)}`;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Apple, BadgeCheck, Check, Footprints, Headphones, Laptop, Package, Pill, Repeat2, Shirt, Smartphone, Sparkles, Tablet, type LucideIcon } from "lucide-react";
+import { Apple, BadgeCheck, Check, Footprints, Headphones, Laptop, Package, Pill, Repeat2, ShieldAlert, Shirt, Smartphone, Sparkles, Tablet, type LucideIcon } from "lucide-react";
 import { PhonePicker } from "@/components/phone-picker";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import {
@@ -124,9 +124,10 @@ export function PackageInsidePicker({
                   value={typed}
                 />
               </span>
-              <small>The price you paid when you bought it. The business needs it to give you its price.</small>
               {missing && <small className="customer-field-error" id={errorId} role="alert">Write the price you paid.</small>}
               {bad && <small className="customer-field-error" id={errorId} role="alert">Write the price you paid, in dollars.</small>}
+              <small>Write the real price you paid. The business can check it.</small>
+              <small className="pkr-inside-cover"><ShieldAlert aria-hidden="true" size={18} /><span>If it gets lost, you cannot get back more than this price.</span></small>
             </label>
             <div className="pkr-field" role="group" aria-labelledby={`pkr-state-${lineKey}-${id}`}>
               <span id={`pkr-state-${lineKey}-${id}`}>New or second hand?</span>

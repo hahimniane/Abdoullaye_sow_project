@@ -74,3 +74,10 @@ Under "Phone", "Which one?" is two drop-downs: the brand, then the model
 sent is unchanged: `inside.model.phone`, as words ("Samsung Galaxy S24").
 "I don't know the model" sends the brand alone; "Not in the list" and "Another
 brand" open a box to type in. Optional. New phones go at the top of their group.
+
+## The real price (owner 2026-12-19)
+
+Some customers write $200 for a $400 phone to pay less. Under the price box:
+"If it gets lost, you cannot get back more than this price." That is a limit, not
+a promise: no business has agreed to pay a lost item back, so never word it as
+one. Staff get "See today's price", a search on the model only (`marketPriceUrl`).
