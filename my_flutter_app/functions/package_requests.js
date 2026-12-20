@@ -21,7 +21,8 @@ const priceMode = require("./package_price_mode");
 const estimateDisplay = require("./estimate_display");
 // package_asks.js loads package_requests.js only inside its functions, so
 // this top-level require never meets a half-built module.
-const {ASK_MESSAGES} = require("./package_asks");
+const {ASK_MESSAGES, nameHidden, shownBusinessName} =
+  require("./package_asks");
 const packageBargain = require("./package_bargain");
 const {resolveServicePickup} = require("./pickup_plan");
 const carOffer = require("./car_offer");
@@ -2492,7 +2493,7 @@ function photoReminderDecision(request, nowMs) {
  */
 function photoReminderPushText(request, language) {
   const fr = language === "fr";
-  const business = text(request?.businessName, 80) ||
+  const business = text(shownBusinessName(request, language), 80) ||
     (fr ? "L'entreprise" : "The business");
   const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
       .replace(/\s+/g, " ").slice(0, 200);
@@ -2792,7 +2793,7 @@ function photoAskPiecesText(request, language) {
  */
 function photoAskPushText(request, language) {
   const fr = language === "fr";
-  const business = text(request?.businessName, 80) ||
+  const business = text(shownBusinessName(request, language), 80) ||
     (fr ? "L'entreprise" : "The business");
   const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
       .replace(/\s+/g, " ").slice(0, 200);
@@ -2814,7 +2815,8 @@ function photoAskPushText(request, language) {
 function photoAskSessionText(request, url) {
   const fr = request?.language === "fr";
   const name = text(request?.sender?.name, 60);
-  const business = text(request?.businessName, 80);
+  const business = text(shownBusinessName(request, request?.language, true),
+      80);
   const code = text(request?.code, 20);
   const own = request?.photoAsk?.source === PHOTO_ASK.SOURCE_CUSTOMER;
   const body = own ? (fr ?
@@ -3284,7 +3286,8 @@ function requestMessageValues(request, args = {}) {
     `${clockText(slot.from, lang)}–${clockText(slot.to, lang)}` : "";
   return {
     name: text(request.sender?.name, 60),
-    business: text(request.businessName, 80),
+    business: text(shownBusinessName(request, "en"), 80),
+    businessFr: text(shownBusinessName(request, "fr"), 80),
     totalEn: Number.isFinite(total) ? totalWithSaving(request, total, "en") :
       "",
     totalFr: Number.isFinite(total) ? totalWithSaving(request, total, "fr") :
@@ -3333,11 +3336,13 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     // Voice and typed messages (docs/REQUEST_VOICE.md): a summary and
     // whether the conversation is still open.
     ...requestMessages.viewFields(request, extra.nowMs || Date.now()),
-    business: {
-      id: text(request.businessId, 128),
-      name: text(business.name || request.businessName, 120),
-      phone: text(business.phone, 40),
-    },
+    business: nameHidden(request) ? {id: "",
+      name: shownBusinessName(request, request.language), phone: "",
+      anonymous: true} : {
+        id: text(request.businessId, 128),
+        name: text(business.name || request.businessName, 120),
+        phone: text(business.phone, 40),
+      },
     destination: {id: text(request.destinationCountryId, 60),
       name: text(request.destinationCountryName, 120)},
     location: request.location ? {

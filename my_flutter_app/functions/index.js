@@ -255,6 +255,8 @@ const {
 const requestRing = require("./request_ring");
 // Asking several businesses for a price (docs/ASK_BUSINESSES.md).
 const packageAsks = require("./package_asks");
+const hiddenBusinesses = require("./hidden_businesses");
+const newAccountRules = require("./new_accounts");
 const packageBargain = require("./package_bargain");
 const requestMessages = require("./request_messages");
 const packagePriceList = require("./package_price_list");
@@ -26408,7 +26410,7 @@ async function packageFlowCompleted({phone, lang, reply}) {
       text: packageFlow.askDoneText({
         pricedCount: Number(session.askPricedCount) || 0,
         lowestCents: session.askLowestCents ?? null,
-        lang,
+        lang, namesHidden: session.askAll === true,
         link: `https://customer.laawoldigital.com/a/${reply.askToken}`})}));
     return;
   }
@@ -26488,10 +26490,17 @@ function packageFlowEndpoint() {
       updatedAt: FirestoreFieldValue.serverTimestamp()}),
     loadOptions: async ({slug}) => {
       // The form is built here, so it follows the switch by itself.
-      const hideBarrelPrice = await packagePricing(db).barrelsHidden();
+      const pricing = packagePricing(db);
+      const hideBarrelPrice = await pricing.barrelsHidden();
       if (!slug) {
-        return {business: null, options: await allPackageRequestOptions(db,
-            {hideBarrelPrice})};
+        const options = await allPackageRequestOptions(db,
+            {hideBarrelPrice});
+        // Company names hidden: one ask to everyone who can take it
+        // (docs/HIDE_BUSINESS_NAMES.md).
+        return await pricing.namesHidden() && await packageAsksEnabled(db) ?
+          {business: null, namesHidden: true,
+            options: hiddenBusinesses.mergedOptions(options)} :
+          {business: null, options};
       }
       const claim = await db.collection("packageRequestSlugs").doc(slug)
           .get();
@@ -53234,7 +53243,9 @@ function packageAskAnswer(ask, children, replayed) {
     ask: true,
     askId: ask.id,
     token: ask.token,
-    count: Number(ask.count) || children.length,
+    // Hidden companies: never how many (docs/HIDE_BUSINESS_NAMES.md).
+    ...(packageAsks.namesHiddenOn(ask, children) ? {namesHidden: true} :
+      {count: Number(ask.count) || children.length}),
     pricedCount: priced.length,
     lowestCents: priced.length ? Math.min(...priced) : null,
     answerByMs: Number(ask.answerByMs) || 0,
@@ -53259,8 +53270,12 @@ function packageAskAnswer(ask, children, replayed) {
  * @param {object} args {uid (the session), anonymous, data (the
  *   submission), mapsKey, previousAskId (an "Ask again"), rateIdentity
  *   (who the hourly limits count; defaults to uid)}.
+ *   `data.askAll: true` (docs/HIDE_BUSINESS_NAMES.md): the form does not
+ *   know the companies; it sends one basket (`pieces`), its photos in the
+ *   folder "all" and no ids, and every company that can take it is asked.
  * @return {Promise<object>} {success, ask, askId, token, count,
- *   pricedCount, lowestCents, answerByMs, endsAtMs, skipped, replayed}.
+ *   pricedCount, lowestCents, answerByMs, endsAtMs, skipped, replayed};
+ *   with askAll `namesHidden: true` and no count.
  */
 async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   previousAskId = "", rateIdentity}) {
@@ -53268,13 +53283,14 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     throw requestError("failed-precondition", "ask_unavailable");
   }
   const nowMs = Date.now();
-  const ids = [...new Set((Array.isArray(data.businessIds) ?
+  const askAll = data.askAll === true;
+  let ids = askAll ? [] : [...new Set((Array.isArray(data.businessIds) ?
     data.businessIds : []).map((id) => String(id || "").trim())
       .filter((id) => id && !id.includes("/")))];
   if (ids.length > packageAsks.ASK_TIMER.MAX_BUSINESSES) {
     throw requestInvalid(["ask_too_many"]);
   }
-  if (ids.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
+  if (!askAll && ids.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
     throw requestError("failed-precondition", "ask_too_few");
   }
   // The same key from the same session within 10 minutes is the same ask.
@@ -53302,10 +53318,33 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   if (!["web", "app", "whatsapp"].includes(channel)) {
     throw requestInvalid(["channel_invalid"]);
   }
+  // Every company that can take it, chosen here: the form does not know
+  // them. `leftOut`: what each one does not take (only when nobody takes it
+  // all).
+  const leftOutBy = new Map();
+  if (askAll) {
+    const chosen = hiddenBusinesses.companiesFor(
+        await allPackageRequestOptions(db, {allowCarsOnly: true}),
+        {countryId, shipMode: data.shipMode, handoff: data.handoff,
+          pieces: data.pieces});
+    if (chosen.reason === "car_not_offered") {
+      throw requestInvalid(["car_not_offered"]);
+    }
+    if (chosen.reason) throw requestError("failed-precondition", "ask_nobody");
+    ids = chosen.companies.map((row) => row.businessId);
+    chosen.companies.forEach((row) =>
+      leftOutBy.set(row.businessId, row.leftOut));
+  }
   const photoWanted = String(data.photoBusinessId || "").trim();
-  const photoBusinessId = ids.includes(photoWanted) ? photoWanted : ids[0];
-  const piecesBy = data.piecesByBusiness &&
+  const photoBusinessId = askAll ? hiddenBusinesses.PHOTO_FOLDER :
+    ids.includes(photoWanted) ? photoWanted : ids[0];
+  const piecesBy = !askAll && data.piecesByBusiness &&
     typeof data.piecesByBusiness === "object" ? data.piecesByBusiness : {};
+  const askPieces = askAll && Array.isArray(data.pieces) ? data.pieces : [];
+  const piecesOf = (entry) => askAll ? hiddenBusinesses.piecesForCompany(
+      askPieces, packagePriceList.routeOf(entry.option?.priceListDoc || null,
+          countryId, String(data.shipMode || "") === "air" ? "air" : "sea"),
+      leftOutBy.get(entry.businessId)) : piecesBy[entry.businessId];
   const loaded = await Promise.all(ids.map(async (businessId) => {
     const businessDoc = await db.collection("businesses").doc(businessId)
         .get();
@@ -53330,7 +53369,7 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
       destinationCountryId: countryId,
       sender: data.sender,
       receiver: data.receiver,
-      pieces: piecesBy[entry.businessId],
+      pieces: piecesOf(entry),
       ...(data.pickup ? {pickup: {address: data.pickup.address}} : {}),
     }, {option: entry.option, business: entry.business,
       businessId: photoBusinessId, uid, nowMs, deferWhen: true,
@@ -53346,9 +53385,14 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     checked.errors.forEach((code) => {
       if (!errors.includes(code)) errors.push(code);
     });
+    if (askAll && checked.errors.length > 0) continue;
     kept.push({...entry, checked});
   }
-  if (errors.length > 0) throw requestInvalid(errors);
+  // One of the hidden companies that cannot read the form never stops it
+  // for the others; a bad form is bad for all of them.
+  if (errors.length > 0 && (!askAll || kept.length === 0)) {
+    throw requestInvalid(errors);
+  }
   const collect = kept.length > 0 &&
     kept[0].checked.record.handoff === packageRequests.HANDOFF.COLLECT;
   // The pickup fee of each business that prices pickups; one that does not
@@ -53374,7 +53418,14 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     }
     kept.splice(0, kept.length, ...kept.filter((e) => !e.skip));
   }
-  if (kept.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
+  if (askAll && kept.length === 0) {
+    // Nobody reaches that address: the customer can still bring it in.
+    if (skipped.some((row) => ASK_PICKUP_SKIPS.includes(row.reason))) {
+      throw requestInvalid(["pickup_out_of_area"]);
+    }
+    throw requestError("failed-precondition", "ask_nobody");
+  }
+  if (!askAll && kept.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
     throw requestError("failed-precondition", "ask_too_few", {skipped});
   }
   const sender = kept[0].checked.record.sender;
@@ -53501,14 +53552,23 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
           handoff: kept[0].checked.record.handoff,
           pickup: collect ? {address: pickupAddress,
             areaLabel: children[0].area} : null,
-          input: {piecesByBusiness: piecesBy, photoBusinessId,
-            businessIds: ids},
-          businessIds: kept.map((e) => e.businessId),
-          children: Object.fromEntries(children.map((c) =>
-            [c.entry.businessId, {requestId: c.ref.id,
-              businessName: c.record.businessName}])),
-          count: kept.length,
-          skipped,
+          // The sender can read this document: with the names hidden it
+          // says nothing about who was asked or how many.
+          ...(askAll ? {
+            input: {askAll: true, pieces: askPieces, photoBusinessId},
+            namesHidden: true, businessIds: [], children: {}, count: 0,
+            skipped: [],
+            adminAlertDueAtMs: nowMs + packageAsks.ASK_TIMER.ADMIN_ALERT_MS,
+          } : {
+            input: {piecesByBusiness: piecesBy, photoBusinessId,
+              businessIds: ids},
+            businessIds: kept.map((e) => e.businessId),
+            children: Object.fromEntries(children.map((c) =>
+              [c.entry.businessId, {requestId: c.ref.id,
+                businessName: c.record.businessName}])),
+            count: kept.length,
+            skipped,
+          }),
           phoneKey,
           timeZone: kept[0].checked.record.timeZone,
           createdAtMs: nowMs,
@@ -53552,7 +53612,10 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
               state: packageAsks.ASK_STATE.OPEN,
               listPriceAuto: Boolean(child.estimate),
               areaLabel: child.area, rank: null, questions: [],
-              closedAtMs: 0},
+              closedAtMs: 0,
+              ...(askAll ? {namesHidden: true} : {}),
+              ...(leftOutBy.get(child.entry.businessId) ? {
+                leftOut: leftOutBy.get(child.entry.businessId)} : {})},
             code: codeList[index],
             token: child.token,
             status: state,
@@ -53639,8 +53702,8 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   await processPackageAsk(db, askRef.id, nowMs).catch((error) =>
     logger.error("The new ask could not be processed",
         {askId: askRef.id, error: String(error?.message || error)}));
-  return packageAskAnswer({id: askRef.id, token, count: kept.length,
-    answerByMs, endsAtMs, skipped},
+  return packageAskAnswer({id: askRef.id, token, answerByMs, endsAtMs,
+    ...(askAll ? {namesHidden: true} : {count: kept.length, skipped})},
   children.map((child) => ({estimate: child.estimate,
     ask: {state: packageAsks.ASK_STATE.OPEN}})), false);
 }
@@ -53957,6 +54020,7 @@ async function askPackageAskAgain(db, askDoc, mapsKey, nowMs) {
     rateIdentity: String(ask.submittedByUid || `ask:${ask.id}`),
     data: {
       ask: true,
+      ...(input.askAll === true ? {askAll: true, pieces: input.pieces} : {}),
       businessIds: input.businessIds || ask.businessIds || [],
       destinationCountryId: ask.destinationCountryId,
       handoff: ask.handoff,
@@ -54333,8 +54397,8 @@ exports.listPackageRequestOptions = onCall(
       if (request.data?.action === "pickup_quote") {
         return quotePackagePickups(db, request);
       }
-      const hideBarrelPrice = await packagePricing(db)
-          .barrelsHiddenFor(request.data);
+      const pricing = packagePricing(db);
+      const hideBarrelPrice = await pricing.barrelsHiddenFor(request.data);
       const slug = String(request.data?.slug || "").trim().toLowerCase();
       if (slug) {
         if (!packageRequests.slugValid(slug)) {
@@ -54375,7 +54439,15 @@ exports.listPackageRequestOptions = onCall(
       }
       const options = await allPackageRequestOptions(db,
           {allowCarsOnly: true, hideBarrelPrice});
-      return {business: null, askEnabled: await packageAsksEnabled(db),
+      const askEnabled = await packageAsksEnabled(db);
+      // Company names hidden until they answer (a company's own link, above,
+      // keeps its name): what can be sent where, never who or how many.
+      if (askEnabled && await pricing.namesHiddenFor(request.data)) {
+        return {business: null, namesHidden: true, askEnabled,
+          aiCheck: (await requestAiCheckGate(db)).enabled,
+          options: hiddenBusinesses.mergedOptions(options)};
+      }
+      return {business: null, askEnabled,
         aiCheck: (await requestAiCheckGate(db)).enabled, options};
     },
 );
@@ -56062,7 +56134,9 @@ async function tellRequestMessage(db, ctx, message) {
     }
     const uid = ask ? String(ask.sender?.uid || "") :
       await packageRequestOwnerUid(db, row, ref.id);
-    const businessName = String(row.businessName || "");
+    // A company whose name is still hidden writes as "A company".
+    const businessName = (language) =>
+      packageAsks.shownBusinessName(row, language);
     const link = ask ?
       `https://customer.laawoldigital.com/a/${ask.token}` :
       `https://customer.laawoldigital.com/e/${row.token}`;
@@ -56078,13 +56152,14 @@ async function tellRequestMessage(db, ctx, message) {
             .some((key) => String(user[key] || "").trim());
         const language = saved ? recipientLanguage(user) :
           ((ask || row).language === "fr" ? "fr" : "en");
-        const words = requestMessages.customerPushText(businessName,
-            message.kind, language);
+        const words = requestMessages.customerPushText(
+            businessName(language), message.kind, language);
         await sendPreferenceNotification({
           uid, preferenceKey: "shipmentActivity",
           title: words.title, body: words.body,
           data: {type: ask ? "package_ask" : "package_request",
-            event: "message", requestId: ref.id, businessId,
+            event: "message", requestId: ref.id,
+            businessId: packageAsks.nameHidden(row) ? "" : businessId,
             askToken: ask ? String(ask.token || "") : "",
             code: String(row.code || ""),
             ...relatedRecordFields(PACKAGE_REQUESTS, ref.id)}});
@@ -56108,8 +56183,9 @@ async function tellRequestMessage(db, ctx, message) {
     // TODO: create the Meta template `request_voice_message`; until then
     // nothing is sent outside the window.
     if (!whatsappInbox.withinWindow(lastInboundAtMs, Date.now())) return;
-    const words = requestMessages.whatsappText(businessName, message.kind,
-        (ask || row).language === "fr" ? "fr" : "en");
+    const wrote = (ask || row).language === "fr" ? "fr" : "en";
+    const words = requestMessages.whatsappText(businessName(wrote),
+        message.kind, wrote);
     await sendWhatsAppMessage({
       messaging_product: "whatsapp", to: phone.replace(/\D/g, ""),
       type: "interactive",
@@ -56192,8 +56268,12 @@ exports.requestMessages = onCall(
       const ctx = await requestMessagesContext(db, request, nowMs);
       if (action === "list") {
         const state = requestMessages.conversationState(ctx.row, nowMs);
-        const messages = await requestMessageViews(ctx.ref);
         const mine = ctx.side;
+        // Nobody's name while the company itself is hidden.
+        const unnamed = mine === "customer" &&
+          packageAsks.nameHidden(ctx.row);
+        const messages = (await requestMessageViews(ctx.ref)).map((m) =>
+          unnamed ? {...m, byName: ""} : m);
         if (mine !== "admin" && requestMessages.summaryOf(ctx.row.messages)[
             mine === "customer" ? "unreadForCustomer" :
               "unreadForBusiness"] > 0) {
@@ -56223,8 +56303,10 @@ exports.requestMessages = onCall(
       let audioToken = "";
       const bucket = requestPhotoBucket();
       if (message.kind === "voice") {
-        path = requestMessages.audioPath(String(ctx.row.businessId),
-            ctx.ref.id, messageRef.id, message.ext);
+        // The link of the file carries its folder: none of a hidden company.
+        path = requestMessages.audioPath(packageAsks.nameHidden(ctx.row) ?
+          hiddenBusinesses.PHOTO_FOLDER : String(ctx.row.businessId),
+        ctx.ref.id, messageRef.id, message.ext);
         audioToken = crypto.randomUUID();
         await bucket.file(path).save(
             Buffer.from(String(data.audioBase64), "base64"),
@@ -56418,7 +56500,8 @@ async function pushPackagePhotoAsk(db, requestId, request,
         type: "package_photo_ask",
         event: "photo_ask",
         requestId,
-        businessId: String(request.businessId || ""),
+        businessId: packageAsks.nameHidden(request) ? "" :
+          String(request.businessId || ""),
         code: String(request.code || ""),
         ...relatedRecordFields(PACKAGE_REQUESTS, requestId),
       },
@@ -56685,7 +56768,8 @@ async function attachWhatsAppPhotoToAsk({phone, buffer, wamid, nowMs}) {
   const language = row.language === "fr" ? "fr" : "en";
   const base = {requestId: target.requestId, code: String(row.code || "")};
   const say = (kind, extra = {}) => packageRequests.photoAskReplyText({
-    kind, language, business: row.businessName, ...extra});
+    kind, language, business: packageAsks.shownBusinessName(row, language),
+    ...extra});
   const upload = buffer ? packageRequests.cleanPhotoBytes(buffer) :
     {code: "photo_bytes_invalid"};
   if (upload.code) {
@@ -57536,6 +57620,13 @@ async function runPackageRequestTimer(db, ref, nowMs) {
       const bucket = requestPhotoBucket();
       const paths = (after.row.pieces || [])
           .flatMap((p) => Array.isArray(p.photoPaths) ? p.photoPaths : []);
+      // Company names hidden: the customer's own upload sits in the shared
+      // folder under the same name; it goes with the copies.
+      if (after.row.ask?.namesHidden === true) {
+        paths.push(...paths.map((path) => [packageRequests.PHOTO_ROOT,
+          hiddenBusinesses.PHOTO_FOLDER, ...path.split("/").slice(2)]
+            .join("/")));
+      }
       await Promise.all(paths.map((path) => bucket.file(path)
           .delete({ignoreNotFound: true})
           .catch((error) => logger.warn("Request photo not deleted", {
@@ -57863,6 +57954,58 @@ async function sweepWaitingRequestReminders(db, nowMs, deadlineMs) {
     }
   }
   return {waiting: snap.size, sent};
+}
+
+const UNANSWERED_ASK_PAGE = 50;
+
+/**
+ * Asks nobody priced within the hour (docs/HIDE_BUSINESS_NAMES.md, rule 7):
+ * the customer does not know who was asked, so Laawol calls the companies.
+ * Once per ask: `adminAlertDueAtMs` is taken off before anyone is told.
+ *
+ * @param {object} db Firestore.
+ * @param {number} nowMs Now.
+ * @param {number} deadlineMs Stop starting new ones after this.
+ * @return {Promise<{due: number, told: number}>} Counts.
+ */
+async function alertUnansweredAsks(db, nowMs, deadlineMs) {
+  const snap = await db.collection(PACKAGE_ASKS)
+      .where("adminAlertDueAtMs", "<=", nowMs)
+      .orderBy("adminAlertDueAtMs").limit(UNANSWERED_ASK_PAGE).get();
+  if (snap.empty) return {due: 0, told: 0};
+  const tests = newAccountRules.testSets((await db.collection(
+      "platformConfig").doc("testRecords").get()).data()?.entries).businesses;
+  const recipients = platformActivity.planPlatformRecipients({
+    admins: await platformActivityAdmins(db),
+    isBlocked: accountAccessBlocked});
+  let told = 0;
+  for (const doc of snap.docs) {
+    if (Date.now() >= deadlineMs) break;
+    const claimed = await db.runTransaction(async (tx) => {
+      const ask = (await tx.get(doc.ref)).data() || {};
+      if (!(Number(ask.adminAlertDueAtMs) > 0)) return null;
+      tx.update(doc.ref, {
+        adminAlertDueAtMs: FirestoreFieldValue.delete()});
+      return {id: doc.id, ...ask};
+    });
+    if (!claimed) continue;
+    const children = await packageAskChildren(db, doc.id);
+    if (!packageAsks.unansweredAlertDue(claimed, children, tests, nowMs)) {
+      continue;
+    }
+    told += 1;
+    const toFr = containerDestinationName(claimed, null, "fr");
+    await Promise.all(recipients.map(({uid, user}) => {
+      const words = packageAsks.unansweredAlertText(claimed, children,
+          recipientLanguage(user), toFr);
+      return safeSendPreferenceNotification({uid,
+        preferenceKey: platformActivity.PLATFORM_ACTIVITY_PREFERENCE,
+        title: words.title, body: words.body,
+        // Opens the console on Today, where the request is listed.
+        data: {type: "ask_unanswered", askId: doc.id}, pushOnly: true});
+    }));
+  }
+  return {due: snap.size, told};
 }
 
 // ---------------------------------------------------------------------------
@@ -58507,6 +58650,14 @@ exports.flushStaffActivityAlerts = onSchedule(
         logger.info("Waiting request reminders", reminded);
       } catch (error) {
         logger.warn("Waiting request reminders failed",
+            {error: String(error?.message || error)});
+      }
+      // Requests no company priced within the hour. Its own try.
+      try {
+        const alerted = await alertUnansweredAsks(db, nowMs, deadlineMs);
+        if (alerted.due > 0) logger.info("Unanswered asks", alerted);
+      } catch (error) {
+        logger.warn("Unanswered asks not announced",
             {error: String(error?.message || error)});
       }
     },

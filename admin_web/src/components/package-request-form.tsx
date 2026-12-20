@@ -98,6 +98,11 @@ import {
   ASK_MAX_BUSINESSES,
   allTicked,
   askErrorStep,
+  ASK_ALL_PHOTOS,
+  anyCompany,
+  askAllHeading,
+  askAllPayload,
+  askAllText,
   askHeading,
   askModeApplies,
   askPayload,
@@ -120,7 +125,7 @@ import {
   type AskSent,
   type Ticks,
 } from "@/lib/package-ask-form";
-import { answerByText, chooseUntilText } from "@/lib/package-ask";
+import { answerByText, askingText, chooseUntilText } from "@/lib/package-ask";
 import {
   clearDraft,
   draftConflictsWithUrl,
@@ -159,6 +164,7 @@ import { SIZE_PRESETS } from "@/lib/package-price-list";
 import {
   REQUEST_ERROR_MESSAGES,
   REQUEST_ERROR_STEP,
+  REQUEST_GENERIC_ERROR,
   REQUEST_LIMITS,
   areaText,
   countryName,
@@ -283,6 +289,8 @@ function fieldFlags(codes: string[], show: string[], id: string): { "aria-invali
 /** How long the list of businesses may load before the spinner turns into an error with Retry. */
 const OPTIONS_SAFETY_MS = 6000;
 const CHOOSE_BUSINESS = "Choose a business.";
+const NOBODY_THAT_WAY = "No company takes it that way. Choose the other way, or go back and change the items.";
+const NOBODY_PICKS_UP = "No company picks up at that address. Try another address, or bring it in.";
 const DAY_ERRORS = ["planned_date_invalid", "planned_day_closed", "pickup_date_invalid"];
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -346,6 +354,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // The check before Send (docs/AI_REQUEST_CHECK.md): its switch (from the options answer), the one run per
   // filled-in form, the questions on screen and which send waits behind them, and the field an answer opens.
   const [aiCheck, setAiCheck] = useState(false);
+  // Company names are hidden (docs/HIDE_BUSINESS_NAMES.md): the options name nobody and the server chooses who is asked.
+  const [namesHidden, setNamesHidden] = useState(false);
   const checkDraftId = useRef(newIdempotencyKey());
   const checkRun = useRef<{ sig: string; promise: Promise<CheckQuestion[] | null> } | null>(null);
   const checkAsked = useRef(false);
@@ -404,6 +414,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setAskEnabled((result as { askEnabled?: unknown }).askEnabled === true);
       setAiCheck((result as { aiCheck?: unknown }).aiCheck === true);
       setBusiness(result.business ?? null);
+      setNamesHidden(!result.business && (result as { namesHidden?: unknown }).namesHidden === true);
       if (result.business) {
         const countries = [...new Set(list.map((o) => o.country.id))];
         setDraft((d) => ({ ...d, businessId: result.business?.businessId ?? "", countryId: countries.length === 1 ? countries[0] : d.countryId }));
@@ -506,7 +517,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   );
   // The tick boxes (contract §8.1): only with the gate on, not on a business's own link, and with two
   // businesses or more to choose from. Otherwise the radio list is today's.
-  const askMode = askModeApplies({ askEnabled, viaBusiness, rows });
+  const askMode = !namesHidden && askModeApplies({ askEnabled, viaBusiness, rows });
   const tools = useMemo(() => compareTools(rows, draft.handoff), [rows, draft.handoff]);
   // A sort or filter that is not offered (too few rows, or no row has the data) is never applied.
   const activeSort: SortKey = tools.sorts.includes(sort) ? sort : "best";
@@ -516,7 +527,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   );
   const shown = useMemo(() => visibleRows(rows, activeSort, askMode ? NO_FILTERS : activeFilters), [rows, activeSort, activeFilters, askMode]);
   // Exactly one business takes it: it is the answer (nothing to sort, select or compare).
-  const soleRowId = askMode ? "" : soleBusinessId(rows);
+  const soleRowId = askMode || namesHidden ? "" : soleBusinessId(rows);
   // A long list shows its first rows until "Show more"; a business already chosen or ticked stays in view.
   const limited = useMemo(
     () => limitedRows(shown, expanded, askMode ? (ticks?.ids ?? []) : draft.businessId ? [draft.businessId] : []),
@@ -529,7 +540,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const tickedSet = useMemo(() => new Set(tickedIds), [tickedIds]);
   const ticked = useMemo(() => tickedRows(shown.shown, tickedIds), [shown, tickedIds]);
   const askRows = useMemo(() => tickedRows(shown.shown, askSend), [shown, askSend]);
-  const asking = step === "people" && askMode && askRows.length >= 2;
+  const asking = step === "people" && (namesHidden || (askMode && askRows.length >= 2));
+  // Who the request could go to, for the photo reminder: with names hidden, the nameless rows read as one.
+  const anyOption = useMemo(() => (namesHidden ? anyCompany(modeOpts, draft.shipMode) : null), [namesHidden, modeOpts, draft.shipMode]);
   const button = useMemo(() => compareButton(ticked, pickable.length, lang), [ticked, pickable.length, lang]);
   // One business about to get the whole basket while a car is in it: it must take the car (never dropped silently).
   const soleRow: CompareRow | null = askMode ? (ticked.length === 1 ? ticked[0] : null) : (rows.find((row) => row.businessId === (draft.businessId || (viaBusiness ? onlyBusinessId : "") || soleRowId)) ?? null);
@@ -538,7 +551,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const soleCarsOnlyBlocked = soleRow !== null && singleBusinessPackagesProblem(soleRow.option, draft.lines) !== "";
   // On a business's own link the business is the only one in the list.
   const chosenId = draft.businessId || (viaBusiness ? onlyBusinessId : "") || soleRowId;
-  const chosen: CompareRow | null = rows.find((row) => row.businessId === chosenId && !row.blocked) ?? null;
+  const chosen: CompareRow | null = namesHidden ? null : rows.find((row) => row.businessId === chosenId && !row.blocked) ?? null;
   const option = chosen?.option ?? null;
   const location = selectedLocation(option, draft);
   const zone = option?.timeZone || "America/New_York";
@@ -674,6 +687,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, aiCheck, checkSig]);
 
+  // The switch changed while the form was open: the steps that compare and pick a day are not part of it any more.
+  useEffect(() => {
+    if (namesHidden && (step === "compare" || step === "when")) setStep("people");
+  }, [namesHidden, step]);
+
   // The old car transport link: one car is added when the items step opens.
   useEffect(() => {
     if (!wantCar || step !== "items" || modeOpts.length === 0) return;
@@ -768,7 +786,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   }
 
   function applyDraft(saved: LoadedDraft, languageSwitch = false) {
-    const restored = restoreDraft(saved, { options, onlyBusinessId, sender: { name: senderName, phone: senderPhone }, nowMs: Date.now(), keepUncovered: languageSwitch });
+    const restored = restoreDraft(saved, { options, onlyBusinessId, sender: { name: senderName, phone: senderPhone }, nowMs: Date.now(), keepUncovered: languageSwitch, namesHidden });
     setQuotes([]);
     setQuotedKey("");
     setServerErrors([]);
@@ -841,7 +859,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setCheckShown(rest.length > 0 ? { ...checkShown, questions: rest } : null);
     // A new picture can change the price: comparing, the businesses are shown again (on a business's own
     // link the business stays chosen and the last look shows the new total).
-    if (changed && !viaBusiness) {
+    if (changed && !viaBusiness && !namesHidden) {
       setCheckShown(null);
       go("compare");
     }
@@ -1098,6 +1116,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       return;
     }
     setError("");
+    if (namesHidden) {
+      // No fee to show and nobody to compare: a company gives its fee with its price (docs/HIDE_BUSINESS_NAMES.md).
+      const taken = compareRows(options, { countryId: current.countryId, mode: current.shipMode, lines: current.lines, handoff: current.handoff as Handoff, quotes: [] }).length > 0;
+      if (taken) go("people");
+      else setQuoteError(NOBODY_THAT_WAY);
+      return;
+    }
     const key = `${current.countryId}|${current.shipMode}|${current.pickupAddress.trim()}`;
     if (current.handoff === "collect" && quotedKey !== key) {
       setQuoting(true);
@@ -1260,27 +1285,28 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   /** The ask (docs/ASK_BUSINESSES.md §5.2): photos once, a basket per business, no day or time. */
   async function sendAsk() {
-    if (askRows.length < 2) return;
+    if (!namesHidden && askRows.length < 2) return;
     if (peopleErrors.length > 0 || itemErrors.length > 0) {
       setTried("people");
       return;
     }
     if ((await electronicsStops(setSending)) || (await checkStops("ask"))) return;
+    const askOptions = namesHidden ? (anyOption ? [anyOption] : []) : askRows.map((row) => row.option);
     // At least one ticked business has no listed price for a piece with no photo: remind once.
-    const lacking = photoReminderFor(draft.lines, askRows.map((row) => row.option), draft.shipMode, skipPhotoReminder.current);
+    const lacking = photoReminderFor(draft.lines, askOptions, draft.shipMode, skipPhotoReminder.current);
     if (lacking.length > 0) {
       remindPhoto("ask", lacking);
       return;
     }
     // "Send now, add the photo later" only counts while a piece still has no photo.
-    const later = photoLaterLines(draft.lines, askRows.map((row) => row.option), draft.shipMode, photoLater.current).length > 0;
+    const later = photoLaterLines(draft.lines, askOptions, draft.shipMode, photoLater.current).length > 0;
     setSending(true);
     setError("");
     try {
       await ensureRequestSession();
       let lines = draft.lines;
       // One folder for every photo: the first business's. The server copies them to the others.
-      const photoBusinessId = askRows[0].businessId;
+      const photoBusinessId = namesHidden ? ASK_ALL_PHOTOS : askRows[0].businessId;
       if (lines.some((line) => hasPhotos(line) && line.photos.length > 0)) {
         setUploadingPhotos(true);
         const uploaded = await uploadPhotos(lines, photoBusinessId);
@@ -1294,8 +1320,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           return;
         }
       }
+      const extra = { lang, idempotencyKey: idempotencyKey.current, photoLater: later };
+      const filled = { ...draft, lines };
       const result = readAskSent(
-        await call<unknown>("submitPackageRequest", askPayload({ ...draft, lines }, askRows, { lang, idempotencyKey: idempotencyKey.current, photoBusinessId, photoLater: later })),
+        await call<unknown>("submitPackageRequest", namesHidden ? askAllPayload(filled, modeOpts, extra) : askPayload(filled, askRows, { ...extra, photoBusinessId })),
       );
       if (!result) {
         setError(REQUEST_ERROR_MESSAGES.ask_unavailable);
@@ -1310,7 +1338,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     } catch (err) {
       const failure = requestFailure(err);
       setServerErrors(failure.reasons);
-      setError(failure.message);
+      setError(namesHidden && failure.reasons.includes("pickup_out_of_area") ? NOBODY_PICKS_UP : failure.message);
+      if (namesHidden && failure.reasons.some((reason) => reason === "ask_nobody" || reason === "ask_unavailable")) {
+        // What companies take has changed: load it again (a country nobody ships to any more shows its own screen).
+        if (failure.reason === "ask_unavailable") setError(REQUEST_GENERIC_ERROR);
+        idempotencyKey.current = newIdempotencyKey();
+        setReload((n) => n + 1);
+        setStep("where");
+        return;
+      }
       const back = askErrorStep(failure.reasons, (reason) => REQUEST_ERROR_STEP[reason]);
       if (back && back !== "people") setStep(back as Step);
       // A new key after a refusal: the next try is a new ask, not a replay.
@@ -1429,7 +1465,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const headerOption = option ?? (business ? (options.find((o) => o.businessId === business.businessId) ?? null) : null);
   const headerArea = areaText(headerOption);
   // One total for the whole flow (lib/package-progress.ts): a skipped day-and-time screen keeps its number.
-  const progress = waiting && step === "where" ? null : progressOf(step, { viaBusiness });
+  const progress = waiting && step === "where" ? null : progressOf(step, { viaBusiness, namesHidden });
   const progressBar = progress ? (
     <div className="pkr-progress" data-no-translate>
       <span>{progressText(progress, lang)}</span>
@@ -1460,20 +1496,24 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <h2 data-no-translate>{sentHeading(lang)}</h2>
         {askSent.modeLine && <p className="pkr-hint" data-no-translate>{askSent.modeLine}</p>}
         {sentCars.length > 0 && <CarsList lines={sentCars} />}
-        <p className="pkr-hint">We message you on WhatsApp when a new price arrives.</p>
+        {ask.namesHidden && ask.pricedCount <= 0
+          ? <p className="pkr-hint" data-no-translate>{askingText(lang)}</p>
+          : <p className="pkr-hint">We message you on WhatsApp when a new price arrives.</p>}
         <div className="pkr-ask-list">
           <div className="pkr-ask-list-head">
             <h3>Prices so far</h3>
             <span data-no-translate>{sentPricesText(ask, lang)}</span>
           </div>
-          <ul className="pkr-ask-places" data-no-translate>
-            {places.map((place) => (
-              <li key={place.name}>
-                <strong>{place.name}</strong>
-                {place.area && <small>{place.area}</small>}
-              </li>
-            ))}
-          </ul>
+          {places.length > 0 && (
+            <ul className="pkr-ask-places" data-no-translate>
+              {places.map((place) => (
+                <li key={place.name}>
+                  <strong>{place.name}</strong>
+                  {place.area && <small>{place.area}</small>}
+                </li>
+              ))}
+            </ul>
+          )}
           {notAsked.length > 0 && (
             <p className="pkr-notice" role="status">
               <span>These could not take your request, so they were not asked:</span>{" "}
@@ -1745,7 +1785,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <button className="text-button pkr-back" onClick={() => go("where")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         <h2>What are you sending?</h2>
-        {barrelHidden
+        {barrelHidden || namesHidden
           ? <p className="pkr-lede">Add each thing you will hand over. If a price is not shown, you get it after you send.</p>
           : <p className="pkr-lede">Add each thing you will hand over. You see every business&apos;s price for them next.</p>}
 
@@ -1756,7 +1796,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 <ItemPicture src="/box-sizes/barrel.svg" />
                 <span className="pkr-item-name">
                   <strong>Barrel</strong>
-                  {barrelHidden ? <small>You see the price after you send</small> : <small>At each business&apos;s barrel price</small>}
+                  {barrelHidden || namesHidden ? <small>You see the price after you send</small> : <small>At each business&apos;s barrel price</small>}
                 </span>
                 <QuantityStepper
                   label="Barrel"
@@ -2009,7 +2049,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               />
               <FieldError codes={shownHandoff} id="pkr-address-error" show={["pickup_address_required", "text_too_long"]} text={shownHandoff.includes("pickup_address_required") ? (lang === "fr" ? "Indiquez l’adresse de collecte : rue, ville, État et code postal." : "Enter the pickup address: street, city, state and ZIP.") : undefined} />
             </div>
-            <p className="pkr-hint">The pickup fee depends on the address. You see each business&apos;s fee next.</p>
+            {namesHidden
+              ? <p className="pkr-hint">The pickup fee depends on the address. You see it with your price.</p>
+              : <p className="pkr-hint">The pickup fee depends on the address. You see each business&apos;s fee next.</p>}
           </div>
         )}
         {quoteError && <p className="customer-field-error" role="alert">{quoteError}</p>}
@@ -2237,16 +2279,22 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card pkr-ask-people" ref={cardRef}>
         {progressBar}
-        <button className="text-button pkr-back" disabled={sending} onClick={() => go("compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
-        <h2 data-no-translate>{askHeading(lang)}</h2>
-        <p className="pkr-lede">One request. Each business sends you its price. You pick one.</p>
-        <div className="pkr-ask-box">
-          <div>
-            <small>Sending to</small>
-            <strong data-no-translate>{namesText(names, lang)}</strong>
-          </div>
-          <button className="text-button" disabled={sending} onClick={() => go("compare")} type="button">Change</button>
-        </div>
+        <button className="text-button pkr-back" disabled={sending} onClick={() => go(namesHidden ? "handoff" : "compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+        <h2 data-no-translate>{namesHidden ? askAllHeading(lang) : askHeading(lang)}</h2>
+        {namesHidden ? (
+          <p className="pkr-lede" data-no-translate>{askAllText(lang)}</p>
+        ) : (
+          <>
+            <p className="pkr-lede">One request. Each business sends you its price. You pick one.</p>
+            <div className="pkr-ask-box">
+              <div>
+                <small>Sending to</small>
+                <strong data-no-translate>{namesText(names, lang)}</strong>
+              </div>
+              <button className="text-button" disabled={sending} onClick={() => go("compare")} type="button">Change</button>
+            </div>
+          </>
+        )}
         <div className="pkr-ask-box">
           <div>
             <small>Travels</small>

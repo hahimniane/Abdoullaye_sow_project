@@ -166,3 +166,61 @@ export const TOO_LONG_MS = 4 * 60 * 60 * 1000;
 export function waitingTooLong(rows: readonly unknown[], nowMs: number, lang: Lang): WaitingItem[] {
   return waitingItems(rows, lang).filter((item) => item.sinceMs > 0 && nowMs - item.sinceMs >= TOO_LONG_MS);
 }
+
+/** A request sent to every company at once (names hidden) with no price after this long is Laawol's to chase. */
+export const NOBODY_ANSWERED_MS = 60 * 60 * 1000;
+
+export type UnansweredAsk = {
+  askId: string;
+  /** The code the push to Laawol says too: the first of its requests' codes. */
+  code: string;
+  country: { id: string; name: string };
+  air: boolean;
+  what: string;
+  sinceMs: number;
+  /** The companies still silent, for Laawol to call (an admin screen only: the customer never learns them). */
+  businesses: string[];
+};
+
+/**
+ * Requests nobody answered after an hour (docs/HIDE_BUSINESS_NAMES.md rule 7), oldest first, one line per request
+ * and not one per company. `rows` are the ones still without a price; the screen checks the others of the same
+ * request for a price before it shows a line.
+ */
+export function unansweredAsks(rows: readonly unknown[], nowMs: number, lang: Lang): UnansweredAsk[] {
+  const byAsk = new Map<string, UnansweredAsk>();
+  for (const raw of rows) {
+    const row = asRow(raw);
+    const ask = asRow(row.ask);
+    const askId = str(row.askId, 120);
+    if (!askId || ask.namesHidden !== true || ask.state !== "open" || str(row.status, 40) !== "new") continue;
+    const sinceMs = millis(row.createdAtMs) || millis(row.createdAt);
+    if (!sinceMs || nowMs - sinceMs < NOBODY_ANSWERED_MS) continue;
+    const code = str(row.code, 20);
+    const name = str(row.businessName, 120);
+    const known = byAsk.get(askId);
+    if (known) {
+      if (code && (!known.code || code < known.code)) known.code = code;
+      if (name) known.businesses.push(name);
+      known.sinceMs = Math.min(known.sinceMs, sinceMs);
+      continue;
+    }
+    byAsk.set(askId, {
+      askId,
+      code,
+      country: { id: str(row.destinationCountryId, 60), name: str(row.destinationCountryName, 120) },
+      air: row.shipMode === "air",
+      what: requestSummaryText(row.pieces, lang),
+      sinceMs,
+      businesses: name ? [name] : [],
+    });
+  }
+  return [...byAsk.values()]
+    .map((ask) => ({ ...ask, businesses: ask.businesses.sort((a, b) => a.localeCompare(b)) }))
+    .sort((a, b) => a.sinceMs - b.sinceMs || a.askId.localeCompare(b.askId));
+}
+
+/** Whether one company of a request already sent a price. */
+export function someoneAnswered(rows: readonly unknown[]): boolean {
+  return rows.some((row) => Number.isInteger(asRow(asRow(row).estimate).totalCents));
+}

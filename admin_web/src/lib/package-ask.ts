@@ -68,6 +68,8 @@ export type RaiseReason = (typeof RAISE_REASONS)[number];
 export type PriceRaise = { fromCents: number; toCents: number; reason: RaiseReason | ""; text: string; at: string };
 export type DeclinedLine = { id: string; kind: string; description: string };
 
+export type LeftOut = "cars" | "packages" | "";
+
 export type AskWhen = { timeZone: string; locations: RequestLocation[] };
 
 export type AskOffer = {
@@ -98,6 +100,10 @@ export type AskOffer = {
   note: string;
   sentAt: string;
   choosable: boolean;
+  /** It only asked something: who it is stays unknown until it sends a price (docs/HIDE_BUSINESS_NAMES.md). */
+  anonymous?: boolean;
+  /** What this company was not asked to take: its price is for the rest only. "" when it was asked for everything. */
+  leftOut?: LeftOut;
   questions: AskQuestion[];
   when: AskWhen;
   /** docs/ASK_DISCOUNT.md: may the customer ask this business for a better price, and what came of it. */
@@ -134,6 +140,8 @@ export type AskView = {
   receiver: { name: string };
   pickupAddress: string;
   pieces: { id: string; kind: string; description: string; photoCount: number; car: CarDetails | null; said: string }[];
+  /** The customer never learns who was asked or how many: `count` and `answeredCount` are 0 (docs/HIDE_BUSINESS_NAMES.md). */
+  namesHidden?: boolean;
   count: number;
   answeredCount: number;
   pricedCount: number;
@@ -214,6 +222,8 @@ function readOffer(value: unknown): AskOffer {
     note: str(v.note, 600),
     sentAt: str(v.sentAt, 40),
     choosable: v.choosable === true,
+    anonymous: v.anonymous === true,
+    leftOut: v.leftOut === "cars" || v.leftOut === "packages" ? v.leftOut : "",
     bargain: readBargainInfo(v),
     messages: readMessageSummary(v),
     questions: list(v.questions).map((q) => ({
@@ -288,6 +298,7 @@ export function readAskView(value: unknown): AskView | null {
       car: str(row(p).kind, 20) === "car" ? readCarDetails(p) : null,
       said: str(row(p).said, 500),
     })),
+    namesHidden: v.namesHidden === true,
     count: int(v.count) ?? 0,
     answeredCount: int(v.answeredCount) ?? 0,
     pricedCount: int(v.pricedCount) ?? 0,
@@ -404,8 +415,34 @@ export function timeLeftText(endMs: number, nowMs: number, lang: Lang): string {
 // Words for the page.
 // ---------------------------------------------------------------------------
 
-/** "3 have answered" / "No answer yet": only how many answered, never out of how many (nobody learns how many businesses there are). */
-export function answeredText(view: Pick<AskView, "answeredCount">, lang: Lang): string {
+/** "We are asking for your prices...": nobody sent a price yet. Never a time, never how many companies. */
+export function askingText(lang: Lang): string {
+  return lang === "fr"
+    ? "Nous demandons vos prix. Vous recevrez un message WhatsApp dès qu’un prix arrive."
+    : "We are asking for your prices. You will get a WhatsApp message as soon as one arrives.";
+}
+
+/** The company asking, when who it is stays unknown until its price. */
+export function offerName(offer: Pick<AskOffer, "businessName" | "anonymous">, lang: Lang): string {
+  return offer.anonymous ? (lang === "fr" ? "Une entreprise" : "A company") : offer.businessName;
+}
+
+/** "This price is for the packages only, not the car.", "" when the company was asked for everything. */
+export function leftOutText(offer: Pick<AskOffer, "leftOut">, lang: Lang): string {
+  if (offer.leftOut === "cars") return lang === "fr" ? "Ce prix est pour les colis seulement, pas pour la voiture." : "This price is for the packages only, not the car.";
+  if (offer.leftOut === "packages") return lang === "fr" ? "Ce prix est pour la voiture seulement, pas pour les colis." : "This price is for the car only, not the packages.";
+  return "";
+}
+
+/**
+ * "3 have answered" / "No answer yet": only how many answered, never out of how many (nobody learns how many
+ * businesses there are). With names hidden: no number at all.
+ */
+export function answeredText(view: Pick<AskView, "answeredCount" | "namesHidden"> & Partial<Pick<AskView, "pricedCount">>, lang: Lang): string {
+  if (view.namesHidden) {
+    if (!((view.pricedCount ?? 0) > 0)) return askingText(lang);
+    return lang === "fr" ? "Choisissez le prix que vous voulez." : "Choose the price you want.";
+  }
   const n = view.answeredCount;
   if (lang === "fr") return n <= 0 ? "Aucune réponse pour l’instant" : n === 1 ? "1 entreprise a répondu" : `${n} entreprises ont répondu`;
   return n <= 0 ? "No answer yet" : n === 1 ? "1 business has answered" : `${n} businesses have answered`;
@@ -457,6 +494,9 @@ export const OFFER_SORT_LABELS: Record<OfferSort, string> = {
   rating: "Best rated",
 };
 
+/** Its price covers the whole request: nothing refused, nothing it was not asked for. */
+const forEverything = (offer: AskOffer) => offer.declined.length === 0 && !offer.leftOut;
+
 const hasPrice = (offer: AskOffer) => offer.totalCents !== null && (offer.state === "priced" || offer.state === "chosen" || offer.state === "not_chosen" || offer.state === "closed");
 
 /**
@@ -471,7 +511,7 @@ export function sortOffers(offers: readonly AskOffer[], sort: OfferSort): AskOff
   const name = (a: AskOffer, b: AskOffer) => a.businessName.localeCompare(b.businessName) || a.businessId.localeCompare(b.businessId);
   // A price for everything comes before a price for some of it: a lower
   // total for fewer items is not the lower price (docs/REQUEST_FIXES.md §3).
-  const partial = (o: AskOffer) => (o.declined.length > 0 ? 1 : 0);
+  const partial = (o: AskOffer) => (forEverything(o) ? 0 : 1);
   const order: Record<OfferSort, (a: AskOffer, b: AskOffer) => number> = {
     price: (a, b) => partial(a) - partial(b) || total(a) - total(b) || name(a, b),
     soonest: (a, b) => departure(a).localeCompare(departure(b)) || total(a) - total(b) || name(a, b),
@@ -496,13 +536,13 @@ export function offerBadges(offers: readonly AskOffer[]): Record<string, OfferBa
   const out: Record<string, OfferBadge> = {};
   if (priced.length === 0) return out;
   // "Lowest price" goes to a price for everything when there is one.
-  const whole = priced.filter((o) => o.declined.length === 0);
+  const whole = priced.filter(forEverything);
   const lowest = Math.min(...(whole.length > 0 ? whole : priced).map((o) => o.totalCents as number));
   const dated = priced.filter((o) => o.departureKey).map((o) => o.departureKey).sort();
   const first = dated[0] ?? "";
   for (const offer of priced) {
     out[offer.requestId] =
-      priced.length > 1 && offer.totalCents === lowest && (whole.length === 0 || offer.declined.length === 0) ? "lowest"
+      priced.length > 1 && offer.totalCents === lowest && (whole.length === 0 || forEverything(offer)) ? "lowest"
         : first && offer.departureKey === first && priced.length > 1 ? "leaves_first"
           : offer.coversLoss ? "covers_loss" : "";
   }

@@ -19349,6 +19349,7 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .wr-more { color: var(--muted); margin: 10px 0 0; }
 .wr-why { background: var(--paper-soft); border-radius: 10px; color: var(--muted); font-size: 13px; margin: 14px 0 0; padding: 10px 12px; }
 .wr-admin { display: grid; gap: 12px; margin-top: 16px; padding: 16px; }
+.wr-nobody { border-bottom: 1px solid var(--rule); display: grid; gap: 12px; padding-bottom: 16px; }
 .wr-admin-head h3 { margin: 0; }
 .wr-admin-head p { color: var(--muted); margin: 4px 0 0; }
 .wr-admin-row { border: 1px solid var(--rule); border-radius: 12px; display: grid; gap: 4px; padding: 12px 14px; }

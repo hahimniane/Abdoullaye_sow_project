@@ -83,6 +83,12 @@ export const DEFAULT_TIME_ZONE = "America/New_York";
  */
 export const HIDES_BARREL_PRICE = { hidesBarrelPrice: true } as const;
 
+/**
+ * Sent when listing the businesses: this page can ask without knowing any company, so the server may answer with
+ * what can be sent and no names, prices or count (docs/HIDE_BUSINESS_NAMES.md). The server decides.
+ */
+export const HIDES_BUSINESS_NAMES = { hidesBusinessNames: true } as const;
+
 /** Whether a business takes barrels, its price shown or not. */
 export function optionTakesBarrels(option: Pick<RequestOption, "takesBarrels" | "barrelPriceCents">): boolean {
   return option.takesBarrels ?? Number(option.barrelPriceCents) > 0;
@@ -141,6 +147,8 @@ export type PublicRoute = {
   perLbCents: Record<string, number>;
   boxPricesCents?: Partial<Record<BoxSizeId, number>>;
   unit?: "kg";
+  /** Company names hidden (docs/HIDE_BUSINESS_NAMES.md): what some company prices by weight, with no price. */
+  weightCategories?: string[];
 };
 
 export type PickupPricing = {
@@ -608,6 +616,7 @@ export const REQUEST_ERROR_STEP: Record<string, RequestFieldStep> = {
   unit_invalid: "items",
   category_invalid: "items",
   handoff_invalid: "handoff",
+  ask_nobody: "where",
   pickup_address_required: "handoff",
   pickup_out_of_area: "handoff",
   pickup_out_of_range: "handoff",
@@ -778,6 +787,7 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   ask_unavailable: "Asking several businesses is not available right now. Choose one business.",
   ask_too_few: "Fewer than two of these businesses can take this request. Choose one business.",
   ask_too_many: "Too many businesses are selected. Select fewer and try again.",
+  ask_nobody: "We are working on it. No company can take this yet. Try another way to send it, or another country.",
   ask_open: "You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.",
   ask_not_found: "We could not find that request for prices.",
   ask_closed: "This request for prices is closed.",

@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { BellRing, Clock3, X } from "lucide-react";
-import { doc, getDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { isTestRecord } from "@/lib/test-records";
+import { useTestRecords } from "@/lib/use-test-records";
 import { RING_SILENCE_EVENT } from "@/lib/request-ring";
 import { currentLanguage } from "@/lib/format";
+import { countryName } from "@/lib/package-requests";
 import { AdminConversations } from "@/components/request-messages";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
 import {
@@ -15,7 +18,9 @@ import {
   popupShouldShow,
   SNOOZE_MS,
   type Snooze,
+  someoneAnswered,
   timeLeftText,
+  unansweredAsks,
   waitingForText,
   waitingItems,
   waitingTitle,
@@ -137,6 +142,69 @@ export function WaitingRequestsReminder({ rows, onOpen }: Props) {
 }
 
 /**
+ * Requests nobody answered after an hour, while company names are hidden (docs/HIDE_BUSINESS_NAMES.md rule 7).
+ * Laawol was pushed once for each. Nothing shows when there are none.
+ */
+function NobodyAnswered({ rows, now }: { rows: readonly unknown[]; now: number }) {
+  const l = lang();
+  const tests = useTestRecords();
+  const asks = useMemo(
+    () => unansweredAsks(rows.filter((row) => !isTestRecord(tests, "business", (row as { businessId?: string })?.businessId)), now, l),
+    [rows, tests, now, l],
+  );
+  const idsKey = asks.map((ask) => ask.askId).join(",");
+  // The rows here are only those with no price: one that answered is looked up before a request is called unanswered.
+  const [answered, setAnswered] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let live = true;
+    const ids = idsKey ? idsKey.split(",") : [];
+    if (ids.length === 0) return undefined;
+    Promise.all(
+      ids.map(async (id) => {
+        try {
+          const snap = await getDocs(query(collection(db, "packageRequests"), where("askId", "==", id)));
+          return [id, someoneAnswered(snap.docs.map((d) => d.data()))] as const;
+        } catch {
+          // Better one line too many than a customer nobody calls back.
+          return [id, false] as const;
+        }
+      }),
+    ).then((pairs) => {
+      if (live) setAnswered(Object.fromEntries(pairs));
+    });
+    return () => {
+      live = false;
+    };
+  }, [idsKey]);
+  const shown = asks.filter((ask) => answered[ask.askId] === false);
+  if (shown.length === 0) return null;
+  return (
+    <div className="wr-nobody">
+      <div className="wr-admin-head">
+        <h3>Nobody answered</h3>
+        <p>No company sent a price after 1 hour. Call them.</p>
+      </div>
+      <ul className="wr-list">
+        {shown.map((ask) => (
+          <li className="wr-admin-row" key={ask.askId}>
+            <div className="wr-admin-business">
+              <strong data-no-translate>{ask.code}</strong>
+              <span data-no-translate>{countryName(ask.country, l)}</span>
+              <span className="wr-tag">{ask.air ? "By air" : "By sea"}</span>
+            </div>
+            <span className="wr-item-main" data-no-translate>{ask.what}</span>
+            <span className="wr-item-meta">
+              <span className="wr-late" data-no-translate>{waitingForText(ask, now, l)}</span>
+              {ask.businesses.length > 0 && <span data-no-translate>{ask.businesses.join(", ")}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
  * Laawol's admin list (docs/WAITING_REQUESTS.md): every request still waiting
  * for a business's price after 4 hours, across businesses, oldest first, with
  * the business's phone so Laawol can call.
@@ -176,6 +244,7 @@ export function WaitingTooLong({ rows, error }: { rows: readonly unknown[]; erro
   }, [idsKey]);
   return (
     <section className="panel wr-admin">
+      <NobodyAnswered now={now} rows={rows} />
       <div className="wr-admin-head">
         <h3>Waiting too long</h3>
         <p>Requests with no price after 4 hours, oldest first.</p>

@@ -264,7 +264,7 @@ describe("the callables", () => {
 
   it("the list follows the switch; a submission keeps its price", () => {
     assert.match(body("exports.listPackageRequestOptions", "\n);\n"),
-        /packagePricing\(db\)\s+\.barrelsHiddenFor\(request\.data\)/);
+        /pricing\.barrelsHiddenFor\(request\.data\)/);
     const create = body("async function createPackageRequest(", "\n}\n");
     assert.doesNotMatch(create, /hideBarrelPrice/);
     assert.match(create, /confirmedByForm = Boolean\(.*!priceUnseen\)/);
@@ -274,7 +274,7 @@ describe("the callables", () => {
 
   it("WhatsApp hides without being asked, and never confirms", () => {
     const wa = body("function packageFlowEndpoint()", "\n}\n");
-    assert.match(wa, /packagePricing\(db\)\.barrelsHidden\(\)/);
+    assert.match(wa, /pricing\.barrelsHidden\(\)/);
     assert.equal(wa.match(/hidesBarrelPrice: true/g).length, 1);
   });
 

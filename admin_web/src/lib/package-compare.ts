@@ -177,6 +177,9 @@ export function buildCatalog(options: readonly RequestOption[], mode: ShipMode, 
     for (const [categoryId, cents] of Object.entries(route?.perLbCents ?? {})) {
       if (CATEGORY_ORDER.has(categoryId) && Number(cents) > 0) categories.add(categoryId);
     }
+    for (const categoryId of route?.weightCategories ?? []) {
+      if (CATEGORY_ORDER.has(categoryId)) categories.add(categoryId);
+    }
   }
   const order = (id: string) => CATEGORY_ORDER.get(id) ?? 99;
   return {

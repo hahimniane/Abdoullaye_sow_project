@@ -99,8 +99,8 @@ import { SearchableSelect } from "@/components/searchable-select";
 import { ToggleRow } from "@/components/toggle-row";
 import { isTestRecord } from "@/lib/test-records";
 import { saveTestMark, useTestRecords } from "@/lib/use-test-records";
-import { barrelPriceSwitchWords } from "@/lib/barrel-price-switch";
-import { saveBarrelPricesHidden, useBarrelPriceSwitch } from "@/lib/use-barrel-price-switch";
+import { barrelPriceSwitchWords, businessNameSwitchWords, type BarrelPriceSwitchWords } from "@/lib/barrel-price-switch";
+import { saveBarrelPricesHidden, saveBusinessNamesHidden, useBarrelPriceSwitch, type BarrelPriceSwitchState } from "@/lib/use-barrel-price-switch";
 import { chatDisplayName, whatsappMessagesOn } from "@/lib/whatsapp-conversations";
 import {
   mergeNotificationPreferences,
@@ -5627,49 +5627,78 @@ function BarrelPricesSetting({
   previewMode: boolean;
   runAction: ActionRunner;
 }) {
-  const state = useBarrelPriceSwitch(previewMode);
-  const known = state === "hidden" || state === "shown";
-  const hidden = state === "hidden";
-  const words = barrelPriceSwitchWords(hidden);
+  const { barrels, names } = useBarrelPriceSwitch(previewMode);
   return (
-    <Panel title="Barrel prices" icon={<Package size={18} />}>
+    <Panel title="What customers see before they send" icon={<Package size={18} />}>
+      <h3>Barrel prices</h3>
       <p className="panel-lede">
         When hidden, customers still choose a barrel. They see the price after
         they send the request, and accept it. This is for all businesses.
       </p>
-      <div
-        className="inventory-service-switch"
-        role="group"
-        aria-label="Barrel prices"
-      >
-        <span
-          className={`status-pill compact ${state === "failed" ? "warning" : state === "shown" ? "ok" : "muted"}`}
-          role="status"
-        >
-          {known
-            ? words.state
-            : state === "failed"
-              ? "Could not load this setting. Reload the page."
-              : "Loading settings…"}
-        </span>
-        <button
-          className="secondary-button"
-          disabled={!known}
-          onClick={() =>
-            runAction(
-              words.done,
-              async () => {
-                if (!previewMode) await saveBarrelPricesHidden(!hidden);
-              },
-              { confirm: words.confirm, confirmFr: words.confirmFr },
-            )
-          }
-          type="button"
-        >
-          {words.button}
-        </button>
-      </div>
+      <HiddenSwitch
+        label="Barrel prices"
+        onSave={previewMode ? undefined : saveBarrelPricesHidden}
+        runAction={runAction}
+        state={barrels}
+        words={barrelPriceSwitchWords(barrels === "hidden")}
+      />
+      <h3>Company names</h3>
+      <p className="panel-lede">
+        When hidden, customers do not choose a company. The request goes to
+        every company that can take it. Customers see the ones that send a price.
+      </p>
+      <HiddenSwitch
+        label="Company names"
+        onSave={previewMode ? undefined : saveBusinessNamesHidden}
+        runAction={runAction}
+        state={names}
+        words={businessNameSwitchWords(names === "hidden")}
+      />
     </Panel>
+  );
+}
+
+/** One of the two switches: what it says now, and its one button. */
+function HiddenSwitch({
+  label,
+  onSave,
+  runAction,
+  state,
+  words,
+}: {
+  label: string;
+  onSave?: (hidden: boolean) => Promise<void>;
+  runAction: ActionRunner;
+  state: BarrelPriceSwitchState;
+  words: BarrelPriceSwitchWords;
+}) {
+  const known = state === "hidden" || state === "shown";
+  return (
+    <div className="inventory-service-switch" role="group" aria-label={label}>
+      <span
+        className={`status-pill compact ${state === "failed" ? "warning" : state === "shown" ? "ok" : "muted"}`}
+        role="status"
+      >
+        {known
+          ? words.state
+          : state === "failed"
+            ? "Could not load this setting. Reload the page."
+            : "Loading settings…"}
+      </span>
+      <button
+        className="secondary-button"
+        disabled={!known}
+        onClick={() =>
+          runAction(words.done, async () => onSave?.(state !== "hidden"), {
+            confirm: words.confirm,
+            confirmFr: words.confirmFr,
+          })
+        }
+        type="button"
+      >
+        {words.button}
+      </button>
+    </div>
   );
 }
 

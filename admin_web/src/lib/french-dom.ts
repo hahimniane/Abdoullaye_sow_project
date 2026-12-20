@@ -9573,6 +9573,39 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Only an open bill can be waived.": "Seule une facture ouverte peut être annulée.",
   "This staff account is not allowed to manage Fleet.": "Ce compte du personnel n’est pas autorisé à gérer Fleet.",
   "Fleet service": "Service Fleet",
+  // Company names hidden until they answer (docs/HIDE_BUSINESS_NAMES.md).
+  "What customers see before they send":
+    "Ce que les clients voient avant l’envoi",
+  "Company names":
+    "Noms des entreprises",
+  "When hidden, customers do not choose a company. The request goes to every company that can take it. Customers see the ones that send a price.":
+    "Si c’est caché, les clients ne choisissent pas d’entreprise. La demande part à toutes les entreprises qui peuvent la prendre. Les clients voient celles qui envoient un prix.",
+  "Customers see a company's name with its price":
+    "Les clients voient le nom d’une entreprise avec son prix",
+  "Customers see company names before they send":
+    "Les clients voient les noms des entreprises avant l’envoi",
+  "Hide company names":
+    "Cacher les noms des entreprises",
+  "Show company names":
+    "Montrer les noms des entreprises",
+  "Company names are hidden":
+    "Les noms des entreprises sont cachés",
+  "Company names are shown":
+    "Les noms des entreprises sont visibles",
+  "Nobody answered":
+    "Personne n’a répondu",
+  "No company sent a price after 1 hour. Call them.":
+    "Aucune entreprise n’a envoyé de prix après 1 heure. Appelez-les.",
+  "The pickup fee depends on the address. You see it with your price.":
+    "Les frais de collecte dépendent de l’adresse. Vous les voyez avec votre prix.",
+  "No company takes it that way. Choose the other way, or go back and change the items.":
+    "Aucune entreprise ne le prend de cette façon. Choisissez l’autre façon, ou revenez changer les articles.",
+  "No company picks up at that address. Try another address, or bring it in.":
+    "Aucune entreprise ne vient chercher à cette adresse. Essayez une autre adresse, ou apportez-le.",
+  "We are working on it. No company can take this yet. Try another way to send it, or another country.":
+    "Nous y travaillons. Aucune entreprise ne peut encore prendre cet envoi. Essayez une autre façon de l’envoyer, ou un autre pays.",
+  "Sends the same request again. Nothing to retype.":
+    "Envoie la même demande encore une fois. Rien à retaper.",
   // Settings > Barrel prices (docs/HIDE_BARREL_PRICES.md).
   "Barrel prices": "Prix des barils",
   "When hidden, customers still choose a barrel. They see the price after they send the request, and accept it. This is for all businesses.":

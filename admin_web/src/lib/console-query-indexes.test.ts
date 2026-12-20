@@ -374,6 +374,8 @@ const SITES: Site[] = [
   })),
   // "Waiting too long" (docs/WAITING_REQUESTS.md).
   { file: C("admin-console.tsx"), kind: "useAdminCollection", what: "waiting packageRequests", shapes: [ac("packageRequests", { pageSize: 100, orderBy: "createdAt", direction: "asc", where: [["status", "==", "new"]] })] },
+  // "Nobody answered" (docs/HIDE_BUSINESS_NAMES.md): the other requests of the same ask.
+  { file: C("business/waiting-requests.tsx"), kind: "query", what: "every request of one ask", shapes: [raw("packageRequests", [eq("askId")])] },
   { file: C("admin-console.tsx"), kind: "usePagedQuery", what: "useAdminCollection itself", shapes: [] },
   { file: C("admin-console.tsx"), kind: "usePagedQuery", what: "flagged reviews (group)", shapes: [raw("reviews", [["moderationStatus", "==", "flagged"]], { field: "createdAt", direction: "desc" }, true)] },
   { file: C("admin-console.tsx"), kind: "usePagedQuery", what: "destination coverage (group, whole)", shapes: [raw("destinationCountries", [], null, true)] },
