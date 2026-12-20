@@ -1182,6 +1182,17 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
     assert.ok(pr.automaticEstimate(r.pieces, NOW));
   });
 
+  it("keeps the language the customer writes in, for staff only", () => {
+    const typed = check(submission({language: "en", pieces: [{kind: "other",
+      description: "des habits pour ma mère", quantity: 1}]}));
+    assert.equal(typed.record.language, "en");
+    assert.equal(typed.record.customerLanguage, "fr");
+    assert.equal(check(submission({language: "fr"})).record.customerLanguage,
+        "fr");
+    assert.equal(check(submission({language: "en"})).record.customerLanguage,
+        "en");
+  });
+
   it("air: what is inside becomes the piece's facts and its words", () => {
     const out = check(submission({shipMode: "air", language: "en",
       pieces: [{kind: "box", description: "", inside: {

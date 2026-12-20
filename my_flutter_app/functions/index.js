@@ -53,6 +53,7 @@ const {
   publicGuestTrackingRecord,
   shippedContainerOf,
 } = require("./guest_tracking");
+const {supportCustomerLanguage} = require("./customer_language");
 const packageProof = require("./package_proof");
 const receiptSend = require("./package_receipt_send");
 const smsFallback = require("./sms_fallback");
@@ -48978,6 +48979,7 @@ exports.createOrOpenSupportCase = onCall(
       const relatedId = cleanText(request.data?.relatedId, 180);
       const subject = cleanText(request.data?.subject, 160) || "Support";
       const initialMessage = cleanText(request.data?.message, 4000);
+      const screenLanguage = cleanText(request.data?.language, 5);
       const priority = cleanText(request.data?.priority, 32) || "normal";
       if (!relatedCollection || !relatedId) {
         throw new HttpsError(
@@ -49055,6 +49057,14 @@ exports.createOrOpenSupportCase = onCall(
           reopenedAt: existing.exists ? now : (base.reopenedAt || null),
           createdAt: base.createdAt || now,
           updatedAt: now,
+          // How staff should answer: from what the customer does, never from
+          // what staff write.
+          ...(uid === (related.customerUid || uid) ? {
+            customerLanguage: supportCustomerLanguage({
+              text: initialMessage, previous: base.customerLanguage,
+              screen: screenLanguage, profile: caller.preferredLanguage,
+            }),
+          } : {}),
         };
         transaction.set(caseRef, payload, {merge: true});
         transaction.set(caseRef.collection("participants").doc(uid), {
@@ -49344,7 +49354,14 @@ exports.sendSupportMessage = onCall(
         status: supportCaseStatusAfterMessage(senderRole, supportCase),
         updatedAt: now,
       };
-      if (senderRole === "customer") updates.lastCustomerMessageAt = now;
+      if (senderRole === "customer") {
+        updates.lastCustomerMessageAt = now;
+        updates.customerLanguage = supportCustomerLanguage({
+          text: content, previous: supportCase.customerLanguage,
+          screen: cleanText(request.data?.language, 5),
+          profile: user.preferredLanguage,
+        });
+      }
       if (senderRole === "business") updates.lastBusinessMessageAt = now;
       if (senderRole === "admin") updates.lastAdminMessageAt = now;
       await db.runTransaction(async (transaction) => {

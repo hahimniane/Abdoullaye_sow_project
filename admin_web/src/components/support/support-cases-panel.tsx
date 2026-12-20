@@ -769,7 +769,7 @@ export function SupportCasesPanel({
                   <span className="sup-inbox-preview"><UserText value={row.lastMessage} fallback="No messages yet" /></span>
                   <span className="sup-inbox-foot">
                     <span className="sup-inbox-time">{formatDateTime(row.lastMessageAt ?? row.updatedAt)}</span>
-                    {whatsapp && <CustomerLanguageTag language={conversationLanguage(row)} />}
+                    <CustomerLanguageTag language={conversationLanguage(row)} />
                     {whatsapp && row.updatesStopped === true && <StoppedUpdatesTag />}
                     {whatsapp && unread > 0 && whatsappFilterMatches(row, "needs_reply") && (
                       <span className="wa-unread" title="Unread messages" data-no-translate>{unread}</span>
@@ -1142,6 +1142,7 @@ function SupportThread({
           <span className={`status-pill compact ${isResolved ? "" : "warning"}`}>
             {statusLabel(supportCase.status)}
           </span>
+          <CustomerLanguageTag language={conversationLanguage(supportCase)} />
           {isEscalated && (
             <span className="status-pill compact warning">
               <AlertTriangle size={12} /> Escalated

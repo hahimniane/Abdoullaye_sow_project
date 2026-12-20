@@ -18,6 +18,14 @@ test("a request shows its form's language, a card order none", () => {
   assert.equal(requestLanguage({ language: "en" }), "en");
   assert.equal(requestLanguage({ language: "en", cardOrder: { orderId: "o1" } }), "");
   assert.equal(requestLanguage({ language: "es" }), "");
+  assert.equal(requestLanguage({ language: "en", customerLanguage: "fr" }), "fr", "French words on an English form");
+  assert.equal(requestLanguage({ language: "en", customerLanguage: "" }), "en");
+});
+
+test("a support message carries the language on the customer's screen", () => {
+  const src = readFileSync(new URL("../components/customer-support.tsx", import.meta.url), "utf8");
+  assert.match(src, /buildOpenSupportCasePayload\(values\), language: currentWebLanguage\(\)/);
+  assert.match(src, /buildSupportMessagePayload\(supportCase\.id, content\), language: currentWebLanguage\(\)/);
 });
 
 test("the label speaks French", () => {

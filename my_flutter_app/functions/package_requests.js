@@ -25,6 +25,7 @@ const {ASK_MESSAGES} = require("./package_asks");
 const packageBargain = require("./package_bargain");
 const {resolveServicePickup} = require("./pickup_plan");
 const carOffer = require("./car_offer");
+const {requestCustomerLanguage} = require("./customer_language");
 const requestMessages = require("./request_messages");
 
 const STATUS = Object.freeze({
@@ -1427,6 +1428,8 @@ function validateSubmission(input, ctx) {
       pieces,
       ...pieceCounts(pieces),
       language,
+      // What staff are told: French words win over an English screen.
+      customerLanguage: requestCustomerLanguage(data),
       idempotencyKey,
       timeZone: zone,
     },
