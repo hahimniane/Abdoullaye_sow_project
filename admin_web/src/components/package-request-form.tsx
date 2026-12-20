@@ -174,19 +174,28 @@ import {
   type RequestOption,
 } from "@/lib/package-requests";
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
-import { RequestCheckPanel } from "@/components/request-check-panel";
+import { ElectronicsQuestion, RequestCheckPanel } from "@/components/request-check-panel";
 import {
   CHECK_WAIT_MS,
   applyCheckAction,
   checkInputFor,
   checkSignature,
+  electronicsInput,
+  electronicsOpen,
+  electronicsQuestion,
+  electronicsSettled,
+  mustAnswer,
   offeredKinds,
   readCheckResult,
+  readElectronics,
+  sameWords,
+  wordListElectronics,
   wordListQuestions,
   type CheckChoice,
   type CheckFocus,
   type CheckInput,
   type CheckQuestion,
+  type ElectronicsVerdict,
 } from "@/lib/request-check";
 
 const LOAD_TIMEOUT_MS = 20_000;
@@ -245,6 +254,9 @@ async function call<T>(name: string, data: Record<string, unknown>): Promise<T> 
     if (timer) clearTimeout(timer);
   }
 }
+
+/** Shows that a tap is waiting for an answer. */
+type Waiting = (on: boolean) => void;
 
 /** The check before Send (docs/AI_REQUEST_CHECK.md); the form waits 3 s at most, this call a little longer. */
 function callCheckDraft(input: CheckInput) {
@@ -339,6 +351,12 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const [checkShown, setCheckShown] = useState<{ kind: "single" | "ask"; questions: CheckQuestion[] } | null>(null);
   const [checkFocus, setCheckFocus] = useState<CheckFocus | null>(null);
   const checkPanel = useRef<HTMLElement | null>(null);
+  // "Is it electronic?" (§9): what is known per package line, the same in the ref for code that runs after a wait.
+  const [verdicts, setVerdicts] = useState<Record<string, ElectronicsVerdict>>({});
+  const verdictsNow = useRef<Record<string, ElectronicsVerdict>>({});
+  const electronicsRuns = useRef(new Map<string, Promise<void>>());
+  const [checkingItems, setCheckingItems] = useState(false);
+  const [electronicsMust, setElectronicsMust] = useState("");
   const [ticks, setTicks] = useState<Ticks | null>(null);
   const [askSend, setAskSend] = useState<string[]>([]);
   const [askSent, setAskSent] = useState<AskSnapshot | null>(null);
@@ -564,6 +582,88 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return promise;
   }
 
+  function saveVerdicts(next: Record<string, ElectronicsVerdict>) {
+    verdictsNow.current = next;
+    setVerdicts(next);
+  }
+
+  /**
+   * "Is it electronic?" for the words under Other: asked once per line and words, when the customer leaves the field
+   * (or on Continue). Never fails: after 3 s, or on an error, the word list on this device answers.
+   */
+  function askElectronics(): Promise<void> {
+    const all = aiCheck ? electronicsInput(checkInput) : null;
+    if (!all) return Promise.resolve();
+    const waiting: Promise<void>[] = [];
+    const fresh = all.items.filter((item) => {
+      const words = sameWords(item.inside?.otherText);
+      const running = electronicsRuns.current.get(`${item.id}|${words}`);
+      if (running) waiting.push(running);
+      return !running;
+    });
+    if (fresh.length > 0) {
+      const input = { ...all, items: fresh };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const run = Promise.race([
+        callCheckDraft(input).then((response) => readElectronics(response.data, input)).catch(() => null),
+        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CHECK_WAIT_MS); }),
+      ]).then((result) => {
+        clearTimeout(timer);
+        const { checked, kinds } = result ?? wordListElectronics(input);
+        const next = { ...verdictsNow.current };
+        for (const item of fresh) next[item.id] = { words: sameWords(item.inside?.otherText), kind: kinds[item.id] ?? null, checked, answered: false };
+        saveVerdicts(next);
+      });
+      for (const item of fresh) electronicsRuns.current.set(`${item.id}|${sameWords(item.inside?.otherText)}`, run);
+      waiting.push(run);
+    }
+    return Promise.all(waiting).then(() => undefined);
+  }
+
+  /** The open "Is this a phone?" of one package, or null. */
+  function electronicsQuestionFor(line: BasketLine, known: Record<string, ElectronicsVerdict> = verdicts): CheckQuestion | null {
+    if (!aiCheck || draft.shipMode !== "air" || line.type !== "other" || !line.inside?.picks.includes("other")) return null;
+    const verdict = known[line.key];
+    return electronicsOpen(verdict, line.inside.otherText) ? electronicsQuestion(line.key, verdict.kind ?? "", line.inside.picks, lang) : null;
+  }
+
+  /** Waits for the answer, then true when a package still has an open question (the screen goes to it). */
+  async function electronicsStops(wait: Waiting): Promise<boolean> {
+    wait(true);
+    try {
+      await askElectronics();
+    } finally {
+      wait(false);
+    }
+    const open = draft.lines.find((line) => electronicsQuestionFor(line, verdictsNow.current) !== null);
+    if (!open) return false;
+    setTried("items");
+    setStep("items");
+    setElectronicsMust(open.key);
+    return true;
+  }
+
+  function answerElectronics(question: CheckQuestion, choice: CheckChoice) {
+    const key = question.itemId ?? "";
+    const verdict = verdictsNow.current[key];
+    if (verdict) saveVerdicts({ ...verdictsNow.current, [key]: { ...verdict, answered: true } });
+    setElectronicsMust("");
+    if (choice.action.type === "keep") return;
+    const outcome = applyCheckAction(draft.lines, question.itemId, choice.action, draft.shipMode);
+    setTried("");
+    setLines(() => outcome.lines);
+    if (outcome.focus) setCheckFocus(outcome.focus);
+  }
+
+  // Continue was tapped with the question open: it comes into view.
+  useEffect(() => {
+    if (!electronicsMust || step !== "items") return;
+    const all = cardRef.current?.querySelectorAll<HTMLElement>("[data-electronics-question]") ?? [];
+    const section = [...all].find((node) => node.dataset.electronicsQuestion === electronicsMust);
+    section?.scrollIntoView({ block: "center", behavior: "smooth" });
+    section?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  }, [electronicsMust, step]);
+
   // The items cannot change on the last look: the check starts as it opens, so Send rarely waits for it.
   useEffect(() => {
     if (step !== "people" || !aiCheck || checkAsked.current || checkInput.items.length === 0) return;
@@ -712,7 +812,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       if (timer) clearTimeout(timer);
       setSending(false);
     }
-    const shown = questions ?? wordListQuestions(input);
+    // A device the customer already answered about (or the AI read as not one) is not asked again.
+    const shown = (questions ?? wordListQuestions(input)).filter((q) => {
+      const line = draft.lines.find((row) => row.key === q.itemId);
+      return !(mustAnswer([q]) && line?.type === "other" && electronicsSettled(verdictsNow.current[line.key], line.inside?.otherText));
+    });
     if (shown.length === 0) return false;
     setCheckShown({ kind, questions: shown });
     return true;
@@ -965,11 +1069,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     go("items");
   }
 
-  function continueFromItems() {
+  async function continueFromItems() {
     if (itemErrors.length > 0) {
       setTried("items");
       return;
     }
+    if (checkingItems) return;
+    if (await electronicsStops(setCheckingItems)) return;
     // Only one way in: answer the question for them.
     const only: Handoff | "" = canBring && !canCollect ? "bring_in" : canCollect && !canBring ? "collect" : "";
     if (only && draft.handoff !== only) setDraft((d) => chooseHandoff(d, only, onlyBusinessId));
@@ -1150,7 +1256,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setTried("people");
       return;
     }
-    if (await checkStops("ask")) return;
+    if ((await electronicsStops(setSending)) || (await checkStops("ask"))) return;
     // At least one ticked business has no listed price for a piece with no photo: remind once.
     const lacking = photoReminderFor(draft.lines, askRows.map((row) => row.option), draft.shipMode, skipPhotoReminder.current);
     if (lacking.length > 0) {
@@ -1225,7 +1331,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       if (whenErrors.length > 0) setStep("when");
       return;
     }
-    if (await checkStops("single")) return;
+    if ((await electronicsStops(setSending)) || (await checkStops("single"))) return;
     // A box or "something else" with no photo, for a price this business has not listed: remind once.
     const lacking = photoReminderFor(draft.lines, [option], draft.shipMode, skipPhotoReminder.current);
     if (lacking.length > 0) {
@@ -1761,7 +1867,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             <span>{sea ? "Something else" : "Packages"}</span>
           </h3>
           <p className="pkr-hint">{sea ? "By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp." : "Tap what is inside each package. The business sends you its price on WhatsApp."}</p>
-          {otherLines.map((line) => (
+          {otherLines.map((line) => {
+            const question = electronicsQuestionFor(line);
+            return (
             <article className="pkr-piece" data-line-key={line.key} key={line.key}>
               <header>
                 <strong>{sea ? "Something else" : "Package"}</strong>
@@ -1791,6 +1899,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                   lang={lang}
                   lineKey={line.key}
                   onChange={(inside) => updateLine(line.key, (row) => (row.type === "other" ? { ...row, inside } : row))}
+                  onOtherDone={() => void askElectronics()}
+                  otherQuestion={question && <ElectronicsQuestion disabled={sending} must={electronicsMust === line.key} onAnswer={answerElectronics} question={question} />}
                   showErrors={tried === "items"}
                   value={line.inside ?? emptyInside(weightUnit)}
                 />
@@ -1806,7 +1916,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 photos={line.photos}
               />
             </article>
-          ))}
+            );
+          })}
           <button className="secondary-button pkr-add" disabled={sending} onClick={() => setLines((lines) => addOtherLine(lines, sea ? "other" : "box"))} type="button">
             <Plus size={16} aria-hidden="true" /> {sea ? "Add something else" : "Add a package"}
           </button>
@@ -1817,7 +1928,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {/* Kept on screen at the bottom of the phone while the list scrolls, with the piece count beside it. */}
         <div className="pkr-actions pkr-actions-sticky">
           {count > 0 && <span className="pkr-hint pkr-actions-count" data-no-translate>{piecesCountText(count, lang)}</span>}
-          <button className="primary-button" onClick={continueFromItems} type="button">Continue</button>
+          <button className="primary-button" data-loading={checkingItems} disabled={checkingItems} onClick={() => void continueFromItems()} type="button">Continue</button>
         </div>
       </section>
     );

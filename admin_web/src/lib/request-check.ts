@@ -11,7 +11,7 @@
 import { boxLineSize, newBoxLine } from "./package-box.ts";
 import { addCarLine } from "./package-cars.ts";
 import { categoryLabel, newLineKey, readWeight, setBarrelQuantity, barrelQuantity, type BasketLine, type ShipMode } from "./package-compare.ts";
-import { INSIDE_ELECTRONICS, insidePayload, readInsideWeight, type InsideId } from "./package-inside.ts";
+import { INSIDE_ELECTRONICS, insidePayload, readInsideWeight, type InsideElectronicId, type InsideId } from "./package-inside.ts";
 
 export const MAX_CHECK_QUESTIONS = 2;
 /** The longest a tap on Send waits for the check before sending anyway. */
@@ -193,7 +193,7 @@ const TV_WORDS = ["tv", "tvs", "tele", "television", "televiseur"];
 const AIR_RULES: Rule[] = [
   { kind: "electronics", words: TV_WORDS },
   { kind: "laptop", words: ["laptop", "ordinateur", "ordi", "computer", "macbook", "chromebook", "pc"] },
-  { kind: "tablet", words: ["tablet", "tablette", "ipad"] },
+  { kind: "tablet", words: ["tablet", "tablette", "ipad"], unless: ["chocolat", "chocolate", "medicament", "medicine", "vitamin", "vitamine", "paracetamol"] },
   {
     kind: "phone",
     words: ["phone", "telephone", "iphone", "smartphone", "samsung", "galaxy", "portable", "cellphone", "cellulaire", "tecno", "infinix", "itel", "huawei"],
@@ -274,6 +274,89 @@ export function wordListQuestions(input: CheckInput): CheckQuestion[] {
     });
   }
   return questions;
+}
+
+// ---------------------------------------------------------------------------
+// "Is it electronic?" while filling in (§9): asked under the Other field.
+// ---------------------------------------------------------------------------
+
+export type ElectronicsInput = CheckInput & { stage: "electronics" };
+/** What is known about the words under one package's Other picture. */
+export type ElectronicsVerdict = { words: string; kind: string | null; checked: boolean; answered: boolean };
+
+/** The same words, however they are spaced or capitalised. */
+export function sameWords(text: string | undefined): string {
+  return String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** Only the air packages whose Other has words, or null when there are none. */
+export function electronicsInput(input: CheckInput): ElectronicsInput | null {
+  if (input.mode !== "air") return null;
+  const items = input.items.filter((item) => picksOf(item).includes("other") && sameWords(item.inside?.otherText) !== "");
+  return items.length > 0 ? { ...input, items, stage: "electronics" } : null;
+}
+
+/** The server's answer as line id -> kind (null: not electronic), or null when it cannot be used. */
+export function readElectronics(raw: unknown, input: ElectronicsInput): { checked: boolean; kinds: Record<string, string | null> } | null {
+  const row = raw && typeof raw === "object" ? (raw as { electronics?: unknown; checked?: unknown }) : {};
+  if (!Array.isArray(row.electronics)) return null;
+  const found = row.electronics as { id?: unknown; kind?: unknown }[];
+  const kinds: Record<string, string | null> = {};
+  for (const item of input.items) {
+    const kind = found.find((e) => e && e.id === item.id)?.kind;
+    kinds[item.id] = typeof kind === "string" && PRICED_KINDS.includes(kind) ? kind : null;
+  }
+  return { checked: row.checked === true, kinds };
+}
+
+/** The word list's answer, when the call failed or was slow. */
+export function wordListElectronics(input: ElectronicsInput): { checked: boolean; kinds: Record<string, string | null> } {
+  const kinds: Record<string, string | null> = {};
+  for (const item of input.items) {
+    // A picture already ticked does not hide a second phone.
+    const kind = wordListKind({ ...input, kinds: null }, { ...item, inside: { electronics: [], otherText: item.inside?.otherText, picks: ["other"] } });
+    kinds[item.id] = kind && PRICED_KINDS.includes(kind) ? kind : null;
+  }
+  return { checked: false, kinds };
+}
+
+/**
+ * The question under the Other field (§9.3), or null when there is no picture left to move it to. The guess can be
+ * the wrong device, so "another device" is always offered: a "No" must never let a phone through.
+ */
+export function electronicsQuestion(lineKey: string, kind: string, picks: readonly string[], lang: "en" | "fr"): CheckQuestion | null {
+  const target = picks.includes(kind) ? "electronics" : kind;
+  if (!PRICED_KINDS.includes(target) || picks.includes(target)) return null;
+  const set = (id: string): CheckAction => ({ type: "set_kind", kind: id });
+  const no: CheckChoice = { label: NO_LABEL[lang], action: { type: "keep" } };
+  const base = { id: `el-${lineKey}`, itemId: lineKey };
+  if (target === "electronics") {
+    return { ...base, text: lang === "fr" ? "Est-ce un appareil électronique ?" : "Is this electronic?", choices: [{ label: lang === "fr" ? "Oui" : "Yes", action: set("electronics") }, no] };
+  }
+  const [text, yes] = ASK[target][lang];
+  const other = picks.includes("electronics") ? [] : [{ label: lang === "fr" ? "Oui, un autre appareil" : "Yes, another device", action: set("electronics") }];
+  return { ...base, text, choices: [{ label: yes, action: set(target) }, ...other, no] };
+}
+
+/** Is a question about this line still waiting for an answer? */
+export function electronicsOpen(verdict: ElectronicsVerdict | undefined, otherText: string | undefined): boolean {
+  return Boolean(verdict && verdict.kind && !verdict.answered && verdict.words === sameWords(otherText));
+}
+
+/** Nothing more to ask about a device for these words: the customer answered, or the AI read them. */
+export function electronicsSettled(verdict: ElectronicsVerdict | undefined, otherText: string | undefined): boolean {
+  return Boolean(verdict && verdict.words === sameWords(otherText) && (verdict.answered || (verdict.checked && !verdict.kind)));
+}
+
+const GENERIC_WORDS = [
+  "un", "une", "le", "la", "mon", "ma", "my", "a", "an", "the", "de", "des",
+  "phone", "telephone", "portable", "smartphone", "cellphone", "laptop", "ordinateur", "ordi", "computer", "pc", "tablet", "tablette", ...TV_WORDS,
+];
+
+/** The typed words worth keeping in "Which one?" ("samsung s23"), "" when they only name the thing ("un téléphone"). */
+export function modelFromWords(text: string | undefined): string {
+  const words = wordsOf(text ?? "");
+  return words.length > 0 && words.some((word) => !hasWord([word], GENERIC_WORDS)) ? oneLine(text, LIMIT.MODEL_TEXT).trim() : "";
 }
 
 // ---------------------------------------------------------------------------
@@ -387,7 +470,10 @@ export function applyCheckAction(lines: readonly BasketLine[], itemId: string | 
     if (!inside || !inside.picks.includes("other") || !(AIR_TARGETS as readonly string[]).includes(action.kind)) return same;
     const kind = action.kind as InsideId;
     const picks = [...inside.picks.filter((id) => id !== "other" && id !== kind), kind];
-    const next = lines.map((row) => (row === line ? { ...line, inside: { ...inside, picks, otherText: "" } } : row));
+    // "samsung s23" under Other is the model: kept in "Which one?", never over what is already there.
+    const said = ELECTRONIC.has(kind) && !(inside.model?.[kind as InsideElectronicId] ?? "").trim() ? modelFromWords(inside.otherText) : "";
+    const model = said ? { ...(inside.model ?? {}), [kind]: said } : inside.model;
+    const next = lines.map((row) => (row === line ? { ...line, inside: { ...inside, picks, otherText: "", ...(model ? { model } : {}) } } : row));
     // Electronics are priced on what was paid: that field is required, so it opens.
     return ELECTRONIC.has(kind) ? { lines: next, step: "items", focus: { lineKey: line.key, field: "paid", insideId: kind } } : { lines: next, step: null, focus: null };
   }

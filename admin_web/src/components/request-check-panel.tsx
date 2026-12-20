@@ -33,6 +33,43 @@ function ChoicePicture({ choice }: { choice: CheckChoice }) {
   return <Icon aria-hidden="true" size={26} strokeWidth={1.9} />;
 }
 
+/** One question and its big buttons. */
+export function CheckQuestionBlock({ question, onAnswer, disabled }: { question: CheckQuestion; onAnswer: (question: CheckQuestion, choice: CheckChoice) => void; disabled: boolean }) {
+  return (
+    <div className="pkr-check-question">
+      <p className="pkr-check-text" data-no-translate>{question.text}</p>
+      <div className="pkr-check-choices">
+        {question.choices.map((choice) => (
+          <button
+            className={choice.action.type === "keep" ? "pkr-check-choice" : "pkr-check-choice pkr-check-fix"}
+            data-no-translate
+            disabled={disabled}
+            key={choice.label}
+            onClick={() => onAnswer(question, choice)}
+            type="button"
+          >
+            <ChoicePicture choice={choice} />
+            <span>{choice.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Is this a phone?" right under the words the customer typed for Other (docs/AI_REQUEST_CHECK.md §9). `must` after
+ * a tap on Continue: the question is answered before moving on.
+ */
+export function ElectronicsQuestion({ question, onAnswer, disabled, must }: { question: CheckQuestion; onAnswer: (question: CheckQuestion, choice: CheckChoice) => void; disabled: boolean; must: boolean }) {
+  return (
+    <section aria-live="polite" className="pkr-check pkr-check-inline" data-electronics-question={question.itemId ?? ""}>
+      <CheckQuestionBlock disabled={disabled} onAnswer={onAnswer} question={question} />
+      {must && <p className="pkr-check-must" role="alert">Answer the question to continue.</p>}
+    </section>
+  );
+}
+
 /**
  * The check before Send (docs/AI_REQUEST_CHECK.md): at most 2 short
  * questions, each answered with one big button, and "Send anyway" - except
@@ -50,24 +87,7 @@ export const RequestCheckPanel = forwardRef<HTMLElement, {
     <section aria-labelledby="pkr-check-title" className="pkr-check" ref={ref} role="region">
       <strong className="pkr-check-title" id="pkr-check-title" tabIndex={-1}>Quick check</strong>
       {questions.map((question) => (
-        <div className="pkr-check-question" key={question.id}>
-          <p className="pkr-check-text" data-no-translate>{question.text}</p>
-          <div className="pkr-check-choices">
-            {question.choices.map((choice) => (
-              <button
-                className={choice.action.type === "keep" ? "pkr-check-choice" : "pkr-check-choice pkr-check-fix"}
-                data-no-translate
-                disabled={sending}
-                key={choice.label}
-                onClick={() => onAnswer(question, choice)}
-                type="button"
-              >
-                <ChoicePicture choice={choice} />
-                <span>{choice.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <CheckQuestionBlock disabled={sending} key={question.id} onAnswer={onAnswer} question={question} />
       ))}
       {mustAnswer(questions) ? (
         <p className="pkr-check-must">Answer the question to send.</p>

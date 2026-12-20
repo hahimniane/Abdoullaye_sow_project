@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import type { BasketLine } from "./package-compare.ts";
-import { emptyInside } from "./package-inside.ts";
+import { emptyInside, type InsideId } from "./package-inside.ts";
 import * as check from "./request-check.ts";
 
 // The check before Send (docs/AI_REQUEST_CHECK.md). The word list and the
@@ -177,5 +177,60 @@ describe("a phone is never sent without its price (owner 12/19)", () => {
     assert.ok(panel.includes("mustAnswer(questions)"));
     const fr = readFileSync(new URL("./french-dom.ts", import.meta.url), "utf8");
     assert.ok(fr.includes('"Answer the question to send.": "Répondez à la question pour envoyer."'));
+  });
+});
+
+describe("is it electronic? under the Other field (owner 12/19, contract section 9)", () => {
+  const air = (otherText: string, picks: InsideId[] = ["other"]): BasketLine => ({ key: "a1", type: "other", kind: "box", description: "", photos: [], inside: { ...emptyInside(), picks, otherText } });
+  const inputOf = (...lines: BasketLine[]) => check.electronicsInput(check.checkInputFor(lines, { lang: "en", mode: "air", countryId: "gn", draftId: "d", kinds: check.offeredKinds("air", { barrel: false, cars: false }) }));
+  const actions = (q: ReturnType<typeof check.electronicsQuestion>) => q?.choices.map((c) => [c.label, c.action.type === "set_kind" ? c.action.kind : c.action.type]);
+
+  it("sends only air packages with words under Other", () => {
+    assert.equal(inputOf(air("")), null);
+    assert.equal(inputOf(air("phone", ["clothes"])), null);
+    assert.equal(inputOf(air("aifone"), { ...air(""), key: "a2" } as BasketLine)?.items.length, 1);
+    assert.equal(inputOf(air("aifone"))?.stage, "electronics");
+  });
+  it("reads the server's kinds; an old server or a strange kind is not used", () => {
+    const input = inputOf(air("aifone"))!;
+    assert.deepEqual(check.readElectronics({ checked: true, electronics: [{ id: "a1", kind: "phone" }] }, input), { checked: true, kinds: { a1: "phone" } });
+    assert.deepEqual(check.readElectronics({ checked: true, electronics: [{ id: "a1", kind: "car" }, { id: "zz", kind: "phone" }] }, input), { checked: true, kinds: { a1: null } });
+    assert.equal(check.readElectronics({ questions: [], source: "none" }, input), null);
+  });
+  it("the word list answers only for devices when the call fails", () => {
+    assert.deepEqual(check.wordListElectronics(inputOf(air("Un telephone"))!), { checked: false, kinds: { a1: "phone" } });
+    assert.deepEqual(check.wordListElectronics(inputOf(air("chaussures"))!).kinds, { a1: null });
+    // A phone already ticked in the package does not hide a second one.
+    assert.deepEqual(check.wordListElectronics(inputOf(air("telephone samsung", ["phone", "other"]))!).kinds, { a1: "phone" });
+  });
+  it("offers another device, so a wrong guess never ends in No", () => {
+    assert.deepEqual(actions(check.electronicsQuestion("a1", "laptop", ["other"], "en")), [["Yes, a laptop", "laptop"], ["Yes, another device", "electronics"], ["No", "keep"]]);
+    assert.deepEqual(actions(check.electronicsQuestion("a1", "electronics", ["other"], "fr")), [["Oui", "electronics"], ["Non", "keep"]]);
+    assert.deepEqual(actions(check.electronicsQuestion("a1", "phone", ["phone", "other"], "en")), [["Yes", "electronics"], ["No", "keep"]]);
+    assert.equal(check.electronicsQuestion("a1", "phone", ["phone", "electronics", "other"], "en"), null);
+  });
+  it("is open until answered, for these words only, and settled after", () => {
+    const v = { words: "aifone", kind: "phone", checked: true, answered: false };
+    assert.equal(check.electronicsOpen(v, " Aifone "), true);
+    assert.equal(check.electronicsOpen(v, "aifone 13"), false);
+    assert.equal(check.electronicsOpen({ ...v, answered: true }, "aifone"), false);
+    assert.equal(check.electronicsSettled({ ...v, answered: true }, "aifone"), true);
+    assert.equal(check.electronicsSettled({ ...v, kind: null }, "aifone"), true);
+    assert.equal(check.electronicsSettled({ ...v, kind: null, checked: false }, "aifone"), false);
+    assert.equal(check.electronicsSettled(undefined, "aifone"), false);
+  });
+  it("keeps the model the customer wrote, not the name of the thing", () => {
+    for (const text of ["phone", "Un téléphone", "mon ordinateur portable", "2 phones", ""]) assert.equal(check.modelFromWords(text), text === "2 phones" ? "2 phones" : "");
+    assert.equal(check.modelFromWords("samsung  s23"), "samsung s23");
+    const moved = check.applyCheckAction([air("samsung s23")], "a1", { type: "set_kind", kind: "phone" }, "air");
+    const line = moved.lines[0];
+    assert.ok(line.type === "other" && line.inside?.model?.phone === "samsung s23" && line.inside.picks.join() === "phone");
+    assert.deepEqual(moved.focus, { lineKey: "a1", field: "paid", insideId: "phone" });
+  });
+  it("Continue and both Sends wait for it, and it reads in French", () => {
+    const form = readFileSync(new URL("../components/package-request-form.tsx", import.meta.url), "utf8");
+    assert.equal(form.match(/await electronicsStops\(/g)?.length, 3);
+    const fr = readFileSync(new URL("./french-dom.ts", import.meta.url), "utf8");
+    assert.ok(fr.includes('"Answer the question to continue.": "Répondez à la question pour continuer."'));
   });
 });

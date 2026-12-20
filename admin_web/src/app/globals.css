@@ -20358,4 +20358,5 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-check-choice:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
 .pkr-check-choice:disabled { cursor: default; opacity: 0.6; }
 .pkr-check-send { min-height: 52px; width: 100%; }
+.pkr-check-inline { margin: 4px 0 8px; }
 .pkr-check-must { margin: 4px 0 0; color: #6a6a6a; font-size: 15px; font-weight: 500; text-align: center; }

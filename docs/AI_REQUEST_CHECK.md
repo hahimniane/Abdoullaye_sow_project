@@ -242,7 +242,8 @@ the air `package` items that have the `other` pick and words (nothing to send
 
 Items not listed are not electronic. An old server answers without
 `electronics`: treat it as a failed call. On a failure or after 3 s a client
-uses its own word list (§6, only the four device kinds) with
+uses its own word list (§6, only the four device kinds, **also when that
+picture is already ticked**: a second phone must not slip through) with
 `checked: false`.
 
 ### 9.2 When

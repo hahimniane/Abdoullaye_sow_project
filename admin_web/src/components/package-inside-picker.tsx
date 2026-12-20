@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Apple, Check, Footprints, Headphones, Laptop, Package, Pill, Shirt, Smartphone, Sparkles, Tablet, type LucideIcon } from "lucide-react";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import {
@@ -39,6 +40,8 @@ export function PackageInsidePicker({
   lineKey,
   showErrors,
   disabled = false,
+  onOtherDone,
+  otherQuestion = null,
 }: {
   value: InsideDraft;
   onChange: (next: InsideDraft) => void;
@@ -46,6 +49,10 @@ export function PackageInsidePicker({
   lineKey: string;
   showErrors: boolean;
   disabled?: boolean;
+  /** The customer left "What is the other thing?". */
+  onOtherDone?: () => void;
+  /** "Is this a phone?", under that field. */
+  otherQuestion?: ReactNode;
 }) {
   const label = (id: InsideId) => INSIDE_LABELS[id][lang];
   const tile = (id: InsideId) => {
@@ -136,7 +143,7 @@ export function PackageInsidePicker({
       </div>
       <div className="pkr-inside-grid">{INSIDE_GOODS.map(tile)}</div>
 
-      {value.picks.includes("other") && (
+      {value.picks.includes("other") && (<>
         <label className="pkr-field">
           <span>What is the other thing?</span>
           <input
@@ -144,13 +151,15 @@ export function PackageInsidePicker({
             data-check-field="description"
             disabled={disabled}
             maxLength={INSIDE_LIMIT.otherText}
+            onBlur={onOtherDone}
             onChange={(event) => onChange({ ...value, otherText: event.target.value })}
             placeholder="e.g. a rice cooker"
             value={value.otherText}
           />
           {showErrors && !value.otherText.trim() && <small className="customer-field-error" role="alert">Say what the other thing is.</small>}
         </label>
-      )}
+        {otherQuestion}
+      </>)}
 
       {anyGoods && (
         <div className="pkr-inside-weight">

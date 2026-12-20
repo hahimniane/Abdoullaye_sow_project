@@ -368,6 +368,13 @@ describe("is it electronic? (while filling in, owner 12/19)", () => {
         reply({items: []}), {aiAllowed: async () => false})), expected);
   });
 
+  it("a phone already ticked does not hide a second one", async () => {
+    const two = raw("telephone samsung");
+    two.items[0].inside.picks = ["phone", "other"];
+    assert.deepEqual((await check.runCheck(two, deps(null))).electronics,
+        [{id: "l1", kind: "phone"}]);
+  });
+
   it("never calls the model by sea, without words or switched off",
       async () => {
         const never = async () => assert.fail("called");
