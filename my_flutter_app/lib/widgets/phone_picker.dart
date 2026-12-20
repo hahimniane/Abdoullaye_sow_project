@@ -43,9 +43,11 @@ class _PhonePickerState extends State<PhonePicker> {
   /// Not in the list: the box starts empty, and an empty box keeps the brand.
   String get _typedText {
     final choice = widget.draft.phoneChoice;
-    return choice.typed && _kept != phoneBrandById(choice.brand)?.name
-        ? _kept
-        : '';
+    if (!choice.typed) return '';
+    // Words from before the lists carry no brand picked here: shown whole.
+    return widget.draft.phoneStep == 'typed'
+        ? typedPhonePart(phoneBrandById(choice.brand), _kept)
+        : _kept;
   }
 
   @override
@@ -201,7 +203,7 @@ class _PhonePickerState extends State<PhonePicker> {
             maxLength: insideMaxModel,
             textCapitalization: TextCapitalization.sentences,
             onChanged: (v) => _keep(
-              v.trim().isEmpty ? brand?.name ?? '' : v,
+              typedPhoneWords(brand, v),
               step: 'typed',
               brand: choice.brand,
             ),

@@ -1554,6 +1554,7 @@ class RequestOption {
     this.profileImageUrl = '',
     this.slug = '',
     this.barrelPriceCents,
+    bool? takesBarrels,
     this.cardBarrelBooking = false,
     this.bringInAvailable = false,
     this.locations = const [],
@@ -1573,9 +1574,12 @@ class RequestOption {
     this.carsOnly = false,
     this.handoffToArrange = false,
     this.area = const RequestArea(),
-  });
+  }) : _saysBarrels = takesBarrels;
 
-  factory RequestOption.fromMap(Object? value) {
+  /// [namesHidden]: the rows the server sends while company names are hidden
+  /// (docs/HIDE_BUSINESS_NAMES.md). They name no drop-off place: the address
+  /// comes after the customer accepts a price.
+  factory RequestOption.fromMap(Object? value, {bool namesHidden = false}) {
     final m = _map(value);
     final country = _map(m['country']);
     final bring = _map(m['bringIn']);
@@ -1601,8 +1605,12 @@ class RequestOption {
       countryId: _text(country['id']),
       countryName: _text(country['name']),
       barrelPriceCents: _intOrNull(m['barrelPriceCents']),
+      takesBarrels: m['takesBarrels'] is bool
+          ? m['takesBarrels'] as bool
+          : null,
       cardBarrelBooking: _bool(m['cardBarrelBooking']),
-      bringInAvailable: _bool(bring['available']) && locations.isNotEmpty,
+      bringInAvailable:
+          _bool(bring['available']) && (namesHidden || locations.isNotEmpty),
       locations: locations,
       collectAvailable: _bool(collect['available']),
       collectAreas: _text(collect['areas']),
@@ -1650,8 +1658,21 @@ class RequestOption {
   final String countryId;
   final String countryName;
 
-  /// Null: barrels need an estimate for this destination.
+  /// Null: barrels need an estimate for this destination, or Laawol hides
+  /// the price until the request is sent ([barrelPriceHidden]).
   final int? barrelPriceCents;
+
+  /// What the server said about barrels (`takesBarrels`); null from an older
+  /// one, where a barrel price is what says it.
+  final bool? _saysBarrels;
+
+  /// The business takes barrels to this country, whether or not it shows
+  /// what they cost (docs/HIDE_BARREL_PRICES.md).
+  bool get takesBarrels => _saysBarrels ?? (barrelPriceCents ?? 0) > 0;
+
+  /// It sells barrels but their price is not shown before Send: the customer
+  /// gets it with the request and accepts it there.
+  bool get barrelPriceHidden => takesBarrels && (barrelPriceCents ?? 0) <= 0;
   final bool cardBarrelBooking;
   final bool bringInAvailable;
   final List<RequestLocation> locations;
@@ -1720,22 +1741,30 @@ class RequestOptions {
     this.options = const [],
     this.askEnabled = false,
     this.aiCheck = false,
+    this.namesHidden = false,
   });
 
   factory RequestOptions.fromResponse(Object? data) {
     final m = _map(data);
+    final business = RequestBusiness.fromMap(m['business']);
+    final hidden = business == null && m['namesHidden'] == true;
     return RequestOptions(
       askEnabled: _bool(m['askEnabled']),
       aiCheck: m['aiCheck'] == true,
-      business: RequestBusiness.fromMap(m['business']),
-      options: [for (final o in _list(m['options'])) RequestOption.fromMap(o)]
-          .where(
-            (o) =>
-                o.businessId.isNotEmpty &&
-                o.countryId.isNotEmpty &&
-                o.anyHandoff,
-          )
-          .toList(),
+      namesHidden: hidden,
+      business: business,
+      options:
+          [
+                for (final o in _list(m['options']))
+                  RequestOption.fromMap(o, namesHidden: hidden),
+              ]
+              .where(
+                (o) =>
+                    (hidden || o.businessId.isNotEmpty) &&
+                    o.countryId.isNotEmpty &&
+                    o.anyHandoff,
+              )
+              .toList(),
     );
   }
 
@@ -1751,6 +1780,13 @@ class RequestOptions {
   /// switches it on; the form never calls `checkPackageRequestDraft`
   /// otherwise.
   final bool aiCheck;
+
+  /// The server hides the companies from this customer until they answer
+  /// with a price (docs/HIDE_BUSINESS_NAMES.md): [options] then says what can
+  /// be sent and how, with no company behind it, and Send asks everyone who
+  /// can take it. Never with a business's own link, and only the server
+  /// decides.
+  final bool namesHidden;
 
   /// Every destination on offer, each once, by name.
   List<({String id, String name})> get countries {
@@ -2265,6 +2301,7 @@ bool pieceNeedsDescription(RequestPieceDraft piece) =>
 Map<String, Object?> submitRequestPayload(
   RequestDraft draft, {
   bool photoLater = false,
+  bool barrelPriceUnseen = false,
 }) {
   final bring = draft.handoff == requestHandoffBringIn;
   final note = draft.pickupNote.trim();
@@ -2301,8 +2338,21 @@ Map<String, Object?> submitRequestPayload(
     // "Send now, add the photo later": the server stores a customer-sourced
     // photoAsk for the pieces that need one.
     if (photoLater) 'photoLater': true,
+    // This app can show a barrel price after Send and have it accepted
+    // (docs/HIDE_BARREL_PRICES.md); and, when this form never showed it, the
+    // server sends it as a price to accept instead of booking it.
+    'hidesBarrelPrice': true,
+    if (barrelPriceUnseen) 'barrelPriceUnseen': true,
   };
 }
+
+/// What the form tells `listPackageRequestOptions` it can do: show a hidden
+/// barrel price after Send, and ask every company without naming one. The
+/// server alone decides whether anything is hidden.
+const requestOptionsAbilities = <String, Object?>{
+  'hidesBarrelPrice': true,
+  'hidesBusinessNames': true,
+};
 
 /// One piece as `submitPackageRequest` takes it (docs/PACKAGE_PRICE_LIST.md
 /// §4): `{priceItemId, quantity}`, `{categoryId, weightLb, weightUnit,

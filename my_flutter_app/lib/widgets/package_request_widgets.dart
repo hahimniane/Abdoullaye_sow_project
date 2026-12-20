@@ -449,6 +449,7 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'ask_unavailable' => l10n.askErrUnavailable,
       'ask_too_few' => l10n.askErrTooFew,
       'ask_too_many' => l10n.askErrTooMany,
+      'ask_nobody' => l10n.hbnErrNobody,
       'ask_open' => l10n.askErrOpen,
       'ask_not_found' => l10n.askErrNotFound,
       'ask_closed' => l10n.askErrClosed,

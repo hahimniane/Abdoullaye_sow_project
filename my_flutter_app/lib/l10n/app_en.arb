@@ -16014,5 +16014,128 @@
   "rqcYesCar": "Yes, a car",
   "@rqcYesCar": {
     "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "hbnAskTitle": "Get your prices",
+  "@hbnAskTitle": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnAskText": "Laawol sends your request to approved shipping companies. They answer with a price. You see their name with their price.",
+  "@hbnAskText": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnSignInLine": "Have an account? Sign in to choose the companies.",
+  "@hbnSignInLine": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnAsking": "We are asking for your prices. You will get a notification as soon as one arrives.",
+  "@hbnAsking": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnChoosePrice": "Choose the price you want.",
+  "@hbnChoosePrice": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnFirstPrice": "A first price is in: {price}",
+  "@hbnFirstPrice": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "hbnNoPriceYet": "No price yet",
+  "@hbnNoPriceYet": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnCompany": "A company",
+  "@hbnCompany": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnLeftCars": "This price is for the packages only, not the car.",
+  "@hbnLeftCars": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnLeftPackages": "This price is for the car only, not the packages.",
+  "@hbnLeftPackages": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnChooseUntil": "You can choose until {day}.",
+  "@hbnChooseUntil": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "hbnChooseCompanies": "Choose the companies",
+  "@hbnChooseCompanies": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnTodayPrices": "These are today’s prices. Items that are weighed get their final price at the counter.",
+  "@hbnTodayPrices": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnPriceAfterSend": "You see the price after you send",
+  "@hbnPriceAfterSend": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnItemsIntro": "Add each thing you will hand over. You see the prices after you send.",
+  "@hbnItemsIntro": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnItemsIntroBarrel": "Add each thing you will hand over. If a price is not shown, you get it after you send.",
+  "@hbnItemsIntroBarrel": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnPickupFee": "The pickup fee depends on the address. You see it with your price.",
+  "@hbnPickupFee": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnNobodyThatWay": "No company takes it that way. Choose the other way, or go back and change the items.",
+  "@hbnNobodyThatWay": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnNobodyPicksUp": "No company picks up at that address. Try another address, or bring it in.",
+  "@hbnNobodyPicksUp": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnErrNobody": "We are working on it. No company can take this yet. Try another way to send it, or another country.",
+  "@hbnErrNobody": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnNoPricesBody": "No price came this time. Ask again, or start a new request.",
+  "@hbnNoPricesBody": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnAgainHint": "Sends the same request again. Nothing to retype.",
+  "@hbnAgainHint": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnPriceRequest": "Price request",
+  "@hbnPriceRequest": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnOpenToAccept": "Open your request to accept this price.",
+  "@hbnOpenToAccept": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnYourPrice": "Your price: {price}",
+  "@hbnYourPrice": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "hbnStepAccept": "You accept the price. Open your request and say yes. Nothing is agreed before that.",
+  "@hbnStepAccept": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnSeeYourPrice": "See your price",
+  "@hbnSeeYourPrice": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
   }
 }

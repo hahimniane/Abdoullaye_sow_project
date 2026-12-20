@@ -28030,4 +28030,106 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get rqcYesCar => 'Oui, une voiture';
+
+  @override
+  String get hbnAskTitle => 'Recevez vos prix';
+
+  @override
+  String get hbnAskText =>
+      'Laawol envoie votre demande à des entreprises d’envoi approuvées. Elles répondent avec un prix. Vous voyez leur nom avec leur prix.';
+
+  @override
+  String get hbnSignInLine =>
+      'Vous avez un compte ? Connectez-vous pour choisir les entreprises.';
+
+  @override
+  String get hbnAsking =>
+      'Nous demandons vos prix. Vous recevrez une notification dès qu’un prix arrive.';
+
+  @override
+  String get hbnChoosePrice => 'Choisissez le prix que vous voulez.';
+
+  @override
+  String hbnFirstPrice(String price) {
+    return 'Un premier prix est arrivé : $price';
+  }
+
+  @override
+  String get hbnNoPriceYet => 'Aucun prix pour l’instant';
+
+  @override
+  String get hbnCompany => 'Une entreprise';
+
+  @override
+  String get hbnLeftCars =>
+      'Ce prix est pour les colis seulement, pas pour la voiture.';
+
+  @override
+  String get hbnLeftPackages =>
+      'Ce prix est pour la voiture seulement, pas pour les colis.';
+
+  @override
+  String hbnChooseUntil(String day) {
+    return 'Vous pouvez choisir jusqu’au $day.';
+  }
+
+  @override
+  String get hbnChooseCompanies => 'Choisissez les entreprises';
+
+  @override
+  String get hbnTodayPrices =>
+      'Ce sont les prix d’aujourd’hui. Les articles pesés reçoivent leur prix final au comptoir.';
+
+  @override
+  String get hbnPriceAfterSend => 'Vous voyez le prix après l’envoi';
+
+  @override
+  String get hbnItemsIntro =>
+      'Ajoutez chaque chose que vous remettrez. Vous voyez les prix après l’envoi.';
+
+  @override
+  String get hbnItemsIntroBarrel =>
+      'Ajoutez chaque chose que vous remettrez. Si un prix n’est pas affiché, vous le recevez après l’envoi.';
+
+  @override
+  String get hbnPickupFee =>
+      'Les frais de collecte dépendent de l’adresse. Vous les voyez avec votre prix.';
+
+  @override
+  String get hbnNobodyThatWay =>
+      'Aucune entreprise ne le prend de cette façon. Choisissez l’autre façon, ou revenez changer les articles.';
+
+  @override
+  String get hbnNobodyPicksUp =>
+      'Aucune entreprise ne vient chercher à cette adresse. Essayez une autre adresse, ou apportez-le.';
+
+  @override
+  String get hbnErrNobody =>
+      'Nous y travaillons. Aucune entreprise ne peut encore prendre cet envoi. Essayez une autre façon de l’envoyer, ou un autre pays.';
+
+  @override
+  String get hbnNoPricesBody =>
+      'Aucun prix n’est arrivé cette fois. Redemandez, ou commencez une nouvelle demande.';
+
+  @override
+  String get hbnAgainHint =>
+      'Envoie la même demande encore une fois. Rien à retaper.';
+
+  @override
+  String get hbnPriceRequest => 'Demande de prix';
+
+  @override
+  String get hbnOpenToAccept => 'Ouvrez votre demande pour accepter ce prix.';
+
+  @override
+  String hbnYourPrice(String price) {
+    return 'Votre prix : $price';
+  }
+
+  @override
+  String get hbnStepAccept =>
+      'Vous acceptez le prix. Ouvrez votre demande et dites oui. Rien n’est décidé avant.';
+
+  @override
+  String get hbnSeeYourPrice => 'Voir votre prix';
 }

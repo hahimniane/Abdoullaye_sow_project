@@ -1,3 +1,5 @@
+import '../models/destination_country.dart';
+
 /// How the business home is laid out for someone at a package-shipping
 /// business (docs/SHIPPING_SIMPLE_HOME.md, part H).
 enum ShippingHomeLayout {
@@ -47,16 +49,28 @@ ShippingHomeLayout shippingHomeLayout({
 
 /// Whether the word "Container" can be kept off the screen: the business
 /// ships by air and has never had a container that is not an air shipment.
+///
+/// [sellsSea]: it prices barrels to a country it ships to ([sellsSeaFrom]),
+/// so it sends by sea even before its first container. Mirrors
+/// `airOnlyBusiness` on the website (`air-only.ts`).
 bool airOnlyBusiness({
   required bool shipsByAir,
   required bool hasSeaContainer,
-}) => shipsByAir && !hasSeaContainer;
+  required bool sellsSea,
+}) => shipsByAir && !hasSeaContainer && !sellsSea;
 
-/// The two facts the simple home's rows depend on.
+/// Whether an active destination has a barrel price above $0. Barrels go by
+/// sea only; $0 is "the business quotes it" (docs/PRICE_ON_REQUEST.md), which
+/// an air-only business has too, so it does not count.
+bool sellsSeaFrom(Iterable<DestinationCountry> destinations) =>
+    destinations.any((d) => d.isActive && d.barrelShippingPrice > 0);
+
+/// The facts the simple home's rows depend on.
 class ShippingHomeFacts {
   const ShippingHomeFacts({
     required this.shipsByAir,
     required this.hasSeaContainer,
+    this.sellsSea = false,
   });
 
   /// What the home shows when the facts could not be read: today's behaviour
@@ -69,17 +83,24 @@ class ShippingHomeFacts {
   final bool shipsByAir;
   final bool hasSeaContainer;
 
-  bool get airOnly =>
-      airOnlyBusiness(shipsByAir: shipsByAir, hasSeaContainer: hasSeaContainer);
+  /// It prices barrels, which go by sea only ([sellsSeaFrom]).
+  final bool sellsSea;
+
+  bool get airOnly => airOnlyBusiness(
+    shipsByAir: shipsByAir,
+    hasSeaContainer: hasSeaContainer,
+    sellsSea: sellsSea,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is ShippingHomeFacts &&
       other.shipsByAir == shipsByAir &&
-      other.hasSeaContainer == hasSeaContainer;
+      other.hasSeaContainer == hasSeaContainer &&
+      other.sellsSea == sellsSea;
 
   @override
-  int get hashCode => Object.hash(shipsByAir, hasSeaContainer);
+  int get hashCode => Object.hash(shipsByAir, hasSeaContainer, sellsSea);
 }
 
 /// The places the simple home lists, top to bottom.

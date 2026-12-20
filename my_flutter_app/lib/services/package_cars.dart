@@ -252,9 +252,13 @@ Map<String, Object?> carPiecePayload(BasketCar car) {
 // ---------------------------------------------------------------------------
 
 /// Whether to offer the Car group at all: at least one business here takes
-/// cars (never a dead end). [takes] answers for one business.
-bool carsOffered<T>(Iterable<T> options, bool Function(T) takes) =>
-    options.any(takes);
+/// cars (never a dead end). [takes] answers for one business, about the
+/// country: a car never goes by air ([mode]), whoever ships it by sea.
+bool carsOffered<T>(
+  Iterable<T> options,
+  bool Function(T) takes, {
+  required String mode,
+}) => mode != 'air' && options.any(takes);
 
 /// A request to ONE business that does not take cars while a car is in the
 /// basket: the customer must remove the car or pick another company (a car is

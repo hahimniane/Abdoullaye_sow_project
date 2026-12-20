@@ -27,7 +27,7 @@ import '../services/container_feed_plan.dart';
 import '../services/container_manifest.dart';
 import '../services/container_packages.dart';
 import '../services/container_ship.dart';
-import '../services/shipping_home.dart' show airOnlyBusiness;
+import '../services/shipping_home.dart' show airOnlyBusiness, sellsSeaFrom;
 import '../services/known_car_lookup.dart';
 import '../services/line_resend.dart';
 import '../services/line_pieces.dart';
@@ -720,6 +720,9 @@ class _ContainersScreenState extends State<ContainersScreen> {
   /// [_waitingGate] at the latest, so the screen always resolves.
   bool _businessLoaded = false;
   bool _destinationsLoaded = false;
+
+  /// They were really read: a read that failed says nothing about barrels.
+  bool _destinationsRead = false;
   bool _customersReady = false;
   bool _gateOpen = false;
   Timer? _gateTimer;
@@ -776,6 +779,7 @@ class _ContainersScreenState extends State<ContainersScreen> {
       _businessName = seeded.businessName;
       _proofSettings = seeded.proofSettings;
       _businessLoaded = _destinationsLoaded = _customersReady = true;
+      _destinationsRead = true;
       return;
     }
     _feed = ContainerFeed(id)..addListener(_onFeed);
@@ -852,6 +856,7 @@ class _ContainersScreenState extends State<ContainersScreen> {
       setState(() {
         _destinations = list;
         _destinationsLoaded = true;
+        _destinationsRead = true;
       });
     }, onError: (_) {
       if (mounted) setState(() => _destinationsLoaded = true);
@@ -996,14 +1001,17 @@ class _ContainersScreenState extends State<ContainersScreen> {
     _openDetail(created);
   }
 
-  /// Whether the business ships by air and has never had a container that
-  /// is not an air shipment, by the feed this screen holds. Not before the
-  /// feed has answered: an empty list is not a list of air shipments.
+  /// Whether the business ships by air, has never had a container that is
+  /// not an air shipment, by the feed this screen holds, and prices no
+  /// barrels. Not before both have answered: an empty list is not a list of
+  /// air shipments, nor of countries without barrels.
   bool get _airOnly =>
       _feed.loaded &&
+      _destinationsRead &&
       airOnlyBusiness(
         shipsByAir: _proofSettings.shipsByAir,
         hasSeaContainer: _containers.any((c) => !c.isAir),
+        sellsSea: sellsSeaFrom(_destinations),
       );
 
   @override

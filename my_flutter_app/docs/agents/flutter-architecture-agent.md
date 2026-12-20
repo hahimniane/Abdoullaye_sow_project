@@ -615,6 +615,13 @@ Add future project conventions and repeated architectural decisions here.
   unavailable" stop for real accounts only. Any new startup or role check
   that reads the profile asks `isAnonymous` first; a stop there leaves the
   guest on the opening screen forever.
+- A server answer that depends on who is asking (Send a package: company names
+  hidden from a guest, docs/HIDE_BUSINESS_NAMES.md) is read again when somebody
+  signs in or out while the screen is open: drop what was read in
+  `didChangeDependencies` (before the next frame), take only the last read (a
+  ticket), keep what the person typed and fit it to the new answer. The app
+  says what it can do (`requestOptionsAbilities`) and follows `namesHidden`; it
+  never decides from the account itself.
 
 ## Country picker: served first, then every country (waitlist)
 

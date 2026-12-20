@@ -152,8 +152,11 @@ RequestCatalog buildRequestCatalog(
         if (cents is num && cents > 0) rates.add(e.key.toString());
       }
     }
-    final price = option.barrelPriceCents;
-    if (mode != 'air' && price != null && price > 0) barrel = true;
+    // Names hidden: what is weighed, with no rate in it.
+    for (final id in route?['weightCategories'] as List? ?? const []) {
+      rates.add(id.toString());
+    }
+    if (mode != 'air' && option.takesBarrels) barrel = true;
   }
   final items = [
     for (final key in labels.keys)
@@ -174,6 +177,53 @@ RequestCatalog buildRequestCatalog(
     ],
     barrel: barrel,
     weightUnit: unit,
+  );
+}
+
+/// Every row of a hidden list as one company nobody names (docs/
+/// HIDE_BUSINESS_NAMES.md): what any of them can take by [mode]. The request
+/// to everyone is built from it like any other ([basketDrafts]); the server
+/// then gives each company the pieces it takes. Null for an empty list.
+/// Mirrors `anyCompany` on the website.
+RequestOption? anyCompany(Iterable<RequestOption> options, String mode) {
+  final rows = options.toList();
+  if (rows.isEmpty) return null;
+  final base = rows.firstWhere((o) => !o.carsOnly, orElse: () => rows.first);
+  final items = <String, Map<String, dynamic>>{};
+  final weighed = <String>{};
+  for (final row in rows) {
+    final route = row.routeFor(mode);
+    for (final raw in route?['items'] as List? ?? const []) {
+      if (raw is! Map) continue;
+      items.putIfAbsent(
+        (raw['id'] ?? '').toString(),
+        () => {for (final e in raw.entries) e.key.toString(): e.value},
+      );
+    }
+    for (final id in route?['weightCategories'] as List? ?? const []) {
+      weighed.add(id.toString());
+    }
+  }
+  return RequestOption(
+    businessId: base.businessId,
+    businessName: base.businessName,
+    countryId: base.countryId,
+    countryName: base.countryName,
+    takesBarrels: rows.any((o) => o.takesBarrels),
+    bringInAvailable: rows.any((o) => o.bringInAvailable),
+    collectAvailable: rows.any((o) => o.collectAvailable),
+    shipsByAir: rows.any((o) => o.shipsByAir),
+    shipsBySea: rows.any((o) => o.shipsBySea),
+    takesCars: carsOffered(rows, (o) => o.takesCars, mode: mode),
+    carsOnly: rows.every((o) => o.carsOnly),
+    routes: {
+      mode: {
+        'items': [...items.values],
+        'perLbCents': const <String, dynamic>{},
+        'boxPricesCents': const <String, dynamic>{},
+        'weightCategories': [...weighed],
+      },
+    },
   );
 }
 

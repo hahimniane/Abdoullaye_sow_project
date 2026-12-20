@@ -48,6 +48,8 @@ const askRefusalReasons = <String>[
   'ask_unavailable',
   'ask_too_few',
   'ask_too_many',
+  // docs/HIDE_BUSINESS_NAMES.md: no company can take it yet.
+  'ask_nobody',
   'ask_open',
   'ask_not_found',
   'ask_closed',
@@ -341,6 +343,8 @@ class AskOffer {
     this.raises = const [],
     this.bargain = BargainView.none,
     this.messages = RequestMessagesView.none,
+    this.anonymous = false,
+    this.leftOut = '',
   });
 
   factory AskOffer.fromMap(Object? value) {
@@ -383,8 +387,21 @@ class AskOffer {
       raises: AskPriceRaise.listOf(m['raises']),
       bargain: BargainView.fromMap(m),
       messages: RequestMessagesView.fromMap(m),
+      anonymous: _bool(m['anonymous']),
+      leftOut: const ['cars', 'packages'].contains(_text(m['leftOut']))
+          ? _text(m['leftOut'])
+          : '',
     );
   }
+
+  /// A company that asked something and has not answered with a price: the
+  /// server says nothing else about it, not even its name (docs/
+  /// HIDE_BUSINESS_NAMES.md).
+  final bool anonymous;
+
+  /// What it was never asked to price, because it does not take it: `cars`,
+  /// `packages` or ''. Its price is for the rest only.
+  final String leftOut;
 
   /// Voice and typed messages with this business (docs/REQUEST_VOICE.md).
   final RequestMessagesView messages;
@@ -404,6 +421,9 @@ class AskOffer {
 
   /// Its price leaves items out.
   bool get partial => declined.isNotEmpty;
+
+  /// Its price is for everything the customer sends.
+  bool get forEverything => !partial && leftOut.isEmpty;
 
   /// The raise to show beside its price now.
   AskPriceRaise? get raise => currentPriceRaise(raises, totalCents);
@@ -559,6 +579,7 @@ class PackageAsk {
     this.canCancel = false,
     this.nextAskToken = '',
     this.photoAskOpen = false,
+    this.namesHidden = false,
     this.skew = Duration.zero,
   });
 
@@ -602,6 +623,7 @@ class PackageAsk {
       canCancel: _bool(m['canCancel']),
       nextAskToken: _text(m['nextAskToken']),
       photoAskOpen: _bool(m['photoAskOpen']),
+      namesHidden: _bool(m['namesHidden']),
       skew: serverNow == null || deviceNow == null
           ? Duration.zero
           : serverNow.difference(deviceNow),
@@ -646,6 +668,14 @@ class PackageAsk {
   /// The customer sent "now, photo later" and no photo has arrived yet:
   /// the page offers to add it (`addPackageRequestPhotoByToken {askToken}`).
   final bool photoAskOpen;
+
+  /// The companies are not named before they answer with a price, and who was
+  /// asked is never said (docs/HIDE_BUSINESS_NAMES.md).
+  final bool namesHidden;
+
+  /// Nobody sent a price yet and nothing may be said about who was asked:
+  /// there is nothing to sort, hold or choose.
+  bool get stillAsking => namesHidden && pricedCount <= 0;
 
   /// Server time minus the phone's at the moment it answered.
   final Duration skew;
@@ -732,7 +762,7 @@ List<AskOffer> sortOffers(Iterable<AskOffer> offers, {String sort = 'price'}) {
       // A price for everything before a price for some of it
       // (docs/REQUEST_FIXES.md §3): they are not the same offer.
       within = (a, b) {
-        final c = (a.partial ? 1 : 0) - (b.partial ? 1 : 0);
+        final c = (a.forEverything ? 0 : 1) - (b.forEverything ? 0 : 1);
         return c != 0 ? c : total(a) - total(b);
       };
   }
@@ -764,7 +794,7 @@ class AskHighlights {
     // "Lowest price" goes to a price for everything when there is one.
     final whole = [
       for (final o in priced)
-        if (!o.partial) o,
+        if (o.forEverything) o,
     ];
     final lowest = (whole.isEmpty ? priced : whole).reduce(
       (a, b) => (b.totalCents ?? 1 << 52) < (a.totalCents ?? 1 << 52) ? b : a,
@@ -964,11 +994,42 @@ Map<String, Object?> submitAskPayload(
   bool photoLater = false,
 }) {
   assert(drafts.isNotEmpty);
-  final first = drafts.first;
+  return {
+    ..._askCommon(drafts.first, photoLater: photoLater),
+    'businessIds': [for (final d in drafts) d.businessId],
+    'piecesByBusiness': {
+      for (final d in drafts)
+        d.businessId: [for (final p in d.pieces) requestPiecePayload(p)],
+    },
+    'photoBusinessId': photoBusinessId,
+  };
+}
+
+/// The folder the photos of a request to every company go to: no company is
+/// known when they are added (docs/HIDE_BUSINESS_NAMES.md).
+const askAllPhotoFolder = 'all';
+
+/// The body of a request to every company that can take it, while their names
+/// are hidden: one list of pieces and no company in it. The server picks who
+/// is asked and what each one prices.
+Map<String, Object?> submitAskAllPayload(
+  RequestDraft draft, {
+  bool photoLater = false,
+}) => {
+  ..._askCommon(draft, photoLater: photoLater),
+  'askAll': true,
+  'pieces': [for (final p in draft.pieces) requestPiecePayload(p)],
+  'photoBusinessId': askAllPhotoFolder,
+};
+
+/// What both kinds of ask say: where, how, who, in which language.
+Map<String, Object?> _askCommon(
+  RequestDraft first, {
+  required bool photoLater,
+}) {
   final collect = first.handoff == requestHandoffCollect;
   return {
     'ask': true,
-    'businessIds': [for (final d in drafts) d.businessId],
     'destinationCountryId': first.destinationCountryId,
     'handoff': first.handoff,
     if (first.shipMode.isNotEmpty) 'shipMode': first.shipMode,
@@ -982,11 +1043,6 @@ Map<String, Object?> submitAskPayload(
       'name': first.receiverName.trim(),
       'phoneE164': first.receiverPhone.trim(),
     },
-    'piecesByBusiness': {
-      for (final d in drafts)
-        d.businessId: [for (final p in d.pieces) requestPiecePayload(p)],
-    },
-    'photoBusinessId': photoBusinessId,
     'language': first.language,
     'idempotencyKey': first.idempotencyKey,
     if (photoLater) 'photoLater': true,
@@ -1005,6 +1061,7 @@ class AskSubmitted {
     this.endsAtMs,
     this.skipped = const [],
     this.replayed = false,
+    this.namesHidden = false,
   });
 
   factory AskSubmitted.fromResponse(Object? data) {
@@ -1026,6 +1083,7 @@ class AskSubmitted {
             ),
       ],
       replayed: _bool(m['replayed']),
+      namesHidden: _bool(m['namesHidden']),
     );
   }
 
@@ -1040,6 +1098,9 @@ class AskSubmitted {
   final int? endsAtMs;
   final List<AskSkipped> skipped;
   final bool replayed;
+
+  /// Nobody may be told who was asked, nor how many ([count] is then 0).
+  final bool namesHidden;
 
   DateTime? get answerBy => answerByMs == null
       ? null

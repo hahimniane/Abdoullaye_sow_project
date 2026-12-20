@@ -73,13 +73,14 @@ ContainersScreenSeed _seed({
   List<ContainerLine> lines = const [],
   PackageProofSettings settings = const PackageProofSettings(shipsByAir: true),
   FakePackageRequests? fake,
+  List<DestinationCountry> destinations = _destinations,
 }) => ContainersScreenSeed(
   feed: ContainerFeed.fixed('b1', containers: containers, lines: lines),
   requests: PackageRequestFeed(
     'b1',
     service: fake ?? (FakePackageRequests()..initialOpen = []),
   ),
-  destinations: _destinations,
+  destinations: destinations,
   businessName: 'Test Air Cargo',
   proofSettings: settings,
 );
@@ -280,6 +281,27 @@ void main() {
       expect(find.byKey(const Key('line-save')), findsNothing);
       await tester.pump(const Duration(seconds: 1));
       expect(find.byKey(const Key('line-save')), findsNothing);
+    });
+
+    testWidgets('a business that prices barrels is asked Sea · Air before its '
+        'first sea container', (tester) async {
+      await _pump(
+        tester,
+        _seed(
+          containers: [_box('c1')],
+          destinations: const [
+            DestinationCountry(
+              id: 'guinea',
+              name: 'Guinea',
+              isMain: true,
+              isActive: true,
+              barrelShippingPrice: 150,
+            ),
+          ],
+        ),
+        registerOnOpen: true,
+      );
+      expect(find.byKey(const Key('ship-mode-choice')), findsOneWidget);
     });
 
     testWidgets('registerOnOpen with sea packages offers Sea · Air', (

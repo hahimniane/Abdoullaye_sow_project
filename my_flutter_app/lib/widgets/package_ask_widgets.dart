@@ -31,6 +31,20 @@ String askMomentText(DateTime instant, String locale) {
   return '${displayWeekdayMonthDay(wall, locale)}, ${displayTime(wall, locale)}';
 }
 
+/// What a company is called on the customer's page: "A company" while it only
+/// asked something and its name is kept back (docs/HIDE_BUSINESS_NAMES.md).
+String askOfferName(AppLocalizations l10n, AskOffer offer) =>
+    offer.anonymous ? l10n.hbnCompany : offer.businessName;
+
+/// "This price is for the packages only, not the car.", '' when the company
+/// was asked for everything.
+String askLeftOutText(AppLocalizations l10n, AskOffer offer) =>
+    switch (offer.leftOut) {
+      'cars' => l10n.hbnLeftCars,
+      'packages' => l10n.hbnLeftPackages,
+      _ => '',
+    };
+
 /// "Fri, Dec 4" in the shop's clock.
 String askDayText(DateTime instant, String locale) =>
     displayWeekdayMonthDay(easternWallAsLocal(instant), locale);
@@ -103,7 +117,11 @@ class AskOpenBlock extends StatelessWidget {
             RequestBadge(
               key: const Key('ask-open-to'),
               icon: Icons.groups_outlined,
-              label: l10n.askOpenTo(ask.count),
+              // One company alone is asked: never "1 businesses", and it is
+              // not told that it is alone (docs/HIDE_BUSINESS_NAMES.md).
+              label: ask.count == 1
+                  ? l10n.hbnPriceRequest
+                  : l10n.askOpenTo(ask.count),
             ),
             if (askListPriceSent(request))
               RequestBadge(

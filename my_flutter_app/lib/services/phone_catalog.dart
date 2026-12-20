@@ -520,6 +520,34 @@ PhoneBrand? phoneBrandById(String id) {
 String phoneWords(PhoneBrand brand, String model) =>
     brand.prefix.isEmpty ? model : '${brand.prefix} $model';
 
+/// The brand as it is put before words the customer typed: "Samsung",
+/// "iPhone".
+String _brandLead(PhoneBrand brand) =>
+    brand.prefix.isEmpty ? brand.name : brand.prefix;
+
+/// What is kept for words typed under a brand that was picked: the brand
+/// stays with them ("iPhone 13 Pro Max 256", never "13 Pro Max 256"), and is
+/// not said twice when they already name it. Nothing typed keeps the brand.
+String typedPhoneWords(PhoneBrand? brand, String typed) {
+  if (brand == null) return typed;
+  final words = typed.trimLeft();
+  if (words.isEmpty) return brand.name;
+  final key = phoneKey(words);
+  final named = _brandLead(
+    brand,
+  ).split('/').any((part) => key.contains(phoneKey(part)));
+  return named ? words : '${_brandLead(brand)} $words';
+}
+
+/// What the customer typed in [kept] ([typedPhoneWords] read back): the words
+/// without the brand the list above already shows.
+String typedPhonePart(PhoneBrand? brand, String kept) {
+  if (brand == null) return kept;
+  if (kept == brand.name) return '';
+  final lead = '${_brandLead(brand)} ';
+  return kept.startsWith(lead) ? kept.substring(lead.length) : kept;
+}
+
 /// What the two lists show for the words kept in the form:
 ///  - brand '': nothing chosen yet;
 ///  - model '': only the brand is known ("I don't know the model");

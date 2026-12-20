@@ -90,13 +90,20 @@ enum RequestStep { where, items, handoff, compare, when, people }
 /// comparison (5 steps), the general form has one (6). A day and time the
 /// business arranges itself (or a request asked of several businesses) keeps
 /// its number: the form jumps past it, and the last part is always
-/// "Step N of N". Mirrors the website's `package-progress.ts`.
-List<RequestStep> requestStepPath({required bool viaBusiness}) => [
+/// "Step N of N". While company names are hidden ([namesHidden],
+/// docs/HIDE_BUSINESS_NAMES.md) there is nothing to compare and the day comes
+/// after a price (4). Mirrors the website's `package-progress.ts`.
+List<RequestStep> requestStepPath({
+  required bool viaBusiness,
+  bool namesHidden = false,
+}) => [
   RequestStep.where,
   RequestStep.items,
   RequestStep.handoff,
-  if (!viaBusiness) RequestStep.compare,
-  RequestStep.when,
+  if (viaBusiness || !namesHidden) ...[
+    if (!viaBusiness) RequestStep.compare,
+    RequestStep.when,
+  ],
   RequestStep.people,
 ];
 
@@ -125,8 +132,12 @@ class RequestProgress {
 RequestProgress? requestProgressOf(
   RequestStep step, {
   required bool viaBusiness,
+  bool namesHidden = false,
 }) {
-  final path = requestStepPath(viaBusiness: viaBusiness);
+  final path = requestStepPath(
+    viaBusiness: viaBusiness,
+    namesHidden: namesHidden,
+  );
   final at = path.indexOf(step);
   return at < 0 ? null : RequestProgress(at + 1, path.length);
 }
@@ -142,10 +153,13 @@ RequestStep currentRequestStep({
   required bool businessChosen,
   required bool skipsWhen,
   required bool whenAnswered,
+  bool namesHidden = false,
 }) {
   if (!countryAndModeChosen) return RequestStep.where;
   if (!hasItems) return RequestStep.items;
   if (!handoffChosen || !pricesShown) return RequestStep.handoff;
+  // Nobody to choose and no day to pick before a price comes.
+  if (namesHidden) return RequestStep.people;
   if (!businessChosen) return RequestStep.compare;
   if (!skipsWhen && !whenAnswered) return RequestStep.when;
   return RequestStep.people;

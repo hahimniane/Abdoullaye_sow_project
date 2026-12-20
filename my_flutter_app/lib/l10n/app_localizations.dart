@@ -46307,6 +46307,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Yes, a car'**
   String get rqcYesCar;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Get your prices'**
+  String get hbnAskTitle;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol sends your request to approved shipping companies. They answer with a price. You see their name with their price.'**
+  String get hbnAskText;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Have an account? Sign in to choose the companies.'**
+  String get hbnSignInLine;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'We are asking for your prices. You will get a notification as soon as one arrives.'**
+  String get hbnAsking;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the price you want.'**
+  String get hbnChoosePrice;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A first price is in: {price}'**
+  String hbnFirstPrice(String price);
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No price yet'**
+  String get hbnNoPriceYet;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A company'**
+  String get hbnCompany;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This price is for the packages only, not the car.'**
+  String get hbnLeftCars;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This price is for the car only, not the packages.'**
+  String get hbnLeftPackages;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You can choose until {day}.'**
+  String hbnChooseUntil(String day);
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the companies'**
+  String get hbnChooseCompanies;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'These are today’s prices. Items that are weighed get their final price at the counter.'**
+  String get hbnTodayPrices;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You see the price after you send'**
+  String get hbnPriceAfterSend;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Add each thing you will hand over. You see the prices after you send.'**
+  String get hbnItemsIntro;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Add each thing you will hand over. If a price is not shown, you get it after you send.'**
+  String get hbnItemsIntroBarrel;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The pickup fee depends on the address. You see it with your price.'**
+  String get hbnPickupFee;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No company takes it that way. Choose the other way, or go back and change the items.'**
+  String get hbnNobodyThatWay;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No company picks up at that address. Try another address, or bring it in.'**
+  String get hbnNobodyPicksUp;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'We are working on it. No company can take this yet. Try another way to send it, or another country.'**
+  String get hbnErrNobody;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No price came this time. Ask again, or start a new request.'**
+  String get hbnNoPricesBody;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sends the same request again. Nothing to retype.'**
+  String get hbnAgainHint;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price request'**
+  String get hbnPriceRequest;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Open your request to accept this price.'**
+  String get hbnOpenToAccept;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price: {price}'**
+  String hbnYourPrice(String price);
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You accept the price. Open your request and say yes. Nothing is agreed before that.'**
+  String get hbnStepAccept;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'See your price'**
+  String get hbnSeeYourPrice;
 }
 
 class _AppLocalizationsDelegate

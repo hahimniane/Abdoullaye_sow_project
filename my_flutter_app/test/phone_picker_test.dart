@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/services/package_inside.dart';
+import 'package:my_flutter_app/services/phone_catalog.dart';
 import 'package:my_flutter_app/services/request_check.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/lot_sheets.dart';
@@ -136,6 +137,41 @@ void main() {
     await tester.pump();
     expect(_sent(draft), 'Tecno');
     expect(find.byKey(_typed), findsOneWidget);
+  });
+
+  testWidgets('a model typed under a brand keeps the brand', (tester) async {
+    final draft = _phone();
+    await _pump(tester, draft);
+    await _pick(tester, _brand, 'iPhone');
+    await _pick(tester, _model, 'Not in the list');
+    await tester.enterText(find.byKey(_typed), '13 Pro Max 256');
+    await tester.pump();
+    // The business reads which phone it is; the box shows what was typed.
+    expect(_sent(draft), 'iPhone 13 Pro Max 256');
+    expect(_box(tester), '13 Pro Max 256');
+    // Back later: the brand is in its list, not twice in the box.
+    await tester.pumpWidget(const SizedBox());
+    final again = _reopened(draft);
+    await _pump(tester, again);
+    expect(_value(tester, _brand), 'iPhone');
+    expect(_box(tester), '13 Pro Max 256');
+    expect(_sent(again), 'iPhone 13 Pro Max 256');
+  });
+
+  test('the brand is added once, and read back out', () {
+    final samsung = phoneBrandById('samsung')!;
+    expect(typedPhoneWords(samsung, 'SM-G99'), 'Samsung SM-G99');
+    expect(typedPhoneWords(samsung, 'samsung s99'), 'samsung s99');
+    expect(typedPhoneWords(samsung, '  '), 'Samsung');
+    expect(typedPhonePart(samsung, 'Samsung SM-G99'), 'SM-G99');
+    expect(typedPhonePart(samsung, 'Samsung'), '');
+    // Two names for one brand: either one already says it.
+    final xiaomi = phoneBrandById('xiaomi')!;
+    expect(typedPhoneWords(xiaomi, 'Redmi Note 99'), 'Redmi Note 99');
+    expect(typedPhoneWords(xiaomi, 'Xiaomi 99'), 'Xiaomi 99');
+    // Another brand: the customer's words, as typed.
+    expect(typedPhoneWords(null, 'Fairphone 5'), 'Fairphone 5');
+    expect(typedPhonePart(null, 'Fairphone 5'), 'Fairphone 5');
   });
 
   testWidgets('another brand is typed, and stays optional', (tester) async {

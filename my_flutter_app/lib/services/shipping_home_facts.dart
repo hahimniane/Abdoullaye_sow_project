@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/destination_country.dart';
 import 'business_activity_queries.dart';
 import 'shipping_home.dart';
 
-/// Reads the two facts the simple shipping home needs for [businessId]. A
+/// Reads the facts the simple shipping home needs for [businessId]. A
 /// fake stands in for it in widget tests.
 typedef ShippingHomeFactsLoader =
     Future<ShippingHomeFacts> Function(String businessId);
@@ -24,6 +25,9 @@ const shippingHomeFactsTimeout = Duration(seconds: 10);
 /// are deleted for real, so they never count. A business that does not ship
 /// by air is not air-only whatever its containers are, so the counts are
 /// skipped for it.
+///
+/// A business with no sea container that prices barrels is not air-only
+/// either, so its destinations (a handful of documents) are read then.
 ///
 /// Throws when a read fails; the home turns that into
 /// [ShippingHomeFacts.unknown].
@@ -44,5 +48,19 @@ Future<ShippingHomeFacts> loadShippingHomeFacts(
   ]);
   final all = counts[0].count ?? 0;
   final air = counts[1].count ?? 0;
-  return ShippingHomeFacts(shipsByAir: true, hasSeaContainer: all > air);
+  if (all > air) {
+    return const ShippingHomeFacts(shipsByAir: true, hasSeaContainer: true);
+  }
+  final destinations = await firestore
+      .collection('businesses')
+      .doc(id)
+      .collection('destinationCountries')
+      .get();
+  return ShippingHomeFacts(
+    shipsByAir: true,
+    hasSeaContainer: false,
+    sellsSea: sellsSeaFrom([
+      for (final d in destinations.docs) DestinationCountry.fromFirestore(d),
+    ]),
+  );
 }

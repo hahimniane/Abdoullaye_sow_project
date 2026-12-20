@@ -312,6 +312,22 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   bool _loading = true;
   Timer? _safety;
 
+  /// Only the last read of the options counts: one asked for a guest never
+  /// lands after the customer signed in, nor the other way round.
+  int _loadTicket = 0;
+
+  /// The account the options were read for, '' for a guest; null before the
+  /// first build (docs/HIDE_BUSINESS_NAMES.md rule 9).
+  String? _audience;
+
+  /// The customer came back from signing in on the last step: the companies
+  /// to choose come into view once they are here.
+  bool _showCompanies = false;
+
+  /// Said at the top of the form: nobody can take the request, so the
+  /// country, the way or the items have to change.
+  String _topNote = '';
+
   String _countryId = '';
   String _mode = '';
 
@@ -446,6 +462,54 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _watchAudience();
+  }
+
+  @override
+  void didUpdateWidget(PackageRequestFormScreen old) {
+    super.didUpdateWidget(old);
+    _watchAudience();
+  }
+
+  /// Somebody signed in or out while the form is open: the server may answer
+  /// the other one differently (company names shown or hidden), so what was
+  /// read for the last one is dropped at once and read again. What the
+  /// customer typed stays.
+  void _watchAudience() {
+    final uid = (widget.customer ?? RequestCustomer.of(context))?.uid ?? '';
+    final before = _audience;
+    _audience = uid;
+    if (before == null || before == uid) return;
+    _options = null;
+    _offeredDraft = null;
+    _quotes = null;
+    _quotesAddress = '';
+    _quoteError = null;
+    _askTicks = null;
+    _checkShown = null;
+    _topNote = '';
+    _setBusiness('');
+    // Photos already sent went to the other one's folder.
+    for (final photos in _photoLists) {
+      for (final photo in photos) {
+        photo
+          ..path = ''
+          ..uploadedFor = '';
+      }
+    }
+    unawaited(_load());
+  }
+
+  /// Signed in to an account (a guest session is not one).
+  bool get _hasAccount => (_audience ?? '').isNotEmpty;
+
+  /// The server keeps the companies back until they answer with a price
+  /// (docs/HIDE_BUSINESS_NAMES.md): no comparison and no day to pick.
+  bool get _namesHidden => _options?.namesHidden ?? false;
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The phone may kill the app from here: keep the answers now.
     if (state != AppLifecycleState.resumed) _flushDraft();
@@ -484,6 +548,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   }
 
   Future<void> _load() async {
+    final ticket = ++_loadTicket;
     setState(() {
       _loading = true;
       _loadError = null;
@@ -491,7 +556,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     // A call that never answers is a spinner that never stops.
     _safety?.cancel();
     _safety = Timer(const Duration(seconds: 20), () {
-      if (mounted && _loading) {
+      if (mounted && _loading && ticket == _loadTicket) {
         setState(() {
           _loading = false;
           _loadError = const RequestFailure(
@@ -502,17 +567,19 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     });
     try {
       final options = await _service.listOptions(slug: widget.slug);
-      if (!mounted) return;
+      if (!mounted || ticket != _loadTicket) return;
       _safety?.cancel();
       setState(() {
         _options = options;
         _loading = false;
         final countries = options.countries;
+        if (_countryId.isNotEmpty) _fitAnswers();
         if (countries.length == 1) _pickCountryId(countries.first.id);
       });
       unawaited(_offerDraft());
+      if (_showCompanies) _goToCompanies();
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || ticket != _loadTicket) return;
       _safety?.cancel();
       setState(() {
         _loadError = error;
@@ -858,7 +925,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// The Car group exists only where a business takes cars (never a dead
   /// end), for the country and mode chosen.
   bool get _carsOk =>
-      kOneDoorCars && carsOffered<RequestOption>(_offered, (o) => o.takesCars);
+      kOneDoorCars &&
+      carsOffered<RequestOption>(_offered, (o) => o.takesCars, mode: _mode);
 
   /// Some business anywhere takes cars: the form's title says so.
   bool get _carsAnywhere =>
@@ -866,6 +934,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       carsOffered<RequestOption>(
         _options?.options ?? const [],
         (o) => o.takesCars,
+        mode: 'sea',
       );
 
   void _clearCars() {
@@ -991,6 +1060,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   );
 
   ComparisonRow? _chosenRow(List<ComparisonRow> rows) {
+    // A row with no company behind it is never a choice.
+    if (_namesHidden) return null;
     for (final r in rows) {
       if (r.option.businessId == _businessId && r.available) return r;
     }
@@ -1007,6 +1078,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// form did not come through a business's own link, and the customer can
   /// choose two or more businesses.
   bool _askActive(List<ComparisonRow> shown) =>
+      !_namesHidden &&
       _handoff.isNotEmpty &&
       (_handoff != requestHandoffCollect || _quotesFresh) &&
       _basket.hasPriceable &&
@@ -1015,6 +1087,24 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         fromBusinessLink: _fromBusinessLink,
         rows: shown,
       );
+
+  /// Names hidden: the request to everyone who can take it, as one row with
+  /// no company in it; null when nobody takes these items this way (or there
+  /// is nothing to send yet).
+  ComparisonRow? _everyoneRow(List<ComparisonRow> rows) {
+    if (!_namesHidden || !_basket.hasPriceable) return null;
+    if (_handoff == requestHandoffCollect && !_quotesFresh) return null;
+    if (!rows.any((r) => r.available)) return null;
+    final any = anyCompany(_offered, _mode);
+    if (any == null) return null;
+    return comparisonRows(
+      options: [any],
+      mode: _mode,
+      catalog: _theCatalog,
+      basket: _basket,
+      handoff: _handoff,
+    ).firstOrNull;
+  }
 
   /// The rows on screen: the first five until "Show more" (a business the
   /// customer chose or ticked is never hidden). Nothing counts the rest.
@@ -1039,6 +1129,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// Keeps the chosen business one the customer can still choose, and picks
   /// the only one there is.
   void _reconcileBusiness() {
+    if (_namesHidden) return _setBusiness('');
     final ready =
         _handoff == requestHandoffBringIn ||
         (_handoff == requestHandoffCollect && _quotesFresh);
@@ -1074,8 +1165,29 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     return null;
   }
 
+  /// The answers already given, against options read again: a way, item or
+  /// hand-over no longer on offer is left out, the rest stays.
+  void _fitAnswers() {
+    _catalogFor = '';
+    if (_mode.isEmpty || !anyOfferedForMode(_countryOptions, _mode)) {
+      _mode = _modeForCountry();
+    }
+    if (_mode.isNotEmpty) {
+      _dropUnoffered();
+      final offered = _offered;
+      if (_handoff == requestHandoffBringIn &&
+              !offered.any((o) => o.bringInAvailable) ||
+          _handoff == requestHandoffCollect &&
+              !offered.any((o) => o.collectAvailable)) {
+        _handoff = '';
+      }
+    }
+    _reconcileBusiness();
+  }
+
   void _pickCountryId(String id) {
     if (id == _countryId) return;
+    _topNote = '';
     _countryId = id;
     _qty.clear();
     for (final w in _weights) {
@@ -1163,12 +1275,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   }
 
   /// Brings a part of the form that is ABOVE back into view (the last look's
-  /// Change, a refused Send). A section far off-screen is not built in this
-  /// lazy list, so walk up until it is (a handful of frames at most).
+  /// Change, a refused Send), or BELOW ([down]: a form shown again from its
+  /// top). A section far off-screen is not built in this lazy list, so walk
+  /// until it is (a handful of frames at most).
   void _scrollBackTo(
     GlobalKey key, {
     VoidCallback? then,
     double alignment = 0.05,
+    bool down = false,
   }) {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       for (var step = 0; step < 24; step++) {
@@ -1185,12 +1299,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           return;
         }
         final position = _formScroll.position;
-        if (position.pixels <= 0) return;
+        if (down
+            ? position.pixels >= position.maxScrollExtent
+            : position.pixels <= 0) {
+          return;
+        }
+        final page = position.viewportDimension * (down ? 0.75 : -0.75);
         _formScroll.jumpTo(
-          (position.pixels - position.viewportDimension * 0.75).clamp(
-            0.0,
-            position.maxScrollExtent,
-          ),
+          (position.pixels + page).clamp(0.0, position.maxScrollExtent),
         );
         await WidgetsBinding.instance.endOfFrame;
       }
@@ -1201,8 +1317,20 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
 
   void _pickMode(String mode) {
     if (mode == _mode) return;
+    _topNote = '';
     _mode = mode;
-    // Keep what the other mode's catalog also has.
+    _dropUnoffered();
+    _businessId = '';
+    _askTicks = null;
+    _errors = {};
+    _banner = '';
+    _reconcileBusiness();
+    _addStartCar();
+    _addStartBarrel();
+  }
+
+  /// Keeps what the catalog of the mode chosen also has.
+  void _dropUnoffered() {
     final catalog = _theCatalog;
     _qty.removeWhere((key, _) => catalog.item(key) == null);
     _weights.removeWhere((w) {
@@ -1212,16 +1340,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     });
     if (!catalog.barrel) _barrels = 0;
     // Box sizes are Sea only.
-    if (mode == 'air') _boxes.clear();
+    if (_mode == 'air') _boxes.clear();
     // Cars stay only where some business at this mode still takes them.
     if (!_carsOk) _clearCars();
-    _businessId = '';
-    _askTicks = null;
-    _errors = {};
-    _banner = '';
-    _reconcileBusiness();
-    _addStartCar();
-    _addStartBarrel();
   }
 
   bool get _canAddPiece => _basket.pieceCount < requestMaxPieces;
@@ -1429,6 +1550,17 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       setState(() => _errors = {..._errors, 'pickup_address_required'});
       return;
     }
+    if (_namesHidden) {
+      // No fee to show and nobody to compare: a company gives its fee with
+      // its price. The address is in, so the last step shows.
+      setState(() {
+        _quotes = const {};
+        _quotesAddress = address;
+        _errors = {..._errors}..remove('pickup_address_required');
+      });
+      _showComparison();
+      return;
+    }
     final ids = [
       for (final o in _offered)
         if (o.collectAvailable) o.businessId,
@@ -1583,15 +1715,17 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     setState(() => photos.add(_Photo(picked!.bytes)));
   }
 
+  /// The photos of every box, "something else" and car.
+  List<List<_Photo>> get _photoLists => [
+    for (final b in _boxes) b.photos,
+    for (final o in _others) o.photos,
+    for (final c in _cars) c.photos,
+  ];
+
   /// Uploads every photo into [businessId]'s folder (a photo already there
   /// stays). False when one could not go up.
   Future<bool> _uploadPhotos(String businessId) async {
-    final lists = [
-      for (final b in _boxes) b.photos,
-      for (final o in _others) o.photos,
-      for (final c in _cars) c.photos,
-    ];
-    for (final photos in lists) {
+    for (final photos in _photoLists) {
       for (final photo in photos) {
         if (photo.path.isNotEmpty && photo.uploadedFor == businessId) continue;
         setState(() {
@@ -2191,7 +2325,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         return;
       }
       final sent = await _service.submit(
-        submitRequestPayload(_draft(option), photoLater: photoLater),
+        submitRequestPayload(
+          _draft(option),
+          photoLater: photoLater,
+          // Never booked at a price the customer did not see.
+          barrelPriceUnseen: option.barrelPriceHidden && _barrels > 0,
+        ),
       );
       if (!mounted) return;
       _finishDraft();
@@ -2224,9 +2363,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             ? _location!.address
             : (_location?.title ?? ''),
         weighs: row.basket.weighsAtCounter,
-        cars: carSummaryLines([
-          for (final c in _cars) c.value,
-        ], carWords(l10n)),
+        cars: carSummaryLines([for (final c in _cars) c.value], carWords(l10n)),
         pieces: [
           for (final p in draft.pieces)
             if (p.kind != requestPieceCar)
@@ -2235,9 +2372,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         arrange: arrangesHandover(option, _handoff),
         photoLater: photoLater,
       );
-      await Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => page),
-      );
+      await Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute<void>(builder: (_) => page));
     } on RequestFailure catch (failure) {
       if (!mounted) return;
       AppHaptics.refuse();
@@ -2352,7 +2489,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _step = RequestStep.where;
     _trackScreen();
     _progress =
-        requestProgressOf(RequestStep.where, viaBusiness: _fromBusinessLink) ??
+        requestProgressOf(
+          RequestStep.where,
+          viaBusiness: _fromBusinessLink,
+          namesHidden: _namesHidden,
+        ) ??
         const RequestProgress(1, 6);
     // Nobody ships there yet: a screen of its own, not a form squeezed under
     // the country list (docs/COUNTRY_WAITLIST.md).
@@ -2396,6 +2537,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             hadPhotos: draft.hadPhotos,
             onContinue: () => _applyDraft(draft),
             onStartOver: _startOver,
+          ),
+        if (_topNote.isNotEmpty)
+          RequestBanner(
+            key: const Key('request-top-note'),
+            text: _topNote,
+            icon: Icons.info_outline,
           ),
         RequestSectionTitle(l10n.prqStepCountry),
         KeyedSubtree(key: _countryKey, child: _countryPart(l10n, countryName)),
@@ -2563,20 +2710,28 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           chosen != null || (asking && picked.length >= askMinBusinesses),
       skipsWhen: skipsWhen,
       whenAnswered: whenAnswered,
+      namesHidden: _namesHidden,
     );
     _trackScreen();
     // One total for the whole flow: a skipped day-and-time keeps its number.
     _progress =
-        requestProgressOf(_step, viaBusiness: _fromBusinessLink) ??
+        requestProgressOf(
+          _step,
+          viaBusiness: _fromBusinessLink,
+          namesHidden: _namesHidden,
+        ) ??
         requestProgressOf(
           RequestStep.handoff,
           viaBusiness: _fromBusinessLink,
+          namesHidden: _namesHidden,
         ) ??
         const RequestProgress(3, 6);
     return [
       ..._itemsStep(l10n, countryName),
       ..._handoffStep(l10n, offered),
-      if (_handoff.isNotEmpty)
+      if (_namesHidden)
+        ..._askEveryone(l10n, rows)
+      else if (_handoff.isNotEmpty)
         ..._compareStep(
           l10n,
           rows,
@@ -2598,13 +2753,23 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   // Step: what is being sent.
   // -------------------------------------------------------------------------
 
+  /// Some company here takes barrels and its price is not shown before Send
+  /// (docs/HIDE_BARREL_PRICES.md).
+  bool get _barrelPriceHidden =>
+      _mode == 'sea' && _offered.any((o) => o.barrelPriceHidden);
+
   List<Widget> _itemsStep(AppLocalizations l10n, String countryName) {
     final catalog = _theCatalog;
     final canAdd = _canAddPiece;
     return [
       KeyedSubtree(key: _itemsKey, child: RequestSectionTitle(l10n.prqPieces)),
       Text(
-        l10n.spkItemsIntro(countryName),
+        _namesHidden
+            ? l10n.hbnItemsIntro
+            : _barrelPriceHidden
+            ? l10n.hbnItemsIntroBarrel
+            : l10n.spkItemsIntro(countryName),
+        key: const Key('request-items-intro'),
         style: const TextStyle(
           fontSize: 14,
           height: 1.4,
@@ -2655,7 +2820,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           key: const Key('request-barrels'),
           keyPrefix: 'request-barrels',
           title: l10n.prqKindBarrel,
-          note: l10n.spkBarrelRowNote,
+          note: _namesHidden || _barrelPriceHidden
+              ? l10n.hbnPriceAfterSend
+              : l10n.spkBarrelRowNote,
           leading: RequestItemPicture(
             key: const Key('request-picture:barrel'),
             asset: boxSizeAsset('barrel'),
@@ -2693,7 +2860,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final dims = await showBoxDesignerSheet(
       context,
       initial: line.dims,
-      badgePrice: _optionOf(_businessId) != null
+      // Names hidden: no price before Send, so no "quoted" either.
+      badgePrice: _namesHidden
+          ? BoxBadgePrice.none
+          : _optionOf(_businessId) != null
           ? BoxBadgePrice.exact
           : BoxBadgePrice.from,
       priceCentsFor: _boxPrice,
@@ -2787,7 +2957,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             keyPrefix: 'request-box-size:$index',
             language: language,
             selected: line.effectiveSize,
-            quoteNote: l10n.boxFormQuoteNote,
+            quoteNote: _namesHidden ? null : l10n.boxFormQuoteNote,
             onChanged: (id) => setState(() {
               // A picture replaces typed inches: one answer per box.
               line.sizeId = id;
@@ -3410,7 +3580,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               : null,
           onChanged: (address, _) => setState(() {
             _pickupAddressValue = address;
-            _clear(const ['pickup_address_required']);
+            _clear(const ['pickup_address_required', 'pickup_out_of_area']);
             // Fees are for one address: a changed one asks again.
             if (!_quotesFresh) _reconcileBusiness();
           }),
@@ -3425,6 +3595,33 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
             ),
           ),
+        if (_namesHidden) ...[
+          if (_errors.contains('pickup_out_of_area'))
+            Padding(
+              padding: const EdgeInsets.only(top: 5, left: 4),
+              child: Text(
+                l10n.hbnNobodyPicksUp,
+                key: const Key('request-nobody-picks-up'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.35,
+                  color: AppColors.errorRed,
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(
+              l10n.hbnPickupFee,
+              key: const Key('request-pickup-fee-note'),
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+        ],
         if (_quoteError != null)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -3437,7 +3634,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         const SizedBox(height: AppSpacing.md),
         RequestPrimaryButton(
           key: const Key('request-see-prices'),
-          label: l10n.spkSeePrices,
+          label: _namesHidden ? l10n.continueLabel : l10n.spkSeePrices,
           busyLabel: l10n.spkSeePricesBusy,
           busy: _quoting,
           onTap: _seePrices,
@@ -3484,9 +3681,31 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       KeyedSubtree(
         key: _compareKey,
         child: RequestSectionTitle(
-          oneRow ? l10n.pfcYourBusiness : l10n.pfcAcceptingMany(countryName),
+          oneRow
+              ? l10n.pfcYourBusiness
+              // With an account the customer chooses who gets the request
+              // (docs/HIDE_BUSINESS_NAMES.md rule 9).
+              : asking && _hasAccount
+              ? l10n.hbnChooseCompanies
+              : l10n.pfcAcceptingMany(countryName),
         ),
       ),
+      if (_hasAccount &&
+          !single &&
+          !oneRow &&
+          shown.any((r) => r.basket.pricedCents > 0))
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Text(
+            l10n.hbnTodayPrices,
+            key: const Key('request-today-prices'),
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.4,
+              color: AppColors.muted,
+            ),
+          ),
+        ),
       if (oneRow)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -3974,6 +4193,96 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   // Step: who, and Send.
   // -------------------------------------------------------------------------
 
+  /// Names hidden (docs/HIDE_BUSINESS_NAMES.md): the last step comes right
+  /// after "how does it get to them?". One request to everyone who can take
+  /// it, said without a name or a count, and the way to choose for a customer
+  /// who has an account.
+  List<Widget> _askEveryone(AppLocalizations l10n, List<ComparisonRow> rows) {
+    if (_handoff.isEmpty) return const [];
+    if (_handoff == requestHandoffCollect && !_quotesFresh) return const [];
+    final row = _everyoneRow(rows);
+    if (row == null) {
+      return [
+        SizedBox(key: _compareKey, height: AppSpacing.lg),
+        Text(
+          _basket.hasPriceable
+              ? l10n.hbnNobodyThatWay
+              : requestReasonText(l10n, 'pieces_required')!,
+          key: Key(
+            _basket.hasPriceable
+                ? 'request-nobody-that-way'
+                : 'request-add-items-hint',
+          ),
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.4,
+            color: _basket.hasPriceable ? AppColors.errorRed : AppColors.muted,
+          ),
+        ),
+      ];
+    }
+    return [
+      KeyedSubtree(
+        key: _compareKey,
+        child: RequestSectionTitle(l10n.hbnAskTitle),
+      ),
+      Text(
+        l10n.hbnAskText,
+        key: const Key('ask-all-text'),
+        style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.ink),
+      ),
+      if (!_hasAccount) ...[
+        const SizedBox(height: AppSpacing.md),
+        RequestCard(
+          key: const Key('request-sign-in'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.hbnSignInLine,
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.4,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                key: const Key('request-sign-in-button'),
+                onPressed: _busy ? null : _signIn,
+                icon: const Icon(Icons.login, size: 18),
+                label: Text(l10n.prqSignIn),
+              ),
+            ],
+          ),
+        ),
+      ],
+      ..._peopleAndSend(l10n, row, askRows: [row]),
+    ];
+  }
+
+  /// The app's own sign-in, which comes back here with the form as it was.
+  Future<void> _signIn() async {
+    AppHaptics.selection();
+    await Navigator.of(
+      context,
+    ).pushNamed('/login', arguments: const {'returnToPrevious': true});
+    if (!mounted || !_hasAccount) return;
+    _showCompanies = true;
+    if (!_loading) _goToCompanies();
+  }
+
+  /// Signed in at the last step: on to the companies to choose, or to the
+  /// pickup address, whose button reads each company's fee.
+  void _goToCompanies() {
+    _showCompanies = false;
+    if (_options == null || _namesHidden || _handoff.isEmpty) return;
+    _scrollBackTo(
+      _handoff == requestHandoffCollect ? _pickupKey : _compareKey,
+      down: true,
+    );
+  }
+
   List<Widget> _peopleAndSend(
     AppLocalizations l10n,
     ComparisonRow chosen, {
@@ -4075,6 +4384,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                     : l10n.spkSendReadyBring(
                         formatRequestCents(basket.totalCents ?? 0),
                       ))
+              // The server answers with the barrel price at once.
+              : option.barrelPriceHidden &&
+                    _barrels > 0 &&
+                    basket.unpricedCount == _barrels
+              ? l10n.hbnPriceAfterSend
               : carsOnly
               ? l10n.odrCarsOnlyNote
               : l10n.spkSendQuote(option.businessName),
@@ -4232,12 +4546,21 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         ),
         onChange: () => _scrollBackTo(_itemsKey),
       ),
-      LastLookRow(
-        id: 'handoff',
-        label: collect ? l10n.smcPickupBy : l10n.smcBringIn,
-        value: arrange ? l10n.odrArrangeHandover : dayText,
-        onChange: () => _scrollBackTo(arrange ? _handoffKey : _whenKey),
-      ),
+      // Names hidden: the day comes after accepting a price.
+      if (_namesHidden)
+        LastLookRow(
+          id: 'handoff',
+          label: l10n.prqStepHandoff,
+          value: collect ? _composedAddress : l10n.prqBringIn,
+          onChange: () => _scrollBackTo(_handoffKey),
+        )
+      else
+        LastLookRow(
+          id: 'handoff',
+          label: collect ? l10n.smcPickupBy : l10n.smcBringIn,
+          value: arrange ? l10n.odrArrangeHandover : dayText,
+          onChange: () => _scrollBackTo(arrange ? _handoffKey : _whenKey),
+        ),
     ];
   }
 
@@ -4283,12 +4606,18 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         l10n.askSeeBringIn,
     ];
     return [
-      RequestSectionTitle(l10n.pfcAskThese),
-      Text(
-        [for (final r in picked) r.option.businessName].join(', '),
-        key: const Key('ask-sending-to'),
-        style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.ink),
-      ),
+      if (!_namesHidden) ...[
+        RequestSectionTitle(l10n.pfcAskThese),
+        Text(
+          [for (final r in picked) r.option.businessName].join(', '),
+          key: const Key('ask-sending-to'),
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.4,
+            color: AppColors.ink,
+          ),
+        ),
+      ],
       RequestSectionTitle(l10n.askWhatTheySee),
       RequestCard(
         child: Column(
@@ -4322,8 +4651,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
 
   Future<void> _sendAsk() async {
     final l10n = AppLocalizations.of(context)!;
-    final picked = _askPickedRows();
-    if (_busy || picked.length < askMinBusinesses) return;
+    // Names hidden: one row stands for everyone, and the server picks who is
+    // asked (docs/HIDE_BUSINESS_NAMES.md).
+    final everyone = _namesHidden;
+    final picked = everyone ? [?_everyoneRow(_rows)] : _askPickedRows();
+    if (_busy || picked.length < (everyone ? 1 : askMinBusinesses)) return;
     if (_carBlocked(_rows) || _packagesBlocked(_rows)) {
       AppHaptics.refuse();
       return;
@@ -4368,7 +4700,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     try {
       // The photos go up once, to the first ticked business; the server
       // copies them into the others' folders.
-      final photoBusinessId = picked.first.option.businessId;
+      final photoBusinessId = everyone
+          ? askAllPhotoFolder
+          : picked.first.option.businessId;
       if (!await _uploadPhotos(photoBusinessId)) {
         if (!mounted) return;
         AppHaptics.refuse();
@@ -4376,43 +4710,62 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         return;
       }
       final sent = await _service.submitAsk(
-        submitAskPayload(
-          [for (final row in picked) _draft(row.option, asking: true)],
-          photoBusinessId: photoBusinessId,
-          photoLater: photoLater,
-        ),
+        everyone
+            ? submitAskAllPayload(
+                _draft(picked.single.option, asking: true),
+                photoLater: photoLater,
+              )
+            : submitAskPayload(
+                [for (final row in picked) _draft(row.option, asking: true)],
+                photoBusinessId: photoBusinessId,
+                photoLater: photoLater,
+              ),
       );
       if (!mounted) return;
       _finishDraft();
       AppHaptics.commit();
       AppAnalytics.capture(AnalyticsEvent.packageRequestSent, {'mode': _mode});
-      await Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => PackageAskSentScreen(
-            submitted: sent,
-            photoLater: photoLater,
-            asked: [
-              for (final row in picked)
-                AskSentBusiness(
-                  businessId: row.option.businessId,
-                  name: row.option.businessName,
-                  listPriceCents: row.basket.allPriced && !row.feePending
-                      ? row.basket.totalCents
-                      : null,
-                ),
-            ],
-            service: _service,
-          ),
-        ),
+      // Built once, here (see [_send]).
+      final page = PackageAskSentScreen(
+        submitted: sent,
+        photoLater: photoLater,
+        asked: [
+          if (!everyone)
+            for (final row in picked)
+              AskSentBusiness(
+                businessId: row.option.businessId,
+                name: row.option.businessName,
+                listPriceCents: row.basket.allPriced && !row.feePending
+                    ? row.basket.totalCents
+                    : null,
+              ),
+        ],
+        service: _service,
       );
+      await Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute<void>(builder: (_) => page));
     } on RequestFailure catch (failure) {
       if (!mounted) return;
       AppHaptics.refuse();
+      final reasons = failure.refusal.reasons;
+      final text = requestRefusalText(l10n, failure.refusal);
+      if (everyone &&
+          (reasons.contains('ask_nobody') ||
+              reasons.contains('ask_unavailable'))) {
+        // What is on offer changed since the form opened: read it again and
+        // start from its top, with the answers kept.
+        setState(() => _topNote = text);
+        unawaited(_load());
+        return;
+      }
       setState(() {
-        _errors = failure.refusal.reasons.toSet();
-        _banner = requestRefusalText(l10n, failure.refusal);
+        _errors = reasons.toSet();
+        _banner = everyone && reasons.contains('pickup_out_of_area')
+            ? l10n.hbnNobodyPicksUp
+            : text;
       });
-      _showFirstProblem(failure.refusal.reasons);
+      _showFirstProblem(reasons);
     } catch (_) {
       if (!mounted) return;
       AppHaptics.refuse();
@@ -4550,13 +4903,20 @@ class PackageRequestSentScreen extends StatelessWidget {
     final confirmed = submitted.status == requestStatusConfirmed;
     final ready = submitted.status == requestStatusEstimateSent;
     final total = submitted.totalCents;
+    // A barrel whose price was not shown before Send (docs/
+    // HIDE_BARREL_PRICES.md): here it is, to accept.
+    final price = ready && total != null ? formatRequestCents(total) : '';
     // No day planned: the business arranges the hand-over (the website's
     // `sentView`), so nothing says "the day you planned" or "drop-off".
     final arranging = arrange && !collect;
     final allSet = confirmed && !arranging;
     final steps = [
-      ready ? l10n.prqNext1Ready : l10n.prqNext1(businessName),
-      l10n.prqNext2,
+      if (price.isNotEmpty)
+        l10n.hbnStepAccept
+      else ...[
+        ready ? l10n.prqNext1Ready : l10n.prqNext1(businessName),
+        l10n.prqNext2,
+      ],
       collect
           ? l10n.prqNext3Collect
           : arranging
@@ -4615,6 +4975,31 @@ class PackageRequestSentScreen extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 14, color: AppColors.muted),
                 ),
+              if (price.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  l10n.hbnYourPrice(price),
+                  key: const Key('request-sent-price'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    height: 1.3,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.cobaltDeep,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.hbnOpenToAccept,
+                  key: const Key('request-sent-accept'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ],
               if (!confirmed && !ready)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -4782,7 +5167,9 @@ class PackageRequestSentScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               RequestPrimaryButton(
                 key: const Key('request-see-request'),
-                label: l10n.prqSeeRequest,
+                label: price.isEmpty
+                    ? l10n.prqSeeRequest
+                    : l10n.hbnSeeYourPrice,
                 onTap: () => Navigator.of(context).pushReplacement(
                   MaterialPageRoute<void>(
                     builder: (_) => PackageRequestDetailScreen(

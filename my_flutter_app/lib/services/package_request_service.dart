@@ -372,6 +372,7 @@ class FirebasePackageRequestService implements PackageRequestService {
   Future<RequestOptions> listOptions({String slug = ''}) async =>
       RequestOptions.fromResponse(
         await _call('listPackageRequestOptions', {
+          ...requestOptionsAbilities,
           if (slug.trim().isNotEmpty) 'slug': slug.trim(),
         }),
       );

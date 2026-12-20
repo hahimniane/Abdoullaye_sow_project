@@ -105,6 +105,12 @@ class PackageAskSentScreen extends StatelessWidget {
         if (!skipped.contains(b.businessId)) b,
     ];
     final answerBy = submitted.answerBy;
+    // Who was asked is not said, nor how many (docs/HIDE_BUSINESS_NAMES.md):
+    // only whether a price is in, and the lowest one.
+    final hidden = submitted.namesHidden;
+    final priced = submitted.pricedCount > 0;
+    final lowest = submitted.lowestCents;
+    final endsAt = submitted.endsAt;
     return Scaffold(
       backgroundColor: AppColors.cream,
       body: SafeArea(
@@ -132,7 +138,8 @@ class PackageAskSentScreen extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              l10n.askSentSub,
+              hidden && !priced ? l10n.hbnAsking : l10n.askSentSub,
+              key: const Key('ask-sent-sub'),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,
@@ -158,7 +165,11 @@ class PackageAskSentScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    l10n.pfcAskPriced(submitted.pricedCount),
+                    !hidden
+                        ? l10n.pfcAskPriced(submitted.pricedCount)
+                        : priced && lowest != null
+                        ? l10n.hbnFirstPrice(formatRequestCents(lowest))
+                        : l10n.hbnNoPriceYet,
                     key: const Key('ask-sent-priced'),
                     style: const TextStyle(
                       fontSize: 15,
@@ -166,7 +177,7 @@ class PackageAskSentScreen extends StatelessWidget {
                       color: AppColors.ink,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
+                  if (shown.isNotEmpty) const SizedBox(height: AppSpacing.sm),
                   for (final b in shown)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -217,7 +228,7 @@ class PackageAskSentScreen extends StatelessWidget {
                 ],
               ),
             ),
-            if (submitted.skipped.isNotEmpty)
+            if (!hidden && submitted.skipped.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Text(
@@ -226,12 +237,25 @@ class PackageAskSentScreen extends StatelessWidget {
                   style: const TextStyle(fontSize: 13, color: AppColors.muted),
                 ),
               ),
-            if (answerBy != null)
+            if (!hidden && answerBy != null)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.md),
                 child: Text(
                   l10n.askSentUntil(askMomentText(answerBy, locale)),
                   key: const Key('ask-sent-until'),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            if (hidden && priced && endsAt != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: Text(
+                  l10n.hbnChooseUntil(askDayText(endsAt, locale)),
+                  key: const Key('ask-sent-choose-until'),
                   style: const TextStyle(
                     fontSize: 14,
                     height: 1.4,
@@ -653,13 +677,12 @@ class _PackageAskScreenState extends State<PackageAskScreen>
       context,
       requestId: offer.requestId,
       asCustomer: true,
-      businessName: offer.businessName,
+      businessName: askOfferName(AppLocalizations.of(context)!, offer),
       token: widget.token,
       askId: ask.id,
       // Before choosing this business it has no number.
       phoneHidden: chosen?.requestId != offer.requestId,
-      chosenBusinessName:
-          chosen != null && chosen.requestId != offer.requestId
+      chosenBusinessName: chosen != null && chosen.requestId != offer.requestId
           ? chosen.businessName
           : '',
       service: _service,
@@ -966,12 +989,20 @@ class _PackageAskScreenState extends State<PackageAskScreen>
         : l10n.askTimeLeftMinutes(parts.minutes);
     final offers = sortOffers(ask.offers, sort: _sort);
     final highlights = AskHighlights.of(ask.offers);
+    // Names hidden (docs/HIDE_BUSINESS_NAMES.md): what to do next instead of
+    // how many answered; no deadline while there is nothing to choose.
+    final stillAsking = ask.stillAsking;
     return [
       Text(
-        l10n.askAnswered(ask.answeredCount),
+        !ask.namesHidden
+            ? l10n.askAnswered(ask.answeredCount)
+            : stillAsking
+            ? l10n.hbnAsking
+            : l10n.hbnChoosePrice,
         key: const Key('ask-answered'),
         style: const TextStyle(
           fontSize: 17,
+          height: 1.3,
           fontWeight: FontWeight.w700,
           color: AppColors.ink,
         ),
@@ -996,22 +1027,26 @@ class _PackageAskScreenState extends State<PackageAskScreen>
             key: Key('ask-car:${piece.id}'),
             style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
           ),
-      if (ask.endsAt != null)
-        Text(
-          l10n.askHeldUntil(askMomentText(ask.endsAt!, locale)),
-          key: const Key('ask-held-until'),
-          style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
+      if (!stillAsking) ...[
+        if (ask.endsAt != null)
+          Text(
+            ask.namesHidden
+                ? l10n.hbnChooseUntil(askDayText(ask.endsAt!, locale))
+                : l10n.askHeldUntil(askMomentText(ask.endsAt!, locale)),
+            key: const Key('ask-held-until'),
+            style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
+          ),
+        const SizedBox(height: AppSpacing.sm),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: RequestBadge(
+            key: const Key('ask-time-left'),
+            icon: Icons.schedule,
+            label: timeText,
+            color: left == Duration.zero ? AppColors.errorRed : AppColors.warn,
+          ),
         ),
-      const SizedBox(height: AppSpacing.sm),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: RequestBadge(
-          key: const Key('ask-time-left'),
-          icon: Icons.schedule,
-          label: timeText,
-          color: left == Duration.zero ? AppColors.errorRed : AppColors.warn,
-        ),
-      ),
+      ],
       if (ask.photoAskOpen || _photoSent) ...[
         const SizedBox(height: AppSpacing.md),
         AskPhotoLaterCard(
@@ -1042,16 +1077,18 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           onBargain: () => _askBetter(offer),
           onTalk: () => _talk(offer),
         ),
-      const SizedBox(height: AppSpacing.sm),
-      Text(
-        l10n.askFooter,
-        key: const Key('ask-footer'),
-        style: const TextStyle(
-          fontSize: 12.5,
-          height: 1.4,
-          color: AppColors.muted,
+      if (!stillAsking) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          l10n.askFooter,
+          key: const Key('ask-footer'),
+          style: const TextStyle(
+            fontSize: 12.5,
+            height: 1.4,
+            color: AppColors.muted,
+          ),
         ),
-      ),
+      ],
       if (ask.canCancel)
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.md),
@@ -1297,7 +1334,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
               onAnswer: (q) => _sendAnswer(offer, q),
               onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
               onBargain: () => _askBetter(offer),
-          onTalk: () => _talk(offer),
+              onTalk: () => _talk(offer),
             ),
         ],
       ],
@@ -1319,7 +1356,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
     final body = cancelled
         ? l10n.askCancelledBody
         : ask.noPrices
-        ? l10n.askNoPricesBody
+        ? (ask.namesHidden ? l10n.hbnNoPricesBody : l10n.askNoPricesBody)
         : l10n.askEndedBody;
     final prices = sortOffers(ask.priced);
     return [
@@ -1456,7 +1493,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              l10n.askAgainHint,
+              ask.namesHidden ? l10n.hbnAgainHint : l10n.askAgainHint,
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 12.5,
@@ -1554,6 +1591,8 @@ class AskOfferCard extends StatelessWidget {
       if (highlights.bestRated == offer.requestId) l10n.askSortRating,
     ];
     final question = offer.openQuestion;
+    final name = askOfferName(l10n, offer);
+    final leftOut = askLeftOutText(l10n, offer);
     final answered = [
       for (final q in offer.questions)
         if (q.answered) q,
@@ -1585,7 +1624,7 @@ class AskOfferCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  offer.businessName,
+                  name,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -1601,7 +1640,8 @@ class AskOfferCard extends StatelessWidget {
                     Text(
                       hasPrice
                           ? formatRequestCents(offer.totalCents ?? 0)
-                          : offer.state == AskOfferState.waiting
+                          : offer.state == AskOfferState.waiting &&
+                                !offer.anonymous
                           ? l10n.askSentWaiting
                           : '',
                       key: Key('ask-offer-total:${offer.requestId}'),
@@ -1626,7 +1666,10 @@ class AskOfferCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          if (offer.state == AskOfferState.waiting)
+          // "A company asks": nothing else is said about it.
+          if (offer.anonymous)
+            const SizedBox.shrink()
+          else if (offer.state == AskOfferState.waiting)
             Text(
               l10n.askHasNotAnswered,
               key: Key('ask-offer-state:${offer.requestId}'),
@@ -1700,6 +1743,20 @@ class AskOfferCard extends StatelessWidget {
                       color: AppColors.muted,
                     ),
                 ],
+              ),
+            ),
+          if (hasPrice && leftOut.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: Text(
+                leftOut,
+                key: Key('ask-offer-left-out:${offer.requestId}'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
               ),
             ),
           if (hasPrice && offer.partial)
@@ -1781,7 +1838,7 @@ class AskOfferCard extends StatelessWidget {
           if (onTalk != null && offer.messages.showsTalk)
             RequestTalkButton(
               key: Key('ask-talk:${offer.requestId}'),
-              businessName: offer.businessName,
+              businessName: name,
               unread: offer.messages.unreadForCustomer,
               onTap: onTalk!,
             ),
@@ -1814,7 +1871,7 @@ class AskOfferCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            l10n.askQuestionFrom(offer.businessName),
+            l10n.askQuestionFrom(askOfferName(l10n, offer)),
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -2053,6 +2110,7 @@ class _ChooseWhenSheetState extends State<_ChooseWhenSheet> {
     final locale = dateLocaleOf(context);
     final language = Localizations.localeOf(context).languageCode;
     final offer = widget.offer;
+    final leftOut = askLeftOutText(l10n, offer);
     final day = requestDayFromKey(_day);
     final windows = day == null ? null : _windowsOn(day);
     final locations = offer.when.locations;
@@ -2079,6 +2137,26 @@ class _ChooseWhenSheetState extends State<_ChooseWhenSheet> {
         children: [
           // Said before they confirm: this business leaves items out, and
           // its price went up (docs/REQUEST_FIXES.md).
+          if (leftOut.isNotEmpty)
+            Container(
+              key: const Key('ask-choose-left-out'),
+              margin: const EdgeInsets.only(bottom: AppSpacing.md),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.warn.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                border: Border.all(color: AppColors.warn),
+              ),
+              child: Text(
+                leftOut,
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
           if (offer.partial)
             Container(
               key: const Key('ask-choose-leaves-out'),

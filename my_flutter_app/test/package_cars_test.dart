@@ -323,14 +323,30 @@ void main() {
       expect(_opt('a', 'A', takes: false).takesCars, isFalse);
       expect(_opt('a', 'A').takesCars, isFalse);
       expect(
-        carsOffered<RequestOption>([
-          _opt('a', 'A'),
-          _opt('b', 'B', takes: true),
-        ], (o) => o.takesCars),
+        carsOffered<RequestOption>(
+          [_opt('a', 'A'), _opt('b', 'B', takes: true)],
+          (o) => o.takesCars,
+          mode: 'sea',
+        ),
         isTrue,
       );
       expect(
-        carsOffered<RequestOption>([_opt('a', 'A')], (o) => o.takesCars),
+        carsOffered<RequestOption>(
+          [_opt('a', 'A')],
+          (o) => o.takesCars,
+          mode: 'sea',
+        ),
+        isFalse,
+      );
+    });
+
+    test('a car is never offered by air, whoever ships it by sea', () {
+      expect(
+        carsOffered<RequestOption>(
+          [_opt('b', 'B', takes: true)],
+          (o) => o.takesCars,
+          mode: 'air',
+        ),
         isFalse,
       );
     });

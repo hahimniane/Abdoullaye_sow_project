@@ -10,6 +10,7 @@ import 'package:my_flutter_app/screens/containers_screen.dart'
 import 'package:my_flutter_app/screens/shipping_home_section.dart';
 import 'package:my_flutter_app/services/business_activity_queries.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
+import 'package:my_flutter_app/models/destination_country.dart';
 import 'package:my_flutter_app/services/shipping_home.dart';
 import 'package:my_flutter_app/services/shop_home.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
@@ -222,19 +223,84 @@ void main() {
 
   group('air only', () {
     test('ships by air and has no sea container', () {
-      expect(airOnlyBusiness(shipsByAir: true, hasSeaContainer: false), isTrue);
+      expect(
+        airOnlyBusiness(
+          shipsByAir: true,
+          hasSeaContainer: false,
+          sellsSea: false,
+        ),
+        isTrue,
+      );
     });
 
     test('a sea container, or no air at all, is not air only', () {
-      expect(airOnlyBusiness(shipsByAir: true, hasSeaContainer: true), isFalse);
       expect(
-        airOnlyBusiness(shipsByAir: false, hasSeaContainer: false),
+        airOnlyBusiness(
+          shipsByAir: true,
+          hasSeaContainer: true,
+          sellsSea: false,
+        ),
         isFalse,
       );
       expect(
-        airOnlyBusiness(shipsByAir: false, hasSeaContainer: true),
+        airOnlyBusiness(
+          shipsByAir: false,
+          hasSeaContainer: false,
+          sellsSea: false,
+        ),
         isFalse,
       );
+      expect(
+        airOnlyBusiness(
+          shipsByAir: false,
+          hasSeaContainer: true,
+          sellsSea: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('a business that prices barrels is never air only', () {
+      const landa = [
+        DestinationCountry(
+          id: 'guinea',
+          name: 'Guinea',
+          isActive: true,
+          barrelShippingPrice: 150,
+        ),
+      ];
+      expect(sellsSeaFrom(landa), isTrue);
+      expect(
+        airOnlyBusiness(
+          shipsByAir: true,
+          hasSeaContainer: false,
+          sellsSea: sellsSeaFrom(landa),
+        ),
+        isFalse,
+      );
+      expect(
+        const ShippingHomeFacts(
+          shipsByAir: true,
+          hasSeaContainer: false,
+          sellsSea: true,
+        ).airOnly,
+        isFalse,
+      );
+    });
+
+    test('a \$0 barrel, or a country switched off, does not count', () {
+      expect(
+        sellsSeaFrom(const [
+          DestinationCountry(id: 'guinea', name: 'Guinea', isActive: true),
+          DestinationCountry(
+            id: 'mali',
+            name: 'Mali',
+            barrelShippingPrice: 150,
+          ),
+        ]),
+        isFalse,
+      );
+      expect(sellsSeaFrom(const []), isFalse);
     });
 
     test('facts that could not be read give today\'s Containers row', () {
