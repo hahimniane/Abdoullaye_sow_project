@@ -63,6 +63,9 @@ export const adminAreas: AdminArea[] = [
   {id: "bills", label: "Bills", governance: "follows", follows: "finance"},
   // What works: nightly numbers computed on the server (platformInsights).
   {id: "insights", label: "Insights", governance: "superAdmin"},
+  // Every request customers sent, with their numbers (requestMessages
+  // adminRequests, super admins only: docs/ADMIN_REQUESTS.md).
+  {id: "requests", label: "Requests", governance: "superAdmin"},
   // People who left a number for a country nobody ships to yet
   // (listCountryWaitlist, super admins only).
   {id: "waiting", label: "Waiting for a country", governance: "superAdmin"},
