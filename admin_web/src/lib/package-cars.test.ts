@@ -185,6 +185,11 @@ test("the Car choice is offered only when some business here takes cars", () => 
   assert.equal(carsOffered([]), false);
 });
 
+test("a car is never offered by air, even when a business that flies also ships cars by sea", () => {
+  assert.equal(carsOffered([PACKAGES, CARS], "air"), false);
+  assert.equal(carsOffered([PACKAGES, CARS], "sea"), true);
+});
+
 test("a cars-only request lists only businesses that take cars", () => {
   const rows = rowsFor([car()], [CARS, PACKAGES, OLDER]);
   assert.deepEqual(rows.map((row) => row.businessId), ["cars"]);
