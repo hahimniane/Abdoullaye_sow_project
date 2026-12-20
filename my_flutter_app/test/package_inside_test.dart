@@ -32,6 +32,13 @@ void main() {
       expect(readPaidCents('abc'), isNull);
       expect(readPaidCents('100001'), isNull); // over $100,000
     });
+    test('a number box keeps figures, never letters', () {
+      expect(numbersOnly('nine900abc'), '900');
+      expect(numbersOnly(r'$1,200.50'), '1,200.50');
+      expect(numbersOnly('12.3.4'), '12.34');
+      expect(numbersOnly('450,50'), '450,50');
+      expect(numbersOnly('abc'), '');
+    });
     test('weight in lb and kg', () {
       expect(readInsideWeight('40,5', 'lb'), 40.5);
       expect(readInsideWeight('2001', 'lb'), isNull);
@@ -48,12 +55,23 @@ void main() {
       final d = InsideDraft()
         ..toggle('phone')
         ..toggle('other');
-      expect(d.problems(), ['inside_paid_required', 'inside_other_required']);
+      expect(d.problems(), [
+        'inside_paid_required',
+        'inside_condition_required',
+        'inside_other_required',
+      ]);
+      expect(d.firstProblemField(), 'paid:phone');
       d.paid['phone'] = 'lots';
       expect(d.problems(), contains('inside_paid_invalid'));
-      d
-        ..paid['phone'] = '900'
-        ..otherText = 'rice cooker';
+      d.paid['phone'] = '900';
+      expect(d.problems(), [
+        'inside_condition_required',
+        'inside_other_required',
+      ]);
+      expect(d.firstProblemField(), 'condition:phone');
+      d.conditions['phone'] = 'used';
+      expect(d.firstProblemField(), 'other');
+      d.otherText = 'rice cooker';
       expect(d.problems(), isEmpty);
     });
     test('a bad weight is named in its unit', () {
@@ -61,6 +79,7 @@ void main() {
         ..toggle('clothes')
         ..weight = '1000';
       expect(d.problems(), ['weight_kg_invalid']);
+      expect(d.firstProblemField(), 'weight');
       d.weight = '';
       expect(d.problems(), isEmpty, reason: 'the weight is optional');
     });
@@ -72,11 +91,23 @@ void main() {
         ..counts['phone'] = 2
         ..paid['phone'] = '900'
         ..paid['laptop'] = r'$1,200'
+        ..conditions['phone'] = 'used'
+        ..conditions['laptop'] = 'new'
         ..weight = '40.5';
       expect(d.toPayload(), {
         'electronics': [
-          {'id': 'phone', 'quantity': 2, 'paidCents': 90000},
-          {'id': 'laptop', 'quantity': 1, 'paidCents': 120000},
+          {
+            'id': 'phone',
+            'quantity': 2,
+            'paidCents': 90000,
+            'condition': 'used',
+          },
+          {
+            'id': 'laptop',
+            'quantity': 1,
+            'paidCents': 120000,
+            'condition': 'new',
+          },
         ],
         'goods': ['clothes'],
         'weight': {'value': 40.5, 'unit': 'lb'},
@@ -161,6 +192,8 @@ void main() {
         'inside_empty',
         'inside_paid_required',
         'inside_paid_invalid',
+        'inside_condition_required',
+        'inside_condition_invalid',
         'inside_other_required',
         'inside_quantity_invalid',
         'inside_invalid',
@@ -221,6 +254,7 @@ void main() {
         ..toggle('other')
         ..counts['phone'] = 3
         ..paid['phone'] = '450,50'
+        ..conditions['phone'] = 'used'
         ..otherText = 'rice cooker'
         ..weight = '12';
       final now = DateTime.utc(2026, 12, 18, 12).millisecondsSinceEpoch;
@@ -234,6 +268,7 @@ void main() {
       final again = InsideDraft.fromJson(back.othersInside.single);
       expect(again.toPayload(), inside.toPayload());
       expect(again.paid['phone'], '450,50');
+      expect(again.conditions, {'phone': 'used'});
       expect(again.weightUnit, 'kg');
     });
     test('an older saved form, or a broken one, gives empty pictures', () {
@@ -241,12 +276,14 @@ void main() {
       final odd = InsideDraft.fromJson({
         'picks': ['gold', 'phone', 'phone', 3],
         'counts': {'phone': 999},
-        'paid': {'gold': '1'},
+        'paid': {'gold': '1', 'phone': 'about 900'},
+        'conditions': {'phone': 'broken', 'gold': 'new'},
         'weightUnit': 'stone',
       });
       expect(odd.picks, ['phone']);
       expect(odd.countOf('phone'), insideMaxQuantity);
-      expect(odd.paid, isEmpty);
+      expect(odd.paid, {'phone': '900'}, reason: 'letters never appear');
+      expect(odd.conditions, isEmpty);
       expect(odd.weightUnit, 'lb');
     });
   });
@@ -281,6 +318,60 @@ void main() {
             r'Téléphone · acheté $900',
           );
         }
+      });
+    }
+  });
+  group('staff read new or second hand', () {
+    final inside = InsideView.from({
+      'electronics': [
+        {
+          'id': 'phone',
+          'quantity': 1,
+          'paidCents': 60000,
+          'model': 'iPhone 13',
+          'condition': 'used',
+        },
+        {'id': 'tablet', 'quantity': 2, 'paidCents': 20000, 'condition': 'new'},
+        {
+          'id': 'laptop',
+          'quantity': 1,
+          'paidCents': 100,
+          'condition': 'broken',
+        },
+      ],
+      'goods': ['clothes'],
+      'weight': {'value': 40.5, 'unit': 'lb'},
+    })!;
+
+    // The same lines as the website's package-inside.test.ts.
+    for (final (lang, electronics, goods, weight) in const [
+      (
+        'en',
+        [
+          r'Phone (iPhone 13) · second hand · bought for $600',
+          r'2 × Tablet · new · bought for $200 each',
+          r'Laptop · bought for $1',
+        ],
+        'Clothes',
+        'Customer says about 40.5 lb',
+      ),
+      (
+        'fr',
+        [
+          r'Téléphone (iPhone 13) · d’occasion · acheté $600',
+          r'2 × Tablette · état neuf · achetés $200 chacun',
+          r'Ordinateur portable · acheté $1',
+        ],
+        'Vêtements',
+        '40,5 lb',
+      ),
+    ]) {
+      testWidgets('in $lang', (tester) async {
+        final l10n = await AppLocalizations.delegate.load(Locale(lang));
+        final lines = insideStaffLines(l10n, inside);
+        expect(lines.electronics, electronics);
+        expect(lines.goods, goods);
+        expect(lines.weight, contains(weight));
       });
     }
   });

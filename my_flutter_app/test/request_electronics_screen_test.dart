@@ -261,10 +261,18 @@ void main() {
     await _tap(tester, 'request-send');
     expect(fake.of('submitPackageRequest'), isEmpty);
     expect(find.text('Write the price you paid.'), findsOneWidget);
+    expect(find.text('Tap new or second hand.'), findsOneWidget);
     await _type(tester, 'request-inside:0:paid:phone', '900');
+    await _tap(tester, 'request-inside:0:condition:phone:used');
     await _sendWithoutPhoto(tester);
     expect(_sentInside(fake)['electronics'], [
-      {'id': 'phone', 'quantity': 1, 'paidCents': 90000, 'model': 'aifone 13'},
+      {
+        'id': 'phone',
+        'quantity': 1,
+        'paidCents': 90000,
+        'model': 'aifone 13',
+        'condition': 'used',
+      },
     ]);
     // The sent page says what is inside, never "Other".
     expect(

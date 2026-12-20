@@ -45294,6 +45294,48 @@ abstract class AppLocalizations {
   /// **'Write the price you paid, in dollars.'**
   String get insErrPaidBad;
 
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'New or second hand?'**
+  String get insCondition;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Brand new'**
+  String get insConditionNew;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Second hand'**
+  String get insConditionUsed;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap new or second hand.'**
+  String get insErrCondition;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say if each phone or electronic item is new or second hand.'**
+  String get insErrConditionAll;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'new'**
+  String get insStateNew;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'second hand'**
+  String get insStateUsed;
+
   /// Air package contents (docs/PACKAGE_INSIDE.md)
   ///
   /// In en, this message translates to:

@@ -281,6 +281,56 @@ void main() {
       expect(find.text('Price for 1 (\$)'), findsOneWidget);
     });
 
+    for (final (locale, phone, value, goods) in const [
+      (
+        Locale('en'),
+        'Phone (iPhone 13) · second hand · bought for \$600',
+        'Price it on the value.',
+        'Clothes',
+      ),
+      (
+        Locale('fr'),
+        'Téléphone (iPhone 13) · d’occasion · acheté \$600',
+        'Fixez le prix selon la valeur.',
+        'Vêtements',
+      ),
+    ]) {
+      testWidgets('an air package is read line by line, in the reader\'s '
+          'language (${locale.languageCode})', (tester) async {
+        await open(
+          tester,
+          _req('a', 'new', {
+            'pieces': [
+              {
+                'id': 'p1',
+                'kind': 'box',
+                'description': 'the words of the customer',
+                'inside': {
+                  'electronics': [
+                    {
+                      'id': 'phone',
+                      'quantity': 1,
+                      'paidCents': 60000,
+                      'model': 'iPhone 13',
+                      'condition': 'used',
+                    },
+                  ],
+                  'goods': ['clothes'],
+                },
+              },
+            ],
+          }),
+          locale: locale,
+          width: 375,
+        );
+        expect(find.text(phone), findsOneWidget);
+        expect(find.text(value), findsOneWidget);
+        expect(find.text(goods), findsOneWidget);
+        expect(find.text('the words of the customer'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('the choice reads in French on a narrow phone', (tester) async {
       final boxes = _req('a', 'new', {
         'pieces': [

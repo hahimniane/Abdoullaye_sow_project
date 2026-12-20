@@ -2575,6 +2575,8 @@ const _sectionOfReason = <String, RequestFormSection>{
   'inside_quantity_invalid': RequestFormSection.items,
   'inside_paid_required': RequestFormSection.items,
   'inside_paid_invalid': RequestFormSection.items,
+  'inside_condition_required': RequestFormSection.items,
+  'inside_condition_invalid': RequestFormSection.items,
   'inside_other_required': RequestFormSection.items,
   'quantity_invalid': RequestFormSection.items,
   'category_invalid': RequestFormSection.items,

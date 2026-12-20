@@ -249,8 +249,9 @@ void main() {
     );
     expect(editable.focusNode.hasFocus, isTrue);
     expect(fake.of('submitPackageRequest'), isEmpty);
-    // The price typed, Send goes (the check is not asked again).
+    // The price and "new" said, Send goes (the check is not asked again).
     await _type(tester, 'request-inside:0:paid:phone', '900');
+    await _tap(tester, 'request-inside:0:condition:phone:new');
     await _tap(tester, 'request-send');
     await _withoutPhoto(tester);
     expect(fake.of('submitPackageRequest'), hasLength(1));
@@ -309,6 +310,55 @@ void main() {
       );
       expect(editable.focusNode.hasFocus, isTrue);
     }
+  });
+
+  testWidgets('nobody said new or second hand: Send goes to the buttons, the '
+      'second package included, and the rest stays said', (tester) async {
+    final fake = _fake();
+    await _pump(tester, fake);
+    await _tap(tester, 'request-mode:air');
+    await _tap(tester, 'request-add-else');
+    await _tap(tester, 'request-inside:0:tile:clothes');
+    await _tap(tester, 'request-add-else');
+    await _tap(tester, 'request-inside:1:tile:laptop');
+    await _ready(tester);
+    await _tap(tester, 'request-send');
+    const price = 'Write the price you paid.';
+    const condition = 'Tap new or second hand.';
+    expect(find.text(price), findsOneWidget);
+    expect(find.text(condition), findsOneWidget);
+    // The price typed does not hide what is still missing.
+    await _type(tester, 'request-inside:1:paid:laptop', '400');
+    expect(find.text(price), findsNothing);
+    expect(find.text(condition), findsOneWidget);
+    tester.view.physicalSize = const Size(375, 700);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await _tap(tester, 'request-send');
+      expect(fake.of('submitPackageRequest'), isEmpty);
+      for (final shown in [
+        find.text('New or second hand?'),
+        find.byKey(const Key('request-inside:1:condition:laptop:new')),
+        find.text(condition),
+      ]) {
+        final box = tester.getRect(shown);
+        expect(box.top, greaterThan(0));
+        expect(box.bottom, lessThan(700));
+      }
+    }
+    await _tap(tester, 'request-inside:1:condition:laptop:used');
+    expect(find.text(condition), findsNothing);
+    await _tap(tester, 'request-send');
+    await _withoutPhoto(tester);
+    final pieces = fake.of('submitPackageRequest').single['pieces'] as List;
+    expect(((pieces.last as Map)['inside'] as Map)['electronics'], [
+      {'id': 'laptop', 'quantity': 1, 'paidCents': 40000, 'condition': 'used'},
+    ]);
+    // The check never gets it.
+    expect(
+      jsonEncode(fake.of('checkPackageRequestDraft')),
+      isNot(contains('condition')),
+    );
   });
 
   testWidgets('"No" closes the question; Send then sends without asking '

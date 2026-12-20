@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/package_inside.dart';
@@ -36,6 +37,108 @@ const _icons = <String, IconData>{
 /// The icon of an "inside" picture (also on the check card's answers).
 IconData insideIcon(String id) => _icons[id] ?? Icons.inventory_2_outlined;
 
+/// Letters never appear in a number box, also from a paste or a computer
+/// keyboard ([numbersOnly]). The cursor stays where the typing was.
+class NumbersOnlyFormatter extends TextInputFormatter {
+  const NumbersOnlyFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final kept = numbersOnly(newValue.text);
+    if (kept == newValue.text) return newValue;
+    final cursor = newValue.selection.isValid
+        ? newValue.selection.end
+        : newValue.text.length;
+    return TextEditingValue(
+      text: kept,
+      selection: TextSelection.collapsed(
+        offset: numbersOnly(newValue.text.substring(0, cursor)).length,
+      ),
+    );
+  }
+}
+
+/// What a business reads of an air package, in the reader's language (the
+/// website's insideLines): "2 × Phone (iPhone 13) · second hand · bought for
+/// $900 each", then "Clothes, Shoes", then the weight the customer said.
+({List<String> electronics, String goods, String weight}) insideStaffLines(
+  AppLocalizations l10n,
+  InsideView inside,
+) {
+  String label(String id) => insideName(l10n, id);
+  return (
+    electronics: [
+      for (final row in inside.electronics)
+        (row.quantity > 1 ? l10n.insBoughtEach : l10n.insBought)(
+          [
+            InsideView.itemName(row, label),
+            if (row.condition == 'new') l10n.insStateNew,
+            if (row.condition == 'used') l10n.insStateUsed,
+          ].join(' · '),
+          InsideView.dollars(row.paidCents),
+        ),
+    ],
+    goods: inside.goodsLine(label),
+    weight: inside.weight == null
+        ? ''
+        : l10n.insCustomerSays(
+            inside.weightText(l10n.localeName),
+            inside.weightUnit,
+          ),
+  );
+}
+
+/// Those lines as the business prices the package: what goes on value, then
+/// what gets weighed at drop-off.
+class InsideStaffDetail extends StatelessWidget {
+  const InsideStaffDetail({super.key, required this.inside});
+
+  final InsideView inside;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final lines = insideStaffLines(l10n, inside);
+    Widget line(String text, String note) => Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink,
+            ),
+          ),
+          Text(
+            note,
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final text in lines.electronics) line(text, l10n.insPriceOnValue),
+        if (lines.goods.isNotEmpty)
+          line(
+            lines.goods,
+            [
+              if (lines.weight.isNotEmpty) lines.weight,
+              l10n.insWeighAtDropoff,
+            ].join(' · '),
+          ),
+      ],
+    );
+  }
+}
+
 /// Air: "What is inside?" as pictures to tap (docs/PACKAGE_INSIDE.md, canvas
 /// boards 18-20). Electronics ask how many and the price paid; the rest is
 /// weighed at drop-off, with an optional weight. The caller owns [draft] and
@@ -59,7 +162,8 @@ class PackageInsidePicker extends StatefulWidget {
   final bool showErrors;
 
   /// A field to focus once (the check before Send opens it):
-  /// `paid:<id>`, `model:<id>` or `other`. '' = none.
+  /// `paid:<id>`, `condition:<id>`, `model:<id>`, `other` or `weight`.
+  /// '' = none.
   final String focusField;
 
   /// [focusField] was focused (or cannot be): the caller clears it.
@@ -125,7 +229,18 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.focusField != field) return;
       final node = _focus[field];
-      if (node != null && node.context != null) node.requestFocus();
+      if (node?.context case final target?) {
+        node!.requestFocus();
+        // A text field scrolls itself into view, a button does not.
+        if (field.startsWith('condition:')) {
+          Scrollable.ensureVisible(
+            target,
+            alignment: 0.5,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      }
       widget.onFocused?.call();
     });
   }
@@ -249,6 +364,102 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
     ),
   );
 
+  /// "New or second hand?": two big buttons, one tap answers.
+  Widget _condition(AppLocalizations l10n, String id) {
+    final said = widget.draft.conditions[id];
+    final missing = widget.showErrors && said == null;
+    final error = Theme.of(context).colorScheme.error;
+    Widget button(String value, IconData icon, String words) {
+      final on = said == value;
+      final color = on ? Colors.white : AppColors.cobalt;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: Material(
+            color: on ? AppColors.cobalt : AppColors.paper,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(
+                color: missing
+                    ? error
+                    : on
+                    ? AppColors.cobalt
+                    : AppColors.rule,
+                width: 2,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: Key('${widget.keyPrefix}:condition:$id:$value'),
+              focusNode: value == insideConditions.first
+                  ? _focusFor('condition:$id')
+                  : null,
+              onTap: () {
+                widget.draft.conditions[id] = value;
+                _changed();
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 22, color: color),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          words,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.insCondition,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            button('new', Icons.verified_outlined, l10n.insConditionNew),
+            const SizedBox(width: 10),
+            button('used', Icons.repeat_rounded, l10n.insConditionUsed),
+          ],
+        ),
+        if (missing)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              l10n.insErrCondition,
+              key: Key('${widget.keyPrefix}:condition:$id:error'),
+              style: TextStyle(color: error, fontSize: 13),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _electronic(AppLocalizations l10n, String id) {
     final draft = widget.draft;
     final typed = (draft.paid[id] ?? '').trim();
@@ -294,6 +505,7 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
             controller: _paidFor(id),
             focusNode: _focusFor('paid:$id'),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [NumbersOnlyFormatter()],
             maxLength: 12,
             onChanged: (v) {
               draft.paid[id] = v;
@@ -312,7 +524,9 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                   : null,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.md),
+          _condition(l10n, id),
+          const SizedBox(height: AppSpacing.lg),
           TextField(
             key: Key('${widget.keyPrefix}:model:$id'),
             controller: _modelFor(id),
@@ -396,6 +610,8 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                 child: TextField(
                   key: Key('${widget.keyPrefix}:weight'),
                   controller: _weight,
+                  focusNode: _focusFor('weight'),
+                  inputFormatters: const [NumbersOnlyFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -408,6 +624,12 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                     labelText: l10n.insWeightLabel,
                     helperText: l10n.insWeightHelp,
                     helperMaxLines: 3,
+                    errorMaxLines: 3,
+                    errorText: widget.showErrors && draft.weightUnreadable
+                        ? (draft.weightUnit == 'kg'
+                              ? l10n.spkErrWeightKg
+                              : l10n.spkErrWeight)
+                        : null,
                     counterText: '',
                   ),
                 ),

@@ -27445,6 +27445,28 @@ class AppLocalizationsFr extends AppLocalizations {
   String get insErrPaidBad => 'Écrivez le prix payé, en dollars.';
 
   @override
+  String get insCondition => 'Neuf ou d’occasion ?';
+
+  @override
+  String get insConditionNew => 'Neuf';
+
+  @override
+  String get insConditionUsed => 'D’occasion';
+
+  @override
+  String get insErrCondition => 'Choisissez neuf ou d’occasion.';
+
+  @override
+  String get insErrConditionAll =>
+      'Dites si chaque téléphone ou appareil électronique est neuf ou d’occasion.';
+
+  @override
+  String get insStateNew => 'état neuf';
+
+  @override
+  String get insStateUsed => 'd’occasion';
+
+  @override
   String get insGoodsTitle => 'Tout le reste';
 
   @override

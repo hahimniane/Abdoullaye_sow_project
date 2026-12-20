@@ -10,6 +10,7 @@ import '../providers/auth_provider.dart';
 import '../services/package_asks.dart';
 import '../services/package_bargain.dart';
 import '../services/package_cars.dart';
+import '../services/package_inside.dart' show InsideView;
 import '../services/package_price_mode.dart';
 import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
@@ -25,6 +26,7 @@ import '../widgets/box_size_widgets.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_bargain_widgets.dart';
+import '../widgets/package_inside_picker.dart' show InsideStaffDetail;
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
@@ -1877,7 +1879,14 @@ class _PiecePriceRow extends StatelessWidget {
                         color: AppColors.muted,
                       ),
                     ),
-                    if (piece.description.isNotEmpty)
+                    // Air: what is inside, a line each, in the reader's own
+                    // language (the description is in the customer's).
+                    if (InsideView.from(piece.inside) case final inside?)
+                      InsideStaffDetail(
+                        key: Key('estimate-inside:${piece.id}'),
+                        inside: inside,
+                      )
+                    else if (piece.description.isNotEmpty)
                       Text(
                         piece.description,
                         style: const TextStyle(

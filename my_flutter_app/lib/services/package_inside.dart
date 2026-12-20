@@ -16,10 +16,25 @@ const insideMaxModel = 40;
 const insideMaxWeightLb = 2000.0;
 const insideMaxWeightKg = 900.0;
 
+/// New or second hand (owner 12/19): required for every phone or electronic
+/// item, like its price.
+const insideConditions = ['new', 'used'];
+
 bool isInsideElectronic(String id) => insideElectronics.contains(id);
 
 /// Names a picture in the reader's language (the form passes its l10n).
 typedef InsideLabel = String Function(String id);
+
+/// What a number box keeps of what was typed or pasted: figures, commas and
+/// one point, never letters (the website's numbersOnly).
+String numbersOnly(String typed) {
+  final kept = typed.replaceAll(RegExp(r'[^0-9.,]'), '');
+  final point = kept.indexOf('.');
+  return point < 0
+      ? kept
+      : kept.substring(0, point + 1) +
+            kept.substring(point + 1).replaceAll('.', '');
+}
 
 /// "900", "$1,200", "450,50" to cents, or null when it does not read as a
 /// price.
@@ -52,6 +67,9 @@ class InsideDraft {
 
   /// "Which one?" per electronic (optional), as typed.
   final models = <String, String>{};
+
+  /// `new` or `used` per electronic, as tapped.
+  final conditions = <String, String>{};
   String otherText = '';
   String weight = '';
   String weightUnit;
@@ -63,6 +81,7 @@ class InsideDraft {
     'counts': {...counts},
     'paid': {...paid},
     'models': {...models},
+    'conditions': {...conditions},
     'otherText': otherText,
     'weight': weight,
     'weightUnit': weightUnit,
@@ -91,7 +110,7 @@ class InsideDraft {
     if (paid is Map) {
       paid.forEach((k, v) {
         if (isInsideElectronic('$k') && v is String && v.length <= 20) {
-          d.paid['$k'] = v;
+          d.paid['$k'] = numbersOnly(v);
         }
       });
     }
@@ -105,11 +124,19 @@ class InsideDraft {
         }
       });
     }
+    final conditions = raw['conditions'];
+    if (conditions is Map) {
+      conditions.forEach((k, v) {
+        if (isInsideElectronic('$k') && insideConditions.contains(v)) {
+          d.conditions['$k'] = v as String;
+        }
+      });
+    }
     String text(Object? v, int max) =>
         v is String ? (v.length > max ? v.substring(0, max) : v) : '';
     d
       ..otherText = text(raw['otherText'], insideMaxOtherText)
-      ..weight = text(raw['weight'], 10)
+      ..weight = numbersOnly(text(raw['weight'], 10))
       ..weightUnit = raw['weightUnit'] == 'kg' ? 'kg' : 'lb';
     return d;
   }
@@ -135,18 +162,24 @@ class InsideDraft {
 
   bool get hasGoods => insideGoods.any(picks.contains);
 
-  /// The first field that still needs typing, named as the picker's
+  /// The first thing still missing, top to bottom, named as the picker's
   /// `focusField`: `paid:<id>` for a phone with no (or an unreadable) price,
-  /// `other` for an Other with no words; '' when there is none.
+  /// `condition:<id>` when nobody said new or second hand, `other` for an
+  /// Other with no words, `weight` for one that does not read; '' when there
+  /// is none.
   String firstProblemField() {
     for (final id in insideElectronics) {
-      if (picks.contains(id) &&
-          readPaidCents((paid[id] ?? '').trim()) == null) {
-        return 'paid:$id';
-      }
+      if (!picks.contains(id)) continue;
+      if (readPaidCents((paid[id] ?? '').trim()) == null) return 'paid:$id';
+      if (!conditions.containsKey(id)) return 'condition:$id';
     }
-    return picks.contains('other') && otherText.trim().isEmpty ? 'other' : '';
+    if (picks.contains('other') && otherText.trim().isEmpty) return 'other';
+    return weightUnreadable ? 'weight' : '';
   }
+
+  /// A weight is typed but cannot be one (0, or far too heavy).
+  bool get weightUnreadable =>
+      weight.trim().isNotEmpty && readInsideWeight(weight, weightUnit) == null;
 
   /// What is wrong, as the server's codes (empty when it can be sent).
   List<String> problems() {
@@ -164,6 +197,7 @@ class InsideDraft {
       } else if (readPaidCents(typed) == null) {
         add('inside_paid_invalid');
       }
+      if (!conditions.containsKey(id)) add('inside_condition_required');
     }
     for (final id in picks) {
       if (isInsideElectronic(id) && modelOf(id).length > insideMaxModel) {
@@ -174,8 +208,7 @@ class InsideDraft {
       add('inside_other_required');
     }
     if (otherText.trim().length > insideMaxOtherText) add('text_too_long');
-    if (weight.trim().isNotEmpty &&
-        readInsideWeight(weight, weightUnit) == null) {
+    if (weightUnreadable) {
       add(weightUnit == 'kg' ? 'weight_kg_invalid' : 'weight_invalid');
     }
     return out;
@@ -200,6 +233,7 @@ class InsideDraft {
               'quantity': countOf(id),
               'paidCents': readPaidCents(paid[id] ?? '') ?? 0,
               if (modelOf(id).isNotEmpty) 'model': modelOf(id),
+              'condition': ?conditions[id],
             },
       ],
       'goods': goods,
@@ -223,8 +257,15 @@ class InsideDraft {
   ].join(', ');
 }
 
-/// One electronic row of a stored `inside`; [model] is '' when not typed.
-typedef InsideItem = ({String id, int quantity, int paidCents, String model});
+/// One electronic row of a stored `inside`; [model] is '' when not typed,
+/// [condition] `new`, `used` or '' (an app from before it was asked).
+typedef InsideItem = ({
+  String id,
+  int quantity,
+  int paidCents,
+  String model,
+  String condition,
+});
 
 /// A stored `inside` as staff read it.
 class InsideView {
@@ -259,6 +300,9 @@ class InsideView {
           quantity: q.toInt(),
           paidCents: p.toInt(),
           model: m is String ? m.trim() : '',
+          condition: insideConditions.contains(e['condition'])
+              ? e['condition'] as String
+              : '',
         ));
       }
     }

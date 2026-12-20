@@ -1682,10 +1682,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     'car_not_offered',
   };
 
+  /// What the "What is inside?" pictures of a package can refuse.
   static const _insideFieldReasons = {
+    'inside_empty',
     'inside_paid_required',
     'inside_paid_invalid',
+    'inside_condition_required',
+    'inside_condition_invalid',
     'inside_other_required',
+    'weight_invalid',
+    'weight_kg_invalid',
   };
 
   /// A refused Send: scroll the first section with a problem into view, so
@@ -1695,13 +1701,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (section == null) return;
     // An open "Is this a phone?" is the first thing to answer.
     if (_showElectronics()) return;
-    // A phone with no price: go to the price itself, its error is further
-    // down than the top of the section (seen on the simulator 12/19).
+    // A phone with no price, or nobody said new or second hand: go to that
+    // itself, its error is further down than the top of the section (seen
+    // on the simulator 12/19).
     if (section == RequestFormSection.items &&
+        _mode == 'air' &&
         reasons.any(_insideFieldReasons.contains)) {
       for (final piece in _others) {
         final field = piece.inside.firstProblemField();
-        if (field.isEmpty) continue;
+        if (field.isEmpty && piece.inside.picks.isNotEmpty) continue;
         FocusManager.instance.primaryFocus?.unfocus();
         setState(() => _checkFocus = null);
         _scrollBackTo(
@@ -3224,7 +3232,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               key: Key('request-inside:$index'),
               keyPrefix: 'request-inside:$index',
               draft: piece.inside,
-              showErrors: _errors.any((e) => e.startsWith('inside_')),
+              showErrors: _errors.any(_insideFieldReasons.contains),
               focusField: focus,
               onFocused: () => _checkFocus = null,
               onOtherDone: _askElectronics,
@@ -3239,13 +3247,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 ),
                 null => null,
               },
+              // What is still missing stays said: the price typed does not
+              // hide "Tap new or second hand."
               onChanged: () => setState(
-                () => _clear(const [
-                  'inside_empty',
-                  'inside_paid_required',
-                  'inside_paid_invalid',
-                  'inside_other_required',
-                ]),
+                () => _clear(
+                  _insideFieldReasons.difference({..._insideReasons()}),
+                ),
               ),
             ),
           ] else

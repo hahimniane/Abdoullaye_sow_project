@@ -27046,6 +27046,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get insErrPaidBad => 'Write the price you paid, in dollars.';
 
   @override
+  String get insCondition => 'New or second hand?';
+
+  @override
+  String get insConditionNew => 'Brand new';
+
+  @override
+  String get insConditionUsed => 'Second hand';
+
+  @override
+  String get insErrCondition => 'Tap new or second hand.';
+
+  @override
+  String get insErrConditionAll =>
+      'Say if each phone or electronic item is new or second hand.';
+
+  @override
+  String get insStateNew => 'new';
+
+  @override
+  String get insStateUsed => 'second hand';
+
+  @override
   String get insGoodsTitle => 'Everything else';
 
   @override
