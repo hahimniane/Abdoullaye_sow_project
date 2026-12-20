@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   airOnlyBusiness,
   hasSeaContainerFromCounts,
+  sellsSeaFromDestinations,
   shippingCopy,
   shippingStepsFor,
   todayLabelFor,
@@ -38,6 +39,29 @@ test("air-only is a business that flies and never had a sea container", () => {
   assert.equal(airOnlyBusiness(false, true), false);
   // Still loading, or the read failed: the console as it was.
   assert.equal(airOnlyBusiness(true, null), false);
+});
+
+test("a business that flies and prices barrels is not air-only before its first container", () => {
+  const landa = [{id: "guinea", isActive: true, barrelShippingPrice: 150}];
+  assert.equal(sellsSeaFromDestinations(landa), true);
+  assert.equal(airOnlyBusiness(true, false, sellsSeaFromDestinations(landa)), false);
+  // Keetah Wayz: Guinea on, $0 = she quotes it. Still air-only.
+  const keetah = [
+    {id: "guinea", isActive: true, barrelShippingPrice: 0},
+    {id: "mali", isActive: false, barrelShippingPrice: 90},
+  ];
+  assert.equal(sellsSeaFromDestinations(keetah), false);
+  assert.equal(airOnlyBusiness(true, false, sellsSeaFromDestinations(keetah)), true);
+  assert.equal(sellsSeaFromDestinations([]), false);
+});
+
+test("the admin console has one Air switch, for a super admin, that writes shipsByAir", () => {
+  const admin = readFileSync(new URL("../components/admin-console.tsx", import.meta.url), "utf8");
+  assert.match(admin, /\{!inferred && isSuperAdmin && \(\s*<div\s+className="inventory-service-switch"\s+role="group"\s+aria-label="Air shipping"/);
+  assert.match(admin, /shipsByAir: enabled,/);
+  for (const words of ["Air shipping", "Air is on", "Air is off", "Switch Air on", "Switch Air off", "Air switched on", "Air switched off"]) {
+    assert.notEqual(translateValue(words, "fr"), words, words);
+  }
 });
 
 test("a sea container is any container not marked Air", () => {
@@ -121,7 +145,7 @@ test("the console asks once whether a sea container exists, with two equality co
   assert.match(data, /\(\) => \{\s*if \(!cancelled\) setState\(\{ businessId: scopedBusinessId, hasSea: null \}\);/);
   // Only for a business that flies and a person who can open the lists.
   assert.match(consoleSource, /useBusinessHasSeaContainer\(\s*businessId,\s*enabled && flies && canOpenContainerLists,/);
-  assert.match(consoleSource, /const airOnly = airOnlyBusiness\(flies, hasSeaContainer\);/);
+  assert.match(consoleSource, /const airOnly = airOnlyBusiness\(\s*flies,\s*hasSeaContainer,\s*seaDestinations\.loading \|\| Boolean\(seaDestinations\.error\) \|\|\s*sellsSeaFromDestinations\(seaDestinations\.rows\),/);
 });
 
 test("the console hands air-only to the step bar, the sidebar, Today and the lists", () => {

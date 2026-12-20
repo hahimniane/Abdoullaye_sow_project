@@ -140,6 +140,7 @@ import {
   setBusinessInventoryRequest,
 } from "@/lib/inventory";
 import { fleetEnabled } from "@/lib/fleet";
+import { shipsByAirOf } from "@/lib/package-proof";
 import {
   SERVICE_FEE_KEYS,
   SERVICE_FEE_LABELS,
@@ -10344,6 +10345,17 @@ function BusinessWorkspace({
     )(setBusinessInventoryRequest(business.id, enabled));
   }
 
+  // Air: customers sending by air are offered this business for every country
+  // it has on. It also turns on by itself with its first flight or its first
+  // air price. The rules let only a super admin write the business record.
+  const airOn = shipsByAirOf(business);
+  async function switchAirShipping(enabled: boolean) {
+    await updateDoc(doc(db, "businesses", business.id), {
+      shipsByAir: enabled,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
   // Fleet (TLC plate leasing, docs/FLEET.md): platform admins only, on the server too.
   const fleetOn = fleetEnabled(business);
   async function switchFleetService(enabled: boolean) {
@@ -10524,6 +10536,41 @@ function BusinessWorkspace({
                 type="button"
               >
                 {fleetOn ? "Switch Fleet off" : "Switch Fleet on"}
+              </button>
+            </div>
+          )}
+          {!inferred && isSuperAdmin && (
+            <div
+              className="inventory-service-switch"
+              role="group"
+              aria-label="Air shipping"
+            >
+              <span>Air shipping</span>
+              <span
+                className={`status-pill compact ${airOn ? "ok" : "muted"}`}
+              >
+                {airOn ? "Air is on" : "Air is off"}
+              </span>
+              <button
+                className="secondary-button"
+                onClick={() =>
+                  runAction(
+                    airOn ? "Air switched off" : "Air switched on",
+                    () => switchAirShipping(!airOn),
+                    airOn ?
+                      {
+                        confirm: `Switch Air off for ${text(business.name, business.id)}? Customers sending by air will no longer be offered this business, unless its price list has air prices. Nothing is deleted.`,
+                        confirmFr: `Désactiver l’avion pour ${text(business.name, business.id)} ? Les clients qui envoient par avion ne verront plus cette entreprise, sauf si sa liste de prix contient des prix par avion. Rien n’est supprimé.`,
+                      } :
+                      {
+                        confirm: `Switch Air on for ${text(business.name, business.id)}? Customers sending by air can choose it for every country it ships to. Without air prices, it answers each request with its price.`,
+                        confirmFr: `Activer l’avion pour ${text(business.name, business.id)} ? Les clients qui envoient par avion pourront la choisir pour chaque pays qu’elle dessert. Sans prix par avion, elle répond à chaque demande avec son prix.`,
+                      },
+                  )
+                }
+                type="button"
+              >
+                {airOn ? "Switch Air off" : "Switch Air on"}
               </button>
             </div>
           )}

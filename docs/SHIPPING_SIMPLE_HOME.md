@@ -281,6 +281,12 @@ counter price fill stay app-only for now (follow-up).
 
 The same rule as H2: `shipsByAir && !hasSeaContainer`
 (`admin_web/src/lib/air-only.ts`, mirror of the app's `airOnlyBusiness`).
+Since 12/20/2026 the website adds one exception: a business with a barrel
+price above $0 on an active country sends by sea too, so it is never
+air-only, even before its first container (Landa Shipping). The app does not
+have this exception yet. `shipsByAir` is set by the first flight, or by a
+super admin with "Air shipping" on the business page of the admin console.
+
 `hasSeaContainer` comes from two `count()` reads on `containers`, equalities
 only: every container of the business, and those with `shipMode == "air"`
 (an old sea container carries no `shipMode`); sea = all > air. It is asked

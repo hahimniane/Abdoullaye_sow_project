@@ -13,9 +13,30 @@
  * Whether the business is air-only. `hasSeaContainer` is null while the
  * counts load and when they fail: both read as "not air-only", which is the
  * console as it was (H2: a failed read falls back to Containers).
+ *
+ * `sellsSea`: the business prices barrels to a country it ships to, so it
+ * sends by sea even before its first container (Landa Shipping, 12/20/2026:
+ * air switched on, barrels $150, no container yet).
  */
-export function airOnlyBusiness(shipsByAir: boolean, hasSeaContainer: boolean | null): boolean {
-  return shipsByAir === true && hasSeaContainer === false;
+export function airOnlyBusiness(
+  shipsByAir: boolean,
+  hasSeaContainer: boolean | null,
+  sellsSea = false,
+): boolean {
+  return shipsByAir === true && hasSeaContainer === false && !sellsSea;
+}
+
+/**
+ * Whether an active destination has a barrel price above $0. Barrels go by
+ * sea only; $0 is "the business quotes it" (docs/PRICE_ON_REQUEST.md), which
+ * an air-only business has too, so it does not count.
+ */
+export function sellsSeaFromDestinations(
+  rows: readonly Record<string, unknown>[],
+): boolean {
+  return rows.some(
+    (row) => row.isActive === true && Number(row.barrelShippingPrice ?? 0) > 0,
+  );
 }
 
 /**
