@@ -45246,11 +45246,23 @@ abstract class AppLocalizations {
   /// **'What price did you buy one for?'**
   String get insPaidEach;
 
-  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  /// Air package contents, under the price paid (docs/PACKAGE_INSIDE.md, The real price)
   ///
   /// In en, this message translates to:
-  /// **'The price you paid when you bought it. The business needs it to give you its price.'**
-  String get insPaidHelp;
+  /// **'Write the real price you paid. The business can check it.'**
+  String get insPaidReal;
+
+  /// Air package contents: a limit, never a promise to pay (docs/PACKAGE_INSIDE.md, The real price)
+  ///
+  /// In en, this message translates to:
+  /// **'If it gets lost, you cannot get back more than this price.'**
+  String get insPaidLimit;
+
+  /// Business price screen: opens a search on the model (docs/PACKAGE_INSIDE.md, The real price)
+  ///
+  /// In en, this message translates to:
+  /// **'See today’s price'**
+  String get insSeePrice;
 
   /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
   ///

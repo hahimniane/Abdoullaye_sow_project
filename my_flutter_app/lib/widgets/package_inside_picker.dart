@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/package_inside.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import 'app_snackbars.dart';
 import 'package_request_compare_widgets.dart' show RequestQuantityStepper;
 import 'phone_picker.dart';
 
@@ -34,6 +36,9 @@ const _icons = <String, IconData>{
   'medicine': Icons.medication_outlined,
   'other': Icons.inventory_2_outlined,
 };
+
+/// The words on the amber note, dark enough to read.
+const _coverInk = Color(0xFF5C3D00);
 
 /// The icon of an "inside" picture (also on the check card's answers).
 IconData insideIcon(String id) => _icons[id] ?? Icons.inventory_2_outlined;
@@ -92,12 +97,68 @@ class NumbersOnlyFormatter extends TextInputFormatter {
   );
 }
 
+Future<bool> _openExternally(Uri uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
+
 /// Those lines as the business prices the package: what goes on value, then
 /// what gets weighed at drop-off.
 class InsideStaffDetail extends StatelessWidget {
-  const InsideStaffDetail({super.key, required this.inside});
+  const InsideStaffDetail({
+    super.key,
+    required this.inside,
+    this.openLink = _openExternally,
+  });
 
   final InsideView inside;
+
+  /// Opens "See today's price" in the browser; tests pass their own.
+  final Future<bool> Function(Uri uri) openLink;
+
+  Future<void> _seePrice(BuildContext context, Uri uri) async {
+    final failed = AppLocalizations.of(context)!.pkgCouldNotOpenApp;
+    var opened = false;
+    try {
+      opened = await openLink(uri);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && context.mounted) showErrorSnackBar(context, failed);
+  }
+
+  /// What the item sells for today: some customers write less than they paid.
+  Widget _price(BuildContext context, AppLocalizations l10n, Uri uri) =>
+      Semantics(
+        link: true,
+        child: InkWell(
+          key: Key('inside-market-price:$uri'),
+          onTap: () => _seePrice(context, uri),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    l10n.insSeePrice,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.cobalt,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.open_in_new,
+                  size: 16,
+                  color: AppColors.cobalt,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +187,11 @@ class InsideStaffDetail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final text in lines.electronics) line(text, l10n.insPriceOnValue),
+        for (final (i, text) in lines.electronics.indexed) ...[
+          line(text, l10n.insPriceOnValue),
+          if (marketPriceUrl(inside.electronics[i]) case final uri?)
+            _price(context, l10n, uri),
+        ],
         if (lines.goods.isNotEmpty)
           line(
             lines.goods,
@@ -463,6 +528,44 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
     );
   }
 
+  /// Under the price: a low one is also the most the customer can get back. A
+  /// limit, never a promise to pay (docs/PACKAGE_INSIDE.md, "The real price").
+  Widget _realPrice(AppLocalizations l10n, String id) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        l10n.insPaidReal,
+        style: const TextStyle(fontSize: 13, color: AppColors.muted),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Container(
+        key: Key('${widget.keyPrefix}:cover:$id'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF7E6),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.gpp_maybe_outlined, size: 20, color: _coverInk),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l10n.insPaidLimit,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  height: 1.35,
+                  color: _coverInk,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
   Widget _electronic(AppLocalizations l10n, String id) {
     final draft = widget.draft;
     final typed = (draft.paid[id] ?? '').trim();
@@ -523,8 +626,6 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                   ? FloatingLabelBehavior.always
                   : null,
               prefixText: r'$ ',
-              helperText: l10n.insPaidHelp,
-              helperMaxLines: 3,
               counterText: '',
               errorText: missing
                   ? l10n.insErrPaid
@@ -533,6 +634,8 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                   : null,
             ),
           ),
+          const SizedBox(height: 6),
+          _realPrice(l10n, id),
           const SizedBox(height: AppSpacing.md),
           _condition(l10n, id),
           const SizedBox(height: AppSpacing.lg),

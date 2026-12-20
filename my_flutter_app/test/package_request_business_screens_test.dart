@@ -326,6 +326,14 @@ void main() {
         expect(find.text(phone), findsOneWidget);
         expect(find.text(value), findsOneWidget);
         expect(find.text(goods), findsOneWidget);
+        expect(
+          find.text(
+            locale.languageCode == 'fr'
+                ? 'Voir le prix d’aujourd’hui'
+                : 'See today’s price',
+          ),
+          findsOneWidget,
+        );
         expect(find.text('the words of the customer'), findsNothing);
         expect(tester.takeException(), isNull);
       });

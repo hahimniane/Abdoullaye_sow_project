@@ -291,6 +291,22 @@ typedef InsideItem = ({
   String condition,
 });
 
+/// Where a business sees what the item sells for today (owner 12/19: some
+/// customers write $200 for a $400 phone). Only the model goes in the search;
+/// null when there is none, or when it is a phone brand alone. The website's
+/// marketPriceUrl.
+Uri? marketPriceUrl(InsideItem row) {
+  final model = row.model.trim();
+  if (model.isEmpty ||
+      phoneBrands.any((b) => b.name.toLowerCase() == model.toLowerCase())) {
+    return null;
+  }
+  final words = '$model ${row.condition == 'used' ? 'used price' : 'price'}';
+  return Uri.parse(
+    'https://www.google.com/search?q=${Uri.encodeComponent(words)}',
+  );
+}
+
 /// A stored `inside` as staff read it.
 class InsideView {
   const InsideView({

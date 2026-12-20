@@ -27021,8 +27021,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get insPaidEach => 'What price did you buy one for?';
 
   @override
-  String get insPaidHelp =>
-      'The price you paid when you bought it. The business needs it to give you its price.';
+  String get insPaidReal =>
+      'Write the real price you paid. The business can check it.';
+
+  @override
+  String get insPaidLimit =>
+      'If it gets lost, you cannot get back more than this price.';
+
+  @override
+  String get insSeePrice => 'See today’s price';
 
   @override
   String get insModelLabel => 'Which one?';
