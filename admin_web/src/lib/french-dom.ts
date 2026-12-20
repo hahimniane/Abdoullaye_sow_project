@@ -9967,6 +9967,7 @@ Object.assign(TEXT_TRANSLATIONS, {
 // Admin: every customer request (docs/ADMIN_REQUESTS.md).
 Object.assign(TEXT_TRANSLATIONS, {
   "Who asked, and what happened": "Qui a demandé, et la suite",
+  "Approvals and records": "Validations et fiches",
   "Every request customers sent, newest first, with their name and number. Call them to ask what happened.": "Toutes les demandes des clients, les plus récentes d’abord, avec leur nom et leur numéro. Appelez-les pour savoir ce qui s’est passé.",
   "Shown:": "Affichées :",
   "All requests": "Toutes les demandes",

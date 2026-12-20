@@ -78,6 +78,7 @@ import {
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { NotificationBell } from "@/components/notification-bell";
 import { NobodyAnswered, WaitingTooLong } from "@/components/business/waiting-requests";
+import { AdminDashboard } from "@/components/dashboard/admin-dashboard";
 import {
   InviteLinkShare,
   InviteMethodSwitch,
@@ -2675,6 +2676,21 @@ export function AdminConsole() {
         </nav>
 
         <section className="content">
+          {activeTab === "today" && !previewMode && perms.tabs.includes("requests") && (
+            <>
+              <AdminDashboard
+                businessNames={businessNames}
+                firstName={text(profile?.fullName, "").trim().split(/\s+/)[0]}
+                metrics={todayMetrics}
+                navigate={(tab, view) => {
+                  if (tab === "support") setNotificationSupportView(view ?? "cases");
+                  setActiveTab(tab);
+                }}
+                waiting={laawolWaiting}
+              />
+              <h2 className="dash-records-title">Approvals and records</h2>
+            </>
+          )}
           {activeTab === "today" && (
             <Today
               metrics={todayMetrics}
@@ -2721,7 +2737,8 @@ export function AdminConsole() {
               navigate={setActiveTab}
               urgentCard={previewMode ? null : <NobodyAnswered rows={waitingRequests.rows} />}
               waitingCard={
-                previewMode || !perms.can("support") ? null : (
+                // The dashboard above has it: To do, and WhatsApp to hand over.
+                previewMode || !perms.can("support") || perms.tabs.includes("requests") ? null : (
                   <LaawolWaitingCard
                     businessNames={businessNames}
                     onOpen={() => {

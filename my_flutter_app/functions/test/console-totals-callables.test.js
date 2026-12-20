@@ -174,6 +174,8 @@ const USERS = {
   opsAdmin: {role: "admin", effectiveCapabilities: ["operations"]},
   bareAdmin: {role: "admin", effectiveCapabilities: [],
     effectiveSections: {}},
+  superAdmin: {role: "admin", adminRole: "superAdmin",
+    effectiveCapabilities: [], effectiveSections: {}},
 };
 
 function hasBusinessPermission(user, section) {
@@ -181,7 +183,7 @@ function hasBusinessPermission(user, section) {
   return (user.businessPermissions || []).includes(section);
 }
 
-function handlersFor(data, {touchGuard = false} = {}) {
+function handlersFor(data, {touchGuard = false, clock = null} = {}) {
   const db = fakeDb(data);
   let gated = false;
   const gates = [];
@@ -232,10 +234,15 @@ function handlersFor(data, {touchGuard = false} = {}) {
       (user.effectiveCapabilities || []).includes(capability),
     hasAdminSectionAccess: (user, section) => user.role === "admin" &&
       ["view", "manage"].includes((user.effectiveSections || {})[section]),
+    requireSuperAdmin: (user, message) => {
+      if (user.adminRole !== "superAdmin") {
+        throw new HttpsError("permission-denied", message);
+      }
+    },
     normalizeBusinessServices: (raw) => Array.isArray(raw) ? raw :
       ["barrelShipping", "freight", "carSales", "carTransport", "carParking"],
     ensureParkingOccupancyIndexed: async () => {},
-    now: () => new Date("2026-10-05T15:00:00Z"),
+    now: () => new Date(clock ? clock.ms : "2026-10-05T15:00:00Z"),
   });
   return {handlers, db, gates};
 }
@@ -687,6 +694,158 @@ describe("console totals: cache document ids", () => {
         /collection\(CACHE_COLLECTION\)\s*\.doc\(([^)]*\)?)\)/g) || [];
     assert.ok(cacheDocs.length >= 2);
     for (const use of cacheDocs) assert.match(use, /\.doc\(cacheDocId\(/);
+  });
+});
+
+describe("the super admins' dashboard (getAdminOverview view)", () => {
+  const at = (iso) => Date.parse(iso);
+  const NOW = at("2026-12-20T15:00:00Z"); // 10 AM in New York.
+  const stamp = (iso) => Timestamp.fromMillis(at(iso));
+  const dashboard = (uid, data = {}) =>
+    call(uid, {view: "dashboard", ...data});
+  const store = () => ({
+    platformConfig: {testRecords: {entries: {"business:demo": {}}}},
+    businesses: {b1: {name: "Keren", status: "approved"},
+      demo: {name: "Demo", status: "approved"}},
+    packageRequests: {
+      r1: {businessId: "b1", askId: "", status: "new", contactSealed: true,
+        createdAtMs: at("2026-12-20T14:00:00Z"), submittedByUid: "u1",
+        sender: {name: "Awa", phoneE164: ""}, pieces: [{kind: "box"}],
+        shipMode: "sea", channel: "web", destinationCountryId: "guinea",
+        destinationCountryName: "Guinea"},
+      t1: {businessId: "demo", status: "new",
+        createdAtMs: at("2026-12-20T14:00:00Z"), sender: {name: "Demo"}},
+    },
+    packageRequestContacts: {r1: {sender: {phoneE164: "+12125550101"}}},
+    containerLines: {l1: {businessId: "b1", ownerKind: "customer",
+      createdAt: stamp("2026-12-19T15:00:00Z"), priceCents: 20000,
+      paidCents: 5000, customerPhone: "+12125550101"}},
+    users: {u1: {role: "customer", fullName: "Awa",
+      createdAt: stamp("2026-12-20T13:00:00Z")}},
+    countryWaitlist: {"12125550199_mali": {countryId: "mali",
+      countryName: "Mali", name: "Issa", phone: "+12125550199",
+      createdAt: stamp("2026-12-18T15:00:00Z")}},
+    businessApplications: {a1: {businessId: "new", businessName: "New Co",
+      ownerName: "Bah", ownerPhone: "+12125550188",
+      submittedAt: stamp("2026-12-17T15:00:00Z")}},
+    appDownloadDays: {"apple_2026-12-18": {store: "apple",
+      day: "2026-12-18", first: 3, again: 1}},
+    appDownloadState: {summary: {apple: {through: "2026-12-18", first: 9}}},
+    billingMonths: {m1: {businessId: "b1", status: "closed",
+      unpaidCents: 4500}, m2: {businessId: "b1", status: "open",
+      unpaidCents: 100}},
+  });
+
+  it("is for super admins only, whatever the view was before", async () => {
+    const {handlers, db} = handlersFor(store(), {clock: {ms: NOW}});
+    for (const uid of ["bareAdmin", "financeAdmin", "owner", "customer"]) {
+      await assert.rejects(handlers.getAdminOverview(dashboard(uid)),
+          {code: "permission-denied"});
+    }
+    await assert.rejects(handlers.getAdminOverview(dashboard(null)),
+        {code: "unauthenticated"});
+    await assert.rejects(handlers.getAdminOverview(call("superAdmin",
+        {view: "dashboard"}, {verified: false})),
+    {code: "permission-denied"});
+    assert.deepEqual(db.reads, []);
+  });
+
+  it("leaves the old answer alone without the view", async () => {
+    const {handlers, db} = handlersFor(store(), {clock: {ms: NOW}});
+    for (const data of [{}, {view: "other"}, {days: 7}]) {
+      const answer = await handlers.getAdminOverview(call("superAdmin",
+          data));
+      assert.deepEqual(Object.keys(answer), ["users", "businesses", "cars",
+        "barrelShipments", "freightShipments", "purchases", "applications",
+        "missingProfiles", "computedAtMs"]);
+    }
+    assert.equal(db.writes.length, 0);
+  });
+
+  it("answers from the records, with no phone number in it", async () => {
+    const {handlers, db} = handlersFor(store(), {clock: {ms: NOW}});
+    const answer = await handlers.getAdminOverview(
+        dashboard("superAdmin", {days: 7}));
+    assert.equal(answer.days, 7);
+    assert.equal(answer.complete, true);
+    assert.equal(answer.computedAtMs, NOW);
+    assert.deepEqual(answer.kpis.requests, {value: 1, prev: 0});
+    assert.deepEqual(answer.kpis.accounts, {value: 1, prev: 0});
+    assert.deepEqual(answer.kpis.packages, {value: 1, prev: 0});
+    assert.deepEqual(answer.kpis.downloads, {value: 3, prev: 0});
+    // The sealed number says the request and the package are one customer.
+    assert.equal(answer.repeat.customers, 1);
+    assert.equal(answer.repeat.repeatCustomers, 1);
+    assert.deepEqual(answer.bills, {unpaidCents: 4500, byBusiness: [
+      {businessId: "b1", name: "Keren", unpaidCents: 4500}]});
+    assert.deepEqual(answer.companies.map((c) => [c.businessId, c.asked,
+      c.waiting, c.unpaidCents]), [["b1", 1, 1, 4500]]);
+    assert.deepEqual(answer.waitlist, [{countryId: "mali",
+      countryName: "Mali", count: 1}]);
+    assert.deepEqual(answer.activity.map((a) => a.kind), ["request_sent",
+      "account", "packages", "waitlist", "application"]);
+    assert.doesNotMatch(JSON.stringify(answer), /2125550/);
+    // One read per collection, whatever the number of rows.
+    assert.equal(new Set(db.reads).size, db.reads.length);
+  });
+
+  it("keeps each period five minutes, and refreshes after one", async () => {
+    const clock = {ms: NOW};
+    const data = store();
+    const {handlers, db} = handlersFor(data, {clock});
+    const ask = (more) => handlers.getAdminOverview(
+        dashboard("superAdmin", more));
+    assert.equal((await ask()).days, 30);
+    assert.deepEqual(db.writes,
+        ["consoleSummaryCache/adminDashboard__v1__30"]);
+    data.packageRequests.r2 = {...data.packageRequests.r1,
+      submittedByUid: "u2"};
+    const reads = db.reads.length;
+    const again = await ask({refresh: true});
+    assert.equal(again.kpis.requests.value, 1, "younger than a minute");
+    assert.equal(db.reads.length, reads);
+    clock.ms += 61 * 1000;
+    assert.equal((await ask()).kpis.requests.value, 1);
+    assert.equal((await ask({refresh: true})).kpis.requests.value, 2);
+    data.packageRequests.r3 = {...data.packageRequests.r1};
+    clock.ms += 5 * 60 * 1000;
+    assert.equal((await ask()).kpis.requests.value, 3, "expired");
+    // Another period has its own entry; a strange one is the default.
+    assert.equal((await ask({days: 90})).days, 90);
+    assert.equal((await ask({days: 12})).days, 30);
+    assert.equal((await ask({days: "x"})).days, 30);
+  });
+
+  it("says when a part was not read, and does not keep that", async () => {
+    const {handlers, db} = handlersFor(store(), {clock: {ms: NOW}});
+    const collection = db.collection;
+    db.collection = (name) => {
+      if (name !== "billingMonths") return collection(name);
+      const broken = collection(name);
+      broken.with = () => broken;
+      broken.get = async () => {
+        throw new Error("no index");
+      };
+      return broken;
+    };
+    const answer = await handlers.getAdminOverview(dashboard("superAdmin"));
+    assert.equal(answer.complete, false);
+    assert.equal(answer.companies[0].unpaidCents, null);
+    assert.deepEqual(answer.bills, {unpaidCents: null, byBusiness: []});
+    assert.equal(answer.kpis.requests.value, 1);
+    assert.deepEqual(db.writes, []);
+  });
+
+  it("only asks for what an index serves", () => {
+    const {indexes, fieldOverrides = []} = JSON.parse(fs.readFileSync(
+        path.join(__dirname, "..", "..", "firestore.indexes.json"), "utf8"));
+    assert.ok(indexes.some((index) =>
+      index.collectionGroup === "billingMonths" &&
+      index.fields.map((f) => f.fieldPath).join() === "status,unpaidCents"));
+    const read = ["packageRequests", "packageAsks", "containerLines", "users",
+      "businessApplications", "countryWaitlist", "appDownloadDays"];
+    assert.deepEqual(fieldOverrides.filter((o) =>
+      read.includes(o.collectionGroup)), []);
   });
 });
 

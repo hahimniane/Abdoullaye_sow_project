@@ -150,6 +150,25 @@ function computeFunnel(requests, linesById) {
 }
 
 /**
+ * How a business answered one request. A price the server sent at once
+ * (every piece already priced) is apart: nobody answered by hand.
+ *
+ * @param {object} request A stored request.
+ * @return {{kind: string, minutes: number}} kind: "waiting" (no price yet),
+ *   "automatic", "answered" (with the minutes it took), or "" (it ended
+ *   with no price).
+ */
+function answerOf(request) {
+  const created = ms(request.createdAtMs || request.createdAt);
+  const sent = firstEstimateMs(request);
+  if (!sent) {
+    return {kind: request.status === "new" ? "waiting" : "", minutes: 0};
+  }
+  if (sent - created < 1000) return {kind: "automatic", minutes: 0};
+  return {kind: "answered", minutes: (sent - created) / 60000};
+}
+
+/**
  * Median minutes from request to first estimate, per business. Estimates
  * the server sent at once (every piece already priced) are counted apart:
  * they say nothing about how fast the business answers.
@@ -167,16 +186,9 @@ function computeResponseSpeed(requests, names) {
       businessName: names[id] || String(r.businessName || id),
       answered: 0, automatic: 0, waiting: 0, minutes: []};
     by.set(id, row);
-    const created = ms(r.createdAtMs || r.createdAt);
-    const sent = firstEstimateMs(r);
-    if (!sent) {
-      if (r.status === "new") row.waiting += 1;
-    } else if (sent - created < 1000) {
-      row.automatic += 1;
-    } else {
-      row.answered += 1;
-      row.minutes.push((sent - created) / 60000);
-    }
+    const answer = answerOf(r);
+    if (answer.kind) row[answer.kind] += 1;
+    if (answer.kind === "answered") row.minutes.push(answer.minutes);
   }
   return [...by.values()].map((row) => ({
     businessId: row.businessId,
@@ -282,15 +294,17 @@ function computeSources(requests) {
 }
 
 /**
- * Requests that ended without a package, closed in the last 30 days.
+ * Requests that ended without a package, closed in the last 30 days (or
+ * since the moment asked for).
  *
  * @param {object[]} requests Requests (last 90 days created), test left out.
  * @param {Object<string, string>} names Business names by id.
  * @param {number} nowMs Now.
+ * @param {number} [sinceMs] Closed from this moment on.
  * @return {object} Totals, by reason and by business.
  */
-function computeLost(requests, names, nowMs) {
-  const since = nowMs - WINDOW_DAYS * DAY_MS;
+function computeLost(requests, names, nowMs,
+    sinceMs = nowMs - WINDOW_DAYS * DAY_MS) {
   const byStatus = {declined: 0, customer_declined: 0, cancelled: 0,
     expired: 0};
   const reasons = new Map();
@@ -300,7 +314,7 @@ function computeLost(requests, names, nowMs) {
     const status = String(r.status || "");
     if (!LOST_STATUSES.includes(status)) continue;
     const closed = num(r.closedAtMs) || ms(r.createdAtMs);
-    if (closed < since) continue;
+    if (closed < sinceMs) continue;
     total += 1;
     byStatus[status] += 1;
     const text = String(r.declineReason || "").trim().slice(0, 80);
@@ -362,7 +376,8 @@ function computeInsights(input) {
 
 module.exports = {
   DAY_MS, WINDOW_DAYS, REPEAT_DAYS, LOST_STATUSES, NO_REASON,
-  median, firstEstimateMs, isTestRequest, isTestLine, computeFunnel,
-  computeResponseSpeed, computeRepeat, computeMoney, computeSources,
+  num, ms, pct, median, firstEstimateMs, answerOf,
+  isTestRequest, isTestLine, computeFunnel, computeResponseSpeed,
+  computeRepeat, computeMoney, computeSources,
   computeLost, computeInsights,
 };

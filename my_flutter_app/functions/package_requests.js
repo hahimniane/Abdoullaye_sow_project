@@ -3700,6 +3700,7 @@ module.exports = {
   addDays,
   weekdayOf,
   startOfDayMs,
+  zoneOffsetMs,
   pickableDate,
   slugFromName,
   slugValid,

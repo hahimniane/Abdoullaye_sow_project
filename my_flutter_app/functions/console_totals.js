@@ -45,6 +45,10 @@ const {OPEN_STATUSES: OPEN_PACKAGE_REQUEST_STATUSES} =
   require("./package_requests");
 const {VOLUME_COLLECTION, volumeDocId} = require("./volume_counts");
 const parkingLots = require("./parking_lots");
+const adminDashboard = require("./admin_dashboard");
+const appDownloads = require("./app_downloads");
+const countryWaitlist = require("./country_waitlist");
+const requestContact = require("./request_contact");
 
 const CACHE_COLLECTION = "consoleSummaryCache";
 /** Bumped when a cached payload's shape or math changes. */
@@ -52,6 +56,7 @@ const CACHE_VERSION = 1;
 const OVERVIEW_TTL_MS = 10 * 60 * 1000;
 const PARKING_ENDED_TTL_MS = 15 * 60 * 1000;
 const PLATFORM_TTL_MS = 10 * 60 * 1000;
+const DASHBOARD_TTL_MS = 5 * 60 * 1000;
 /** A forced refresh is honoured only once the cache is at least this old. */
 const MIN_REFRESH_AGE_MS = 60 * 1000;
 const SCAN_PAGE_SIZE = 500;
@@ -63,6 +68,31 @@ const IN_BATCH = 30;
  * (a busy counter takes far fewer) the month is marked short, not read on.
  */
 const TODAY_PAYMENT_PAGES = 5;
+/**
+ * The dashboard reads half a year at most, newest first: 20,000 records of
+ * a kind (as the nightly Insights), then the answer says it is cut short.
+ */
+const DASHBOARD_PAGES = 40;
+/** Fields the dashboard reads; a request also carries photos and history. */
+const DASHBOARD_FIELDS = Object.freeze({
+  packageRequests: ["askId", "ask", "businessId", "businessName", "channel",
+    "closedAtMs", "confirmedAtMs", "confirmedTotalCents", "contactSealed",
+    "createdAtMs", "customerLanguage", "declineReason",
+    "destinationCountryId", "destinationCountryName", "estimate",
+    "estimateHistory", "language", "lineId", "pieces", "receivedAtMs",
+    "sender", "shipMode", "status", "submittedByUid"],
+  packageAsks: ["createdAtMs", "sender"],
+  containerLines: ["businessId", "createdAt", "customerId", "customerName",
+    "customerPhone", "customerUid", "destinationCountryId",
+    "destinationCountryName", "ownerKind", "paidCents", "priceCents",
+    "receivedAt", "requestId", "splitFromLineId"],
+  users: ["accountOrigin", "businessId", "createdAt", "createdFrom",
+    "displayName", "fullName", "role"],
+  businessApplications: ["applicantUid", "businessId", "businessName",
+    "ownerName", "submittedAt"],
+  countryWaitlist: ["countryId", "countryName", "createdAt", "name",
+    "notifiedAt", "uid"],
+});
 /** Open containers read for Today; the list shows five. */
 const TODAY_CONTAINER_READ = 60;
 
@@ -221,6 +251,11 @@ function createConsoleTotalsHandlers(deps) {
     getUserProfile,
     hasAdminCapability,
     hasAdminSectionAccess = () => false,
+    // Nobody is a super admin until index.js says who is.
+    requireSuperAdmin = () => {
+      throw new HttpsError("permission-denied",
+          "Only super admins can see the dashboard");
+    },
     normalizeBusinessServices,
     ensureParkingOccupancyIndexed,
     now = () => new Date(),
@@ -812,6 +847,97 @@ function createConsoleTotalsHandlers(deps) {
     return [...referenced].filter((id) => !known.has(id)).length;
   }
 
+  /**
+   * What the dashboard is built from (docs/ADMIN_DASHBOARD.md). One ordered
+   * read per collection, each on a single field, newest first: a read that
+   * is cut loses the oldest days, never today.
+   *
+   * @param {number} nowMs Now.
+   * @param {number} days 7, 30 or 90.
+   * @return {Promise<object>} admin_dashboard.buildDashboard's input.
+   */
+  async function readDashboard(nowMs, days) {
+    const {Timestamp} = require("firebase-admin/firestore");
+    const windows = adminDashboard.dashboardWindows(nowMs, days);
+    const deadline = nowMs + SCAN_BUDGET_MS;
+    const since = (name, field, from) => readAll(db().collection(name)
+        .where(field, ">=", from).orderBy(field, "desc")
+        .select(...DASHBOARD_FIELDS[name]), deadline, DASHBOARD_PAGES);
+    const newest = async (name, field, max) =>
+      (await db().collection(name).orderBy(field, "desc")
+          .select(...DASHBOARD_FIELDS[name]).limit(max).get()).docs
+          .map((doc) => ({...doc.data(), id: doc.id}));
+    // A side figure that cannot be read never hides the rest: it is left
+    // out and the answer says it is not complete.
+    const aside = (name, read) => read.catch((error) => {
+      logger.warn("Dashboard part not read", {name,
+        error: String(error?.message || error).slice(0, 200)});
+      return {rows: null, complete: false};
+    });
+    const oldest = Timestamp.fromMillis(windows.readFromMs);
+    const [requests, asks, lines, users, businesses, tests, applications,
+      waitlist, downloadDays, downloadState, bills] = await Promise.all([
+      since("packageRequests", "createdAtMs", windows.readFromMs),
+      since("packageAsks", "createdAtMs", windows.readFromMs),
+      since("containerLines", "createdAt", oldest),
+      since("users", "createdAt", Timestamp.fromMillis(windows.prev.fromMs)),
+      readAll(db().collection("businesses").select("name", "status"),
+          deadline),
+      db().collection("platformConfig").doc("testRecords").get(),
+      aside("applications", newest("businessApplications", "submittedAt",
+          adminDashboard.ACTIVITY_MAX)
+          .then((rows) => ({rows, complete: true}))),
+      aside("waitlist", newest(countryWaitlist.COLLECTION, "createdAt",
+          countryWaitlist.LIST_MAX).then((rows) => ({rows,
+        complete: rows.length < countryWaitlist.LIST_MAX}))),
+      aside("downloads", readAll(db()
+          .collection(appDownloads.APP_DOWNLOAD_DAYS)
+          .where("day", ">=", windows.prevFromDay).orderBy("day"),
+      deadline)),
+      aside("downloads", db().collection(appDownloads.APP_DOWNLOAD_STATE)
+          .doc("summary").get()
+          .then((doc) => ({rows: doc.data() || {}, complete: true}))),
+      aside("bills", readAll(db().collection("billingMonths")
+          .where("status", "==", "closed").where("unpaidCents", ">", 0)
+          .select("businessId", "unpaidCents"), deadline)),
+    ]);
+    // Numbers kept from a company are kept beside the request: they say
+    // who is the same customer, and never leave the server.
+    const contacts = {};
+    const sealed = requests.rows.filter(requestContact.isSealed);
+    for (const batch of chunks(sealed, 300)) {
+      const docs = await db().getAll(...batch.map((row) =>
+        db().collection(requestContact.COLLECTION).doc(row.id)));
+      for (const doc of docs) if (doc.exists) contacts[doc.id] = doc.data();
+    }
+    return {
+      nowMs, days,
+      requests: requests.rows,
+      contacts,
+      asks: Object.fromEntries(asks.rows.map((ask) => [ask.id, ask])),
+      lines: lines.rows,
+      users: users.rows,
+      businesses: businesses.rows,
+      applications: applications.rows,
+      waitlist: waitlist.rows,
+      downloadDays: downloadDays.rows,
+      downloadState: downloadState.rows,
+      bills: bills.rows,
+      testEntries: tests.data()?.entries,
+      complete: [requests, asks, lines, users, businesses, applications,
+        waitlist, downloadDays, downloadState, bills]
+          .every((part) => part.complete),
+    };
+  }
+
+  // The super admins' dashboard, kept five minutes per period.
+  function adminDashboardFor(data) {
+    const days = adminDashboard.cleanDays(data.days);
+    return cached(`adminDashboard__v1__${days}`, DASHBOARD_TTL_MS,
+        data.refresh === true, async () => adminDashboard.buildDashboard(
+            await readDashboard(now().getTime(), days)));
+  }
+
   async function getAdminOverview(request) {
     const uid = requireAuth(request);
     const user = await getUserProfile(uid);
@@ -823,6 +949,10 @@ function createConsoleTotalsHandlers(deps) {
     if (!allowed) {
       throw new HttpsError("permission-denied",
           "Platform administrator permission required");
+    }
+    if (request.data?.view === adminDashboard.VIEW) {
+      requireSuperAdmin(user, "Only super admins can see the dashboard");
+      return adminDashboardFor(request.data);
     }
     const vocab = ADMIN_STATUS_VOCABULARY;
     const [users, businesses, cars, barrels, freight, purchases,

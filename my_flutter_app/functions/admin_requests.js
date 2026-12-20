@@ -160,4 +160,6 @@ function cutPage(rows, pageRows = PAGE_ROWS) {
   return {rows: kept, nextBeforeMs: last + 1};
 }
 
-module.exports = {PAGE_ROWS, STAGE, stageOf, buildRequests, cutPage};
+module.exports = {
+  PAGE_ROWS, STAGE, stageOf, namedTest, buildRequests, cutPage,
+};

@@ -271,6 +271,7 @@ const packageFlow = require("./whatsapp_package_flow");
 const requestReceive = require("./request_receive");
 const requestContact = require("./request_contact");
 const adminRequests = require("./admin_requests");
+const {createAdminRemind} = require("./admin_remind");
 const {
   TEMPLATE: WHATSAPP_TEMPLATE,
   loginCodeTemplateMessage,
@@ -50288,6 +50289,7 @@ const consoleTotals = createConsoleTotalsHandlers({
   getUserProfile,
   hasAdminCapability,
   hasAdminSectionAccess,
+  requireSuperAdmin,
   normalizeBusinessServices,
   ensureParkingOccupancyIndexed,
 });
@@ -56329,6 +56331,19 @@ async function adminPackageRequests(db, data) {
   nextBeforeMs: page.nextBeforeMs};
 }
 
+// "Remind the companies" on the admin dashboard (docs/ADMIN_DASHBOARD.md).
+const adminRemindCompanies = createAdminRemind({
+  HttpsError,
+  logger,
+  collection: PACKAGE_REQUESTS,
+  requireSuperAdmin,
+  roleOf: platformAdminRole,
+  staffOf: packageRequestStaffOf,
+  patch: (row, fields) => requestPatch(row, fields),
+  notify: notifyPackageRequestStaff,
+  audit: setAdminAuditLog,
+});
+
 exports.requestMessages = onCall(
     {
       // Low traffic (one conversation per request); fits the CPU budget.
@@ -56357,6 +56372,11 @@ exports.requestMessages = onCall(
         requireSuperAdmin(await getUserProfile(uid),
             "Only super admins can see every request");
         return {success: true, ...(await adminPackageRequests(db, data))};
+      }
+      if (action === "adminRemind") {
+        const uid = requireAuth(request);
+        return {success: true, ...(await adminRemindCompanies(db, data,
+            {uid, user: await getUserProfile(uid), nowMs}))};
       }
       if (action !== "list" && action !== "send") {
         throw new HttpsError("invalid-argument", "Unknown action");
