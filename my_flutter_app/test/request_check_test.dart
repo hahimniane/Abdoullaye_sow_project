@@ -330,6 +330,27 @@ void main() {
       });
     });
 
+    test('the word list ignores the pictures already ticked: Phone ticked and '
+        '"telephone samsung" is still a phone, asked as electronic', () {
+      final ticked = item('telephone samsung', also: ['phone']);
+      // Nor does it depend on the pictures the form offers.
+      final input = CheckInput(
+        lang: 'en',
+        mode: 'air',
+        items: [ticked],
+        kinds: const [],
+      );
+      expect(wordListElectronics(input).kinds, {'l1': 'phone'});
+      final memory = ElectronicsMemory();
+      memory.settle(memory.start(input)!, null);
+      final q = memory.question(ticked, en)!;
+      expect(q.text, 'Is this electronic?');
+      expect(choicesOf(q), const [
+        ('Yes', CheckAction.setKind('electronics')),
+        ('No', CheckAction.keep()),
+      ]);
+    });
+
     test('the question: the guess, another device, no', () {
       final q = electronicsQuestion(item('aifone'), 'phone', en);
       expect(q!.text, 'Is this a phone?');
