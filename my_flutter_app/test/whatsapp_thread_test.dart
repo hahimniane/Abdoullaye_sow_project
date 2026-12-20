@@ -137,6 +137,7 @@ SupportCase _conversation({
   int lastCustomerMessageAtMs = 0,
   String id = 'wa_biz-1_224621000001',
   String name = 'Aissatou Diallo',
+  Map<String, dynamic> extra = const {},
 }) => SupportCase.fromMap(id, {
   'caseType': 'whatsapp',
   'inbox': 'biz-1',
@@ -152,6 +153,7 @@ SupportCase _conversation({
   'lastMessage': 'Where is my barrel?',
   'unreadCount': 2,
   'customerUid': '',
+  ...extra,
 });
 
 SupportMessage _message(
@@ -260,8 +262,9 @@ Future<void> _pumpThread(
   DateTime Function()? clock,
   Locale locale = const Locale('en'),
   bool isAdmin = false,
+  Size size = const Size(432, 960),
 }) async {
-  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.physicalSize = size * 2.5;
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -284,6 +287,46 @@ Future<void> _pumpThread(
 }
 
 void main() {
+  for (final (lang, french, english) in const [
+    ('en', 'Writes in French', 'Writes in English'),
+    ('fr', 'Écrit en français', 'Écrit en anglais'),
+  ]) {
+    testWidgets('the open conversation says what the customer writes in '
+        '($lang)', (tester) async {
+      for (final width in const [375.0, 320.0]) {
+        for (final (extra, words) in [
+          ({'customerLanguage': 'fr'}, french),
+          ({'customerLanguage': 'en'}, english),
+          ({'customerLanguage': '', 'whatsappLang': 'fr'}, ''),
+          ({'whatsappLang': 'en'}, ''),
+        ]) {
+          await tester.pumpWidget(const SizedBox());
+          await _pumpThread(
+            tester,
+            _FakeSupport(
+              supportCase: _conversation(extra: extra),
+              messages: _messages,
+            ),
+            service: _service([]),
+            locale: Locale(lang),
+            size: Size(width, 960),
+          );
+          expect(
+            find.text(french),
+            findsNWidgets(words == french ? 1 : 0),
+            reason: '$extra',
+          );
+          expect(
+            find.text(english),
+            findsNWidgets(words == english ? 1 : 0),
+            reason: '$extra',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+  }
+
   testWidgets(
     'a WhatsApp thread shows automatic replies, private notes, failed ticks '
     'and deleted files',

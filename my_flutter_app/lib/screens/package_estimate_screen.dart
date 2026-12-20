@@ -23,6 +23,7 @@ import '../utils/action_confirmation.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/box_size_widgets.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_bargain_widgets.dart';
@@ -1609,6 +1610,10 @@ class _CustomerFacts extends StatelessWidget {
               '→ ${[request.receiverName, if (!request.contactSealed) request.receiverPhone, request.destinationCountryName].where((s) => s.isNotEmpty).join(' · ')}',
               style: muted(),
             ),
+          CustomerLanguageTag(
+            language: request.customerLanguage,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+          ),
           if (request.contactSealed) const RequestContactLockLine(),
           const SizedBox(height: 4),
           Text(

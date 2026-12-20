@@ -20956,6 +20956,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get waStateDone => 'Done';
 
   @override
+  String get writesInFrench => 'Writes in French';
+
+  @override
+  String get writesInEnglish => 'Writes in English';
+
+  @override
   String get waStoppedUpdates => 'Stopped updates';
 
   @override

@@ -10919,6 +10919,10 @@
   "waStateWaiting": "Waiting for customer",
   "waStateChoosing": "Asked which business",
   "waStateDone": "Done",
+  "writesInFrench": "Writes in French",
+  "@writesInFrench": {"description": "Staff: the language a customer writes in"},
+  "writesInEnglish": "Writes in English",
+  "@writesInEnglish": {"description": "Staff: the language a customer writes in"},
   "waStoppedUpdates": "Stopped updates",
   "waSuggestedFor": "For {business}",
   "@waSuggestedFor": {

@@ -23,6 +23,7 @@ import 'request_messages.dart';
 
 import '../utils/callable_data.dart' show callableMap;
 import '../utils/money_input.dart' show parseMoneyCents;
+import 'customer_language.dart';
 import 'eastern_clock.dart';
 import 'estimate_display.dart'
     show discountIsForAll, estimateSavings, normalPriceOfRow;
@@ -1072,6 +1073,7 @@ class PackageRequest {
     this.paidCents = 0,
     this.isCardOrder = false,
     this.language = '',
+    this.customerLanguage = '',
     this.declineReason = '',
     this.whatsappUnreachable = false,
     this.history = const [],
@@ -1163,6 +1165,7 @@ class PackageRequest {
           _text(payment['timing']) == 'card' ||
           _text(d['confirmedVia']) == 'card',
       language: _text(d['language']),
+      customerLanguage: requestLanguage(d),
       declineReason: _text(d['declineReason']),
       whatsappUnreachable: _bool(d['whatsappUnreachable']),
       history: [
@@ -1254,6 +1257,10 @@ class PackageRequest {
   final int paidCents;
   final bool isCardOrder;
   final String language;
+
+  /// What staff are told the customer writes in; '' shows nothing
+  /// (services/customer_language.dart).
+  final String customerLanguage;
   final String declineReason;
   final bool whatsappUnreachable;
   final List<RequestHistoryEntry> history;

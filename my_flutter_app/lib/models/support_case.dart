@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../services/customer_language.dart';
+
 class SupportCase {
   const SupportCase({
     required this.id,
@@ -40,6 +42,7 @@ class SupportCase {
     this.whatsappPhone = '',
     this.whatsappState = '',
     this.whatsappLang = '',
+    this.customerLanguage = '',
     this.updatesStopped = false,
     this.unreadCount = 0,
     this.handedTo = '',
@@ -97,6 +100,10 @@ class SupportCase {
 
   /// `fr` | `en`: the language the customer's automatic replies use.
   final String whatsappLang;
+
+  /// `fr` | `en`: what staff are told the customer writes in; '' when we do
+  /// not know (services/customer_language.dart).
+  final String customerLanguage;
 
   /// The customer sent STOP: no package updates go to the number.
   final bool updatesStopped;
@@ -173,6 +180,7 @@ class SupportCase {
       whatsappPhone: _string(data['whatsappPhone']),
       whatsappState: _string(data['whatsappState']),
       whatsappLang: _string(data['whatsappLang']),
+      customerLanguage: conversationLanguage(data),
       updatesStopped: data['updatesStopped'] == true,
       unreadCount: _int(data['unreadCount']),
       handedTo: _string(data['handedTo']),

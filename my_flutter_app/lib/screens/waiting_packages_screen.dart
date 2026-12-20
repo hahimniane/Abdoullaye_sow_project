@@ -30,6 +30,7 @@ import '../utils/date_display.dart';
 import '../widgets/line_resend_widgets.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_money.dart';
 import '../widgets/package_ask_widgets.dart';
@@ -1118,6 +1119,10 @@ class ExpectedRequestCard extends StatelessWidget {
                         ),
                       ),
                       RequestPickupNote(request: request),
+                      CustomerLanguageTag(
+                        language: request.customerLanguage,
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                      ),
                       Text(
                         [
                           containerPiecesSummary(

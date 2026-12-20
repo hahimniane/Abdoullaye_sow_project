@@ -22,6 +22,7 @@ import '../theme/app_spacing.dart';
 import '../utils/support_attachment_policy.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/async_action_button.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/whatsapp_widgets.dart';
 
 typedef SupportImagePicker = Future<XFile?> Function(ImageSource source);
@@ -1601,6 +1602,10 @@ class _WhatsAppThreadHeader extends StatelessWidget {
                   children: [
                     const WhatsAppBadge(),
                     WhatsAppPill.state(l10n, whatsAppStateOf(supportCase)),
+                    if (supportCase.customerLanguage.isNotEmpty)
+                      CustomerLanguageTag(
+                        language: supportCase.customerLanguage,
+                      ),
                     if (supportCase.updatesStopped) WhatsAppPill.stopped(l10n),
                   ],
                 ),

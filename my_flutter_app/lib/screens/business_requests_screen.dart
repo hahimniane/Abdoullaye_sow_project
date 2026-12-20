@@ -20,6 +20,7 @@ import '../theme/app_spacing.dart';
 import '../utils/action_confirmation.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
@@ -704,6 +705,10 @@ class BusinessRequestCard extends StatelessWidget {
                           ),
                         ),
                         RequestPickupNote(request: request),
+                        CustomerLanguageTag(
+                          language: request.customerLanguage,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                        ),
                         if (request.contactSealed)
                           const RequestContactLockLine(),
                         RequestListChangeLine(request: request),

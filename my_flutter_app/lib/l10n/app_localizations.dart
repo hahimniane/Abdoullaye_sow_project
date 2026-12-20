@@ -35412,6 +35412,18 @@ abstract class AppLocalizations {
   /// **'Done'**
   String get waStateDone;
 
+  /// Staff: the language a customer writes in
+  ///
+  /// In en, this message translates to:
+  /// **'Writes in French'**
+  String get writesInFrench;
+
+  /// Staff: the language a customer writes in
+  ///
+  /// In en, this message translates to:
+  /// **'Writes in English'**
+  String get writesInEnglish;
+
   /// No description provided for @waStoppedUpdates.
   ///
   /// In en, this message translates to:

@@ -21285,6 +21285,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get waStateDone => 'Terminée';
 
   @override
+  String get writesInFrench => 'Écrit en français';
+
+  @override
+  String get writesInEnglish => 'Écrit en anglais';
+
+  @override
   String get waStoppedUpdates => 'Mises à jour arrêtées';
 
   @override

@@ -16,6 +16,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
+import 'customer_language_tag.dart';
 import 'package_request_widgets.dart';
 
 // ---------------------------------------------------------------------------
@@ -111,6 +112,8 @@ class AskOpenBlock extends StatelessWidget {
                 label: l10n.askListPriceSent,
                 color: AppColors.sage,
               ),
+            if (request.customerLanguage.isNotEmpty)
+              CustomerLanguageTag(language: request.customerLanguage),
           ],
         ),
         if (showArea && ask.areaLabel.isNotEmpty)

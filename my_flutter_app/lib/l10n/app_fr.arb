@@ -10918,6 +10918,10 @@
   "waStateWaiting": "En attente du client",
   "waStateChoosing": "Choix de l’entreprise demandé",
   "waStateDone": "Terminée",
+  "writesInFrench": "Écrit en français",
+  "@writesInFrench": {"description": "Staff: the language a customer writes in"},
+  "writesInEnglish": "Écrit en anglais",
+  "@writesInEnglish": {"description": "Staff: the language a customer writes in"},
   "waStoppedUpdates": "Mises à jour arrêtées",
   "waSuggestedFor": "Pour {business}",
   "@waSuggestedFor": {
