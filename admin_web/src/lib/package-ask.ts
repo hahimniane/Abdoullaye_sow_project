@@ -868,5 +868,15 @@ export function answerByText(answerByMs: number, lang: Lang): string {
 export function chooseUntilText(endsAtMs: number, lang: Lang): string {
   const day = askDayText(endsAtMs, "", lang);
   if (!day) return "";
-  return lang === "fr" ? `Vous pouvez choisir jusqu’au ${day}.` : `You can choose until ${day}.`;
+  return lang === "fr" ? `Vous pouvez choisir jusqu’au ${day.replace(/\.$/, "")}.` : `You can choose until ${day}.`;
+}
+
+/**
+ * The two deadlines of an ask. With the company names hidden nothing promises
+ * when an answer comes (docs/HIDE_BUSINESS_NAMES.md): only how long the
+ * customer has to choose, once there is a price to choose.
+ */
+export function deadlinesText(ask: { namesHidden?: boolean; pricedCount: number }, answerByMs: number, endsAtMs: number, lang: Lang): string {
+  if (ask.namesHidden === true) return ask.pricedCount > 0 ? chooseUntilText(endsAtMs, lang) : "";
+  return [answerByText(answerByMs, lang), chooseUntilText(endsAtMs, lang)].filter(Boolean).join(" ");
 }

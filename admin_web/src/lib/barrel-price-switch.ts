@@ -39,17 +39,17 @@ export function barrelPriceSwitchWords(hidden: boolean): BarrelPriceSwitchWords 
 export function businessNameSwitchWords(hidden: boolean): BarrelPriceSwitchWords {
   return hidden
     ? {
-        state: "Customers see a company's name with its price",
+        state: "Guests do not see company names",
         button: "Show company names",
         done: "Company names are shown",
-        confirm: "Show company names? Customers will see the companies and choose who to ask before they send a request. It can take one minute.",
-        confirmFr: "Montrer les noms des entreprises ? Les clients verront les entreprises et choisiront à qui demander avant d’envoyer une demande. Cela peut prendre une minute.",
+        confirm: "Show company names? Guests too will see the companies and choose who to ask before they send a request. It can take one minute.",
+        confirmFr: "Montrer les noms des entreprises ? Les visiteurs sans compte aussi verront les entreprises et choisiront à qui demander avant d’envoyer une demande. Cela peut prendre une minute.",
       }
     : {
-        state: "Customers see company names before they send",
+        state: "Everyone sees company names",
         button: "Hide company names",
         done: "Company names are hidden",
-        confirm: "Hide company names? Each request goes to every company that can take it. Customers will see only the companies that answer with a price. A company's own link keeps its name. It can take one minute. Phones with an older app still see the names.",
-        confirmFr: "Cacher les noms des entreprises ? Chaque demande part à toutes les entreprises qui peuvent la prendre. Les clients verront seulement les entreprises qui répondent avec un prix. Le lien d’une entreprise garde son nom. Cela peut prendre une minute. Les téléphones avec une ancienne application voient encore les noms.",
+        confirm: "Hide company names from guests? Their request goes to every company that can take it. They will see only the companies that answer with a price. Customers signed in to an account still see the companies and choose. A company's own link keeps its name. It can take one minute. Phones with an older app still see the names.",
+        confirmFr: "Cacher les noms des entreprises aux visiteurs sans compte ? Leur demande part à toutes les entreprises qui peuvent la prendre. Ils verront seulement les entreprises qui répondent avec un prix. Les clients connectés à un compte voient toujours les entreprises et choisissent. Le lien d’une entreprise garde son nom. Cela peut prendre une minute. Les téléphones avec une ancienne application voient encore les noms.",
       };
 }

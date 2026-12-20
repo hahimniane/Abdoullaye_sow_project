@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { businessNameSwitchWords, businessNamesHiddenIn, barrelPricesHiddenIn } from "./barrel-price-switch.ts";
 import { translateValue } from "./french-dom.ts";
-import { answeredText, askingText, leftOutText, offerBadges, offerName, readAskView, sortOffers } from "./package-ask.ts";
+import { answeredText, askingText, deadlinesText, leftOutText, offerBadges, offerName, readAskView, sortOffers } from "./package-ask.ts";
 import { openToShortText, openToText } from "./package-ask-console.ts";
 import { anyCompany, askAllHeading, askAllPayload, askAllText, readAskSent, sentPricesText } from "./package-ask-form.ts";
 import { addCar, buildCatalog, compareRows, emptySendDraft, type BasketLine, type SendDraft } from "./package-compare.ts";
@@ -230,7 +230,7 @@ test("Laawol's list: one line per request nobody answered in an hour", () => {
   });
   const [line, ...rest] = unansweredAsks([child("B"), child("A")], now, "en");
   assert.equal(rest.length, 0);
-  assert.deepEqual([line.code, line.country.id, line.air, line.businesses], ["R-A", "gn", true, ["Company A", "Company B"]]);
+  assert.deepEqual([line.code, line.country.id, line.air, line.businesses.map((b) => b.name)], ["R-A", "gn", true, ["Company A", "Company B"]]);
   assert.deepEqual(unansweredAsks([child("A", { createdAtMs: now - NOBODY_ANSWERED_MS + 1 })], now, "en"), []);
   assert.deepEqual(unansweredAsks([child("A", {}, { namesHidden: false })], now, "en"), [], "an ask that names companies is as today");
   assert.deepEqual(unansweredAsks([child("A", {}, { state: "declined" })], now, "en"), []);
@@ -248,13 +248,15 @@ test("nobody can take it goes back to the first screen, with words in both langu
   for (const [source, texts] of [
     [form, [
       "The pickup fee depends on the address. You see it with your price.",
+      "Add each thing you will hand over. You see the prices after you send.",
       "No company takes it that way. Choose the other way, or go back and change the items.",
       "No company picks up at that address. Try another address, or bring it in.",
     ]],
+    [form, ["Choose the companies", "Have an account? Sign in to choose the companies."]],
     [page, ["Sends the same request again. Nothing to retype."]],
     [admin, [
       "What customers see before they send",
-      "When hidden, customers do not choose a company. The request goes to every company that can take it. Customers see the ones that send a price.",
+      "When hidden, guests do not choose a company. Their request goes to every company that can take it, and they see the ones that send a price. Customers signed in to an account still see the companies and choose.",
       "Company names",
     ]],
     [waiting, ["Nobody answered", "No company sent a price after 1 hour. Call them."]],
@@ -264,4 +266,14 @@ test("nobody can take it goes back to the first screen, with words in both langu
       assert.notEqual(translateValue(text, "fr"), text, text);
     }
   }
+});
+
+test("with the names hidden nothing promises when an answer comes", () => {
+  const at = Date.UTC(2026, 11, 21, 15);
+  assert.equal(deadlinesText({ namesHidden: true, pricedCount: 0 }, at, at + 864e5, "en"), "");
+  const priced = deadlinesText({ namesHidden: true, pricedCount: 1 }, at, at + 864e5, "en");
+  assert.match(priced, /^You can choose until /);
+  assert.doesNotMatch(deadlinesText({ namesHidden: true, pricedCount: 1 }, at, at + 864e5, "fr"), /\.\./);
+  assert.doesNotMatch(priced, /answer by/);
+  assert.match(deadlinesText({ pricedCount: 0 }, at, at + 864e5, "en"), /^Businesses answer by .* You can choose until /);
 });

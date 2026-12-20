@@ -1046,6 +1046,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Size": "Taille",
   "Weight in pounds": "Poids en livres",
   "You see the price after you send": "Vous voyez le prix après l’envoi",
+  "Add each thing you will hand over. You see the prices after you send.": "Ajoutez chaque chose que vous remettrez. Vous voyez les prix après l’envoi.",
   "You accept the price": "Vous acceptez le prix",
   "Open your request and say yes. Nothing is agreed before that.": "Ouvrez votre demande et dites oui. Rien n’est décidé avant.",
   "Add each thing you will hand over. If a price is not shown, you get it after you send.":
@@ -1057,6 +1058,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Picks up": "Vient chercher",
   "Doesn't pick up there": "Ne fait pas de collecte à cette adresse",
   "Compare businesses": "Comparer les entreprises",
+  "Choose the companies": "Choisissez les entreprises",
   "No business takes it that way. Go back and change how it gets there.": "Aucune entreprise ne le prend ainsi. Revenez en arrière et changez la façon dont il arrive.",
   "These are today's prices. Items that are weighed get their final price at the counter.": "Ce sont les prix d’aujourd’hui. Les articles pesés reçoivent leur prix final au comptoir.",
   "Includes a pickup fee of": "Comprend des frais de collecte de",
@@ -9578,12 +9580,14 @@ Object.assign(TEXT_TRANSLATIONS, {
     "Ce que les clients voient avant l’envoi",
   "Company names":
     "Noms des entreprises",
-  "When hidden, customers do not choose a company. The request goes to every company that can take it. Customers see the ones that send a price.":
-    "Si c’est caché, les clients ne choisissent pas d’entreprise. La demande part à toutes les entreprises qui peuvent la prendre. Les clients voient celles qui envoient un prix.",
-  "Customers see a company's name with its price":
-    "Les clients voient le nom d’une entreprise avec son prix",
-  "Customers see company names before they send":
-    "Les clients voient les noms des entreprises avant l’envoi",
+  "When hidden, guests do not choose a company. Their request goes to every company that can take it, and they see the ones that send a price. Customers signed in to an account still see the companies and choose.":
+    "Si c’est caché, les visiteurs sans compte ne choisissent pas d’entreprise. Leur demande part à toutes les entreprises qui peuvent la prendre, et ils voient celles qui envoient un prix. Les clients connectés à un compte voient toujours les entreprises et choisissent.",
+  "Guests do not see company names":
+    "Les visiteurs sans compte ne voient pas les noms",
+  "Everyone sees company names":
+    "Tout le monde voit les noms des entreprises",
+  "Have an account? Sign in to choose the companies.":
+    "Vous avez un compte ? Connectez-vous pour choisir les entreprises.",
   "Hide company names":
     "Cacher les noms des entreprises",
   "Show company names":

@@ -179,7 +179,7 @@ export type UnansweredAsk = {
   what: string;
   sinceMs: number;
   /** The companies still silent, for Laawol to call (an admin screen only: the customer never learns them). */
-  businesses: string[];
+  businesses: { id: string; name: string }[];
 };
 
 /**
@@ -197,11 +197,11 @@ export function unansweredAsks(rows: readonly unknown[], nowMs: number, lang: La
     const sinceMs = millis(row.createdAtMs) || millis(row.createdAt);
     if (!sinceMs || nowMs - sinceMs < NOBODY_ANSWERED_MS) continue;
     const code = str(row.code, 20);
-    const name = str(row.businessName, 120);
+    const business = { id: str(row.businessId, 120), name: str(row.businessName, 120) };
     const known = byAsk.get(askId);
     if (known) {
       if (code && (!known.code || code < known.code)) known.code = code;
-      if (name) known.businesses.push(name);
+      if (business.name) known.businesses.push(business);
       known.sinceMs = Math.min(known.sinceMs, sinceMs);
       continue;
     }
@@ -212,11 +212,11 @@ export function unansweredAsks(rows: readonly unknown[], nowMs: number, lang: La
       air: row.shipMode === "air",
       what: requestSummaryText(row.pieces, lang),
       sinceMs,
-      businesses: name ? [name] : [],
+      businesses: business.name ? [business] : [],
     });
   }
   return [...byAsk.values()]
-    .map((ask) => ({ ...ask, businesses: ask.businesses.sort((a, b) => a.localeCompare(b)) }))
+    .map((ask) => ({ ...ask, businesses: ask.businesses.sort((a, b) => a.name.localeCompare(b.name)) }))
     .sort((a, b) => a.sinceMs - b.sinceMs || a.askId.localeCompare(b.askId));
 }
 

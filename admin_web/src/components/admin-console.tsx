@@ -77,7 +77,7 @@ import {
 
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { NotificationBell } from "@/components/notification-bell";
-import { WaitingTooLong } from "@/components/business/waiting-requests";
+import { NobodyAnswered, WaitingTooLong } from "@/components/business/waiting-requests";
 import {
   InviteLinkShare,
   InviteMethodSwitch,
@@ -2707,6 +2707,7 @@ export function AdminConsole() {
                 .filter(Boolean)
                 .join(" ")}
               navigate={setActiveTab}
+              urgentCard={previewMode ? null : <NobodyAnswered rows={waitingRequests.rows} />}
               waitingCard={
                 previewMode || !perms.can("support") ? null : (
                   <LaawolWaitingCard
@@ -3089,6 +3090,8 @@ function Today(props: {
   queueError: string;
   navigate: (tab: Tab) => void;
   /** WhatsApp waiting for Laawol (docs/WHATSAPP_WAITING.md); null without the support capability. */
+  /** Customers nobody answered: first, above everything else. */
+  urgentCard?: ReactNode;
   waitingCard?: ReactNode;
 }) {
   useEffect(() => {
@@ -3319,6 +3322,7 @@ function Today(props: {
         </div>
       </section>
 
+      {props.urgentCard}
       {props.waitingCard}
 
       <section className="kpi-grid">
@@ -5630,30 +5634,34 @@ function BarrelPricesSetting({
   const { barrels, names } = useBarrelPriceSwitch(previewMode);
   return (
     <Panel title="What customers see before they send" icon={<Package size={18} />}>
-      <h3>Barrel prices</h3>
-      <p className="panel-lede">
-        When hidden, customers still choose a barrel. They see the price after
-        they send the request, and accept it. This is for all businesses.
-      </p>
-      <HiddenSwitch
-        label="Barrel prices"
-        onSave={previewMode ? undefined : saveBarrelPricesHidden}
-        runAction={runAction}
-        state={barrels}
-        words={barrelPriceSwitchWords(barrels === "hidden")}
-      />
-      <h3>Company names</h3>
-      <p className="panel-lede">
-        When hidden, customers do not choose a company. The request goes to
-        every company that can take it. Customers see the ones that send a price.
-      </p>
-      <HiddenSwitch
-        label="Company names"
-        onSave={previewMode ? undefined : saveBusinessNamesHidden}
-        runAction={runAction}
-        state={names}
-        words={businessNameSwitchWords(names === "hidden")}
-      />
+      <div className="hidden-switches">
+        <h3>Barrel prices</h3>
+        <p className="panel-lede">
+          When hidden, customers still choose a barrel. They see the price after
+          they send the request, and accept it. This is for all businesses.
+        </p>
+        <HiddenSwitch
+          label="Barrel prices"
+          onSave={previewMode ? undefined : saveBarrelPricesHidden}
+          runAction={runAction}
+          state={barrels}
+          words={barrelPriceSwitchWords(barrels === "hidden")}
+        />
+        <h3>Company names</h3>
+        <p className="panel-lede">
+          When hidden, guests do not choose a company. Their request goes to
+          every company that can take it, and they see the ones that send a
+          price. Customers signed in to an account still see the companies and
+          choose.
+        </p>
+        <HiddenSwitch
+          label="Company names"
+          onSave={previewMode ? undefined : saveBusinessNamesHidden}
+          runAction={runAction}
+          state={names}
+          words={businessNameSwitchWords(names === "hidden")}
+        />
+      </div>
     </Panel>
   );
 }

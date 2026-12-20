@@ -254,6 +254,8 @@ type CustomerShippingServicesProps = {
   authenticated?: boolean;
   guestReady?: boolean;
   onAuthenticationRequired?: () => void | boolean | Promise<boolean | void>;
+  /** Opens the sign-in sheet over the form (a guest only). */
+  onSignIn?: () => void;
   onTransportCreated?: (result: {
     id: string;
     trackingCode: string;
@@ -523,6 +525,7 @@ export function CustomerShippingServices({
   authenticated = true,
   guestReady = false,
   onAuthenticationRequired,
+  onSignIn,
   onTransportCreated,
   requestSlug = "",
   startWithCar = false,
@@ -720,6 +723,7 @@ export function CustomerShippingServices({
               barrelOptions={barrelOptions}
               guestReady={guestReady}
               onAuthenticationRequired={onAuthenticationRequired}
+              onSignIn={onSignIn}
               profile={profile}
               requestSlug={requestSlug}
               startWithCar={startWithCar || oneDoorCar}
@@ -756,6 +760,7 @@ function BarrelRequestEntry({
   barrelOptions,
   guestReady,
   onAuthenticationRequired,
+  onSignIn,
   profile,
   requestSlug,
   startWithCar = false,
@@ -764,6 +769,7 @@ function BarrelRequestEntry({
   barrelOptions: DestinationOption[];
   guestReady: boolean;
   onAuthenticationRequired?: () => void | boolean | Promise<boolean | void>;
+  onSignIn?: () => void;
   profile: UserProfile;
   requestSlug: string;
   startWithCar?: boolean;
@@ -798,6 +804,7 @@ function BarrelRequestEntry({
   return (
     <PackageRequestForm
       onPayByCard={setCard}
+      onSignIn={authenticated ? undefined : onSignIn}
       senderName={signedIn ? text(profile.fullName, "") : ""}
       senderPhone={signedIn ? text(profile.phone, "") : ""}
       slug={requestSlug}

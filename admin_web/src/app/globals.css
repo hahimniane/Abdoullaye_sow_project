@@ -19349,7 +19349,13 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .wr-more { color: var(--muted); margin: 10px 0 0; }
 .wr-why { background: var(--paper-soft); border-radius: 10px; color: var(--muted); font-size: 13px; margin: 14px 0 0; padding: 10px 12px; }
 .wr-admin { display: grid; gap: 12px; margin-top: 16px; padding: 16px; }
-.wr-nobody { border-bottom: 1px solid var(--rule); display: grid; gap: 12px; padding-bottom: 16px; }
+.wr-nobody { border-left: 4px solid #b3261e; margin: 0 0 14px; }
+.wr-calls { display: grid; gap: 4px; list-style: none; margin: 4px 0 0; padding: 0; }
+.wr-calls li { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.wr-call { align-items: center; color: var(--ink); display: inline-flex; font-variant-numeric: tabular-nums; font-weight: 700; gap: 6px; min-height: 44px; }
+.hidden-switches { display: grid; gap: 8px; justify-items: start; padding: 16px; }
+.hidden-switches h3, .hidden-switches .panel-lede { margin: 0; padding: 0; }
+.hidden-switches .inventory-service-switch + h3 { border-top: 1px solid var(--rule); margin-top: 8px; padding-top: 16px; width: 100%; }
 .wr-admin-head h3 { margin: 0; }
 .wr-admin-head p { color: var(--muted); margin: 4px 0 0; }
 .wr-admin-row { border: 1px solid var(--rule); border-radius: 12px; display: grid; gap: 4px; padding: 12px 14px; }
@@ -19987,7 +19993,9 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .rvm-closed p { margin: 0; }
 .rvm-link { background: none; border: 0; text-decoration: underline; cursor: pointer; font-size: 14px; min-height: 44px; }
 .rvm-talk { display: block; }
-.rvm-talk-btn { position: relative; }
+/* "Talk with Nensona Auto Sales and Shipping LLC" wraps on a phone, it never pushes the page wider. */
+.rvm-talk-btn { position: relative; max-width: 100%; height: auto; padding-block: 10px; line-height: 1.25; white-space: normal; }
+.rvm-talk-btn svg { flex: none; }
 .rvm-unread { position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--danger, #d92d20); }
 .rvm-sheet { max-width: 480px; }
 .rvm-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
@@ -20391,3 +20399,6 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-check-must { margin: 4px 0 0; color: #6a6a6a; font-size: 15px; font-weight: 500; text-align: center; }
 
 .customer-language { align-items: center; align-self: flex-start; background: #eef3f9; border-radius: 999px; color: #032346; display: inline-flex; font-size: 13px; font-weight: 600; gap: 5px; line-height: 1.2; padding: 4px 10px; white-space: nowrap; width: fit-content; }
+
+/* "Sign in" and "Change" stay on one line beside a long text. */
+.pkr-ask-box > .text-button { flex: none; white-space: nowrap; }

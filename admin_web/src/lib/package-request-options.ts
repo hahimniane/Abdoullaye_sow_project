@@ -17,14 +17,25 @@ import { HIDES_BARREL_PRICE, HIDES_BUSINESS_NAMES } from "./package-requests.ts"
 
 /** How long a kept answer may be shown while the fresh one loads. */
 export const PACKAGE_OPTIONS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const KEY_PREFIX = "laawol.packageOptions.v1.";
+// v2: an answer kept before 12/20/2026 names the companies for everyone.
+const KEY_PREFIX = "laawol.packageOptions.v2.";
+
+/**
+ * A customer signed in to an account sees the companies; a guest may not (docs/HIDE_BUSINESS_NAMES.md rule 9).
+ * The two answers are kept apart, so the names never stay on screen after someone signs out.
+ */
+export type PackageAudience = "account" | "guest";
+
+export function audienceOf(user: { isAnonymous: boolean } | null | undefined): PackageAudience {
+  return user && !user.isAnonymous ? "account" : "guest";
+}
 
 export type PackageOptionsAnswer = { business: unknown; options: unknown[] };
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 
-function keyFor(slug: string) {
-  return KEY_PREFIX + (String(slug || "").trim().toLowerCase() || "all");
+function keyFor(slug: string, audience: PackageAudience) {
+  return `${KEY_PREFIX}${audience}.${String(slug || "").trim().toLowerCase() || "all"}`;
 }
 
 /** Whether a stored value is a usable answer: the shape the form reads. */
@@ -41,10 +52,11 @@ export function readCachedPackageOptions(
   storage: Storage | null | undefined,
   slug: string,
   nowMs: number,
+  audience: PackageAudience = "guest",
 ): PackageOptionsAnswer | null {
   if (!storage) return null;
   try {
-    const raw = storage.getItem(keyFor(slug));
+    const raw = storage.getItem(keyFor(slug, audience));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { atMs?: unknown; data?: unknown };
     const atMs = Number(parsed?.atMs);
@@ -61,10 +73,11 @@ export function writeCachedPackageOptions(
   slug: string,
   data: unknown,
   nowMs: number,
+  audience: PackageAudience = "guest",
 ) {
   if (!storage || !validPackageAnswer(data)) return;
   try {
-    storage.setItem(keyFor(slug), JSON.stringify({ atMs: nowMs, data }));
+    storage.setItem(keyFor(slug, audience), JSON.stringify({ atMs: nowMs, data }));
   } catch {
     // Private mode or a full disk: the page just loads without the shortcut.
   }
@@ -89,17 +102,19 @@ const FRESH_FOR_MS = 30_000;
 export function loadPackageOptions(
   slug: string,
   fetcher: (data: Record<string, unknown>) => Promise<PackageOptionsAnswer>,
+  audience: PackageAudience = "guest",
 ): Promise<PackageOptionsAnswer> {
-  return inFlight.get(keyFor(slug)) ?? startPackageOptions(slug, fetcher);
+  return inFlight.get(keyFor(slug, audience)) ?? startPackageOptions(slug, fetcher, audience);
 }
 
 function startPackageOptions(
   slug: string,
   fetcher: (data: Record<string, unknown>) => Promise<PackageOptionsAnswer>,
+  audience: PackageAudience = "guest",
 ): Promise<PackageOptionsAnswer> {
-  const key = keyFor(slug);
+  const key = keyFor(slug, audience);
   const request = fetcher({ ...(slug ? { slug } : {}), ...HIDES_BARREL_PRICE, ...HIDES_BUSINESS_NAMES }).then((data) => {
-    writeCachedPackageOptions(deviceStorage(), slug, data, Date.now());
+    writeCachedPackageOptions(deviceStorage(), slug, data, Date.now(), audience);
     return data;
   });
   inFlight.set(key, request);
@@ -120,7 +135,8 @@ function startPackageOptions(
 export function prefetchPackageOptions(
   slug: string,
   fetcher: (data: Record<string, unknown>) => Promise<PackageOptionsAnswer>,
+  audience: PackageAudience = "guest",
 ) {
-  if (inFlight.has(keyFor(slug))) return;
-  startPackageOptions(slug, fetcher).catch(() => undefined);
+  if (inFlight.has(keyFor(slug, audience))) return;
+  startPackageOptions(slug, fetcher, audience).catch(() => undefined);
 }

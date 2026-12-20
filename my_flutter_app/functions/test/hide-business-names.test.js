@@ -58,6 +58,9 @@ describe("the switch", () => {
     assert.equal(await on.namesHidden(), true);
     assert.equal(await on.namesHiddenFor({}), false);
     assert.equal(await on.namesHiddenFor({hidesBusinessNames: true}), true);
+    // A customer with an account always sees the companies and chooses.
+    assert.equal(await on.namesHiddenFor({hidesBusinessNames: true}, true),
+        false);
     assert.equal(await made(null).namesHiddenFor({hidesBusinessNames: true}),
         false);
     // One switch does not move the other.
@@ -354,6 +357,37 @@ describe("nobody answered for an hour", () => {
 });
 
 describe("the WhatsApp form", () => {
+  it("looks up once whether the number has an account, and keeps it",
+      async () => {
+        let session = {phone: "+16465550100", lang: "en", slug: "",
+          expiresAtMs: 9e15};
+        let lookups = 0;
+        const known = [];
+        const f = flow.createPackageFlow({
+          loadSession: async () => ({...session}),
+          saveSession: async (token, patch) => {
+            session = {...session, ...patch};
+          },
+          hasAccount: async (phone) => {
+            lookups += 1;
+            assert.equal(phone, "+16465550100");
+            return true;
+          },
+          loadOptions: async ({hasAccount}) => {
+            known.push(await hasAccount());
+            return {business: null, options: [option("a"), option("b")]};
+          },
+          askEnabled: async () => true,
+          nowMs: () => 1, todayKey: () => "2026-10-20", nowMinutes: () => 600,
+        });
+        await f.handle({action: "INIT", flow_token: "tok"});
+        await f.handle({action: "data_exchange", screen: "WHERE",
+          flow_token: "tok", data: {screen: "WHERE", country: "gn",
+            mode: "sea"}});
+        assert.deepEqual(known, [true, true]);
+        assert.equal(lookups, 1);
+      });
+
   const walk = async (lang, {how = "bring_in", fail} = {}) => {
     let session = {phone: "+16465550100", lang, slug: "",
       profileName: "Fatou", expiresAtMs: 9e15};
@@ -454,6 +488,7 @@ describe("the callables", () => {
     const list = body("exports.listPackageRequestOptions", "\n);\n");
     assert.ok(list.indexOf("if (slug) {") < list.indexOf("namesHiddenFor"));
     assert.match(list, /askEnabled && await pricing\.namesHiddenFor/);
+    assert.match(list, /!isAnonymousCaller\(request\.auth\)/);
   });
   it("the ask the sender can read says nothing about who was asked", () => {
     const create = body("async function createPackageAsk(");

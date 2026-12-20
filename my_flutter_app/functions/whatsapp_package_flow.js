@@ -1308,8 +1308,10 @@ function askRefusalText(error, w) {
  * @param {object} deps {
  *   loadSession(token) -> session|null,
  *   saveSession(token, patch),
- *   loadOptions({slug}) -> {business|null, options: requestOption[],
- *     namesHidden (the companies are hidden: merged rows, one ask to all)},
+ *   loadOptions({slug, hasAccount}) -> {business|null, options:
+ *     requestOption[], namesHidden (the companies are hidden: merged rows,
+ *     one ask to all)}; `hasAccount()`: the writer has an account with us,
+ *   hasAccount(phone) -> Promise<boolean>,
  *   pickupQuotes(address, businessIds) -> quote[],
  *   createRequest(data, session) -> {code, token, status, totalCents},
  *   askEnabled() -> Promise<boolean> (the gate, appConfig/packageAsks;
@@ -1384,8 +1386,17 @@ function createPackageFlow(deps) {
       return {screen, data: withPictures(session.screens?.[screen] ||
         labels(screen, lang))};
     }
+    // Looked up once and kept: the whole form follows one answer.
+    const hasAccount = async () => {
+      if (typeof session.hasAccount !== "boolean") {
+        session.hasAccount = typeof deps.hasAccount === "function" &&
+          (await deps.hasAccount(session.phone)) === true;
+        await deps.saveSession(token, {hasAccount: session.hasAccount});
+      }
+      return session.hasAccount;
+    };
     const {business, options, namesHidden} = await deps.loadOptions({slug:
-      session.slug || ""});
+      session.slug || "", hasAccount});
     if (action === "INIT") {
       const countries = [...new Map(options.map((o) => [o.country.id,
         o.country.name])).entries()]

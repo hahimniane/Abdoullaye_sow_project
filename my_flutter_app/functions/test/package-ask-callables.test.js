@@ -1281,6 +1281,12 @@ describe("choosing and switching", () => {
           assert.equal(merged.namesHidden, true);
           assert.ok(merged.options.every((o) => o.businessId === "" &&
             o.businessName === ""));
+          // Signed in to an account: the companies, to choose from.
+          const mine = await call("listPackageRequestOptions",
+              {hidesBusinessNames: true}, "customer-names", {});
+          assert.equal("namesHidden" in mine, false);
+          assert.ok(mine.options.some((o) => o.businessId === ID.A &&
+            o.businessName !== ""));
           const item = merged.options.flatMap((o) =>
             o.routes.sea?.items || []).find((i) => i.label === "Phone");
           const data = asksFor(["A"], {askAll: true, photoBusinessId: "all",
@@ -1299,6 +1305,12 @@ describe("choosing and switching", () => {
           const stored = await askDoc(sent.askId);
           assert.deepEqual([stored.businessIds, stored.children,
             stored.count], [[], {}, 0]);
+          // Laawol hears of silence after an hour, never in the night.
+          const alertHour = Number(new Intl.DateTimeFormat("en-US", {
+            hour: "numeric", hourCycle: "h23", timeZone: "America/New_York",
+          }).format(stored.adminAlertDueAtMs));
+          assert.ok(alertHour >= 8 && alertHour < 21, `hour ${alertHour}`);
+          assert.ok(stored.adminAlertDueAtMs >= stored.createdAtMs + HOUR);
           const page = await view(sent.token);
           assert.deepEqual(page.offers.map((o) => o.businessId).sort(),
               named);

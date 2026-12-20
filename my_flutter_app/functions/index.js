@@ -26488,7 +26488,7 @@ function packageFlowEndpoint() {
     },
     saveSession: (token, patch) => sessions.doc(token).update({...patch,
       updatedAt: FirestoreFieldValue.serverTimestamp()}),
-    loadOptions: async ({slug}) => {
+    loadOptions: async ({slug, hasAccount}) => {
       // The form is built here, so it follows the switch by itself.
       const pricing = packagePricing(db);
       const hideBarrelPrice = await pricing.barrelsHidden();
@@ -26496,8 +26496,10 @@ function packageFlowEndpoint() {
         const options = await allPackageRequestOptions(db,
             {hideBarrelPrice});
         // Company names hidden: one ask to everyone who can take it
-        // (docs/HIDE_BUSINESS_NAMES.md).
-        return await pricing.namesHidden() && await packageAsksEnabled(db) ?
+        // (docs/HIDE_BUSINESS_NAMES.md). A number with an account sees the
+        // companies and chooses, as on the website.
+        return await pricing.namesHidden() && await packageAsksEnabled(db) &&
+          !(await hasAccount()) ?
           {business: null, namesHidden: true,
             options: hiddenBusinesses.mergedOptions(options)} :
           {business: null, options};
@@ -26510,6 +26512,23 @@ function packageFlowEndpoint() {
       if (!doc || !doc.exists) return {business: null, options: []};
       return {business: {businessId, name: String(doc.data()?.name || "")},
         options: await packageRequestOptionsOf(db, doc, {hideBarrelPrice})};
+    },
+    // Whether the number writing on WhatsApp has an account with us.
+    hasAccount: async (phone) => {
+      // Emulator workflows must never reach the real Auth service.
+      if (process.env.FUNCTIONS_EMULATOR === "true" &&
+          !process.env.FIREBASE_AUTH_EMULATOR_HOST) return false;
+      try {
+        await admin.auth().getUserByPhoneNumber(
+            `+${String(phone).replace(/\D/g, "")}`);
+        return true;
+      } catch (error) {
+        if (error?.code !== "auth/user-not-found") {
+          logger.warn("Package form: account lookup failed",
+              {code: String(error?.code || "")});
+        }
+        return false;
+      }
     },
     pickupQuotes: (address, ids) => pickupQuotesFor(db, address, ids,
         safeSecretValue(googleMapsApiKey)),
@@ -53558,7 +53577,10 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
             input: {askAll: true, pieces: askPieces, photoBusinessId},
             namesHidden: true, businessIds: [], children: {}, count: 0,
             skipped: [],
-            adminAlertDueAtMs: nowMs + packageAsks.ASK_TIMER.ADMIN_ALERT_MS,
+            // Never in the night: nobody can call a company then.
+            adminAlertDueAtMs: packageRequests.quietAdjustedMs(
+                nowMs + packageAsks.ASK_TIMER.ADMIN_ALERT_MS,
+                kept[0].checked.record.timeZone),
           } : {
             input: {piecesByBusiness: piecesBy, photoBusinessId,
               businessIds: ids},
@@ -54442,7 +54464,9 @@ exports.listPackageRequestOptions = onCall(
       const askEnabled = await packageAsksEnabled(db);
       // Company names hidden until they answer (a company's own link, above,
       // keeps its name): what can be sent where, never who or how many.
-      if (askEnabled && await pricing.namesHiddenFor(request.data)) {
+      // A customer signed in to their account sees them and chooses.
+      if (askEnabled && await pricing.namesHiddenFor(request.data,
+          Boolean(request.auth?.uid) && !isAnonymousCaller(request.auth))) {
         return {business: null, namesHidden: true, askEnabled,
           aiCheck: (await requestAiCheckGate(db)).enabled,
           options: hiddenBusinesses.mergedOptions(options)};

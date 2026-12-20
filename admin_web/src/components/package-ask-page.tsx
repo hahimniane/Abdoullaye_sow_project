@@ -40,8 +40,7 @@ import {
   chosenPlanText,
   chosenSteps,
   endedText,
-  answerByText,
-  chooseUntilText,
+  deadlinesText,
   isoMs,
   loadPayload,
   mayChoose,
@@ -541,13 +540,14 @@ export function PackageAskPage({ token }: { token: string }) {
         <h1 className="pkr-ask-title" ref={headingRef} tabIndex={-1}>Your prices</h1>
         <p className="pkr-lede" data-no-translate>{answeredText(view, lang)}</p>
         <p className="pkr-hint" data-no-translate>{[itemsText(view, lang), country].filter(Boolean).join(" · ")}</p>
-        <p className="pkr-hint" data-no-translate>{[answerByText(isoMs(view.answerBy), lang), chooseUntilText(endsMs, lang)].filter(Boolean).join(" ")}</p>
-        {left && (
+        {deadlinesText(view, isoMs(view.answerBy), endsMs, lang) && <p className="pkr-hint" data-no-translate>{deadlinesText(view, isoMs(view.answerBy), endsMs, lang)}</p>}
+        {left && !stillAsking && (
           <p className="pkr-ask-left"><Clock3 aria-hidden="true" size={16} /> <span data-no-translate>{left}</span></p>
         )}
       </header>
       {changed && <p className="pkr-banner warn" role="status">The price changed. See the new price below.</p>}
-      {!stillAsking && (
+      {/* One price has no order to choose. */}
+      {view.pricedCount > 1 && (
         <div aria-label="Sort prices" className="pkr-ask-sort" role="group">
           {OFFER_SORTS.map((key) => (
             <button aria-pressed={sort === key} className={sort === key ? "active" : ""} key={key} onClick={() => setSort(key)} type="button">{OFFER_SORT_LABELS[key]}</button>

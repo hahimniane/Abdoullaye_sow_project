@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BellRing, Clock3, X } from "lucide-react";
+import { BellRing, Clock3, Phone, X } from "lucide-react";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { isTestRecord } from "@/lib/test-records";
@@ -141,12 +141,44 @@ export function WaitingRequestsReminder({ rows, onOpen }: Props) {
   );
 }
 
+/** The phones of these businesses, each read once, so Laawol can call them. */
+function useBusinessPhones(businessIds: readonly string[]): Record<string, string> {
+  const idsKey = [...new Set(businessIds.filter(Boolean))].sort().join(",");
+  const [phones, setPhones] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    const missing = idsKey ? idsKey.split(",").filter((id) => !(id in phones)) : [];
+    if (missing.length === 0) return undefined;
+    Promise.all(
+      missing.map(async (id) => {
+        try {
+          const snap = await getDoc(doc(db, "businesses", id));
+          const phone = snap.get("phone");
+          return [id, typeof phone === "string" ? phone.trim() : ""] as const;
+        } catch {
+          return [id, ""] as const;
+        }
+      }),
+    ).then((pairs) => {
+      if (live) setPhones((old) => ({ ...old, ...Object.fromEntries(pairs) }));
+    });
+    return () => {
+      live = false;
+    };
+    // phones is read only to skip ones already fetched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey]);
+  return phones;
+}
+
 /**
  * Requests nobody answered after an hour, while company names are hidden (docs/HIDE_BUSINESS_NAMES.md rule 7).
- * Laawol was pushed once for each. Nothing shows when there are none.
+ * Laawol was pushed once for each. It sits at the top of Today, since each line is a customer still waiting,
+ * and nothing shows when there are none.
  */
-function NobodyAnswered({ rows, now }: { rows: readonly unknown[]; now: number }) {
+export function NobodyAnswered({ rows }: { rows: readonly unknown[] }) {
   const l = lang();
+  const now = useMinuteClock(true);
   const tests = useTestRecords();
   const asks = useMemo(
     () => unansweredAsks(rows.filter((row) => !isTestRecord(tests, "business", (row as { businessId?: string })?.businessId)), now, l),
@@ -177,9 +209,10 @@ function NobodyAnswered({ rows, now }: { rows: readonly unknown[]; now: number }
     };
   }, [idsKey]);
   const shown = asks.filter((ask) => answered[ask.askId] === false);
+  const phones = useBusinessPhones(shown.flatMap((ask) => ask.businesses.map((business) => business.id)));
   if (shown.length === 0) return null;
   return (
-    <div className="wr-nobody">
+    <section className="panel wr-admin wr-nobody">
       <div className="wr-admin-head">
         <h3>Nobody answered</h3>
         <p>No company sent a price after 1 hour. Call them.</p>
@@ -195,12 +228,23 @@ function NobodyAnswered({ rows, now }: { rows: readonly unknown[]; now: number }
             <span className="wr-item-main" data-no-translate>{ask.what}</span>
             <span className="wr-item-meta">
               <span className="wr-late" data-no-translate>{waitingForText(ask, now, l)}</span>
-              {ask.businesses.length > 0 && <span data-no-translate>{ask.businesses.join(", ")}</span>}
             </span>
+            <ul className="wr-calls">
+              {ask.businesses.map((business) => (
+                <li key={business.id || business.name}>
+                  <span data-no-translate>{business.name}</span>
+                  {phones[business.id] && (
+                    <a className="wr-call" data-no-translate href={`tel:${phones[business.id].replace(/[^+\d]/g, "")}`}>
+                      <Phone aria-hidden="true" size={15} /> {phones[business.id]}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 }
 
@@ -213,38 +257,9 @@ export function WaitingTooLong({ rows, error }: { rows: readonly unknown[]; erro
   const l = lang();
   const now = useMinuteClock(true);
   const items = useMemo(() => waitingTooLong(rows, now, l), [rows, now, l]);
-  const businessIds = useMemo(
-    () => [...new Set(items.map((item) => item.businessId).filter(Boolean))].sort(),
-    [items],
-  );
-  const idsKey = businessIds.join(",");
-  const [phones, setPhones] = useState<Record<string, string>>({});
-  useEffect(() => {
-    let live = true;
-    const missing = idsKey ? idsKey.split(",").filter((id) => !(id in phones)) : [];
-    if (missing.length === 0) return undefined;
-    Promise.all(
-      missing.map(async (id) => {
-        try {
-          const snap = await getDoc(doc(db, "businesses", id));
-          const phone = snap.get("phone");
-          return [id, typeof phone === "string" ? phone.trim() : ""] as const;
-        } catch {
-          return [id, ""] as const;
-        }
-      }),
-    ).then((pairs) => {
-      if (live) setPhones((old) => ({ ...old, ...Object.fromEntries(pairs) }));
-    });
-    return () => {
-      live = false;
-    };
-    // phones is read only to skip ones already fetched.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsKey]);
+  const phones = useBusinessPhones(items.map((item) => item.businessId));
   return (
     <section className="panel wr-admin">
-      <NobodyAnswered now={now} rows={rows} />
       <div className="wr-admin-head">
         <h3>Waiting too long</h3>
         <p>Requests with no price after 4 hours, oldest first.</p>

@@ -59,10 +59,12 @@ function barrelPriceUnseen(data, pieces, hidden) {
  * @return {{barrelsHidden: function(): Promise<boolean>,
  *   barrelsHiddenFor: function(*): Promise<boolean>,
  *   namesHidden: function(): Promise<boolean>,
- *   namesHiddenFor: function(*): Promise<boolean>}} `barrelsHidden` and
+ *   namesHiddenFor: function(*, boolean=): Promise<boolean>}}
+ *   `barrelsHidden` and
  *   `namesHidden`: the switches themselves; `...HiddenFor(data)`: for one
  *   callable's data, only for a client that said `hidesBarrelPrice: true` /
- *   `hidesBusinessNames: true`.
+ *   `hidesBusinessNames: true`. A customer with an account (`hasAccount`)
+ *   always sees the companies and chooses who to ask (owner, 12/20/2026).
  */
 function createPackagePricingSwitch(deps) {
   // When a read fails the last answer stands, so a hiccup never shows the
@@ -87,7 +89,8 @@ function createPackagePricingSwitch(deps) {
     barrelsHiddenFor: async (data) => data?.hidesBarrelPrice === true &&
       await barrelsHidden(),
     namesHidden,
-    namesHiddenFor: async (data) => data?.hidesBusinessNames === true &&
+    namesHiddenFor: async (data, hasAccount = false) =>
+      data?.hidesBusinessNames === true && hasAccount !== true &&
       await namesHidden(),
   };
 }

@@ -34,12 +34,27 @@ Builds on docs/ASK_BUSINESSES.md and docs/HIDE_BARREL_PRICES.md.
 6. A company's own link / QR keeps its name and stays a request to that one
    company. With barrel prices hidden, the barrel price comes right after Send
    and the customer accepts it.
-7. Nobody answered after 1 hour: push to Laawol's admins, once per ask, with
+7. Nobody answered after 1 hour (9 PM-8 AM waits for 8 AM): push to Laawol's
+   admins, once per ask, with
    the code, country and sea/air, and the ask listed in the admin console.
    Use the existing hourly/minute sweep and the existing waiting-requests
    alerts (docs/WAITING_REQUESTS.md): no new function export. Not for test
    businesses.
 8. Nobody can take it: today's "We're working on it" screen.
+
+9. A customer WITH AN ACCOUNT sees the companies before Send and chooses who
+   gets the request (owner, 12/20/2026: "give customers that already have an
+   account with us to see list of companies before sending a request and gets
+   to choose which companies to send the request to"). So rules 1-4 are for
+   guests only. The compare / tick step is docs/ASK_BUSINESSES.md's as it is:
+   every company that is not slow starts ticked. Barrel prices stay hidden for
+   everyone while that switch is on. "Account" = signed in and not an anonymous
+   session; on WhatsApp, a number that has an account (looked up once per
+   form). The SERVER decides, from who is signed in: a client sends the same
+   `hidesBusinessNames: true` and follows `namesHidden` in the answer. A client
+   that keeps the answer on the device keeps the two apart and asks again when
+   someone signs in or out. On a guest's last step: "Have an account? Sign in
+   to choose the companies."
 
 ## Words (simple; the French is the owner's customers' first language)
 
