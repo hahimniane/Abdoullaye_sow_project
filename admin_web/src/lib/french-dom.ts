@@ -1018,6 +1018,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "You are not taking package requests. Customers can still send you cars here. Turn package requests on in Request settings; open requests continue either way.": "Vous ne prenez pas de demandes de colis. Les clients peuvent toujours vous envoyer des voitures ici. Activez les demandes de colis dans les réglages des demandes ; les demandes en cours continuent dans tous les cas.",
   // Send a package: price lists, comparison, drop-off windows (docs/PACKAGE_PRICE_LIST.md).
   "See your request": "Voir votre demande",
+  "See your price": "Voir votre prix",
   "The business sends you the price": "L’entreprise vous envoie le prix",
   "You get a tracking code once the business has your goods.": "Vous recevez un code de suivi dès que l’entreprise a vos colis.",
   "See the price from each business that ships there, pick one, and say when you will bring it. Nothing is paid now.": "Voyez le prix de chaque entreprise qui expédie vers cette destination, choisissez-en une et dites quand vous l’apporterez. Rien n’est payé maintenant.",
@@ -1044,6 +1045,11 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Weighed at drop-off": "Pesé au dépôt",
   "Size": "Taille",
   "Weight in pounds": "Poids en livres",
+  "You see the price after you send": "Vous voyez le prix après l’envoi",
+  "You accept the price": "Vous acceptez le prix",
+  "Open your request and say yes. Nothing is agreed before that.": "Ouvrez votre demande et dites oui. Rien n’est décidé avant.",
+  "Add each thing you will hand over. If a price is not shown, you get it after you send.":
+    "Ajoutez chaque chose que vous remettrez. Si un prix n’est pas affiché, vous le recevez après l’envoi.",
   "Anything not listed. The business sends you its price on WhatsApp.": "Tout ce qui n’est pas listé. L’entreprise vous envoie son prix sur WhatsApp.",
   "Add something else": "Ajouter autre chose",
   "The pickup fee depends on the address. You see each business's fee next.": "Les frais de collecte dépendent de l’adresse. Vous verrez ensuite les frais de chaque entreprise.",
@@ -9567,6 +9573,18 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Only an open bill can be waived.": "Seule une facture ouverte peut être annulée.",
   "This staff account is not allowed to manage Fleet.": "Ce compte du personnel n’est pas autorisé à gérer Fleet.",
   "Fleet service": "Service Fleet",
+  // Settings > Barrel prices (docs/HIDE_BARREL_PRICES.md).
+  "Barrel prices": "Prix des barils",
+  "When hidden, customers still choose a barrel. They see the price after they send the request, and accept it. This is for all businesses.":
+    "Quand ils sont cachés, les clients choisissent toujours un baril. Ils voient le prix après l’envoi de la demande, puis ils l’acceptent. C’est pour toutes les entreprises.",
+  "Customers see barrel prices": "Les clients voient les prix des barils",
+  "Customers do not see barrel prices": "Les clients ne voient pas les prix des barils",
+  "Hide barrel prices": "Cacher les prix des barils",
+  "Show barrel prices": "Montrer les prix des barils",
+  "Barrel prices are hidden": "Les prix des barils sont cachés",
+  "Barrel prices are shown": "Les prix des barils sont visibles",
+  "Loading settings…": "Chargement des réglages…",
+  "Could not load this setting. Reload the page.": "Ce réglage n’a pas pu être chargé. Rechargez la page.",
   "Air shipping": "Service avion",
   "Air is on": "L’avion est activé",
   "Air is off": "L’avion est désactivé",

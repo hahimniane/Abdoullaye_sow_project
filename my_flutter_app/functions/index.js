@@ -652,6 +652,7 @@ const {createAppDownloads} = require("./app_downloads_handlers");
 const countryWaitlist = require("./country_waitlist");
 const {createCountryWaitlist} = require("./country_waitlist_handlers");
 const requestAiCheck = require("./request_ai_check");
+const packagePricingSwitch = require("./package_pricing_switch");
 const inventoryTransfers = require("./inventory_transfers");
 const {renderInventoryTags} = require("./inventory_tags");
 const {
@@ -26432,6 +26433,8 @@ async function packageFlowCompleted({phone, lang, reply}) {
         `You're all set ✅ Request ${request.code} with ` +
         `${request.businessName}. You pay at drop-off or pickup. Details ` +
         `and a new time if you need one: ${link}`) :
+    request.status === packageRequests.STATUS.ESTIMATE_SENT ?
+      packageFlow.priceToAcceptText({request, lang, link}) :
       (fr ? `Demande ${request.code} envoyée à ${request.businessName}. ` +
         `Elle vous enverra ici le prix de ce qui reste à chiffrer. ` +
         `Détails : ${link}` :
@@ -26484,8 +26487,11 @@ function packageFlowEndpoint() {
     saveSession: (token, patch) => sessions.doc(token).update({...patch,
       updatedAt: FirestoreFieldValue.serverTimestamp()}),
     loadOptions: async ({slug}) => {
+      // The form is built here, so it follows the switch by itself.
+      const hideBarrelPrice = await packagePricing(db).barrelsHidden();
       if (!slug) {
-        return {business: null, options: await allPackageRequestOptions(db)};
+        return {business: null, options: await allPackageRequestOptions(db,
+            {hideBarrelPrice})};
       }
       const claim = await db.collection("packageRequestSlugs").doc(slug)
           .get();
@@ -26494,13 +26500,14 @@ function packageFlowEndpoint() {
         await db.collection("businesses").doc(businessId).get() : null;
       if (!doc || !doc.exists) return {business: null, options: []};
       return {business: {businessId, name: String(doc.data()?.name || "")},
-        options: await packageRequestOptionsOf(db, doc)};
+        options: await packageRequestOptionsOf(db, doc, {hideBarrelPrice})};
     },
     pickupQuotes: (address, ids) => pickupQuotesFor(db, address, ids,
         safeSecretValue(googleMapsApiKey)),
     createRequest: (data, session) => createPackageRequest(db, {
       uid: `whatsapp:${String(session.phone).replace(/\D/g, "")}`,
-      anonymous: true, data, mapsKey: safeSecretValue(googleMapsApiKey)}),
+      anonymous: true, data: {...data, hidesBarrelPrice: true},
+      mapsKey: safeSecretValue(googleMapsApiKey)}),
     // One request to several businesses (docs/ASK_BUSINESSES.md): the gate,
     // and the ask itself (a refusal travels as the error's details.reason).
     askEnabled: () => packageAsksEnabled(db),
@@ -51864,6 +51871,29 @@ function newRequestCode() {
   return `R-${body}`;
 }
 
+let packagePricingGate = null;
+
+/**
+ * What customers see before they send a request
+ * (docs/HIDE_BARREL_PRICES.md), Firestore behind it.
+ *
+ * @param {object} db Firestore.
+ * @return {object} package_pricing_switch.js.
+ */
+function packagePricing(db) {
+  if (!packagePricingGate) {
+    packagePricingGate = packagePricingSwitch.createPackagePricingSwitch({
+      read: async () => (await db.doc(
+          packagePricingSwitch.SWITCH_DOC.join("/")).get()).data(),
+      nowMs: () => Date.now(),
+      fresh: () => process.env.FUNCTIONS_EMULATOR === "true",
+      warn: (error) => logger.warn("Package pricing switch not read",
+          {error: String(error?.message || error)}),
+    });
+  }
+  return packagePricingGate;
+}
+
 /**
  * The business's drop-off spots and one destination, as the customer form
  * offers them.
@@ -51926,7 +51956,7 @@ async function loadComparisonInputs(db, businessId) {
  * @return {Promise<object[]>} requestOption rows.
  */
 async function packageRequestOptionsOf(db, businessDoc,
-    {allowCarsOnly = false} = {}) {
+    {allowCarsOnly = false, hideBarrelPrice = false} = {}) {
   const business = businessDoc.data() || {};
   const [destinations, locations, comparison] = await Promise.all([
     businessDoc.ref.collection("destinationCountries")
@@ -51938,7 +51968,7 @@ async function packageRequestOptionsOf(db, businessDoc,
   return destinations.docs.map((doc) => packageRequests.requestOption({
     businessId: businessDoc.id, business, destinationId: doc.id,
     destination: doc.data() || {}, locations, ...comparison, nowMs,
-    allowCarsOnly,
+    allowCarsOnly, hideBarrelPrice,
   })).filter(Boolean);
 }
 
@@ -52526,7 +52556,8 @@ function closeRequestPatch(request, status, entry, nowMs, reason = "") {
  * @param {object} db Firestore.
  * @return {Promise<object[]>} requestOption rows, by country then name.
  */
-async function allPackageRequestOptions(db, {allowCarsOnly = false} = {}) {
+async function allPackageRequestOptions(db, {allowCarsOnly = false,
+  hideBarrelPrice = false} = {}) {
   const businesses = await db.collection("businesses")
       .where("packageRequestSettings.acceptRequests", "==", true)
       .limit(500)
@@ -52535,7 +52566,7 @@ async function allPackageRequestOptions(db, {allowCarsOnly = false} = {}) {
   for (const group of inGroups(businesses.docs.filter((doc) =>
     String(doc.data()?.status) === "approved"), 10)) {
     const lists = await Promise.all(group.map((doc) =>
-      packageRequestOptionsOf(db, doc, {allowCarsOnly})));
+      packageRequestOptionsOf(db, doc, {allowCarsOnly, hideBarrelPrice})));
     lists.forEach((list) => options.push(...list));
   }
   if (allowCarsOnly) {
@@ -54302,6 +54333,8 @@ exports.listPackageRequestOptions = onCall(
       if (request.data?.action === "pickup_quote") {
         return quotePackagePickups(db, request);
       }
+      const hideBarrelPrice = await packagePricing(db)
+          .barrelsHiddenFor(request.data);
       const slug = String(request.data?.slug || "").trim().toLowerCase();
       if (slug) {
         if (!packageRequests.slugValid(slug)) {
@@ -54321,7 +54354,7 @@ exports.listPackageRequestOptions = onCall(
         // A business not switched on for requests may still take cars: its
         // rows (carsOnly) are the only ones it has.
         const options = await packageRequestOptionsOf(db, businessDoc,
-            {allowCarsOnly: true});
+            {allowCarsOnly: true, hideBarrelPrice});
         const askEnabled = await addAskFields(db, options);
         return {
           askEnabled,
@@ -54341,7 +54374,7 @@ exports.listPackageRequestOptions = onCall(
         };
       }
       const options = await allPackageRequestOptions(db,
-          {allowCarsOnly: true});
+          {allowCarsOnly: true, hideBarrelPrice});
       return {business: null, askEnabled: await packageAsksEnabled(db),
         aiCheck: (await requestAiCheckGate(db)).enabled, options};
     },
@@ -54598,7 +54631,11 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
     (pickupPriced ? {...automatic, pickupFeeCents,
       totalCents: automatic.totalCents + pickupFeeCents} : null) :
     automatic;
-  const confirmedByForm = Boolean(estimate && fromPriceList);
+  // A barrel price the customer did not see yet is sent to them to accept,
+  // never confirmed for them (docs/HIDE_BARREL_PRICES.md).
+  const priceUnseen = packagePricingSwitch.barrelPriceUnseen(data,
+      checked.record.pieces, await packagePricing(db).barrelsHiddenFor(data));
+  const confirmedByForm = Boolean(estimate && fromPriceList && !priceUnseen);
   // Found on Laawol and not agreed yet: the business does not get the
   // numbers until the customer accepts (docs/REQUEST_CONTACT.md).
   const sealContact = requestContact.shouldSeal(checked.record,

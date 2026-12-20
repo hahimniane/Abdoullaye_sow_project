@@ -1250,6 +1250,21 @@ describe("choosing and switching", () => {
         assert.equal((await children(second.askId)).length, 3);
       });
 
+  // docs/HIDE_BARREL_PRICES.md: the price is hidden only before Send.
+  it("answers a barrel with its price at once while the switch hides it",
+      async () => {
+        const barrel = [{kind: "barrel"}];
+        const SWITCH = db.doc("platformConfig/packagePricing");
+        await SWITCH.set({barrelPricesHidden: true});
+        try {
+          const sent = await ask(["A", "B"], {
+            piecesByBusiness: {[ID.A]: barrel, [ID.B]: barrel}});
+          assert.equal(sent.pricedCount, 2);
+        } finally {
+          await SWITCH.delete();
+        }
+      });
+
   // Owner, 2026-12-17: a request for a car that did not exist rang three
   // businesses. A website car needs its photo; a car sent before the rule
   // can still be asked again from its page, which has nowhere to add one.

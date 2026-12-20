@@ -687,12 +687,15 @@ function bringInLocations(locations, settings) {
  * One business x destination as the customer form lists it.
  *
  * @param {object} args {businessId, business, destinationId, destination,
- *   locations}.
+ *   locations, hideBarrelPrice}. `hideBarrelPrice`: the barrel price is
+ *   left out of what the customer sees before sending
+ *   (docs/HIDE_BARREL_PRICES.md); `takesBarrels` still says the business
+ *   takes barrels. A submission is priced from an option that has it.
  * @return {object|null} The option, or null when this pair is not offered.
  */
 function requestOption({businessId, business, destinationId, destination,
   locations, priceListDoc = null, planned = [], nowMs = 0,
-  allowCarsOnly = false}) {
+  allowCarsOnly = false, hideBarrelPrice = false}) {
   if (!business || text(business.status, 40) !== "approved") return null;
   const settings = requestSettingsOf(business);
   const regular = settings.acceptRequests && text(business.requestSlug, 40) &&
@@ -735,6 +738,9 @@ function requestOption({businessId, business, destinationId, destination,
   // or a barrel price, or it has never said it ships by air (owner
   // 2026-12-12: an air-only business showed under Sea).
   option.shipsBySea = shipsBySeaOf(option);
+  // Both are read from the price, so the price goes last.
+  option.takesBarrels = option.barrelPriceCents !== null;
+  if (hideBarrelPrice === true) option.barrelPriceCents = null;
   return option;
 }
 
@@ -771,6 +777,7 @@ function carsOnlyOption({businessId, business, destinationId, destination,
     country: {id: destinationId,
       name: text(destination.name, 120) || destinationId},
     barrelPriceCents: null,
+    takesBarrels: false,
     cardBarrelBooking: false,
     area: areaOf(business, main),
     takesCars: true,

@@ -17,8 +17,11 @@ like any other box. Give the admin an option to hide it or make it open."
   price anywhere before the business answers: form, compare cards, summary,
   sent page, request page, WhatsApp flow. The existing words for a piece
   without a price are used ("The business quotes it").
-- A basket with only barrels is a request the business prices, exactly like a
-  box: no "known total", no pay-by-card before the business has answered.
+- The price comes right after Send (HIDE_BUSINESS_NAMES.md rule 5): the server
+  prices the request from the company's own saved prices, barrel price
+  included. On a request to one business the customer then accepts the price
+  (`estimate_sent`); it is never confirmed for them. No "known total" and no
+  pay-by-card before Send.
 - Prices the business SENT (estimate, receipts, tracking) always show.
 - Items, boxes and per-pound prices are unchanged.
 
@@ -27,15 +30,21 @@ like any other box. Give the admin an option to hide it or make it open."
 Installed apps (1.0.46 and older) show the Barrel button only when
 `barrelPriceCents` is a number. So hiding is by client capability:
 
-- New clients send `hidesBarrelPrice: true` on every callable that lists
-  options, checks, or submits a request. Without it the server answers and
-  prices exactly as today.
+- New clients send `hidesBarrelPrice: true` when they list the options
+  (`listPackageRequestOptions`) and when they submit to ONE business
+  (`submitPackageRequest`). Without it the server answers and prices exactly
+  as today. Asks need no flag: the customer always chooses a price they see.
+- A new client that showed a barrel WITHOUT its price also sends
+  `barrelPriceUnseen: true` with the submission, so a form opened before the
+  switch changed back is not confirmed on a price nobody saw.
 - Every option always carries `takesBarrels: boolean` (true when it has a
   barrel price above $0 on an active country today). New clients offer the
   Barrel button from `takesBarrels`, falling back to `barrelPriceCents > 0`.
-- Switch on AND capability sent: `barrelPriceCents: null`, and the submitted
-  barrel piece is stored without a price snapshot (quoted). The server
-  decides; a price sent by the client is never trusted.
+- Switch on AND capability sent: `barrelPriceCents: null` in the options. The
+  submitted barrel is priced by the server from the saved price, with its
+  snapshot, and the request answers `status: "estimate_sent"` with
+  `totalCents` instead of `confirmed`. A price sent by the client is never
+  trusted.
 - `shipsBySea` is computed BEFORE the price is removed.
 - WhatsApp flow: server side, follows the switch; barrel stays offered.
 - Public read of `destinationCountries` is unchanged (legacy screens need it);
@@ -44,9 +53,8 @@ Installed apps (1.0.46 and older) show the Barrel button only when
 ## The business
 
 - Sees and edits its own barrel price as before.
-- Pricing a request with a quoted barrel: the price box starts filled with its
-  own barrel price for that country (per piece x how many, as the row asks),
-  editable, with "Your usual price". Nothing is sent until it presses Send.
+- A barrel keeps the list price in the request ("From your price list"), so a
+  request with other things to price opens with the barrel already filled in.
 
 ## Tests
 

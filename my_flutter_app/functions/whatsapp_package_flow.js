@@ -339,6 +339,22 @@ function askDoneText({pricedCount, lowestCents, lang, link}) {
       `${first}${link ? ` Details: ${link}` : ""}`;
 }
 
+/**
+ * The chat message when the price came back with Send and the customer still
+ * has to accept it (a barrel price that was hidden).
+ *
+ * @param {object} args {request: {code, businessName, estimate}, lang, link}.
+ * @return {string} The text.
+ */
+function priceToAcceptText({request, lang, link}) {
+  const total = money(request.estimate?.totalCents, lang);
+  return lang === "fr" ?
+    `Demande ${request.code} : le prix de ${request.businessName} est ` +
+      `${total}. Ouvrez votre demande pour l'accepter : ${link}` :
+    `Request ${request.code}: ${request.businessName}'s price is ` +
+      `${total}. Open your request to accept it: ${link}`;
+}
+
 const clip = (value, max) => {
   const s = String(value ?? "").trim();
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
@@ -757,6 +773,7 @@ function catalogFor(options, mode, lang, unit = "lb") {
   const items = new Map();
   const perLb = new Map();
   let barrel = false;
+  let barrelPriced = false;
   for (const option of options) {
     const route = option.routes?.[mode];
     for (const item of route?.items || []) {
@@ -775,7 +792,12 @@ function catalogFor(options, mode, lang, unit = "lb") {
       perLb.set(categoryId, prev === undefined ? cents : Math.min(prev,
           cents));
     }
+    // Offered by who takes barrels; the price itself may be hidden
+    // (docs/HIDE_BARREL_PRICES.md).
     if (mode === "sea" && Number.isInteger(option.barrelPriceCents)) {
+      barrel = true;
+      barrelPriced = true;
+    } else if (mode === "sea" && option.takesBarrels === true) {
       barrel = true;
     }
   }
@@ -799,7 +821,7 @@ function catalogFor(options, mode, lang, unit = "lb") {
   if (barrel) {
     tail.push({id: "barrel", kind: "barrel", label: lang === "fr" ?
       "Baril" : "Barrel", categoryId: "", title: lang === "fr" ? "Baril" :
-      "Barrel", description: ""});
+      "Barrel", description: barrelPriced ? "" : w.quotes});
   }
   // Sea boxes are sold by size (four pictures); a size no business there
   // prices is quoted. Air keeps one "Box" that the business quotes.
@@ -1937,6 +1959,7 @@ module.exports = {
   flowJson,
   askSendLabel,
   askDoneText,
+  priceToAcceptText,
   askRefusalText,
   decryptFlowRequest,
   encryptFlowResponse,

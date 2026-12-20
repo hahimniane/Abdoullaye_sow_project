@@ -77,6 +77,22 @@ export const LOCK_HEARTBEAT_MS = 5 * 60 * 1000;
 export const REQUEST_LINK_BASE = "https://laawoldigital.com/r/";
 export const DEFAULT_TIME_ZONE = "America/New_York";
 
+/**
+ * Sent when listing the businesses and when submitting to one: this page can offer a barrel without its price, so
+ * the server may hide it (docs/HIDE_BARREL_PRICES.md). The server decides.
+ */
+export const HIDES_BARREL_PRICE = { hidesBarrelPrice: true } as const;
+
+/** Whether a business takes barrels, its price shown or not. */
+export function optionTakesBarrels(option: Pick<RequestOption, "takesBarrels" | "barrelPriceCents">): boolean {
+  return option.takesBarrels ?? Number(option.barrelPriceCents) > 0;
+}
+
+/** It takes barrels but the price is hidden: the customer sees it after Send, and accepts it. */
+export function barrelPriceHidden(option: Pick<RequestOption, "takesBarrels" | "barrelPriceCents">): boolean {
+  return option.takesBarrels === true && !(Number(option.barrelPriceCents) > 0);
+}
+
 export type RequestLocation = { id: string; label: string; address: string; hours: WeekHours | null };
 
 export type RequestOption = {
@@ -86,7 +102,10 @@ export type RequestOption = {
   profileImageUrl: string;
   slug: string;
   country: { id: string; name: string };
+  /** Null when there is none, or when Laawol hides barrel prices (docs/HIDE_BARREL_PRICES.md). */
   barrelPriceCents: number | null;
+  /** This business takes barrels, its price shown or not; missing on an older server (then the price says so). */
+  takesBarrels?: boolean;
   cardBarrelBooking: boolean;
   /** Where the business is (city and 2-letter state, never a street); missing on an older server. */
   area?: { city: string; state: string };

@@ -99,6 +99,8 @@ import { SearchableSelect } from "@/components/searchable-select";
 import { ToggleRow } from "@/components/toggle-row";
 import { isTestRecord } from "@/lib/test-records";
 import { saveTestMark, useTestRecords } from "@/lib/use-test-records";
+import { barrelPriceSwitchWords } from "@/lib/barrel-price-switch";
+import { saveBarrelPricesHidden, useBarrelPriceSwitch } from "@/lib/use-barrel-price-switch";
 import { chatDisplayName, whatsappMessagesOn } from "@/lib/whatsapp-conversations";
 import {
   mergeNotificationPreferences,
@@ -5616,6 +5618,61 @@ const settingsSections: Array<{
   {id: "notifications", label: "Notifications", hint: "Delivery and preferences"},
 ];
 
+// One switch for every business (docs/HIDE_BARREL_PRICES.md): super admins
+// only, here and in the rules.
+function BarrelPricesSetting({
+  previewMode,
+  runAction,
+}: {
+  previewMode: boolean;
+  runAction: ActionRunner;
+}) {
+  const state = useBarrelPriceSwitch(previewMode);
+  const known = state === "hidden" || state === "shown";
+  const hidden = state === "hidden";
+  const words = barrelPriceSwitchWords(hidden);
+  return (
+    <Panel title="Barrel prices" icon={<Package size={18} />}>
+      <p className="panel-lede">
+        When hidden, customers still choose a barrel. They see the price after
+        they send the request, and accept it. This is for all businesses.
+      </p>
+      <div
+        className="inventory-service-switch"
+        role="group"
+        aria-label="Barrel prices"
+      >
+        <span
+          className={`status-pill compact ${state === "failed" ? "warning" : state === "shown" ? "ok" : "muted"}`}
+          role="status"
+        >
+          {known
+            ? words.state
+            : state === "failed"
+              ? "Could not load this setting. Reload the page."
+              : "Loading settings…"}
+        </span>
+        <button
+          className="secondary-button"
+          disabled={!known}
+          onClick={() =>
+            runAction(
+              words.done,
+              async () => {
+                if (!previewMode) await saveBarrelPricesHidden(!hidden);
+              },
+              { confirm: words.confirm, confirmFr: words.confirmFr },
+            )
+          }
+          type="button"
+        >
+          {words.button}
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
 function MoreSettings({
   businesses,
   currentUserId,
@@ -6029,6 +6086,12 @@ function MoreSettings({
 
   return (
     <>
+      {section === "platform" &&
+        resolveAdminRoleKey(profile?.adminRole, previewMode) ===
+          "superAdmin" && (
+          <BarrelPricesSetting previewMode={previewMode} runAction={runAction} />
+        )}
+
       {section === "platform" && (
       <Panel
         title="Feature availability"

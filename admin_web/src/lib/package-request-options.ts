@@ -13,6 +13,8 @@
  * and prices are confirmed again when the customer asks for them.
  */
 
+import { HIDES_BARREL_PRICE } from "./package-requests.ts";
+
 /** How long a kept answer may be shown while the fresh one loads. */
 export const PACKAGE_OPTIONS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const KEY_PREFIX = "laawol.packageOptions.v1.";
@@ -96,7 +98,7 @@ function startPackageOptions(
   fetcher: (data: Record<string, unknown>) => Promise<PackageOptionsAnswer>,
 ): Promise<PackageOptionsAnswer> {
   const key = keyFor(slug);
-  const request = fetcher(slug ? { slug } : {}).then((data) => {
+  const request = fetcher({ ...(slug ? { slug } : {}), ...HIDES_BARREL_PRICE }).then((data) => {
     writeCachedPackageOptions(deviceStorage(), slug, data, Date.now());
     return data;
   });

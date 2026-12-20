@@ -172,6 +172,7 @@ import {
   type RequestBusinessHeader,
   type RequestFieldStep,
   type RequestOption,
+  barrelPriceHidden,
 } from "@/lib/package-requests";
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
 import { ElectronicsQuestion, RequestCheckPanel } from "@/components/request-check-panel";
@@ -557,6 +558,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     { destinationCountryId: draft.countryId, destinationCountryName: option?.country.name ?? modeOpts[0]?.country.name ?? "" },
     "US",
   );
+  // Barrel prices are hidden: the Barrel button stays and says who sends the price (docs/HIDE_BARREL_PRICES.md).
+  const barrelHidden = draft.shipMode === "sea" && modeOpts.some(barrelPriceHidden);
   const allBarrels = draft.lines.length > 0 && draft.lines.every((line) => line.type === "barrel");
   const shownItems = tried === "items" ? [...itemErrors, ...serverErrors] : serverErrors;
   const shownHandoff = tried === "handoff" ? [...handoffErrors, ...serverErrors] : serverErrors;
@@ -1507,6 +1510,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       lang,
     );
     const confirmed = sent.result.status === "confirmed";
+    // The price came back with Send: the customer opens the request and accepts it.
+    const toAccept = sent.result.status === "estimate_sent" && sent.result.totalCents !== null;
     const handoverWhen = sent.arrange ? arrangeHandoverText(lang) : sent.when;
     return (
       <section className="pkr-card pkr-sent pkr-sent-one" ref={cardRef}>
@@ -1555,7 +1560,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <p className="pkr-hint" data-no-translate>{view.payNote}</p>
         <h3>What happens next</h3>
         <ol className="pkr-steps">
-          {!confirmed && (
+          {toAccept && (
+            <li>
+              <strong>You accept the price</strong>
+              <span>Open your request and say yes. Nothing is agreed before that.</span>
+            </li>
+          )}
+          {!confirmed && !toAccept && (
             <li>
               <strong>The business sends you the price</strong>
               <span>You get it on WhatsApp, with a link to confirm it.</span>
@@ -1569,7 +1580,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {sent.photoLater && <PhotoLaterBlock code={sent.result.code} lang={lang} token={sent.result.token} />}
         <GetAppBanner variant="sent" />
         <a className="pkr-sent-see" href={`/e/${sent.result.token}`}>
-          See your request <ArrowRight aria-hidden="true" size={18} />
+          {toAccept ? "See your price" : "See your request"} <ArrowRight aria-hidden="true" size={18} />
         </a>
       </section>
     );
@@ -1734,7 +1745,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <button className="text-button pkr-back" onClick={() => go("where")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         <h2>What are you sending?</h2>
-        <p className="pkr-lede">Add each thing you will hand over. You see every business&apos;s price for them next.</p>
+        {barrelHidden
+          ? <p className="pkr-lede">Add each thing you will hand over. If a price is not shown, you get it after you send.</p>
+          : <p className="pkr-lede">Add each thing you will hand over. You see every business&apos;s price for them next.</p>}
 
         {(catalog.barrel || catalog.items.length > 0) && (
           <div className="pkr-catalog">
@@ -1743,7 +1756,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 <ItemPicture src="/box-sizes/barrel.svg" />
                 <span className="pkr-item-name">
                   <strong>Barrel</strong>
-                  <small>At each business&apos;s barrel price</small>
+                  {barrelHidden ? <small>You see the price after you send</small> : <small>At each business&apos;s barrel price</small>}
                 </span>
                 <QuantityStepper
                   label="Barrel"
@@ -2025,7 +2038,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       { key: "coversLoss", label: "Pays back if lost" },
       { key: "rated", label: "Has a rating" },
     ];
-    // "Pay barrels now by card" belongs to the one business that is chosen or ticked alone.
+    // "Pay barrels now by card" belongs to the one business that is chosen or ticked alone, and never to a
+    // barrel whose price is hidden: the business answers first (docs/HIDE_BARREL_PRICES.md).
     const payRow = askMode ? (ticked.length === 1 ? ticked[0] : null) : chosen;
     const renderRow = (row: CompareRow) => {
       const rating = ratingText(row.rating, row.reviewCount);
@@ -2156,7 +2170,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 <button className="secondary-button" onClick={removeCars} type="button"><Trash2 size={16} aria-hidden="true" /> Remove the car</button>
               </div>
             )}
-            {payRow?.option.cardBarrelBooking && onPayByCard && allBarrels && (
+            {payRow?.option.cardBarrelBooking && !barrelPriceHidden(payRow.option) && onPayByCard && allBarrels && (
               <button className="text-button pkr-card-pay" onClick={() => onPayByCard(payRow.option)} type="button">
                 <CreditCard aria-hidden="true" size={16} /> Pay barrels now by card
               </button>
