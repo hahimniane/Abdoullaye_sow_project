@@ -66,3 +66,11 @@ drop-off." The generated description is hidden there (it says the same).
   `components/business/request-inside-detail.tsx`.
 - App: `lib/services/package_inside.dart` (to build, 1.0.44 branch).
 - WhatsApp "Send a package" Flow: not yet; it still asks for words.
+
+## Which phone (owner 2026-12-19)
+
+Under "Phone", "Which one?" is two drop-downs: the brand, then the model
+(`admin_web/src/lib/phone-catalog.ts`, `components/phone-picker.tsx`). What is
+sent is unchanged: `inside.model.phone`, as words ("Samsung Galaxy S24").
+"I don't know the model" sends the brand alone; "Not in the list" and "Another
+brand" open a box to type in. Optional. New phones go at the top of their group.

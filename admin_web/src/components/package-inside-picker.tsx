@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Apple, BadgeCheck, Check, Footprints, Headphones, Laptop, Package, Pill, Repeat2, Shirt, Smartphone, Sparkles, Tablet, type LucideIcon } from "lucide-react";
+import { PhonePicker } from "@/components/phone-picker";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import {
   INSIDE_CONDITIONS,
@@ -150,17 +151,21 @@ export function PackageInsidePicker({
               </div>
               {unsaid && <small className="customer-field-error" role="alert">Tap new or second hand.</small>}
             </div>
-            <label className="pkr-field">
-              <span>Which one?</span>
-              <input
-                data-check-field={`model:${id}`}
-                disabled={disabled}
-                maxLength={INSIDE_LIMIT.model}
-                onChange={(event) => onChange({ ...value, model: { ...(value.model ?? {}), [id]: event.target.value } })}
-                placeholder={id === "phone" ? "e.g. iPhone 13" : id === "laptop" ? "e.g. HP 15" : id === "tablet" ? "e.g. iPad 9" : "e.g. PlayStation 5"}
-                value={value.model?.[id] ?? ""}
-              />
-            </label>
+            {id === "phone" ? (
+              <PhonePicker disabled={disabled} onChange={(words) => onChange({ ...value, model: { ...(value.model ?? {}), phone: words } })} value={value.model?.phone ?? ""} />
+            ) : (
+              <label className="pkr-field">
+                <span>Which one?</span>
+                <input
+                  data-check-field={`model:${id}`}
+                  disabled={disabled}
+                  maxLength={INSIDE_LIMIT.model}
+                  onChange={(event) => onChange({ ...value, model: { ...(value.model ?? {}), [id]: event.target.value } })}
+                  placeholder={id === "laptop" ? "e.g. HP 15" : id === "tablet" ? "e.g. iPad 9" : "e.g. PlayStation 5"}
+                  value={value.model?.[id] ?? ""}
+                />
+              </label>
+            )}
           </div>
         );
       })}

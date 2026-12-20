@@ -152,7 +152,7 @@ test("staff read the model in English and French", () => {
   assert.deepEqual(insideLines(inside, "en").electronics, ["Phone (iPhone 13) · bought for $600", "2 × Tablet · bought for $200 each"]);
   assert.deepEqual(insideLines(inside, "fr").electronics, ["Téléphone (iPhone 13) · acheté $600", "2 × Tablette · achetés $200 chacun"]);
   const src = readFileSync(new URL("../components/package-inside-picker.tsx", import.meta.url), "utf8");
-  for (const english of ["Which one?", "e.g. iPhone 13", "e.g. HP 15", "e.g. iPad 9", "e.g. PlayStation 5"]) {
+  for (const english of ["Which one?", "e.g. HP 15", "e.g. iPad 9", "e.g. PlayStation 5"]) {
     assert.ok(src.includes(english), english);
     assert.equal(translateValue(english, "fr"), { "Which one?": "Lequel ?", "e.g. iPhone 13": "ex. iPhone 13", "e.g. HP 15": "ex. HP 15", "e.g. iPad 9": "ex. iPad 9", "e.g. PlayStation 5": "ex. PlayStation 5" }[english]);
   }
