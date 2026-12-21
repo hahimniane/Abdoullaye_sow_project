@@ -41,7 +41,7 @@ import { functions } from "@/lib/firebase";
 import { currentWebLanguage } from "@/lib/language";
 import { buildCatalog, compareRows, totalText, type BasketLine, type CompareRow } from "@/lib/package-compare";
 import { LANG_SWITCH_EVENT } from "@/lib/package-draft-store";
-import { INSIDE_CONDITIONS, INSIDE_LIMIT, isCondition, numbersOnly, type InsideCondition, type InsideElectronicId, type PaidCurrency } from "@/lib/package-inside";
+import { INSIDE_CONDITIONS, INSIDE_LIMIT, isCondition, modelGiven, numbersOnly, readPaidIn, type InsideCondition, type InsideElectronicId, type PaidCurrency } from "@/lib/package-inside";
 import { progressText } from "@/lib/package-progress";
 import { REQUEST_ERROR_MESSAGES, REQUEST_LIMITS, e164, hoursLines, newIdempotencyKey, requestFailure, type PhotoDraft } from "@/lib/package-requests";
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
@@ -939,6 +939,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           const missing = errors.includes("inside_paid_required") && !typed.trim();
           const bad = errors.includes("inside_paid_invalid") && Boolean(typed.trim());
           const unsaid = errors.includes("inside_condition_required") && !isCondition(draft.contents.condition[id]);
+          const noModel = errors.includes("inside_model_required") && !modelGiven(id, draft.contents.model[id], readPaidIn(typed, draft.contents.currency[id]));
           const label = CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"];
           return (
             <div className="tus-card tus-price" key={id}>
@@ -980,11 +981,12 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
                 {unsaid && <small className="customer-field-error" role="alert">Tap new or second hand.</small>}
               </div>
               {id === "phone" ? (
-                <PhonePicker onChange={(words) => setPrice(id, { model: words })} value={draft.contents.model.phone ?? ""} />
+                <PhonePicker invalid={noModel} onChange={(words) => setPrice(id, { model: words })} value={draft.contents.model.phone ?? ""} />
               ) : (
                 <label className="pkr-field">
-                  <span>Which one? (optional)</span>
-                  <input data-no-translate maxLength={INSIDE_LIMIT.model} onChange={(event) => setPrice(id, { model: event.target.value })} value={draft.contents.model[id] ?? ""} />
+                  <span>Which one?</span>
+                  <input aria-invalid={noModel || undefined} className={noModel ? "pkr-invalid" : undefined} data-no-translate maxLength={INSIDE_LIMIT.model} onChange={(event) => setPrice(id, { model: event.target.value })} value={draft.contents.model[id] ?? ""} />
+                  {noModel && <small className="customer-field-error" role="alert">Choose or write the brand and model.</small>}
                 </label>
               )}
             </div>

@@ -7850,6 +7850,8 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Brand new": "Neuf",
   "Second hand": "D’occasion",
   "Tap new or second hand.": "Choisissez neuf ou d’occasion.",
+  "Choose or write the brand and model.": "Choisissez ou écrivez la marque et le modèle.",
+  "Write the brand and model of each phone, tablet or laptop.": "Écrivez la marque et le modèle de chaque téléphone, tablette ou ordinateur.",
   "Say if each phone or electronic item is new or second hand.": "Dites si chaque téléphone ou appareil électronique est neuf ou d’occasion.",
   "Write the price you paid, in dollars.": "Écrivez le prix payé, en dollars.",
   "Everything else": "Tout le reste",

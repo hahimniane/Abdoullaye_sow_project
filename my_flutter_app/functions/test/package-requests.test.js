@@ -1217,34 +1217,41 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
   it("air: what is inside becomes the piece's facts and its words", () => {
     const out = check(submission({shipMode: "air", language: "en",
       pieces: [{kind: "box", description: "", inside: {
-        electronics: [{id: "phone", quantity: 2, paidCents: 90000}],
+        electronics: [{id: "phone", quantity: 2, paidCents: 90000,
+          model: "Samsung"}],
         goods: ["clothes", "other"], otherText: " rice  cooker ",
         weight: {value: "40,5", unit: "lb"}}}]}));
     assert.deepEqual(out.errors, []);
     const piece = out.record.pieces[0];
     assert.deepEqual(piece.inside, {
-      electronics: [{id: "phone", quantity: 2, paidCents: 90000}],
+      electronics: [{id: "phone", quantity: 2, paidCents: 90000,
+        model: "Samsung"}],
       goods: ["clothes", "other"], otherText: "rice cooker",
       weight: {value: 40.5, unit: "lb"}});
     assert.equal(piece.description,
-        "2 × Phone (model not given), bought for $900 each · " +
+        "2 × Phone (Samsung), bought for $900 each · " +
         "Clothes, rice cooker · " +
         "about 40.5 lb");
     assert.equal(piece.estimateCents, null, "priced by the business");
   });
 
-  it("air: 'Which one?' names the phone; optional; too long refused", () => {
+  it("air: 'Which one?' names the phone; required; too long refused", () => {
     const out = check(submission({shipMode: "air", language: "en",
       pieces: [{kind: "box", description: "", inside: {electronics: [
         {id: "phone", quantity: 1, paidCents: 60000, model: "  iPhone   13 "},
-        {id: "laptop", quantity: 1, paidCents: 30000, model: ""}]}}]}));
+        {id: "laptop", quantity: 1, paidCents: 30000, model: "HP 15"}]}}]}));
     assert.deepEqual(out.errors, []);
     assert.deepEqual(out.record.pieces[0].inside.electronics, [
       {id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13"},
-      {id: "laptop", quantity: 1, paidCents: 30000}]);
+      {id: "laptop", quantity: 1, paidCents: 30000, model: "HP 15"}]);
     assert.equal(out.record.pieces[0].description,
         "Phone (iPhone 13), bought for $600 · " +
-        "Laptop (model not given), bought for $300");
+        "Laptop (HP 15), bought for $300");
+    // No model: refused, not sent with "model not given" (R-XNVZF).
+    const none = check(submission({shipMode: "air", language: "en",
+      pieces: [{kind: "box", description: "", inside: {electronics: [
+        {id: "phone", quantity: 1, paidCents: 20000, condition: "used"}]}}]}));
+    assert.deepEqual(none.errors, ["inside_model_required"]);
     const fr = check(submission({shipMode: "air", language: "fr",
       pieces: [{kind: "box", inside: {electronics: [{id: "phone",
         quantity: 2, paidCents: 50000, model: "Samsung A15"}]}}]}));
@@ -1259,10 +1266,10 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
   it("air: inside in French, and a typed description wins", () => {
     const fr = check(submission({shipMode: "air", language: "fr",
       pieces: [{kind: "box", inside: {electronics: [{id: "laptop",
-        quantity: 1, paidCents: 45050}], goods: ["shoes"]}}]}));
+        quantity: 1, paidCents: 45050, model: "HP 15"}], goods: ["shoes"]}}]}));
     assert.deepEqual(fr.errors, []);
     assert.equal(fr.record.pieces[0].description,
-        "Ordinateur portable (modèle non précisé), acheté $450.50 · " +
+        "Ordinateur portable (HP 15), acheté $450.50 · " +
         "Chaussures");
     const typed = check(submission({shipMode: "air", pieces: [{kind: "box",
       description: "Gifts", inside: {goods: ["food"]}}]}));
@@ -1275,27 +1282,31 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
     const send = (model, paidCents, id = "phone") => check(submission({
       shipMode: "air", language: "en", pieces: [{kind: "box", inside: {
         electronics: [{id, quantity: 1, paidCents, model}]}}]}))
-        .record.pieces[0].inside.electronics[0].model;
+        .record?.pieces[0].inside.electronics[0].model;
+    const errorsOf = (model, paidCents) => check(submission({shipMode: "air",
+      pieces: [{kind: "box", inside: {electronics: [{id: "phone",
+        quantity: 1, paidCents, model}]}}]})).errors;
     for (const typed of ["1300", "$1300", "1,300", "1300$", "1300 dollars",
       "1300.00"]) {
-      assert.equal(send(typed, 130000), undefined, typed);
+      assert.deepEqual(errorsOf(typed, 130000), ["inside_model_required"],
+          typed);
     }
     assert.equal(send("13", 130000), "13", "iPhone 13");
     assert.equal(send("iPhone 13", 1300), "iPhone 13");
     assert.equal(send("3310", 130000), "3310");
-    assert.equal(send("450,50", 45050), undefined);
+    assert.deepEqual(errorsOf("450,50", 45050), ["inside_model_required"]);
   });
 
   it("air: a long list never loses the weight or its unit (R-7GHKT)", () => {
     const send = (inside, language) => check(submission({shipMode: "air",
       language, pieces: [{kind: "box", inside}]})).record.pieces[0];
     const inside = {electronics: [
-      {id: "phone", quantity: 1, paidCents: 130000, model: "1300"},
-      {id: "tablet", quantity: 1, paidCents: 30000, model: "300"}],
+      {id: "phone", quantity: 1, paidCents: 130000, model: "iPhone 18 Pro Max"},
+      {id: "tablet", quantity: 1, paidCents: 30000, model: "Samsung"}],
     goods: ["clothes", "shoes", "beauty"], weight: {value: "2,2", unit: "kg"}};
     const fr = send(inside, "fr");
     assert.ok(fr.description.length <= 120, fr.description);
-    assert.match(fr.description, /^Téléphone \(modèle non précisé\), acheté/);
+    assert.match(fr.description, /^Téléphone \(iPhone 18 Pro Max\), acheté/);
     assert.match(fr.description, /… · environ 2,2 kg$/);
     assert.deepEqual(fr.inside.goods, ["clothes", "shoes", "beauty"],
         "every item is still on the request");

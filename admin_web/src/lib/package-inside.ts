@@ -159,6 +159,7 @@ export function insideProblems(draft: InsideDraft): string[] {
     if (!typed) add("inside_paid_required");
     else if (readPaidIn(typed, draft.currency?.[id]) === null) add("inside_paid_invalid");
     if (!isCondition(draft.condition?.[id])) add("inside_condition_required");
+    if (!modelGiven(id, draft.model?.[id], readPaidIn(typed, draft.currency?.[id]))) add("inside_model_required");
     if (cleanModel(draft.model?.[id]).length > INSIDE_LIMIT.model) add("text_too_long");
   }
   if (draft.picks.includes("other") && !draft.otherText.trim()) add("inside_other_required");
@@ -236,6 +237,17 @@ export const CONDITION_WORDS: Record<InsideCondition, { en: string; fr: string }
 
 /** Priced on the model, so staff are told when it is missing. */
 const NEEDS_MODEL: readonly InsideElectronicId[] = ["phone", "laptop", "tablet"];
+
+/**
+ * A phone, tablet or laptop needs its brand or model (R-XNVZF, owner
+ * 2026-12-21): the business prices on it. The price typed again ("1300") is
+ * not a model. Other electronics may leave it empty. The server's rule.
+ */
+export function modelGiven(id: string, typed: string | undefined, paidCents: number | null): boolean {
+  if (!NEEDS_MODEL.includes(id as InsideElectronicId)) return true;
+  const model = cleanModel(typed);
+  return model !== "" && !(paidCents !== null && modelIsPrice(model, paidCents));
+}
 
 /**
  * What a business reads, one line each: "2 × Phone · new · bought for $900 each ·

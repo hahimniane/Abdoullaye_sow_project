@@ -19,6 +19,7 @@ import {
   INSIDE_LABELS,
   INSIDE_LIMIT,
   cleanModel,
+  modelGiven,
   paidText,
   readInsideWeight,
   readPaidIn,
@@ -415,6 +416,7 @@ export function pricesProblems(contents: ToUsContents): string[] {
     if (!typed) add("inside_paid_required");
     else if (readPaidIn(typed, contents.currency[id]) === null) add("inside_paid_invalid");
     if (!isCondition(contents.condition[id])) add("inside_condition_required");
+    if (!modelGiven(id, contents.model[id], readPaidIn(typed, contents.currency[id]))) add("inside_model_required");
     if (cleanModel(contents.model[id]).length > INSIDE_LIMIT.model) add("text_too_long");
   }
   return errors;
@@ -654,6 +656,7 @@ export const TO_US_ERROR_STEP: Record<string, ToUsStep> = {
   inside_quantity_invalid: "items",
   inside_paid_required: "prices",
   inside_condition_required: "prices",
+  inside_model_required: "prices",
   inside_condition_invalid: "prices",
   inside_paid_invalid: "prices",
   inside_other_required: "items",

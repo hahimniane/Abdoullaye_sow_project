@@ -9,6 +9,7 @@ import {
   emptyInside,
   insideLines,
   modelIsPrice,
+  modelGiven,
   insidePayload,
   marketPriceUrl,
   numbersOnly,
@@ -26,7 +27,7 @@ import { photoLineTitles } from "./package-photo-reminder.ts";
 
 const phoneAndClothes = (): InsideDraft => {
   let d = togglePick(togglePick(emptyInside(), "phone"), "clothes");
-  d = { ...d, counts: { phone: 2 }, paid: { phone: "$900" }, condition: { phone: "used" }, weight: "40,5" };
+  d = { ...d, counts: { phone: 2 }, paid: { phone: "$900" }, condition: { phone: "used" }, model: { phone: "Samsung" }, weight: "40,5" };
   return d;
 };
 
@@ -40,8 +41,8 @@ test("prices paid read like a person types them", () => {
 
 test("an electronic item needs its price; Other needs a word; weight is optional", () => {
   assert.deepEqual(insideProblems(emptyInside()), ["inside_empty"]);
-  assert.deepEqual(insideProblems(togglePick(emptyInside(), "laptop")), ["inside_paid_required", "inside_condition_required"]);
-  assert.deepEqual(insideProblems({ ...togglePick(emptyInside(), "laptop"), paid: { laptop: "lots" } }), ["inside_paid_invalid", "inside_condition_required"]);
+  assert.deepEqual(insideProblems(togglePick(emptyInside(), "laptop")), ["inside_paid_required", "inside_condition_required", "inside_model_required"]);
+  assert.deepEqual(insideProblems({ ...togglePick(emptyInside(), "laptop"), paid: { laptop: "lots" } }), ["inside_paid_invalid", "inside_condition_required", "inside_model_required"]);
   assert.deepEqual(insideProblems(togglePick(emptyInside(), "other")), ["inside_other_required"]);
   assert.deepEqual(insideProblems(togglePick(emptyInside(), "food")), []);
   assert.deepEqual(insideProblems({ ...togglePick(emptyInside(), "food"), weight: "5000" }), ["weight_invalid"]);
@@ -54,7 +55,7 @@ test("an electronic item needs its price; Other needs a word; weight is optional
 test("the payload is the server's shape, in picture order", () => {
   const d = togglePick(phoneAndClothes(), "other");
   assert.deepEqual(insidePayload({ ...d, otherText: "  rice   cooker " }), {
-    electronics: [{ id: "phone", quantity: 2, paidCents: 90000, condition: "used" }],
+    electronics: [{ id: "phone", quantity: 2, paidCents: 90000, model: "Samsung", condition: "used" }],
     goods: ["clothes", "other"],
     otherText: "rice cooker",
     weight: { value: 40.5, unit: "lb" },
@@ -71,7 +72,7 @@ test("air: a package is checked by its pictures and sends them; sea is unchanged
   assert.deepEqual(itemsProblems([air], "air"), []);
   const [piece] = piecesFor([air], option, "air");
   assert.equal(piece.description, "", "the server writes the words");
-  assert.deepEqual(piece.inside?.electronics, [{ id: "phone", quantity: 2, paidCents: 90000, condition: "used" }]);
+  assert.deepEqual(piece.inside?.electronics, [{ id: "phone", quantity: 2, paidCents: 90000, model: "Samsung", condition: "used" }]);
   const named = priceNotes(option, [{ ...air, description: "" }], "air", null, false).waitingItems[0];
   assert.deepEqual([named.en, named.fr], ["Phone, Clothes", "Téléphone, Vêtements"], "the business will price: what is inside, not Other");
   const [seaPiece] = piecesFor([{ ...air, kind: "other" }], option, "sea");
@@ -136,8 +137,8 @@ test("the business looks up today's price by the model, never by anything else",
 test("the photo reminder names an air package by its pictures, not 'Box'", () => {
   const [line] = addOtherLine([], "box") as Extract<BasketLine, { type: "other" }>[];
   const air = { ...line, inside: phoneAndClothes() };
-  assert.deepEqual(photoLineTitles([air], "fr").map((t) => t.title), ["Téléphone, Vêtements"]);
-  assert.deepEqual(photoLineTitles([air], "en").map((t) => t.title), ["Phone, Clothes"]);
+  assert.deepEqual(photoLineTitles([air], "fr").map((t) => t.title), ["Téléphone (Samsung), Vêtements"]);
+  assert.deepEqual(photoLineTitles([air], "en").map((t) => t.title), ["Phone (Samsung), Clothes"]);
 });
 
 test("Which one? goes in the payload only when typed, trimmed, and a draft keeps it", () => {
@@ -148,8 +149,8 @@ test("Which one? goes in the payload only when typed, trimmed, and a draft keeps
     { id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13", condition: "new" },
     { id: "laptop", quantity: 1, paidCents: 40000, condition: "used" },
   ]);
-  assert.deepEqual(insideProblems(d), []);
-  assert.deepEqual(insideProblems({ ...d, model: { phone: "x".repeat(41) } }), ["text_too_long"]);
+  assert.deepEqual(insideProblems(d), ["inside_model_required"], "a laptop needs its brand or model (R-XNVZF)");
+  assert.deepEqual(insideProblems({ ...d, model: { phone: "x".repeat(41), laptop: "HP 15" } }), ["text_too_long"]);
   const [line] = addOtherLine([], "box") as Extract<BasketLine, { type: "other" }>[];
   const draft = { ...emptySendDraft({ name: "Fatou", phone: "+16465550100" }), countryId: "guinea", shipMode: "air" as const, lines: [{ ...line, inside: d }] };
   const text = serializeDraft(draft, "items", "all", 1_000_000);
@@ -211,4 +212,19 @@ test("a price typed as the model is not shown as the model, also on requests alr
   assert.equal(marketPriceUrl(inside.electronics[0]), "");
   assert.equal(modelIsPrice("13", 130000), false);
   assert.equal(modelIsPrice("1,300", 130000), true);
+});
+
+test("a phone, tablet or laptop needs its brand or model (R-XNVZF)", () => {
+  assert.equal(modelGiven("phone", "", 20000), false);
+  assert.equal(modelGiven("phone", "   ", 20000), false);
+  assert.equal(modelGiven("tablet", "300", 30000), false);
+  assert.equal(modelGiven("laptop", "$1,300", 130000), false);
+  assert.equal(modelGiven("phone", "Samsung", 20000), true);
+  assert.equal(modelGiven("phone", "iPhone 13", 20000), true);
+  assert.equal(modelGiven("electronics", "", 20000), true);
+  const draft: InsideDraft = { ...emptyInside(), picks: ["phone"], paid: { phone: "200" }, condition: { phone: "used" } };
+  assert.ok(insideProblems(draft).includes("inside_model_required"));
+  assert.ok(!insideProblems({ ...draft, model: { phone: "Tecno Spark 20" } }).includes("inside_model_required"));
+  assert.equal(translateValue("Write the brand and model of each phone, tablet or laptop.", "fr"), "Écrivez la marque et le modèle de chaque téléphone, tablette ou ordinateur.");
+  assert.equal(REQUEST_ERROR_MESSAGES.inside_model_required, "Write the brand and model of each phone, tablet or laptop.");
 });

@@ -14,6 +14,7 @@ import {
   isCondition,
   numbersOnly,
   readPaidCents,
+  modelGiven,
   togglePick,
   type InsideDraft,
   type InsideId,
@@ -97,6 +98,7 @@ export function PackageInsidePicker({
         const errorId = `pkr-paid-${lineKey}-${id}-error`;
         const condition = value.condition?.[id];
         const unsaid = showErrors && !isCondition(condition);
+        const noModel = showErrors && !modelGiven(id, value.model?.[id], readPaidCents(typed));
         return (
           <div className="pkr-inside-item" key={id}>
             <strong data-no-translate>{label(id)}</strong>
@@ -153,11 +155,13 @@ export function PackageInsidePicker({
               {unsaid && <small className="customer-field-error" role="alert">Tap new or second hand.</small>}
             </div>
             {id === "phone" ? (
-              <PhonePicker disabled={disabled} onChange={(words) => onChange({ ...value, model: { ...(value.model ?? {}), phone: words } })} value={value.model?.phone ?? ""} />
+              <PhonePicker disabled={disabled} invalid={noModel} onChange={(words) => onChange({ ...value, model: { ...(value.model ?? {}), phone: words } })} value={value.model?.phone ?? ""} />
             ) : (
               <label className="pkr-field">
                 <span>Which one?</span>
                 <input
+                  aria-invalid={noModel || undefined}
+                  className={noModel ? "pkr-invalid" : undefined}
                   data-check-field={`model:${id}`}
                   disabled={disabled}
                   maxLength={INSIDE_LIMIT.model}
@@ -165,6 +169,7 @@ export function PackageInsidePicker({
                   placeholder={id === "laptop" ? "e.g. HP 15" : id === "tablet" ? "e.g. iPad 9" : "e.g. PlayStation 5"}
                   value={value.model?.[id] ?? ""}
                 />
+                {noModel && <small className="customer-field-error" role="alert">Choose or write the brand and model.</small>}
               </label>
             )}
           </div>

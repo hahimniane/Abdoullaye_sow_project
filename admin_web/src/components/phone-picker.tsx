@@ -10,9 +10,10 @@ const UNLISTED = "+";
 /**
  * "Which phone?" as two short lists, the brand then the model, instead of
  * typing. A phone that is not listed is typed. `value` stays the words the
- * business reads ("iPhone 13"). Optional, like "Which one?".
+ * business reads ("iPhone 13"). Required: at least the brand (R-XNVZF);
+ * `invalid` shows why.
  */
-export function PhonePicker({ value, onChange, disabled = false }: { value: string; onChange: (words: string) => void; disabled?: boolean }) {
+export function PhonePicker({ value, onChange, disabled = false, invalid = false }: { value: string; onChange: (words: string) => void; disabled?: boolean; invalid?: boolean }) {
   const [choice, setChoice] = useState(() => readPhone(value));
   const [unknown, setUnknown] = useState(() => choice.brand !== "" && !choice.model && !choice.typed);
   const brand = PHONE_BRANDS.find((entry) => entry.id === choice.brand) ?? null;
@@ -39,13 +40,14 @@ export function PhonePicker({ value, onChange, disabled = false }: { value: stri
     <div className="pkr-phone-pick">
       <label className="pkr-field">
         <span>Which phone?</span>
-        <select data-check-field="model:phone" disabled={disabled} onChange={(event) => pickBrand(event.target.value)} value={choice.brand}>
+        <select aria-invalid={invalid || undefined} className={invalid ? "pkr-invalid" : undefined} data-check-field="model:phone" disabled={disabled} onChange={(event) => pickBrand(event.target.value)} value={choice.brand}>
           <option value="">Choose the brand</option>
           {PHONE_BRANDS.map((entry) => (
             <option data-no-translate key={entry.id} value={entry.id}>{entry.name}</option>
           ))}
           <option value={OTHER_BRAND}>Another brand</option>
         </select>
+        {invalid && <small className="customer-field-error" role="alert">Choose or write the brand and model.</small>}
       </label>
       {brand && (
         <label className="pkr-field">

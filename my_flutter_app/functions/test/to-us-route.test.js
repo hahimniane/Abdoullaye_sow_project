@@ -217,10 +217,13 @@ describe("submission", () => {
 
   it("what is inside works as for any air request", () => {
     const out = validate(submission({pieces: [{kind: "box", description: "", inside: {
-      electronics: [{id: "phone", quantity: 1, paidCents: 30000}], goods: ["clothes"]}}]}));
+      electronics: [{id: "phone", quantity: 1, paidCents: 30000, model: "Tecno Spark 20"}], goods: ["clothes"]}}]}));
     assert.deepEqual(out.errors, []);
     assert.equal(out.record.pieces[0].estimateCents, null, "priced by the business");
-    assert.match(out.record.pieces[0].description, /Phone \(model not given\), bought for \$300/);
+    assert.match(out.record.pieces[0].description, /Phone \(Tecno Spark 20\), bought for \$300/);
+    assert.deepEqual(validate(submission({pieces: [{kind: "box", description: "", inside: {
+      electronics: [{id: "phone", quantity: 1, paidCents: 30000}], goods: []}}]})).errors,
+    ["inside_model_required"], "R-XNVZF: no phone without its brand or model");
   });
 
   it("keeps the apartment and what the receiver asked for (pickup or mail it on)", () => {
@@ -248,12 +251,12 @@ describe("submission", () => {
     assert.deepEqual(out.record.pieces[0].inside.electronics, [{id: "phone", quantity: 1, paidCents: 800000000, currency: "GNF", model: "iPhone 13"}]);
     assert.match(out.record.pieces[0].description, /Phone \(iPhone 13\), bought for 8,000,000 GNF/);
     const fr = validate(submission({language: "fr", pieces: [{kind: "box", description: "", inside: {
-      electronics: [{id: "laptop", quantity: 1, paidCents: 500000000, currency: "GNF"}], goods: []}}]}));
+      electronics: [{id: "laptop", quantity: 1, paidCents: 500000000, currency: "GNF", model: "HP 15"}], goods: []}}]}));
     assert.match(fr.record.pieces[0].description, /acheté 5 000 000 GNF/);
     // Dollars stay as before (no currency stored); a GNF price may be far above the dollar cap.
     const usd = validate(submission({pieces: [{kind: "box", description: "", inside: {
-      electronics: [{id: "phone", quantity: 1, paidCents: 30000, currency: "USD"}], goods: []}}]}));
-    assert.deepEqual(usd.record.pieces[0].inside.electronics, [{id: "phone", quantity: 1, paidCents: 30000}]);
+      electronics: [{id: "phone", quantity: 1, paidCents: 30000, currency: "USD", model: "Samsung"}], goods: []}}]}));
+    assert.deepEqual(usd.record.pieces[0].inside.electronics, [{id: "phone", quantity: 1, paidCents: 30000, model: "Samsung"}]);
     assert.deepEqual(validate(submission({pieces: [{kind: "box", description: "", inside: {
       electronics: [{id: "phone", quantity: 1, paidCents: 800000000}], goods: []}}]})).errors, ["inside_paid_invalid"]);
     assert.deepEqual(validate(submission({pieces: [{kind: "box", description: "", inside: {

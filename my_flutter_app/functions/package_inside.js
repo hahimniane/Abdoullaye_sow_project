@@ -165,6 +165,13 @@ function cleanInside(raw) {
     }
     const modelRead = words(modelTyped, INSIDE_LIMIT.MODEL_TEXT);
     const model = modelIsPrice(modelRead, paid) ? "" : modelRead;
+    // A phone, tablet or laptop is priced on its model: without it the
+    // business cannot answer (R-XNVZF, owner 2026-12-21). A brand alone
+    // ("Samsung") is enough; the price typed again ("1300") is not.
+    if (!model && NEEDS_MODEL.includes(id)) {
+      add("inside_model_required");
+      continue;
+    }
     const condition = words(row?.condition, 10);
     if (condition && !Object.hasOwn(CONDITIONS, condition)) {
       add("inside_condition_invalid");

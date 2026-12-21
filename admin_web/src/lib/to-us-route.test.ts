@@ -493,9 +493,9 @@ test("the weight is asked for all that is weighed, never for electronics alone; 
   assert.equal(setContentWeight(unknown, "5").weightUnknown, false, "typing takes I don't know back");
 });
 
-test("each electronic asks the price paid, in Guinean francs or dollars, and an optional model", () => {
+test("each electronic asks the price paid, in Guinean francs or dollars, and the brand or model", () => {
   let contents = setContentCount(setContentCount(emptyContents(), "box", 1), "phone", 1);
-  assert.deepEqual(pricesProblems(contents), ["inside_paid_required", "inside_condition_required"]);
+  assert.deepEqual(pricesProblems(contents), ["inside_paid_required", "inside_condition_required", "inside_model_required"]);
   contents = { ...contents, paid: { phone: "8 000 000" }, currency: { phone: "GNF" }, model: { phone: "iPhone 13" } };
   assert.deepEqual(pricesProblems(contents), ["inside_condition_required"]);
   contents = { ...contents, condition: { phone: "used" } };
