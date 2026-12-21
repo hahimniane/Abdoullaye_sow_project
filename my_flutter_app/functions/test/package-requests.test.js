@@ -1164,6 +1164,27 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
     assert.equal(opt.routes.air, null);
   });
 
+  it("air can be on for some countries only (Keren, 2026-12-21)", () => {
+    const option = (destinationId, extra) => pr.requestOption({
+      businessId: "dala", business: business(extra), destinationId,
+      destination: guinea(), locations: LOCATIONS, nowMs: NOW});
+    const guineaOnly = {shipsByAir: true, airCountryIds: ["guinea"]};
+    assert.equal(option("guinea", guineaOnly).shipsByAir, true);
+    assert.equal(option("guinea", guineaOnly).shipsBySea, true,
+        "its barrel price keeps it under Sea");
+    assert.equal(option("cote-divoire", guineaOnly).shipsByAir, false);
+    assert.equal(option("cote-divoire", guineaOnly).shipsBySea, true);
+    assert.equal(option("cote-divoire", {shipsByAir: true}).shipsByAir, true,
+        "no list means every country, as before");
+    assert.equal(option("guinea", {shipsByAir: false,
+      airCountryIds: ["guinea"]}).shipsByAir, false);
+    const priced = pr.requestOption({businessId: "dala",
+      business: business(guineaOnly), destinationId: "gn",
+      destination: guinea(), locations: LOCATIONS, nowMs: NOW,
+      priceListDoc: listDoc});
+    assert.equal(priced.shipsByAir, true, "air prices still say it flies");
+  });
+
   it("prices list pieces by Air and keeps what the customer chose", () => {
     const out = check(submission({shipMode: "air", channel: "web",
       foundVia: "laawol", plannedWindow: {from: "11:00", to: "13:00"},

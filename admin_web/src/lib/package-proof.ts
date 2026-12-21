@@ -333,6 +333,26 @@ export function shipsByAirOf(business: unknown): boolean {
   return asRow(business).shipsByAir === true;
 }
 
+/** The only countries it flies to, or null for every country it has on (the server's `fliesTo`). */
+export function airCountryIdsOf(business: unknown): string[] | null {
+  const only = asRow(business).airCountryIds;
+  return Array.isArray(only) ? only.filter((id): id is string => typeof id === "string") : null;
+}
+
+/** Whether customers sending by air to this country are offered the business because it says it flies there. */
+export function fliesTo(business: unknown, countryId: string): boolean {
+  if (!shipsByAirOf(business)) return false;
+  const only = airCountryIdsOf(business);
+  return only === null || only.includes(countryId);
+}
+
+/** What to save when Air goes on or off for one of its countries; the last one off turns Air off. */
+export function airAfterCountrySwitch(business: unknown, countryIds: readonly string[], countryId: string): { shipsByAir: boolean; airCountryIds: string[] } {
+  const on = !fliesTo(business, countryId);
+  const airCountryIds = countryIds.filter((id) => (id === countryId ? on : fliesTo(business, id)));
+  return { shipsByAir: airCountryIds.length > 0, airCountryIds };
+}
+
 /**
  * Whether a package form offers "Ships by": when the business flies, or when
  * the package being edited already flies (so it can be set back to sea).

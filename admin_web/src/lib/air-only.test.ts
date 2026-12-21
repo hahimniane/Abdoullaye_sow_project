@@ -11,7 +11,7 @@ import {
   todayLabelFor,
 } from "./air-only.ts";
 import { translateValue } from "./french-dom.ts";
-import { shipsByChoiceShown } from "./package-proof.ts";
+import { airAfterCountrySwitch, airCountryIdsOf, fliesTo, shipsByChoiceShown } from "./package-proof.ts";
 
 // An air-only business on the website console (docs/SHIPPING_SIMPLE_HOME.md
 // W): the rule, the words, and where the console applies them, pinned by
@@ -58,8 +58,8 @@ test("a business that flies and prices barrels is not air-only before its first 
 test("the admin console has one Air switch, for a super admin, that writes shipsByAir", () => {
   const admin = readFileSync(new URL("../components/admin-console.tsx", import.meta.url), "utf8");
   assert.match(admin, /\{!inferred && isSuperAdmin && \(\s*<div\s+className="inventory-service-switch"\s+role="group"\s+aria-label="Air shipping"/);
-  assert.match(admin, /shipsByAir: enabled,/);
-  for (const words of ["Air shipping", "Air is on", "Air is off", "Switch Air on", "Switch Air off", "Air switched on", "Air switched off"]) {
+  assert.match(admin, /shipsByAir: enabled,\s+airCountryIds: deleteField\(\),/);
+  for (const words of ["Air shipping", "Air is on", "Air is off", "Switch Air on", "Switch Air off", "Air switched on", "Air switched off", "Air for some countries", "By air to"]) {
     assert.notEqual(translateValue(words, "fr"), words, words);
   }
 });
@@ -181,4 +181,18 @@ test("the register form of an air-only business starts on Air with a box and no 
   assert.equal(translateValue("Ships by air", "fr"), "Expédié par avion");
   // The Air / Sea filter shows only while there is something to tell apart.
   assert.match(waiting, /const modeFilterShown = shipsByAir && \(!airOnly \|\| airCount < sorted\.length\);/);
+});
+
+test("air goes on and off one country at a time", () => {
+  const both = ["cote-divoire", "guinea"];
+  assert.deepEqual(airAfterCountrySwitch({}, both, "guinea"), { shipsByAir: true, airCountryIds: ["guinea"] });
+  const keren = { shipsByAir: true, airCountryIds: ["guinea"] };
+  assert.equal(fliesTo(keren, "guinea"), true);
+  assert.equal(fliesTo(keren, "cote-divoire"), false);
+  assert.deepEqual(airAfterCountrySwitch(keren, both, "cote-divoire"), { shipsByAir: true, airCountryIds: both });
+  assert.deepEqual(airAfterCountrySwitch(keren, both, "guinea"), { shipsByAir: false, airCountryIds: [] });
+  // On for every country (no list): turning one off keeps the others.
+  assert.equal(airCountryIdsOf({ shipsByAir: true }), null);
+  assert.equal(fliesTo({ shipsByAir: true }, "mali"), true);
+  assert.deepEqual(airAfterCountrySwitch({ shipsByAir: true }, both, "guinea"), { shipsByAir: true, airCountryIds: ["cote-divoire"] });
 });

@@ -337,6 +337,11 @@ each package says how it ships.
   never unset. There is no backfill: a business that created an air
   container before this field needs one more air create/update (or a
   one-off write) before its forms show the choice.
+- **`businesses/{id}.airCountryIds: string[]`** — optional; with
+  `shipsByAir`, customers sending by air are offered the business only for
+  these destination ids (`fliesTo`). Absent = every country it has on. Set
+  by a super admin under "Air shipping" on the business page. An air price
+  list for a country still offers it there. Staff forms ignore it.
 - **Forms** (console waiting form, receive-request dialog; app waiting
   sheet, receive sheet): with `shipsByAir`, a segmented **Ships by: Sea ·
   Air** on top (default Sea). Sea = the form without Photos / What's inside

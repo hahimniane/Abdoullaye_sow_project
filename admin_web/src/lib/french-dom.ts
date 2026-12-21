@@ -9748,6 +9748,8 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Could not load this setting. Reload the page.": "Ce réglage n’a pas pu être chargé. Rechargez la page.",
   "Air shipping": "Service avion",
   "Air is on": "L’avion est activé",
+  "Air for some countries": "Avion pour certains pays",
+  "By air to": "Par avion vers",
   "Air is off": "L’avion est désactivé",
   "Switch Air on": "Activer l’avion",
   "Switch Air off": "Désactiver l’avion",

@@ -816,6 +816,21 @@ function shipsBySeaOf(option) {
   return option?.shipsByAir !== true;
 }
 
+/**
+ * Whether the business says it flies to a country. `shipsByAir` alone means
+ * every country it has on; `airCountryIds` keeps it to those (owner
+ * 2026-12-21: Keren flies to Guinea, not to Cote d'Ivoire).
+ *
+ * @param {object} business The business document.
+ * @param {string} destinationId Its destination country's id.
+ * @return {boolean}
+ */
+function fliesTo(business, destinationId) {
+  if (business?.shipsByAir !== true) return false;
+  const only = business.airCountryIds;
+  return !Array.isArray(only) || only.includes(destinationId);
+}
+
 const LEGACY_DAY = Object.freeze({monday: "mon", tuesday: "tue",
   wednesday: "wed", thursday: "thu", friday: "fri", saturday: "sat",
   sunday: "sun"});
@@ -870,7 +885,7 @@ function comparisonFields({business, destinationId, destination,
   return {
     routes,
     departures,
-    shipsByAir: business?.shipsByAir === true || routes.air !== null,
+    shipsByAir: fliesTo(business, destinationId) || routes.air !== null,
     rating: count > 0 && sum > 0 ? Math.round((sum / count) * 10) / 10 : null,
     reviewCount: count > 0 ? count : 0,
     coversLoss: business?.freightCoverageEnabled === true,
@@ -3820,6 +3835,7 @@ module.exports = {
   rescheduleDecision,
   minutesOf,
   comparisonFields,
+  fliesTo,
   SHIP_MODES,
   CHANNELS,
   CAR_PHOTO_CHANNELS,

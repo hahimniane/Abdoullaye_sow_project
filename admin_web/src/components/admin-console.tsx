@@ -144,7 +144,7 @@ import {
   setBusinessInventoryRequest,
 } from "@/lib/inventory";
 import { fleetEnabled } from "@/lib/fleet";
-import { shipsByAirOf } from "@/lib/package-proof";
+import { airAfterCountrySwitch, airCountryIdsOf, fliesTo, shipsByAirOf } from "@/lib/package-proof";
 import {
   SERVICE_FEE_KEYS,
   SERVICE_FEE_LABELS,
@@ -10536,6 +10536,15 @@ function BusinessWorkspace({
   async function switchAirShipping(enabled: boolean) {
     await updateDoc(doc(db, "businesses", business.id), {
       shipsByAir: enabled,
+      airCountryIds: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  // One country at a time, when it ships to several (owner 2026-12-21).
+  const airCountries = destinations.filter((item) => item.isActive === true);
+  async function switchAirCountry(countryId: string) {
+    await updateDoc(doc(db, "businesses", business.id), {
+      ...airAfterCountrySwitch(business, airCountries.map((item) => item.id), countryId),
       updatedAt: serverTimestamp(),
     });
   }
@@ -10733,7 +10742,7 @@ function BusinessWorkspace({
               <span
                 className={`status-pill compact ${airOn ? "ok" : "muted"}`}
               >
-                {airOn ? "Air is on" : "Air is off"}
+                {!airOn ? "Air is off" : airCountryIdsOf(business) ? "Air for some countries" : "Air is on"}
               </span>
               <button
                 className="secondary-button"
@@ -10756,6 +10765,42 @@ function BusinessWorkspace({
               >
                 {airOn ? "Switch Air off" : "Switch Air on"}
               </button>
+              {airCountries.length > 1 && (
+                <>
+                  <span>By air to</span>
+                  {airCountries.map((item) => {
+                    const flies = fliesTo(business, item.id);
+                    const country = text(item.name, item.id);
+                    const name = text(business.name, business.id);
+                    return (
+                      <button
+                        aria-pressed={flies}
+                        className={flies ? "primary-button" : "secondary-button"}
+                        key={item.id}
+                        onClick={() =>
+                          runAction(
+                            flies ? "Air switched off" : "Air switched on",
+                            () => switchAirCountry(item.id),
+                            flies ?
+                              {
+                                confirm: `Switch Air off for ${name} to ${country}? Customers sending there by air will no longer be offered this business, unless its price list has air prices. Nothing is deleted.`,
+                                confirmFr: `Désactiver l’avion pour ${name} vers ce pays (${country}) ? Les clients qui y envoient par avion ne verront plus cette entreprise, sauf si sa liste de prix contient des prix par avion. Rien n’est supprimé.`,
+                              } :
+                              {
+                                confirm: `Switch Air on for ${name} to ${country}? Customers sending there by air can choose it. Without air prices, it answers each request with its price.`,
+                                confirmFr: `Activer l’avion pour ${name} vers ce pays (${country}) ? Les clients qui y envoient par avion pourront la choisir. Sans prix par avion, elle répond à chaque demande avec son prix.`,
+                              },
+                          )
+                        }
+                        type="button"
+                      >
+                        {flies && <Check aria-hidden="true" size={16} />}
+                        <span>{country}</span>
+                      </button>
+                    );
+                  })}
+                </>
+              )}
             </div>
           )}
           {isSuperAdmin && (
