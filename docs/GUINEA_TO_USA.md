@@ -510,3 +510,14 @@ stores `toUs.namesHidden: true`; `nameHidden()` keeps the name, the office
 (`location`, `toUs.dropoff`) and the business phone out of `/e/` and the
 messages until the company sends a price. "Request sent" then says what
 happens next instead of where to go. Signed-in customers see everything.
+
+## 14. Weight is a required question (owner 2026-12-20)
+
+"What's inside?" asks "How heavy is it all together?" as soon as anything
+weighed is picked (box, bag, clothes, food, documents, other), never for
+electronics alone (priced on what they cost). Small bag 5 kg / Suitcase 23 kg
+/ Big box 32 kg, typed kilos, or "I don't know". Client code
+`weight_required`. The weight rides in `inside.weight` as before; "I don't
+know" sends none and puts "Weight not known" first in the piece's words. Staff
+read "The customer did not give the weight." The server is unchanged: old
+clients may still send no weight.

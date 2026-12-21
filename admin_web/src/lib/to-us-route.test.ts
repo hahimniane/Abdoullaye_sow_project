@@ -28,6 +28,10 @@ import {
   toUsProgress,
   toUsStepNumber,
   toUsTimeline,
+  asksWeight,
+  contentsInside,
+  setContentWeight,
+  toggleWeightUnknown,
   weightLine,
   wishCardText,
   wishForState,
@@ -453,15 +457,37 @@ test("what is inside: boxes and bags are the pieces, the rest says what is in th
   let contents = emptyContents();
   assert.deepEqual(contentsProblems(contents), ["pieces_required"]);
   contents = setContentCount(contents, "box", 2);
-  assert.deepEqual(contentsProblems(contents), ["inside_empty"], "a box needs to say what is in it");
+  assert.deepEqual(contentsProblems(contents), ["inside_empty", "weight_required"], "a box needs to say what is in it");
   contents = setContentCount(contents, "other", 1);
-  assert.deepEqual(contentsProblems(contents), ["inside_other_required"]);
+  assert.deepEqual(contentsProblems(contents), ["inside_other_required", "weight_required"]);
   contents = { ...contents, otherText: "Shea butter", weightKg: "abc" };
   assert.deepEqual(contentsProblems(contents), ["weight_kg_invalid"]);
   contents = { ...contents, weightKg: "12.5" };
   assert.deepEqual(contentsProblems(contents), []);
   assert.equal(setContentCount(contents, "box", 99).counts.box, 20, "within the request's 20 pieces");
   assert.equal(setContentCount(contents, "box", -3).counts.box, 0);
+});
+
+test("the weight is asked for all that is weighed, never for electronics alone; I don't know is an answer", () => {
+  const phone = setContentCount(emptyContents(), "phone", 1);
+  assert.equal(asksWeight(phone), false);
+  assert.deepEqual(contentsProblems(phone), []);
+  assert.equal(contentsInside({ ...phone, weightKg: "9" }, "en").weight, undefined, "a weight typed before the clothes were taken off is not sent");
+  const boxed = setContentCount(phone, "box", 1);
+  assert.equal(asksWeight(boxed), true);
+  assert.deepEqual(contentsProblems(boxed), ["weight_required"]);
+  const suitcase = setContentWeight(boxed, "23");
+  assert.deepEqual(contentsProblems(suitcase), []);
+  assert.deepEqual(contentsInside(suitcase, "en").weight, { value: 23, unit: "kg" });
+  const unknown = toggleWeightUnknown(suitcase);
+  assert.equal(unknown.weightKg, "");
+  assert.deepEqual(contentsProblems(unknown), []);
+  assert.equal(contentsInside(unknown, "en").weight, undefined);
+  assert.equal(weightLine(unknown, "en"), "Weight not known");
+  assert.equal(weightLine(unknown, "fr"), "Poids inconnu");
+  assert.match(contentsDescription(unknown, "en"), /^Weight not known · /);
+  assert.deepEqual(contentsProblems(toggleWeightUnknown(unknown)), ["weight_required"], "a second tap asks again");
+  assert.equal(setContentWeight(unknown, "5").weightUnknown, false, "typing takes I don't know back");
 });
 
 test("each electronic asks the price paid, in Guinean francs or dollars, and an optional model", () => {

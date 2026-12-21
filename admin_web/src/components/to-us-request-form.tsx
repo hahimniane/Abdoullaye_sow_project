@@ -16,12 +16,14 @@ import {
   Package,
   Plane,
   Repeat2,
+  Scale,
   Send,
   ShieldAlert,
   Store,
   Tablet,
   UserRound,
 } from "lucide-react";
+import { SIZE_PRESETS } from "@/lib/package-price-list";
 
 import { ApartmentField } from "@/components/address-autocomplete";
 import { CopyValue } from "@/components/copy-value";
@@ -84,6 +86,9 @@ import {
   whatsAppShareLink,
   wishCardText,
   wishForState,
+  asksWeight,
+  setContentWeight,
+  toggleWeightUnknown,
   weightLine,
   wishLine,
   type ContentId,
@@ -146,6 +151,9 @@ function FieldError({ codes, show, id }: { codes: string[]; show: string[]; id?:
 function Flag({ code, size = "md" }: { code: string; size?: "sm" | "md" | "lg" }) {
   return <span aria-hidden="true" className={`tus-flag tus-flag-${size}`}>{countryFlag(code)}</span>;
 }
+
+/** What each one-tap weight looks like. */
+const WEIGHT_PICTURES: Record<string, string> = { small_bag: "👜", suitcase: "🧳", big_box: "📦" };
 
 /** The pictures of the contents rows: the box drawing the site already has, emoji for the rest, icons where no emoji fits. */
 function ContentPicture({ id }: { id: ContentId }) {
@@ -264,6 +272,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
   const [step, setStep] = useState<ToUsStep | "sent">(initial?.step ?? "who");
   const [draft, setDraft] = useState<ToUsDraft>(() => initial?.draft ?? emptyToUsDraft(originId));
   const [tried, setTried] = useState<ToUsStep | "">("");
+  const [refusals, setRefusals] = useState(0);
   const [serverErrors, setServerErrors] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -297,6 +306,11 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
   const usaErrors = usaProblems(draft, oneArrival);
   const shown = (at: ToUsStep, own: string[]) => (tried === at ? [...own, ...serverErrors] : serverErrors);
   const reader: Side | "" = draft.startedBy;
+
+  useEffect(() => {
+    if (refusals === 0) return;
+    cardRef.current?.querySelector(".customer-field-error")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [refusals]);
 
   // A new screen opens at its top, and its heading takes the focus (a screen reader starts there).
   const firstStep = useRef(true);
@@ -342,6 +356,10 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     setServerErrors([]);
     setError("");
     setDraft((d) => ({ ...d, contents: setContentCount(d.contents, id, n) }));
+  }
+
+  function setWeight(typed: string) {
+    update({ contents: setContentWeight(draft.contents, typed) });
   }
 
   function setPrice(id: InsideElectronicId, patch: { paid?: string; currency?: PaidCurrency; model?: string; condition?: InsideCondition }) {
@@ -391,9 +409,15 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     go("items");
   }
 
+  /** Continue was refused: the screen moves to the first thing missing (it can be far above or below the button). */
+  function refuse(at: ToUsStep) {
+    setTried(at);
+    setRefusals((n) => n + 1);
+  }
+
   function continueFrom(at: ToUsStep, problems: string[], next: ToUsStep) {
     if (problems.length > 0) {
-      setTried(at);
+      refuse(at);
       return;
     }
     go(next);
@@ -411,7 +435,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
 
   function continueFromItems() {
     if (itemErrors.length > 0) {
-      setTried("items");
+      refuse("items");
       return;
     }
     if (hasElectronics) {
@@ -423,7 +447,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
 
   function continueFromPrices() {
     if (priceErrors.length > 0) {
-      setTried("prices");
+      refuse("prices");
       return;
     }
     afterPrices();
@@ -845,11 +869,30 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
             <FieldError codes={errors} id="tus-other-error" show={["inside_other_required"]} />
           </label>
         )}
-        <label className="pkr-field">
-          <span>About how heavy? (kg, optional)</span>
-          <input inputMode="decimal" maxLength={7} onChange={(event) => update({ contents: { ...draft.contents, weightKg: event.target.value } })} value={draft.contents.weightKg} {...fieldFlags(errors, ["weight_kg_invalid"], "tus-weight-error")} />
-          <FieldError codes={errors} id="tus-weight-error" show={["weight_kg_invalid"]} />
-        </label>
+        {asksWeight(draft.contents) && (
+          <div aria-labelledby="tus-weight-q" className={errors.includes("weight_required") ? "tus-card tus-weight invalid" : "tus-card tus-weight"} role="group">
+            <h3 id="tus-weight-q"><Scale aria-hidden="true" size={22} /><span>How heavy is it all together?</span></h3>
+            <div className="tus-weight-picks">
+              {SIZE_PRESETS.map((preset) => {
+                const active = !draft.contents.weightUnknown && draft.contents.weightKg.trim() === String(preset.kg);
+                return (
+                  <button aria-pressed={active} className={active ? "active" : ""} key={preset.id} onClick={() => setWeight(String(preset.kg))} type="button">
+                    <span aria-hidden="true" className="tus-weight-picture">{WEIGHT_PICTURES[preset.id]}</span>
+                    <span data-no-translate>{lang === "fr" ? preset.fr : preset.en}</span>
+                    <strong data-no-translate>{`${preset.kg} kg`}</strong>
+                  </button>
+                );
+              })}
+            </div>
+            <label className="pkr-field">
+              <span>Or type the kilos</span>
+              <input inputMode="decimal" maxLength={7} onChange={(event) => setWeight(event.target.value.replace(/[^\d.,]/g, ""))} value={draft.contents.weightKg} {...fieldFlags(errors, ["weight_kg_invalid", "weight_required"], "tus-weight-error")} />
+            </label>
+            <button aria-pressed={draft.contents.weightUnknown === true} className={draft.contents.weightUnknown ? "tus-weight-unknown active" : "tus-weight-unknown"} onClick={() => update({ contents: toggleWeightUnknown(draft.contents) })} type="button"><span>I don’t know</span></button>
+            {draft.contents.weightUnknown && <small>The business will weigh it.</small>}
+            <FieldError codes={errors} id="tus-weight-error" show={["weight_kg_invalid", "weight_required"]} />
+          </div>
+        )}
         {catalog.items.length > 0 && (
           <div className="tus-priced">
             <h3>Items with a set price</h3>

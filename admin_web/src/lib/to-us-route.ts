@@ -313,8 +313,10 @@ export type ToUsContents = {
   condition: Partial<Record<InsideElectronicId, InsideCondition>>;
   /** What "Other" is (required when Other > 0). */
   otherText: string;
-  /** "About how heavy? (kg)", optional. */
+  /** "How heavy is it all together?", in kilos, as typed or tapped (required once something is weighed). */
   weightKg: string;
+  /** "I don't know" was tapped: the business is told, and weighs it. */
+  weightUnknown?: boolean;
 };
 
 export function emptyContents(): ToUsContents {
@@ -347,6 +349,26 @@ function hasInside(contents: ToUsContents): boolean {
   return CONTENT_ROWS.some((id) => !CONTAINER_ROWS.includes(id) && contentCount(contents, id) > 0);
 }
 
+/** Whether anything here is priced by its weight: all but the electronics, which are priced on what they cost. */
+export function asksWeight(contents: ToUsContents): boolean {
+  return CONTENT_ROWS.some((id) => !(INSIDE_ELECTRONICS as readonly string[]).includes(id) && contentCount(contents, id) > 0);
+}
+
+/** A weight tapped or typed takes "I don't know" back; an empty one asks again. */
+export function setContentWeight(contents: ToUsContents, weightKg: string): ToUsContents {
+  return { ...contents, weightKg, weightUnknown: false };
+}
+
+/** "I don't know" clears what was typed; a second tap takes it back. */
+export function toggleWeightUnknown(contents: ToUsContents): ToUsContents {
+  return { ...contents, weightKg: "", weightUnknown: contents.weightUnknown !== true };
+}
+
+/** The weight the request carries: none for electronics alone, none when the customer does not know. */
+function sentWeight(contents: ToUsContents): number | null {
+  return asksWeight(contents) && !contents.weightUnknown ? readInsideWeight(contents.weightKg, "kg") : null;
+}
+
 /** Whether anything at all was put on the contents screen (rows or the weight). */
 export function hasContents(contents: ToUsContents): boolean {
   return containerCount(contents) > 0 || hasInside(contents);
@@ -369,7 +391,10 @@ export function contentsProblems(contents: ToUsContents, itemLines: readonly Bas
   if (containerCount(contents) > 0 && !hasInside(contents)) add("inside_empty");
   if (contentCount(contents, "other") > 0 && !contents.otherText.trim()) add("inside_other_required");
   if (contents.otherText.trim().length > OTHER_TEXT_MAX) add("text_too_long");
-  if (contents.weightKg.trim() && readInsideWeight(contents.weightKg, "kg") === null) add("weight_kg_invalid");
+  if (asksWeight(contents) && !contents.weightUnknown) {
+    if (!contents.weightKg.trim()) add("weight_required");
+    else if (readInsideWeight(contents.weightKg, "kg") === null) add("weight_kg_invalid");
+  }
   if (contentPieceCount(contents) + items > REQUEST_LIMITS.pieces) add("too_many_pieces");
   return errors;
 }
@@ -420,7 +445,7 @@ export function contentsInside(contents: ToUsContents, lang: Lang): Inside {
     ...(contentCount(contents, "food") > 0 ? (["food"] as const) : []),
     ...(other ? (["other"] as const) : []),
   ];
-  const weight = readInsideWeight(contents.weightKg, "kg");
+  const weight = sentWeight(contents);
   return {
     electronics,
     goods: [...goods],
@@ -448,17 +473,19 @@ export function contentsLines(contents: ToUsContents, lang: Lang): string[] {
   });
 }
 
-/** "About 20 kg" / "Environ 20 kg" for the last look ("" when no weight was typed). */
+/** "About 20 kg" / "Environ 20 kg" for the last look, or "Weight not known" ("" when nothing is weighed). */
 export function weightLine(contents: ToUsContents, lang: Lang): string {
-  const weight = readInsideWeight(contents.weightKg, "kg");
-  if (weight === null) return "";
+  const weight = sentWeight(contents);
+  if (weight === null) return asksWeight(contents) && contents.weightUnknown ? (lang === "fr" ? "Poids inconnu" : "Weight not known") : "";
   return lang === "fr" ? `Environ ${String(weight).replace(".", ",")} kg` : `About ${weight} kg`;
 }
 
 /** The words of the first piece (the counts the server's picks do not keep), within the server's 120. */
 export function contentsDescription(contents: ToUsContents, lang: Lang): string {
-  const weight = readInsideWeight(contents.weightKg, "kg");
+  const weight = sentWeight(contents);
   const parts = [...contentsLines(contents, lang).filter((line) => !/^\d+ × (Box|Bag|Carton|Sac)$/.test(line))];
+  // First, so that a long list never cuts it off.
+  if (asksWeight(contents) && contents.weightUnknown) parts.unshift(weightLine(contents, lang));
   if (weight !== null) parts.push(lang === "fr" ? `environ ${String(weight).replace(".", ",")} kg` : `about ${weight} kg`);
   const text = parts.join(" · ");
   return text.length > REQUEST_LIMITS.description ? `${text.slice(0, REQUEST_LIMITS.description - 1)}…` : text;
@@ -627,6 +654,7 @@ export const TO_US_ERROR_STEP: Record<string, ToUsStep> = {
   inside_other_required: "items",
   weight_invalid: "items",
   weight_kg_invalid: "items",
+  weight_required: "items",
   unit_invalid: "items",
   quantity_invalid: "items",
   category_invalid: "items",
@@ -1197,6 +1225,7 @@ function contentsFrom(raw: unknown): ToUsContents {
   }
   out.otherText = text(row.otherText, INSIDE_LIMIT.otherText);
   out.weightKg = text(row.weightKg, 10);
+  if (row.weightUnknown === true) out.weightUnknown = true;
   return out;
 }
 
