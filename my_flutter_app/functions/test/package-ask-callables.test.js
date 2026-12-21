@@ -1334,11 +1334,12 @@ describe("choosing and switching", () => {
     const add = (data, uid = "boss") => call("requestMessages",
         {action: "adminAddCompany", ...data}, uid, {});
     const sent = await ask(["A", "C"]);
-    const first = await childOf(sent.askId, "C");
-    const requestId = first.id;
+    const requestId = (await childOf(sent.askId, "C")).id;
     // What the customer said since is on the others' lines.
-    await db.collection("packageRequests").doc(requestId).update({
-      pieces: first.pieces.map((p) => ({...p, said: "Two iPhones"}))});
+    for (const kid of await children(sent.askId)) {
+      await db.collection("packageRequests").doc(kid.id).update({
+        pieces: kid.pieces.map((p) => ({...p, said: "Two iPhones"}))});
+    }
     assert.equal(await reasonOf(add({requestId}, OWNER.B)),
         "permission-denied");
     const {companies} = await add({requestId});
