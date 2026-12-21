@@ -72,6 +72,7 @@ import {
   usaProblems,
   whatsAppShareLink,
   type ToUsDraft,
+  wantsInside,
 } from "./to-us-route.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -458,7 +459,9 @@ test("what is inside: boxes and bags are the pieces, the rest says what is in th
   assert.deepEqual(contentsProblems(contents), ["pieces_required"]);
   contents = setContentCount(contents, "box", 2);
   assert.deepEqual(contentsProblems(contents), ["inside_empty", "weight_required"], "a box needs to say what is in it");
+  assert.equal(wantsInside(contents), true, "the line under the box says so before Continue");
   contents = setContentCount(contents, "other", 1);
+  assert.equal(wantsInside(contents), false);
   assert.deepEqual(contentsProblems(contents), ["inside_other_required", "weight_required"]);
   contents = { ...contents, otherText: "Shea butter", weightKg: "abc" };
   assert.deepEqual(contentsProblems(contents), ["weight_kg_invalid"]);

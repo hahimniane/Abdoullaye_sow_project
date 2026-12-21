@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
@@ -97,6 +98,7 @@ import {
   type ToUsDraft,
   type ToUsOption,
   type ToUsStep,
+  wantsInside,
 } from "@/lib/to-us-route";
 import { OTHER_CITY, US_STATE_OPTIONS, citiesForState } from "@/lib/us-locations";
 
@@ -855,11 +857,20 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
         <h2 className="tus-title">What’s inside?</h2>
         <div className="tus-items">
           {CONTENT_ROWS.map((id) => (
-            <div className="tus-item" key={id}>
-              <ContentPicture id={id} />
-              <span className="tus-item-name" data-no-translate>{CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"]}</span>
-              <QuantityStepper label={CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"]} onChange={(n) => setCount(id, n)} value={contentCount(draft.contents, id)} />
-            </div>
+            <Fragment key={id}>
+              <div className="tus-item">
+                <ContentPicture id={id} />
+                <span className="tus-item-name" data-no-translate>{CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"]}</span>
+                <QuantityStepper label={CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"]} onChange={(n) => setCount(id, n)} value={contentCount(draft.contents, id)} />
+              </div>
+              {/* Right above the things to tap, before Continue refuses. */}
+              {id === "bag" && wantsInside(draft.contents) && (
+                <p className={errors.includes("inside_empty") ? "tus-tap-inside customer-field-error" : "tus-tap-inside"} role="status">
+                  <ArrowDown aria-hidden="true" size={20} />
+                  <span>Now tap what is in it too: clothes, food, a phone…</span>
+                </p>
+              )}
+            </Fragment>
           ))}
         </div>
         {contentCount(draft.contents, "other") > 0 && (
@@ -907,7 +918,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           onRemove={(key) => update({ photos: draft.photos.filter((photo) => photo.key !== key) })}
           photos={draft.photos}
         />
-        <FieldError codes={errors} show={["pieces_required", "inside_empty", "too_many_pieces", "inside_invalid", "inside_quantity_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid"]} />
+        <FieldError codes={errors} show={["pieces_required", "too_many_pieces", "inside_invalid", "inside_quantity_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <div className="tus-sticky">{continueButton(continueFromItems)}</div>
       </section>

@@ -349,6 +349,11 @@ function hasInside(contents: ToUsContents): boolean {
   return CONTENT_ROWS.some((id) => !CONTAINER_ROWS.includes(id) && contentCount(contents, id) > 0);
 }
 
+/** A box or a bag was picked, and nothing that is in it yet. */
+export function wantsInside(contents: ToUsContents): boolean {
+  return containerCount(contents) > 0 && !hasInside(contents);
+}
+
 /** Whether anything here is priced by its weight: all but the electronics, which are priced on what they cost. */
 export function asksWeight(contents: ToUsContents): boolean {
   return CONTENT_ROWS.some((id) => !(INSIDE_ELECTRONICS as readonly string[]).includes(id) && contentCount(contents, id) > 0);
@@ -388,7 +393,7 @@ export function contentsProblems(contents: ToUsContents, itemLines: readonly Bas
   };
   const items = itemLines.filter((line) => line.type === "item").length;
   if (!hasContents(contents) && items === 0) add("pieces_required");
-  if (containerCount(contents) > 0 && !hasInside(contents)) add("inside_empty");
+  if (wantsInside(contents)) add("inside_empty");
   if (contentCount(contents, "other") > 0 && !contents.otherText.trim()) add("inside_other_required");
   if (contents.otherText.trim().length > OTHER_TEXT_MAX) add("text_too_long");
   if (asksWeight(contents) && !contents.weightUnknown) {
