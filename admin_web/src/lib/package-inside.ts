@@ -137,6 +137,15 @@ export function cleanModel(typed: unknown): string {
   return typeof typed === "string" ? typed.replace(/\s+/g, " ").trim() : "";
 }
 
+/**
+ * Whether the "model" is only the price again ("1300" under a phone bought for $1,300): the old app's free box
+ * (R-7GHKT, 2026-12-21). The server's modelIsPrice; read here too, for requests stored before it.
+ */
+export function modelIsPrice(model: string, paidCents: number): boolean {
+  const bare = model.replace(/USD|GNF|dollars?|[$\s]/gi, "").replace(/[.,](\d{1,2})$/, ".$1").replace(/[.,](?=\d{3})/g, "");
+  return /^\d+(\.\d{1,2})?$/.test(bare) && Math.round(Number(bare) * 100) === paidCents;
+}
+
 /** What is wrong, as the server's codes ([] when it can be sent). */
 export function insideProblems(draft: InsideDraft): string[] {
   const errors: string[] = [];
@@ -205,7 +214,7 @@ export function readInside(raw: unknown): Inside | null {
     const item = e && typeof e === "object" ? (e as Record<string, unknown>) : {};
     const id = item.id;
     return isInsideId(id) && isElectronic(id) && Number.isInteger(item.quantity) && Number.isInteger(item.paidCents)
-      ? [{ id, quantity: item.quantity as number, paidCents: item.paidCents as number, ...(item.currency === "GNF" ? { currency: "GNF" as const } : {}), ...(cleanModel(item.model) ? { model: cleanModel(item.model).slice(0, INSIDE_LIMIT.model) } : {}), ...(isCondition(item.condition) ? { condition: item.condition } : {}) }]
+      ? [{ id, quantity: item.quantity as number, paidCents: item.paidCents as number, ...(item.currency === "GNF" ? { currency: "GNF" as const } : {}), ...(cleanModel(item.model) && !modelIsPrice(cleanModel(item.model), item.paidCents as number) ? { model: cleanModel(item.model).slice(0, INSIDE_LIMIT.model) } : {}), ...(isCondition(item.condition) ? { condition: item.condition } : {}) }]
       : [];
   });
   const goods = (Array.isArray(row.goods) ? row.goods : []).filter((g): g is InsideGoodId => isInsideId(g) && !isElectronic(g));
@@ -225,6 +234,9 @@ export const CONDITION_WORDS: Record<InsideCondition, { en: string; fr: string }
   used: { en: "second hand", fr: "d’occasion" },
 };
 
+/** Priced on the model, so staff are told when it is missing. */
+const NEEDS_MODEL: readonly InsideElectronicId[] = ["phone", "laptop", "tablet"];
+
 /**
  * What a business reads, one line each: "2 × Phone · new · bought for $900 each ·
  * price it on value", then "Clothes, Shoes", then the weight said.
@@ -233,7 +245,8 @@ export function insideLines(inside: Inside, lang: "en" | "fr"): { electronics: s
   const fr = lang === "fr";
   const label = (id: InsideId) => INSIDE_LABELS[id][fr ? "fr" : "en"];
   const electronics = inside.electronics.map((row) => {
-    const what = row.model ? `${label(row.id)} (${row.model})` : label(row.id);
+    const model = row.model || (NEEDS_MODEL.includes(row.id) ? (fr ? "modèle non précisé" : "model not given") : "");
+    const what = model ? `${label(row.id)} (${model})` : label(row.id);
     const state = row.condition ? ` · ${CONDITION_WORDS[row.condition][fr ? "fr" : "en"]}` : "";
     const name = `${row.quantity > 1 ? `${row.quantity} × ${what}` : what}${state}`;
     const paid = paidText(row, lang);

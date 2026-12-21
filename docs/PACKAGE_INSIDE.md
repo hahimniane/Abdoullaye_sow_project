@@ -41,10 +41,16 @@ inside: {
 The server (`functions/package_inside.js`, called from `cleanPieces` only
 when `shipMode === "air"`) checks it and, when the customer typed no
 description, writes one in the request language ("2 × Phone (iPhone 13), bought for
-$900 each · Clothes · about 40 lb"; the model in brackets only when typed), so every older screen, message and label
+$900 each · Clothes · about 40 lb"), so every older screen, message and label
 still reads something true. Codes: `inside_invalid`, `inside_empty`,
 `inside_quantity_invalid`, `inside_paid_required`, `inside_paid_invalid`,
 `inside_other_required`, `weight_invalid`, `weight_kg_invalid`.
+
+That line is at most 120 characters: too long, it drops the last items ("…"),
+never the weight or its unit (R-7GHKT lost "kg", 2026-12-21). A phone, laptop
+or tablet without a model says "model not given" / "modèle non précisé", and a
+model that is only the price typed again ("1300" for $1,300, from app 1.0.45
+and older) is not kept as a model; the console reads old requests the same way.
 
 `condition` is checked only when sent (app 1.0.45 and older do not send it):
 `inside_condition_invalid`; the form's own code is `inside_condition_required`.

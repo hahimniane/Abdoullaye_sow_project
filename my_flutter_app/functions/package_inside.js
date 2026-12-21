@@ -67,6 +67,23 @@ function words(value, max) {
 }
 
 /**
+ * Whether what was typed as the model is only the price again ("1300" under a
+ * phone bought for $1,300). App 1.0.45 and older ask "Which one?" in a free
+ * box and customers put the price there (R-7GHKT, 2026-12-21). A short number
+ * that is not the price stays: "13" is how people say iPhone 13.
+ *
+ * @param {string} model The cleaned model.
+ * @param {number} paidCents The price paid for one, in hundredths.
+ * @return {boolean}
+ */
+function modelIsPrice(model, paidCents) {
+  const bare = model.replace(/USD|GNF|dollars?|[$\s]/gi, "")
+      .replace(/[.,](\d{1,2})$/, ".$1").replace(/[.,](?=\d{3})/g, "");
+  return /^\d+(\.\d{1,2})?$/.test(bare) &&
+    Math.round(Number(bare) * 100) === paidCents;
+}
+
+/**
  * A weight the customer typed (a number or "10,5"), to a tenth.
  *
  * @param {*} raw The typed weight: {value, unit}.
@@ -146,7 +163,8 @@ function cleanInside(raw) {
       add("text_too_long");
       continue;
     }
-    const model = words(modelTyped, INSIDE_LIMIT.MODEL_TEXT);
+    const modelRead = words(modelTyped, INSIDE_LIMIT.MODEL_TEXT);
+    const model = modelIsPrice(modelRead, paid) ? "" : modelRead;
     const condition = words(row?.condition, 10);
     if (condition && !Object.hasOwn(CONDITIONS, condition)) {
       add("inside_condition_invalid");
@@ -219,41 +237,69 @@ function paidText(row, lang) {
   return `${grouped} GNF`;
 }
 
+// The longest description a piece keeps (LIMIT.DESCRIPTION in
+// package_requests.js); the summary fits itself so nothing cuts it later.
+const SUMMARY_MAX = 120;
+
+// Priced on the model, so the business is told when it is missing.
+const NEEDS_MODEL = Object.freeze(["phone", "laptop", "tablet"]);
+const NO_MODEL = Object.freeze({
+  en: "model not given", fr: "modèle non précisé"});
+
 /**
- * The words a business reads where it reads a description: "Phone, bought
- * for $900 · Clothes, Shoes · about 40 lb". In the customer's language,
- * like any description the customer types.
+ * The words a business reads where it reads a description: "Phone (iPhone
+ * 13), bought for $900 · Clothes, Shoes · about 40 lb". In the customer's
+ * language, like any description the customer types. Too long, it drops the
+ * last items ("…") and never the weight or its unit: "about 2.2" without lb
+ * or kg is a different price (R-7GHKT, 2026-12-21). The request itself still
+ * lists every item from `inside`.
  *
  * @param {object|null} inside A cleaned inside.
  * @param {string} lang "en" | "fr".
- * @return {string}
+ * @return {string} At most SUMMARY_MAX characters.
  */
 function insideSummary(inside, lang) {
   if (!inside) return "";
   const fr = lang === "fr";
   const label = (id) => (LABELS[id] || LABELS.other)[fr ? "fr" : "en"];
-  const parts = [];
+  const items = [];
   for (const row of inside.electronics || []) {
-    const kind = row.model ? `${label(row.id)} (${row.model})` : label(row.id);
+    const model = row.model ||
+      (NEEDS_MODEL.includes(row.id) ? NO_MODEL[fr ? "fr" : "en"] : "");
+    const kind = model ? `${label(row.id)} (${model})` : label(row.id);
     const state = CONDITIONS[row.condition];
     const name = `${row.quantity > 1 ? `${row.quantity} × ${kind}` : kind}${
       state ? `, ${state[fr ? "fr" : "en"]}` : ""}`;
     const paid = paidText(row, lang);
-    parts.push(fr ?
+    items.push({sep: " · ", words: fr ?
       `${name}, acheté${row.quantity > 1 ? "s" : ""} ${paid}${
         row.quantity > 1 ? " chacun" : ""}` :
-      `${name}, bought for ${paid}${row.quantity > 1 ? " each" : ""}`);
+      `${name}, bought for ${paid}${row.quantity > 1 ? " each" : ""}`});
   }
-  const goods = (inside.goods || []).map((id) =>
-    id === "other" && inside.otherText ? inside.otherText : label(id));
-  if (goods.length > 0) parts.push(goods.join(", "));
+  (inside.goods || []).forEach((id, index) => items.push({
+    sep: index === 0 ? " · " : ", ",
+    words: id === "other" && inside.otherText ? inside.otherText : label(id)}));
+  let weight = "";
   if (inside.weight) {
     const value = fr ? String(inside.weight.value).replace(".", ",") :
       String(inside.weight.value);
-    parts.push(fr ? `environ ${value} ${inside.weight.unit}` :
-      `about ${value} ${inside.weight.unit}`);
+    weight = `${fr ? "environ" : "about"} ${value} ${inside.weight.unit}`;
   }
-  return parts.join(" · ");
+  const line = (kept) => {
+    const said = kept.map((item, index) =>
+      `${index === 0 ? "" : item.sep}${item.words}`).join("") +
+      (kept.length < items.length ? "…" : "");
+    return [said, weight].filter(Boolean).join(" · ");
+  };
+  let count = items.length;
+  while (count > 1 && line(items.slice(0, count)).length > SUMMARY_MAX) {
+    count -= 1;
+  }
+  const said = line(items.slice(0, count));
+  if (said.length <= SUMMARY_MAX) return said;
+  // One very long item (a 40-letter model, francs): it is cut, not the weight.
+  const tail = weight ? ` · ${weight}` : "";
+  return `${items[0].words.slice(0, SUMMARY_MAX - tail.length - 1)}…${tail}`;
 }
 
 module.exports = {
@@ -263,6 +309,8 @@ module.exports = {
   INSIDE_LIMIT,
   PAID_CURRENCIES,
   CONDITIONS,
+  SUMMARY_MAX,
+  modelIsPrice,
   cleanInside,
   paidText,
   insideSummary,

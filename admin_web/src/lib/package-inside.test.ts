@@ -8,6 +8,7 @@ import { parseDraft, serializeDraft } from "./package-draft-store.ts";
 import {
   emptyInside,
   insideLines,
+  modelIsPrice,
   insidePayload,
   marketPriceUrl,
   numbersOnly,
@@ -96,8 +97,8 @@ test("a kept draft keeps what is inside", () => {
 test("staff read what is inside, in English and French", () => {
   const inside = readInside({ electronics: [{ id: "phone", quantity: 1, paidCents: 90000 }, { id: "gold", quantity: 1, paidCents: 1 }], goods: ["clothes", "shoes"], weight: { value: 40, unit: "lb" } });
   assert.ok(inside);
-  assert.deepEqual(insideLines(inside, "en"), { electronics: ["Phone · bought for $900"], goods: "Clothes, Shoes", weight: "Customer says about 40 lb" });
-  assert.deepEqual(insideLines(inside, "fr"), { electronics: ["Téléphone · acheté $900"], goods: "Vêtements, Chaussures", weight: "Le client dit environ 40 lb" });
+  assert.deepEqual(insideLines(inside, "en"), { electronics: ["Phone (model not given) · bought for $900"], goods: "Clothes, Shoes", weight: "Customer says about 40 lb" });
+  assert.deepEqual(insideLines(inside, "fr"), { electronics: ["Téléphone (modèle non précisé) · acheté $900"], goods: "Vêtements, Chaussures", weight: "Le client dit environ 40 lb" });
   assert.equal(readInside({ electronics: [], goods: [] }), null);
   assert.equal(readInside("phone"), null);
 });
@@ -161,8 +162,8 @@ test("Which one? goes in the payload only when typed, trimmed, and a draft keeps
 test("staff read the model in English and French", () => {
   const inside = readInside({ electronics: [{ id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13" }, { id: "tablet", quantity: 2, paidCents: 20000 }], goods: [] });
   assert.ok(inside);
-  assert.deepEqual(insideLines(inside, "en").electronics, ["Phone (iPhone 13) · bought for $600", "2 × Tablet · bought for $200 each"]);
-  assert.deepEqual(insideLines(inside, "fr").electronics, ["Téléphone (iPhone 13) · acheté $600", "2 × Tablette · achetés $200 chacun"]);
+  assert.deepEqual(insideLines(inside, "en").electronics, ["Phone (iPhone 13) · bought for $600", "2 × Tablet (model not given) · bought for $200 each"]);
+  assert.deepEqual(insideLines(inside, "fr").electronics, ["Téléphone (iPhone 13) · acheté $600", "2 × Tablette (modèle non précisé) · achetés $200 chacun"]);
   const src = readFileSync(new URL("../components/package-inside-picker.tsx", import.meta.url), "utf8");
   for (const english of ["Which one?", "e.g. HP 15", "e.g. iPad 9", "e.g. PlayStation 5"]) {
     assert.ok(src.includes(english), english);
@@ -197,6 +198,17 @@ test("the price box keeps figures, never letters", () => {
 test("staff read new or second hand in English and French", () => {
   const inside = readInside({ electronics: [{ id: "phone", quantity: 1, paidCents: 60000, model: "iPhone 13", condition: "used" }, { id: "tablet", quantity: 2, paidCents: 20000, condition: "new" }, { id: "laptop", quantity: 1, paidCents: 100, condition: "broken" }], goods: [] });
   assert.ok(inside);
-  assert.deepEqual(insideLines(inside, "en").electronics, ["Phone (iPhone 13) · second hand · bought for $600", "2 × Tablet · new · bought for $200 each", "Laptop · bought for $1"]);
-  assert.deepEqual(insideLines(inside, "fr").electronics, ["Téléphone (iPhone 13) · d’occasion · acheté $600", "2 × Tablette · état neuf · achetés $200 chacun", "Ordinateur portable · acheté $1"]);
+  assert.deepEqual(insideLines(inside, "en").electronics, ["Phone (iPhone 13) · second hand · bought for $600", "2 × Tablet (model not given) · new · bought for $200 each", "Laptop (model not given) · bought for $1"]);
+  assert.deepEqual(insideLines(inside, "fr").electronics, ["Téléphone (iPhone 13) · d’occasion · acheté $600", "2 × Tablette (modèle non précisé) · état neuf · achetés $200 chacun", "Ordinateur portable (modèle non précisé) · acheté $1"]);
+});
+
+test("a price typed as the model is not shown as the model, also on requests already stored (R-7GHKT)", () => {
+  const inside = readInside({ electronics: [{ id: "phone", quantity: 1, paidCents: 130000, model: "1300" }, { id: "tablet", quantity: 1, paidCents: 30000, model: "$300" }, { id: "electronics", quantity: 1, paidCents: 5000 }], goods: ["clothes"], weight: { value: 2.2, unit: "kg" } });
+  assert.ok(inside);
+  assert.deepEqual(insideLines(inside, "en").electronics, ["Phone (model not given) · bought for $1,300", "Tablet (model not given) · bought for $300", "Other electronics · bought for $50"]);
+  assert.equal(insideLines(inside, "fr").electronics[0], "Téléphone (modèle non précisé) · acheté $1,300");
+  assert.equal(insideLines(inside, "fr").weight, "Le client dit environ 2,2 kg");
+  assert.equal(marketPriceUrl(inside.electronics[0]), "");
+  assert.equal(modelIsPrice("13", 130000), false);
+  assert.equal(modelIsPrice("1,300", 130000), true);
 });

@@ -220,7 +220,7 @@ describe("submission", () => {
       electronics: [{id: "phone", quantity: 1, paidCents: 30000}], goods: ["clothes"]}}]}));
     assert.deepEqual(out.errors, []);
     assert.equal(out.record.pieces[0].estimateCents, null, "priced by the business");
-    assert.match(out.record.pieces[0].description, /Phone, bought for \$300/);
+    assert.match(out.record.pieces[0].description, /Phone \(model not given\), bought for \$300/);
   });
 
   it("keeps the apartment and what the receiver asked for (pickup or mail it on)", () => {
