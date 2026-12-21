@@ -2894,9 +2894,14 @@ class EstimateCheck {
     this.totalMissing = false,
     this.declinedIds = const {},
     this.allDeclined = false,
+    this.perKgIds = const {},
   });
 
   final Map<String, int> pieceCents;
+
+  /// The pieces a price per kg covers (docs/PRICE_PER_KG.md): no price of
+  /// their own here, and left out of `pieces` when sending.
+  final Set<String> perKgIds;
   final Set<String> missing;
   final Set<String> invalid;
 
@@ -2990,9 +2995,12 @@ EstimateCheck checkEstimate({
   bool oneTotal = false,
   String totalInput = '',
   Set<String> declinedIds = const {},
+  Set<String> perKgIds = const {},
 }) {
   // The server's cleanEstimateInput rules (docs/PRICE_CLARITY.md), checked
-  // before sending.
+  // before sending. A price per kg is one price for its pieces: one price
+  // for everything does not go with it.
+  final one = oneTotal && perKgIds.isEmpty;
   final declined = {
     for (final piece in request.pieces)
       if (declinedIds.contains(piece.id)) piece.id,
@@ -3007,8 +3015,9 @@ EstimateCheck checkEstimate({
   final normals = <String, int>{};
   final normalBelow = <String>{};
   for (final piece in request.pieces) {
-    // A refused line has no price to check.
+    // A refused line has no price to check; the price per kg prices its own.
     if (declined.contains(piece.id)) continue;
+    if (perKgIds.contains(piece.id)) continue;
     final normalText = (normalInputs[piece.id] ?? '').trim();
     if (normalText.isNotEmpty) {
       final normal = _readCents(normalText);
@@ -3019,7 +3028,7 @@ EstimateCheck checkEstimate({
       }
       normals[piece.id] = normal;
     }
-    if (oneTotal) continue;
+    if (one) continue;
     if (freeIds.contains(piece.id)) {
       free.add(piece.id);
       cents[piece.id] = 0;
@@ -3049,7 +3058,7 @@ EstimateCheck checkEstimate({
   }
   int? items;
   var totalMissing = false;
-  if (oneTotal && !allDeclined) {
+  if (one && !allDeclined) {
     final text = totalInput.trim();
     final value = text.isEmpty ? null : _readCents(text);
     if (text.isNotEmpty && value == null) {
@@ -3077,11 +3086,15 @@ EstimateCheck checkEstimate({
     zero: zero,
     normalCents: normals,
     normalBelow: normalBelow,
-    oneTotal: oneTotal,
+    oneTotal: one,
     itemsCents: items,
     totalMissing: totalMissing,
     declinedIds: declined,
     allDeclined: allDeclined,
+    perKgIds: {
+      for (final id in perKgIds)
+        if (!declined.contains(id)) id,
+    },
     pickupFeeCents: fee,
     pickupFeeInvalid: feeInvalid,
     noteTooLong: note.trim().length > requestMaxNote,
@@ -3106,22 +3119,27 @@ Map<String, Object?> sendEstimatePayload({
   RequestSchedule? pickupSchedule,
   bool forAll = false,
   EstimateRaise? raise,
+  Map<String, Object?>? perKg,
 }) => {
   'businessId': businessId,
   'requestId': request.id,
   'baseVersion': baseVersion,
   'pieces': [
+    // Pieces priced by `perKg` are left out (the server skips them; the
+    // website leaves them out too).
     for (final piece in request.pieces)
-      if (check.declinedIds.contains(piece.id))
-        {'id': piece.id, 'declined': true}
-      else
-        {
-          'id': piece.id,
-          'cents': check.oneTotal ? 0 : (check.pieceCents[piece.id] ?? 0),
-          if (!check.oneTotal && check.freeIds.contains(piece.id)) 'free': true,
-          if (check.normalCents[piece.id] case final int normal)
-            'normalCents': normal,
-        },
+      if (perKg == null || !check.perKgIds.contains(piece.id))
+        if (check.declinedIds.contains(piece.id))
+          {'id': piece.id, 'declined': true}
+        else
+          {
+            'id': piece.id,
+            'cents': check.oneTotal ? 0 : (check.pieceCents[piece.id] ?? 0),
+            if (!check.oneTotal && check.freeIds.contains(piece.id))
+              'free': true,
+            if (check.normalCents[piece.id] case final int normal)
+              'normalCents': normal,
+          },
   ],
   // docs/REQUEST_FIXES.md §2: a higher price says why.
   if (raise != null)
@@ -3131,6 +3149,8 @@ Map<String, Object?> sendEstimatePayload({
     },
   if (check.oneTotal) 'oneTotal': true,
   if (check.oneTotal) 'itemsCents': check.itemsCents,
+  // docs/PRICE_PER_KG.md: the price per kg and each device's price.
+  'perKg': ?perKg,
   // The server keeps it only when the customer is shown a saving.
   if (forAll) 'forAll': true,
   if (request.isCollect && check.pickupFeeCents != null)

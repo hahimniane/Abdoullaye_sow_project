@@ -16,6 +16,7 @@ import 'estimate_display.dart';
 import 'eastern_clock.dart' show easternWall;
 import 'package_request_compare.dart' show ComparisonRow;
 import 'package_bargain.dart';
+import 'package_per_kg.dart' show PerKgOffer;
 import 'package_requests.dart';
 import 'request_messages.dart';
 
@@ -345,6 +346,7 @@ class AskOffer {
     this.messages = RequestMessagesView.none,
     this.anonymous = false,
     this.leftOut = '',
+    this.perKg,
   });
 
   factory AskOffer.fromMap(Object? value) {
@@ -391,8 +393,14 @@ class AskOffer {
       leftOut: const ['cars', 'packages'].contains(_text(m['leftOut']))
           ? _text(m['leftOut'])
           : '',
+      perKg: PerKgOffer.read(m['perKg']),
     );
   }
+
+  /// A price per kg (docs/PRICE_PER_KG.md), with each device's price; null
+  /// for one price. Then [totalCents] is for the customer's weight, or for
+  /// 10 kg while nobody knows it.
+  final PerKgOffer? perKg;
 
   /// A company that asked something and has not answered with a price: the
   /// server says nothing else about it, not even its name (docs/
@@ -489,6 +497,7 @@ class AskChosen {
     this.pickupWindow = '',
     this.locationLabel = '',
     this.locationAddress = '',
+    this.perKg,
   });
 
   static AskChosen? fromMap(Object? value) {
@@ -513,6 +522,7 @@ class AskChosen {
       pickupWindow: _text(pickup['window']),
       locationLabel: _text(location['label']),
       locationAddress: _text(location['address']),
+      perKg: PerKgOffer.read(m['perKg']),
     );
   }
 
@@ -536,6 +546,9 @@ class AskChosen {
   final String pickupWindow;
   final String locationLabel;
   final String locationAddress;
+
+  /// A price per kg (docs/PRICE_PER_KG.md); null for one price.
+  final PerKgOffer? perKg;
 
   String get day => pickupDate.isNotEmpty ? pickupDate : plannedDate;
 

@@ -8,6 +8,7 @@ import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/eastern_clock.dart' show easternWall;
 import '../services/package_asks.dart';
 import '../services/package_bargain.dart';
+import '../services/package_per_kg.dart' show perKgMoney;
 import '../services/package_cars.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
@@ -23,6 +24,7 @@ import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/per_kg_widgets.dart';
 import '../widgets/price_clarity.dart';
 import '../widgets/request_car_card.dart' show RequestCarsList;
 import 'package_request_detail_screen.dart';
@@ -1070,6 +1072,10 @@ class _PackageAskScreenState extends State<PackageAskScreen>
       ],
       if (ask.priced.length > 1) ..._sortChips(l10n),
       const SizedBox(height: AppSpacing.md),
+      // docs/PRICE_PER_KG.md: said once above the prices per kg.
+      if (ask.priced.where((o) => o.perKg != null).firstOrNull
+          case final AskOffer kg)
+        PerKgWeighNote(known: kg.perKg!.weightKnown),
       for (final offer in offers)
         AskOfferCard(
           key: ValueKey('ask-offer:${offer.requestId}'),
@@ -1198,16 +1204,25 @@ class _PackageAskScreenState extends State<PackageAskScreen>
               children: [
                 Expanded(
                   child: Text(
-                    l10n.askTotal,
+                    chosen.perKg != null && !chosen.perKg!.weightKnown
+                        ? l10n.kgPriceLabel
+                        : l10n.askTotal,
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.muted,
                     ),
                   ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 Text(
-                  formatRequestCents(chosen.totalCents ?? 0),
+                  perKgOrMoney(
+                    l10n,
+                    chosen.perKg,
+                    chosen.totalCents ?? 0,
+                    locale,
+                  ),
                   key: const Key('ask-chosen-total'),
+                  textAlign: TextAlign.end,
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
@@ -1450,7 +1465,12 @@ class _PackageAskScreenState extends State<PackageAskScreen>
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          formatRequestCents(offer.totalCents ?? 0),
+                          perKgOrMoney(
+                            l10n,
+                            offer.perKg,
+                            offer.totalCents ?? 0,
+                            locale,
+                          ),
                           key: Key('ask-ended-price:${offer.requestId}'),
                           style: const TextStyle(
                             fontSize: 14,
@@ -1583,6 +1603,8 @@ class AskOfferCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final hasPrice = offer.hasPrice;
+    // docs/PRICE_PER_KG.md: the price of a kilo and each device's price.
+    final perKg = hasPrice ? offer.perKg : null;
     final chosen = offer.state == AskOfferState.chosen;
     final fee = offer.pickupFeeCents;
     final departure = offer.departureKey.isEmpty
@@ -1647,7 +1669,9 @@ class AskOfferCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      hasPrice
+                      hasPrice && perKg != null
+                          ? l10n.kgEach(perKgMoney(perKg.cents))
+                          : hasPrice
                           ? formatRequestCents(offer.totalCents ?? 0)
                           : offer.state == AskOfferState.waiting &&
                                 !offer.anonymous
@@ -1663,12 +1687,13 @@ class AskOfferCard extends StatelessWidget {
                             : AppColors.muted,
                       ),
                     ),
-                    if (hasPrice)
+                    if (hasPrice && perKg == null)
                       SavingNote(
                         clarity: offer.clarity,
                         totalCents: offer.totalCents,
                       ),
-                    if (hasPrice) ForAllNote(clarity: offer.clarity),
+                    if (hasPrice && perKg == null)
+                      ForAllNote(clarity: offer.clarity),
                   ],
                 ),
               ),
@@ -1754,6 +1779,7 @@ class AskOfferCard extends StatelessWidget {
                 ],
               ),
             ),
+          if (perKg != null) PerKgOfferBlock(price: perKg),
           if (hasPrice && leftOut.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),

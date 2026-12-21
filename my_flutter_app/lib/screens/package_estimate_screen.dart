@@ -12,6 +12,7 @@ import '../services/package_asks.dart';
 import '../services/package_bargain.dart';
 import '../services/package_cars.dart';
 import '../services/package_inside.dart' show InsideView;
+import '../services/package_per_kg.dart';
 import '../services/package_price_mode.dart';
 import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
@@ -32,6 +33,7 @@ import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_inside_picker.dart' show InsideStaffDetail;
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/per_kg_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
 import '../widgets/to_us_business_widgets.dart';
 import 'request_messages_screen.dart';
@@ -131,6 +133,20 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   final Map<String, RowPriceMode> _rowModes = {};
   bool _oneTotal = false;
   bool _oneTotalTouched = false;
+
+  /// docs/PRICE_PER_KG.md: by air, what goes on the scale is priced per kg
+  /// and each device has its own price beside it.
+  bool _kgOn = true;
+  bool _kgLowerOn = false;
+  bool _kgRemember = true;
+  final _kgPrice = TextEditingController();
+  final _kgFrom = TextEditingController();
+  final _kgLower = TextEditingController();
+  final Map<String, TextEditingController> _kgDevices = {};
+
+  /// Each device's normal price: a discount on that device.
+  final Map<String, TextEditingController> _kgNormals = {};
+  String _kgError = '';
 
   /// "Only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md): on
   /// unless the last discount was sent without it.
@@ -241,6 +257,12 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       c.dispose();
     }
     _total.dispose();
+    _kgPrice.dispose();
+    _kgFrom.dispose();
+    _kgLower.dispose();
+    for (final c in [..._kgDevices.values, ..._kgNormals.values]) {
+      c.dispose();
+    }
     _raiseText.dispose();
     _pickupFee.dispose();
     _note.dispose();
@@ -326,6 +348,22 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         ? ''
         : requestCentsToInput(estimate!.pickupFeeCents!);
     _note.text = estimate?.note ?? '';
+    // The price per kg sent before, else per kg with empty boxes (typed
+    // the way every reader can read back: "12.50").
+    final kg = openPerKgDraft(request, 'en');
+    _kgOn = kg.on;
+    _kgLowerOn = kg.lowerOn;
+    _kgRemember = kg.remember;
+    _kgPrice.text = kg.price;
+    _kgFrom.text = kg.from;
+    _kgLower.text = kg.lowerPrice;
+    for (final row in perKgScope(request).deviceRows) {
+      (_kgDevices[row.key] ??= TextEditingController()).text =
+          kg.devices[row.key] ?? '';
+      (_kgNormals[row.key] ??= TextEditingController()).text =
+          kg.normals[row.key] ?? '';
+    }
+    _kgError = '';
     _scheduleDate =
         estimate?.pickupSchedule?.date ?? request.pickup?.date ?? '';
     _scheduleWindow =
@@ -366,6 +404,16 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         _lockLost = false;
         _otherLock = null;
         _usual = grant.usualRange;
+        // The price remembered for this route, unless one was sent or
+        // typed.
+        final saved = grant.perKgPrice;
+        if (saved != null && _kgPrice.text.trim().isEmpty) {
+          final draft = _kgDraft.withPrice(saved, 'en');
+          _kgPrice.text = draft.price;
+          _kgLowerOn = draft.lowerOn;
+          _kgFrom.text = draft.from;
+          _kgLower.text = draft.lowerPrice;
+        }
         if (grant.version != _baseVersion) _stale = true;
       });
       _heartbeat?.cancel();
@@ -475,6 +523,38 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     };
   }
 
+  /// The pieces a price per kg can cover (none when it cannot be given).
+  PerKgScope _kgScope(PackageRequest request) =>
+      perKgScope(request, declined: _declined);
+
+  /// The price per kg is offered and chosen.
+  bool _kgActive(PackageRequest request) => _kgOn && _kgScope(request).offered;
+
+  /// The boxes as they stand.
+  PerKgDraft get _kgDraft => PerKgDraft(
+    on: _kgOn,
+    price: _kgPrice.text,
+    lowerOn: _kgLowerOn,
+    from: _kgFrom.text,
+    lowerPrice: _kgLower.text,
+    devices: {for (final e in _kgDevices.entries) e.key: e.value.text},
+    normals: {for (final e in _kgNormals.entries) e.key: e.value.text},
+    remember: _kgRemember,
+  );
+
+  /// The price per kg as typed, with its first problem.
+  ({PerKgOffer? perKg, String error})? _kgRead(PackageRequest request) =>
+      _kgActive(request) ? readPerKgDraft(_kgDraft, _kgScope(request)) : null;
+
+  /// The total the estimate would have: with a price per kg, the kilos
+  /// (for the customer's weight, else 10 kg), the devices and the rest.
+  int? _formTotal(PackageRequest request, EstimateCheck check) {
+    if (!_kgActive(request)) return check.ok ? check.totalCents : null;
+    final perKg = _kgRead(request)?.perKg;
+    if (perKg == null || !check.ok) return null;
+    return perKgFormTotal(perKg, check.totalCents);
+  }
+
   /// What is typed, checked as the server will (docs/PRICE_CLARITY.md).
   EstimateCheck _check(PackageRequest request) => checkEstimate(
     request: request,
@@ -489,16 +569,36 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     oneTotal: _oneTotal && request.pieces.length > 1,
     totalInput: _total.text,
     declinedIds: _declined,
+    perKgIds: _kgActive(request) ? _kgScope(request).coveredIds : const {},
   );
 
-  /// The new total is above the last one sent: it needs a reason.
-  bool _raising(PackageRequest request, EstimateCheck check) =>
-      check.ok &&
-      estimateIsRaise(
-        request: request,
-        newTotalCents: check.totalCents,
-        declinedIds: _declined,
-      );
+  /// The new total is above the last one sent: it needs a reason. A price
+  /// per kg against one price is another kind of offer, not a raise; two
+  /// prices per kg compare at every weight (the server's raiseDecision).
+  bool _raising(PackageRequest request, EstimateCheck check) {
+    if (!check.ok) return false;
+    final last = storedPerKg(request);
+    if (!_kgActive(request)) {
+      return last == null &&
+          estimateIsRaise(
+            request: request,
+            newTotalCents: check.totalCents,
+            declinedIds: _declined,
+          );
+    }
+    final now = _kgRead(request)?.perKg;
+    final total = _formTotal(request, check);
+    final lastTotal = request.estimate?.totalCents ?? 0;
+    if (last == null || now == null || total == null || lastTotal <= 0) {
+      return false;
+    }
+    return !perKgNeverHigher(
+      before: last,
+      beforeTotalCents: lastTotal,
+      after: now,
+      afterTotalCents: total,
+    );
+  }
 
   EstimateRaise get _raise =>
       EstimateRaise(reason: _raiseReason, text: _raiseText.text);
@@ -508,6 +608,16 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     final request = _request;
     if (request == null || _busy.isNotEmpty || _lock != _LockState.mine) return;
     if (_stale) return;
+    final kg = _kgRead(request);
+    if (kg != null && kg.error.isNotEmpty) {
+      AppHaptics.refuse();
+      setState(() => _kgError = kg.error);
+      showErrorSnackBar(
+        context,
+        perKgErrorText(l10n, kg.error) ?? l10n.prqErrGeneric,
+      );
+      return;
+    }
     final check = _check(request);
     if (!check.ok) {
       AppHaptics.refuse();
@@ -544,6 +654,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       _invalid = {};
       _zero = {};
       _normalBelow = {};
+      _kgError = '';
     });
     try {
       final sent = await _service.sendEstimate(
@@ -558,6 +669,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           // server keeps it only then too.
           forAll: _forAll && estimateDiscountPreview(request, check) != null,
           raise: raising ? _raise : null,
+          perKg: kg?.perKg == null
+              ? null
+              : perKgPayload(kg!.perKg!, remember: _kgRemember),
         ),
       );
       if (!mounted) return;
@@ -632,6 +746,10 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         _lock = _LockState.closed;
       }
       _errors = {...refusal.reasons};
+      _kgError = refusal.reasons.firstWhere(
+        (code) => code.startsWith('per_kg_'),
+        orElse: () => '',
+      );
     });
     showErrorSnackBar(
       context,
@@ -642,6 +760,10 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
 
   /// The price-clarity refusals (docs/PRICE_CLARITY.md), in words.
   String? _clarityRefusalText(AppLocalizations l10n, Iterable<String> codes) {
+    for (final code in codes) {
+      final words = perKgErrorText(l10n, code);
+      if (words != null) return words;
+    }
     if (codes.contains('estimate_all_declined')) return l10n.rfxNoneTaken;
     if (codes.contains('decline_after_agreed')) {
       return l10n.rfxDeclineAfterAgreed;
@@ -948,6 +1070,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     final editing = _lock == _LockState.mine && !_stale;
     final other = _otherLock;
     final lapsed = other != null && !other.isLive(_now);
+    final kgScope = _kgScope(request);
+    final kgActive = _kgActive(request);
+    final oneTotal = _oneTotal && request.pieces.length > 1 && !kgActive;
     return ListView(
       key: const Key('estimate-screen'),
       padding: const EdgeInsets.fromLTRB(
@@ -1076,7 +1201,17 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           onRefund: _refund,
         ),
         RequestSectionTitle(l10n.prqPiecesFromCustomer),
-        if (request.pieces.length > 1)
+        // docs/PRICE_PER_KG.md: by air, a price per kg or one price.
+        if (kgScope.offered)
+          PerKgModeSwitch(
+            perKg: _kgOn,
+            enabled: editing && _busy.isEmpty,
+            onChanged: (on) => setState(() {
+              _kgOn = on;
+              _kgError = '';
+            }),
+          ),
+        if (request.pieces.length > 1 && !kgActive)
           _OneTotalSwitch(
             value: _oneTotal,
             enabled: editing && _busy.isEmpty,
@@ -1116,7 +1251,12 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
                 ? () => _askAboutItem(piece)
                 : null,
             listCents: requestListCents(request, piece),
-            oneTotal: _oneTotal && request.pieces.length > 1,
+            oneTotal: oneTotal,
+            perKgTag: kgActive && kgScope.coveredIds.contains(piece.id)
+                ? (kgScope.weighedIds.contains(piece.id)
+                      ? l10n.kgPricedByWeight
+                      : l10n.kgPricedBelow)
+                : null,
             several: _several(request, piece),
             mode: _rowModes[piece.id] ?? RowPriceMode.each,
             onMode: (mode) => setState(() => _rowModes[piece.id] = mode),
@@ -1164,9 +1304,86 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
               ),
             ),
           ),
-        if (_oneTotal &&
-            request.pieces.length > 1 &&
-            _declined.length < request.pieces.length)
+        if (kgActive)
+          PerKgEditor(
+            scope: kgScope,
+            price: _kgPrice,
+            from: _kgFrom,
+            lowerPrice: _kgLower,
+            devices: {
+              for (final row in kgScope.deviceRows)
+                row.key: _kgDevices[row.key] ??= TextEditingController(),
+            },
+            normals: {
+              for (final row in kgScope.deviceRows)
+                row.key: _kgNormals[row.key] ??= TextEditingController(),
+            },
+            lowerOn: _kgLowerOn,
+            remember: _kgRemember,
+            enabled: editing && _busy.isEmpty,
+            draft: () => _kgDraft,
+            onLowerOn: (on) => setState(() {
+              _kgLowerOn = on;
+              _kgError = '';
+            }),
+            onRemember: (on) => setState(() => _kgRemember = on),
+            error: _kgError.isEmpty ? null : perKgErrorText(l10n, _kgError),
+          ),
+        if (kgActive)
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              _kgPrice,
+              _kgFrom,
+              _kgLower,
+              ..._kgDevices.values,
+              ..._prices.values,
+              _pickupFee,
+            ]),
+            builder: (context, _) {
+              final check = _check(request);
+              final unknown = kgScope.tenths == null;
+              // While nobody knows the weight and nothing else is priced,
+              // the example above already says it.
+              if (unknown && check.ok && check.totalCents == 0) {
+                return const SizedBox.shrink();
+              }
+              final total = _formTotal(request, check);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        unknown
+                            ? l10n.kgTotalIf(
+                                kgText(
+                                  perKgExampleTenths,
+                                  Localizations.localeOf(context).languageCode,
+                                ),
+                              )
+                            : l10n.kgEstimatedTotal,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      total == null ? '—' : formatRequestCents(total),
+                      key: const Key('per-kg-form-total'),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.cobaltDeep,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        if (oneTotal && _declined.length < request.pieces.length)
           _TotalRow(
             controller: _total,
             enabled: editing && _busy.isEmpty,
@@ -1301,12 +1518,25 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
               _total,
               _pickupFee,
               ..._prices.values,
+              _kgPrice,
+              _kgFrom,
+              _kgLower,
+              ..._kgDevices.values,
             ]),
             builder: (context, _) {
               final check = _check(request);
               if (!_raising(request, check)) return const SizedBox.shrink();
+              final last = storedPerKg(request);
               return _RaiseBox(
-                lastTotal: formatRequestCents(request.estimate!.totalCents),
+                // Per kg, the last price is its price per kg, not a total
+                // for an example weight.
+                lastTotal: last != null && last.tenths == null
+                    ? perKgShortText(
+                        l10n,
+                        last,
+                        Localizations.localeOf(context).languageCode,
+                      )
+                    : formatRequestCents(request.estimate!.totalCents),
                 reason: _raiseReason,
                 text: _raiseText,
                 enabled: _busy.isEmpty,
@@ -1812,7 +2042,12 @@ class _PiecePriceRow extends StatelessWidget {
     this.questions = const [],
     this.languageCode = 'en',
     this.onAsk,
+    this.perKgTag,
   });
+
+  /// docs/PRICE_PER_KG.md: "Priced by weight" / "Priced below" when the
+  /// price per kg prices this piece; then it has no price box here.
+  final String? perKgTag;
 
   /// docs/REQUEST_FIXES.md: "We cannot take this" (null = not offered),
   /// the questions asked about this item, and "Ask about this item"
@@ -1846,7 +2081,8 @@ class _PiecePriceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final many = several > 1;
+    final byKg = perKgTag != null;
+    final many = several > 1 && !byKg;
     final each = mode == RowPriceMode.each;
     if (declined) {
       // A refused line: its name, and the way back.
@@ -1947,12 +2183,23 @@ class _PiecePriceRow extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 4),
-                    _PriceTag(listCents: listCents, pieceId: piece.id),
+                    if (byKg)
+                      Text(
+                        perKgTag!,
+                        key: Key('estimate-per-kg-tag:${piece.id}'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.sage,
+                        ),
+                      )
+                    else
+                      _PriceTag(listCents: listCents, pieceId: piece.id),
                   ],
                 ),
               ),
               // A line of several has its price under the choice below.
-              if (!oneTotal && !(many && !free)) ...[
+              if (!byKg && !oneTotal && !(many && !free)) ...[
                 const SizedBox(width: AppSpacing.sm),
                 SizedBox(
                   width: 112,
@@ -2033,7 +2280,7 @@ class _PiecePriceRow extends StatelessWidget {
               ),
             ],
           ],
-          if (!oneTotal || listCents == null)
+          if (!byKg && (!oneTotal || listCents == null))
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: Wrap(

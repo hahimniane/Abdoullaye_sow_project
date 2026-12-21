@@ -47633,6 +47633,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The customer did not give the weight.'**
   String get toUsBizNoWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price per kg'**
+  String get kgModePerKg;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'One price'**
+  String get kgModeOne;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'How do you price it?'**
+  String get kgModeQuestion;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Priced by weight'**
+  String get kgPricedByWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Priced below'**
+  String get kgPricedBelow;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weight the customer gave'**
+  String get kgWeightGiven;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weight not known'**
+  String get kgWeightUnknown;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price per kg'**
+  String get kgYourPrice;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'per kg'**
+  String get kgPerKg;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price for: {item}'**
+  String kgPriceFor(String item);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lower price for more kilos'**
+  String get kgLowerSwitch;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get kgFrom;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The customer reads'**
+  String get kgCustomerReads;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{money} per kg'**
+  String kgEach(String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'From {weight}: {money} per kg'**
+  String kgLowerLine(String weight, String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Example: {first}, {second}'**
+  String kgExample(String first, String second);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{weight} at {money}'**
+  String kgWeightAt(String weight, String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Remember my price for next time'**
+  String get kgRemember;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Total if it is {weight}'**
+  String kgTotalIf(String weight);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated total'**
+  String get kgEstimatedTotal;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A price per kg works only for things sent by plane that go on the scale.'**
+  String get kgErrUnavailable;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your price per kg: numbers only, up to \$1,000.'**
+  String get kgErrPrice;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter from how many kilos, and the lower price per kg.'**
+  String get kgErrLower;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The price for more kilos must be lower than your price per kg.'**
+  String get kgErrLowerNotLower;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the price for each phone or device.'**
+  String get kgErrDevices;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The company weighs your bag, then you know the total.'**
+  String get kgWeighUnknown;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The company weighs your bag. The final price comes after.'**
+  String get kgWeighKnown;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Same price for any weight'**
+  String get kgSameAnyWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'If it is {weight}'**
+  String kgIfItIs(String weight);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Total for your weight'**
+  String get kgTotalForYourWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other items and pickup'**
+  String get kgOtherItems;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'These totals include {money} for the devices'**
+  String kgIncludeDevices(String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'These totals include {money} for the phone or device'**
+  String kgIncludeDevice(String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'These totals include {money} that does not change with the weight'**
+  String kgIncludeFixed(String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Phone or device'**
+  String get kgOlderDevices;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By weight'**
+  String get kgByWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price'**
+  String get kgPriceLabel;
 }
 
 class _AppLocalizationsDelegate

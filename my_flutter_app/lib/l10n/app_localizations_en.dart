@@ -28383,4 +28383,141 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toUsBizNoWeight => 'The customer did not give the weight.';
+
+  @override
+  String get kgModePerKg => 'Price per kg';
+
+  @override
+  String get kgModeOne => 'One price';
+
+  @override
+  String get kgModeQuestion => 'How do you price it?';
+
+  @override
+  String get kgPricedByWeight => 'Priced by weight';
+
+  @override
+  String get kgPricedBelow => 'Priced below';
+
+  @override
+  String get kgWeightGiven => 'Weight the customer gave';
+
+  @override
+  String get kgWeightUnknown => 'Weight not known';
+
+  @override
+  String get kgYourPrice => 'Your price per kg';
+
+  @override
+  String get kgPerKg => 'per kg';
+
+  @override
+  String kgPriceFor(String item) {
+    return 'Price for: $item';
+  }
+
+  @override
+  String get kgLowerSwitch => 'Lower price for more kilos';
+
+  @override
+  String get kgFrom => 'From';
+
+  @override
+  String get kgCustomerReads => 'The customer reads';
+
+  @override
+  String kgEach(String money) {
+    return '$money per kg';
+  }
+
+  @override
+  String kgLowerLine(String weight, String money) {
+    return 'From $weight: $money per kg';
+  }
+
+  @override
+  String kgExample(String first, String second) {
+    return 'Example: $first, $second';
+  }
+
+  @override
+  String kgWeightAt(String weight, String money) {
+    return '$weight at $money';
+  }
+
+  @override
+  String get kgRemember => 'Remember my price for next time';
+
+  @override
+  String kgTotalIf(String weight) {
+    return 'Total if it is $weight';
+  }
+
+  @override
+  String get kgEstimatedTotal => 'Estimated total';
+
+  @override
+  String get kgErrUnavailable =>
+      'A price per kg works only for things sent by plane that go on the scale.';
+
+  @override
+  String get kgErrPrice =>
+      'Enter your price per kg: numbers only, up to \$1,000.';
+
+  @override
+  String get kgErrLower =>
+      'Enter from how many kilos, and the lower price per kg.';
+
+  @override
+  String get kgErrLowerNotLower =>
+      'The price for more kilos must be lower than your price per kg.';
+
+  @override
+  String get kgErrDevices => 'Enter the price for each phone or device.';
+
+  @override
+  String get kgWeighUnknown =>
+      'The company weighs your bag, then you know the total.';
+
+  @override
+  String get kgWeighKnown =>
+      'The company weighs your bag. The final price comes after.';
+
+  @override
+  String get kgSameAnyWeight => 'Same price for any weight';
+
+  @override
+  String kgIfItIs(String weight) {
+    return 'If it is $weight';
+  }
+
+  @override
+  String get kgTotalForYourWeight => 'Total for your weight';
+
+  @override
+  String get kgOtherItems => 'Other items and pickup';
+
+  @override
+  String kgIncludeDevices(String money) {
+    return 'These totals include $money for the devices';
+  }
+
+  @override
+  String kgIncludeDevice(String money) {
+    return 'These totals include $money for the phone or device';
+  }
+
+  @override
+  String kgIncludeFixed(String money) {
+    return 'These totals include $money that does not change with the weight';
+  }
+
+  @override
+  String get kgOlderDevices => 'Phone or device';
+
+  @override
+  String get kgByWeight => 'By weight';
+
+  @override
+  String get kgPriceLabel => 'Price';
 }

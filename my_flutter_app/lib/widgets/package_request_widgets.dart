@@ -17,6 +17,7 @@ import '../services/estimate_display.dart';
 import '../services/package_asks.dart' show AskPriceRaise;
 import '../services/package_request_service.dart';
 import '../services/package_inside.dart' show InsideView;
+import '../services/package_per_kg.dart' show PerKgOffer;
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -25,6 +26,7 @@ import 'app_back_button.dart';
 import 'box_size_widgets.dart' show boxPieceLabel;
 import 'lot_sheets.dart';
 import 'package_inside_picker.dart' show insideName;
+import 'per_kg_widgets.dart';
 import 'price_clarity.dart';
 import 'proof_refusal_text.dart';
 
@@ -860,6 +862,16 @@ class RequestPriceTable extends StatelessWidget {
     );
     final clarity = estimate == null ? null : estimateSavings(estimate.raw);
     final language = Localizations.localeOf(context).languageCode;
+    // docs/PRICE_PER_KG.md: the scale prices some pieces; each device has
+    // its own price; while nobody knows the weight the total is only an
+    // example, so the price per kg stands in its place.
+    final perKg = estimate == null
+        ? null
+        : PerKgOffer.read(
+            estimate.raw['perKg'],
+            totalCents: estimate.totalCents,
+          );
+    final weightUnknown = perKg != null && !perKg.weightKnown;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -868,15 +880,20 @@ class RequestPriceTable extends StatelessWidget {
             explain
                 ? requestPieceListTitle(l10n, piece, language)
                 : requestPieceTitle(l10n, piece),
-            '',
-            valueWidget: LinePriceText(
-              clarity: clarity,
-              id: piece.id,
-              cents:
-                  estimate?.pieceCents[piece.id] ??
-                  (explain ? requestPieceKnownCents(piece) : null),
-              style: style(),
-            ),
+            perKg != null && perKg.weighedIds.contains(piece.id)
+                ? l10n.kgByWeight
+                : '',
+            key: Key('request-line:${piece.id}'),
+            valueWidget: perKg != null && perKg.weighedIds.contains(piece.id)
+                ? null
+                : LinePriceText(
+                    clarity: clarity,
+                    id: piece.id,
+                    cents:
+                        estimate?.pieceCents[piece.id] ??
+                        (explain ? requestPieceKnownCents(piece) : null),
+                    style: style(),
+                  ),
             note: explain ? requestPieceNote(l10n, piece) : null,
           ),
         if (clarity != null && clarity.oneTotal)
@@ -884,15 +901,32 @@ class RequestPriceTable extends StatelessWidget {
         if (estimate?.pickupFeeCents case final int fee when fee > 0)
           row(l10n.prqPickupFee, formatRequestCents(fee)),
         const Divider(height: AppSpacing.lg, color: AppColors.rule),
-        row(
-          l10n.prqTotal,
-          estimate == null
-              ? l10n.prqPriceToCome
-              : formatRequestCents(estimate.totalCents),
-          strong: true,
-          key: const Key('request-total'),
-        ),
-        YouSaveRow(clarity: clarity),
+        if (weightUnknown)
+          row(
+            l10n.kgPriceLabel,
+            '',
+            strong: true,
+            key: const Key('request-total'),
+            valueWidget: Text(
+              perKgShortText(l10n, perKg, language == 'fr' ? 'fr' : 'en'),
+              textAlign: TextAlign.end,
+              style: style(strong: true),
+            ),
+          )
+        else
+          row(
+            l10n.prqTotal,
+            estimate == null
+                ? l10n.prqPriceToCome
+                : formatRequestCents(estimate.totalCents),
+            strong: true,
+            key: const Key('request-total'),
+          ),
+        if (perKg == null) YouSaveRow(clarity: clarity),
+        if (perKg != null) ...[
+          PerKgOfferBlock(price: perKg),
+          PerKgWeighNote(known: perKg.weightKnown),
+        ],
       ],
     );
   }

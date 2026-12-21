@@ -17,6 +17,7 @@ import 'business_activity_queries.dart'
         packageRequestsStartedSpec;
 import 'business_price_list.dart';
 import 'package_asks.dart';
+import 'package_per_kg.dart' show KgPrice;
 import 'package_requests.dart';
 import 'request_messages.dart';
 import 'to_us_route.dart' show ToUsAnswer, toUsDirection, toUsDirections;
@@ -68,9 +69,14 @@ class RequestLockGrant {
     required this.lock,
     required this.version,
     this.usualRange,
+    this.perKgPrice,
   });
 
   final RequestLock lock;
+
+  /// An air request the scale prices: the price per kg this business
+  /// remembered for the route (docs/PRICE_PER_KG.md), or null.
+  final KgPrice? perKgPrice;
 
   /// A child of an ask: what similar packages usually go for (prices
   /// customers chose in the last 90 days), or null with too little history.
@@ -469,6 +475,7 @@ class FirebasePackageRequestService implements PackageRequestService {
     final data = await _call('getPackageRequestByToken', {
       'token': token,
       'directions': toUsDirections,
+      'perKgAware': true,
     });
     final m = data is Map ? data : const {};
     final request = m['request'];
@@ -568,6 +575,10 @@ class FirebasePackageRequestService implements PackageRequestService {
     final data = await _call('getPackageRequestByToken', {
       'askToken': token,
       'partialAware': true,
+      // This app shows a price per kg and each device's price itself, so
+      // the server keeps the words for older apps out of the note
+      // (docs/PRICE_PER_KG.md).
+      'perKgAware': true,
     });
     final m = data is Map ? data : const {};
     final ask = m['ask'];
@@ -801,6 +812,7 @@ class FirebasePackageRequestService implements PackageRequestService {
       lock: lock,
       version: (m['version'] as num?)?.toInt() ?? 0,
       usualRange: AskUsualRange.fromMap(m['usualRange']),
+      perKgPrice: KgPrice.read(m['perKgPrice']),
     );
   }
 
