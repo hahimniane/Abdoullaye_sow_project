@@ -35,6 +35,7 @@ import '../widgets/lot_sheets.dart';
 import '../widgets/package_money.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/to_us_business_widgets.dart';
 import '../widgets/phone_account_widgets.dart' show RecordPhoneFlagNotes;
 import 'containers_screen.dart';
 import 'package_estimate_screen.dart';
@@ -1054,7 +1055,8 @@ class ExpectedRequestCard extends StatelessWidget {
                   requestWindowLabel(l10n, request.handoffWindow),
                 ))
         : (request.plannedDate.isEmpty
-              ? l10n.prqNoDay
+              // Guinea -> USA asks for no day: nothing is missing.
+              ? (request.toUsBiz != null ? '' : l10n.prqNoDay)
               : [
                   l10n.prqPlannedDayShort(
                     requestDayText(request.plannedDate, locale),
@@ -1110,7 +1112,7 @@ class ExpectedRequestCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        [when, if (where.isNotEmpty) where].join(' · '),
+                        [when, where].where((s) => s.isNotEmpty).join(' · '),
                         key: const Key('expected-when'),
                         style: const TextStyle(
                           fontSize: 13,
@@ -1119,6 +1121,7 @@ class ExpectedRequestCard extends StatelessWidget {
                         ),
                       ),
                       RequestPickupNote(request: request),
+                      ToUsBizCardLines(request: request),
                       CustomerLanguageTag(
                         language: request.customerLanguage,
                         padding: const EdgeInsets.symmetric(vertical: 4),

@@ -312,6 +312,8 @@ String requestHistoryText(AppLocalizations l10n, RequestHistoryEntry entry) =>
       'received' => l10n.prqActReceived,
       'lock_taken_over' => l10n.prqActLockTakenOver,
       'reminder_sent' => l10n.prqActReminderSent,
+      // Guinea -> USA: how the package reaches its receiver.
+      'to_us_handover' => l10n.toUsBizActHandover,
       _ => l10n.prqActOther,
     };
 

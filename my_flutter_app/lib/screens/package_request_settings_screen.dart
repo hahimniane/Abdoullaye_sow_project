@@ -12,10 +12,10 @@ import '../services/package_bargain.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../services/pay_now_payouts.dart';
+import '../services/to_us_business_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
-import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/package_request_widgets.dart';
 import '../services/package_receipt.dart';
@@ -23,6 +23,8 @@ import '../services/package_price_mode_source.dart';
 import '../widgets/package_price_mode_card.dart';
 import '../widgets/package_receipt_widgets.dart';
 import '../widgets/pay_now_payouts_panel.dart';
+import '../widgets/request_hours_editor.dart';
+import '../widgets/to_us_route_settings.dart';
 
 /// The owner's package-request settings (§3): accept requests or not, the
 /// request link (copy, share, QR), opening hours per location, the areas the
@@ -40,7 +42,11 @@ class PackageRequestSettingsScreen extends StatefulWidget {
     this.receiptModes,
     this.priceModes,
     this.payouts = const PayNowPayoutsService(),
+    this.toUsService,
   });
+
+  /// Guinea -> USA by air: the business's route settings; hidden when null.
+  final ToUsBusinessService? toUsService;
 
   final String businessId;
   final bool canEdit;
@@ -203,51 +209,10 @@ class _PackageRequestSettingsScreenState
   RequestWeekHours _weekOf(String id) =>
       _hours[id] ?? RequestWeekHours.standard();
 
-  Future<void> _pickTime(
-    String placeId,
-    String day, {
-    required bool from,
-  }) async {
-    final week = _weekOf(placeId);
-    final hours = week.day(day);
-    final minutes =
-        requestMinutesOf(from ? hours.from : hours.to) ?? (from ? 540 : 1080);
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
-    );
-    if (picked == null || !mounted) return;
-    final value = requestHhmm(picked.hour * 60 + picked.minute);
-    setState(() {
-      _hours = {
-        ..._hours,
-        placeId: week.withDay(
-          day,
-          from ? hours.copyWith(from: value) : hours.copyWith(to: value),
-        ),
-      };
-      _errors = {..._errors}..remove('hours_invalid');
-    });
-  }
-
-  void _setOpen(String placeId, String day, bool open) {
-    final week = _weekOf(placeId);
-    final hours = week.day(day);
-    setState(() {
-      _hours = {
-        ..._hours,
-        placeId: week.withDay(
-          day,
-          hours.copyWith(
-            open: open,
-            from: hours.from.isEmpty ? '09:00' : hours.from,
-            to: hours.to.isEmpty ? '18:00' : hours.to,
-          ),
-        ),
-      };
-      _errors = {..._errors}..remove('hours_invalid');
-    });
-  }
+  void _setWeek(String placeId, RequestWeekHours week) => setState(() {
+    _hours = {..._hours, placeId: week};
+    _errors = {..._errors}..remove('hours_invalid');
+  });
 
   Future<void> _save() async {
     final l10n = AppLocalizations.of(context)!;
@@ -411,7 +376,6 @@ class _PackageRequestSettingsScreenState
   }
 
   Widget _form(AppLocalizations l10n) {
-    final locale = dateLocaleOf(context);
     final saved = _saved ?? const PackageRequestSettings();
     final edit = widget.canEdit && _busy.isEmpty;
     final link = saved.requestLink;
@@ -545,6 +509,12 @@ class _PackageRequestSettingsScreenState
             canEdit: widget.canEdit,
             source: widget.priceModes!,
           ),
+        if (widget.toUsService != null)
+          ToUsRouteSettings(
+            businessId: widget.businessId,
+            canEdit: widget.canEdit,
+            service: widget.toUsService!,
+          ),
         RequestSectionTitle(l10n.prqHoursTitle),
         Text(
           l10n.prqHoursHint,
@@ -577,23 +547,12 @@ class _PackageRequestSettingsScreenState
                     color: AppColors.ink,
                   ),
                 ),
-                for (var i = 0; i < requestWeekdays.length; i++)
-                  _DayRow(
-                    key: Key('settings-day:${place.id}:${requestWeekdays[i]}'),
-                    dayLabel: displayWeekdayShort(
-                      DateTime(2026, 1, 5 + i),
-                      locale,
-                    ),
-                    hours: _weekOf(place.id).day(requestWeekdays[i]),
-                    locale: locale,
-                    enabled: edit,
-                    onOpen: (open) =>
-                        _setOpen(place.id, requestWeekdays[i], open),
-                    onFrom: () =>
-                        _pickTime(place.id, requestWeekdays[i], from: true),
-                    onTo: () =>
-                        _pickTime(place.id, requestWeekdays[i], from: false),
-                  ),
+                RequestHoursEditor(
+                  keyPrefix: 'settings-day:${place.id}',
+                  week: _weekOf(place.id),
+                  enabled: edit,
+                  onChanged: (week) => _setWeek(place.id, week),
+                ),
               ],
             ),
           ),
@@ -858,88 +817,6 @@ class _ProofSwitch extends StatelessWidget {
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
       ),
       subtitle: Text(note, style: const TextStyle(fontSize: 12.5)),
-    );
-  }
-}
-
-class _DayRow extends StatelessWidget {
-  const _DayRow({
-    super.key,
-    required this.dayLabel,
-    required this.hours,
-    required this.locale,
-    required this.enabled,
-    required this.onOpen,
-    required this.onFrom,
-    required this.onTo,
-  });
-
-  final String dayLabel;
-  final RequestDayHours hours;
-  final String locale;
-  final bool enabled;
-  final ValueChanged<bool> onOpen;
-  final VoidCallback onFrom;
-  final VoidCallback onTo;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 44,
-            child: Text(
-              dayLabel,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.ink,
-              ),
-            ),
-          ),
-          Switch.adaptive(
-            value: hours.open,
-            onChanged: enabled ? onOpen : null,
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: hours.open
-                ? Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 2,
-                    children: [
-                      TextButton(
-                        onPressed: enabled ? onFrom : null,
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                        ),
-                        child: Text(requestClockText(hours.from, locale)),
-                      ),
-                      const Text('–'),
-                      TextButton(
-                        onPressed: enabled ? onTo : null,
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                        ),
-                        child: Text(requestClockText(hours.to, locale)),
-                      ),
-                    ],
-                  )
-                : Text(
-                    l10n.prqDayClosed,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.muted,
-                    ),
-                  ),
-          ),
-        ],
-      ),
     );
   }
 }

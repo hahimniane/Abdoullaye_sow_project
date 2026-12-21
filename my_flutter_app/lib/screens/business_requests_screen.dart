@@ -14,6 +14,7 @@ import '../services/package_request_feed.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../services/request_ringer.dart';
+import '../services/to_us_business_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
@@ -25,6 +26,7 @@ import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/to_us_business_widgets.dart';
 import 'containers_screen.dart' show containerPiecesSummary;
 import 'package_estimate_screen.dart';
 import 'package_price_list_screen.dart';
@@ -360,6 +362,7 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
           canEdit: _canManage,
           receiptModes: const FirebasePackageReceiptModeSource(),
           priceModes: const FirebasePackagePriceModeSource(),
+          toUsService: const FirebaseToUsBusinessService(),
         ),
       ),
     );
@@ -619,7 +622,8 @@ class BusinessRequestCard extends StatelessWidget {
                   requestWindowLabel(l10n, request.handoffWindow),
                 ))
         : (request.plannedDate.isEmpty
-              ? l10n.prqNoDay
+              // Guinea -> USA asks for no day: nothing is missing.
+              ? (request.toUsBiz != null ? '' : l10n.prqNoDay)
               : [
                   l10n.prqBringsItOn(
                     requestDayText(request.plannedDate, locale),
@@ -695,7 +699,7 @@ class BusinessRequestCard extends StatelessWidget {
                             request.isCollect
                                 ? l10n.prqCollect
                                 : l10n.prqBringIn,
-                            when,
+                            if (when.isNotEmpty) when,
                           ].join(' · '),
                           key: const Key('request-card-when'),
                           style: const TextStyle(
@@ -705,6 +709,7 @@ class BusinessRequestCard extends StatelessWidget {
                           ),
                         ),
                         RequestPickupNote(request: request),
+                        ToUsBizCardLines(request: request),
                         CustomerLanguageTag(
                           language: request.customerLanguage,
                           padding: const EdgeInsets.symmetric(vertical: 4),

@@ -34,6 +34,7 @@ import 'package_codes.dart' show packageLinkHost;
 import 'package_price_mode.dart' show packagePriceModeOf, packagePriceModePiece;
 import 'package_price_list.dart'
     show DepartureResult, boxSizeIds, priceCategoryOf, priceModes;
+import 'to_us_business.dart' show ToUsBizRequest;
 
 // ---------------------------------------------------------------------------
 // Vocabulary (§8.2 / §8.3).
@@ -1093,6 +1094,7 @@ class PackageRequest {
     this.contactSealed = false,
     this.bargain = BargainView.none,
     this.messages = RequestMessagesView.none,
+    this.toUsBiz,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -1189,8 +1191,13 @@ class PackageRequest {
       contactSealed: d['contactSealed'] == true,
       bargain: BargainView.fromMap(d),
       messages: RequestMessagesView.fromMap(d),
+      toUsBiz: ToUsBizRequest.from(d),
     );
   }
+
+  /// Guinea -> USA by air (docs/GUINEA_TO_USA.md) as staff read it; null on
+  /// every other request.
+  final ToUsBizRequest? toUsBiz;
 
   /// Voice and typed messages (docs/REQUEST_VOICE.md): the summary and
   /// whether the conversation is open.

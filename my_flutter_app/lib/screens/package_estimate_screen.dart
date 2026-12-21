@@ -16,6 +16,7 @@ import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
 import '../services/estimate_row_price.dart';
 import '../services/package_requests.dart';
+import '../services/to_us_business_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
@@ -31,6 +32,7 @@ import '../widgets/package_inside_picker.dart' show InsideStaffDetail;
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
+import '../widgets/to_us_business_widgets.dart';
 import 'request_messages_screen.dart';
 
 /// Staff write the estimate for one request (§2 Estimates): a price per
@@ -57,6 +59,8 @@ class PackageEstimateScreen extends StatefulWidget {
     this.onCall,
     this.canRefund,
     this.priceModes,
+    this.toUsService = const FirebaseToUsBusinessService(),
+    this.onOpenLink,
   });
 
   final String businessId;
@@ -79,6 +83,12 @@ class PackageEstimateScreen extends StatefulWidget {
   /// The business's Package price setting, which "One price for everything"
   /// starts from (docs/PRICE_CLARITY.md); off when null (tests).
   final PackagePriceModeSource? priceModes;
+
+  /// Guinea -> USA: saves how the package reaches its receiver.
+  final ToUsBusinessService toUsService;
+
+  /// Opens the WhatsApp share link; the phone's own way when null.
+  final Future<bool> Function(Uri uri)? onOpenLink;
 
   @override
   State<PackageEstimateScreen> createState() => _PackageEstimateScreenState();
@@ -1014,6 +1024,14 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             ),
         ] else
           _CustomerFacts(request: request, locale: locale, onCall: _call),
+        // Guinea -> USA: picked up or mailed on, and the drop-off address
+        // to share (docs/GUINEA_TO_USA.md section 9.3).
+        ToUsBizStaffCard(
+          businessId: widget.businessId,
+          request: request,
+          service: widget.toUsService,
+          openLink: widget.onOpenLink ?? openToUsWhatsApp,
+        ),
         if (!isOpenAskChild(request))
           StaffPhotoAskCard(
             request: request,
@@ -1551,7 +1569,8 @@ class _CustomerFacts extends StatelessWidget {
                   requestWindowLabel(l10n, request.handoffWindow),
                 ))
         : (request.plannedDate.isEmpty
-              ? l10n.prqNoDay
+              // Guinea -> USA asks for no day: nothing is missing.
+              ? (request.toUsBiz != null ? '' : l10n.prqNoDay)
               : l10n.prqBringsItOn(
                   requestDayText(request.plannedDate, locale),
                 ));
@@ -1564,10 +1583,16 @@ class _CustomerFacts extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+          // The status drops under the name when large text fills the line.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: 4,
+              children: [
+                Text(
                   request.senderName,
                   style: const TextStyle(
                     fontSize: 15,
@@ -1575,9 +1600,9 @@ class _CustomerFacts extends StatelessWidget {
                     color: AppColors.ink,
                   ),
                 ),
-              ),
-              RequestStatusPill(status: request.status),
-            ],
+                RequestStatusPill(status: request.status),
+              ],
+            ),
           ),
           if (request.senderPhone.isNotEmpty && !request.contactSealed)
             InkWell(
@@ -1594,12 +1619,14 @@ class _CustomerFacts extends StatelessWidget {
                       color: AppColors.cobaltDeep,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      request.senderPhone,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.cobaltDeep,
+                    Flexible(
+                      child: Text(
+                        request.senderPhone,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.cobaltDeep,
+                        ),
                       ),
                     ),
                   ],
@@ -1618,7 +1645,7 @@ class _CustomerFacts extends StatelessWidget {
           if (request.contactSealed) const RequestContactLockLine(),
           const SizedBox(height: 4),
           Text(
-            [when, if (where.isNotEmpty) where].join(' · '),
+            [when, where].where((s) => s.isNotEmpty).join(' · '),
             key: const Key('estimate-when'),
             style: const TextStyle(
               fontSize: 13,

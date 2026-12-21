@@ -28174,4 +28174,178 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pointsInviteVerifyPhone => 'Confirmer mon numéro';
+
+  @override
+  String toUsBizRoute(String country) {
+    return '$country → USA';
+  }
+
+  @override
+  String get toUsBizStartedBySender => 'Demandé par : l’expéditeur';
+
+  @override
+  String get toUsBizStartedByReceiver => 'Demandé par : le destinataire';
+
+  @override
+  String get toUsBizPaysSender => 'Paie : l’expéditeur';
+
+  @override
+  String get toUsBizPaysReceiver => 'Paie : le destinataire';
+
+  @override
+  String toUsBizLivesIn(String place) {
+    return 'Habite à $place';
+  }
+
+  @override
+  String toUsBizLivesFar(String city) {
+    return 'Habite loin de $city';
+  }
+
+  @override
+  String get toUsBizAskedMail => 'Demande : envoi par la poste';
+
+  @override
+  String toUsBizAskedPickup(String city) {
+    return 'Demande : retrait à $city';
+  }
+
+  @override
+  String toUsBizPickUpIn(String city) {
+    return 'Retrait à $city';
+  }
+
+  @override
+  String get toUsBizMailItOn => 'Envoyer par la poste';
+
+  @override
+  String get toUsBizReceiver => 'Destinataire';
+
+  @override
+  String get toUsBizWhoPays => 'Qui paie ?';
+
+  @override
+  String get toUsBizReceiverUsa => 'Destinataire aux USA';
+
+  @override
+  String get toUsBizSenderGuinea => 'Expéditeur en Guinée';
+
+  @override
+  String get toUsBizAirPrice => 'Tarif aérien';
+
+  @override
+  String get toUsBizPriceComing => 'Prix à venir';
+
+  @override
+  String get toUsBizReceiverPaysMailing => 'Le destinataire paie l’envoi.';
+
+  @override
+  String toUsBizAfterArrival(String city) {
+    return 'Après l’arrivée à $city';
+  }
+
+  @override
+  String get toUsBizMailPrice => 'Prix de l’envoi (USD)';
+
+  @override
+  String get toUsBizMailPriceNote =>
+      'Prix de l’envoi (payé par le destinataire)';
+
+  @override
+  String toUsBizTellWhere(String name) {
+    return 'Dites à $name où l’apporter';
+  }
+
+  @override
+  String get toUsBizTheSender => 'l’expéditeur';
+
+  @override
+  String get toUsBizShare => 'Partager sur WhatsApp';
+
+  @override
+  String get toUsBizActHandover => 'Retrait ou envoi choisi';
+
+  @override
+  String get toUsBizSettings => 'Paramètres du trajet';
+
+  @override
+  String get toUsBizRouteOn => 'Trajet actif';
+
+  @override
+  String get toUsBizWeShip =>
+      'Nous expédions de la Guinée vers les USA par avion';
+
+  @override
+  String get toUsBizOffice => 'Bureau à Conakry';
+
+  @override
+  String get toUsBizOfficeName => 'Nom du bureau';
+
+  @override
+  String get toUsBizAddress => 'Adresse';
+
+  @override
+  String get toUsBizPhone => 'Téléphone';
+
+  @override
+  String get toUsBizArrival => 'Ville d’arrivée';
+
+  @override
+  String get toUsBizState => 'État';
+
+  @override
+  String get toUsBizCity => 'Ville';
+
+  @override
+  String get toUsBizChooseState => 'Choisissez l’État';
+
+  @override
+  String get toUsBizChooseCity => 'Choisissez la ville';
+
+  @override
+  String get toUsBizOtherCity => 'Autre ville';
+
+  @override
+  String get toUsBizTypeCity => 'Tapez la ville';
+
+  @override
+  String get toUsBizAirPrices => 'Prix avion';
+
+  @override
+  String get toUsBizOfficeHours => 'Horaires du bureau';
+
+  @override
+  String get toUsBizOptional => 'Facultatif';
+
+  @override
+  String get toUsBizByLaawol => 'Configuré par Laawol';
+
+  @override
+  String get toUsBizSaved => 'Enregistré.';
+
+  @override
+  String get toUsBizErrAddress => 'Entrez l’adresse de votre bureau à Conakry.';
+
+  @override
+  String get toUsBizErrPhone =>
+      'Entrez le téléphone du bureau avec son indicatif.';
+
+  @override
+  String get toUsBizErrCity => 'Entrez la ville des USA où arrivent les colis.';
+
+  @override
+  String get toUsBizErrState =>
+      'Choisissez l’État des USA où arrivent les colis.';
+
+  @override
+  String get toUsBizErrHandover =>
+      'Choisissez le retrait ou l’envoi par la poste.';
+
+  @override
+  String get toUsBizErrMailPrice =>
+      'Entrez un prix d’envoi entre 0 \$ et 10 000 \$.';
+
+  @override
+  String get toUsBizErrNotToUs =>
+      'Cette demande n’est pas une demande Guinée → USA.';
 }

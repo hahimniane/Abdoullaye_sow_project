@@ -46553,6 +46553,312 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Confirm my phone number'**
   String get pointsInviteVerifyPhone;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{country} → USA'**
+  String toUsBizRoute(String country);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Started by: sender'**
+  String get toUsBizStartedBySender;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Started by: receiver'**
+  String get toUsBizStartedByReceiver;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pays: sender'**
+  String get toUsBizPaysSender;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pays: receiver'**
+  String get toUsBizPaysReceiver;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lives in {place}'**
+  String toUsBizLivesIn(String place);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lives far from {city}'**
+  String toUsBizLivesFar(String city);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Asked: mail it on'**
+  String get toUsBizAskedMail;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Asked: pick up in {city}'**
+  String toUsBizAskedPickup(String city);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pick up in {city}'**
+  String toUsBizPickUpIn(String city);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mail it on'**
+  String get toUsBizMailItOn;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver'**
+  String get toUsBizReceiver;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Who pays?'**
+  String get toUsBizWhoPays;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver in the USA'**
+  String get toUsBizReceiverUsa;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sender in Guinea'**
+  String get toUsBizSenderGuinea;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Air price'**
+  String get toUsBizAirPrice;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price coming'**
+  String get toUsBizPriceComing;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver pays the mailing.'**
+  String get toUsBizReceiverPaysMailing;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'After arrival in {city}'**
+  String toUsBizAfterArrival(String city);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailing price (USD)'**
+  String get toUsBizMailPrice;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailing price (receiver pays)'**
+  String get toUsBizMailPriceNote;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tell {name} where to bring it'**
+  String toUsBizTellWhere(String name);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'the sender'**
+  String get toUsBizTheSender;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Share on WhatsApp'**
+  String get toUsBizShare;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup or mailing chosen'**
+  String get toUsBizActHandover;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Route settings'**
+  String get toUsBizSettings;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Route on'**
+  String get toUsBizRouteOn;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'We ship from Guinea to the USA by air'**
+  String get toUsBizWeShip;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Office in Conakry'**
+  String get toUsBizOffice;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Office name'**
+  String get toUsBizOfficeName;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get toUsBizAddress;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get toUsBizPhone;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrival city'**
+  String get toUsBizArrival;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get toUsBizState;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get toUsBizCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the state'**
+  String get toUsBizChooseState;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the city'**
+  String get toUsBizChooseCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other city'**
+  String get toUsBizOtherCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type the city'**
+  String get toUsBizTypeCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Air prices'**
+  String get toUsBizAirPrices;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Office hours'**
+  String get toUsBizOfficeHours;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get toUsBizOptional;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Set up by Laawol'**
+  String get toUsBizByLaawol;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Saved.'**
+  String get toUsBizSaved;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your office address in Conakry.'**
+  String get toUsBizErrAddress;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the office phone with its country code.'**
+  String get toUsBizErrPhone;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the US city where packages arrive.'**
+  String get toUsBizErrCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the US state where packages arrive.'**
+  String get toUsBizErrState;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose pickup or mail it on.'**
+  String get toUsBizErrHandover;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a mailing price between \$0 and \$10,000.'**
+  String get toUsBizErrMailPrice;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This request is not a Guinea to USA request.'**
+  String get toUsBizErrNotToUs;
 }
 
 class _AppLocalizationsDelegate

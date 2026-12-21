@@ -27769,4 +27769,173 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pointsInviteVerifyPhone => 'Confirm my phone number';
+
+  @override
+  String toUsBizRoute(String country) {
+    return '$country → USA';
+  }
+
+  @override
+  String get toUsBizStartedBySender => 'Started by: sender';
+
+  @override
+  String get toUsBizStartedByReceiver => 'Started by: receiver';
+
+  @override
+  String get toUsBizPaysSender => 'Pays: sender';
+
+  @override
+  String get toUsBizPaysReceiver => 'Pays: receiver';
+
+  @override
+  String toUsBizLivesIn(String place) {
+    return 'Lives in $place';
+  }
+
+  @override
+  String toUsBizLivesFar(String city) {
+    return 'Lives far from $city';
+  }
+
+  @override
+  String get toUsBizAskedMail => 'Asked: mail it on';
+
+  @override
+  String toUsBizAskedPickup(String city) {
+    return 'Asked: pick up in $city';
+  }
+
+  @override
+  String toUsBizPickUpIn(String city) {
+    return 'Pick up in $city';
+  }
+
+  @override
+  String get toUsBizMailItOn => 'Mail it on';
+
+  @override
+  String get toUsBizReceiver => 'Receiver';
+
+  @override
+  String get toUsBizWhoPays => 'Who pays?';
+
+  @override
+  String get toUsBizReceiverUsa => 'Receiver in the USA';
+
+  @override
+  String get toUsBizSenderGuinea => 'Sender in Guinea';
+
+  @override
+  String get toUsBizAirPrice => 'Air price';
+
+  @override
+  String get toUsBizPriceComing => 'Price coming';
+
+  @override
+  String get toUsBizReceiverPaysMailing => 'The receiver pays the mailing.';
+
+  @override
+  String toUsBizAfterArrival(String city) {
+    return 'After arrival in $city';
+  }
+
+  @override
+  String get toUsBizMailPrice => 'Mailing price (USD)';
+
+  @override
+  String get toUsBizMailPriceNote => 'Mailing price (receiver pays)';
+
+  @override
+  String toUsBizTellWhere(String name) {
+    return 'Tell $name where to bring it';
+  }
+
+  @override
+  String get toUsBizTheSender => 'the sender';
+
+  @override
+  String get toUsBizShare => 'Share on WhatsApp';
+
+  @override
+  String get toUsBizActHandover => 'Pickup or mailing chosen';
+
+  @override
+  String get toUsBizSettings => 'Route settings';
+
+  @override
+  String get toUsBizRouteOn => 'Route on';
+
+  @override
+  String get toUsBizWeShip => 'We ship from Guinea to the USA by air';
+
+  @override
+  String get toUsBizOffice => 'Office in Conakry';
+
+  @override
+  String get toUsBizOfficeName => 'Office name';
+
+  @override
+  String get toUsBizAddress => 'Address';
+
+  @override
+  String get toUsBizPhone => 'Phone';
+
+  @override
+  String get toUsBizArrival => 'Arrival city';
+
+  @override
+  String get toUsBizState => 'State';
+
+  @override
+  String get toUsBizCity => 'City';
+
+  @override
+  String get toUsBizChooseState => 'Choose the state';
+
+  @override
+  String get toUsBizChooseCity => 'Choose the city';
+
+  @override
+  String get toUsBizOtherCity => 'Other city';
+
+  @override
+  String get toUsBizTypeCity => 'Type the city';
+
+  @override
+  String get toUsBizAirPrices => 'Air prices';
+
+  @override
+  String get toUsBizOfficeHours => 'Office hours';
+
+  @override
+  String get toUsBizOptional => 'Optional';
+
+  @override
+  String get toUsBizByLaawol => 'Set up by Laawol';
+
+  @override
+  String get toUsBizSaved => 'Saved.';
+
+  @override
+  String get toUsBizErrAddress => 'Enter your office address in Conakry.';
+
+  @override
+  String get toUsBizErrPhone => 'Enter the office phone with its country code.';
+
+  @override
+  String get toUsBizErrCity => 'Enter the US city where packages arrive.';
+
+  @override
+  String get toUsBizErrState => 'Choose the US state where packages arrive.';
+
+  @override
+  String get toUsBizErrHandover => 'Choose pickup or mail it on.';
+
+  @override
+  String get toUsBizErrMailPrice =>
+      'Enter a mailing price between \$0 and \$10,000.';
+
+  @override
+  String get toUsBizErrNotToUs =>
+      'This request is not a Guinea to USA request.';
 }
