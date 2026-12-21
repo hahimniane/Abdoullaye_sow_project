@@ -40,6 +40,7 @@ import {
 } from "@/lib/phase5-customer-actions";
 import type { FirestoreRow } from "@/types/admin";
 import { UserText } from "@/components/user-text";
+import { currentWebLanguage } from "@/lib/language";
 
 const LOADING_TIMEOUT_MS = 15_000;
 const ACTION_TIMEOUT_MS = 30_000;
@@ -179,11 +180,11 @@ export function CustomerSupport({
             setCasesError("");
             try {
               const callable = httpsCallable<
-                ReturnType<typeof buildOpenSupportCasePayload>,
+                ReturnType<typeof buildOpenSupportCasePayload> & { language: "en" | "fr" },
                 { caseId?: string }
               >(functions, "createOrOpenSupportCase");
               const result = await safeAction(
-                callable(buildOpenSupportCasePayload(values)),
+                callable({ ...buildOpenSupportCasePayload(values), language: currentWebLanguage() }),
               );
               const caseId = String(result.data.caseId ?? "").trim();
               if (!caseId) throw new Error("missing-case");
@@ -465,7 +466,7 @@ function SupportThread({
     try {
       const callable = httpsCallable(functions, "sendSupportMessage");
       await safeAction(
-        callable(buildSupportMessagePayload(supportCase.id, content)),
+        callable({ ...buildSupportMessagePayload(supportCase.id, content), language: currentWebLanguage() }),
       );
       setContent("");
       typingActive.current = false;

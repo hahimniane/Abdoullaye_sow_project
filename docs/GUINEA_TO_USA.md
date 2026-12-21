@@ -58,8 +58,9 @@ toUsRouteOrigins: ["guinea"]      // denormalized: complete routes that are on
                                   // (array-contains-any query, no composite index)
 ```
 
-A route that is **on** needs: drop-off address, arrival city, a valid state,
-and at least one air price (an item or a per-lb rate). An **off** route may be
+A route that is **on** needs: drop-off address, arrival city and a valid
+state. Air prices are optional (owner 2026-12-20: Keetah Wayz prices each
+package itself); without them every request waits for the business's price. An **off** route may be
 saved half done. The US→Africa switch (`packageRequestSettings.acceptRequests`)
 does **not** affect this route; the route has its own `on`.
 
@@ -221,7 +222,7 @@ No street, no ZIP, no numbers beyond the office phone. Without `directions`
   `permission-denied`.
 - Errors: `origin_invalid`, `dropoff_address_required`,
   `dropoff_phone_invalid`, `arrival_city_required`, `arrival_state_invalid`,
-  `air_prices_required`, `hours_invalid`, `unit_invalid`, and the price-list
+  `hours_invalid`, `unit_invalid`, and the price-list
   codes for the `air` object (`box_sizes_sea_only`, item/rate codes).
 - Saving bumps the public catalog version (the website's option cache).
 

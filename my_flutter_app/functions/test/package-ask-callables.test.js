@@ -1250,6 +1250,80 @@ describe("choosing and switching", () => {
         assert.equal((await children(second.askId)).length, 3);
       });
 
+  // docs/HIDE_BARREL_PRICES.md: the price is hidden only before Send.
+  it("answers a barrel with its price at once while the switch hides it",
+      async () => {
+        const barrel = [{kind: "barrel"}];
+        const SWITCH = db.doc("platformConfig/packagePricing");
+        await SWITCH.set({barrelPricesHidden: true});
+        try {
+          const sent = await ask(["A", "B"], {
+            piecesByBusiness: {[ID.A]: barrel, [ID.B]: barrel}});
+          assert.equal(sent.pricedCount, 2);
+        } finally {
+          await SWITCH.delete();
+        }
+      });
+
+  // docs/HIDE_BUSINESS_NAMES.md: the form knows no company; the server asks
+  // everyone who can take it and says only who sent a price.
+  it("asks every company without naming one, until it has a price",
+      async () => {
+        const SWITCH = db.doc("platformConfig/packagePricing");
+        await SWITCH.set({businessNamesHidden: true});
+        try {
+          const list = (data) => call("listPackageRequestOptions", data,
+              "anon-names");
+          const old = await list({});
+          assert.equal("namesHidden" in old, false, "installed apps");
+          assert.ok(old.options.some((o) => o.businessId === ID.A));
+          const merged = await list({hidesBusinessNames: true});
+          assert.equal(merged.namesHidden, true);
+          assert.ok(merged.options.every((o) => o.businessId === "" &&
+            o.businessName === ""));
+          // Signed in to an account: the companies, to choose from.
+          const mine = await call("listPackageRequestOptions",
+              {hidesBusinessNames: true}, "customer-names", {});
+          assert.equal("namesHidden" in mine, false);
+          assert.ok(mine.options.some((o) => o.businessId === ID.A &&
+            o.businessName !== ""));
+          const item = merged.options.flatMap((o) =>
+            o.routes.sea?.items || []).find((i) => i.label === "Phone");
+          const data = asksFor(["A"], {askAll: true, photoBusinessId: "all",
+            pieces: [{priceItemId: item.id, label: "Phone", quantity: 2}]});
+          delete data.businessIds;
+          delete data.piecesByBusiness;
+          const sent = await call("submitPackageRequest", data, "anon-all");
+          assert.equal(sent.namesHidden, true);
+          assert.equal("count" in sent, false);
+          assert.deepEqual(sent.skipped, []);
+          const kids = await children(sent.askId);
+          const named = kids.filter((k) => k.estimate).map((k) =>
+            k.businessId).sort();
+          assert.ok(kids.length > named.length, "one company has no price");
+          assert.ok(named.includes(ID.A) && named.includes(ID.B));
+          const stored = await askDoc(sent.askId);
+          assert.deepEqual([stored.businessIds, stored.children,
+            stored.count], [[], {}, 0]);
+          // Laawol hears of silence after an hour, never in the night.
+          const alertHour = Number(new Intl.DateTimeFormat("en-US", {
+            hour: "numeric", hourCycle: "h23", timeZone: "America/New_York",
+          }).format(stored.adminAlertDueAtMs));
+          assert.ok(alertHour >= 8 && alertHour < 21, `hour ${alertHour}`);
+          assert.ok(stored.adminAlertDueAtMs >= stored.createdAtMs + HOUR);
+          const page = await view(sent.token);
+          assert.deepEqual(page.offers.map((o) => o.businessId).sort(),
+              named);
+          assert.equal("count" in page, false);
+          // Nobody ships there: the waitlist, not an error about companies.
+          assert.equal(await reasonOf(call("submitPackageRequest", {...data,
+            destinationCountryId: "ml", idempotencyKey: `none-${Date.now()}`,
+          }, "anon-all")), "ask_nobody");
+        } finally {
+          await SWITCH.delete();
+        }
+      });
+
   // Owner, 2026-12-17: a request for a car that did not exist rang three
   // businesses. A website car needs its photo; a car sent before the rule
   // can still be asked again from its page, which has nowhere to add one.

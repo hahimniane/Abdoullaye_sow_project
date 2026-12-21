@@ -104,7 +104,7 @@ import {
 } from "@/lib/business-data";
 import { WaitingRequestsReminder } from "@/components/business/waiting-requests";
 import { RequestRingWeb } from "@/components/business/request-ring-web";
-import { airOnlyBusiness, shippingCopy, shippingStepsFor } from "@/lib/air-only";
+import { airOnlyBusiness, sellsSeaFromDestinations, shippingCopy, shippingStepsFor } from "@/lib/air-only";
 import { PICKUP_ATTENTION_LABEL, destinationsMissingPickup } from "@/lib/destination-pickup";
 import { shipsByAirOf } from "@/lib/package-proof";
 import { useServerTotals } from "@/lib/use-server-totals";
@@ -529,7 +529,19 @@ export function BusinessConsole({
     enabled && flies && canOpenContainerLists,
     shippingCounts.containers ?? "",
   );
-  const airOnly = airOnlyBusiness(flies, hasSeaContainer);
+  // Asked only when the counts say "no sea container": barrels with a price
+  // are sea, so that business keeps its containers. While the countries load,
+  // or when they cannot be read, it is not called air-only.
+  const seaDestinations = useBusinessDestinations(
+    businessId,
+    enabled && flies && hasSeaContainer === false,
+  );
+  const airOnly = airOnlyBusiness(
+    flies,
+    hasSeaContainer,
+    seaDestinations.loading || Boolean(seaDestinations.error) ||
+      sellsSeaFromDestinations(seaDestinations.rows),
+  );
   // Requests waiting for this business's price (docs/WAITING_REQUESTS.md):
   // live, for whoever may open the Requests list; never in a Laawol preview.
   const waitingRequests = usePackageRequestsWaiting(

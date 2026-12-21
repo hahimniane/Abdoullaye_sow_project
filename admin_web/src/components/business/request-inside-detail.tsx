@@ -1,6 +1,7 @@
 "use client";
 
-import { insideLines, readInside } from "@/lib/package-inside";
+import { ExternalLink } from "lucide-react";
+import { insideLines, marketPriceUrl, readInside } from "@/lib/package-inside";
 
 /** A request piece's `inside`, read back (null when the customer did not tap any). */
 export function pieceInside(piece: unknown) {
@@ -20,10 +21,13 @@ export function RequestInsideDetail({ piece, lang }: { piece: unknown; lang: "en
   return (
     <span className="pkq-inside">
       <small className="pkq-inside-title">Inside</small>
-      {lines.electronics.map((line) => (
+      {lines.electronics.map((line, index) => (
         <span className="pkq-inside-line" key={line}>
           <strong data-no-translate>{line}</strong>
           <small className="pkq-muted">Price it on the value.</small>
+          {marketPriceUrl(inside.electronics[index]) && (
+            <a className="pkq-inside-price" href={marketPriceUrl(inside.electronics[index])} rel="noopener noreferrer" target="_blank"><span>See today’s price</span><ExternalLink aria-hidden="true" size={16} /></a>
+          )}
         </span>
       ))}
       {lines.goods && (

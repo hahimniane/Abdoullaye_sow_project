@@ -1,13 +1,18 @@
 "use client";
 
-import { Apple, Check, Footprints, Headphones, Laptop, Package, Pill, Shirt, Smartphone, Sparkles, Tablet, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Apple, BadgeCheck, Check, Footprints, Headphones, Laptop, Package, Pill, Repeat2, ShieldAlert, Shirt, Smartphone, Sparkles, Tablet, type LucideIcon } from "lucide-react";
+import { PhonePicker } from "@/components/phone-picker";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import {
+  INSIDE_CONDITIONS,
   INSIDE_ELECTRONICS,
   INSIDE_GOODS,
   INSIDE_LABELS,
   INSIDE_LIMIT,
   countOf,
+  isCondition,
+  numbersOnly,
   readPaidCents,
   togglePick,
   type InsideDraft,
@@ -39,6 +44,8 @@ export function PackageInsidePicker({
   lineKey,
   showErrors,
   disabled = false,
+  onOtherDone,
+  otherQuestion = null,
 }: {
   value: InsideDraft;
   onChange: (next: InsideDraft) => void;
@@ -46,6 +53,10 @@ export function PackageInsidePicker({
   lineKey: string;
   showErrors: boolean;
   disabled?: boolean;
+  /** The customer left "What is the other thing?". */
+  onOtherDone?: () => void;
+  /** "Is this a phone?", under that field. */
+  otherQuestion?: ReactNode;
 }) {
   const label = (id: InsideId) => INSIDE_LABELS[id][lang];
   const tile = (id: InsideId) => {
@@ -84,6 +95,8 @@ export function PackageInsidePicker({
         const missing = showErrors && !typed.trim();
         const bad = showErrors && Boolean(typed.trim()) && readPaidCents(typed) === null;
         const errorId = `pkr-paid-${lineKey}-${id}-error`;
+        const condition = value.condition?.[id];
+        const unsaid = showErrors && !isCondition(condition);
         return (
           <div className="pkr-inside-item" key={id}>
             <strong data-no-translate>{label(id)}</strong>
@@ -102,28 +115,58 @@ export function PackageInsidePicker({
                 <span aria-hidden="true">$</span>
                 <input
                   aria-describedby={missing || bad ? errorId : undefined}
+                  data-check-field={`paid:${id}`}
                   aria-invalid={missing || bad ? true : undefined}
                   disabled={disabled}
                   inputMode="decimal"
                   maxLength={12}
-                  onChange={(event) => onChange({ ...value, paid: { ...value.paid, [id]: event.target.value } })}
+                  onChange={(event) => onChange({ ...value, paid: { ...value.paid, [id]: numbersOnly(event.target.value) } })}
                   value={typed}
                 />
               </span>
-              <small>The price you paid when you bought it. The business needs it to give you its price.</small>
               {missing && <small className="customer-field-error" id={errorId} role="alert">Write the price you paid.</small>}
               {bad && <small className="customer-field-error" id={errorId} role="alert">Write the price you paid, in dollars.</small>}
+              <small>Write the real price you paid. The business can check it.</small>
+              <small className="pkr-inside-cover"><ShieldAlert aria-hidden="true" size={18} /><span>If it gets lost, you cannot get back more than this price.</span></small>
             </label>
-            <label className="pkr-field">
-              <span>Which one?</span>
-              <input
-                disabled={disabled}
-                maxLength={INSIDE_LIMIT.model}
-                onChange={(event) => onChange({ ...value, model: { ...(value.model ?? {}), [id]: event.target.value } })}
-                placeholder={id === "phone" ? "e.g. iPhone 13" : id === "laptop" ? "e.g. HP 15" : id === "tablet" ? "e.g. iPad 9" : "e.g. PlayStation 5"}
-                value={value.model?.[id] ?? ""}
-              />
-            </label>
+            <div className="pkr-field" role="group" aria-labelledby={`pkr-state-${lineKey}-${id}`}>
+              <span id={`pkr-state-${lineKey}-${id}`}>New or second hand?</span>
+              <div className={unsaid ? "pkr-state invalid" : "pkr-state"}>
+                {INSIDE_CONDITIONS.map((state) => {
+                  const Icon = state === "new" ? BadgeCheck : Repeat2;
+                  return (
+                    <button
+                      aria-pressed={condition === state}
+                      className={condition === state ? "active" : ""}
+                      data-check-field={state === "new" ? `condition:${id}` : undefined}
+                      disabled={disabled}
+                      key={state}
+                      onClick={() => onChange({ ...value, condition: { ...(value.condition ?? {}), [id]: state } })}
+                      type="button"
+                    >
+                      <Icon aria-hidden="true" size={22} strokeWidth={1.8} />
+                      <span>{state === "new" ? "Brand new" : "Second hand"}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {unsaid && <small className="customer-field-error" role="alert">Tap new or second hand.</small>}
+            </div>
+            {id === "phone" ? (
+              <PhonePicker disabled={disabled} onChange={(words) => onChange({ ...value, model: { ...(value.model ?? {}), phone: words } })} value={value.model?.phone ?? ""} />
+            ) : (
+              <label className="pkr-field">
+                <span>Which one?</span>
+                <input
+                  data-check-field={`model:${id}`}
+                  disabled={disabled}
+                  maxLength={INSIDE_LIMIT.model}
+                  onChange={(event) => onChange({ ...value, model: { ...(value.model ?? {}), [id]: event.target.value } })}
+                  placeholder={id === "laptop" ? "e.g. HP 15" : id === "tablet" ? "e.g. iPad 9" : "e.g. PlayStation 5"}
+                  value={value.model?.[id] ?? ""}
+                />
+              </label>
+            )}
           </div>
         );
       })}
@@ -134,20 +177,23 @@ export function PackageInsidePicker({
       </div>
       <div className="pkr-inside-grid">{INSIDE_GOODS.map(tile)}</div>
 
-      {value.picks.includes("other") && (
+      {value.picks.includes("other") && (<>
         <label className="pkr-field">
           <span>What is the other thing?</span>
           <input
             aria-invalid={showErrors && !value.otherText.trim() ? true : undefined}
+            data-check-field="description"
             disabled={disabled}
             maxLength={INSIDE_LIMIT.otherText}
+            onBlur={onOtherDone}
             onChange={(event) => onChange({ ...value, otherText: event.target.value })}
             placeholder="e.g. a rice cooker"
             value={value.otherText}
           />
           {showErrors && !value.otherText.trim() && <small className="customer-field-error" role="alert">Say what the other thing is.</small>}
         </label>
-      )}
+        {otherQuestion}
+      </>)}
 
       {anyGoods && (
         <div className="pkr-inside-weight">
@@ -159,7 +205,7 @@ export function PackageInsidePicker({
               disabled={disabled}
               inputMode="decimal"
               maxLength={7}
-              onChange={(event) => onChange({ ...value, weight: event.target.value })}
+              onChange={(event) => onChange({ ...value, weight: numbersOnly(event.target.value) })}
               value={value.weight}
             />
           </label>

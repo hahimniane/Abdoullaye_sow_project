@@ -37,3 +37,22 @@ nobody is messaged twice; a passing failure puts them back in line (3 tries).
 The Flow JSON changed (revision 5, new WAITLIST screen). Meta must get a new
 Flow version: `python3 ops/whatsapp/package_flow.py new-version` (read the
 script first; it is the owner's step, not run by the build).
+
+## The screen, since 12/19/2026 ("We're working on it")
+
+Owner's pick: a screen of its own in place of the form, with the box that opens on a ringing bell.
+Same words and order on the website and in the app:
+
+1. Picture, edge to edge: `card-art/country-soon.avif` (website), `country-soon.webp` (app and older phones),
+   `country-soon-still.webp` for people who turned motion off and for the "Done!" state.
+2. 🇺🇸 USA → flag + country.
+3. "We're working on it" · "Sorry, shipping isn't available yet." · **"Your request counts."** "We focus on the
+   countries people ask for most."
+4. ONE field: the WhatsApp number (a number already known is filled in).
+5. "Notify me when it opens", then "By tapping, you agree to get a WhatsApp message when shipping opens."
+6. "Choose another destination" goes back to the country list.
+7. After it: "Done!" · "We'll message you on WhatsApp as soon as shipping to Mali opens."
+
+`joinCountryWaitlist` no longer needs `name` or `itemKind` (both optional; a wrong `itemKind` is still refused).
+A repeat with them empty never wipes what was given before. Older apps still send them.
+Changing the language keeps the country.

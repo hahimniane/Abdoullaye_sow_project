@@ -271,6 +271,57 @@ describe("what customers see", () => {
   });
 });
 
+// docs/HIDE_BARREL_PRICES.md: the switch hides the price only from a client
+// that says it can do without it; installed apps keep today's answer.
+describe("barrel prices hidden", () => {
+  const SWITCH = db.doc("platformConfig/packagePricing");
+  const guinea = async (data) => (await call("listPackageRequestOptions",
+      data, undefined)).options.find((o) => o.businessId === BIZ &&
+        o.country.id === "gn");
+  const barrel = {pieces: [{kind: "barrel", estimateCents: 100,
+    listCents: 100}], channel: "web", shipMode: "sea",
+  plannedWindow: {from: "09:00", to: "11:00"}};
+
+  it("off: nothing changes for anyone", async () => {
+    await SWITCH.delete();
+    const shown = await guinea({});
+    assert.equal(shown.barrelPriceCents, 15000);
+    assert.equal(shown.takesBarrels, true);
+    assert.deepEqual(await guinea({hidesBarrelPrice: true}), shown);
+    const sent = await submit({...barrel, hidesBarrelPrice: true});
+    assert.equal(sent.status, "confirmed");
+    assert.equal(sent.totalCents, 15000);
+    // A form that was open when the switch went back: still not confirmed.
+    const late = await submit({...barrel, hidesBarrelPrice: true,
+      barrelPriceUnseen: true});
+    assert.equal(late.status, "estimate_sent");
+  });
+
+  it("on: the new client gets its price after Send, and accepts it",
+      async () => {
+        await SWITCH.set({barrelPricesHidden: true});
+        try {
+          assert.equal((await guinea({})).barrelPriceCents, 15000);
+          assert.equal((await submit(barrel)).status, "confirmed");
+          const hidden = await guinea({hidesBarrelPrice: true});
+          assert.equal(hidden.barrelPriceCents, null);
+          assert.equal(hidden.takesBarrels, true);
+          const bySlug = await call("listPackageRequestOptions",
+              {slug: "dala-bronx", hidesBarrelPrice: true});
+          assert.ok(bySlug.options.every((o) =>
+            o.barrelPriceCents === null));
+          const sent = await submit({...barrel, hidesBarrelPrice: true});
+          assert.equal(sent.status, "estimate_sent");
+          assert.equal(sent.totalCents, 15000);
+          const stored = await requestDoc(sent.requestId);
+          assert.equal(stored.confirmedVersion, null);
+          assert.equal(stored.pieces[0].estimateCents, 15000);
+        } finally {
+          await SWITCH.delete();
+        }
+      });
+});
+
 describe("submitting a request", () => {
   it("sends an all-barrel request's estimate at once", async () => {
     const sent = await submit({pieces: [{kind: "barrel"}, {kind: "barrel"}]});

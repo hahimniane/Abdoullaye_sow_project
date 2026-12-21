@@ -51,12 +51,15 @@ export function isChosenAsk(request: unknown): boolean {
 export function openToText(request: unknown, lang: Lang): string {
   const count = int(askOf(request).count) ?? 0;
   if (count <= 0) return lang === "fr" ? "Ouvert à plusieurs entreprises" : "Open to several businesses";
+  // One company alone (docs/HIDE_BUSINESS_NAMES.md): never "1 businesses", and not told that it is alone.
+  if (count === 1) return lang === "fr" ? "Demande de prix" : "Price request";
   return lang === "fr" ? `Ouvert à ${count} entreprises` : `Open to ${count} businesses`;
 }
 
 /** "Open to 3" (the short form beside a price already sent). */
 export function openToShortText(request: unknown, lang: Lang): string {
   const count = int(askOf(request).count) ?? 0;
+  if (count === 1) return openToText(request, lang);
   return lang === "fr" ? `Ouvert à ${count}` : `Open to ${count}`;
 }
 

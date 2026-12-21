@@ -21,10 +21,12 @@ const priceMode = require("./package_price_mode");
 const estimateDisplay = require("./estimate_display");
 // package_asks.js loads package_requests.js only inside its functions, so
 // this top-level require never meets a half-built module.
-const {ASK_MESSAGES} = require("./package_asks");
+const {ASK_MESSAGES, nameHidden, shownBusinessName} =
+  require("./package_asks");
 const packageBargain = require("./package_bargain");
 const {resolveServicePickup} = require("./pickup_plan");
 const carOffer = require("./car_offer");
+const {requestCustomerLanguage} = require("./customer_language");
 const requestMessages = require("./request_messages");
 
 const STATUS = Object.freeze({
@@ -181,6 +183,8 @@ const REQUEST_MESSAGES = Object.freeze({
   inside_paid_required:
     "Write the price you paid for each phone or electronic item.",
   inside_paid_invalid: "Write the price you paid, in dollars.",
+  inside_condition_invalid:
+    "Say if each phone or electronic item is new or second hand.",
   inside_other_required: "Say what the other thing is.",
   text_too_long: "One of the answers is too long.",
   size_invalid: "Sizes are inches, all three or none.",
@@ -684,12 +688,15 @@ function bringInLocations(locations, settings) {
  * One business x destination as the customer form lists it.
  *
  * @param {object} args {businessId, business, destinationId, destination,
- *   locations}.
+ *   locations, hideBarrelPrice}. `hideBarrelPrice`: the barrel price is
+ *   left out of what the customer sees before sending
+ *   (docs/HIDE_BARREL_PRICES.md); `takesBarrels` still says the business
+ *   takes barrels. A submission is priced from an option that has it.
  * @return {object|null} The option, or null when this pair is not offered.
  */
 function requestOption({businessId, business, destinationId, destination,
   locations, priceListDoc = null, planned = [], nowMs = 0,
-  allowCarsOnly = false}) {
+  allowCarsOnly = false, hideBarrelPrice = false}) {
   if (!business || text(business.status, 40) !== "approved") return null;
   const settings = requestSettingsOf(business);
   const regular = settings.acceptRequests && text(business.requestSlug, 40) &&
@@ -732,6 +739,9 @@ function requestOption({businessId, business, destinationId, destination,
   // or a barrel price, or it has never said it ships by air (owner
   // 2026-12-12: an air-only business showed under Sea).
   option.shipsBySea = shipsBySeaOf(option);
+  // Both are read from the price, so the price goes last.
+  option.takesBarrels = option.barrelPriceCents !== null;
+  if (hideBarrelPrice === true) option.barrelPriceCents = null;
   return option;
 }
 
@@ -768,6 +778,7 @@ function carsOnlyOption({businessId, business, destinationId, destination,
     country: {id: destinationId,
       name: text(destination.name, 120) || destinationId},
     barrelPriceCents: null,
+    takesBarrels: false,
     cardBarrelBooking: false,
     area: areaOf(business, main),
     takesCars: true,
@@ -1425,6 +1436,8 @@ function validateSubmission(input, ctx) {
       pieces,
       ...pieceCounts(pieces),
       language,
+      // What staff are told: French words win over an English screen.
+      customerLanguage: requestCustomerLanguage(data),
       idempotencyKey,
       timeZone: zone,
     },
@@ -2480,7 +2493,7 @@ function photoReminderDecision(request, nowMs) {
  */
 function photoReminderPushText(request, language) {
   const fr = language === "fr";
-  const business = text(request?.businessName, 80) ||
+  const business = text(shownBusinessName(request, language), 80) ||
     (fr ? "L'entreprise" : "The business");
   const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
       .replace(/\s+/g, " ").slice(0, 200);
@@ -2780,7 +2793,7 @@ function photoAskPiecesText(request, language) {
  */
 function photoAskPushText(request, language) {
   const fr = language === "fr";
-  const business = text(request?.businessName, 80) ||
+  const business = text(shownBusinessName(request, language), 80) ||
     (fr ? "L'entreprise" : "The business");
   const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
       .replace(/\s+/g, " ").slice(0, 200);
@@ -2802,7 +2815,8 @@ function photoAskPushText(request, language) {
 function photoAskSessionText(request, url) {
   const fr = request?.language === "fr";
   const name = text(request?.sender?.name, 60);
-  const business = text(request?.businessName, 80);
+  const business = text(shownBusinessName(request, request?.language, true),
+      80);
   const code = text(request?.code, 20);
   const own = request?.photoAsk?.source === PHOTO_ASK.SOURCE_CUSTOMER;
   const body = own ? (fr ?
@@ -3278,7 +3292,8 @@ function requestMessageValues(request, args = {}) {
   return {
     name: reverse ? text(toUs.customerOf(request).name, 60) :
       text(request.sender?.name, 60),
-    business: text(request.businessName, 80),
+    business: text(shownBusinessName(request, "en"), 80),
+    businessFr: text(shownBusinessName(request, "fr"), 80),
     totalEn: Number.isFinite(total) ? totalWithSaving(request, total, "en") :
       "",
     totalFr: Number.isFinite(total) ? totalWithSaving(request, total, "fr") :
@@ -3328,11 +3343,13 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     // Voice and typed messages (docs/REQUEST_VOICE.md): a summary and
     // whether the conversation is still open.
     ...requestMessages.viewFields(request, extra.nowMs || Date.now()),
-    business: {
-      id: text(request.businessId, 128),
-      name: text(business.name || request.businessName, 120),
-      phone: text(business.phone, 40),
-    },
+    business: nameHidden(request) ? {id: "",
+      name: shownBusinessName(request, request.language), phone: "",
+      anonymous: true} : {
+        id: text(request.businessId, 128),
+        name: text(business.name || request.businessName, 120),
+        phone: text(business.phone, 40),
+      },
     destination: {id: text(request.destinationCountryId, 60),
       name: text(request.destinationCountryName, 120)},
     location: request.location ? {
@@ -3703,6 +3720,7 @@ module.exports = {
   addDays,
   weekdayOf,
   startOfDayMs,
+  zoneOffsetMs,
   pickableDate,
   slugFromName,
   slugValid,

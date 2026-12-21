@@ -124,13 +124,12 @@ export function ToUsRoutePanel({ businessId, canEdit, byLaawol = false, previewM
 
   async function save() {
     const airPayload = routePayload(air, "air");
-    const priced = Boolean(airPayload) && ((airPayload?.items as unknown[] | undefined)?.length ?? 0) + Object.keys((airPayload?.perLbCents as Record<string, number> | undefined) ?? {}).length > 0;
     const priceProblem = airPayload ? listProblem({ [ORIGIN_ID]: { sea: emptyRouteDraft(), air } }) : "";
     if (priceProblem) {
       setError(priceListMessage(priceProblem, unit));
       return;
     }
-    const problems = routeSettingsProblems(draft, priced);
+    const problems = routeSettingsProblems(draft);
     if (problems.length > 0) {
       setError(TO_US_SETTINGS_MESSAGES[problems[0]] ?? problems[0]);
       return;

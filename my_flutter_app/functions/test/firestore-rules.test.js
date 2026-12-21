@@ -3116,6 +3116,7 @@ describe("server-authoritative and granular admin Firestore rules", () => {
             "callableRateLimits/secret",
             "stripeWebhookEvents/event_secret",
             "paymentReconciliationFailures/failure_secret",
+            "aiCheckLog/log_secret",
           ]) {
             await assertFails(db.doc(path).get());
             await assertFails(db.doc(path).set({count: 0}));

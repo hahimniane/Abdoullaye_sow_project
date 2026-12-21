@@ -198,6 +198,16 @@ test("restoring keeps what is still offered and lands on the saved step", () => 
   assert.equal(out.dropped, false);
 });
 
+test("a language switch keeps a country nobody ships to yet; a later visit does not land on it", () => {
+  const saved = load(draftWith({ countryId: "mali", lines: [] }), "where");
+  const switched = restoreDraft(saved, { ...ctx([option("a")]), keepUncovered: true });
+  assert.equal(switched.draft.countryId, "mali");
+  assert.equal(switched.step, "where");
+  assert.equal(restoreDraft(saved, ctx([option("a")])).draft.countryId, "");
+  // A business's own link never shows that screen.
+  assert.equal(restoreDraft(saved, { ...ctx([option("a")], { onlyBusinessId: "a" }), keepUncovered: true }).draft.countryId, "");
+});
+
 test("a country nobody ships to any more starts over at the first step", () => {
   const out = restoreDraft(load(draftWith({ countryId: "atlantis", handoff: "bring_in" }), "compare"), ctx([option("a")]));
   assert.equal(out.step, "where");
@@ -234,6 +244,13 @@ test("lines the businesses no longer price are dropped and the customer lands on
   assert.equal(out.dropped, true);
   assert.equal(out.step, "items");
   assert.deepEqual(out.draft.lines, []);
+});
+
+test("a barrel stays when only its price is hidden (docs/HIDE_BARREL_PRICES.md)", () => {
+  const hidden = [option("a", "guinea", { barrelPriceCents: null, takesBarrels: true })];
+  const out = restoreDraft(load(draftWith({ lines: [LINES[0]], handoff: "bring_in" }), "compare"), ctx(hidden));
+  assert.equal(out.dropped, false);
+  assert.deepEqual(out.draft.lines, [LINES[0]]);
 });
 
 test("a pickup comes back at the hand-off step, to fetch its fees again", () => {

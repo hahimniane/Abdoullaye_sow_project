@@ -363,11 +363,11 @@ test("the route settings read the stored route and say what is missing before it
   assert.equal(route.updatedByLaawol, true);
   assert.equal(storedToUsRoute({}).on, false);
   const off = { on: false, label: "", address: "", phone: "", arrivalCity: "", arrivalState: "" };
-  assert.deepEqual(routeSettingsProblems(off, false), []);
-  assert.deepEqual(routeSettingsProblems({ ...off, on: true }, false), ["dropoff_address_required", "arrival_city_required", "arrival_state_invalid", "air_prices_required"]);
-  assert.deepEqual(routeSettingsProblems({ ...off, phone: "123" }, false), ["dropoff_phone_invalid"]);
-  assert.deepEqual(routeSettingsProblems({ on: true, label: "Kaloum", address: "Rue", phone: "+224620000000", arrivalCity: "New York", arrivalState: "NY" }, true), []);
-  for (const code of ["dropoff_address_required", "arrival_city_required", "arrival_state_invalid", "air_prices_required", "dropoff_phone_invalid"]) assert.ok(TO_US_SETTINGS_MESSAGES[code], code);
+  assert.deepEqual(routeSettingsProblems(off), []);
+  assert.deepEqual(routeSettingsProblems({ ...off, on: true }), ["dropoff_address_required", "arrival_city_required", "arrival_state_invalid"]);
+  assert.deepEqual(routeSettingsProblems({ ...off, phone: "123" }), ["dropoff_phone_invalid"]);
+  assert.deepEqual(routeSettingsProblems({ on: true, label: "Kaloum", address: "Rue", phone: "+224620000000", arrivalCity: "New York", arrivalState: "NY" }), [], "no price list is fine: the business prices each request");
+  for (const code of ["dropoff_address_required", "arrival_city_required", "arrival_state_invalid", "dropoff_phone_invalid"]) assert.ok(TO_US_SETTINGS_MESSAGES[code], code);
 });
 
 test("the route settings payload is the contract's to_us_route", () => {
@@ -463,11 +463,13 @@ test("what is inside: boxes and bags are the pieces, the rest says what is in th
 
 test("each electronic asks the price paid, in Guinean francs or dollars, and an optional model", () => {
   let contents = setContentCount(setContentCount(emptyContents(), "box", 1), "phone", 1);
-  assert.deepEqual(pricesProblems(contents), ["inside_paid_required"]);
+  assert.deepEqual(pricesProblems(contents), ["inside_paid_required", "inside_condition_required"]);
   contents = { ...contents, paid: { phone: "8 000 000" }, currency: { phone: "GNF" }, model: { phone: "iPhone 13" } };
+  assert.deepEqual(pricesProblems(contents), ["inside_condition_required"]);
+  contents = { ...contents, condition: { phone: "used" } };
   assert.deepEqual(pricesProblems(contents), []);
-  assert.deepEqual(contentsLines(contents, "en"), ["1 × Box", "1 × Phone (iPhone 13) · 8,000,000 GNF"]);
-  assert.match(contentsLines(contents, "fr")[1], /iPhone 13\) · 8\s000\s000 GNF$/);
+  assert.deepEqual(contentsLines(contents, "en"), ["1 × Box", "1 × Phone (iPhone 13) · second hand · 8,000,000 GNF"]);
+  assert.match(contentsLines(contents, "fr")[1], /iPhone 13\) · d’occasion · 8\s000\s000 GNF$/);
   assert.deepEqual(pricesProblems({ ...contents, paid: { phone: "lots" } }), ["inside_paid_invalid"]);
 });
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   PACKAGE_OPTIONS_MAX_AGE_MS,
+  audienceOf,
   loadPackageOptions,
   prefetchPackageOptions,
   readCachedPackageOptions,
@@ -46,7 +47,7 @@ test("unreadable or blocked storage never breaks the page", () => {
   assert.equal(readCachedPackageOptions(broken, "", 1), null);
   assert.doesNotThrow(() => writeCachedPackageOptions(broken, "", ANSWER, 1));
   const garbage = memoryStorage();
-  garbage.setItem("laawol.packageOptions.v1.all", "{not json");
+  garbage.setItem("laawol.packageOptions.v2.guest.all", "{not json");
   assert.equal(readCachedPackageOptions(garbage, "", 1), null);
   assert.equal(readCachedPackageOptions(null, "", 1), null);
   // An empty answer is never kept (it would hide businesses for a week).
@@ -76,5 +77,21 @@ test("a failed request is forgotten at once, so Try again asks again", async () 
   await assert.rejects(loadPackageOptions("down", failing));
   await new Promise((r) => setTimeout(r, 0));
   await assert.rejects(loadPackageOptions("down", failing));
+  assert.equal(calls, 2);
+});
+
+test("the companies an account sees are never kept for a guest, or the other way round", async () => {
+  assert.equal(audienceOf(null), "guest");
+  assert.equal(audienceOf({ isAnonymous: true }), "guest");
+  assert.equal(audienceOf({ isAnonymous: false }), "account");
+  const storage = memoryStorage();
+  writeCachedPackageOptions(storage, "", ANSWER, 1_000, "account");
+  assert.deepEqual(readCachedPackageOptions(storage, "", 2_000, "account"), ANSWER);
+  assert.equal(readCachedPackageOptions(storage, "", 2_000, "guest"), null);
+  assert.equal(readCachedPackageOptions(storage, "", 2_000), null);
+  // A request in flight for one is not the other's answer.
+  let calls = 0;
+  const fetcher = async () => { calls += 1; return ANSWER; };
+  await Promise.all([loadPackageOptions("both", fetcher, "guest"), loadPackageOptions("both", fetcher, "account")]);
   assert.equal(calls, 2);
 });

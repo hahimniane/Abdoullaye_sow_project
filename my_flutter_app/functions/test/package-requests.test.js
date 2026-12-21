@@ -1182,6 +1182,17 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
     assert.ok(pr.automaticEstimate(r.pieces, NOW));
   });
 
+  it("keeps the language the customer writes in, for staff only", () => {
+    const typed = check(submission({language: "en", pieces: [{kind: "other",
+      description: "des habits pour ma mère", quantity: 1}]}));
+    assert.equal(typed.record.language, "en");
+    assert.equal(typed.record.customerLanguage, "fr");
+    assert.equal(check(submission({language: "fr"})).record.customerLanguage,
+        "fr");
+    assert.equal(check(submission({language: "en"})).record.customerLanguage,
+        "en");
+  });
+
   it("air: what is inside becomes the piece's facts and its words", () => {
     const out = check(submission({shipMode: "air", language: "en",
       pieces: [{kind: "box", description: "", inside: {
@@ -1255,6 +1266,25 @@ describe("price lists on requests (docs/PACKAGE_PRICE_LIST.md)", () => {
     assert.deepEqual(codes({goods: ["food"], weight: {value: "950",
       unit: "kg"}}), ["weight_kg_invalid"]);
     assert.deepEqual(codes("phone"), ["inside_invalid"]);
+  });
+
+  it("air: new or second hand is kept and said; older apps may omit it", () => {
+    const send = (condition, language) => check(submission({shipMode: "air",
+      ...(language ? {language} : {}), pieces: [{kind: "box", inside: {
+        electronics: [{id: "phone", quantity: 1, paidCents: 60000,
+          model: "iPhone 13", ...(condition ? {condition} : {})}]}}]}));
+    const used = send("used");
+    assert.deepEqual(used.errors, []);
+    assert.equal(used.record.pieces[0].inside.electronics[0].condition,
+        "used");
+    assert.equal(used.record.pieces[0].description,
+        "Phone (iPhone 13), second hand, bought for $600");
+    assert.equal(send("new", "fr").record.pieces[0].description,
+        "Téléphone (iPhone 13), état neuf, acheté $600");
+    assert.deepEqual(send("").errors, []);
+    assert.deepEqual(send("broken").errors, ["inside_condition_invalid"]);
+    assert.deepEqual(send("constructor").errors,
+        ["inside_condition_invalid"]);
   });
 
   it("air without inside (app 1.0.43) and sea with inside keep working", () => {

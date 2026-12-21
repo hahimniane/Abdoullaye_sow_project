@@ -270,7 +270,7 @@ test("raw server or Firebase text never reaches the customer", () => {
 
 test("invite_phone_required is friendly and final", () => {
   const err = { code: "functions/failed-precondition", message: "invite_phone_required" };
-  assert.equal(inviteErrorText(err), "Sign in with your phone number to use an invite code.");
+  assert.equal(inviteErrorText(err), "First confirm your phone number. It is added to this same account, no need to sign out.");
   assert.match(inviteErrorText(err, "fr"), /numéro de téléphone/);
   assert.equal(isDefinitiveInviteRefusal(err), true);
 });

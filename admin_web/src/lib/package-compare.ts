@@ -54,7 +54,10 @@ import {
   dateKeyValid,
   dayIsOpen,
   e164,
+  HIDES_BARREL_PRICE,
+  barrelPriceHidden,
   moneyText,
+  optionTakesBarrels,
   pickableDays,
   plannedDayText,
   selectedLocation,
@@ -121,7 +124,7 @@ export type Catalog = {
   items: ItemEntry[];
   /** Categories priced per pound by at least one business, in the shared order. */
   categories: string[];
-  /** A barrel at the destination's barrel price (sea only). */
+  /** A barrel (sea only): some business there takes them, its price shown or not. */
   barrel: boolean;
 };
 
@@ -174,12 +177,15 @@ export function buildCatalog(options: readonly RequestOption[], mode: ShipMode, 
     for (const [categoryId, cents] of Object.entries(route?.perLbCents ?? {})) {
       if (CATEGORY_ORDER.has(categoryId) && Number(cents) > 0) categories.add(categoryId);
     }
+    for (const categoryId of route?.weightCategories ?? []) {
+      if (CATEGORY_ORDER.has(categoryId)) categories.add(categoryId);
+    }
   }
   const order = (id: string) => CATEGORY_ORDER.get(id) ?? 99;
   return {
     items: [...items.values()].sort((a, b) => order(a.categoryId) - order(b.categoryId) || a.label.localeCompare(b.label)),
     categories: [...categories].sort((a, b) => order(a) - order(b)),
-    barrel: mode === "sea" && options.some((option) => Number(option.barrelPriceCents) > 0),
+    barrel: mode === "sea" && options.some(optionTakesBarrels),
   };
 }
 
@@ -1081,6 +1087,9 @@ export function submitPayload(
     pieces: piecesFor(draft.lines, option, draft.shipMode),
     // "Send now, add the photo later": the server ignores it when no piece needs a photo.
     ...(extra.photoLater ? { photoLater: true as const } : {}),
+    ...HIDES_BARREL_PRICE,
+    // The form showed no barrel price: it is never agreed for the customer, they accept it after Send.
+    ...(barrelPriceHidden(option) && draft.lines.some((line) => line.type === "barrel") ? { barrelPriceUnseen: true as const } : {}),
     language: extra.lang,
     idempotencyKey: extra.idempotencyKey,
   };
@@ -1145,6 +1154,16 @@ export function sentView(
     : "";
   // One payment sentence everywhere in the customer form (package-form-copy.ts), drop-off or pickup.
   const payNote = paymentNote(lang);
+  // The price came back with Send, and the customer has not agreed to it yet (a barrel price that was hidden).
+  if (input.status === "estimate_sent" && input.totalCents !== null) {
+    const total = moneyText(input.totalCents, lang);
+    return {
+      title: fr ? "Ouvrez votre demande pour accepter ce prix." : "Open your request to accept this price.",
+      plan,
+      totalLine: fr ? `Votre prix : ${total}` : `Your price: ${total}`,
+      payNote,
+    };
+  }
   return { title, plan: confirmed ? "" : plan, totalLine, payNote };
 }
 

@@ -66,7 +66,8 @@ Support panel, messages and attachments work unchanged.
 | `customerName`, `subject`, `relatedLabel` | WhatsApp profile name (or number) |
 | `whatsappState` | `needs_reply` \| `waiting_customer` \| `done` \| `choosing` (asked which business) |
 | `status` | Support status mirror: `waiting_for_business` / `waiting_for_customer` / `resolved` |
-| `whatsappLang` | `fr` \| `en` |
+| `whatsappLang` | `fr` \| `en`: the language of our automatic replies (`en` is also the fallback) |
+| `customerLanguage` | `fr` \| `en` \| `""`: what staff are told ("Writes in French"); `""` when nothing says so |
 | `lastMessage`, `lastMessageAt`, `lastMessageSenderRole` | list preview |
 | `lastCustomerMessageAtMs` | start of the 24-hour window (0 = closed) |
 | `unreadCount` | customer messages since staff last replied |

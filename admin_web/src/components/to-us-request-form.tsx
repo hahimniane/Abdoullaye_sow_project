@@ -5,6 +5,7 @@ import { httpsCallable } from "firebase/functions";
 import {
   ArrowLeft,
   ArrowRight,
+  BadgeCheck,
   Banknote,
   Check,
   ChevronRight,
@@ -17,7 +18,9 @@ import {
   Package,
   Phone,
   Plane,
+  Repeat2,
   Send,
+  ShieldAlert,
   Store,
   Tablet,
   UserRound,
@@ -28,6 +31,7 @@ import { CopyValue } from "@/components/copy-value";
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { GetAppBanner } from "@/components/get-app-banner";
 import { CatalogItemRows, fieldFlags } from "@/components/package-items";
+import { PhonePicker } from "@/components/phone-picker";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { reportAdRequest } from "@/lib/ad-conversion";
@@ -36,7 +40,7 @@ import { functions } from "@/lib/firebase";
 import { currentWebLanguage } from "@/lib/language";
 import { buildCatalog, compareRows, totalText, type BasketLine, type CompareRow } from "@/lib/package-compare";
 import { LANG_SWITCH_EVENT } from "@/lib/package-draft-store";
-import { INSIDE_LIMIT, type InsideElectronicId, type PaidCurrency } from "@/lib/package-inside";
+import { INSIDE_CONDITIONS, INSIDE_LIMIT, isCondition, numbersOnly, type InsideCondition, type InsideElectronicId, type PaidCurrency } from "@/lib/package-inside";
 import { progressText } from "@/lib/package-progress";
 import { REQUEST_ERROR_MESSAGES, REQUEST_LIMITS, e164, hoursLines, newIdempotencyKey, requestFailure, type PhotoDraft } from "@/lib/package-requests";
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
@@ -341,7 +345,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     setDraft((d) => ({ ...d, contents: setContentCount(d.contents, id, n) }));
   }
 
-  function setPrice(id: InsideElectronicId, patch: { paid?: string; currency?: PaidCurrency; model?: string }) {
+  function setPrice(id: InsideElectronicId, patch: { paid?: string; currency?: PaidCurrency; model?: string; condition?: InsideCondition }) {
     setServerErrors([]);
     setError("");
     setDraft((d) => ({
@@ -350,6 +354,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
         ...d.contents,
         ...(patch.paid !== undefined ? { paid: { ...d.contents.paid, [id]: patch.paid } } : {}),
         ...(patch.currency !== undefined ? { currency: { ...d.contents.currency, [id]: patch.currency } } : {}),
+        ...(patch.condition !== undefined ? { condition: { ...d.contents.condition, [id]: patch.condition } } : {}),
         ...(patch.model !== undefined ? { model: { ...d.contents.model, [id]: patch.model } } : {}),
       },
     }));
@@ -890,6 +895,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           const currency = draft.contents.currency[id] ?? "GNF";
           const missing = errors.includes("inside_paid_required") && !typed.trim();
           const bad = errors.includes("inside_paid_invalid") && Boolean(typed.trim());
+          const unsaid = errors.includes("inside_condition_required") && !isCondition(draft.contents.condition[id]);
           const label = CONTENT_LABELS[id][lang === "fr" ? "fr" : "en"];
           return (
             <div className="tus-card tus-price" key={id}>
@@ -900,7 +906,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
               <div className="tus-pair tus-pair-price">
                 <label className="pkr-field">
                   <span>{contentCount(draft.contents, id) > 1 ? "Price for one" : "Purchase price"}</span>
-                  <input aria-invalid={missing || bad || undefined} className={missing || bad ? "pkr-invalid" : undefined} inputMode="decimal" maxLength={16} onChange={(event) => setPrice(id, { paid: event.target.value, ...(draft.contents.currency[id] ? {} : { currency: "GNF" }) })} value={typed} />
+                  <input aria-invalid={missing || bad || undefined} className={missing || bad ? "pkr-invalid" : undefined} inputMode="decimal" maxLength={16} onChange={(event) => setPrice(id, { paid: currency === "GNF" ? event.target.value.replace(/[^\d.,\s]/g, "") : numbersOnly(event.target.value), ...(draft.contents.currency[id] ? {} : { currency: "GNF" }) })} value={typed} />
                 </label>
                 <label className="pkr-field">
                   <span>Currency</span>
@@ -912,10 +918,32 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
               </div>
               {missing && <small className="customer-field-error" role="alert">Write the price you paid.</small>}
               {bad && <small className="customer-field-error" role="alert">Write the price with numbers only.</small>}
-              <label className="pkr-field">
-                <span>Which one? (optional)</span>
-                <input data-no-translate maxLength={INSIDE_LIMIT.model} onChange={(event) => setPrice(id, { model: event.target.value })} placeholder={id === "phone" ? "iPhone 13" : ""} value={draft.contents.model[id] ?? ""} />
-              </label>
+              <small>Write the real price you paid. The business can check it.</small>
+              <small className="pkr-inside-cover"><ShieldAlert aria-hidden="true" size={18} /><span>If it gets lost, you cannot get back more than this price.</span></small>
+              <div aria-labelledby={`tus-state-${id}`} className="pkr-field" role="group">
+                <span id={`tus-state-${id}`}>New or second hand?</span>
+                <div className={unsaid ? "pkr-state invalid" : "pkr-state"}>
+                  {INSIDE_CONDITIONS.map((state) => {
+                    const Icon = state === "new" ? BadgeCheck : Repeat2;
+                    const active = draft.contents.condition[id] === state;
+                    return (
+                      <button aria-pressed={active} className={active ? "active" : ""} key={state} onClick={() => setPrice(id, { condition: state })} type="button">
+                        <Icon aria-hidden="true" size={22} strokeWidth={1.8} />
+                        <span>{state === "new" ? "Brand new" : "Second hand"}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {unsaid && <small className="customer-field-error" role="alert">Tap new or second hand.</small>}
+              </div>
+              {id === "phone" ? (
+                <PhonePicker onChange={(words) => setPrice(id, { model: words })} value={draft.contents.model.phone ?? ""} />
+              ) : (
+                <label className="pkr-field">
+                  <span>Which one? (optional)</span>
+                  <input data-no-translate maxLength={INSIDE_LIMIT.model} onChange={(event) => setPrice(id, { model: event.target.value })} value={draft.contents.model[id] ?? ""} />
+                </label>
+              )}
             </div>
           );
         })}

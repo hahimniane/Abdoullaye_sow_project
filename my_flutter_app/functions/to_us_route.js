@@ -93,7 +93,6 @@ const TO_US_MESSAGES = Object.freeze({
   dropoff_phone_invalid: "Enter the office phone with its country code.",
   arrival_city_required: "Enter the US city where packages arrive.",
   arrival_state_invalid: "Choose the US state where packages arrive.",
-  air_prices_required: "Add at least one air price for this route.",
   handover_invalid: "Choose pickup or mail it on.",
   handover_wish_invalid: "Choose: pick it up, or mail it to you.",
   mail_price_invalid: "Enter a mailing price between $0 and $10,000.",
@@ -215,14 +214,9 @@ function validateRouteSettings(input) {
   const checked = priceList.validateRoute(
       data.air === undefined ? null : data.air, "air", unit);
   checked.errors.forEach(add);
-  // A route that is on must have something to price by: an item or a
-  // per-pound rate (a schedule alone is not a price).
-  const air = checked.route;
-  const priced = Boolean(air) && ((air.items || []).length > 0 ||
-    Object.keys(air.perLbCents || {}).length > 0);
-  if (on && !priced && checked.errors.length === 0) {
-    add("air_prices_required");
-  }
+  // No price list is fine (owner 2026-12-20: Keetah Wayz prices each package
+  // itself): every request then waits for the business's price.
+  const air = checked.route || {items: [], perLbCents: {}};
   if (errors.length > 0) {
     return {originId: origin ? origin.id : "", route: null, errors};
   }
@@ -240,7 +234,7 @@ function validateRouteSettings(input) {
       },
       arrival: {city: city.slice(0, LIMIT.CITY), state},
       weightUnit: unit,
-      air: air || null,
+      air,
     },
   };
 }

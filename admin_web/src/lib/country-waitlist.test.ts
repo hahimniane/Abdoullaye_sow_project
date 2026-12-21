@@ -54,7 +54,7 @@ test("a link names a country from the full catalog", () => {
 
 test("the form needs a name, a number, what is sent and the tick", () => {
   const form = emptyWaitlistForm();
-  assert.deepEqual(waitlistProblems(form), ["name_required", "phone_invalid", "item_kind_invalid", "consent_required"]);
+  assert.deepEqual(waitlistProblems(form), ["phone_invalid", "consent_required"]);
   const good = { ...form, name: "Awa", phone: "+223 70 12 34 56", itemKind: "barrel" as const, consent: true };
   assert.deepEqual(waitlistProblems(good), []);
   assert.equal(form.fromText, "United States");
@@ -83,4 +83,10 @@ test("shipping from is a full country list, United States among it", () => {
   assert.ok(en.some((c) => c.value === WAITLIST_DEFAULT_FROM));
   const fr = fromCountryChoices("fr");
   assert.equal(fr.find((c) => c.value === "United States")?.label, "États-Unis");
+});
+
+test("a served country with another spelling of its id never opens the waiting list", () => {
+  const odd = [{ country: { id: "sierra_leone", name: "Sierra Leone" } }, { country: { id: "gn", name: "Guinea" } }] as unknown as Parameters<typeof needsWaitlist>[0];
+  for (const id of ["sierra_leone", "sierra-leone", "gn", "guinea"]) assert.equal(needsWaitlist(odd, id), false, id);
+  assert.equal(needsWaitlist(odd, "mali"), true);
 });

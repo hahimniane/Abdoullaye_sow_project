@@ -33,7 +33,7 @@ export function BoxLineCard({ line, lang, prices, comparing, disabled = false, o
   const [open, setOpen] = useState(() => line.dims !== null);
   const size = boxLineSize(line);
   return (
-    <article className="pkr-piece pkr-box-line">
+    <article className="pkr-piece pkr-box-line" data-line-key={line.key}>
       <header>
         <span className="pkr-item-name">
           <strong data-no-translate>{lang === "fr" ? "Boîte" : "Box"}</strong>

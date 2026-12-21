@@ -520,6 +520,7 @@ test("the payload carries the mode, channel, source, window and priced pieces", 
       { kind: "barrel" },
       { kind: "box", description: "Generator", photoPaths: ["packageRequestPhotos/dala/u/a.jpg"] },
     ],
+    hidesBarrelPrice: true,
     language: "fr",
     idempotencyKey: "web-key-123456",
   });

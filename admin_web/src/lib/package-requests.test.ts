@@ -539,6 +539,8 @@ test("every request screen string has a French translation", () => {
     "src/components/box-designer/box-size-cards.tsx",
     "src/components/box-designer/box-line-card.tsx",
     "src/components/request-photo-strip.tsx",
+    // The check before Send (docs/AI_REQUEST_CHECK.md).
+    "src/components/request-check-panel.tsx",
     "src/components/business/request-box-and-pay.tsx",
     "src/components/business/pay-now-payouts.tsx",
   ];

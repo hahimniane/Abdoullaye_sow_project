@@ -53,6 +53,7 @@ const {
   publicGuestTrackingRecord,
   shippedContainerOf,
 } = require("./guest_tracking");
+const {supportCustomerLanguage} = require("./customer_language");
 const packageProof = require("./package_proof");
 const receiptSend = require("./package_receipt_send");
 const smsFallback = require("./sms_fallback");
@@ -254,6 +255,9 @@ const {
 const requestRing = require("./request_ring");
 // Asking several businesses for a price (docs/ASK_BUSINESSES.md).
 const packageAsks = require("./package_asks");
+const hiddenBusinesses = require("./hidden_businesses");
+const newAccountRules = require("./new_accounts");
+const peopleOrigin = require("./people_origin");
 const packageBargain = require("./package_bargain");
 const requestMessages = require("./request_messages");
 const packagePriceList = require("./package_price_list");
@@ -268,6 +272,8 @@ const requestReceive = require("./request_receive");
 const requestContact = require("./request_contact");
 // Guinea -> USA by air (docs/GUINEA_TO_USA.md).
 const toUsRoute = require("./to_us_route");
+const adminRequests = require("./admin_requests");
+const {createAdminRemind} = require("./admin_remind");
 const {
   TEMPLATE: WHATSAPP_TEMPLATE,
   loginCodeTemplateMessage,
@@ -652,6 +658,8 @@ const platformActivity = require("./platform_activity_alerts");
 const {createAppDownloads} = require("./app_downloads_handlers");
 const countryWaitlist = require("./country_waitlist");
 const {createCountryWaitlist} = require("./country_waitlist_handlers");
+const requestAiCheck = require("./request_ai_check");
+const packagePricingSwitch = require("./package_pricing_switch");
 const inventoryTransfers = require("./inventory_transfers");
 const {renderInventoryTags} = require("./inventory_tags");
 const {
@@ -26407,7 +26415,7 @@ async function packageFlowCompleted({phone, lang, reply}) {
       text: packageFlow.askDoneText({
         pricedCount: Number(session.askPricedCount) || 0,
         lowestCents: session.askLowestCents ?? null,
-        lang,
+        lang, namesHidden: session.askAll === true,
         link: `https://customer.laawoldigital.com/a/${reply.askToken}`})}));
     return;
   }
@@ -26432,6 +26440,8 @@ async function packageFlowCompleted({phone, lang, reply}) {
         `You're all set ✅ Request ${request.code} with ` +
         `${request.businessName}. You pay at drop-off or pickup. Details ` +
         `and a new time if you need one: ${link}`) :
+    request.status === packageRequests.STATUS.ESTIMATE_SENT ?
+      packageFlow.priceToAcceptText({request, lang, link}) :
       (fr ? `Demande ${request.code} envoyée à ${request.businessName}. ` +
         `Elle vous enverra ici le prix de ce qui reste à chiffrer. ` +
         `Détails : ${link}` :
@@ -26483,9 +26493,21 @@ function packageFlowEndpoint() {
     },
     saveSession: (token, patch) => sessions.doc(token).update({...patch,
       updatedAt: FirestoreFieldValue.serverTimestamp()}),
-    loadOptions: async ({slug}) => {
+    loadOptions: async ({slug, hasAccount}) => {
+      // The form is built here, so it follows the switch by itself.
+      const pricing = packagePricing(db);
+      const hideBarrelPrice = await pricing.barrelsHidden();
       if (!slug) {
-        return {business: null, options: await allPackageRequestOptions(db)};
+        const options = await allPackageRequestOptions(db,
+            {hideBarrelPrice});
+        // Company names hidden: one ask to everyone who can take it
+        // (docs/HIDE_BUSINESS_NAMES.md). A number with an account sees the
+        // companies and chooses, as on the website.
+        return await pricing.namesHidden() && await packageAsksEnabled(db) &&
+          !(await hasAccount()) ?
+          {business: null, namesHidden: true,
+            options: hiddenBusinesses.mergedOptions(options)} :
+          {business: null, options};
       }
       const claim = await db.collection("packageRequestSlugs").doc(slug)
           .get();
@@ -26494,13 +26516,31 @@ function packageFlowEndpoint() {
         await db.collection("businesses").doc(businessId).get() : null;
       if (!doc || !doc.exists) return {business: null, options: []};
       return {business: {businessId, name: String(doc.data()?.name || "")},
-        options: await packageRequestOptionsOf(db, doc)};
+        options: await packageRequestOptionsOf(db, doc, {hideBarrelPrice})};
+    },
+    // Whether the number writing on WhatsApp has an account with us.
+    hasAccount: async (phone) => {
+      // Emulator workflows must never reach the real Auth service.
+      if (process.env.FUNCTIONS_EMULATOR === "true" &&
+          !process.env.FIREBASE_AUTH_EMULATOR_HOST) return false;
+      try {
+        await admin.auth().getUserByPhoneNumber(
+            `+${String(phone).replace(/\D/g, "")}`);
+        return true;
+      } catch (error) {
+        if (error?.code !== "auth/user-not-found") {
+          logger.warn("Package form: account lookup failed",
+              {code: String(error?.code || "")});
+        }
+        return false;
+      }
     },
     pickupQuotes: (address, ids) => pickupQuotesFor(db, address, ids,
         safeSecretValue(googleMapsApiKey)),
     createRequest: (data, session) => createPackageRequest(db, {
       uid: `whatsapp:${String(session.phone).replace(/\D/g, "")}`,
-      anonymous: true, data, mapsKey: safeSecretValue(googleMapsApiKey)}),
+      anonymous: true, data: {...data, hidesBarrelPrice: true},
+      mapsKey: safeSecretValue(googleMapsApiKey)}),
     // One request to several businesses (docs/ASK_BUSINESSES.md): the gate,
     // and the ask itself (a refusal travels as the error's details.reason).
     askEnabled: () => packageAsksEnabled(db),
@@ -26847,6 +26887,8 @@ exports.whatsappConversation = onCall(
       enforceAppCheck: ENFORCE_APP_CHECK,
       cors: true,
       maxInstances: 1,
+      // A bulk hand-over moves dozens of threads in one call.
+      timeoutSeconds: 300,
     },
     async (request) => {
       const uid = requireAuth(request);
@@ -26945,6 +26987,17 @@ exports.whatsappConversation = onCall(
                 .catch(() => {});
           }
           return {success: true, caseId: targetId};
+        }
+        case "handOverBelonging": {
+          // Laawol super admin only: every old "Belongs to" conversation
+          // goes to its business at once, with no alert to anyone.
+          if (!isAdmin) throw new HttpsError("permission-denied", "Denied");
+          const result = await service.handOverBelonging({
+            byName: whatsappInbox.senderLabel({
+              chatDisplayName: user.chatDisplayName,
+              fullName: user.fullName, isLaawol: true, businessName: ""}),
+          });
+          return {success: true, ...result};
         }
         case "handoffOptions": {
           // Where this conversation may go: Laawol, and (for staff) the
@@ -33878,6 +33931,8 @@ function userDirectoryDto(userRecord, profileSnapshot = null) {
     // these so they do not flood the directory.
     accountOrigin: hasProfile ? String(profile.accountOrigin || "") : "",
     notSignedInYet: hasProfile && notSignedInYet(profile),
+    // business | self | customer, for customers (people_origin.js).
+    addedBy: hasProfile ? peopleOrigin.accountAddedBy(profile) : "",
     hasProfile,
     hasAuth,
   };
@@ -34033,8 +34088,9 @@ async function listMarketplacePeopleHandler(request) {
   // "Load more" under it - bounded to DIRECTORY_FILTER_MAX_AUTH_PAGES
   // reads per call (docs/PHONE_ACCOUNTS.md §9).
   const signInState = cleanText(request.data?.signInState, 20);
+  const addedBy = peopleOrigin.addedByFilter(request.data?.addedBy);
   const filtered = signInState === "signed_in" ||
-    signInState === "not_signed_in";
+    signInState === "not_signed_in" || Boolean(addedBy);
   const people = [];
   let authPage = {users: [], pageToken: pageToken};
   let nextToken = pageToken;
@@ -34042,14 +34098,15 @@ async function listMarketplacePeopleHandler(request) {
     DIRECTORY_FILTER_MAX_AUTH_PAGES : 1); read += 1) {
     authPage = await admin.auth().listUsers(pageSize, nextToken);
     const profiles = await profileSnapshotsForAuthUsers(db, authPage.users);
-    people.push(...filterDirectoryBySignIn(authPage.users.map(
-        (record, index) => userDirectoryDto(record, profiles[index])),
-    signInState));
+    people.push(...peopleOrigin.filterByAddedBy(
+        filterDirectoryBySignIn(authPage.users.map(
+            (record, index) => userDirectoryDto(record, profiles[index])),
+        signInState), addedBy));
     nextToken = authPage.pageToken || undefined;
     if (!nextToken || people.length >= pageSize) break;
   }
   authPage = {...authPage, pageToken: nextToken || ""};
-  if (!pageToken && request.data?.includeInvitations !== false) {
+  if (!pageToken && !addedBy && request.data?.includeInvitations !== false) {
     const invitations = await db.collection("accessInvitations")
         .where("status", "==", "pending")
         .limit(50)
@@ -34110,7 +34167,37 @@ async function getMarketplacePersonHandler(request) {
         "User not found",
     );
   }
-  return {person: userDirectoryDto(authUser, profile)};
+  return {person: {
+    ...userDirectoryDto(authUser, profile),
+    addedByBusinessName: await addedByBusinessName(db, profile),
+  }};
+}
+
+/**
+ * The business whose record made this customer's account, for the detail
+ * panel. Best effort: a record that is gone answers "".
+ *
+ * @param {object} db Firestore.
+ * @param {object} profile The users/{uid} snapshot.
+ * @return {Promise<string>} The business name.
+ */
+async function addedByBusinessName(db, profile) {
+  const source = profile.exists ?
+    peopleOrigin.addedByRecord(profile.data() || {}) : null;
+  if (!source) return "";
+  try {
+    const record = await db.collection(source.collection)
+        .doc(source.recordId).get();
+    const data = record.exists ? record.data() || {} : {};
+    const businessId = cleanText(data.businessId, 200);
+    const name = cleanText(data.businessName, 200);
+    if (name || !businessId) return name;
+    const business = await db.collection("businesses").doc(businessId).get();
+    return cleanText(business.get("name"), 200);
+  } catch (error) {
+    logger.warn("Added-by business not read", {error: error?.message || ""});
+    return "";
+  }
 }
 
 async function activeSuperAdminIds(excludeUid = "") {
@@ -48979,6 +49066,7 @@ exports.createOrOpenSupportCase = onCall(
       const relatedId = cleanText(request.data?.relatedId, 180);
       const subject = cleanText(request.data?.subject, 160) || "Support";
       const initialMessage = cleanText(request.data?.message, 4000);
+      const screenLanguage = cleanText(request.data?.language, 5);
       const priority = cleanText(request.data?.priority, 32) || "normal";
       if (!relatedCollection || !relatedId) {
         throw new HttpsError(
@@ -49056,6 +49144,14 @@ exports.createOrOpenSupportCase = onCall(
           reopenedAt: existing.exists ? now : (base.reopenedAt || null),
           createdAt: base.createdAt || now,
           updatedAt: now,
+          // How staff should answer: from what the customer does, never from
+          // what staff write.
+          ...(uid === (related.customerUid || uid) ? {
+            customerLanguage: supportCustomerLanguage({
+              text: initialMessage, previous: base.customerLanguage,
+              screen: screenLanguage, profile: caller.preferredLanguage,
+            }),
+          } : {}),
         };
         transaction.set(caseRef, payload, {merge: true});
         transaction.set(caseRef.collection("participants").doc(uid), {
@@ -49345,7 +49441,14 @@ exports.sendSupportMessage = onCall(
         status: supportCaseStatusAfterMessage(senderRole, supportCase),
         updatedAt: now,
       };
-      if (senderRole === "customer") updates.lastCustomerMessageAt = now;
+      if (senderRole === "customer") {
+        updates.lastCustomerMessageAt = now;
+        updates.customerLanguage = supportCustomerLanguage({
+          text: content, previous: supportCase.customerLanguage,
+          screen: cleanText(request.data?.language, 5),
+          profile: user.preferredLanguage,
+        });
+      }
       if (senderRole === "business") updates.lastBusinessMessageAt = now;
       if (senderRole === "admin") updates.lastAdminMessageAt = now;
       await db.runTransaction(async (transaction) => {
@@ -50201,6 +50304,7 @@ const consoleTotals = createConsoleTotalsHandlers({
   getUserProfile,
   hasAdminCapability,
   hasAdminSectionAccess,
+  requireSuperAdmin,
   normalizeBusinessServices,
   ensureParkingOccupancyIndexed,
 });
@@ -51850,6 +51954,29 @@ function newRequestCode() {
   return `R-${body}`;
 }
 
+let packagePricingGate = null;
+
+/**
+ * What customers see before they send a request
+ * (docs/HIDE_BARREL_PRICES.md), Firestore behind it.
+ *
+ * @param {object} db Firestore.
+ * @return {object} package_pricing_switch.js.
+ */
+function packagePricing(db) {
+  if (!packagePricingGate) {
+    packagePricingGate = packagePricingSwitch.createPackagePricingSwitch({
+      read: async () => (await db.doc(
+          packagePricingSwitch.SWITCH_DOC.join("/")).get()).data(),
+      nowMs: () => Date.now(),
+      fresh: () => process.env.FUNCTIONS_EMULATOR === "true",
+      warn: (error) => logger.warn("Package pricing switch not read",
+          {error: String(error?.message || error)}),
+    });
+  }
+  return packagePricingGate;
+}
+
 /**
  * The business's drop-off spots and one destination, as the customer form
  * offers them.
@@ -51912,7 +52039,7 @@ async function loadComparisonInputs(db, businessId) {
  * @return {Promise<object[]>} requestOption rows.
  */
 async function packageRequestOptionsOf(db, businessDoc,
-    {allowCarsOnly = false} = {}) {
+    {allowCarsOnly = false, hideBarrelPrice = false} = {}) {
   const business = businessDoc.data() || {};
   const [destinations, locations, comparison] = await Promise.all([
     businessDoc.ref.collection("destinationCountries")
@@ -51924,7 +52051,7 @@ async function packageRequestOptionsOf(db, businessDoc,
   return destinations.docs.map((doc) => packageRequests.requestOption({
     businessId: businessDoc.id, business, destinationId: doc.id,
     destination: doc.data() || {}, locations, ...comparison, nowMs,
-    allowCarsOnly,
+    allowCarsOnly, hideBarrelPrice,
   })).filter(Boolean);
 }
 
@@ -52576,7 +52703,8 @@ function closeRequestPatch(request, status, entry, nowMs, reason = "") {
  * @param {object} db Firestore.
  * @return {Promise<object[]>} requestOption rows, by country then name.
  */
-async function allPackageRequestOptions(db, {allowCarsOnly = false} = {}) {
+async function allPackageRequestOptions(db, {allowCarsOnly = false,
+  hideBarrelPrice = false} = {}) {
   const businesses = await db.collection("businesses")
       .where("packageRequestSettings.acceptRequests", "==", true)
       .limit(500)
@@ -52585,7 +52713,7 @@ async function allPackageRequestOptions(db, {allowCarsOnly = false} = {}) {
   for (const group of inGroups(businesses.docs.filter((doc) =>
     String(doc.data()?.status) === "approved"), 10)) {
     const lists = await Promise.all(group.map((doc) =>
-      packageRequestOptionsOf(db, doc, {allowCarsOnly})));
+      packageRequestOptionsOf(db, doc, {allowCarsOnly, hideBarrelPrice})));
     lists.forEach((list) => options.push(...list));
   }
   if (allowCarsOnly) {
@@ -53329,7 +53457,9 @@ function packageAskAnswer(ask, children, replayed) {
     ask: true,
     askId: ask.id,
     token: ask.token,
-    count: Number(ask.count) || children.length,
+    // Hidden companies: never how many (docs/HIDE_BUSINESS_NAMES.md).
+    ...(packageAsks.namesHiddenOn(ask, children) ? {namesHidden: true} :
+      {count: Number(ask.count) || children.length}),
     pricedCount: priced.length,
     lowestCents: priced.length ? Math.min(...priced) : null,
     answerByMs: Number(ask.answerByMs) || 0,
@@ -53354,8 +53484,12 @@ function packageAskAnswer(ask, children, replayed) {
  * @param {object} args {uid (the session), anonymous, data (the
  *   submission), mapsKey, previousAskId (an "Ask again"), rateIdentity
  *   (who the hourly limits count; defaults to uid)}.
+ *   `data.askAll: true` (docs/HIDE_BUSINESS_NAMES.md): the form does not
+ *   know the companies; it sends one basket (`pieces`), its photos in the
+ *   folder "all" and no ids, and every company that can take it is asked.
  * @return {Promise<object>} {success, ask, askId, token, count,
- *   pricedCount, lowestCents, answerByMs, endsAtMs, skipped, replayed}.
+ *   pricedCount, lowestCents, answerByMs, endsAtMs, skipped, replayed};
+ *   with askAll `namesHidden: true` and no count.
  */
 async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   previousAskId = "", rateIdentity}) {
@@ -53363,13 +53497,14 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     throw requestError("failed-precondition", "ask_unavailable");
   }
   const nowMs = Date.now();
-  const ids = [...new Set((Array.isArray(data.businessIds) ?
+  const askAll = data.askAll === true;
+  let ids = askAll ? [] : [...new Set((Array.isArray(data.businessIds) ?
     data.businessIds : []).map((id) => String(id || "").trim())
       .filter((id) => id && !id.includes("/")))];
   if (ids.length > packageAsks.ASK_TIMER.MAX_BUSINESSES) {
     throw requestInvalid(["ask_too_many"]);
   }
-  if (ids.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
+  if (!askAll && ids.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
     throw requestError("failed-precondition", "ask_too_few");
   }
   // The same key from the same session within 10 minutes is the same ask.
@@ -53397,10 +53532,33 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   if (!["web", "app", "whatsapp"].includes(channel)) {
     throw requestInvalid(["channel_invalid"]);
   }
+  // Every company that can take it, chosen here: the form does not know
+  // them. `leftOut`: what each one does not take (only when nobody takes it
+  // all).
+  const leftOutBy = new Map();
+  if (askAll) {
+    const chosen = hiddenBusinesses.companiesFor(
+        await allPackageRequestOptions(db, {allowCarsOnly: true}),
+        {countryId, shipMode: data.shipMode, handoff: data.handoff,
+          pieces: data.pieces});
+    if (chosen.reason === "car_not_offered") {
+      throw requestInvalid(["car_not_offered"]);
+    }
+    if (chosen.reason) throw requestError("failed-precondition", "ask_nobody");
+    ids = chosen.companies.map((row) => row.businessId);
+    chosen.companies.forEach((row) =>
+      leftOutBy.set(row.businessId, row.leftOut));
+  }
   const photoWanted = String(data.photoBusinessId || "").trim();
-  const photoBusinessId = ids.includes(photoWanted) ? photoWanted : ids[0];
-  const piecesBy = data.piecesByBusiness &&
+  const photoBusinessId = askAll ? hiddenBusinesses.PHOTO_FOLDER :
+    ids.includes(photoWanted) ? photoWanted : ids[0];
+  const piecesBy = !askAll && data.piecesByBusiness &&
     typeof data.piecesByBusiness === "object" ? data.piecesByBusiness : {};
+  const askPieces = askAll && Array.isArray(data.pieces) ? data.pieces : [];
+  const piecesOf = (entry) => askAll ? hiddenBusinesses.piecesForCompany(
+      askPieces, packagePriceList.routeOf(entry.option?.priceListDoc || null,
+          countryId, String(data.shipMode || "") === "air" ? "air" : "sea"),
+      leftOutBy.get(entry.businessId)) : piecesBy[entry.businessId];
   const loaded = await Promise.all(ids.map(async (businessId) => {
     const businessDoc = await db.collection("businesses").doc(businessId)
         .get();
@@ -53425,7 +53583,7 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
       destinationCountryId: countryId,
       sender: data.sender,
       receiver: data.receiver,
-      pieces: piecesBy[entry.businessId],
+      pieces: piecesOf(entry),
       ...(data.pickup ? {pickup: {address: data.pickup.address}} : {}),
     }, {option: entry.option, business: entry.business,
       businessId: photoBusinessId, uid, nowMs, deferWhen: true,
@@ -53441,9 +53599,14 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     checked.errors.forEach((code) => {
       if (!errors.includes(code)) errors.push(code);
     });
+    if (askAll && checked.errors.length > 0) continue;
     kept.push({...entry, checked});
   }
-  if (errors.length > 0) throw requestInvalid(errors);
+  // One of the hidden companies that cannot read the form never stops it
+  // for the others; a bad form is bad for all of them.
+  if (errors.length > 0 && (!askAll || kept.length === 0)) {
+    throw requestInvalid(errors);
+  }
   const collect = kept.length > 0 &&
     kept[0].checked.record.handoff === packageRequests.HANDOFF.COLLECT;
   // The pickup fee of each business that prices pickups; one that does not
@@ -53469,7 +53632,14 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     }
     kept.splice(0, kept.length, ...kept.filter((e) => !e.skip));
   }
-  if (kept.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
+  if (askAll && kept.length === 0) {
+    // Nobody reaches that address: the customer can still bring it in.
+    if (skipped.some((row) => ASK_PICKUP_SKIPS.includes(row.reason))) {
+      throw requestInvalid(["pickup_out_of_area"]);
+    }
+    throw requestError("failed-precondition", "ask_nobody");
+  }
+  if (!askAll && kept.length < packageAsks.ASK_TIMER.MIN_BUSINESSES) {
     throw requestError("failed-precondition", "ask_too_few", {skipped});
   }
   const sender = kept[0].checked.record.sender;
@@ -53596,14 +53766,26 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
           handoff: kept[0].checked.record.handoff,
           pickup: collect ? {address: pickupAddress,
             areaLabel: children[0].area} : null,
-          input: {piecesByBusiness: piecesBy, photoBusinessId,
-            businessIds: ids},
-          businessIds: kept.map((e) => e.businessId),
-          children: Object.fromEntries(children.map((c) =>
-            [c.entry.businessId, {requestId: c.ref.id,
-              businessName: c.record.businessName}])),
-          count: kept.length,
-          skipped,
+          // The sender can read this document: with the names hidden it
+          // says nothing about who was asked or how many.
+          ...(askAll ? {
+            input: {askAll: true, pieces: askPieces, photoBusinessId},
+            namesHidden: true, businessIds: [], children: {}, count: 0,
+            skipped: [],
+            // Never in the night: nobody can call a company then.
+            adminAlertDueAtMs: packageRequests.quietAdjustedMs(
+                nowMs + packageAsks.ASK_TIMER.ADMIN_ALERT_MS,
+                kept[0].checked.record.timeZone),
+          } : {
+            input: {piecesByBusiness: piecesBy, photoBusinessId,
+              businessIds: ids},
+            businessIds: kept.map((e) => e.businessId),
+            children: Object.fromEntries(children.map((c) =>
+              [c.entry.businessId, {requestId: c.ref.id,
+                businessName: c.record.businessName}])),
+            count: kept.length,
+            skipped,
+          }),
           phoneKey,
           timeZone: kept[0].checked.record.timeZone,
           createdAtMs: nowMs,
@@ -53647,7 +53829,10 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
               state: packageAsks.ASK_STATE.OPEN,
               listPriceAuto: Boolean(child.estimate),
               areaLabel: child.area, rank: null, questions: [],
-              closedAtMs: 0},
+              closedAtMs: 0,
+              ...(askAll ? {namesHidden: true} : {}),
+              ...(leftOutBy.get(child.entry.businessId) ? {
+                leftOut: leftOutBy.get(child.entry.businessId)} : {})},
             code: codeList[index],
             token: child.token,
             status: state,
@@ -53734,8 +53919,8 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   await processPackageAsk(db, askRef.id, nowMs).catch((error) =>
     logger.error("The new ask could not be processed",
         {askId: askRef.id, error: String(error?.message || error)}));
-  return packageAskAnswer({id: askRef.id, token, count: kept.length,
-    answerByMs, endsAtMs, skipped},
+  return packageAskAnswer({id: askRef.id, token, answerByMs, endsAtMs,
+    ...(askAll ? {namesHidden: true} : {count: kept.length, skipped})},
   children.map((child) => ({estimate: child.estimate,
     ask: {state: packageAsks.ASK_STATE.OPEN}})), false);
 }
@@ -54052,6 +54237,7 @@ async function askPackageAskAgain(db, askDoc, mapsKey, nowMs) {
     rateIdentity: String(ask.submittedByUid || `ask:${ask.id}`),
     data: {
       ask: true,
+      ...(input.askAll === true ? {askAll: true, pieces: input.pieces} : {}),
       businessIds: input.businessIds || ask.businessIds || [],
       destinationCountryId: ask.destinationCountryId,
       handoff: ask.handoff,
@@ -54435,6 +54621,8 @@ exports.listPackageRequestOptions = onCall(
       if (direction === toUsRoute.DIRECTION.TO_US) {
         return listToUsPackageOptions(db, request.data || {});
       }
+      const pricing = packagePricing(db);
+      const hideBarrelPrice = await pricing.barrelsHiddenFor(request.data);
       const slug = String(request.data?.slug || "").trim().toLowerCase();
       if (slug) {
         if (!packageRequests.slugValid(slug)) {
@@ -54454,10 +54642,11 @@ exports.listPackageRequestOptions = onCall(
         // A business not switched on for requests may still take cars: its
         // rows (carsOnly) are the only ones it has.
         const options = await packageRequestOptionsOf(db, businessDoc,
-            {allowCarsOnly: true});
+            {allowCarsOnly: true, hideBarrelPrice});
         const askEnabled = await addAskFields(db, options);
         return {
           askEnabled,
+          aiCheck: (await requestAiCheckGate(db)).enabled,
           business: {
             businessId,
             name: String(business.name || businessId),
@@ -54473,9 +54662,19 @@ exports.listPackageRequestOptions = onCall(
         };
       }
       const options = await allPackageRequestOptions(db,
-          {allowCarsOnly: true});
-      return {business: null, askEnabled: await packageAsksEnabled(db),
-        options};
+          {allowCarsOnly: true, hideBarrelPrice});
+      const askEnabled = await packageAsksEnabled(db);
+      // Company names hidden until they answer (a company's own link, above,
+      // keeps its name): what can be sent where, never who or how many.
+      // A customer signed in to their account sees them and chooses.
+      if (askEnabled && await pricing.namesHiddenFor(request.data,
+          Boolean(request.auth?.uid) && !isAnonymousCaller(request.auth))) {
+        return {business: null, namesHidden: true, askEnabled,
+          aiCheck: (await requestAiCheckGate(db)).enabled,
+          options: hiddenBusinesses.mergedOptions(options)};
+      }
+      return {business: null, askEnabled,
+        aiCheck: (await requestAiCheckGate(db)).enabled, options};
     },
 );
 
@@ -54520,6 +54719,101 @@ exports.submitPackageRequest = onCall(
         anonymous: isAnonymousCaller(request.auth), data,
         rateIdentity: submitterRateIdentity(request),
         mapsKey: googleMapsApiKey.value()});
+    },
+);
+
+let requestAiCheckGateCache = {value: {enabled: false, ai: false}, atMs: 0};
+
+/**
+ * The switch of the check before Send (docs/AI_REQUEST_CHECK.md):
+ * platformConfig/requestAiCheck {enabled, ai?}, off when missing, read at
+ * most once a minute (every time in the emulator, so a test can switch it).
+ *
+ * @param {object} db Firestore.
+ * @return {Promise<object>} {enabled, ai}.
+ */
+async function requestAiCheckGate(db) {
+  const nowMs = Date.now();
+  const emulator = process.env.FUNCTIONS_EMULATOR === "true";
+  if (!emulator && nowMs - requestAiCheckGateCache.atMs < 60 * 1000) {
+    return requestAiCheckGateCache.value;
+  }
+  try {
+    const snap = await db.collection("platformConfig")
+        .doc("requestAiCheck").get();
+    const data = snap.data() || {};
+    requestAiCheckGateCache = {atMs: nowMs, value: {
+      enabled: data.enabled === true,
+      ai: data.enabled === true && data.ai !== false,
+    }};
+  } catch (error) {
+    logger.warn("AI check switch not read",
+        {error: String(error?.message || error)});
+    return {enabled: false, ai: false};
+  }
+  return requestAiCheckGateCache.value;
+}
+
+// The check before Send (docs/AI_REQUEST_CHECK.md): at most 2 questions
+// about a draft request's items, from a word list then Claude. Guest-callable
+// like submitPackageRequest (anonymous session + App Check). Never refuses
+// the customer: any failure answers {questions: [], source: "none"}.
+exports.checkPackageRequestDraft = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      secrets: [anthropicApiKey, deepseekApiKey],
+      maxInstances: 2,
+      timeoutSeconds: 20,
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      const db = admin.firestore();
+      // Claude when a real Claude key is set; otherwise DeepSeek, the key
+      // the support chat already uses (owner 12/19).
+      let apiKey = "";
+      let dsKey = "";
+      try {
+        apiKey = cleanText(anthropicApiKey.value(), 240);
+      } catch (error) {
+        apiKey = "";
+      }
+      try {
+        dsKey = cleanText(deepseekApiKey.value(), 240);
+      } catch (error) {
+        dsKey = "";
+      }
+      return requestAiCheck.runCheck(request.data, {
+        gate: () => requestAiCheckGate(db),
+        aiAllowed: async (input) => {
+          try {
+            for (const limit of requestAiCheck.aiCheckLimits(
+                {uid, draftId: input.draftId, stage: input.stage})) {
+              const options = {name: limit.name, limit: limit.limit,
+                windowSeconds: limit.windowSeconds};
+              if (limit.kind === "address") {
+                await enforceCallableRateLimit(request, options);
+              } else {
+                await enforceRateLimitForIdentity(limit.identity, options);
+              }
+            }
+            return true;
+          } catch (error) {
+            if (error?.code === "resource-exhausted") return false;
+            throw error;
+          }
+        },
+        callModel: apiKey.startsWith("sk-ant-") ?
+          requestAiCheck.anthropicCaller({apiKey}) :
+          dsKey.startsWith("sk-") ?
+            requestAiCheck.deepseekCaller({apiKey: dsKey}) : null,
+        log: (entry) => db.collection("aiCheckLog").add({
+          ...entry,
+          kind: "package_request_check",
+          createdAt: FirestoreFieldValue.serverTimestamp(),
+        }),
+      });
     },
 );
 
@@ -54658,7 +54952,11 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
     (pickupPriced ? {...automatic, pickupFeeCents,
       totalCents: automatic.totalCents + pickupFeeCents} : null) :
     automatic;
-  const confirmedByForm = Boolean(estimate && fromPriceList);
+  // A barrel price the customer did not see yet is sent to them to accept,
+  // never confirmed for them (docs/HIDE_BARREL_PRICES.md).
+  const priceUnseen = packagePricingSwitch.barrelPriceUnseen(data,
+      checked.record.pieces, await packagePricing(db).barrelsHiddenFor(data));
+  const confirmedByForm = Boolean(estimate && fromPriceList && !priceUnseen);
   // Found on Laawol and not agreed yet: the business does not get the
   // numbers until the customer accepts (docs/REQUEST_CONTACT.md).
   const sealContact = requestContact.shouldSeal(checked.record,
@@ -56205,7 +56503,9 @@ async function tellRequestMessage(db, ctx, message) {
     }
     const uid = ask ? String(ask.sender?.uid || "") :
       await packageRequestOwnerUid(db, row, ref.id);
-    const businessName = String(row.businessName || "");
+    // A company whose name is still hidden writes as "A company".
+    const businessName = (language) =>
+      packageAsks.shownBusinessName(row, language);
     const link = ask ?
       `https://customer.laawoldigital.com/a/${ask.token}` :
       `https://customer.laawoldigital.com/e/${row.token}`;
@@ -56221,13 +56521,14 @@ async function tellRequestMessage(db, ctx, message) {
             .some((key) => String(user[key] || "").trim());
         const language = saved ? recipientLanguage(user) :
           ((ask || row).language === "fr" ? "fr" : "en");
-        const words = requestMessages.customerPushText(businessName,
-            message.kind, language);
+        const words = requestMessages.customerPushText(
+            businessName(language), message.kind, language);
         await sendPreferenceNotification({
           uid, preferenceKey: "shipmentActivity",
           title: words.title, body: words.body,
           data: {type: ask ? "package_ask" : "package_request",
-            event: "message", requestId: ref.id, businessId,
+            event: "message", requestId: ref.id,
+            businessId: packageAsks.nameHidden(row) ? "" : businessId,
             askToken: ask ? String(ask.token || "") : "",
             code: String(row.code || ""),
             ...relatedRecordFields(PACKAGE_REQUESTS, ref.id)}});
@@ -56251,8 +56552,9 @@ async function tellRequestMessage(db, ctx, message) {
     // TODO: create the Meta template `request_voice_message`; until then
     // nothing is sent outside the window.
     if (!whatsappInbox.withinWindow(lastInboundAtMs, Date.now())) return;
-    const words = requestMessages.whatsappText(businessName, message.kind,
-        (ask || row).language === "fr" ? "fr" : "en");
+    const wrote = (ask || row).language === "fr" ? "fr" : "en";
+    const words = requestMessages.whatsappText(businessName(wrote),
+        message.kind, wrote);
     await sendWhatsAppMessage({
       messaging_product: "whatsapp", to: phone.replace(/\D/g, ""),
       type: "interactive",
@@ -56299,6 +56601,75 @@ async function adminRequestConversations(db, data, nowMs) {
   return {conversations};
 }
 
+/**
+ * One page of every package request, with names and numbers, for Laawol's
+ * super admins (docs/ADMIN_REQUESTS.md).
+ *
+ * @param {object} db Firestore.
+ * @param {object} data {beforeMs}: where the page starts, 0 for the newest.
+ * @return {Promise<object>} {requests, nextBeforeMs}.
+ */
+async function adminPackageRequests(db, data) {
+  const before = Number(data.beforeMs);
+  let query = db.collection(PACKAGE_REQUESTS).orderBy("createdAtMs", "desc");
+  if (Number.isFinite(before) && before > 0) {
+    query = query.where("createdAtMs", "<", before);
+  }
+  const snap = await query.limit(adminRequests.PAGE_ROWS).get();
+  const page = adminRequests.cutPage(snap.docs.map((d) =>
+    ({id: d.id, data: d.data() || {}})));
+  const byId = async (collection, ids) => {
+    if (!ids.length) return {};
+    const docs = await db.getAll(...ids.map((id) =>
+      db.collection(collection).doc(id)));
+    return Object.fromEntries(docs.filter((d) => d.exists)
+        .map((d) => [d.id, d.data() || {}]));
+  };
+  const askIds = [...new Set(page.rows.map((r) =>
+    String(r.data.askId || "").trim()).filter(Boolean))];
+  const [contacts, asks, marked] = await Promise.all([
+    byId(requestContact.COLLECTION, page.rows.filter((r) =>
+      requestContact.isSealed(r.data)).map((r) => r.id)),
+    byId(PACKAGE_ASKS, askIds),
+    db.collection("platformConfig").doc("testRecords").get(),
+  ]);
+  return {requests: adminRequests.buildRequests(page.rows, {contacts, asks,
+    tests: newAccountRules.testSets(marked.data()?.entries)}),
+  nextBeforeMs: page.nextBeforeMs};
+}
+
+/**
+ * Whether a push can reach someone: business alerts on, and a phone signed
+ * in.
+ *
+ * @param {object} db Firestore.
+ * @param {object} user The user, with `id`.
+ * @return {Promise<boolean>} True when a phone gets it.
+ */
+async function pushReaches(db, user) {
+  const prefs = normalizeNotificationPreferences(user.notificationPreferences);
+  if (prefs.businessActivity === false || prefs.pushNotifications === false) {
+    return false;
+  }
+  const phones = await db.collection("users").doc(user.id)
+      .collection("fcmTokens").where("enabled", "==", true).limit(1).get();
+  return !phones.empty;
+}
+
+// "Remind the companies" on the admin dashboard (docs/ADMIN_DASHBOARD.md).
+const adminRemindCompanies = createAdminRemind({
+  HttpsError,
+  logger,
+  collection: PACKAGE_REQUESTS,
+  requireSuperAdmin,
+  roleOf: platformAdminRole,
+  staffOf: packageRequestStaffOf,
+  patch: (row, fields) => requestPatch(row, fields),
+  reaches: pushReaches,
+  notify: notifyPackageRequestStaff,
+  audit: setAdminAuditLog,
+});
+
 exports.requestMessages = onCall(
     {
       // Low traffic (one conversation per request); fits the CPU budget.
@@ -56322,6 +56693,17 @@ exports.requestMessages = onCall(
         return {success: true, ...(await adminRequestConversations(db, data,
             nowMs))};
       }
+      if (action === "adminRequests") {
+        const uid = requireAuth(request);
+        requireSuperAdmin(await getUserProfile(uid),
+            "Only super admins can see every request");
+        return {success: true, ...(await adminPackageRequests(db, data))};
+      }
+      if (action === "adminRemind") {
+        const uid = requireAuth(request);
+        return {success: true, ...(await adminRemindCompanies(db, data,
+            {uid, user: await getUserProfile(uid), nowMs}))};
+      }
       if (action !== "list" && action !== "send") {
         throw new HttpsError("invalid-argument", "Unknown action");
       }
@@ -56335,8 +56717,12 @@ exports.requestMessages = onCall(
       const ctx = await requestMessagesContext(db, request, nowMs);
       if (action === "list") {
         const state = requestMessages.conversationState(ctx.row, nowMs);
-        const messages = await requestMessageViews(ctx.ref);
         const mine = ctx.side;
+        // Nobody's name while the company itself is hidden.
+        const unnamed = mine === "customer" &&
+          packageAsks.nameHidden(ctx.row);
+        const messages = (await requestMessageViews(ctx.ref)).map((m) =>
+          unnamed ? {...m, byName: ""} : m);
         if (mine !== "admin" && requestMessages.summaryOf(ctx.row.messages)[
             mine === "customer" ? "unreadForCustomer" :
               "unreadForBusiness"] > 0) {
@@ -56366,8 +56752,10 @@ exports.requestMessages = onCall(
       let audioToken = "";
       const bucket = requestPhotoBucket();
       if (message.kind === "voice") {
-        path = requestMessages.audioPath(String(ctx.row.businessId),
-            ctx.ref.id, messageRef.id, message.ext);
+        // The link of the file carries its folder: none of a hidden company.
+        path = requestMessages.audioPath(packageAsks.nameHidden(ctx.row) ?
+          hiddenBusinesses.PHOTO_FOLDER : String(ctx.row.businessId),
+        ctx.ref.id, messageRef.id, message.ext);
         audioToken = crypto.randomUUID();
         await bucket.file(path).save(
             Buffer.from(String(data.audioBase64), "base64"),
@@ -56561,7 +56949,8 @@ async function pushPackagePhotoAsk(db, requestId, request,
         type: "package_photo_ask",
         event: "photo_ask",
         requestId,
-        businessId: String(request.businessId || ""),
+        businessId: packageAsks.nameHidden(request) ? "" :
+          String(request.businessId || ""),
         code: String(request.code || ""),
         ...relatedRecordFields(PACKAGE_REQUESTS, requestId),
       },
@@ -56828,7 +57217,8 @@ async function attachWhatsAppPhotoToAsk({phone, buffer, wamid, nowMs}) {
   const language = row.language === "fr" ? "fr" : "en";
   const base = {requestId: target.requestId, code: String(row.code || "")};
   const say = (kind, extra = {}) => packageRequests.photoAskReplyText({
-    kind, language, business: row.businessName, ...extra});
+    kind, language, business: packageAsks.shownBusinessName(row, language),
+    ...extra});
   const upload = buffer ? packageRequests.cleanPhotoBytes(buffer) :
     {code: "photo_bytes_invalid"};
   if (upload.code) {
@@ -57679,6 +58069,13 @@ async function runPackageRequestTimer(db, ref, nowMs) {
       const bucket = requestPhotoBucket();
       const paths = (after.row.pieces || [])
           .flatMap((p) => Array.isArray(p.photoPaths) ? p.photoPaths : []);
+      // Company names hidden: the customer's own upload sits in the shared
+      // folder under the same name; it goes with the copies.
+      if (after.row.ask?.namesHidden === true) {
+        paths.push(...paths.map((path) => [packageRequests.PHOTO_ROOT,
+          hiddenBusinesses.PHOTO_FOLDER, ...path.split("/").slice(2)]
+            .join("/")));
+      }
       await Promise.all(paths.map((path) => bucket.file(path)
           .delete({ignoreNotFound: true})
           .catch((error) => logger.warn("Request photo not deleted", {
@@ -58006,6 +58403,58 @@ async function sweepWaitingRequestReminders(db, nowMs, deadlineMs) {
     }
   }
   return {waiting: snap.size, sent};
+}
+
+const UNANSWERED_ASK_PAGE = 50;
+
+/**
+ * Asks nobody priced within the hour (docs/HIDE_BUSINESS_NAMES.md, rule 7):
+ * the customer does not know who was asked, so Laawol calls the companies.
+ * Once per ask: `adminAlertDueAtMs` is taken off before anyone is told.
+ *
+ * @param {object} db Firestore.
+ * @param {number} nowMs Now.
+ * @param {number} deadlineMs Stop starting new ones after this.
+ * @return {Promise<{due: number, told: number}>} Counts.
+ */
+async function alertUnansweredAsks(db, nowMs, deadlineMs) {
+  const snap = await db.collection(PACKAGE_ASKS)
+      .where("adminAlertDueAtMs", "<=", nowMs)
+      .orderBy("adminAlertDueAtMs").limit(UNANSWERED_ASK_PAGE).get();
+  if (snap.empty) return {due: 0, told: 0};
+  const tests = newAccountRules.testSets((await db.collection(
+      "platformConfig").doc("testRecords").get()).data()?.entries).businesses;
+  const recipients = platformActivity.planPlatformRecipients({
+    admins: await platformActivityAdmins(db),
+    isBlocked: accountAccessBlocked});
+  let told = 0;
+  for (const doc of snap.docs) {
+    if (Date.now() >= deadlineMs) break;
+    const claimed = await db.runTransaction(async (tx) => {
+      const ask = (await tx.get(doc.ref)).data() || {};
+      if (!(Number(ask.adminAlertDueAtMs) > 0)) return null;
+      tx.update(doc.ref, {
+        adminAlertDueAtMs: FirestoreFieldValue.delete()});
+      return {id: doc.id, ...ask};
+    });
+    if (!claimed) continue;
+    const children = await packageAskChildren(db, doc.id);
+    if (!packageAsks.unansweredAlertDue(claimed, children, tests, nowMs)) {
+      continue;
+    }
+    told += 1;
+    const toFr = containerDestinationName(claimed, null, "fr");
+    await Promise.all(recipients.map(({uid, user}) => {
+      const words = packageAsks.unansweredAlertText(claimed, children,
+          recipientLanguage(user), toFr);
+      return safeSendPreferenceNotification({uid,
+        preferenceKey: platformActivity.PLATFORM_ACTIVITY_PREFERENCE,
+        title: words.title, body: words.body,
+        // Opens the console on Today, where the request is listed.
+        data: {type: "ask_unanswered", askId: doc.id}, pushOnly: true});
+    }));
+  }
+  return {due: snap.size, told};
 }
 
 // ---------------------------------------------------------------------------
@@ -58651,6 +59100,26 @@ exports.flushStaffActivityAlerts = onSchedule(
       } catch (error) {
         logger.warn("Waiting request reminders failed",
             {error: String(error?.message || error)});
+      }
+      // Requests no company priced within the hour. Its own try.
+      try {
+        const alerted = await alertUnansweredAsks(db, nowMs, deadlineMs);
+        if (alerted.due > 0) logger.info("Unanswered asks", alerted);
+      } catch (error) {
+        logger.warn("Unanswered asks not announced",
+            {error: String(error?.message || error)});
+      }
+      // Which countries the downloads are from (docs/APP_DOWNLOADS.md): last,
+      // and only when the alerts left time for it.
+      if (Date.now() - nowMs > STAFF_ACTIVITY_FLUSH_TIMEOUT_S * 250) return;
+      try {
+        await appDownloads().syncCountries({
+          appleKey: safeSecretValue(appleSalesKey),
+          playBucket: playReportsBucket(),
+        });
+      } catch (error) {
+        logger.warn("Download countries not read",
+            {error: String(error?.message || error).slice(0, 300)});
       }
     },
 );

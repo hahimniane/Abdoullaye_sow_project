@@ -184,6 +184,8 @@ const VARIABLE = Object.freeze({
   // The French half of a question about one item (the same words as
   // QUESTION for a question a business typed itself).
   QUESTION_FR: "questionFr",
+  // The French half's company, when its words differ ("Une entreprise").
+  BUSINESS_FR: "businessFr",
   // Parked cars (docs/PARKING_WHATSAPP.md): the car ("2014 Toyota
   // Corolla"), the day it was parked, its daily rate, a payment's amount,
   // what has been paid in all, the balance sentence ("Balance owed: $45.00"
@@ -438,6 +440,7 @@ const FALLBACK = Object.freeze({
   // "Hello there," / "Bonjour à vous," / "Hello / Bonjour Client"
   [VARIABLE.NAME]: {en: "there", fr: "à vous", both: "Client"},
   [VARIABLE.BUSINESS]: {en: "Laawol", fr: "Laawol", both: "Laawol"},
+  [VARIABLE.BUSINESS_FR]: {en: "Laawol", fr: "Laawol", both: "Laawol"},
   [VARIABLE.WHAT]: {en: "goods", fr: "marchandises"},
   [VARIABLE.WHAT_EN]: {en: "goods"},
   [VARIABLE.WHAT_FR]: {fr: "marchandises"},
@@ -549,6 +552,7 @@ const FALLBACK = Object.freeze({
 const MAX_PARAMETER = {
   [VARIABLE.NAME]: 60,
   [VARIABLE.BUSINESS]: 80,
+  [VARIABLE.BUSINESS_FR]: 80,
   [VARIABLE.WHAT]: 160,
   [VARIABLE.WHAT_EN]: 160,
   [VARIABLE.WHAT_FR]: 160,
@@ -907,7 +911,7 @@ const REQUEST_TEMPLATE_VARIABLES = Object.freeze({
   [REQUEST_TEMPLATE.PACKAGE_PHOTO_REQUEST_2LANG]: Object.freeze([
     VARIABLE.NAME,
     VARIABLE.BUSINESS, VARIABLE.PHOTO_ASK_EN,
-    VARIABLE.BUSINESS, VARIABLE.PHOTO_ASK_FR,
+    VARIABLE.BUSINESS_FR, VARIABLE.PHOTO_ASK_FR,
   ]),
 });
 
@@ -941,6 +945,21 @@ function requestTemplateForUpdate(update) {
 }
 
 /**
+ * A company's name reads the same in both halves of a message; only a
+ * hidden one ("A company" / "Une entreprise") has its own French.
+ *
+ * @param {?object} raw The values of a message.
+ * @return {object} A copy with `businessFr` filled.
+ */
+function withFrenchBusiness(raw) {
+  const values = {...(raw || {})};
+  if (!String(values[VARIABLE.BUSINESS_FR] ?? "").trim()) {
+    values[VARIABLE.BUSINESS_FR] = values[VARIABLE.BUSINESS];
+  }
+  return values;
+}
+
+/**
  * The /messages body for one request message.
  *
  * @param {object} args {phone, update, values} - values by VARIABLE name,
@@ -950,7 +969,7 @@ function requestTemplateForUpdate(update) {
 function requestTemplateMessage(args) {
   const template = requestTemplateForUpdate(args?.update);
   if (!template) return null;
-  const values = args.values || {};
+  const values = withFrenchBusiness(args.values);
   const parameter = (value) => ({type: "text", text: value});
   return {
     messaging_product: "whatsapp",
@@ -1019,7 +1038,7 @@ const ASK_TEMPLATE_VARIABLES = Object.freeze({
   [ASK_TEMPLATE.QUESTION_2LANG]: Object.freeze([
     VARIABLE.NAME,
     VARIABLE.BUSINESS, VARIABLE.QUESTION,
-    VARIABLE.BUSINESS, VARIABLE.QUESTION_FR,
+    VARIABLE.BUSINESS_FR, VARIABLE.QUESTION_FR,
   ]),
 });
 
@@ -1051,7 +1070,7 @@ function askTemplateMessage(args) {
   const template = askTemplateForUpdate(args?.update);
   if (!template) return null;
   // A question a business typed itself reads the same in both halves.
-  const values = {...(args.values || {})};
+  const values = withFrenchBusiness(args.values);
   if (!String(values[VARIABLE.QUESTION_FR] ?? "").trim()) {
     values[VARIABLE.QUESTION_FR] = values[VARIABLE.QUESTION];
   }

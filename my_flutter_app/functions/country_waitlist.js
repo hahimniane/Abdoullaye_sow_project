@@ -201,11 +201,14 @@ function validateJoin(data) {
   const country = countryById(raw.countryId);
   if (!country) errors.push("country_invalid");
   const name = clean(raw.name, LIMITS.name + 1);
-  if (!name) errors.push("name_required");
   const phone = strictE164(raw.phone);
   if (!phone) errors.push("phone_invalid");
   const itemKind = String(raw.itemKind || "").trim();
-  if (!ITEM_KINDS.includes(itemKind)) errors.push("item_kind_invalid");
+  // Only the number is asked since 12/19: a name and what they send are
+  // kept when an older app or the WhatsApp form gives them.
+  if (itemKind && !ITEM_KINDS.includes(itemKind)) {
+    errors.push("item_kind_invalid");
+  }
   if (raw.consent !== true) errors.push("consent_required");
   const fromText = clean(raw.fromText, LIMITS.fromText + 1) || DEFAULT_FROM;
   if (name.length > LIMITS.name || fromText.length > LIMITS.fromText) {

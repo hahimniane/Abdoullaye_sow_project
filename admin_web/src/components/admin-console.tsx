@@ -77,7 +77,8 @@ import {
 
 import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { NotificationBell } from "@/components/notification-bell";
-import { WaitingTooLong } from "@/components/business/waiting-requests";
+import { NobodyAnswered, WaitingTooLong } from "@/components/business/waiting-requests";
+import { AdminDashboard } from "@/components/dashboard/admin-dashboard";
 import {
   InviteLinkShare,
   InviteMethodSwitch,
@@ -100,6 +101,8 @@ import { SearchableSelect } from "@/components/searchable-select";
 import { ToggleRow } from "@/components/toggle-row";
 import { isTestRecord } from "@/lib/test-records";
 import { saveTestMark, useTestRecords } from "@/lib/use-test-records";
+import { barrelPriceSwitchWords, businessNameSwitchWords, type BarrelPriceSwitchWords } from "@/lib/barrel-price-switch";
+import { saveBarrelPricesHidden, saveBusinessNamesHidden, useBarrelPriceSwitch, type BarrelPriceSwitchState } from "@/lib/use-barrel-price-switch";
 import { chatDisplayName, whatsappMessagesOn } from "@/lib/whatsapp-conversations";
 import {
   mergeNotificationPreferences,
@@ -141,6 +144,7 @@ import {
   setBusinessInventoryRequest,
 } from "@/lib/inventory";
 import { fleetEnabled } from "@/lib/fleet";
+import { shipsByAirOf } from "@/lib/package-proof";
 import {
   SERVICE_FEE_KEYS,
   SERVICE_FEE_LABELS,
@@ -190,17 +194,23 @@ import { AdminVolumeView } from "@/components/volume-views";
 import { AdminBillsView } from "@/components/billing-views";
 import { AdminInsightsView } from "@/components/insights-view";
 import { AdminCountryWaitlistView } from "@/components/country-waitlist-view";
+import { AdminRequestsView } from "@/components/admin-requests-view";
 import type { FirestoreRow, Role, UserProfile } from "@/types/admin";
 import {
+  PEOPLE_ADDED_BY,
   PEOPLE_SIGN_IN_STATES,
   buildBusinessDirectory,
   buildUserDirectory,
+  filterPeopleByAddedBy,
   filterPeopleBySignIn,
+  personAddedByLabel,
   personContact,
   personDisplayName,
   personHasEmail,
   personNotSignedInYet,
   collectPeoplePages,
+  signInStateForAddedBy,
+  type PeopleAddedBy,
   type PeoplePage,
   type PeopleSignInState,
 } from "@/lib/admin-directory";
@@ -241,7 +251,7 @@ const tabs = adminAreaIds;
 type Tab = string;
 
 const navGroups: Array<{ label: string; tabs: Tab[] }> = [
-  { label: "Overview", tabs: ["today", "insights", "waiting"] },
+  { label: "Overview", tabs: ["today", "requests", "insights", "waiting"] },
   { label: "Network", tabs: ["businesses", "people"] },
   {
     label: "Queues",
@@ -1735,11 +1745,13 @@ async function fetchPeoplePage(data: Record<string, unknown>): Promise<PeoplePag
 /**
  * The People directory's pages of listMarketplacePeople. `signInState`
  * keeps accounts a shipment made and nobody signed in to yet out of the
- * main list by default (docs/PHONE_ACCOUNTS.md §9); changing it reloads.
+ * main list by default (docs/PHONE_ACCOUNTS.md §9); changing it, or who
+ * added the person (`addedBy`), reloads.
  */
 function useAdminAuthUsers(
   enabled: boolean,
   signInState: PeopleSignInState = "signed_in",
+  addedBy: PeopleAddedBy = "all",
 ) {
   const [rows, setRows] = useState<FirestoreRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1774,6 +1786,7 @@ function useAdminAuthUsers(
         pageSize: 100,
         pageToken: token,
         signInState,
+        addedBy,
         ...(token ? {includeInvitations: false} : {}),
       }),
       "",
@@ -1799,7 +1812,7 @@ function useAdminAuthUsers(
       active = false;
       window.clearTimeout(safetyTimeout);
     };
-  }, [enabled, refreshToken, signInState]);
+  }, [addedBy, enabled, refreshToken, signInState]);
 
   const refresh = useCallback(() => {
     setRefreshToken((value) => value + 1);
@@ -1816,6 +1829,7 @@ function useAdminAuthUsers(
           pageToken: token,
           includeInvitations: false,
           signInState,
+          addedBy,
         }),
         pageToken,
       );
@@ -1833,7 +1847,7 @@ function useAdminAuthUsers(
     } finally {
       setLoadingMore(false);
     }
-  }, [enabled, loadingMore, pageToken, signInState]);
+  }, [addedBy, enabled, loadingMore, pageToken, signInState]);
 
   const searchAll = useCallback(
     async (search: string) => {
@@ -2188,9 +2202,11 @@ export function AdminConsole() {
   // list unless asked for.
   const [peopleSignInState, setPeopleSignInState] =
     useState<PeopleSignInState>("signed_in");
+  const [peopleAddedBy, setPeopleAddedBy] = useState<PeopleAddedBy>("all");
   const authUsers = useAdminAuthUsers(
     tabNeeds("people") && adminEmailVerified,
     peopleSignInState,
+    peopleAddedBy,
   );
   const carRows = previewMode ? previewData.cars : cars.rows;
   const shipmentRows = previewMode
@@ -2661,6 +2677,21 @@ export function AdminConsole() {
         </nav>
 
         <section className="content">
+          {activeTab === "today" && !previewMode && perms.tabs.includes("requests") && (
+            <>
+              <AdminDashboard
+                businessNames={businessNames}
+                firstName={text(profile?.fullName, "").trim().split(/\s+/)[0]}
+                metrics={todayMetrics}
+                navigate={(tab, view) => {
+                  if (tab === "support") setNotificationSupportView(view ?? "cases");
+                  setActiveTab(tab);
+                }}
+                waiting={laawolWaiting}
+              />
+              <h2 className="dash-records-title">Approvals and records</h2>
+            </>
+          )}
           {activeTab === "today" && (
             <Today
               metrics={todayMetrics}
@@ -2705,8 +2736,10 @@ export function AdminConsole() {
                 .filter(Boolean)
                 .join(" ")}
               navigate={setActiveTab}
+              urgentCard={previewMode ? null : <NobodyAnswered rows={waitingRequests.rows} />}
               waitingCard={
-                previewMode || !perms.can("support") ? null : (
+                // The dashboard above has it: To do, and WhatsApp to hand over.
+                previewMode || !perms.can("support") || perms.tabs.includes("requests") ? null : (
                   <LaawolWaitingCard
                     businessNames={businessNames}
                     onOpen={() => {
@@ -2742,6 +2775,13 @@ export function AdminConsole() {
               searchAllUsers={authUsers.searchAll}
               signInState={peopleSignInState}
               onSignInStateChange={setPeopleSignInState}
+              addedBy={peopleAddedBy}
+              onAddedByChange={(value) => {
+                setPeopleAddedBy(value);
+                setPeopleSignInState((current) =>
+                  signInStateForAddedBy(value, current),
+                );
+              }}
               runAction={runAction}
               canManage={perms.can("users")}
               canManageBusinesses={perms.can("businesses")}
@@ -2834,6 +2874,7 @@ export function AdminConsole() {
           )}
           {activeTab === "bills" && <AdminBillsView canPayOut={perms.can("finance")} previewMode={previewMode} />}
           {activeTab === "insights" && <AdminInsightsView previewMode={previewMode} />}
+          {activeTab === "requests" && <AdminRequestsView previewMode={previewMode} />}
           {activeTab === "waiting" && <AdminCountryWaitlistView previewMode={previewMode} />}
           {activeTab === "support" && (
             <SupportCasesPanel
@@ -3087,6 +3128,8 @@ function Today(props: {
   queueError: string;
   navigate: (tab: Tab) => void;
   /** WhatsApp waiting for Laawol (docs/WHATSAPP_WAITING.md); null without the support capability. */
+  /** Customers nobody answered: first, above everything else. */
+  urgentCard?: ReactNode;
   waitingCard?: ReactNode;
 }) {
   useEffect(() => {
@@ -3317,6 +3360,7 @@ function Today(props: {
         </div>
       </section>
 
+      {props.urgentCard}
       {props.waitingCard}
 
       <section className="kpi-grid">
@@ -3682,6 +3726,8 @@ function UsersView({
   searchAllUsers,
   signInState,
   onSignInStateChange,
+  addedBy,
+  onAddedByChange,
   runAction,
   canManage,
   canManageBusinesses,
@@ -3704,6 +3750,8 @@ function UsersView({
   searchAllUsers: (search: string) => void;
   signInState: PeopleSignInState;
   onSignInStateChange: (state: PeopleSignInState) => void;
+  addedBy: PeopleAddedBy;
+  onAddedByChange: (addedBy: PeopleAddedBy) => void;
   runAction: ActionRunner;
   canManage: boolean;
   canManageBusinesses: boolean;
@@ -3729,7 +3777,12 @@ function UsersView({
   } | null>(null);
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return filterPeopleBySignIn(users, signInState, needle.length > 0).filter((item) => {
+    const searching = needle.length > 0;
+    return filterPeopleByAddedBy(
+      filterPeopleBySignIn(users, signInState, searching),
+      addedBy,
+      searching,
+    ).filter((item) => {
       const kind = peoplePersonKind(item);
       const status = peoplePersonStatus(item);
       if (
@@ -3759,7 +3812,7 @@ function UsersView({
         .join(" ")
         .includes(needle);
     });
-  }, [personStatus, personType, search, signInState, users]);
+  }, [addedBy, personStatus, personType, search, signInState, users]);
   const selectedPerson =
     filtered.find((item) => peoplePersonId(item) === selectedPersonId) ??
     filtered[0] ??
@@ -4058,6 +4111,22 @@ function UsersView({
           </select>
         </label>
         <label>
+          <span>How they joined</span>
+          <select
+            aria-label="Filter by how they joined"
+            value={addedBy}
+            onChange={(event) =>
+              onAddedByChange(event.target.value as PeopleAddedBy)
+            }
+          >
+            {PEOPLE_ADDED_BY.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           <span>Sign-in</span>
           <select
             aria-label="Filter by sign-in"
@@ -4140,7 +4209,15 @@ function UsersView({
           <div className="people-master-head">
             <div>
               <strong>Directory</strong>
-              <span>{filtered.length} people</span>
+              <span>
+                <span>{filtered.length} people</span>
+                {hasMore && (
+                  <>
+                    {" · "}
+                    <span>more to load</span>
+                  </>
+                )}
+              </span>
             </div>
             <span className="status-pill compact">All account types</span>
           </div>
@@ -4502,6 +4579,19 @@ function PersonDetailWorkspace({
                   : user.hasAuth === true
                     ? "Firebase Auth"
                     : "Not reported"}
+              </dd>
+            </div>
+            <div>
+              <dt>How they joined</dt>
+              <dd>
+                {text(user.addedByBusinessName, "") ? (
+                  <>
+                    <span>Added by</span>{" "}
+                    <span data-no-translate>{text(user.addedByBusinessName, "")}</span>
+                  </>
+                ) : (
+                  personAddedByLabel(user) || "Not reported"
+                )}
               </dd>
             </div>
             <div>
@@ -5616,6 +5706,94 @@ const settingsSections: Array<{
   {id: "notifications", label: "Notifications", hint: "Delivery and preferences"},
 ];
 
+// One switch for every business (docs/HIDE_BARREL_PRICES.md): super admins
+// only, here and in the rules.
+function BarrelPricesSetting({
+  previewMode,
+  runAction,
+}: {
+  previewMode: boolean;
+  runAction: ActionRunner;
+}) {
+  const { barrels, names } = useBarrelPriceSwitch(previewMode);
+  return (
+    <Panel title="What customers see before they send" icon={<Package size={18} />}>
+      <div className="hidden-switches">
+        <h3>Barrel prices</h3>
+        <p className="panel-lede">
+          When hidden, customers still choose a barrel. They see the price after
+          they send the request, and accept it. This is for all businesses.
+        </p>
+        <HiddenSwitch
+          label="Barrel prices"
+          onSave={previewMode ? undefined : saveBarrelPricesHidden}
+          runAction={runAction}
+          state={barrels}
+          words={barrelPriceSwitchWords(barrels === "hidden")}
+        />
+        <h3>Company names</h3>
+        <p className="panel-lede">
+          When hidden, guests do not choose a company. Their request goes to
+          every company that can take it, and they see the ones that send a
+          price. Customers signed in to an account still see the companies and
+          choose.
+        </p>
+        <HiddenSwitch
+          label="Company names"
+          onSave={previewMode ? undefined : saveBusinessNamesHidden}
+          runAction={runAction}
+          state={names}
+          words={businessNameSwitchWords(names === "hidden")}
+        />
+      </div>
+    </Panel>
+  );
+}
+
+/** One of the two switches: what it says now, and its one button. */
+function HiddenSwitch({
+  label,
+  onSave,
+  runAction,
+  state,
+  words,
+}: {
+  label: string;
+  onSave?: (hidden: boolean) => Promise<void>;
+  runAction: ActionRunner;
+  state: BarrelPriceSwitchState;
+  words: BarrelPriceSwitchWords;
+}) {
+  const known = state === "hidden" || state === "shown";
+  return (
+    <div className="inventory-service-switch" role="group" aria-label={label}>
+      <span
+        className={`status-pill compact ${state === "failed" ? "warning" : state === "shown" ? "ok" : "muted"}`}
+        role="status"
+      >
+        {known
+          ? words.state
+          : state === "failed"
+            ? "Could not load this setting. Reload the page."
+            : "Loading settings…"}
+      </span>
+      <button
+        className="secondary-button"
+        disabled={!known}
+        onClick={() =>
+          runAction(words.done, async () => onSave?.(state !== "hidden"), {
+            confirm: words.confirm,
+            confirmFr: words.confirmFr,
+          })
+        }
+        type="button"
+      >
+        {words.button}
+      </button>
+    </div>
+  );
+}
+
 function MoreSettings({
   businesses,
   currentUserId,
@@ -6029,6 +6207,12 @@ function MoreSettings({
 
   return (
     <>
+      {section === "platform" &&
+        resolveAdminRoleKey(profile?.adminRole, previewMode) ===
+          "superAdmin" && (
+          <BarrelPricesSetting previewMode={previewMode} runAction={runAction} />
+        )}
+
       {section === "platform" && (
       <Panel
         title="Feature availability"
@@ -10345,6 +10529,17 @@ function BusinessWorkspace({
     )(setBusinessInventoryRequest(business.id, enabled));
   }
 
+  // Air: customers sending by air are offered this business for every country
+  // it has on. It also turns on by itself with its first flight or its first
+  // air price. The rules let only a super admin write the business record.
+  const airOn = shipsByAirOf(business);
+  async function switchAirShipping(enabled: boolean) {
+    await updateDoc(doc(db, "businesses", business.id), {
+      shipsByAir: enabled,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
   // Fleet (TLC plate leasing, docs/FLEET.md): platform admins only, on the server too.
   const fleetOn = fleetEnabled(business);
   async function switchFleetService(enabled: boolean) {
@@ -10525,6 +10720,41 @@ function BusinessWorkspace({
                 type="button"
               >
                 {fleetOn ? "Switch Fleet off" : "Switch Fleet on"}
+              </button>
+            </div>
+          )}
+          {!inferred && isSuperAdmin && (
+            <div
+              className="inventory-service-switch"
+              role="group"
+              aria-label="Air shipping"
+            >
+              <span>Air shipping</span>
+              <span
+                className={`status-pill compact ${airOn ? "ok" : "muted"}`}
+              >
+                {airOn ? "Air is on" : "Air is off"}
+              </span>
+              <button
+                className="secondary-button"
+                onClick={() =>
+                  runAction(
+                    airOn ? "Air switched off" : "Air switched on",
+                    () => switchAirShipping(!airOn),
+                    airOn ?
+                      {
+                        confirm: `Switch Air off for ${text(business.name, business.id)}? Customers sending by air will no longer be offered this business, unless its price list has air prices. Nothing is deleted.`,
+                        confirmFr: `Désactiver l’avion pour ${text(business.name, business.id)} ? Les clients qui envoient par avion ne verront plus cette entreprise, sauf si sa liste de prix contient des prix par avion. Rien n’est supprimé.`,
+                      } :
+                      {
+                        confirm: `Switch Air on for ${text(business.name, business.id)}? Customers sending by air can choose it for every country it ships to. Without air prices, it answers each request with its price.`,
+                        confirmFr: `Activer l’avion pour ${text(business.name, business.id)} ? Les clients qui envoient par avion pourront la choisir pour chaque pays qu’elle dessert. Sans prix par avion, elle répond à chaque demande avec son prix.`,
+                      },
+                  )
+                }
+                type="button"
+              >
+                {airOn ? "Switch Air off" : "Switch Air on"}
               </button>
             </div>
           )}
@@ -14236,6 +14466,7 @@ function tabLabel(tab: Tab) {
     volume: "Volume",
     bills: "Bills",
     insights: "Insights",
+    requests: "Requests",
     waiting: "Waiting for a country",
     support: "Support",
     website: "Website",
@@ -14255,6 +14486,7 @@ function tabHint(tab: Tab) {
     volume: "Pieces and containers by month",
     bills: "What businesses owe Laawol",
     insights: "What works, worked out nightly",
+    requests: "Who asked, and what happened",
     waiting: "Asked to be told when we ship there",
     support: "Escalated cases",
     website: "Site content",
@@ -14275,6 +14507,7 @@ function tabIcon(tab: Tab) {
     volume: <BarChart3 {...props} />,
     bills: <Receipt {...props} />,
     insights: <Lightbulb {...props} />,
+    requests: <Package {...props} />,
     waiting: <Globe2 {...props} />,
     support: <LifeBuoy {...props} />,
     website: <Store {...props} />,

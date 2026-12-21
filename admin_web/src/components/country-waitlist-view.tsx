@@ -140,7 +140,7 @@ export function AdminCountryWaitlistView({ previewMode }: { previewMode: boolean
                 <tbody>
                   {people.map((person) => (
                     <tr key={person.id}>
-                      <th scope="row"><span data-no-translate>{person.name}</span></th>
+                      <th scope="row"><span data-no-translate>{person.name || "—"}</span></th>
                       <td><span data-no-translate>{person.phone}</span></td>
                       <td><span>{kindText(person.itemKind)}</span></td>
                       <td><span data-no-translate>{person.fromText}</span></td>

@@ -326,7 +326,7 @@ const INVITE_ERRORS: Record<string, Record<PointsLang, string>> = {
   invite_code_invalid: { en: "That code is not right. Check it and try again.", fr: "Ce code n'est pas valide. Vérifiez-le et réessayez." },
   invite_own_code: { en: "That is your own code.", fr: "C'est votre propre code." },
   invite_already_set: { en: "You already used an invite code.", fr: "Vous avez déjà utilisé un code d'invitation." },
-  invite_phone_required: { en: "Sign in with your phone number to use an invite code.", fr: "Connectez-vous avec votre numéro de téléphone pour utiliser un code d'invitation." },
+  invite_phone_required: { en: "First confirm your phone number. It is added to this same account, no need to sign out.", fr: "Confirmez d'abord votre numéro de téléphone. Il est ajouté à ce même compte, inutile de vous déconnecter." },
   invite_not_new: { en: "Invite codes are for new customers, before a first package.", fr: "Les codes d'invitation sont pour les nouveaux clients, avant un premier colis." },
 };
 

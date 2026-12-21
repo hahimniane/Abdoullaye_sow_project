@@ -13,8 +13,10 @@ import {
   type CompareRow,
   type SendDraft,
   type SendPiece,
+  type ShipMode,
 } from "./package-compare.ts";
-import { areaText, e164, moneyText, type Lang } from "./package-requests.ts";
+import { carsOffered } from "./package-cars.ts";
+import { areaText, e164, moneyText, type Lang, type RequestOption } from "./package-requests.ts";
 
 /** An ask is for 2 to 20 businesses (the server's MIN/MAX_BUSINESSES). */
 export const ASK_MIN_BUSINESSES = 2;
@@ -211,9 +213,8 @@ export function namesText(names: readonly string[], lang: Lang): string {
 // What is sent.
 // ---------------------------------------------------------------------------
 
-export type AskPayload = {
+type AskCommon = {
   ask: true;
-  businessIds: string[];
   destinationCountryId: string;
   handoff: string;
   shipMode: string;
@@ -221,12 +222,18 @@ export type AskPayload = {
   pickup?: { address: string };
   sender: { name: string; phoneE164: string };
   receiver: { name: string; phoneE164: string };
-  piecesByBusiness: Record<string, SendPiece[]>;
-  photoBusinessId: string;
   photoLater?: true;
   language: Lang;
   idempotencyKey: string;
 };
+
+export type AskPayload = AskCommon & {
+  businessIds: string[];
+  piecesByBusiness: Record<string, SendPiece[]>;
+  photoBusinessId: string;
+};
+
+export type AskAllPayload = AskCommon & { askAll: true; pieces: SendPiece[]; photoBusinessId: string };
 
 /**
  * The `submitPackageRequest {ask: true}` payload (contract §5.2): the basket
@@ -243,8 +250,17 @@ export function askPayload(
   const piecesByBusiness: Record<string, SendPiece[]> = {};
   for (const row of ticked) piecesByBusiness[row.businessId] = piecesFor(draft.lines, row.option, draft.shipMode);
   return {
-    ask: true,
+    ...askCommon(draft, extra),
     businessIds,
+    piecesByBusiness,
+    photoBusinessId: extra.photoBusinessId || businessIds[0] || "",
+  };
+}
+
+/** What every ask says, whoever it goes to. */
+function askCommon(draft: SendDraft, extra: { lang: Lang; idempotencyKey: string; photoLater?: boolean }): AskCommon {
+  return {
+    ask: true,
     destinationCountryId: draft.countryId,
     handoff: draft.handoff,
     shipMode: draft.shipMode,
@@ -252,12 +268,58 @@ export function askPayload(
     ...(draft.handoff === "collect" ? { pickup: { address: draft.pickupAddress.trim() } } : {}),
     sender: { name: draft.senderName.trim(), phoneE164: e164(draft.senderPhone) },
     receiver: { name: draft.receiverName.trim(), phoneE164: e164(draft.receiverPhone) },
-    piecesByBusiness,
-    photoBusinessId: extra.photoBusinessId || businessIds[0] || "",
     ...(extra.photoLater ? { photoLater: true as const } : {}),
     language: extra.lang,
     idempotencyKey: extra.idempotencyKey,
   };
+}
+
+/**
+ * The ask when company names are hidden (docs/HIDE_BUSINESS_NAMES.md): one basket and no company, because the
+ * server chooses who is asked. `options` are the rows of the chosen country and mode, which name nobody.
+ */
+export function askAllPayload(
+  draft: SendDraft,
+  options: readonly RequestOption[],
+  extra: { lang: Lang; idempotencyKey: string; photoLater?: boolean },
+): AskAllPayload {
+  const any = anyCompany(options, draft.shipMode);
+  return {
+    ...askCommon(draft, extra),
+    askAll: true,
+    pieces: any ? piecesFor(draft.lines, any, draft.shipMode) : [],
+    photoBusinessId: ASK_ALL_PHOTOS,
+  };
+}
+
+/** The folder of an ask-all's photos: the server copies them to the companies it asks. */
+export const ASK_ALL_PHOTOS = "all";
+
+/** The nameless rows of one country and mode read as one: everything some company there takes. Null without any. */
+export function anyCompany(options: readonly RequestOption[], mode: ShipMode): RequestOption | null {
+  if (options.length === 0) return null;
+  const base = options.find((option) => option.carsOnly !== true) ?? options[0];
+  const routes = options.map((option) => option.routes?.[mode]).filter((route) => route !== null && route !== undefined);
+  const items = new Map(routes.flatMap((route) => route.items).map((item) => [item.id, item]));
+  const route = { items: [...items.values()], perLbCents: {}, boxPricesCents: {}, weightCategories: [...new Set(routes.flatMap((r) => r.weightCategories ?? []))] };
+  return {
+    ...base,
+    takesCars: carsOffered(options, mode),
+    carsOnly: options.every((option) => option.carsOnly === true),
+    routes: { sea: mode === "sea" ? route : null, air: mode === "air" ? route : null },
+  };
+}
+
+/** The last step's words when company names are hidden: who gets it, and when the customer learns their name. */
+export function askAllText(lang: Lang): string {
+  return lang === "fr"
+    ? "Laawol envoie votre demande à des entreprises d’envoi approuvées. Elles répondent avec un prix. Vous voyez leur nom avec leur prix."
+    : "Laawol sends your request to approved shipping companies. They answer with a price. You see their name with their price.";
+}
+
+/** The last step's heading when company names are hidden. */
+export function askAllHeading(lang: Lang): string {
+  return lang === "fr" ? "Recevez vos prix" : "Get your prices";
 }
 
 /** The server's answer to an ask (contract §5.2). */
@@ -266,6 +328,8 @@ export type AskSent = {
   ask: true;
   askId: string;
   token: string;
+  /** The server chose who to ask and does not say whom or how many: `count` is 0, `skipped` empty. */
+  namesHidden?: boolean;
   count: number;
   pricedCount: number;
   lowestCents: number | null;
@@ -285,6 +349,7 @@ export function readAskSent(value: unknown): AskSent | null {
     ask: true,
     askId: typeof v.askId === "string" ? v.askId : "",
     token,
+    ...(v.namesHidden === true ? { namesHidden: true } : {}),
     count: number(v.count),
     pricedCount: number(v.pricedCount),
     lowestCents: Number.isInteger(v.lowestCents) ? (v.lowestCents as number) : null,
@@ -320,9 +385,13 @@ export function skippedNames(ticked: readonly Pick<CompareRow, "businessId" | "b
   return ticked.filter((row) => skipped.has(row.businessId)).map((row) => row.businessName);
 }
 
-/** "2 have a price" and the lowest, for the sent screen (never "2 of 4"). */
-export function sentPricesText(sent: Pick<AskSent, "pricedCount" | "lowestCents">, lang: Lang): string {
+/** "2 have a price" and the lowest, for the sent screen (never "2 of 4"); with company names hidden, no number of them. */
+export function sentPricesText(sent: Pick<AskSent, "pricedCount" | "lowestCents" | "namesHidden">, lang: Lang): string {
   const fr = lang === "fr";
+  if (sent.namesHidden && sent.pricedCount > 0) {
+    const ready = fr ? "Un premier prix est arrivé" : "A first price is in";
+    return sent.lowestCents === null ? ready : `${ready}${fr ? " : " : ": "}${moneyText(sent.lowestCents, lang)}`;
+  }
   if (sent.pricedCount <= 0) return fr ? "Aucun prix pour l’instant" : "No price yet";
   const base = fr
     ? `${sent.pricedCount} ${sent.pricedCount > 1 ? "ont" : "a"} un prix`

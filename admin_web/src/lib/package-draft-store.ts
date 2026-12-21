@@ -13,7 +13,7 @@
  * the storage does (private mode, full disk, hand-edited values).
  */
 
-import { INSIDE_ELECTRONICS, INSIDE_LIMIT, isInsideId, type InsideDraft } from "./package-inside.ts";
+import { INSIDE_ELECTRONICS, INSIDE_LIMIT, isCondition, isInsideId, type InsideDraft } from "./package-inside.ts";
 import { isBoxSizeId } from "./package-box.ts";
 import {
   buildCatalog,
@@ -30,6 +30,7 @@ import {
   type ShipMode,
 } from "./package-compare.ts";
 import { carsOffered } from "./package-cars.ts";
+import { needsWaitlist } from "./country-waitlist.ts";
 import { dateKeyValid, todayKeyIn, type RequestOption } from "./package-requests.ts";
 
 /** The storage key prefix; the scope follows. Bump the version when the shape changes. */
@@ -177,6 +178,7 @@ function readInsideDraft(raw: unknown): InsideDraft | null {
   const counts: InsideDraft["counts"] = {};
   const paid: InsideDraft["paid"] = {};
   const model: NonNullable<InsideDraft["model"]> = {};
+  const condition: NonNullable<InsideDraft["condition"]> = {};
   for (const id of INSIDE_ELECTRONICS) {
     const n = isRow(raw.counts) ? int(raw.counts[id], 1, INSIDE_LIMIT.quantity) : null;
     if (n !== null) counts[id] = n;
@@ -184,12 +186,15 @@ function readInsideDraft(raw: unknown): InsideDraft | null {
     if (typed !== null) paid[id] = typed;
     const which = isRow(raw.model) ? str(raw.model[id]) : null;
     if (which) model[id] = which.slice(0, INSIDE_LIMIT.model);
+    const state = isRow(raw.condition) ? raw.condition[id] : null;
+    if (isCondition(state)) condition[id] = state;
   }
   return {
     picks,
     counts,
     paid,
     ...(Object.keys(model).length ? { model } : {}),
+    ...(Object.keys(condition).length ? { condition } : {}),
     otherText: str(raw.otherText) ?? "",
     weight: str(raw.weight) ?? "",
     weightUnit: raw.weightUnit === "kg" ? "kg" : "lb",
@@ -311,6 +316,10 @@ export type RestoreContext = {
   onlyBusinessId: string;
   sender: { name?: string; phone?: string };
   nowMs: number;
+  /** A language switch: the customer is still on a country nobody ships to yet ("We’re working on it"). */
+  keepUncovered?: boolean;
+  /** Company names are hidden (docs/HIDE_BUSINESS_NAMES.md): no comparison and no day to pick, "handoff" leads to "people". */
+  namesHidden?: boolean;
 };
 
 export type Restored = { draft: SendDraft; step: DraftStep; dropped: boolean };
@@ -333,7 +342,8 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   const sender = { name: saved.senderName || ctx.sender.name || "", phone: saved.senderPhone || ctx.sender.phone || "" };
   const base = { ...emptySendDraft(sender), receiverName: saved.receiverName, receiverPhone: saved.receiverPhone, businessId: ctx.onlyBusinessId };
   if (!ctx.options.some((option) => option.country.id === saved.countryId)) {
-    return { draft: base, step: "where", dropped: saved.lines.length > 0 };
+    const uncovered = ctx.keepUncovered === true && !ctx.onlyBusinessId && needsWaitlist(ctx.options, saved.countryId);
+    return { draft: uncovered ? { ...base, countryId: saved.countryId } : base, step: "where", dropped: saved.lines.length > 0 };
   }
   // The mode first: where nobody ships by sea any more, start on Air.
   let mode: ShipMode = saved.shipMode;
@@ -344,7 +354,7 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   }
   const modeOpts = modeOptions(ctx.options, saved.countryId, mode);
   const catalog = buildCatalog(modeOpts, mode, catalogWeightUnit(modeOpts, ctx.onlyBusinessId));
-  const carsOk = carsOffered(modeOpts);
+  const carsOk = carsOffered(modeOpts, mode);
   const keep = (line: BasketLine): boolean => {
     switch (line.type) {
       case "item": return catalog.items.some((entry) => entry.key === line.catalogKey);
@@ -373,6 +383,15 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
     pickupNote: saved.pickupNote,
     businessId: ctx.onlyBusinessId || saved.businessId,
   };
+
+  // Nobody to choose and no day to pick: who is asked is the server's answer, the day comes after a price.
+  if (ctx.namesHidden && !ctx.onlyBusinessId) {
+    draft = { ...draft, businessId: "", locationId: "", plannedDate: "", plannedWindow: "", pickupDate: "", pickupWindow: "" };
+    const open: DraftStep = dropped || itemsProblems(lines, mode).length > 0 ? "items" : handoffProblems(draft).length > 0 ? "handoff" : "people";
+    // A form kept on a step this path does not have had answered everything before it.
+    const reached: DraftStep = loaded.step === "compare" || loaded.step === "when" ? "people" : loaded.step;
+    return { draft, step: stepIndex(reached) < stepIndex(open) ? reached : open, dropped };
+  }
 
   // The business: still among those that take this basket, and not blocked.
   const rows = draft.handoff ? compareRows(ctx.options, { countryId: draft.countryId, mode, lines, handoff: draft.handoff, quotes: [] }) : [];

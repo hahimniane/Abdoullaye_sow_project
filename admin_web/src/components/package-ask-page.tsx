@@ -40,8 +40,7 @@ import {
   chosenPlanText,
   chosenSteps,
   endedText,
-  answerByText,
-  chooseUntilText,
+  deadlinesText,
   isoMs,
   loadPayload,
   mayChoose,
@@ -62,6 +61,8 @@ import {
   whenHeadingText,
   youChoseText,
   leavesOutText,
+  leftOutText,
+  offerName,
   questionText,
   questionWantsPhoto,
   questionWantsWords,
@@ -349,6 +350,7 @@ export function PackageAskPage({ token }: { token: string }) {
         <p className="pkr-sent-total" data-no-translate>{offerPriceText(choosing, lang)}</p>
         <SavingNote clarity={choosing.clarity} lang={lang} totalCents={choosing.totalCents} />
         <ForAllNote clarity={choosing.clarity} />
+        {leftOutText(choosing, lang) && <p className="pkr-banner warn" data-no-translate role="status">{leftOutText(choosing, lang)}</p>}
         {choosing.declined.length > 0 && <p className="pkr-banner warn" data-no-translate role="status">{leavesOutText(choosing, lang)}</p>}
         <PriceRaiseNote lang={lang} raises={choosing.raises} totalCents={choosing.totalCents} />
         {view.photoAskOpen && <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} />}
@@ -519,12 +521,16 @@ export function PackageAskPage({ token }: { token: string }) {
           )}
           {noPrices && <a className="secondary-button" href="/?service=barrel">Start a new request</a>}
         </div>
-        {view.canAskAgain && !view.nextAskToken && <p className="pkr-hint">Sends the same request to the same businesses. Nothing to retype.</p>}
+        {view.canAskAgain && !view.nextAskToken && (view.namesHidden
+          ? <p className="pkr-hint">Sends the same request again. Nothing to retype.</p>
+          : <p className="pkr-hint">Sends the same request to the same businesses. Nothing to retype.</p>)}
       </section>
     );
   }
 
   // ---- Your prices -----------------------------------------------------------
+  // Company names are hidden and none sent a price yet: nothing to sort or choose (docs/HIDE_BUSINESS_NAMES.md).
+  const stillAsking = view.namesHidden === true && view.pricedCount <= 0;
   return (
     <section className="pkr-card pkr-ask" aria-busy={loading}>
       {switching && (
@@ -534,20 +540,24 @@ export function PackageAskPage({ token }: { token: string }) {
         <h1 className="pkr-ask-title" ref={headingRef} tabIndex={-1}>Your prices</h1>
         <p className="pkr-lede" data-no-translate>{answeredText(view, lang)}</p>
         <p className="pkr-hint" data-no-translate>{[itemsText(view, lang), country].filter(Boolean).join(" · ")}</p>
-        <p className="pkr-hint" data-no-translate>{[answerByText(isoMs(view.answerBy), lang), chooseUntilText(endsMs, lang)].filter(Boolean).join(" ")}</p>
-        {left && (
+        {deadlinesText(view, isoMs(view.answerBy), endsMs, lang) && <p className="pkr-hint" data-no-translate>{deadlinesText(view, isoMs(view.answerBy), endsMs, lang)}</p>}
+        {left && !stillAsking && (
           <p className="pkr-ask-left"><Clock3 aria-hidden="true" size={16} /> <span data-no-translate>{left}</span></p>
         )}
       </header>
       {changed && <p className="pkr-banner warn" role="status">The price changed. See the new price below.</p>}
-      <div aria-label="Sort prices" className="pkr-ask-sort" role="group">
-        {OFFER_SORTS.map((key) => (
-          <button aria-pressed={sort === key} className={sort === key ? "active" : ""} key={key} onClick={() => setSort(key)} type="button">{OFFER_SORT_LABELS[key]}</button>
-        ))}
-      </div>
+      {/* One price has no order to choose. */}
+      {view.pricedCount > 1 && (
+        <div aria-label="Sort prices" className="pkr-ask-sort" role="group">
+          {OFFER_SORTS.map((key) => (
+            <button aria-pressed={sort === key} className={sort === key ? "active" : ""} key={key} onClick={() => setSort(key)} type="button">{OFFER_SORT_LABELS[key]}</button>
+          ))}
+        </div>
+      )}
       <ul className="pkr-ask-cards">
         {sorted.map((offer) => {
-          const label = offerLabel(offer);
+          // "A company asks": it has no price yet, so no name and nothing else about it.
+          const label = offer.anonymous ? "" : offerLabel(offer);
           const badge = badges[offer.requestId] ?? "";
           const meta = offerMetaText(offer, lang, plannedDayText);
           const pickup = offerPickupText(offer, view.handoff, lang);
@@ -563,7 +573,7 @@ export function PackageAskPage({ token }: { token: string }) {
                   )}
                 </span>
                 <span className="pkr-compare-body">
-                  <strong data-no-translate>{offer.businessName}</strong>
+                  <strong data-no-translate>{offerName(offer, lang)}</strong>
                   {meta && (
                     <small data-no-translate>
                       {offer.rating !== null && <Star aria-hidden="true" size={12} />} {meta.replace(/^★ /, "")}
@@ -582,6 +592,9 @@ export function PackageAskPage({ token }: { token: string }) {
                   label && <span className="pkr-ask-label">{label === "waiting" && <Clock3 aria-hidden="true" size={14} />} {OFFER_LABEL_TEXT[label]}</span>
                 )}
               </div>
+              {offer.totalCents !== null && offer.state !== "declined" && leftOutText(offer, lang) && (
+                <p className="pkr-ask-takes" data-no-translate>{leftOutText(offer, lang)}</p>
+              )}
               {offer.totalCents !== null && offer.state !== "declined" && takesText(offer, lang) && (
                 <p className="pkr-ask-takes" data-no-translate>{takesText(offer, lang)}</p>
               )}
@@ -593,7 +606,7 @@ export function PackageAskPage({ token }: { token: string }) {
               {offer.state !== "declined" && offer.messages && (offer.messages.open || offer.messages.count > 0) && (
                 <TalkButton
                   base={{ requestId: offer.requestId, businessId: offer.businessId, token, askId: view.id }}
-                  businessName={offer.businessName}
+                  businessName={offerName(offer, lang)}
                   chosenBusiness={offer.messages.closedReason === "chosen_other" ? view.chosen?.businessName ?? "" : ""}
                   hidePhone={!view.chosen}
                   lang={lang}
@@ -622,7 +635,7 @@ export function PackageAskPage({ token }: { token: string }) {
               )}
               {offer.questions.map((q) => (
                 <div className="pkr-ask-question" key={q.id}>
-                  <small data-no-translate>{questionFromText(offer.businessName, lang)}</small>
+                  <small data-no-translate>{questionFromText(offerName(offer, lang), lang)}</small>
                   <p data-no-translate>{questionText(q, lang)}</p>
                   {q.answer && <p className="pkr-hint"><span>Your answer:</span> <span data-no-translate>{q.answer}</span></p>}
                   {q.photo && <p className="pkr-hint">Photo sent. Thank you.</p>}
@@ -656,7 +669,7 @@ export function PackageAskPage({ token }: { token: string }) {
       {/* Below the prices, never above them: the prices are why the visitor came. */}
       <GetAppBanner askToken={token} variant="prices" />
       <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
-      <p className="pkr-hint">When you choose, the other businesses are told for you.</p>
+      {!stillAsking && <p className="pkr-hint">When you choose, the other businesses are told for you.</p>}
       {errorLine}
       {view.canCancel && !cancelling && (
         <div className="pkr-actions">

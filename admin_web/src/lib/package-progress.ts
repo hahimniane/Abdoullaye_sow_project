@@ -14,9 +14,12 @@ export type ProgressStep = "where" | "items" | "handoff" | "compare" | "when" | 
 export type ProgressPath = {
   /** The form was opened from one business's own link: no comparison. */
   viaBusiness: boolean;
+  /** Company names are hidden (docs/HIDE_BUSINESS_NAMES.md): nothing to compare, and the day comes after a price. */
+  namesHidden?: boolean;
 };
 
 export function progressPath(path: ProgressPath): ProgressStep[] {
+  if (path.namesHidden && !path.viaBusiness) return ["where", "items", "handoff", "people"];
   return ["where", "items", "handoff", ...(path.viaBusiness ? [] : (["compare"] as const)), "when", "people"];
 }
 

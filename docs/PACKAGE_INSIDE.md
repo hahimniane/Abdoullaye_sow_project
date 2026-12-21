@@ -15,6 +15,9 @@ as pictures to tap (more than one allowed):
   **What price did you buy it for?** (one item, in dollars). Required.
   **Which one?** (e.g. iPhone 13), optional, up to 40 characters (owner
   2026-12-18, after an Android air request said only "Telephone").
+  **New or second hand?** (owner 2026-12-19): two buttons, required like the
+  price. The price and weight boxes take figures only: letters never appear.
+  Continue goes to the first thing missing.
 - **Everything else** (weighed at drop-off): Clothes, Shoes, Food, Beauty
   products, Medicine, Other. **Other** asks for a few words (required).
   **Do you know the weight?** lb/kg, optional: with it the business can
@@ -28,7 +31,7 @@ package is stored as kind `box`.
 
 ```
 inside: {
-  electronics: [{id: "phone"|"laptop"|"tablet"|"electronics", quantity, paidCents, model?}],
+  electronics: [{id: "phone"|"laptop"|"tablet"|"electronics", quantity, paidCents, model?, condition?: "new"|"used"}],
   goods: ["clothes"|"shoes"|"food"|"beauty"|"medicine"|"other"],
   otherText?: string,            // only with "other"
   weight?: {value, unit: "lb"|"kg"}
@@ -42,6 +45,9 @@ $900 each · Clothes · about 40 lb"; the model in brackets only when typed), so
 still reads something true. Codes: `inside_invalid`, `inside_empty`,
 `inside_quantity_invalid`, `inside_paid_required`, `inside_paid_invalid`,
 `inside_other_required`, `weight_invalid`, `weight_kg_invalid`.
+
+`condition` is checked only when sent (app 1.0.45 and older do not send it):
+`inside_condition_invalid`; the form's own code is `inside_condition_required`.
 
 A client that sends no `inside` (app 1.0.43) still works with its typed
 description. A sea piece that sends `inside` keeps only its description.
@@ -60,3 +66,18 @@ drop-off." The generated description is hidden there (it says the same).
   `components/business/request-inside-detail.tsx`.
 - App: `lib/services/package_inside.dart` (to build, 1.0.44 branch).
 - WhatsApp "Send a package" Flow: not yet; it still asks for words.
+
+## Which phone (owner 2026-12-19)
+
+Under "Phone", "Which one?" is two drop-downs: the brand, then the model
+(`admin_web/src/lib/phone-catalog.ts`, `components/phone-picker.tsx`). What is
+sent is unchanged: `inside.model.phone`, as words ("Samsung Galaxy S24").
+"I don't know the model" sends the brand alone; "Not in the list" and "Another
+brand" open a box to type in. Optional. New phones go at the top of their group.
+
+## The real price (owner 2026-12-19)
+
+Some customers write $200 for a $400 phone to pay less. Under the price box:
+"If it gets lost, you cannot get back more than this price." That is a limit, not
+a promise: no business has agreed to pay a lost item back, so never word it as
+one. Staff get "See today's price", a search on the model only (`marketPriceUrl`).

@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { PackageInsidePicker } from "@/components/package-inside-picker";
 import { QuantityStepper } from "@/components/quantity-stepper";
@@ -133,7 +134,7 @@ export function WeightCategoriesGroup({ categories, lines, lang, weightUnit, onL
 }
 
 /** One "Package" (air: tap what is inside) or "Something else" (sea: say what it is), with its photos. */
-export function OtherLineCard({ line, sea, lang, sending, weightUnit, showErrors, shownItems, onRemove, onUpdateLine, onAddPhotos, onRemovePhoto }: {
+export function OtherLineCard({ line, sea, lang, sending, weightUnit, showErrors, shownItems, onRemove, onUpdateLine, onAddPhotos, onRemovePhoto, onOtherDone, otherQuestion }: {
   line: OtherLine;
   sea: boolean;
   lang: Lang;
@@ -147,9 +148,13 @@ export function OtherLineCard({ line, sea, lang, sending, weightUnit, showErrors
   onUpdateLine: (key: string, patch: (line: BasketLine) => BasketLine) => void;
   onAddPhotos: (files: FileList | null) => void;
   onRemovePhoto: (photoKey: string) => void;
+  /** The customer left "Something else": time to ask whether it is electronics (docs/AI_REQUEST_CHECK.md). */
+  onOtherDone?: () => void;
+  /** That question, shown inside the picker. */
+  otherQuestion?: ReactNode;
 }) {
   return (
-    <article className="pkr-piece">
+    <article className="pkr-piece" data-line-key={line.key}>
       <header>
         <strong>{sea ? "Something else" : "Package"}</strong>
         <button aria-label="Remove this piece" className="icon-button" disabled={sending} onClick={onRemove} type="button">
@@ -160,6 +165,7 @@ export function OtherLineCard({ line, sea, lang, sending, weightUnit, showErrors
         <label className="pkr-field">
           <span>What is it?</span>
           <input
+            data-check-field="description"
             maxLength={REQUEST_LIMITS.description}
             onChange={(event) => onUpdateLine(line.key, (row) => (row.type === "other" ? { ...row, description: event.target.value } : row))}
             placeholder="e.g. a TV, a generator, a mattress"
@@ -177,6 +183,8 @@ export function OtherLineCard({ line, sea, lang, sending, weightUnit, showErrors
           lang={lang}
           lineKey={line.key}
           onChange={(inside) => onUpdateLine(line.key, (row) => (row.type === "other" ? { ...row, inside } : row))}
+          onOtherDone={onOtherDone}
+          otherQuestion={otherQuestion}
           showErrors={showErrors}
           value={line.inside ?? emptyInside(weightUnit)}
         />

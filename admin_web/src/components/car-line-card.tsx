@@ -62,7 +62,7 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
   const vinBad = vinProblem(line.vin);
   const photoMissing = errors.includes("car_photo_required") && line.photos.length === 0;
   return (
-    <article className="pkr-piece pkr-car-line">
+    <article className="pkr-piece pkr-car-line" data-line-key={line.key}>
       <header>
         <span className="pkr-item-name">
           <strong>Car</strong>

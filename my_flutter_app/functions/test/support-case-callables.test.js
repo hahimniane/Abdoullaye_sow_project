@@ -128,6 +128,7 @@ describe("support case callable lifecycle", () => {
             relatedId: SHIPMENT_ID,
             subject: "Shipment help",
             message: "The pickup window was missed.",
+            language: "fr",
           },
         });
         const caseId = opened.caseId;
@@ -150,6 +151,14 @@ describe("support case callable lifecycle", () => {
         assert.equal(caseDoc.get("businessId"), BUSINESS_ID);
         assert.equal(caseDoc.get("status"), "waiting_for_business");
         assert.equal(caseDoc.get("lastMessageSenderRole"), "customer");
+        // Their words, not the French screen.
+        assert.equal(caseDoc.get("customerLanguage"), "en");
+        await functions.sendSupportMessage.run({
+          auth: {uid: CUSTOMER_UID},
+          data: {caseId, content: "Bonjour, mon colis ?", language: "en"},
+        });
+        caseDoc = await db.collection("supportCases").doc(caseId).get();
+        assert.equal(caseDoc.get("customerLanguage"), "fr");
 
         await assert.rejects(
             () => functions.sendSupportMessage.run({
@@ -167,6 +176,8 @@ describe("support case callable lifecycle", () => {
         assert.equal(caseDoc.get("status"), "waiting_for_customer");
         assert.equal(caseDoc.get("lastMessageSenderRole"), "business");
         assert.ok(caseDoc.get("lastBusinessMessageAt"));
+        assert.equal(caseDoc.get("customerLanguage"), "fr",
+            "a staff reply in English changes nothing");
 
         await functions.markSupportCaseRead.run({
           auth: {uid: CUSTOMER_UID},

@@ -22,6 +22,9 @@ import {
   paidText,
   readInsideWeight,
   readPaidIn,
+  isCondition,
+  CONDITION_WORDS,
+  type InsideCondition,
   type Inside,
   type InsideElectronicId,
   type PaidCurrency,
@@ -284,6 +287,8 @@ export type ToUsContents = {
   currency: Partial<Record<InsideElectronicId, PaidCurrency>>;
   /** "iPhone 13", optional. */
   model: Partial<Record<InsideElectronicId, string>>;
+  /** New or second hand, as tapped (required, like the USA -> Africa form). */
+  condition: Partial<Record<InsideElectronicId, InsideCondition>>;
   /** What "Other" is (required when Other > 0). */
   otherText: string;
   /** "About how heavy? (kg)", optional. */
@@ -291,7 +296,7 @@ export type ToUsContents = {
 };
 
 export function emptyContents(): ToUsContents {
-  return { counts: {}, paid: {}, currency: {}, model: {}, otherText: "", weightKg: "" };
+  return { counts: {}, paid: {}, currency: {}, model: {}, condition: {}, otherText: "", weightKg: "" };
 }
 
 export function contentCount(contents: ToUsContents, id: ContentId): number {
@@ -357,6 +362,7 @@ export function pricesProblems(contents: ToUsContents): string[] {
     const typed = String(contents.paid[id] ?? "").trim();
     if (!typed) add("inside_paid_required");
     else if (readPaidIn(typed, contents.currency[id]) === null) add("inside_paid_invalid");
+    if (!isCondition(contents.condition[id])) add("inside_condition_required");
     if (cleanModel(contents.model[id]).length > INSIDE_LIMIT.model) add("text_too_long");
   }
   return errors;
@@ -383,6 +389,7 @@ export function contentsInside(contents: ToUsContents, lang: Lang): Inside {
       paidCents: readPaidIn(String(contents.paid[id] ?? ""), contents.currency[id]) ?? 0,
       ...(contents.currency[id] === "GNF" ? { currency: "GNF" as const } : {}),
       ...(model ? { model } : {}),
+      ...(isCondition(contents.condition[id]) ? { condition: contents.condition[id] } : {}),
     };
   });
   const other = otherWords(contents, lang);
@@ -414,7 +421,8 @@ export function contentsLines(contents: ToUsContents, lang: Lang): string[] {
     const model = cleanModel(contents.model[elec]);
     const cents = readPaidIn(String(contents.paid[elec] ?? ""), contents.currency[elec]);
     const price = cents !== null ? paidText({ paidCents: cents, currency: contents.currency[elec] }, l) : "";
-    return [`${n} × ${model ? `${label} (${model})` : label}`, price].filter(Boolean).join(" · ");
+    const state = contents.condition[elec];
+    return [`${n} × ${model ? `${label} (${model})` : label}`, isCondition(state) ? CONDITION_WORDS[state][l] : "", price].filter(Boolean).join(" · ");
   });
 }
 
@@ -591,6 +599,8 @@ export const TO_US_ERROR_STEP: Record<string, ToUsStep> = {
   inside_empty: "items",
   inside_quantity_invalid: "items",
   inside_paid_required: "prices",
+  inside_condition_required: "prices",
+  inside_condition_invalid: "prices",
   inside_paid_invalid: "prices",
   inside_other_required: "items",
   weight_invalid: "items",
@@ -1002,7 +1012,7 @@ export function storedToUsRoute(business: unknown, originId = "guinea"): StoredT
 }
 
 /** What is missing before the route can be switched on (the server's codes, checked first here). */
-export function routeSettingsProblems(draft: RouteSettingsDraft, airPriced: boolean): string[] {
+export function routeSettingsProblems(draft: RouteSettingsDraft): string[] {
   const errors: string[] = [];
   if (draft.phone.trim() && !e164(draft.phone)) errors.push("dropoff_phone_invalid");
   if (draft.arrivalState && !stateCode(draft.arrivalState)) errors.push("arrival_state_invalid");
@@ -1010,7 +1020,6 @@ export function routeSettingsProblems(draft: RouteSettingsDraft, airPriced: bool
   if (!draft.address.trim()) errors.push("dropoff_address_required");
   if (!draft.arrivalCity.trim()) errors.push("arrival_city_required");
   if (!stateCode(draft.arrivalState) && !errors.includes("arrival_state_invalid")) errors.push("arrival_state_invalid");
-  if (!airPriced) errors.push("air_prices_required");
   return errors;
 }
 
@@ -1041,7 +1050,6 @@ export const TO_US_SETTINGS_MESSAGES: Record<string, string> = {
   dropoff_phone_invalid: "Enter the office phone with its country code.",
   arrival_city_required: "Enter the US city where packages arrive.",
   arrival_state_invalid: "Choose the US state where packages arrive.",
-  air_prices_required: "Add at least one air price for this route.",
   handover_invalid: "Choose pickup or mail it on.",
   mail_price_invalid: "Enter a mailing price between $0 and $10,000.",
   not_to_us: "This request is not a Guinea to USA request.",
@@ -1153,9 +1161,11 @@ function contentsFrom(raw: unknown): ToUsContents {
   const paid = asRow(row.paid);
   const currency = asRow(row.currency);
   const model = asRow(row.model);
+  const condition = asRow(row.condition);
   for (const id of INSIDE_ELECTRONICS) {
     if (paid[id]) out.paid[id] = text(paid[id], 20);
     if (currency[id] === "GNF" || currency[id] === "USD") out.currency[id] = currency[id] as PaidCurrency;
+    if (isCondition(condition[id])) out.condition[id] = condition[id];
     if (model[id]) out.model[id] = text(model[id], INSIDE_LIMIT.model);
   }
   out.otherText = text(row.otherText, INSIDE_LIMIT.otherText);

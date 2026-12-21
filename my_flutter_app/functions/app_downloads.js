@@ -30,6 +30,10 @@ const APP_DOWNLOADS_TYPE = "app_downloads";
 /** Server-only collections (firestore.rules denies every client). */
 const APP_DOWNLOAD_DAYS = "appDownloadDays";
 const APP_DOWNLOAD_STATE = "appDownloadState";
+/** appDownloadState/countries: where the downloads are from, all time. */
+const COUNTRIES_DOC = "countries";
+/** A store whose countries are not out yet is asked again this much later. */
+const COUNTRIES_RETRY_MS = 2 * 60 * 60 * 1000;
 
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
 
@@ -122,27 +126,44 @@ function appleReportUrl(key, day) {
  * of them, in France, on September 4 and 5, 2026, were not phones.
  *
  * @param {string} tsv The report.
- * @return {{first: number, again: number}}
+ * @return {{first: number, again: number, countries: Object<string, number>}}
+ *   `countries`: the first-time downloads by two-letter code.
  */
 function appleDay(tsv) {
   const [head, ...rows] = String(tsv || "").split(/\r?\n/)
       .filter((line) => line.trim()).map((line) => line.split("\t"));
   const at = (name) => (head || []).indexOf(name);
   const col = {app: at("Apple Identifier"), units: at("Units"),
-    type: at("Product Type Identifier"), device: at("Device")};
+    type: at("Product Type Identifier"), device: at("Device"),
+    country: at("Country Code")};
   if (col.app < 0 || col.units < 0 || col.type < 0) {
     throw new Error("Apple's report has changed shape.");
   }
-  const day = {first: 0, again: 0};
+  const day = {first: 0, again: 0, countries: {}};
   for (const row of rows) {
     if (text(row[col.app]) !== APPLE_APP_ID) continue;
     if (col.device >= 0 && text(row[col.device]) === "Desktop") continue;
     const units = Math.round(Number(row[col.units]) || 0);
     const type = text(row[col.type]);
-    if (/^(1|1F|1T|F1)$/.test(type)) day.first += units;
+    if (/^(1|1F|1T|F1)$/.test(type)) {
+      day.first += units;
+      addCountry(day.countries, row[col.country], units);
+    }
     if (/^(3|3F|3T|F3)$/.test(type)) day.again += units;
   }
   return day;
+}
+
+/**
+ * @param {Object<string, number>} countries Counts by code, added to.
+ * @param {*} raw The store's country; one it does not name is left out.
+ * @param {number} count Downloads.
+ * @return {void}
+ */
+function addCountry(countries, raw, count) {
+  const code = text(raw, 10).toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code) || code === "ZZ" || !count) return;
+  countries[code] = (countries[code] || 0) + count;
 }
 
 /**
@@ -158,12 +179,13 @@ function appleMiss(status, body) {
 }
 
 /**
- * Google's monthly file, by day. It is UTF-16 with a mark in front.
+ * A monthly file of Google's. It is UTF-16 with a mark in front.
  *
  * @param {Buffer} bytes The file.
- * @return {Object<string, {first: number}>} By date.
+ * @return {{rows: Array<Array<string>>, col: {day: number, app: number,
+ *   installs: number, country: number}}} Laawol's rows.
  */
-function playDays(bytes) {
+function playRows(bytes) {
   const buffer = Buffer.from(bytes || "");
   const csv = buffer[0] === 0xff && buffer[1] === 0xfe ?
     buffer.subarray(2).toString("utf16le") : buffer.toString("utf8");
@@ -173,18 +195,68 @@ function playDays(bytes) {
         cell.replace(/^"|"$/g, "").trim()));
   const at = (name) => (head || []).indexOf(name);
   const col = {day: at("Date"), app: at("Package Name"),
-    installs: at("Daily User Installs")};
+    installs: at("Daily User Installs"), country: at("Country")};
   if (col.day < 0 || col.installs < 0) {
     throw new Error("Google's report has changed shape.");
   }
+  return {col, rows: rows.filter((row) =>
+    (col.app < 0 || row[col.app] === PLAY_PACKAGE) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(row[col.day]))};
+}
+
+/**
+ * @param {Buffer} bytes Google's monthly overview.
+ * @return {Object<string, {first: number}>} By date.
+ */
+function playDays(bytes) {
+  const {rows, col} = playRows(bytes);
   const days = {};
   for (const row of rows) {
-    if (col.app >= 0 && row[col.app] !== PLAY_PACKAGE) continue;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row[col.day])) continue;
     days[row[col.day]] = {first:
       Math.max(0, Math.round(Number(row[col.installs]) || 0))};
   }
   return days;
+}
+
+/**
+ * @param {Buffer} bytes Google's monthly file by country.
+ * @return {Object<string, {countries: Object<string, number>}>} By date.
+ */
+function playCountryDays(bytes) {
+  const {rows, col} = playRows(bytes);
+  if (col.country < 0) throw new Error("Google's report has changed shape.");
+  const days = {};
+  for (const row of rows) {
+    const day = days[row[col.day]] = days[row[col.day]] || {countries: {}};
+    addCountry(day.countries, row[col.country],
+        Math.max(0, Math.round(Number(row[col.installs]) || 0)));
+  }
+  return days;
+}
+
+/**
+ * A store's countries with the days read added, each day once. Never past
+ * the totals' last day: the two always speak of the same days.
+ *
+ * @param {?object} store {through, byCountry} as kept.
+ * @param {Object<string, {countries: object}>} days Days by date.
+ * @param {string} through The last day of the store's totals.
+ * @return {{through: string, byCountry: Object<string, number>,
+ *   added: Array<{day: string, countries: object}>}}
+ */
+function mergeCountries(store, days, through) {
+  const next = {through: text(store?.through, 10),
+    byCountry: {...(store?.byCountry || {})}, added: []};
+  for (const day of Object.keys(days || {}).sort()) {
+    if (day <= next.through || day < FIRST_DAY || day > through) continue;
+    const countries = days[day].countries || {};
+    for (const [code, count] of Object.entries(countries)) {
+      next.byCountry[code] = (next.byCountry[code] || 0) + count;
+    }
+    next.through = day;
+    next.added.push({day, countries});
+  }
+  return next;
 }
 
 /**
@@ -206,10 +278,11 @@ function playMonths(fromDay, today) {
 
 /**
  * @param {string} month YYYYMM.
+ * @param {string} kind overview | country.
  * @return {string} The file's path in Google's bucket.
  */
-function playReportPath(month) {
-  return `stats/installs/installs_${PLAY_PACKAGE}_${month}_overview.csv`;
+function playReportPath(month, kind = "overview") {
+  return `stats/installs/installs_${PLAY_PACKAGE}_${month}_${kind}.csv`;
 }
 
 /**
@@ -311,5 +384,6 @@ module.exports = {
   APP_DOWNLOADS_TYPE, APP_DOWNLOAD_DAYS, APP_DOWNLOAD_STATE,
   newYorkTime, addDays, dayText, appleKeyOf, appleToken, appleReportUrl,
   appleDay, appleMiss, playDays, playMonths, playReportPath, summaryDue,
-  mergeStore, summaryMessage,
+  mergeStore, summaryMessage, COUNTRIES_DOC, COUNTRIES_RETRY_MS,
+  playCountryDays, mergeCountries,
 };

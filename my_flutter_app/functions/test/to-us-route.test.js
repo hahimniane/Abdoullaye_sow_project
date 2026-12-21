@@ -101,9 +101,23 @@ describe("route settings", () => {
   it("refuses an incomplete route that is on, with every reason", () => {
     const out = toUs.validateRouteSettings({originCountryId: "guinea", on: true,
       dropoff: {phoneE164: "123"}, arrival: {state: "Narnia"}});
-    assert.deepEqual(out.errors.sort(), ["air_prices_required", "arrival_city_required",
+    assert.deepEqual(out.errors.sort(), ["arrival_city_required",
       "arrival_state_invalid", "dropoff_address_required", "dropoff_phone_invalid"].sort());
     assert.equal(out.route, null);
+  });
+
+  it("a route can be on with no price list: it is offered, and the business prices each request", () => {
+    for (const air of [undefined, {items: [], perLbCents: {}}]) {
+      const out = toUs.validateRouteSettings(routeInput({air}));
+      assert.deepEqual(out.errors, []);
+      assert.equal(out.route.on, true);
+      assert.deepEqual(toUs.liveOriginIds({guinea: out.route}), ["guinea"]);
+      const option = toUs.routeOption({businessId: "k", originId: "guinea",
+        business: {status: "approved", name: "Keetah Wayz", toUsRoutes: {guinea: out.route}}});
+      assert.ok(option);
+      assert.deepEqual(option.routes.air.items, []);
+      assert.deepEqual(option.routes.air.perLbCents, {});
+    }
   });
 
   it("an off route may be saved half done; an unknown start country never", () => {
