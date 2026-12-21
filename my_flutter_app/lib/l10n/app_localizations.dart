@@ -45930,6 +45930,12 @@ abstract class AppLocalizations {
   /// **'Address suggestions'**
   String get adrSuggestionsLabel;
 
+  /// Inside "Talk with …" while the customer may not know the company name yet
+  ///
+  /// In en, this message translates to:
+  /// **'the company'**
+  String get rvmTheCompany;
+
   /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
   ///
   /// In en, this message translates to:

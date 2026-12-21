@@ -395,4 +395,11 @@ void main() {
       expect(service.calls.first.$2['businessId'], 'b1');
     });
   });
+
+  test('"talk with" while the company name is still hidden is a sentence', () {
+    final en = AppLocalizationsEn(), fr = AppLocalizationsFr();
+    expect(talkWithWords(fr, 'Une entreprise'), 'Parler avec l’entreprise');
+    expect(talkWithWords(en, 'A company'), 'Talk with the company');
+    expect(talkWithWords(fr, 'Keren'), 'Parler avec Keren');
+  });
 }

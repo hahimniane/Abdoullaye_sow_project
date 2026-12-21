@@ -27408,6 +27408,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adrSuggestionsLabel => 'Address suggestions';
 
   @override
+  String get rvmTheCompany => 'the company';
+
+  @override
   String rvmTalkWith(String business) {
     return 'Talk with $business';
   }

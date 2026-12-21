@@ -22,6 +22,15 @@ typedef RecordingReader = Future<Uint8List> Function(String path);
 
 Future<Uint8List> _readFile(String path) => File(path).readAsBytes();
 
+/// "Talk with {business}". While the name is hidden the screens pass "A
+/// company", and "Parler avec Une entreprise" is not French.
+String talkWithWords(AppLocalizations l10n, String business) =>
+    l10n.rvmTalkWith(
+      business == l10n.toUsFormACompany || business == l10n.hbnCompany
+          ? l10n.rvmTheCompany
+          : business,
+    );
+
 /// "Talk with {business}" (customer) or "Messages with the customer"
 /// (business), with a red dot while something is unread. 48 px tall.
 class RequestTalkButton extends StatelessWidget {
@@ -76,7 +85,7 @@ class RequestTalkButton extends StatelessWidget {
           label: Text(
             forBusiness
                 ? l10n.rvmBusinessTitle
-                : l10n.rvmTalkWith(businessName),
+                : talkWithWords(l10n, businessName),
           ),
         ),
       ),
@@ -407,7 +416,7 @@ class _RequestMessagesScreenState extends State<RequestMessagesScreen> {
       appBar: AppBar(
         title: Text(
           widget.asCustomer
-              ? l10n.rvmTalkWith(widget.businessName)
+              ? talkWithWords(l10n, widget.businessName)
               : l10n.rvmBusinessTitle,
         ),
       ),

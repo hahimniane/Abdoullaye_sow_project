@@ -15764,6 +15764,7 @@
   "@adrSearchInstead": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
   "adrSuggestionsLabel": "Suggestions d’adresse",
   "@adrSuggestionsLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "rvmTheCompany": "l’entreprise",
   "rvmTalkWith": "Parler avec {business}",
   "@rvmTalkWith": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)", "placeholders": {"business": {"type": "String"}}},
   "rvmBusinessTitle": "Messages avec le client",

@@ -27809,6 +27809,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get adrSuggestionsLabel => 'Suggestions d’adresse';
 
   @override
+  String get rvmTheCompany => 'l’entreprise';
+
+  @override
   String rvmTalkWith(String business) {
     return 'Parler avec $business';
   }

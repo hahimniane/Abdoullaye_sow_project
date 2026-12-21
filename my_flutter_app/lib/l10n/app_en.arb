@@ -15813,6 +15813,8 @@
   "@adrSearchInstead": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
   "adrSuggestionsLabel": "Address suggestions",
   "@adrSuggestionsLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "rvmTheCompany": "the company",
+  "@rvmTheCompany": {"description": "Inside \"Talk with …\" while the customer may not know the company name yet"},
   "rvmTalkWith": "Talk with {business}",
   "@rvmTalkWith": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)", "placeholders": {"business": {"type": "String"}}},
   "rvmBusinessTitle": "Messages with the customer",
