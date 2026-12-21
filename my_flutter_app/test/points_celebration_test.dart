@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -400,6 +402,72 @@ void main() {
       expect(find.byKey(const Key('points-earned-popup')), findsOneWidget);
       expect(find.text('+25 points'), findsOneWidget);
       expect(find.text('Rated Company B'), findsOneWidget);
+    });
+  });
+
+  // Owner 2026-12-20: a saved profile's +50 must show at once, with a cheer.
+  group('right after an action (profile saved)', () {
+    late Future<void> Function() realCheer;
+    var cheers = 0;
+    setUp(() {
+      realCheer = playPointsCheer;
+      cheers = 0;
+      playPointsCheer = () async => cheers++;
+    });
+    tearDown(() => playPointsCheer = realCheer);
+
+    testWidgets('reads the points, cheers and shows +50 over the screen', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        'points_celebrated_entry_ms_u1': 100,
+        'points_celebrated_badges_u1': <String>[],
+      });
+      final before = pointsRefreshSignal.value;
+      await tester.pumpWidget(
+        _app(const SizedBox.shrink(), reduceMotion: true),
+      );
+      final context = tester.element(find.byType(SizedBox).first);
+      final service = _Service(
+        _summary(
+          entries: [_entry('p', 50, 900, kind: 'profile', reason: '')],
+        ),
+      );
+      unawaited(
+        refreshAndCelebratePoints(
+          service: service,
+          celebrator: PointsCelebrator(uid: () => 'u1'),
+          context: context,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(pointsRefreshSignal.value, before + 1);
+      expect(find.byKey(const Key('points-earned-popup')), findsOneWidget);
+      expect(find.text('+50 points'), findsOneWidget);
+      expect(cheers, 1);
+    });
+
+    testWidgets('nothing new: no pop-up and no sound', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'points_celebrated_entry_ms_u1': 900,
+        'points_celebrated_badges_u1': <String>[],
+      });
+      await tester.pumpWidget(
+        _app(const SizedBox.shrink(), reduceMotion: true),
+      );
+      final context = tester.element(find.byType(SizedBox).first);
+      unawaited(
+        refreshAndCelebratePoints(
+          service: _Service(
+            _summary(entries: [_entry('p', 50, 900, kind: 'profile')]),
+          ),
+          celebrator: PointsCelebrator(uid: () => 'u1'),
+          context: context,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('points-earned-popup')), findsNothing);
+      expect(cheers, 0);
     });
   });
 

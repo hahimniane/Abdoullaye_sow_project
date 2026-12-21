@@ -27730,4 +27730,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hbnSeeYourPrice => 'See your price';
+
+  @override
+  String get pointsHowEarnShort => 'Earn points';
+
+  @override
+  String get pointsHowStepSend => 'Send with Laawol';
+
+  @override
+  String get pointsHowStepDelivered => 'Delivered and paid';
+
+  @override
+  String get pointsHowStepEarn => '1 point for every \$1';
+
+  @override
+  String get pointsHowExample => 'You pay \$240';
+
+  @override
+  String get pointsHowExamplePts => '+240 points';
+
+  @override
+  String get pointsHowNeverDown => 'Your level never goes down';
+
+  @override
+  String get pointsHowBonusProfile => 'Finish your profile';
+
+  @override
+  String get pointsHowBonusReview => 'Rate the company';
+
+  @override
+  String get pointsHowBadgesToUnlock => 'Badges to unlock';
+
+  @override
+  String get pointsHowMore => 'More';
+
+  @override
+  String get pointsHowLess => 'Less';
 }

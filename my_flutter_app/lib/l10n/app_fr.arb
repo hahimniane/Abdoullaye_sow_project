@@ -16089,5 +16089,17 @@
   "hbnSeeYourPrice": "Voir votre prix",
   "@hbnSeeYourPrice": {
     "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
-  }
+  },
+  "pointsHowEarnShort": "Gagner des points",
+  "pointsHowStepSend": "Envoyez avec Laawol",
+  "pointsHowStepDelivered": "Livré et payé",
+  "pointsHowStepEarn": "1 point pour chaque 1 $",
+  "pointsHowExample": "Vous payez 240 $",
+  "pointsHowExamplePts": "+240 points",
+  "pointsHowNeverDown": "Votre niveau ne baisse jamais",
+  "pointsHowBonusProfile": "Compléter le profil",
+  "pointsHowBonusReview": "Noter l’entreprise",
+  "pointsHowBadgesToUnlock": "Badges à gagner",
+  "pointsHowMore": "Plus de détails",
+  "pointsHowLess": "Moins"
 }

@@ -432,6 +432,7 @@ class _PointsScreenState extends State<PointsScreen> {
   String? _codeError;
   String? _codeDone;
   bool _copied = false;
+  bool _howMore = false;
 
   @override
   void initState() {
@@ -1245,107 +1246,383 @@ class _PointsScreenState extends State<PointsScreen> {
     );
   }
 
+  /// Pictures first, few words (owner 2026-12-20, Claude Design canvas
+  /// "Laawol points page redesign"). The long explanations sit behind More.
   Widget _howItWorks(AppLocalizations l10n, String locale) {
-    Widget block(String title, String body) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+    Widget panel({required Key key, required List<Widget> children}) =>
+        Container(
+          key: key,
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+          decoration: _cardDecoration,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          ),
+        );
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: AppColors.muted,
+        ),
+      ),
+    );
+    Widget step(
+      IconData icon,
+      Color ground,
+      Color ink,
+      String label, {
+      bool strong = false,
+    }) => Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 2),
-          Text(body, style: const TextStyle(color: AppColors.muted)),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(color: ground, shape: BoxShape.circle),
+            child: Icon(icon, size: 32, color: ink),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.25,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w700,
+              color: strong ? AppColors.cobalt : AppColors.ink,
+            ),
+          ),
         ],
       ),
     );
-    Widget line(String left, String right) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: Text(left)),
-          const SizedBox(width: 8),
-          // Long French amounts wrap instead of running off a narrow phone.
-          Flexible(
-            child: Text(
-              right,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-    return Container(
-      key: const Key('points-how-it-works'),
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration,
+    Widget medal(PointsLevel level) => Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.pointsHowTitle,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          block(l10n.pointsHowEarnTitle, l10n.pointsHowEarnBody),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              l10n.pointsHowChangeBody,
-              style: const TextStyle(color: AppColors.muted),
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppColors.paper,
+              shape: BoxShape.circle,
+              border: Border.all(color: _levelColor(level), width: 4),
             ),
-          ),
-          Text(
-            l10n.pointsHowLevelsTitle,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          for (final level in PointsLevel.values)
-            line(
-              pointsLevelName(l10n, level),
-              l10n.pointsLevelFrom(pointsLevelMins[level]!),
+            child: Icon(
+              Icons.star_rounded,
+              size: 26,
+              color: _levelColor(level),
             ),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              l10n.pointsHowLevelsNote,
-              style: const TextStyle(color: AppColors.muted),
-            ),
-          ),
-          Text(
-            l10n.pointsHowBonusTitle,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          line(l10n.pointsWayJoin, '+100'),
-          line(l10n.pointsWayFirst, '+100'),
-          line(l10n.pointsWayProfile, '+50'),
-          line(l10n.pointsWayInvite, '+200'),
-          line(l10n.pointsWayReview, '+25'),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              l10n.pointsHowBonusFriendNote,
-              style: const TextStyle(color: AppColors.muted),
-            ),
-          ),
-          block(l10n.pointsHowBadgesTitle, l10n.pointsHowBadgesBody),
-          Text(l10n.pointsComingSoon),
-          const SizedBox(height: 12),
-          Text(
-            l10n.pointsDisclaimer,
-            key: const Key('points-disclaimer'),
-            style: const TextStyle(color: AppColors.muted),
           ),
           const SizedBox(height: 6),
           Text(
-            l10n.pointsHowNoCredit,
-            style: const TextStyle(color: AppColors.muted),
+            pointsLevelName(l10n, level),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+          ),
+          Text(
+            pointsNumber(pointsLevelMins[level]!, locale),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.muted,
+            ),
           ),
         ],
       ),
+    );
+    final bonuses = <(IconData, String, String)>[
+      (Icons.person_outline, '+100', l10n.pointsWayJoin),
+      (Icons.inventory_2_outlined, '+100', l10n.pointsWayFirst),
+      (Icons.badge_outlined, '+50', l10n.pointsHowBonusProfile),
+      (Icons.group_outlined, '+200', l10n.pointsWayInvite),
+      (Icons.star_outline_rounded, '+25', l10n.pointsHowBonusReview),
+      (Icons.workspace_premium_outlined, '8', l10n.pointsHowBadgesToUnlock),
+    ];
+    Widget bonusCard((IconData, String, String) b) => Container(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.hairline),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  color: AppColors.mist,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(b.$1, size: 22, color: AppColors.cobalt),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      b.$2,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.sage,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            b.$3,
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+    final fine = <String>[
+      l10n.pointsHowEarnBody,
+      l10n.pointsHowChangeBody,
+      l10n.pointsHowLevelsNote,
+      l10n.pointsHowBonusFriendNote,
+      l10n.pointsHowBadgesBody,
+      l10n.pointsComingSoon,
+      l10n.pointsHowNoCredit,
+    ];
+    return Column(
+      key: const Key('points-how-it-works'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(l10n.pointsHowTitle),
+        panel(
+          key: const Key('points-how-earn'),
+          children: [
+            heading(l10n.pointsHowEarnShort),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                step(
+                  Icons.inventory_2_outlined,
+                  AppColors.mist,
+                  AppColors.cobalt,
+                  l10n.pointsHowStepSend,
+                ),
+                const SizedBox(width: 8),
+                step(
+                  Icons.check_circle_outline,
+                  const Color(0xFFE6F4E6),
+                  AppColors.sage,
+                  l10n.pointsHowStepDelivered,
+                ),
+                const SizedBox(width: 8),
+                step(
+                  Icons.star_rounded,
+                  AppColors.cobalt,
+                  AppColors.saffron,
+                  l10n.pointsHowStepEarn,
+                  strong: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.cobalt,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.pointsHowExample,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    l10n.pointsHowExamplePts,
+                    style: const TextStyle(
+                      color: AppColors.saffron,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        panel(
+          key: const Key('points-how-levels'),
+          children: [
+            heading(l10n.pointsHowLevelsTitle),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final level in PointsLevel.values) ...[
+                  if (level.index > 0) const SizedBox(width: 6),
+                  medal(level),
+                ],
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.parchment,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.arrow_upward_rounded,
+                    size: 20,
+                    color: AppColors.sage,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      l10n.pointsHowNeverDown,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        panel(
+          key: const Key('points-how-bonus'),
+          children: [
+            heading(l10n.pointsHowBonusTitle),
+            for (var i = 0; i < bonuses.length; i += 2) ...[
+              if (i > 0) const SizedBox(height: 10),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: bonusCard(bonuses[i])),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: i + 1 < bonuses.length
+                          ? bonusCard(bonuses[i + 1])
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 16),
+        Container(
+          width: double.infinity,
+          decoration: _cardDecoration,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                key: const Key('points-how-more'),
+                onTap: () => setState(() => _howMore = !_howMore),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _howMore ? l10n.pointsHowLess : l10n.pointsHowMore,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.cobalt,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        _howMore
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        color: AppColors.cobalt,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_howMore)
+                Padding(
+                  key: const Key('points-how-fine-print'),
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in fine)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 7, right: 8),
+                                child: Icon(
+                                  Icons.circle,
+                                  size: 5,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  line,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    height: 1.45,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          l10n.pointsDisclaimer,
+          key: const Key('points-disclaimer'),
+          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+      ],
     );
   }
 }

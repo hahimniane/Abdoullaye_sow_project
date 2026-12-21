@@ -28135,4 +28135,40 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get hbnSeeYourPrice => 'Voir votre prix';
+
+  @override
+  String get pointsHowEarnShort => 'Gagner des points';
+
+  @override
+  String get pointsHowStepSend => 'Envoyez avec Laawol';
+
+  @override
+  String get pointsHowStepDelivered => 'Livré et payé';
+
+  @override
+  String get pointsHowStepEarn => '1 point pour chaque 1 \$';
+
+  @override
+  String get pointsHowExample => 'Vous payez 240 \$';
+
+  @override
+  String get pointsHowExamplePts => '+240 points';
+
+  @override
+  String get pointsHowNeverDown => 'Votre niveau ne baisse jamais';
+
+  @override
+  String get pointsHowBonusProfile => 'Compléter le profil';
+
+  @override
+  String get pointsHowBonusReview => 'Noter l’entreprise';
+
+  @override
+  String get pointsHowBadgesToUnlock => 'Badges à gagner';
+
+  @override
+  String get pointsHowMore => 'Plus de détails';
+
+  @override
+  String get pointsHowLess => 'Moins';
 }

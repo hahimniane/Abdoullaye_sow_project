@@ -46475,6 +46475,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'See your price'**
   String get hbnSeeYourPrice;
+
+  /// No description provided for @pointsHowEarnShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Earn points'**
+  String get pointsHowEarnShort;
+
+  /// No description provided for @pointsHowStepSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send with Laawol'**
+  String get pointsHowStepSend;
+
+  /// No description provided for @pointsHowStepDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered and paid'**
+  String get pointsHowStepDelivered;
+
+  /// No description provided for @pointsHowStepEarn.
+  ///
+  /// In en, this message translates to:
+  /// **'1 point for every \$1'**
+  String get pointsHowStepEarn;
+
+  /// No description provided for @pointsHowExample.
+  ///
+  /// In en, this message translates to:
+  /// **'You pay \$240'**
+  String get pointsHowExample;
+
+  /// No description provided for @pointsHowExamplePts.
+  ///
+  /// In en, this message translates to:
+  /// **'+240 points'**
+  String get pointsHowExamplePts;
+
+  /// No description provided for @pointsHowNeverDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Your level never goes down'**
+  String get pointsHowNeverDown;
+
+  /// No description provided for @pointsHowBonusProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish your profile'**
+  String get pointsHowBonusProfile;
+
+  /// No description provided for @pointsHowBonusReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate the company'**
+  String get pointsHowBonusReview;
+
+  /// No description provided for @pointsHowBadgesToUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Badges to unlock'**
+  String get pointsHowBadgesToUnlock;
+
+  /// No description provided for @pointsHowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get pointsHowMore;
+
+  /// No description provided for @pointsHowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Less'**
+  String get pointsHowLess;
 }
 
 class _AppLocalizationsDelegate

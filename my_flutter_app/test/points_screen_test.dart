@@ -327,6 +327,41 @@ void main() {
       });
     }
 
+    // Owner 2026-12-20: "How it works" is pictures first; the long text
+    // waits behind More. Must fit a small phone in both languages.
+    for (final locale in ['en', 'fr']) {
+      testWidgets('How it works: pictures, More shows the details ($locale)', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          PointsScreen(service: _FakeService(_json())),
+          locale: locale,
+          size: const Size(360, 4200),
+        );
+        expect(tester.takeException(), isNull);
+        final en = locale == 'en';
+        expect(
+          find.text(en ? 'Send with Laawol' : 'Envoyez avec Laawol'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(en ? '1 point for every \$1' : '1 point pour chaque 1 \$'),
+          findsOneWidget,
+        );
+        expect(find.text(en ? 'Diamond' : 'Diamant'), findsWidgets);
+        expect(find.text('+200'), findsWidgets);
+        expect(find.byKey(const Key('points-disclaimer')), findsOneWidget);
+        expect(find.byKey(const Key('points-how-fine-print')), findsNothing);
+        await tester.ensureVisible(find.byKey(const Key('points-how-more')));
+        await tester.tap(find.byKey(const Key('points-how-more')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('points-how-fine-print')), findsOneWidget);
+        expect(find.text(en ? 'Less' : 'Moins'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('invite field is hidden unless the server allows it', (
       tester,
     ) async {
