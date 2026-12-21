@@ -557,3 +557,8 @@ test("a guest does not learn which company it is before it answers", () => {
   const open = readToUsAnswer(answer).options[0];
   assert.equal(shownCompany(open, "en"), open.businessName);
 });
+
+test("the request page shows the Guinea office once, not again in the US drop-off block", () => {
+  const page = readFileSync(new URL("../components/package-estimate-page.tsx", import.meta.url), "utf8");
+  assert.match(page, /open && !toUs && request\.handoff === "bring_in" && location/);
+});

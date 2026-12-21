@@ -19952,7 +19952,7 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-state button.active { background: #032346; border-color: #032346; color: #fff; }
 .pkr-state button:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
 .pkr-state.invalid button { border-color: #c0392b; }
-.pkr-field small.pkr-inside-cover { align-items: center; background: #fff7e6; border-radius: 8px; color: #5c3d00; display: flex; font-size: 14px; font-weight: 600; gap: 10px; line-height: 1.35; padding: 10px 12px; }
+.pkr-field small.pkr-inside-cover, .tus-price small.pkr-inside-cover { align-items: center; background: #fff7e6; border-radius: 8px; color: #5c3d00; display: flex; font-size: 14px; font-weight: 600; gap: 10px; line-height: 1.35; padding: 10px 12px; }
 .pkr-inside-cover svg { flex-shrink: 0; }
 .pkr-inside-weight { display: flex; flex-direction: column; gap: 8px; }
 .pkr-inside-weight .pkr-field small { color: #6a6a6a; font-weight: 400; }

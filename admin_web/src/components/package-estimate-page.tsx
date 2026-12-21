@@ -421,7 +421,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
         <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
       )}
 
-      {open && request.handoff === "bring_in" && location && (
+      {open && !toUs && request.handoff === "bring_in" && location && (
         <div className="pkr-place">
           <MapPin aria-hidden="true" size={18} />
           <div>
