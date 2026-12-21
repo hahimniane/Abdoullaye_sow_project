@@ -19,3 +19,7 @@ Server: `requestMessages {action: "adminRequests", beforeMs}`, checked with
 `requireSuperAdmin`; `packageRequestContacts` still has no Firestore rule, so
 no client reads it directly. Pure rules in `functions/admin_requests.js`.
 Console: `components/admin-requests-view.tsx`, `lib/admin-requests.ts`.
+
+## Photos (2026-12-20)
+
+Each request shows the customer's photos under the items (96 px, a tap opens the full picture). The paths already come with `pieces[].photoPaths`; Storage lets super admins read `packageRequestPhotos`. A photo that cannot be opened shows the "could not be opened" mark, never an endless spinner.

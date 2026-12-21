@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { MessageCircle, Package, Phone, RefreshCw } from "lucide-react";
 
+import { RequestPhotos } from "@/components/business/request-photos";
 import { CustomerLanguageTag } from "@/components/customer-language-tag";
 import { AdminConversations } from "@/components/request-messages";
 import {
@@ -18,6 +19,7 @@ import {
   joinPages,
   parseAdminRequests,
   pieceLines,
+  requestPhotoPaths,
   REQUEST_STAGE_LABELS,
   REQUEST_STAGES,
   shownRequests,
@@ -48,6 +50,7 @@ function PhoneLine({ phone }: { phone: string }) {
 }
 
 function RequestCard({ request, lang }: { request: AdminRequest; lang: "en" | "fr" }) {
+  const photos = requestPhotoPaths(request);
   return (
     <li className="wr-admin-row arq-row">
       <div className="arq-head">
@@ -60,6 +63,7 @@ function RequestCard({ request, lang }: { request: AdminRequest; lang: "en" | "f
       <PhoneLine phone={request.phone} />
       <span className="wr-item-main" data-no-translate>{whatText(request, lang)}</span>
       {pieceLines(request, lang).map((line) => <span className="arq-piece" data-no-translate key={line}>{line}</span>)}
+      <RequestPhotos paths={photos} />
       <span className="wr-item-meta">
         <span data-no-translate>{countryName({ id: request.countryId, name: request.countryName }, lang)}</span>
         <span className="wr-tag">{request.shipMode === "air" ? "By air" : "By sea"}</span>

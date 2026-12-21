@@ -8,6 +8,7 @@ import { pieceLines,
   joinPages,
   parseAdminRequests,
   REQUEST_STAGE_LABELS,
+  requestPhotoPaths,
   shownRequests,
   telHref,
   whatsappHref,
@@ -83,4 +84,23 @@ test("each piece says what it is, and nothing is said twice", () => {
   assert.deepEqual(pieceLines({ pieces: [{ kind: "barrel", description: "Barrel" }, null, 3] }, "en"), []);
   const [boxes] = pieceLines({ pieces: [{ kind: "box", boxSize: "small", price: { quantity: 50 }, description: "Gloves" }] }, "en");
   assert.match(boxes, /50 × .*Gloves/);
+});
+
+test("the customer's photos are listed once each, in order, and junk is dropped", () => {
+  assert.deepEqual(
+    requestPhotoPaths({ pieces: [
+      { kind: "box", photoPaths: ["packageRequestPhotos/b/u/one.jpg", "packageRequestPhotos/b/u/two.jpg"] },
+      { kind: "other", photoPaths: ["packageRequestPhotos/b/u/one.jpg", "", 7, null] },
+      { kind: "barrel" }, null,
+    ] }),
+    ["packageRequestPhotos/b/u/one.jpg", "packageRequestPhotos/b/u/two.jpg"],
+  );
+  assert.deepEqual(requestPhotoPaths({ pieces: [] }), []);
+});
+
+test("the Requests page shows the photos", () => {
+  const view = readFileSync(new URL("../components/admin-requests-view.tsx", import.meta.url), "utf8");
+  assert.match(view, /<RequestPhotos paths={photos} \/>/);
+  assert.notEqual(inFrench("Photo from the customer"), "Photo from the customer");
+  assert.notEqual(inFrench("This photo could not be opened"), "This photo could not be opened");
 });

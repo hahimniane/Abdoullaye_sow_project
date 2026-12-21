@@ -153,6 +153,15 @@ export function pieceLines(request: Pick<AdminRequest, "pieces">, lang: Lang): s
   return [...new Set(lines)].filter((line) => line && !said.some((text) => text === plain(line) || text === `1 ${plain(line)}`));
 }
 
+/**
+ * Every photo the customer sent with the request, once each, in the order of the items (Storage paths). A
+ * request copied to several companies may name one photo twice.
+ */
+export function requestPhotoPaths(request: Pick<AdminRequest, "pieces">): string[] {
+  const paths = rows(request.pieces).flatMap((piece) => (Array.isArray(piece.photoPaths) ? piece.photoPaths : []));
+  return [...new Set(paths.map((path) => str(path, 300).trim()).filter(Boolean))];
+}
+
 /** "tel:" and WhatsApp links; "" without a usable number. */
 export function telHref(phone: string): string {
   const number = digits(phone);

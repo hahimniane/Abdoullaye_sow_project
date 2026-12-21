@@ -20662,6 +20662,7 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .arq-muted { color: var(--muted); font-size: 13.5px; }
 .arq-receiver { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .arq-piece { font-size: 14.5px; overflow-wrap: anywhere; }
+.arq-row .pkq-photos img, .arq-row .pkq-photo-wait { border-radius: 8px; height: 96px; width: 96px; }
 .arq-companies { border-top: 1px solid var(--rule); display: grid; gap: 6px; list-style: none; margin: 6px 0 0; padding: 10px 0 0; }
 .arq-companies li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 2px 12px; }
 /* The conversations: every one inside the box's padding, an empty one no taller than its sentence. */
