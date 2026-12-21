@@ -81,8 +81,16 @@ function deviceRows(request, deviceIds) {
  */
 function priceDevices(raw, rows) {
   if (!Array.isArray(raw) || raw.length !== rows.length) return null;
-  const priced = rows.map((row) => ({...row, cents: raw.find((one) =>
-    one?.pieceId === row.pieceId && one?.id === row.id)?.cents}));
+  const priced = rows.map((row) => {
+    const sent = raw.find((one) =>
+      one?.pieceId === row.pieceId && one?.id === row.id);
+    // "Normal price": what it usually costs, shown crossed out beside the
+    // price (owner 2026-12-21). Kept only when it is higher.
+    const normal = sent?.normalCents;
+    return {...row, cents: sent?.cents,
+      ...(Number.isInteger(normal) && normal > sent?.cents ?
+        {normalCents: normal} : {})};
+  });
   return priced.every((row) => whole(row.cents, 0, PER_KG.MAX_DEVICES_CENTS)) ?
     priced : null;
 }
@@ -126,7 +134,8 @@ function perKgScope(request, declined = new Set()) {
  * The price per kg a business sent, checked against the request.
  *
  * @param {*} raw {cents, lower?: {fromTenths, cents}, devices?: [{pieceId,
- *   id, cents}], devicesCents? (one price for them all: older clients)}.
+ *   id, cents, normalCents?}], devicesCents? (one price for them all: older
+ *   clients)}.
  * @param {object} request The stored request.
  * @param {Set<string>} declined Pieces the business does not take.
  * @return {{perKg: ?object, errors: string[]}}
@@ -159,6 +168,11 @@ function cleanPerKg(raw, request, declined) {
       devicesCents = (devices || []).reduce((sum, row) => sum + row.cents, 0);
       if (!devices || devicesCents > PER_KG.MAX_DEVICES_CENTS) {
         errors.push("per_kg_devices_required");
+      } else if (raw.devices.some((one) =>
+        one?.normalCents !== undefined && one?.normalCents !== null &&
+          (!whole(one.normalCents, 1, PER_KG.MAX_DEVICES_CENTS) ||
+            one.normalCents < one.cents))) {
+        errors.push("normal_price_below");
       }
     } else if (!whole(raw?.devicesCents, 0, PER_KG.MAX_DEVICES_CENTS)) {
       errors.push("per_kg_devices_required");
@@ -319,7 +333,8 @@ function plainNote(estimate, lang) {
  */
 function devicesView(devices) {
   return Array.isArray(devices) && devices.length > 0 ? {devices: devices.map(
-      ({id, quantity, cents}) => ({id, quantity, cents}))} : {};
+      ({id, quantity, cents, normalCents}) => ({id, quantity, cents,
+        ...(Number.isInteger(normalCents) ? {normalCents} : {})}))} : {};
 }
 
 /**

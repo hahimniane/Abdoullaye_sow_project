@@ -133,6 +133,25 @@ test("a phone and a tablet each have their price (R-3DXQF)", () => {
   }
 });
 
+test("a device's normal price is kept and shown, never below the price", () => {
+  const row = request([bag("p1", {value: 2.2, unit: "kg"},
+      {inside: {electronics: [{id: "phone", quantity: 1, paidCents: 130000},
+        {id: "tablet", quantity: 1, paidCents: 30000}], goods: ["clothes"],
+      weight: {value: 2.2, unit: "kg"}}})]);
+  const devices = [{pieceId: "p1", id: "phone", cents: 6000,
+    normalCents: 9000}, {pieceId: "p1", id: "tablet", cents: 3000}];
+  const {estimate, errors} = clean({pieces: [],
+    perKg: {cents: 1000, devices}}, row);
+  assert.deepEqual(errors, []);
+  assert.equal(estimate.totalCents, 2200 + 9000);
+  assert.deepEqual(perKg.perKgView(estimate).devices,
+      [{id: "phone", quantity: 1, cents: 6000, normalCents: 9000},
+        {id: "tablet", quantity: 1, cents: 3000}]);
+  assert.deepEqual(clean({pieces: [], perKg: {cents: 1000, devices: [
+    {...devices[0], normalCents: 5000}, devices[1]]}}, row).errors,
+  ["normal_price_below"]);
+});
+
 test("a refused piece is out of the weighing", () => {
   const row = request([bag("p1", {value: 10, unit: "kg"}), bag("p2")]);
   const {estimate} = clean({pieces: [{id: "p2", declined: true}],

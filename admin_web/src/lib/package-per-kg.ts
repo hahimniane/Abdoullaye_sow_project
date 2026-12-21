@@ -14,7 +14,8 @@ export type LowerPrice = { fromTenths: number; cents: number };
 export type KgPrice = { cents: number; lower: LowerPrice | null };
 /** One kind of device in one piece: each has its own price (owner 2026-12-21). */
 export type DeviceRow = { pieceId: string; id: InsideElectronicId; quantity: number; model: string };
-export type DevicePrice = { id: InsideElectronicId; quantity: number; cents: number };
+/** `normalCents`: what it usually costs, shown crossed out; null when not given. */
+export type DevicePrice = { id: InsideElectronicId; quantity: number; cents: number; normalCents: number | null };
 export type PerKgScope = { weighedIds: string[]; deviceIds: string[]; deviceRows: DeviceRow[]; tenths: number | null };
 /** `devices` is empty for a price sent before each device had its own. */
 export type PerKg = KgPrice & Omit<PerKgScope, "deviceRows"> & { devicesCents: number; devices: (DevicePrice & { pieceId: string })[] };
@@ -170,9 +171,9 @@ export function deviceText(row: { id: InsideElectronicId; quantity: number }, la
 }
 
 /** The lines of a price for its devices: one each, or one for all of an older price. */
-export function deviceLines(price: { devices: readonly DevicePrice[]; devicesCents: number }, lang: Lang): { label: string; cents: number }[] {
-  if (price.devices.length > 0) return price.devices.map((row) => ({ label: deviceText(row, lang), cents: row.cents }));
-  return price.devicesCents > 0 ? [{ label: lang === "fr" ? "Téléphone ou appareil" : "Phone or device", cents: price.devicesCents }] : [];
+export function deviceLines(price: { devices: readonly DevicePrice[]; devicesCents: number }, lang: Lang): { label: string; cents: number; normalCents: number | null }[] {
+  if (price.devices.length > 0) return price.devices.map((row) => ({ label: deviceText(row, lang), cents: row.cents, normalCents: row.normalCents }));
+  return price.devicesCents > 0 ? [{ label: lang === "fr" ? "Téléphone ou appareil" : "Phone or device", cents: price.devicesCents, normalCents: null }] : [];
 }
 
 /** The name of a device's price box: "Price for: Phone (iPhone 13)". */
@@ -202,7 +203,8 @@ function readPrice(raw: Row): KgPrice | null {
 
 function readDevices(value: unknown): (DevicePrice & { pieceId: string })[] {
   return rowsOf(value).flatMap((row) => (isDevice(row.id) && whole(row.cents, 0, MAX_DEVICES_CENTS) ?
-    [{ pieceId: String(row.pieceId ?? ""), id: row.id, quantity: Math.max(1, Number(row.quantity) || 1), cents: row.cents }] : []));
+    [{ pieceId: String(row.pieceId ?? ""), id: row.id, quantity: Math.max(1, Number(row.quantity) || 1), cents: row.cents,
+      normalCents: whole(row.normalCents, 1, MAX_DEVICES_CENTS) && row.normalCents > row.cents ? row.normalCents : null }] : []));
 }
 
 /** The stored `estimate.perKg` of a request, or null. */
@@ -262,7 +264,8 @@ export function readWeighed(value: unknown): Weighed | null {
 // The business's form.
 // ---------------------------------------------------------------------------
 
-export type PerKgDraft = { on: boolean; price: string; lowerOn: boolean; from: string; lowerPrice: string; devices: Record<string, string>; remember: boolean };
+/** `normals`: each device's optional "Normal price", by deviceKey. */
+export type PerKgDraft = { on: boolean; price: string; lowerOn: boolean; from: string; lowerPrice: string; devices: Record<string, string>; normals: Record<string, string>; remember: boolean };
 
 /** Typed dollars to cents ("12", "12.5", "12,50"), null when it is not an amount. */
 export function readKgDollars(typed: string): number | null {
@@ -313,6 +316,7 @@ export function openPerKgDraft(request: unknown, lang: Lang): PerKgDraft {
     on: last !== null || !sentByPerson,
     ...(last ? draftOfPrice(last, lang) : empty),
     devices: openDevices(last, perKgScope(request).deviceRows, lang),
+    normals: Object.fromEntries((last?.devices ?? []).flatMap((row) => (row.normalCents !== null ? [[deviceKey(row), dollarsInput(row.normalCents, lang)]] : []))),
     remember: true,
   };
 }
@@ -339,7 +343,10 @@ export function readPerKgDraft(draft: PerKgDraft, scope: PerKgScope): { perKg: P
   for (const row of scope.deviceRows) {
     const typed = readKgDollars(draft.devices[deviceKey(row)] ?? "");
     if (!whole(typed, 0, MAX_DEVICES_CENTS)) return fail("per_kg_devices_required");
-    devices.push({ pieceId: row.pieceId, id: row.id, quantity: row.quantity, cents: typed });
+    const normalTyped = (draft.normals?.[deviceKey(row)] ?? "").trim();
+    const normalCents = normalTyped ? readKgDollars(normalTyped) : null;
+    if (normalTyped && (!whole(normalCents, 1, MAX_DEVICES_CENTS) || normalCents < typed)) return fail("normal_price_below");
+    devices.push({ pieceId: row.pieceId, id: row.id, quantity: row.quantity, cents: typed, normalCents: normalCents !== null && normalCents > typed ? normalCents : null });
   }
   const devicesCents = devices.reduce((sum, row) => sum + row.cents, 0);
   if (devicesCents > MAX_DEVICES_CENTS) return fail("per_kg_devices_required");
@@ -348,5 +355,5 @@ export function readPerKgDraft(draft: PerKgDraft, scope: PerKgScope): { perKg: P
 
 /** `sendPackageEstimate`'s `perKg`. */
 export function perKgPayload(perKg: PerKg, remember: boolean): Record<string, unknown> {
-  return { cents: perKg.cents, ...(perKg.lower ? { lower: perKg.lower } : {}), ...(perKg.devices.length > 0 ? { devices: perKg.devices.map(({ pieceId, id, cents }) => ({ pieceId, id, cents })) } : {}), remember };
+  return { cents: perKg.cents, ...(perKg.lower ? { lower: perKg.lower } : {}), ...(perKg.devices.length > 0 ? { devices: perKg.devices.map(({ pieceId, id, cents, normalCents }) => ({ pieceId, id, cents, ...(normalCents !== null ? { normalCents } : {}) })) } : {}), remember };
 }

@@ -35,7 +35,7 @@ const bag = (id: string, weight?: { value: number; unit: string }, phone = false
   inside: { electronics: phone ? [{ id: "phone", quantity: 1, paidCents: 40000 }] : [], goods: [{ id: "clothes" }], ...(weight ? { weight } : {}) },
 });
 const request = (pieces: unknown[], extra = {}) => ({ id: "r1", shipMode: "air", handoff: "bring_in", pieces, ...extra });
-const draft = (change: Partial<PerKgDraft> = {}): PerKgDraft => ({ on: true, price: "12", lowerOn: true, from: "20", lowerPrice: "10", devices: {}, remember: true, ...change });
+const draft = (change: Partial<PerKgDraft> = {}): PerKgDraft => ({ on: true, price: "12", lowerOn: true, from: "20", lowerPrice: "10", devices: {}, normals: {}, remember: true, ...change });
 
 for (const c of cases.cost) {
   test(`cost, as on the server: ${c.name}`, () => {
@@ -136,10 +136,16 @@ test("a phone and a tablet: a box each, a line each (R-3DXQF)", () => {
   const { perKg } = readPerKgDraft(draft({ devices: { ...typed, "p1|tablet": "30" } }), scope);
   assert.equal(perKg?.devicesCents, 9000);
   assert.equal(sharesOf(perKg as PerKg, 22).get("p1"), costOf(TIERED, 22).cents + 9000);
-  assert.deepEqual(deviceLines(perKg as PerKg, "fr"), [{ label: "Téléphone", cents: 6000 }, { label: "2 × Tablette", cents: 3000 }]);
+  assert.deepEqual(deviceLines(perKg as PerKg, "fr"), [{ label: "Téléphone", cents: 6000, normalCents: null }, { label: "2 × Tablette", cents: 3000, normalCents: null }]);
   // A price sent before: each box again, or empty when one price was for both.
   const sent = (devices?: unknown) => ({ ...two, estimate: { version: 1, totalCents: 1, perKg: { ...perKg, devices } } });
   assert.deepEqual(openPerKgDraft(sent(perKg?.devices), "en").devices, { "p1|phone": "60", "p1|tablet": "30" });
   assert.deepEqual(openPerKgDraft(sent(undefined), "en").devices, {});
-  assert.deepEqual(deviceLines({ devices: [], devicesCents: 9000 }, "en"), [{ label: "Phone or device", cents: 9000 }]);
+  assert.deepEqual(deviceLines({ devices: [], devicesCents: 9000 }, "en"), [{ label: "Phone or device", cents: 9000, normalCents: null }]);
+  // "Normal price" per device (owner 2026-12-21): sent, kept, shown crossed out; never below the price.
+  assert.equal(readPerKgDraft(draft({ devices: { ...typed, "p1|tablet": "30" }, normals: { "p1|phone": "50" } }), scope).error, "normal_price_below");
+  const withNormal = readPerKgDraft(draft({ devices: { ...typed, "p1|tablet": "30" }, normals: { "p1|phone": "90" } }), scope).perKg as PerKg;
+  assert.deepEqual(perKgPayload(withNormal, true).devices, [{ pieceId: "p1", id: "phone", cents: 6000, normalCents: 9000 }, { pieceId: "p1", id: "tablet", cents: 3000 }]);
+  assert.deepEqual(openPerKgDraft(sent(withNormal.devices), "en").normals, { "p1|phone": "90" });
+  assert.deepEqual(deviceLines({ devices: withNormal.devices, devicesCents: 9000 }, "en").map((l) => l.normalCents), [9000, null]);
 });

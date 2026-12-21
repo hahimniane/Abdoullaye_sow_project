@@ -87,15 +87,24 @@ export function PerKgEditor({ draft, scope, onChange, disabled, lang }: {
       </p>
       <BigInput after="per kg" before="$" big disabled={disabled} label="Your price per kg" onChange={(price) => set({ price })} value={draft.price} />
       {scope.deviceRows.map((row) => (
-        <BigInput
-          before="$"
-          disabled={disabled}
-          key={deviceKey(row)}
-          label={deviceBoxLabel(row, lang)}
-          labelAsIs
-          onChange={(typed) => onChange((current) => ({ ...current, devices: { ...current.devices, [deviceKey(row)]: typed } }))}
-          value={draft.devices[deviceKey(row)] ?? ""}
-        />
+        <div className="pkg-device" key={deviceKey(row)}>
+          <BigInput
+            before="$"
+            disabled={disabled}
+            label={deviceBoxLabel(row, lang)}
+            labelAsIs
+            onChange={(typed) => onChange((current) => ({ ...current, devices: { ...current.devices, [deviceKey(row)]: typed } }))}
+            value={draft.devices[deviceKey(row)] ?? ""}
+          />
+          {/* What it usually costs: the customer sees it crossed out beside the price (owner 2026-12-21). */}
+          <BigInput
+            before="$"
+            disabled={disabled}
+            label="Normal price ($, optional)"
+            onChange={(typed) => onChange((current) => ({ ...current, normals: { ...current.normals, [deviceKey(row)]: typed } }))}
+            value={draft.normals?.[deviceKey(row)] ?? ""}
+          />
+        </div>
       ))}
       <div className="pkg-tier">
         <label className="pkg-switch">
