@@ -26885,6 +26885,8 @@ exports.whatsappConversation = onCall(
       enforceAppCheck: ENFORCE_APP_CHECK,
       cors: true,
       maxInstances: 1,
+      // A bulk hand-over moves dozens of threads in one call.
+      timeoutSeconds: 300,
     },
     async (request) => {
       const uid = requireAuth(request);
@@ -26983,6 +26985,17 @@ exports.whatsappConversation = onCall(
                 .catch(() => {});
           }
           return {success: true, caseId: targetId};
+        }
+        case "handOverBelonging": {
+          // Laawol super admin only: every old "Belongs to" conversation
+          // goes to its business at once, with no alert to anyone.
+          if (!isAdmin) throw new HttpsError("permission-denied", "Denied");
+          const result = await service.handOverBelonging({
+            byName: whatsappInbox.senderLabel({
+              chatDisplayName: user.chatDisplayName,
+              fullName: user.fullName, isLaawol: true, businessName: ""}),
+          });
+          return {success: true, ...result};
         }
         case "handoffOptions": {
           // Where this conversation may go: Laawol, and (for staff) the

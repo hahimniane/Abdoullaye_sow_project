@@ -691,6 +691,18 @@ export function AdminDashboard({ firstName, metrics, waiting, businessNames, nav
     () => requests.list?.filter((row) => row.stage === "waiting").sort((a, b) => a.createdAtMs - b.createdAtMs) ?? null,
     [requests.list],
   );
+  const [moveAll, setMoveAll] = useState<{ busy: boolean; error: boolean; moved: number | null }>({ busy: false, error: false, moved: null });
+  async function moveAllToCompanies() {
+    if (moveAll.busy || !window.confirm(w.handoverMoveAllConfirm)) return;
+    setMoveAll({ busy: true, error: false, moved: null });
+    try {
+      const result = await httpsCallable(functions, "whatsappConversation", { timeout: 300_000 })({ action: "handOverBelonging" });
+      const data = (result.data ?? {}) as { moved?: unknown };
+      setMoveAll({ busy: false, error: false, moved: Number(data.moved) || 0 });
+    } catch {
+      setMoveAll({ busy: false, error: true, moved: null });
+    }
+  }
   const handover = useMemo(
     () => laawolWaitingRows(waiting.byBusiness, {
       ...Object.fromEntries((data?.companies ?? []).map((company) => [company.businessId, company.name])), ...waiting.names, ...businessNames,
@@ -711,10 +723,22 @@ export function AdminDashboard({ firstName, metrics, waiting, businessNames, nav
 
   const handoverCard = (
     <Card link={w.openSupport} note={w.handoverNote} onLink={() => navigate("support", "whatsapp")} title={w.handover}>
-      {handover.length === 0 ? <p className="dash-empty">{w.handoverNothing}</p> : (
+      {handover.length === 0 ? (
+        <>
+          <p className="dash-empty">{w.handoverNothing}</p>
+          {moveAll.moved !== null && <p className="dash-note" role="status">{w.handoverMoved} {count(moveAll.moved, lang)}</p>}
+        </>
+      ) : (
         <>
           <p className="dash-figure"><b>{count(waiting.belongingWaiting, lang)}</b></p>
           <Bars rows={handover.map((row) => ({ id: row.id, label: row.name, value: row.count, text: count(row.count, lang) }))} />
+          {/* Owner 2026-12-20: hand the old ones over in one go, with no alert to anyone. */}
+          <div className="dash-handover-move">
+            <button aria-busy={moveAll.busy} className="dash-button" disabled={moveAll.busy} onClick={moveAllToCompanies} type="button">
+              {moveAll.busy ? w.handoverMoving : w.handoverMoveAll}
+            </button>
+            <p className="dash-note">{moveAll.error ? w.handoverFailed : w.handoverMoveAllNote}</p>
+          </div>
         </>
       )}
     </Card>
