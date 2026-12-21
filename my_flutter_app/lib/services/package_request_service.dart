@@ -33,6 +33,33 @@ class RequestFailure implements Exception {
   String toString() => 'RequestFailure(${refusal.code} ${refusal.reasons})';
 }
 
+/// What a callable threw, as the [RequestFailure] every request screen reads
+/// (also `to_us_business_service.dart`).
+RequestFailure requestFailureFrom(Object error) {
+  if (error is RequestFailure) return error;
+  if (error is FirebaseFunctionsException) {
+    return RequestFailure(
+      parseRequestRefusal(
+        error.code,
+        error.details,
+        message: error.message ?? '',
+      ),
+    );
+  }
+  if (error is TimeoutException) {
+    return const RequestFailure(RequestRefusal(code: 'unavailable'));
+  }
+  // A socket that never connected is the commonest case.
+  final text = error.toString().toLowerCase();
+  final offline =
+      text.contains('socket') ||
+      text.contains('network') ||
+      text.contains('connection');
+  return RequestFailure(
+    RequestRefusal(code: offline ? 'unavailable' : 'unknown'),
+  );
+}
+
 /// The estimate lock as `startPackageEstimate` granted it.
 class RequestLockGrant {
   const RequestLockGrant({
@@ -339,28 +366,8 @@ class FirebasePackageRequestService implements PackageRequestService {
   Future<Object?> _call(String name, Map<String, Object?> payload) async {
     try {
       return await _caller(name, payload);
-    } on FirebaseFunctionsException catch (error) {
-      throw RequestFailure(
-        parseRequestRefusal(
-          error.code,
-          error.details,
-          message: error.message ?? '',
-        ),
-      );
-    } on RequestFailure {
-      rethrow;
-    } on TimeoutException {
-      throw const RequestFailure(RequestRefusal(code: 'unavailable'));
     } catch (error) {
-      // A socket that never connected is the commonest case.
-      final text = error.toString().toLowerCase();
-      final offline =
-          text.contains('socket') ||
-          text.contains('network') ||
-          text.contains('connection');
-      throw RequestFailure(
-        RequestRefusal(code: offline ? 'unavailable' : 'unknown'),
-      );
+      throw requestFailureFrom(error);
     }
   }
 
