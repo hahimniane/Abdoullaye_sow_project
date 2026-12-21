@@ -109,7 +109,8 @@ function buildRequests(rows, {contacts = {}, asks = {}, tests = {}} = {}) {
       id: key,
       requestId: list[0].id,
       askId: text(first.askId, 128),
-      createdAtMs: Number(first.createdAtMs) || 0,
+      // When the customer sent it: a company Laawol added came later.
+      createdAtMs: Math.min(...shown.map((r) => Number(r.createdAtMs) || 0)),
       name: sender.name,
       phone: sender.phone,
       receiverName: receiver.name,

@@ -44,6 +44,14 @@ test("an ask to several companies is one entry, with the ask's contact", () => {
   assert.equal(entries[1].phone, "+12125550103");
 });
 
+test("a company added later leaves the date the customer sent it", () => {
+  const [entry] = buildRequests([
+    row("R-2", {askId: "A1", createdAtMs: 9000}),
+    row("R-1", {askId: "A1", createdAtMs: 1000})]);
+  assert.equal(entry.createdAtMs, 1000);
+  assert.equal(entry.companies.length, 2);
+});
+
 test("stage: the best news of all the companies wins", () => {
   assert.equal(stageOf(["declined", "received"]), "accepted");
   assert.equal(stageOf(["new", "estimate_sent"]), "priced");
