@@ -9,14 +9,11 @@ import {
   Banknote,
   Check,
   ChevronRight,
-  Clock3,
   Mail,
   MapPin,
   MessageCircle,
   MoreHorizontal,
-  Navigation,
   Package,
-  Phone,
   Plane,
   Repeat2,
   Send,
@@ -33,6 +30,7 @@ import { GetAppBanner } from "@/components/get-app-banner";
 import { CatalogItemRows, fieldFlags } from "@/components/package-items";
 import { PhonePicker } from "@/components/phone-picker";
 import { QuantityStepper } from "@/components/quantity-stepper";
+import { ToUsOfficeCard } from "@/components/to-us-office-card";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { countryFlag } from "@/lib/calling-code-catalog";
@@ -69,7 +67,6 @@ import {
   keepToUsDraft,
   livesFar,
   mailingPayerText,
-  mapsLink,
   originName,
   payChoiceOf,
   payerFor,
@@ -78,7 +75,7 @@ import {
   receiverAddressLine,
   setContentCount,
   stateCode,
-  telLink,
+  shownCompany,
   tellSenderText,
   toUsPayload,
   toUsProgress,
@@ -130,6 +127,8 @@ type SentSnapshot = {
   senderName: string;
   senderPhone: string;
   businessName: string;
+  /** A guest: the company and its office stay hidden until it sends a price. */
+  hidden: boolean;
   office: string;
   address: string;
   officePhone: string;
@@ -520,7 +519,8 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
         startedBy: draft.startedBy === "receiver" ? "receiver" : "sender",
         senderName: draft.senderName.trim(),
         senderPhone: draft.senderPhone,
-        businessName: chosen.businessName,
+        businessName: shownCompany(chosen, lang),
+        hidden: chosen.companyHidden,
         office: chosen.dropoff.label,
         address: chosen.dropoff.address,
         officePhone: chosen.dropoff.phoneE164,
@@ -562,11 +562,9 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
 
   // ---- 09 Request sent ------------------------------------------------------
   if (step === "sent" && sent) {
-    const share = sent.startedBy === "receiver"
+    const share = sent.startedBy === "receiver" && !sent.hidden
       ? whatsAppShareLink(sent.senderPhone, dropoffShareText({ office: sent.office, address: sent.address, originCity: sent.originCity, code: sent.code }, lang))
       : "";
-    const maps = mapsLink(sent.address, sent.originCity);
-    const tel = telLink(sent.officePhone);
     return (
       <section className="tus tus-sent pkr-sent-one" ref={cardRef}>
         <div className="tus-sent-head">
@@ -581,34 +579,25 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           </div>
           <CopyValue label="Copy code" value={sent.code} />
         </div>
-        <div className="tus-card tus-office">
-          <h3 data-no-translate>{sent.startedBy === "receiver" ? tellSenderText(sent.senderName, sent.office, sent.originCity, lang) : bringItText(sent.office, sent.originCity, lang)}</h3>
-          <div className="tus-band tus-office-place">
-            <MapPin aria-hidden="true" size={22} />
-            <div>
-              <strong data-no-translate>{sent.office}</strong>
-              <span data-no-translate>{sent.address}</span>
-            </div>
+        {sent.hidden ? (
+          <div className="tus-card tus-next">
+            <h3>What happens next</h3>
+            <ol>
+              <li><Banknote aria-hidden="true" size={22} /><span>The company sends you its price.</span></li>
+              <li><Check aria-hidden="true" size={22} strokeWidth={3} /><span>You say yes.</span></li>
+              <li><MapPin aria-hidden="true" size={22} /><span>We show you where to bring the package.</span></li>
+            </ol>
           </div>
-          {sent.officePhone && (
-            <p className="tus-office-row"><Phone aria-hidden="true" size={20} /><span data-no-translate>{sent.officePhone}</span></p>
-          )}
-          {sent.hours.length > 0 && (
-            <p className="tus-office-row"><Clock3 aria-hidden="true" size={20} /><span data-no-translate>{sent.hours.join(" · ")}</span></p>
-          )}
-          <div className="tus-office-actions">
-            {maps && (
-              <a className="tus-big-link" href={maps} rel="noopener noreferrer" target="_blank">
-                <Navigation aria-hidden="true" size={20} /> <span>Open in Maps</span>
-              </a>
-            )}
-            {tel && (
-              <a className="tus-big-link" href={tel}>
-                <Phone aria-hidden="true" size={20} /> <span>Call the office</span>
-              </a>
-            )}
-          </div>
-        </div>
+        ) : (
+          <ToUsOfficeCard
+            address={sent.address}
+            hours={sent.hours}
+            office={sent.office}
+            originCity={sent.originCity}
+            phone={sent.officePhone}
+            title={sent.startedBy === "receiver" ? tellSenderText(sent.senderName, sent.office, sent.originCity, lang) : bringItText(sent.office, sent.originCity, lang)}
+          />
+        )}
         {share && (
           <a className="tus-whatsapp" href={share} rel="noopener noreferrer" target="_blank">
             <MessageCircle aria-hidden="true" size={22} /> <span>Send the address on WhatsApp</span>
@@ -975,7 +964,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
                     {option?.profileImageUrl ? <img alt="" src={option.profileImageUrl} /> : <span className="tus-emoji">✈️</span>}
                   </span>
                   <span className="tus-choice-words">
-                    <strong data-no-translate>{row.businessName}</strong>
+                    <strong data-no-translate>{option ? shownCompany(option, lang) : row.businessName}</strong>
                     {total ? <small className="tus-money" data-no-translate>{total}</small> : <small>Price coming</small>}
                     {option && <small data-no-translate>{arrivesSentence(option.arrival.city, lang)}</small>}
                   </span>
@@ -1057,7 +1046,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
         </div>
         <div className="tus-review-row">
           <span aria-hidden="true" className="tus-review-icon"><Store size={22} /></span>
-          <div><strong data-no-translate>{chosen.businessName}</strong>{total ? <span className="tus-money" data-no-translate>{total}</span> : <span>Price coming</span>}</div>
+          <div><strong data-no-translate>{shownCompany(chosen, lang)}</strong>{total ? <span className="tus-money" data-no-translate>{total}</span> : <span>Price coming</span>}</div>
           {severalBusinesses && edit("business")}
         </div>
       </div>

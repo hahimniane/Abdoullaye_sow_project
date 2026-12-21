@@ -50,6 +50,7 @@ import {
   payChoiceOf,
   payerFor,
   readToUsAnswer,
+  shownCompany,
   routeSettingsPayload,
   routeSettingsProblems,
   routeText,
@@ -542,4 +543,17 @@ test("the /e/ timeline: office, plane, New York, then picked up or mailed to the
 test("staff start from what the receiver asked for while undecided", () => {
   assert.equal(handoverDraftOf({ mode: "undecided", mailCents: null }, "en", "mail").mode, "mail");
   assert.equal(handoverDraftOf({ mode: "pickup", mailCents: null }, "en", "mail").mode, "pickup");
+});
+
+test("a guest does not learn which company it is before it answers", () => {
+  const raw = JSON.parse(JSON.stringify(answer)) as { options: Record<string, unknown>[] };
+  raw.options = [{ ...raw.options[0], companyHidden: true, businessName: "", businessPhone: "", dropoff: { id: "to_us_guinea", label: "", address: "", phoneE164: "", hours: null } }];
+  const option = readToUsAnswer(raw).options[0];
+  assert.equal(option.companyHidden, true);
+  assert.equal(option.businessName, "", "never the id in its place");
+  assert.equal(option.dropoff.address, "");
+  assert.equal(shownCompany(option, "en"), "A company");
+  assert.equal(shownCompany(option, "fr"), "Une entreprise");
+  const open = readToUsAnswer(answer).options[0];
+  assert.equal(shownCompany(open, "en"), open.businessName);
 });

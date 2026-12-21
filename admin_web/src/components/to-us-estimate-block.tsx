@@ -1,5 +1,6 @@
 "use client";
 
+import { ToUsOfficeCard } from "@/components/to-us-office-card";
 import { useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { Check, Mail, MapPin, MessageCircle, Plane, Store } from "lucide-react";
@@ -15,6 +16,7 @@ import {
   stageOf,
   toUsTimeline,
   whatsAppShareLink,
+  whereToBringText,
   type ToUsPublicView,
   type ToUsStage,
 } from "@/lib/to-us-route";
@@ -120,6 +122,15 @@ export function ToUsEstimateBlock({ view, lang, open, code, businessName, receiv
         {mail && <p className="tus-fact"><span>Mailing</span><strong data-no-translate>{mailingPayerText(lang)}</strong></p>}
         <p className="tus-fact"><span>Air price</span>{priceText ? <strong className="tus-money" data-no-translate>{priceText}</strong> : <strong>Price coming</strong>}</p>
       </div>
+      {open && !received && view.dropoff.address && (
+        <ToUsOfficeCard
+          address={view.dropoff.address}
+          office={view.dropoff.label}
+          originCity={originCity}
+          phone={view.dropoff.phoneE164}
+          title={whereToBringText(lang)}
+        />
+      )}
       {share && (
         <a className="tus-whatsapp" href={share} rel="noopener noreferrer" target="_blank">
           <MessageCircle aria-hidden="true" size={22} /> <span>Send the address on WhatsApp</span>

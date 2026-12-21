@@ -3352,7 +3352,8 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       },
     destination: {id: text(request.destinationCountryId, 60),
       name: text(request.destinationCountryName, 120)},
-    location: request.location ? {
+    // A hidden company's office would say who it is (Guinea -> USA).
+    location: request.location && !(request.toUs && nameHidden(request)) ? {
       id: text(request.location.id, 120),
       label: text(request.location.label, 120),
       address: text(request.location.address, 300),

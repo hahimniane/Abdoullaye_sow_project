@@ -442,3 +442,38 @@ describe("wiring in index.js", () => {
     assert.match(source, /\.\.\.\(toUs && !anonymous \? \{ownerUid: uid\} : \{\}\)/);
   });
 });
+
+describe("company hidden from a guest until it answers (docs/HIDE_BUSINESS_NAMES.md)", () => {
+  const hidden = () => toUs.validateSubmission(submission(), {business: business(),
+    businessId: "keetah", option: option(), uid: "anon-1", nowMs: NOW, namesHidden: true}).record;
+  const view = (request) => pr.publicRequestView("r1", {status: "new", code: "R-ABCDE", language: "en",
+    ...request}, business(), {nowMs: NOW});
+
+  it("the form gets the trip and prices, never who, where or how many", () => {
+    const rows = toUs.hiddenOptions([option(), {...option(), businessId: "other", businessName: "Other"}]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].companyHidden, true);
+    assert.doesNotMatch(JSON.stringify({...rows[0], businessId: ""}), /Keetah|keetah-wayz|Kaloum|\+224620000001|\+13475550100/);
+    assert.equal(rows[0].routes.air.items[0].label, "Phone");
+  });
+
+  it("the request page hides the name and the office, then shows both with the price", () => {
+    const before = view(hidden());
+    assert.equal(before.business.name, "A company");
+    assert.equal(before.location, null);
+    assert.equal(before.toUs.companyHidden, true);
+    assert.doesNotMatch(JSON.stringify(before), /Keetah|Kaloum|\+224620000001|\+13475550100/);
+    const after = view({...hidden(), status: "estimate_sent", estimate: {version: 1, totalCents: 8000, lines: []}});
+    assert.equal(after.business.name, "Keetah Wayz");
+    assert.equal(after.toUs.dropoff.address, "Kaloum, near the port, Conakry");
+    assert.equal(after.toUs.companyHidden, undefined);
+  });
+
+  it("the messages say \"A company\" too; a request that was never hidden is as before", () => {
+    assert.equal(pr.requestMessageValues(hidden(), {nowMs: NOW}).business, "A company");
+    assert.equal(pr.requestMessageValues(hidden(), {nowMs: NOW}).businessFr, "Une entreprise");
+    const open = view(validate(submission()).record);
+    assert.equal(open.business.name, "Keetah Wayz");
+    assert.equal(open.toUs.dropoff.label, "Conakry office");
+  });
+});

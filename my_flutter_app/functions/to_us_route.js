@@ -28,6 +28,7 @@
  */
 
 const packageRequests = require("./package_requests");
+const packageAsks = require("./package_asks");
 const priceList = require("./package_price_list");
 
 const DIRECTION = Object.freeze({FROM_US: "from_us", TO_US: "to_us"});
@@ -373,6 +374,33 @@ function routeOption({businessId, business, originId, planned = [],
 }
 
 /**
+ * What a guest gets while company names are hidden
+ * (docs/HIDE_BUSINESS_NAMES.md): the trip and the prices, never who, where
+ * its office is, or how many companies there are.
+ *
+ * @param {object[]} options routeOption rows.
+ * @return {object[]} At most one row per start country, without its name.
+ */
+function hiddenOptions(options) {
+  const seen = new Set();
+  return options.filter((row) => {
+    if (seen.has(row.origin.id)) return false;
+    seen.add(row.origin.id);
+    return true;
+  }).map((row) => ({...row,
+    companyHidden: true,
+    businessName: "",
+    businessPhone: "",
+    profileImageUrl: "",
+    slug: "",
+    dropoff: {id: row.dropoff.id, label: "", address: "", phoneE164: "",
+      hours: null},
+    rating: null,
+    reviewCount: 0,
+  }));
+}
+
+/**
  * The shape validateSubmission (package_requests.js) checks a submission
  * against: a drop-off at the business's office in the start country with no
  * day or time ("to arrange"), by air, to the USA, priced by the route.
@@ -518,6 +546,7 @@ function validateSubmission(input, ctx) {
           byUid: "", byName: "", atMs: 0},
         // What the receiver asked for ("" when the form did not ask).
         handoverWish: wish,
+        ...(ctx.namesHidden === true ? {namesHidden: true} : {}),
         dropoffMessage: {status: startedBy === "receiver" ? "pending" :
           "not_needed", atMs: Number(ctx.nowMs) || 0},
       },
@@ -718,8 +747,11 @@ function publicView(request) {
   if (!isToUs(request)) return {};
   const handover = isObject(request.toUs?.handover) ?
     request.toUs.handover : {};
-  const dropoff = isObject(request.toUs?.dropoff) ? request.toUs.dropoff :
-    {};
+  // The office tells who the company is: hidden with its name, until it
+  // answers with a price.
+  const hidden = packageAsks.nameHidden(request);
+  const dropoff = !hidden && isObject(request.toUs?.dropoff) ?
+    request.toUs.dropoff : {};
   return {
     direction: DIRECTION.TO_US,
     origin: {id: text(request.originCountryId, 60),
@@ -741,6 +773,7 @@ function publicView(request) {
         handover.mailCents : null},
       handoverWish: HANDOVER_WISHES.includes(request.toUs?.handoverWish) ?
         request.toUs.handoverWish : "",
+      ...(hidden ? {companyHidden: true} : {}),
       dropoffMessageSent: text(request.toUs?.dropoffMessage?.status, 30) ===
         "queued",
     },
@@ -786,6 +819,7 @@ module.exports = {
   liveRouteOf,
   liveOriginIds,
   routeOption,
+  hiddenOptions,
   validationOption,
   validateSubmission,
   customerSide,

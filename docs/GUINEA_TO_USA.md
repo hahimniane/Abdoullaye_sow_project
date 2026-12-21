@@ -500,3 +500,13 @@ Points (Laawol points) on a to_us request go to its signed-in starter
   ×100, up to 1,000,000,000 GNF. Descriptions read "8,000,000 GNF" /
   "8 000 000 GNF". Any other currency → `inside_invalid`. The app's
   `package_inside.dart` must learn the field before it reads to_us pieces.
+
+## 13. Company hidden from guests (2026-12-20)
+
+Same rule as docs/HIDE_BUSINESS_NAMES.md. While the switch is on, a guest who
+did not come from a company's own link gets one option per start country with
+`companyHidden: true` and no name, phone, logo, rating or office. The request
+stores `toUs.namesHidden: true`; `nameHidden()` keeps the name, the office
+(`location`, `toUs.dropoff`) and the business phone out of `/e/` and the
+messages until the company sends a price. "Request sent" then says what
+happens next instead of where to go. Signed-in customers see everything.

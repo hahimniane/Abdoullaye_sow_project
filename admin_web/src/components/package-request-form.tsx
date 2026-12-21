@@ -154,6 +154,7 @@ import { carsOnly,
 } from "@/lib/package-cars";
 import { BOX_PHOTO_LIMIT, boxPricesOf, lowestBoxPrices, type BoxLine } from "@/lib/package-box";
 import {
+  HIDES_BUSINESS_NAMES,
   REQUEST_ERROR_MESSAGES,
   REQUEST_ERROR_STEP,
   REQUEST_GENERIC_ERROR,
@@ -405,7 +406,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // route's own answer is kept on the device like the other one; an older server answers with today's rows, which
   // readToUsAnswer drops (so the choice never shows there).
   const [toUs, setToUs] = useState<ToUsAnswer | null>(() => {
-    const kept = readCachedPackageOptions(deviceStorage(), toUsCacheKey(slug), Date.now());
+    // Before we know who is here: only what a guest may see.
+    const kept = readCachedPackageOptions(deviceStorage(), toUsCacheKey(slug), Date.now(), "guest");
     return kept ? readToUsAnswer(kept) : null;
   });
   // "" until the customer answers (a country tapped or a kept form answers "From the USA"); "choose" after Back.
@@ -420,13 +422,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     }
   }, []);
   useEffect(() => {
+    if (!audience) return;
     let active = true;
-    fetchPackageOptions({ direction: "to_us", ...(slug ? { slug } : {}) })
+    fetchPackageOptions({ direction: "to_us", ...HIDES_BUSINESS_NAMES, ...(slug ? { slug } : {}) })
       .then((raw) => {
         if (!active) return;
         const answer = readToUsAnswer(raw);
         setToUs(answer);
-        if (answer.options.length > 0) writeCachedPackageOptions(deviceStorage(), toUsCacheKey(slug), raw, Date.now());
+        if (answer.options.length > 0) writeCachedPackageOptions(deviceStorage(), toUsCacheKey(slug), raw, Date.now(), audience);
       })
       .catch(() => {
         // The other direction still works; the choice just is not offered.
@@ -434,7 +437,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, audience]);
   const toUsOffered = (toUs?.options.length ?? 0) > 0;
 
   useEffect(() => {

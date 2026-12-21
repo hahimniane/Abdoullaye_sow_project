@@ -103,6 +103,8 @@ export type ToUsOption = {
   reviewCount: number;
   coversLoss: boolean;
   timeZone: string;
+  /** A guest does not see which company it is until it sends a price (docs/HIDE_BUSINESS_NAMES.md). */
+  companyHidden: boolean;
 };
 
 export type ToUsAnswer = {
@@ -145,7 +147,7 @@ function optionFrom(raw: unknown): ToUsOption | null {
   return {
     direction: TO_US,
     businessId,
-    businessName: text(row.businessName, 120) || businessId,
+    businessName: text(row.businessName, 120) || (row.companyHidden === true ? "" : businessId),
     businessPhone: text(row.businessPhone, 40),
     profileImageUrl: text(row.profileImageUrl, 1000),
     slug: text(row.slug, 40),
@@ -159,7 +161,13 @@ function optionFrom(raw: unknown): ToUsOption | null {
     reviewCount: Number(row.reviewCount) > 0 ? Number(row.reviewCount) : 0,
     coversLoss: row.coversLoss === true,
     timeZone: text(row.timeZone, 60) || DEFAULT_TIME_ZONE,
+    companyHidden: row.companyHidden === true,
   };
+}
+
+/** The company's name, or "A company" while a guest may not know it yet. */
+export function shownCompany(option: Pick<ToUsOption, "businessName" | "companyHidden">, lang: Lang): string {
+  return option.companyHidden ? (lang === "fr" ? "Une entreprise" : "A company") : option.businessName;
 }
 
 /**
@@ -738,6 +746,11 @@ export function farNote(city: string, lang: Lang, reader: Side | "" = "receiver"
 export function tellSenderText(sender: string, office: string, originCity: string, lang: Lang): string {
   const place = [text(office, 80), text(originCity, 80)].filter((part, i, all) => part && all.indexOf(part) === i).join(", ");
   return lang === "fr" ? `Dites à ${sender} d’apporter le colis à ${place}.` : `Tell ${sender} to bring the package to ${place}.`;
+}
+
+/** The office card's title on the request page. */
+export function whereToBringText(lang: Lang): string {
+  return lang === "fr" ? "Où apporter le colis" : "Where to bring the package";
 }
 
 /** "Bring the package to Conakry office, Conakry. They will call you." (the sender started it). */

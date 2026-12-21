@@ -150,6 +150,9 @@ function plain(value) {
  * @return {boolean} Whether its name stays hidden.
  */
 function nameHidden(child) {
+  // Guinea -> USA is one request to one company, not an ask: a guest's
+  // keeps the name hidden the same way (docs/GUINEA_TO_USA.md section 13).
+  if (child?.toUs?.namesHidden === true) return !hasPrice(child);
   return child?.ask?.namesHidden === true && !hasPrice(child) &&
     child.ask.state !== ASK_STATE.CHOSEN;
 }

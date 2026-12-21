@@ -52733,10 +52733,11 @@ async function allPackageRequestOptions(db, {allowCarsOnly = false,
  * business of a request link.
  *
  * @param {object} db Firestore.
- * @param {object} data {slug?, originCountryId?}.
+ * @param {object} request The callable request ({slug?, originCountryId?}).
  * @return {Promise<object>} {direction, business, origins, options}.
  */
-async function listToUsPackageOptions(db, data) {
+async function listToUsPackageOptions(db, request) {
+  const data = request.data || {};
   const slug = String(data.slug || "").trim().toLowerCase();
   const wanted = String(data.originCountryId || "").trim();
   if (wanted && !toUsRoute.originOf(wanted)) {
@@ -52790,6 +52791,10 @@ async function listToUsPackageOptions(db, data) {
   options.sort((a, b) => a.origin.name.localeCompare(b.origin.name) ||
     a.businessName.localeCompare(b.businessName));
   const offered = new Set(options.map((row) => row.origin.id));
+  // Guests do not see the company until it answers; a company's own link
+  // keeps its name (docs/GUINEA_TO_USA.md section 13).
+  const namesHidden = !header && await packagePricing(db).namesHiddenFor(data,
+      Boolean(request.auth?.uid) && !isAnonymousCaller(request.auth));
   return {
     direction: toUsRoute.DIRECTION.TO_US,
     business: header,
@@ -52799,7 +52804,7 @@ async function listToUsPackageOptions(db, data) {
           return {id, name: origin.en, nameFr: origin.fr,
             city: origin.cityEn};
         }),
-    options,
+    options: namesHidden ? toUsRoute.hiddenOptions(options) : options,
   };
 }
 
@@ -54619,7 +54624,7 @@ exports.listPackageRequestOptions = onCall(
       const direction = toUsRoute.directionOf(request.data);
       if (!direction) throw requestInvalid(["direction_invalid"]);
       if (direction === toUsRoute.DIRECTION.TO_US) {
-        return listToUsPackageOptions(db, request.data || {});
+        return listToUsPackageOptions(db, request);
       }
       const pricing = packagePricing(db);
       const hideBarrelPrice = await pricing.barrelsHiddenFor(request.data);
@@ -54879,7 +54884,8 @@ async function createPackageRequest(db, {uid, anonymous, data, mapsKey,
   }
   const checked = toUs ?
     toUsRoute.validateSubmission(data, {option, business, businessId, uid,
-      nowMs}) :
+      nowMs, namesHidden: anonymous && data.foundVia !== "business" &&
+        await packagePricing(db).namesHidden()}) :
     packageRequests.validateSubmission(data, {
       option, business, businessId, uid, nowMs,
       priceListDoc: option ? option.priceListDoc : null,
