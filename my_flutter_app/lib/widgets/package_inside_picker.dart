@@ -169,14 +169,15 @@ class InsideStaffDetail extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            text,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink,
+          if (text.isNotEmpty)
+            Text(
+              text,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
             ),
-          ),
           Text(
             note,
             style: const TextStyle(fontSize: 12, color: AppColors.muted),
@@ -192,13 +193,14 @@ class InsideStaffDetail extends StatelessWidget {
           if (marketPriceUrl(inside.electronics[i]) case final uri?)
             _price(context, l10n, uri),
         ],
-        if (lines.goods.isNotEmpty)
+        // A weight is said even for a box holding only a phone; goods with no
+        // weight say so (the customer may answer "I don't know").
+        if (lines.goods.isNotEmpty || lines.weight.isNotEmpty)
           line(
             lines.goods,
-            [
-              if (lines.weight.isNotEmpty) lines.weight,
-              l10n.insWeighAtDropoff,
-            ].join(' · '),
+            lines.weight.isNotEmpty
+                ? '${lines.weight} · ${l10n.insWeighAtDropoff}'
+                : '${l10n.toUsBizNoWeight} ${l10n.insWeighAtDropoff}',
           ),
       ],
     );

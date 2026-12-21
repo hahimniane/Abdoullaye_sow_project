@@ -388,4 +388,73 @@ void main() {
       });
     }
   });
+  group('the weight staff read', () {
+    Future<void> show(
+      WidgetTester tester,
+      String lang,
+      Map<String, Object?> inside,
+    ) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: Locale(lang),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: InsideStaffDetail(inside: InsideView.from(inside)!),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    const phone = [
+      {'id': 'phone', 'quantity': 1, 'paidCents': 60000, 'condition': 'new'},
+    ];
+
+    for (final (lang, said, noWeight, weigh) in const [
+      (
+        'en',
+        'Customer says about 2 kg · Weigh it at drop-off.',
+        'The customer did not give the weight. Weigh it at drop-off.',
+        'Weigh it at drop-off.',
+      ),
+      (
+        'fr',
+        'Le client dit environ 2 kg · Pesez-le au dépôt.',
+        'Le client n’a pas donné le poids. Pesez-le au dépôt.',
+        'Pesez-le au dépôt.',
+      ),
+    ]) {
+      testWidgets('a box with only a phone keeps its weight ($lang)', (
+        tester,
+      ) async {
+        await show(tester, lang, {
+          'electronics': phone,
+          'goods': <String>[],
+          'weight': {'value': 2, 'unit': 'kg'},
+        });
+        expect(find.text(said), findsOneWidget);
+        expect(find.text(''), findsNothing);
+      });
+
+      testWidgets('goods with no weight say so ($lang)', (tester) async {
+        await show(tester, lang, {
+          'electronics': <Object>[],
+          'goods': ['clothes'],
+        });
+        expect(find.text(noWeight), findsOneWidget);
+      });
+
+      testWidgets('only a phone, no weight: nothing to weigh ($lang)', (
+        tester,
+      ) async {
+        await show(tester, lang, {'electronics': phone, 'goods': <String>[]});
+        expect(find.textContaining(weigh), findsNothing);
+      });
+    }
+  });
 }

@@ -28348,4 +28348,7 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get toUsBizErrNotToUs =>
       'Cette demande n’est pas une demande Guinée → USA.';
+
+  @override
+  String get toUsBizNoWeight => 'Le client n’a pas donné le poids.';
 }

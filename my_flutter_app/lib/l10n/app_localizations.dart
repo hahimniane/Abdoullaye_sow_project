@@ -46859,6 +46859,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This request is not a Guinea to USA request.'**
   String get toUsBizErrNotToUs;
+
+  /// Staff, what is inside an air package: weighed goods with no weight
+  ///
+  /// In en, this message translates to:
+  /// **'The customer did not give the weight.'**
+  String get toUsBizNoWeight;
 }
 
 class _AppLocalizationsDelegate

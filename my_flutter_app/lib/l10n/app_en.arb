@@ -16253,5 +16253,7 @@
   "toUsBizErrMailPrice": "Enter a mailing price between $0 and $10,000.",
   "@toUsBizErrMailPrice": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
   "toUsBizErrNotToUs": "This request is not a Guinea to USA request.",
-  "@toUsBizErrNotToUs": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"}
+  "@toUsBizErrNotToUs": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizNoWeight": "The customer did not give the weight.",
+  "@toUsBizNoWeight": {"description": "Staff, what is inside an air package: weighed goods with no weight"}
 }
