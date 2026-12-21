@@ -175,3 +175,26 @@ export function whatsappHref(phone: string): string {
   const number = digits(phone);
   return number.length >= 7 ? `https://wa.me/${number}` : "";
 }
+
+export type AddableCompany = { businessId: string; businessName: string };
+
+/** The companies `adminAddCompany` says can take this request too. */
+export function readAddable(data: unknown): AddableCompany[] {
+  const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+  return rows(record.companies).map((row) => ({ businessId: str(row.businessId, 160), businessName: str(row.businessName, 160) })).filter((row) => row.businessId);
+}
+
+/** Whether a request can go to one more company: sent to companies, and the customer has not chosen yet. */
+export function canAddCompany(request: AdminRequest): boolean {
+  return Boolean(request.askId) && (request.stage === "waiting" || request.stage === "priced");
+}
+
+/** Why a company was not added (static English, French in french-dom.ts). */
+export function addCompanyError(error: unknown): string {
+  const reason = ((error as { details?: { reason?: unknown } } | null)?.details ?? {}).reason;
+  if (reason === "ask_closed") return "The time to answer is over, or the customer already chose.";
+  if (reason === "ask_already_sent") return "This company already has the request.";
+  if (reason === "company_cannot") return "This company cannot take this request.";
+  if (reason === "not_ask") return "This request was sent to one company only.";
+  return "It was not sent. Try again in a moment.";
+}

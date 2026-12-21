@@ -20656,6 +20656,13 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .arq-row .pkq-photos img, .arq-row .pkq-photo-wait { border-radius: 8px; height: 96px; width: 96px; }
 .arq-companies { border-top: 1px solid var(--rule); display: grid; gap: 6px; list-style: none; margin: 6px 0 0; padding: 10px 0 0; }
 .arq-companies li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.arq-add { align-items: end; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.arq-add label { display: grid; font-weight: 700; gap: 6px; }
+.arq-add select { max-width: 100%; min-height: 44px; }
+.arq-add button { min-height: 44px; }
+.arq-add p { flex-basis: 100%; margin: 0; }
+.arq-add .arq-add-error { color: var(--danger); font-weight: 600; }
+.arq-add .arq-added { color: var(--money, #008a05); }
 /* The conversations: every one inside the box's padding, an empty one no taller than its sentence. */
 .rvm-admin .rvm-block { display: grid; gap: 16px; padding: 16px; }
 .rvm-admin .rvm-block h4 { margin: 0 0 4px; }

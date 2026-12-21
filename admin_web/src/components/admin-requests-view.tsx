@@ -4,22 +4,25 @@
 // restrictions"): every request customers sent, with their name and number,
 // including a number the companies cannot see yet. Read through the
 // super-admin-only requestMessages {action: "adminRequests"}, never straight
-// from Firestore. Look only. Strings are static (French in lib/french-dom.ts);
+// from Firestore. The only change it makes: "Send to another company". Strings are static (French in lib/french-dom.ts);
 // names, numbers and dates are marked data-no-translate.
 
 import { perKgUnknownText } from "@/lib/package-per-kg";
 import { useCallback, useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { MessageCircle, Package, Phone, RefreshCw } from "lucide-react";
+import { MessageCircle, Package, Phone, Plus, RefreshCw, Send } from "lucide-react";
 
 import { RequestPhotos } from "@/components/business/request-photos";
 import { CustomerLanguageTag } from "@/components/customer-language-tag";
 import { AdminConversations } from "@/components/request-messages";
 import {
+  addCompanyError,
+  canAddCompany,
   companyStatusText,
   joinPages,
   parseAdminRequests,
   pieceLines,
+  readAddable,
   requestPhotoPaths,
   REQUEST_STAGE_LABELS,
   REQUEST_STAGES,
@@ -27,6 +30,7 @@ import {
   telHref,
   whatsappHref,
   whatText,
+  type AddableCompany,
   type AdminRequest,
   type RequestListFilter,
 } from "@/lib/admin-requests";
@@ -50,7 +54,65 @@ function PhoneLine({ phone }: { phone: string }) {
   );
 }
 
-function RequestCard({ request, lang }: { request: AdminRequest; lang: "en" | "fr" }) {
+/** One more company gets a request customers already sent (owner 2026-12-21). It rings that company, so it is chosen, then sent. */
+function AddCompany({ requestId, onAdded }: { requestId: string; onAdded: () => void }) {
+  const [companies, setCompanies] = useState<AddableCompany[] | null>(null);
+  const [chosen, setChosen] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sentTo, setSentTo] = useState("");
+
+  async function ask(businessId: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await httpsCallable(functions, "requestMessages", { timeout: 60_000 })({ action: "adminAddCompany", requestId, ...(businessId ? { businessId } : {}) });
+      if (!businessId) {
+        setCompanies(readAddable(data));
+        return;
+      }
+      setSentTo(companies?.find((row) => row.businessId === businessId)?.businessName || businessId);
+      setCompanies(null);
+      setChosen("");
+      onAdded();
+    } catch (failure) {
+      setError(addCompanyError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="arq-add" aria-live="polite">
+      {sentTo && <p className="arq-added"><span>Sent to</span> <strong data-no-translate>{sentTo}</strong></p>}
+      {companies === null ? (
+        <button aria-busy={busy} className="secondary-button" disabled={busy} onClick={() => void ask("")} type="button">
+          <Plus aria-hidden="true" size={16} /> <span>{busy ? "Loading…" : "Send to another company"}</span>
+        </button>
+      ) : companies.length === 0 ? (
+        <p className="arq-muted">No other company takes this kind of request there.</p>
+      ) : (
+        <>
+          <label>
+            <span>Which company?</span>
+            <select disabled={busy} onChange={(event) => setChosen(event.target.value)} value={chosen}>
+              <option value="">Choose a business</option>
+              {companies.map((row) => <option data-no-translate key={row.businessId} value={row.businessId}>{row.businessName}</option>)}
+            </select>
+          </label>
+          <button aria-busy={busy} className="primary-button" disabled={busy || !chosen} onClick={() => void ask(chosen)} type="button">
+            <Send aria-hidden="true" size={16} /> <span>{busy ? "Sending…" : "Send request"}</span>
+          </button>
+          <button className="secondary-button" disabled={busy} onClick={() => { setCompanies(null); setError(""); }} type="button">Cancel</button>
+        </>
+      )}
+      {error && <p className="arq-add-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function RequestCard({ request, lang, onChanged }: { request: AdminRequest; lang: "en" | "fr"; onChanged: () => void }) {
   const photos = requestPhotoPaths(request);
   return (
     <li className="wr-admin-row arq-row">
@@ -89,6 +151,7 @@ function RequestCard({ request, lang }: { request: AdminRequest; lang: "en" | "f
           </li>
         ))}
       </ul>
+      {canAddCompany(request) && <AddCompany onAdded={onChanged} requestId={request.requestId} />}
       <AdminConversations askId={request.askId} lang={lang} requestId={request.requestId} />
     </li>
   );
@@ -186,7 +249,7 @@ export function AdminRequestsView({ previewMode }: { previewMode: boolean }) {
         )}
         {shown.length > 0 && (
           <ul className="wr-list">
-            {shown.map((request) => <RequestCard key={request.id} lang={lang} request={request} />)}
+            {shown.map((request) => <RequestCard key={request.id} lang={lang} onChanged={() => void load(0)} request={request} />)}
           </ul>
         )}
         {list && nextBeforeMs > 0 && (

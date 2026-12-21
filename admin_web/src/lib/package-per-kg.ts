@@ -5,16 +5,21 @@
 
 import { listCentsOf } from "./estimate-display.ts";
 import { moneyText as ledgerMoneyText } from "./invoice-ledger.ts";
+import { INSIDE_LABELS, type InsideElectronicId } from "./package-inside.ts";
 
 type Row = Record<string, unknown>;
 type Lang = "en" | "fr";
 
 export type LowerPrice = { fromTenths: number; cents: number };
 export type KgPrice = { cents: number; lower: LowerPrice | null };
-export type PerKgScope = { weighedIds: string[]; deviceIds: string[]; tenths: number | null };
-export type PerKg = KgPrice & PerKgScope & { devicesCents: number };
+/** One kind of device in one piece: each has its own price (owner 2026-12-21). */
+export type DeviceRow = { pieceId: string; id: InsideElectronicId; quantity: number; model: string };
+export type DevicePrice = { id: InsideElectronicId; quantity: number; cents: number };
+export type PerKgScope = { weighedIds: string[]; deviceIds: string[]; deviceRows: DeviceRow[]; tenths: number | null };
+/** `devices` is empty for a price sent before each device had its own. */
+export type PerKg = KgPrice & Omit<PerKgScope, "deviceRows"> & { devicesCents: number; devices: (DevicePrice & { pieceId: string })[] };
 /** What the customer's page gets; `fixedCents` is what the scale does not change. */
-export type PerKgView = KgPrice & { tenths: number | null; devicesCents: number; fixedCents: number; weighedIds: string[] };
+export type PerKgView = KgPrice & { tenths: number | null; devicesCents: number; devices: DevicePrice[]; fixedCents: number; weighedIds: string[] };
 export type Weighed = {
   tenths: number;
   kgCents: number | null;
@@ -22,6 +27,7 @@ export type Weighed = {
   lowerUsed: boolean;
   lowerFromTenths: number | null;
   devicesCents: number;
+  devices: DevicePrice[];
   totalCents: number;
   hasPhoto: boolean;
 };
@@ -33,6 +39,7 @@ const MAX_CENTS = 100_000;
 const MAX_DEVICES_CENTS = 10_000_000;
 const KG_PER_LB = 0.45359237;
 const DEVICES = ["phone", "laptop", "tablet", "electronics"];
+const isDevice = (id: unknown): id is InsideElectronicId => DEVICES.includes(String(id));
 
 const asRow = (value: unknown): Row => (value && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {});
 const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value.map(asRow) : []);
@@ -49,15 +56,17 @@ export function costOf(price: KgPrice, tenths: number): { cents: number; rateCen
   return plain.cents > cap ? { cents: cap, rateCents: null, lowerUsed: true } : plain;
 }
 
-const hasDevices = (piece: Row): boolean => rowsOf(asRow(piece.inside).electronics).some((row) => DEVICES.includes(String(row.id)));
+const hasDevices = (piece: Row): boolean => rowsOf(asRow(piece.inside).electronics).some((row) => isDevice(row.id));
 
 /** Which pieces the scale prices, which hold electronics, and the weight the customer gave (null when not known). */
 export function perKgScope(request: unknown, declined: Record<string, boolean> = {}): PerKgScope {
   const row = asRow(request);
-  const none: PerKgScope = { weighedIds: [], deviceIds: [], tenths: null };
+  const none: PerKgScope = { weighedIds: [], deviceIds: [], deviceRows: [], tenths: null };
   if (row.shipMode !== "air") return none;
   const pieces = rowsOf(row.pieces).filter((piece) => !declined[String(piece.id)] && piece.kind !== "car" && listCentsOf(row, piece) === null);
   const deviceIds = pieces.filter(hasDevices).map((piece) => String(piece.id));
+  const deviceRows = pieces.flatMap((piece) => rowsOf(asRow(piece.inside).electronics).flatMap((item) =>
+    isDevice(item.id) ? [{ pieceId: String(piece.id), id: item.id, quantity: Math.max(1, Number(item.quantity) || 1), model: String(item.model ?? "") }] : []));
   const weighed = pieces.filter((piece) => !hasDevices(piece) || rowsOf(asRow(piece.inside).goods).length > 0);
   if (weighed.length === 0) return none;
   let tenths: number | null = 0;
@@ -71,7 +80,7 @@ export function perKgScope(request: unknown, declined: Record<string, boolean> =
     tenths += Math.max(1, Math.round((weight.unit === "kg" ? value : value * KG_PER_LB) * 10));
   }
   if (tenths !== null && tenths > MAX_TENTHS) tenths = null;
-  return { weighedIds: weighed.map((piece) => String(piece.id)), deviceIds, tenths };
+  return { weighedIds: weighed.map((piece) => String(piece.id)), deviceIds, deviceRows, tenths };
 }
 
 /** Each weighed or electronics piece's share of the price, for a weight. */
@@ -84,7 +93,8 @@ export function sharesOf(perKg: PerKg, tenths: number): Map<string, number> {
     list.forEach((id, i) => shares.set(id, (shares.get(id) ?? 0) + base + (i < rest ? 1 : 0)));
   };
   add(perKg.weighedIds, costOf(perKg, tenths).cents);
-  add(perKg.deviceIds, perKg.devicesCents);
+  if (perKg.devices.length > 0) perKg.devices.forEach((row) => add([row.pieceId], row.cents));
+  else add(perKg.deviceIds, perKg.devicesCents);
   return shares;
 }
 
@@ -154,6 +164,22 @@ export function lowerReasonText(fromTenths: number, tenths: number, lang: Lang, 
   return `${yours ? "You got the lower price" : "Lower price used"}, because it is ${from} or more.`;
 }
 
+/** "Phone", "2 × Tablet": a device's line in a price. */
+export function deviceText(row: { id: InsideElectronicId; quantity: number }, lang: Lang): string {
+  return `${row.quantity > 1 ? `${row.quantity} × ` : ""}${INSIDE_LABELS[row.id][lang]}`;
+}
+
+/** The lines of a price for its devices: one each, or one for all of an older price. */
+export function deviceLines(price: { devices: readonly DevicePrice[]; devicesCents: number }, lang: Lang): { label: string; cents: number }[] {
+  if (price.devices.length > 0) return price.devices.map((row) => ({ label: deviceText(row, lang), cents: row.cents }));
+  return price.devicesCents > 0 ? [{ label: lang === "fr" ? "Téléphone ou appareil" : "Phone or device", cents: price.devicesCents }] : [];
+}
+
+/** The name of a device's price box: "Price for: Phone (iPhone 13)". */
+export function deviceBoxLabel(row: DeviceRow, lang: Lang): string {
+  return `${lang === "fr" ? "Prix pour :" : "Price for:"} ${deviceText(row, lang)}${row.model ? ` (${row.model})` : ""}`;
+}
+
 /** The price in words while the weight is not known; "" for a price with a real total. */
 export function perKgUnknownText(view: (KgPrice & { tenths: number | null }) | null | undefined, lang: Lang): string {
   return view && view.tenths === null ? perKgText(view, lang).replace(/\.$/, "") : "";
@@ -174,6 +200,11 @@ function readPrice(raw: Row): KgPrice | null {
   return { cents: raw.cents, lower: whole(lower.fromTenths, 1, MAX_TENTHS) && whole(lower.cents, 1, MAX_CENTS) ? { fromTenths: lower.fromTenths, cents: lower.cents } : null };
 }
 
+function readDevices(value: unknown): (DevicePrice & { pieceId: string })[] {
+  return rowsOf(value).flatMap((row) => (isDevice(row.id) && whole(row.cents, 0, MAX_DEVICES_CENTS) ?
+    [{ pieceId: String(row.pieceId ?? ""), id: row.id, quantity: Math.max(1, Number(row.quantity) || 1), cents: row.cents }] : []));
+}
+
 /** The stored `estimate.perKg` of a request, or null. */
 export function storedPerKg(request: unknown): PerKg | null {
   const raw = asRow(asRow(asRow(request).estimate).perKg);
@@ -185,6 +216,7 @@ export function storedPerKg(request: unknown): PerKg | null {
     weighedIds: ids(raw.weighedIds),
     deviceIds: ids(raw.deviceIds),
     devicesCents: whole(raw.devicesCents, 0, MAX_DEVICES_CENTS) ? raw.devicesCents : 0,
+    devices: readDevices(raw.devices),
   };
 }
 
@@ -197,6 +229,7 @@ export function readPerKgView(value: unknown): PerKgView | null {
     ...price,
     tenths: whole(raw.tenths, 1, MAX_TENTHS) ? raw.tenths : null,
     devicesCents: whole(raw.devicesCents, 0, MAX_DEVICES_CENTS) ? raw.devicesCents : 0,
+    devices: readDevices(raw.devices),
     fixedCents: Math.max(0, Number(raw.fixedCents) || 0),
     weighedIds: ids(raw.weighedIds),
   };
@@ -219,6 +252,7 @@ export function readWeighed(value: unknown): Weighed | null {
     lowerUsed: raw.lowerUsed === true,
     lowerFromTenths: whole(raw.lowerFromTenths, 1, MAX_TENTHS) ? raw.lowerFromTenths : null,
     devicesCents: cents(raw.devicesCents) ?? 0,
+    devices: readDevices(raw.devices),
     totalCents: cents(raw.totalCents) ?? 0,
     hasPhoto: raw.hasPhoto === true,
   };
@@ -228,7 +262,7 @@ export function readWeighed(value: unknown): Weighed | null {
 // The business's form.
 // ---------------------------------------------------------------------------
 
-export type PerKgDraft = { on: boolean; price: string; lowerOn: boolean; from: string; lowerPrice: string; devices: string; remember: boolean };
+export type PerKgDraft = { on: boolean; price: string; lowerOn: boolean; from: string; lowerPrice: string; devices: Record<string, string>; remember: boolean };
 
 /** Typed dollars to cents ("12", "12.5", "12,50"), null when it is not an amount. */
 export function readKgDollars(typed: string): number | null {
@@ -259,6 +293,16 @@ export function draftOfPrice(price: KgPrice, lang: Lang): Pick<PerKgDraft, "pric
   };
 }
 
+/** A device's place in the form's `devices`. */
+export const deviceKey = (row: { pieceId: string; id: string }): string => `${row.pieceId}|${row.id}`;
+
+/** The prices sent before, back in their boxes; one price for several devices cannot be split, so those stay empty. */
+function openDevices(last: PerKg | null, rows: readonly DeviceRow[], lang: Lang): Record<string, string> {
+  if (!last) return {};
+  if (last.devices.length > 0) return Object.fromEntries(last.devices.map((row) => [deviceKey(row), dollarsInput(row.cents, lang)]));
+  return rows.length === 1 && last.deviceIds.length > 0 ? { [deviceKey(rows[0])]: dollarsInput(last.devicesCents, lang) } : {};
+}
+
 /** What the form opens with: the price sent before, else per kg with empty boxes. */
 export function openPerKgDraft(request: unknown, lang: Lang): PerKgDraft {
   const estimate = asRow(asRow(request).estimate);
@@ -268,7 +312,7 @@ export function openPerKgDraft(request: unknown, lang: Lang): PerKgDraft {
   return {
     on: last !== null || !sentByPerson,
     ...(last ? draftOfPrice(last, lang) : empty),
-    devices: last && last.deviceIds.length > 0 ? dollarsInput(last.devicesCents, lang) : "",
+    devices: openDevices(last, perKgScope(request).deviceRows, lang),
     remember: true,
   };
 }
@@ -276,12 +320,6 @@ export function openPerKgDraft(request: unknown, lang: Lang): PerKgDraft {
 /** The business's remembered price (`startPackageEstimate`'s perKgPrice), or null. */
 export function readSavedPrice(value: unknown): KgPrice | null {
   return readPrice(asRow(value));
-}
-
-/** Whether the only electronics in the request are phones (the price box then says so). */
-export function onlyPhones(request: unknown, scope: PerKgScope): boolean {
-  const items = rowsOf(asRow(request).pieces).filter((piece) => scope.deviceIds.includes(String(piece.id))).flatMap((piece) => rowsOf(asRow(piece.inside).electronics));
-  return items.length > 0 && items.every((item) => item.id === "phone");
 }
 
 /** The form as a price, or the first problem (a server code). */
@@ -297,16 +335,18 @@ export function readPerKgDraft(draft: PerKgDraft, scope: PerKgScope): { perKg: P
     if (lowerCents >= cents) return fail("per_kg_lower_not_lower");
     lower = { fromTenths, cents: lowerCents };
   }
-  let devicesCents = 0;
-  if (scope.deviceIds.length > 0) {
-    const typed = readKgDollars(draft.devices);
+  const devices: PerKg["devices"] = [];
+  for (const row of scope.deviceRows) {
+    const typed = readKgDollars(draft.devices[deviceKey(row)] ?? "");
     if (!whole(typed, 0, MAX_DEVICES_CENTS)) return fail("per_kg_devices_required");
-    devicesCents = typed;
+    devices.push({ pieceId: row.pieceId, id: row.id, quantity: row.quantity, cents: typed });
   }
-  return { perKg: { cents, lower, ...scope, devicesCents }, error: "" };
+  const devicesCents = devices.reduce((sum, row) => sum + row.cents, 0);
+  if (devicesCents > MAX_DEVICES_CENTS) return fail("per_kg_devices_required");
+  return { perKg: { cents, lower, weighedIds: scope.weighedIds, deviceIds: scope.deviceIds, tenths: scope.tenths, devicesCents, devices }, error: "" };
 }
 
 /** `sendPackageEstimate`'s `perKg`. */
 export function perKgPayload(perKg: PerKg, remember: boolean): Record<string, unknown> {
-  return { cents: perKg.cents, ...(perKg.lower ? { lower: perKg.lower } : {}), ...(perKg.deviceIds.length > 0 ? { devicesCents: perKg.devicesCents } : {}), remember };
+  return { cents: perKg.cents, ...(perKg.lower ? { lower: perKg.lower } : {}), ...(perKg.devices.length > 0 ? { devices: perKg.devices.map(({ pieceId, id, cents }) => ({ pieceId, id, cents })) } : {}), remember };
 }

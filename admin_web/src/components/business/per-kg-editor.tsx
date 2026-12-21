@@ -4,15 +4,17 @@ import { useId, useRef, type Dispatch, type SetStateAction } from "react";
 import { Camera, RefreshCw, X } from "lucide-react";
 
 import { photoUploadError } from "@/components/business/proof-fields";
+import { DeviceLines } from "@/components/device-lines";
 import { uploadPackagePhoto } from "@/lib/package-photo";
 import type { ProofDraft, ProofPhotoDraft } from "@/lib/package-proof";
 import {
   EXAMPLE_TENTHS,
   SECOND_EXAMPLE_TENTHS,
   costOf,
+  deviceBoxLabel,
+  deviceKey,
   kgText,
   lowerUsedText,
-  onlyPhones,
   perKgText,
   readPerKgDraft,
   readTenths,
@@ -63,18 +65,16 @@ function BigInput({ label, value, onChange, before, after, disabled, big, invali
 }
 
 /** "Send your price", per kg (docs/PRICE_PER_KG.md, drawings 1 and 2). */
-export function PerKgEditor({ draft, scope, request, onChange, disabled, lang }: {
+export function PerKgEditor({ draft, scope, onChange, disabled, lang }: {
   draft: PerKgDraft;
   scope: PerKgScope;
-  request: unknown;
   onChange: Dispatch<SetStateAction<PerKgDraft>>;
   disabled: boolean;
   lang: Lang;
 }) {
   const set = (change: Partial<PerKgDraft>) => onChange((current) => ({ ...current, ...change }));
-  const phones = onlyPhones(request, scope);
-  // The sentence follows the price per kg alone: the phone's box may still be empty.
-  const { perKg } = readPerKgDraft(draft, { ...scope, deviceIds: [] });
+  // The sentence follows the price per kg alone: a device's box may still be empty.
+  const { perKg } = readPerKgDraft(draft, { ...scope, deviceRows: [] });
   const full = readPerKgDraft(draft, scope).perKg;
   const at = (tenths: number) => `${kgText(tenths, lang)} = ${roundMoney(perKg ? costOf(perKg, tenths).cents : 0, lang)}`;
   return (
@@ -84,9 +84,16 @@ export function PerKgEditor({ draft, scope, request, onChange, disabled, lang }:
         {scope.tenths === null ? <span className="pkg-pill unknown">Weight not known</span> : <span className="pkg-pill" data-no-translate>{kgText(scope.tenths, lang)}</span>}
       </p>
       <BigInput after="per kg" before="$" big disabled={disabled} label="Your price per kg" onChange={(price) => set({ price })} value={draft.price} />
-      {scope.deviceIds.length > 0 && (
-        <BigInput before="$" disabled={disabled} label={phones ? "Price for the phone" : "Price for the phones and devices"} onChange={(devices) => set({ devices })} value={draft.devices} />
-      )}
+      {scope.deviceRows.map((row) => (
+        <BigInput
+          before="$"
+          disabled={disabled}
+          key={deviceKey(row)}
+          label={deviceBoxLabel(row, lang)}
+          onChange={(typed) => onChange((current) => ({ ...current, devices: { ...current.devices, [deviceKey(row)]: typed } }))}
+          value={draft.devices[deviceKey(row)] ?? ""}
+        />
+      ))}
       <div className="pkg-tier">
         <label className="pkg-switch">
           <span>Lower price for more kilos</span>
@@ -108,7 +115,7 @@ export function PerKgEditor({ draft, scope, request, onChange, disabled, lang }:
           ) : (
             <div className="pkg-sum">
               <p><span data-no-translate>{weightAtText(perKg, scope.tenths, lang)}</span> <strong data-no-translate>{roundMoney(costOf(perKg, scope.tenths).cents, lang)}</strong></p>
-              {full && full.deviceIds.length > 0 && <p><span>Phone or device</span> <strong data-no-translate>{roundMoney(full.devicesCents, lang)}</strong></p>}
+              {full && <DeviceLines lang={lang} price={full} />}
             </div>
           )}
         </div>
@@ -162,7 +169,7 @@ export function PerKgScale({ businessId, perKg, typed, onType, photo, setProof, 
         <div className="pkg-reads" role="status">
           <div className="pkg-sum">
             <p><span data-no-translate>{weightAtText(perKg, tenths, lang)}</span> <strong data-no-translate>{roundMoney(cost.cents, lang)}</strong></p>
-            {perKg.devicesCents > 0 && <p><span>Phone or device</span> <strong data-no-translate>{roundMoney(perKg.devicesCents, lang)}</strong></p>}
+            <DeviceLines lang={lang} price={perKg} />
             {lower && <p className="pkg-lower" data-no-translate>{lower}</p>}
             <p className="total"><span>Total</span> <strong data-no-translate>{roundMoney(cost.cents + perKg.devicesCents, lang)}</strong></p>
           </div>

@@ -57,6 +57,37 @@ function hasDevices(piece) {
 }
 
 /**
+ * The electronics to price, one row per kind in each piece: a phone and a
+ * tablet each have their price (owner 2026-12-21, R-3DXQF).
+ *
+ * @param {object} request A stored request.
+ * @param {string[]} deviceIds The pieces that hold electronics.
+ * @return {object[]} pieceId, id and quantity of each.
+ */
+function deviceRows(request, deviceIds) {
+  return (request?.pieces || []).filter((piece) =>
+    deviceIds.includes(piece.id)).flatMap((piece) =>
+    piece.inside.electronics.filter((row) => ELECTRONICS.includes(row?.id))
+        .map((row) => ({pieceId: piece.id, id: row.id,
+          quantity: Number(row.quantity) || 1})));
+}
+
+/**
+ * Each device's price, for the same rows and no other.
+ *
+ * @param {*} raw The prices sent: pieceId, id and cents each.
+ * @param {object[]} rows deviceRows.
+ * @return {object} The rows with `cents`, or null when one is missing.
+ */
+function priceDevices(raw, rows) {
+  if (!Array.isArray(raw) || raw.length !== rows.length) return null;
+  const priced = rows.map((row) => ({...row, cents: raw.find((one) =>
+    one?.pieceId === row.pieceId && one?.id === row.id)?.cents}));
+  return priced.every((row) => whole(row.cents, 0, PER_KG.MAX_DEVICES_CENTS)) ?
+    priced : null;
+}
+
+/**
  * Which pieces the scale prices, which hold electronics, and the weight the
  * customer gave.
  *
@@ -94,7 +125,8 @@ function perKgScope(request, declined = new Set()) {
 /**
  * The price per kg a business sent, checked against the request.
  *
- * @param {*} raw {cents, lower?: {fromTenths, cents}, devicesCents?}.
+ * @param {*} raw {cents, lower?: {fromTenths, cents}, devices?: [{pieceId,
+ *   id, cents}], devicesCents? (one price for them all: older clients)}.
  * @param {object} request The stored request.
  * @param {Set<string>} declined Pieces the business does not take.
  * @return {{perKg: ?object, errors: string[]}}
@@ -119,15 +151,24 @@ function cleanPerKg(raw, request, declined) {
     }
   }
   let devicesCents = 0;
+  let devices = null;
   if (scope.deviceIds.length > 0) {
-    if (!whole(raw?.devicesCents, 0, PER_KG.MAX_DEVICES_CENTS)) {
+    if (raw?.devices !== undefined) {
+      devices = priceDevices(raw.devices,
+          deviceRows(request, scope.deviceIds));
+      devicesCents = (devices || []).reduce((sum, row) => sum + row.cents, 0);
+      if (!devices || devicesCents > PER_KG.MAX_DEVICES_CENTS) {
+        errors.push("per_kg_devices_required");
+      }
+    } else if (!whole(raw?.devicesCents, 0, PER_KG.MAX_DEVICES_CENTS)) {
       errors.push("per_kg_devices_required");
     } else {
       devicesCents = raw.devicesCents;
     }
   }
   if (errors.length > 0) return {perKg: null, errors};
-  return {errors, perKg: {cents: raw.cents, lower, ...scope, devicesCents}};
+  return {errors, perKg: {cents: raw.cents, lower, ...scope, devicesCents,
+    ...(devices ? {devices} : {})}};
 }
 
 /**
@@ -144,7 +185,11 @@ function sharesOf(perKg, tenths) {
       shares.set(ids[i], (shares.get(ids[i]) || 0) + part));
   };
   add(perKg.weighedIds, costOf(perKg, tenths).cents);
-  if (perKg.deviceIds.length > 0) add(perKg.deviceIds, perKg.devicesCents);
+  if (perKg.devices) {
+    perKg.devices.forEach((row) => add([row.pieceId], row.cents));
+  } else if (perKg.deviceIds.length > 0) {
+    add(perKg.deviceIds, perKg.devicesCents);
+  }
   return shares;
 }
 
@@ -268,10 +313,20 @@ function plainNote(estimate, lang) {
 }
 
 /**
+ * @param {*} devices Stored priced devices.
+ * @return {object} `devices` with id, quantity and cents each, or nothing
+ *   when they have one price together.
+ */
+function devicesView(devices) {
+  return Array.isArray(devices) && devices.length > 0 ? {devices: devices.map(
+      ({id, quantity, cents}) => ({id, quantity, cents}))} : {};
+}
+
+/**
  * What the customer's page gets.
  *
  * @param {?object} estimate A stored estimate.
- * @return {?object} {cents, lower, tenths, devicesCents, fixedCents,
+ * @return {?object} {cents, lower, tenths, devicesCents, devices?, fixedCents,
  *   weighedIds}: `fixedCents` is everything in the total that the scale does
  *   not change.
  */
@@ -281,6 +336,7 @@ function perKgView(estimate) {
   const tenths = perKg.tenths ?? PER_KG.EXAMPLE_TENTHS;
   return {cents: perKg.cents, lower: perKg.lower || null,
     tenths: perKg.tenths ?? null, devicesCents: perKg.devicesCents || 0,
+    ...devicesView(perKg.devices),
     weighedIds: [...(perKg.weighedIds || [])],
     fixedCents: Math.max(0, (Number(estimate.totalCents) || 0) -
       costOf(perKg, tenths).cents)};
@@ -313,6 +369,7 @@ function weighedRecord(request, tenths, args) {
     rateCents: agreed ? cost.rateCents : null,
     lowerUsed: agreed && cost.lowerUsed,
     devicesCents: agreed ? perKg.devicesCents : 0,
+    ...(agreed ? devicesView(perKg.devices) : {}),
     totalCents: args.totalCents,
     photoPath: String(args.photoPath || "").slice(0, 400),
     atMs: args.nowMs,
@@ -338,6 +395,7 @@ module.exports = {
   costOf,
   perKgScope,
   cleanPerKg,
+  devicesView,
   sharesOf,
   weightUnknown,
   knownTotal,

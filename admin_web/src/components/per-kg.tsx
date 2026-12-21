@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import { Scale, TrendingDown } from "lucide-react";
 
+import { DeviceLines } from "@/components/device-lines";
 import { functions } from "@/lib/firebase";
 import {
   EXAMPLE_TENTHS,
@@ -56,12 +57,15 @@ export function PerKgOffer({ price, lang }: { price: PerKgView; lang: Lang }) {
       ) : (
         <div className="pkg-sum">
           <p><span data-no-translate>{weightAtText(price, price.tenths, lang)}</span> <strong data-no-translate>{roundMoney(costOf(price, price.tenths).cents, lang)}</strong></p>
-          <FixedLines devicesCents={price.devicesCents} lang={lang} otherCents={other} />
+          <FixedLines lang={lang} otherCents={other} price={price} />
           <p className="total"><span>Total for your weight</span> <strong data-no-translate>{roundMoney(totalAt(price, price.tenths), lang)}</strong></p>
         </div>
       )}
+      {price.tenths === null && price.devices.length > 0 && (
+        <div className="pkg-sum"><DeviceLines lang={lang} price={price} /></div>
+      )}
       {price.tenths === null && price.fixedCents > 0 && (
-        <p className="pkg-same"><span>These totals include</span> <span data-no-translate>{roundMoney(price.fixedCents, lang)}</span> <span>{price.devicesCents > 0 && other <= 0 ? "for the phone or device" : "that does not change with the weight"}</span></p>
+        <p className="pkg-same"><span>These totals include</span> <span data-no-translate>{roundMoney(price.fixedCents, lang)}</span> <span>{price.devicesCents > 0 && other <= 0 ? price.devices.length > 1 ? "for the devices" : "for the phone or device" : "that does not change with the weight"}</span></p>
       )}
     </div>
   );
@@ -72,10 +76,10 @@ export function ByWeight({ on, children }: { on: boolean | undefined; children: 
   return on ? <span className="pc-in-total">By weight</span> : <>{children}</>;
 }
 
-function FixedLines({ devicesCents, otherCents, lang }: { devicesCents: number; otherCents: number; lang: Lang }) {
+function FixedLines({ price, otherCents, lang }: { price: Pick<PerKgView, "devices" | "devicesCents">; otherCents: number; lang: Lang }) {
   return (
     <>
-      {devicesCents > 0 && <p><span>Phone or device</span> <strong data-no-translate>{roundMoney(devicesCents, lang)}</strong></p>}
+      <DeviceLines lang={lang} price={price} />
       {otherCents > 0 && <p><span>Other items and pickup</span> <strong data-no-translate>{roundMoney(otherCents, lang)}</strong></p>}
     </>
   );
@@ -112,7 +116,7 @@ export function WeighedCard({ weighed, token, trackingCode, lang }: { weighed: W
           <>
             {weighed.rateCents !== null && <p><span>Price per kg</span> <strong data-no-translate>{roundMoney(weighed.rateCents, lang)}</strong></p>}
             {weighed.kgCents !== weighed.totalCents && <p><span>For the weight</span> <strong data-no-translate>{roundMoney(weighed.kgCents, lang)}</strong></p>}
-            <FixedLines devicesCents={weighed.devicesCents} lang={lang} otherCents={weighed.totalCents - weighed.kgCents - weighed.devicesCents} />
+            <FixedLines lang={lang} otherCents={weighed.totalCents - weighed.kgCents - weighed.devicesCents} price={weighed} />
           </>
         )}
         <p className="total"><span>You pay</span> <strong data-no-translate>{roundMoney(weighed.totalCents, lang)}</strong></p>

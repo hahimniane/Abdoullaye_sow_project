@@ -14,7 +14,11 @@ known / known; customer's prices; weighing; "Your bag was weighed").
   $10 from 20 kg: 19 kg costs $200, not $228. `costCents` is the only place
   that computes it (server `package_per_kg.js`, web `lib/package-per-kg.ts`,
   same fixture `test/fixtures/per-kg-cases.json`).
-- Electronics in the request get ONE fixed price beside it (`devicesCents`).
+- Each kind of electronics gets its own fixed price beside it (owner
+  2026-12-21, R-3DXQF: a phone and a tablet do not cost the same): `perKg.devices`
+  `[{pieceId, id, quantity, cents}]`, the price for all of that kind.
+  `devicesCents` stays their sum. A client that sends only `devicesCents` is
+  accepted and the price reads "Phone or device".
 - The customer's weight stays optional from the USA. Pounds become kilos.
 - The price is never final before the scale: no Pay now, no bargaining on a
   total, no "send less".

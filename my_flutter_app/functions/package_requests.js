@@ -3517,6 +3517,7 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       rateCents: request.weighed.rateCents ?? null,
       lowerUsed: request.weighed.lowerUsed === true,
       devicesCents: Number(request.weighed.devicesCents) || 0,
+      ...packagePerKg.devicesView(request.weighed.devices),
       totalCents: request.weighed.totalCents ?? null,
       lowerFromTenths: estimate?.perKg?.lower?.fromTenths ?? null,
       hasPhoto: Boolean(request.weighed.photoPath),

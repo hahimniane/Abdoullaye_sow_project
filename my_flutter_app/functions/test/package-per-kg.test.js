@@ -108,6 +108,31 @@ test("a wrong price per kg says which box is wrong", () => {
     lower: {fromTenths: 0, cents: 1000}}), ["per_kg_lower_invalid"]);
 });
 
+test("a phone and a tablet each have their price (R-3DXQF)", () => {
+  const row = request([bag("p1", {value: 2.2, unit: "kg"},
+      {inside: {electronics: [{id: "phone", quantity: 1, paidCents: 130000},
+        {id: "tablet", quantity: 2, paidCents: 30000}], goods: ["clothes"],
+      weight: {value: 2.2, unit: "kg"}}})]);
+  const devices = [{pieceId: "p1", id: "tablet", cents: 3000},
+    {pieceId: "p1", id: "phone", cents: 6000}];
+  const {estimate, errors} = clean({pieces: [],
+    perKg: {cents: 1000, devices}}, row);
+  assert.deepEqual(errors, []);
+  assert.equal(estimate.totalCents, 2200 + 9000);
+  assert.equal(estimate.perKg.devicesCents, 9000);
+  assert.deepEqual(perKg.perKgView(estimate).devices,
+      [{id: "phone", quantity: 1, cents: 6000},
+        {id: "tablet", quantity: 2, cents: 3000}]);
+  const {weighed} = perKg.weighedRecord({...row, estimate}, 30,
+      {totalCents: 12000, weighedCents: 12000, nowMs: 1});
+  assert.equal(weighed.devices.length, 2);
+  for (const wrong of [[], [devices[0]], [devices[0], devices[0]],
+    [{...devices[0], cents: undefined}, devices[1]], "x"]) {
+    assert.deepEqual(clean({pieces: [], perKg: {cents: 1000,
+      devices: wrong}}, row).errors, ["per_kg_devices_required"]);
+  }
+});
+
 test("a refused piece is out of the weighing", () => {
   const row = request([bag("p1", {value: 10, unit: "kg"}), bag("p2")]);
   const {estimate} = clean({pieces: [{id: "p2", declined: true}],

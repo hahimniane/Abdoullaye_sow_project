@@ -1146,7 +1146,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                     {out ? (
                       <small className="pkq-tag declined">You do not take this item</small>
                     ) : byKg ? (
-                      <small className="pkq-tag list">{kgScope.weighedIds.includes(piece.id) ? "Priced by weight" : "One price below"}</small>
+                      <small className="pkq-tag list">{kgScope.weighedIds.includes(piece.id) ? "Priced by weight" : "Priced below"}</small>
                     ) : listCents !== null ? (
                       <small className="pkq-tag list"><span>From your price list</span><span data-no-translate>{` · ${moneyText(listCents, l)}`}</span></small>
                     ) : (
@@ -1235,7 +1235,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               </div>
             )}
           </div>
-          {kgOn && <PerKgEditor disabled={!editable} draft={kg} lang={l} onChange={setKg} request={row} scope={kgScope} />}
+          {kgOn && <PerKgEditor disabled={!editable} draft={kg} lang={l} onChange={setKg} scope={kgScope} />}
           {collect && !isAsk && (
             <div className="pkq-schedule">
               <label className="lst-field">
@@ -1736,8 +1736,12 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
     ...perKg,
     weighedIds: perKg.weighedIds.filter((id) => here.has(id)),
     deviceIds: perKg.deviceIds.filter((id) => here.has(id)),
+    devices: perKg.devices.filter((device) => here.has(device.pieceId)),
   };
-  const kgCame = kgHere && kgHere.weighedIds.length > 0 ? { ...kgHere, devicesCents: kgHere.deviceIds.length > 0 ? kgHere.devicesCents : 0 } : null;
+  const kgCame = kgHere && kgHere.weighedIds.length > 0 ? {
+    ...kgHere,
+    devicesCents: kgHere.devices.length > 0 ? kgHere.devices.reduce((sum, device) => sum + device.cents, 0) : kgHere.deviceIds.length > 0 ? kgHere.devicesCents : 0,
+  } : null;
   function typeScale(typed: string) {
     setScale(typed);
     const tenths = readTenths(typed);

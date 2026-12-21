@@ -1324,6 +1324,64 @@ describe("choosing and switching", () => {
         }
       });
 
+  // Owner, 2026-12-21: "I want this request to go to Keren as well".
+  it("a super admin sends an open request to one more company", async () => {
+    await db.collection("users").doc("boss").set({role: "admin",
+      adminRole: "superAdmin", email: "boss@example.test"});
+    await Promise.all(["boss", OWNER.B].map((uid) =>
+      admin.auth().createUser({uid, email: `${uid}@example.test`,
+        emailVerified: true})));
+    const add = (data, uid = "boss") => call("requestMessages",
+        {action: "adminAddCompany", ...data}, uid, {});
+    const sent = await ask(["A", "C"]);
+    const first = await childOf(sent.askId, "C");
+    const requestId = first.id;
+    // What the customer said since is on the others' lines.
+    await db.collection("packageRequests").doc(requestId).update({
+      pieces: first.pieces.map((p) => ({...p, said: "Two iPhones"}))});
+    assert.equal(await reasonOf(add({requestId}, OWNER.B)),
+        "permission-denied");
+    const {companies} = await add({requestId});
+    const ids = companies.map((row) => row.businessId);
+    assert.ok(ids.includes(ID.B) && ids.includes(ID.E));
+    assert.ok(!ids.includes(ID.A) && !ids.includes(ID.C), "already asked");
+    assert.ok(!ids.includes(ID.D), "takes no requests");
+    assert.equal(await reasonOf(add({requestId, businessId: ID.D})),
+        "company_cannot");
+
+    const {added} = await add({requestId, businessId: ID.B});
+    assert.equal(added.businessId, ID.B);
+    const kids = await children(sent.askId);
+    assert.equal(kids.length, 3);
+    assert.ok(kids.every((kid) => kid.ask.count === 3));
+    const mine = kids.find((kid) => kid.businessId === ID.B);
+    const page = await askDoc(sent.askId);
+    assert.equal(mine.code, added.code);
+    assert.equal(mine.estimate.totalCents, 2 * SHOPS.B.phone,
+        "its own list price, not the first company's");
+    assert.deepEqual([mine.ask.answerByMs, mine.ask.endsAtMs],
+        [page.answerByMs, page.endsAtMs], "the same time to answer");
+    assert.deepEqual(mine.sender, {name: "", phoneE164: ""});
+    assert.ok(page.businessIds.includes(ID.B));
+    assert.equal(page.children[ID.B].requestId, mine.id);
+    assert.ok((await view(sent.token)).offers.some((o) =>
+      o.businessId === ID.B));
+    assert.ok((await bells("B", "ask_list_price")).some((bell) =>
+      bell.data.requestId === mine.id));
+    assert.equal(await reasonOf(add({requestId, businessId: ID.B})),
+        "ask_already_sent");
+
+    // One without a price list is asked for its price.
+    await add({requestId, businessId: ID.E});
+    const waiting = await childOf(sent.askId, "E");
+    assert.deepEqual([waiting.status, waiting.pieces[0].said],
+        ["new", "Two iPhones"]);
+
+    await act(sent.token, {action: "cancel"});
+    assert.equal(await reasonOf(add({requestId, businessId: ID.F})),
+        "ask_closed");
+  });
+
   // Owner, 2026-12-17: a request for a car that did not exist rang three
   // businesses. A website car needs its photo; a car sent before the rule
   // can still be asked again from its page, which has nowhere to add one.

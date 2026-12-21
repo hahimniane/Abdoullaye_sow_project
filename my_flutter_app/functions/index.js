@@ -53476,6 +53476,117 @@ function packageAskAnswer(ask, children, replayed) {
 }
 
 /**
+ * One company's own request of an ask, before it is stored: its copy of the
+ * photos, its list prices and what it may see of the pickup.
+ *
+ * @param {object} db Firestore.
+ * @param {object} entry {businessId, checked (validateSubmission), photos
+ *   (Map: a photo's path -> this company's copy), quote (pickup fee)}.
+ * @param {object} args {collect, pickupAddress, photoLater, nowMs}.
+ * @return {object} The draft.
+ */
+function askChildDraft(db, entry, {collect, pickupAddress, photoLater,
+  nowMs}) {
+  const base = entry.checked.record;
+  const pieces = base.pieces.map((piece) => ({...piece,
+    photoPaths: (piece.photoPaths || []).map((path) =>
+      entry.photos.get(path) || path)}));
+  const fee = entry.quote;
+  const pickupPriced = !collect || Boolean(fee);
+  const feeCents = fee ? fee.feeCents : 0;
+  const automatic = packageRequests.automaticEstimate(pieces, nowMs);
+  const estimate = automatic && pickupPriced ? {...automatic,
+    pickupFeeCents: feeCents,
+    totalCents: automatic.totalCents + feeCents} : null;
+  const area = collect ? (packageAsks.areaLabel(pickupAddress, null) ||
+    String(fee?.borough || "")) : "";
+  return {
+    ref: db.collection(PACKAGE_REQUESTS).doc(),
+    token: crypto.randomBytes(32).toString("base64url"),
+    entry, pieces, estimate, area,
+    photoLater: photoLater ?
+      packageRequests.photoLaterAsk(pieces, nowMs) : null,
+    pickup: collect ? {address: area, date: "", window: "", note: "",
+      hidden: true,
+      ...(fee ? {feeCents, quote: {model: fee.model,
+        borough: fee.borough || "",
+        distanceMiles: fee.distanceMiles ?? null}} : {})} : null,
+    record: base,
+  };
+}
+
+/**
+ * The stored request of askChildDraft: an ordinary request without the
+ * customer's name and number.
+ *
+ * @param {object} child The draft.
+ * @param {object} args {askId, count, answerByMs, endsAtMs, namesHidden,
+ *   leftOut, code, uid, nowMs}.
+ * @return {object} The packageRequests document.
+ */
+function askChildRecord(child, {askId, count, answerByMs, endsAtMs,
+  namesHidden, leftOut, code, uid, nowMs}) {
+  return {
+    ...child.record,
+    businessId: child.entry.businessId,
+    pieces: child.pieces,
+    sender: {name: "", phoneE164: ""},
+    receiver: {name: "", phoneE164: ""},
+    locationId: "",
+    location: null,
+    plannedDate: "",
+    plannedWindow: null,
+    pickup: child.pickup,
+    submittedByUid: uid,
+    askId,
+    ask: {count, answerByMs, endsAtMs,
+      state: packageAsks.ASK_STATE.OPEN,
+      listPriceAuto: Boolean(child.estimate),
+      areaLabel: child.area, rank: null, questions: [],
+      closedAtMs: 0,
+      ...(namesHidden ? {namesHidden: true} : {}),
+      ...(leftOut ? {leftOut} : {})},
+    code,
+    token: child.token,
+    status: child.estimate ? packageRequests.STATUS.ESTIMATE_SENT :
+      packageRequests.STATUS.NEW,
+    estimate: child.estimate ? {...child.estimate,
+      sentAt: FirestoreTimestamp.fromMillis(nowMs)} : null,
+    estimateHistory: child.estimate ? [child.estimate] : [],
+    confirmedVersion: null,
+    confirmedAt: null,
+    confirmedAtMs: 0,
+    confirmedVia: "",
+    confirmedTotalCents: null,
+    priceDropped: false,
+    lock: null,
+    reminders: {},
+    lineId: "",
+    trackingCode: "",
+    receivedAt: null,
+    receivedAtMs: 0,
+    payment: {timing: "at_handoff", paidCents: 0},
+    cardOrder: null,
+    declineReason: "",
+    whatsapp: null,
+    whatsappUnreachable: false,
+    ...(child.photoLater ? {photoAsk: child.photoLater} : {}),
+    history: packageRequests.photoLaterHistory(
+        packageRequests.appendHistory([], {
+          atMs: nowMs, action: "submitted", byUid: "", byName: "",
+          ...(child.estimate ? {version: 1,
+            totalCents: child.estimate.totalCents} : {}),
+        }), child.photoLater, ""),
+    closedAt: null,
+    closedAtMs: 0,
+    photosDeletedAt: null,
+    createdAt: FirestoreTimestamp.fromMillis(nowMs),
+    createdAtMs: nowMs,
+    updatedAt: FirestoreFieldValue.serverTimestamp(),
+  };
+}
+
+/**
  * Creates an ask: one request to several businesses
  * (docs/ASK_BUSINESSES.md §3 and §5.2). The website, the app and the WhatsApp
  * form all come through here (submitPackageRequest with `ask: true`).
@@ -53705,34 +53816,8 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   const remindAtMs = endsAtMs - packageAsks.ASK_TIMER.REMIND_BEFORE_MS;
   const pickupAddress = collect ?
     kept[0].checked.record.pickup.address : "";
-  const children = kept.map((entry) => {
-    const base = entry.checked.record;
-    const pieces = base.pieces.map((piece) => ({...piece,
-      photoPaths: (piece.photoPaths || []).map((path) =>
-        entry.photos.get(path) || path)}));
-    const fee = entry.quote;
-    const pickupPriced = !collect || Boolean(fee);
-    const feeCents = fee ? fee.feeCents : 0;
-    const automatic = packageRequests.automaticEstimate(pieces, nowMs);
-    const estimate = automatic && pickupPriced ? {...automatic,
-      pickupFeeCents: feeCents,
-      totalCents: automatic.totalCents + feeCents} : null;
-    const photoLater = data.photoLater === true ?
-      packageRequests.photoLaterAsk(pieces, nowMs) : null;
-    const area = collect ? (packageAsks.areaLabel(pickupAddress, null) ||
-      String(fee?.borough || "")) : "";
-    return {
-      ref: db.collection(PACKAGE_REQUESTS).doc(),
-      token: crypto.randomBytes(32).toString("base64url"),
-      entry, pieces, estimate, area, photoLater,
-      pickup: collect ? {address: area, date: "", window: "", note: "",
-        hidden: true,
-        ...(fee ? {feeCents, quote: {model: fee.model,
-          borough: fee.borough || "",
-          distanceMiles: fee.distanceMiles ?? null}} : {})} : null,
-      record: base,
-    };
-  });
+  const children = kept.map((entry) => askChildDraft(db, entry,
+      {collect, pickupAddress, photoLater: data.photoLater === true, nowMs}));
   let created = null;
   let replay = null;
   for (let attempt = 0; attempt < 6 && !created; attempt++) {
@@ -53815,67 +53900,10 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
         };
         tx.create(askRef, askRecord);
         children.forEach((child, index) => {
-          const base = child.record;
-          const state = child.estimate ? packageRequests.STATUS.ESTIMATE_SENT :
-            packageRequests.STATUS.NEW;
-          const record = {
-            ...base,
-            businessId: child.entry.businessId,
-            pieces: child.pieces,
-            sender: {name: "", phoneE164: ""},
-            receiver: {name: "", phoneE164: ""},
-            locationId: "",
-            location: null,
-            plannedDate: "",
-            plannedWindow: null,
-            pickup: child.pickup,
-            submittedByUid: uid,
-            askId: askRef.id,
-            ask: {count: kept.length, answerByMs, endsAtMs,
-              state: packageAsks.ASK_STATE.OPEN,
-              listPriceAuto: Boolean(child.estimate),
-              areaLabel: child.area, rank: null, questions: [],
-              closedAtMs: 0,
-              ...(askAll ? {namesHidden: true} : {}),
-              ...(leftOutBy.get(child.entry.businessId) ? {
-                leftOut: leftOutBy.get(child.entry.businessId)} : {})},
-            code: codeList[index],
-            token: child.token,
-            status: state,
-            estimate: child.estimate ? {...child.estimate,
-              sentAt: FirestoreTimestamp.fromMillis(nowMs)} : null,
-            estimateHistory: child.estimate ? [child.estimate] : [],
-            confirmedVersion: null,
-            confirmedAt: null,
-            confirmedAtMs: 0,
-            confirmedVia: "",
-            confirmedTotalCents: null,
-            priceDropped: false,
-            lock: null,
-            reminders: {},
-            lineId: "",
-            trackingCode: "",
-            receivedAt: null,
-            receivedAtMs: 0,
-            payment: {timing: "at_handoff", paidCents: 0},
-            cardOrder: null,
-            declineReason: "",
-            whatsapp: null,
-            whatsappUnreachable: false,
-            ...(child.photoLater ? {photoAsk: child.photoLater} : {}),
-            history: packageRequests.photoLaterHistory(
-                packageRequests.appendHistory([], {
-                  atMs: nowMs, action: "submitted", byUid: "", byName: "",
-                  ...(child.estimate ? {version: 1,
-                    totalCents: child.estimate.totalCents} : {}),
-                }), child.photoLater, ""),
-            closedAt: null,
-            closedAtMs: 0,
-            photosDeletedAt: null,
-            createdAt: FirestoreTimestamp.fromMillis(nowMs),
-            createdAtMs: nowMs,
-            updatedAt: FirestoreFieldValue.serverTimestamp(),
-          };
+          const record = askChildRecord(child, {askId: askRef.id,
+            count: kept.length, answerByMs, endsAtMs, namesHidden: askAll,
+            leftOut: leftOutBy.get(child.entry.businessId),
+            code: codeList[index], uid, nowMs});
           child.stored = record;
           tx.create(db.collection("packageRequestCodes")
               .doc(codeList[index]), {requestId: child.ref.id,
@@ -56729,6 +56757,212 @@ const adminRemindCompanies = createAdminRemind({
   audit: setAdminAuditLog,
 });
 
+/**
+ * "Send to another company" (docs/ADMIN_REQUESTS.md, owner 2026-12-21): a
+ * super admin adds one company to a request customers already sent. It gets
+ * what the others have (answers and photos added since included) and the same
+ * time to answer. Without `businessId` it only says who can be added.
+ *
+ * @param {object} db Firestore.
+ * @param {object} data {requestId, businessId?}.
+ * @param {object} args {uid, user, mapsKey, nowMs}.
+ * @return {Promise<object>} {companies: [{businessId, businessName}]} or
+ *   {added: {requestId, code, businessId, businessName}}.
+ */
+async function adminAddCompany(db, data, {uid, user, mapsKey, nowMs}) {
+  requireSuperAdmin(user, "Only super admins can add a company");
+  const requestId = String(data.requestId || "").trim();
+  if (!requestId || requestId.includes("/")) {
+    throw new HttpsError("invalid-argument", "Missing request.");
+  }
+  const first = await db.collection(PACKAGE_REQUESTS).doc(requestId).get();
+  const askId = String(first.data()?.askId || "");
+  const askRef = askId ? db.collection(PACKAGE_ASKS).doc(askId) : null;
+  const askSnap = askRef ? await askRef.get() : null;
+  if (!askSnap?.exists) throw requestError("failed-precondition", "not_ask");
+  await processPackageAsk(db, askId, nowMs);
+  const stillOpen = (ask, children) => ask.status ===
+      packageAsks.ASK_STATUS.OPEN && nowMs < Number(ask.answerByMs || 0) &&
+    packageAsks.askPhase(ask, children, nowMs) === packageAsks.ASK_STATUS.OPEN;
+  const ask = {id: askId, ...(await askRef.get()).data()};
+  const others = await packageAskChildren(db, askId);
+  if (!stillOpen(ask, others)) {
+    throw requestError("failed-precondition", "ask_closed");
+  }
+  const askAll = ask.input?.askAll === true;
+  const countryId = String(ask.destinationCountryId || "");
+  // What the customer sent. When they chose the companies, an item is named
+  // by one company's list: read it back as an item any list can hold.
+  let sent = askAll ? ask.input.pieces || [] : [];
+  if (!askAll) {
+    const [ownerId, own] = Object.entries(ask.input?.piecesByBusiness || {})
+        .sort((a, b) => b[1].length - a[1].length)[0] || ["", []];
+    const listed = own.some((piece) => piece?.priceItemId) ? packagePriceList
+        .routeOf((await loadComparisonInputs(db, ownerId)).priceListDoc,
+            countryId, ask.shipMode === "air" ? "air" : "sea")?.items || [] :
+      [];
+    sent = own.map((piece) => {
+      const item = listed.find((row) => row.id === piece?.priceItemId);
+      return item ? {...piece, label: item.label, priceItemId:
+        hiddenBusinesses.itemKey(item.categoryId, item.label)} : piece;
+    });
+  }
+  const already = new Set(others.map((child) => String(child.businessId)));
+  const canTake = (option) => already.has(option.businessId) ? null :
+    hiddenBusinesses.companiesFor([option], {countryId,
+      shipMode: ask.shipMode, handoff: ask.handoff, pieces: sent})
+        .companies[0] || null;
+  const businessId = String(data.businessId || "").trim();
+  if (!businessId) {
+    const options = await allPackageRequestOptions(db, {allowCarsOnly: true});
+    return {companies: options.filter(canTake).map((option) => ({
+      businessId: option.businessId, businessName: option.businessName}))
+        .sort((a, b) => a.businessName.localeCompare(b.businessName))};
+  }
+  if (businessId.includes("/")) {
+    throw new HttpsError("invalid-argument", "Missing company.");
+  }
+  if (already.has(businessId)) {
+    throw requestError("failed-precondition", "ask_already_sent");
+  }
+  const business = (await db.collection("businesses").doc(businessId).get())
+      .data() || null;
+  const option = business ? await loadPackageRequestOption(db, businessId,
+      business, countryId) : null;
+  const taken = option ? canTake(option) : null;
+  if (!taken) throw requestError("failed-precondition", "company_cannot");
+  const uidOfSender = String(ask.submittedByUid || "");
+  const checked = packageRequests.validateSubmission({
+    handoff: ask.handoff,
+    shipMode: ask.shipMode,
+    channel: ask.channel,
+    foundVia: "laawol",
+    idempotencyKey: crypto.randomBytes(18).toString("base64url"),
+    language: ask.language,
+    destinationCountryId: countryId,
+    sender: {name: ask.sender?.name, phoneE164: ask.sender?.phoneE164},
+    receiver: ask.receiver,
+    pieces: hiddenBusinesses.piecesForCompany(sent, packagePriceList.routeOf(
+        option.priceListDoc || null, countryId,
+        ask.shipMode === "air" ? "air" : "sea"), taken.leftOut),
+    ...(ask.pickup ? {pickup: {address: ask.pickup.address}} : {}),
+  }, {option, business, businessId: String(ask.input?.photoBusinessId || ""),
+    uid: uidOfSender, nowMs, deferWhen: true, carPhotoWaived: true,
+    priceListDoc: option.priceListDoc});
+  if (checked.precondition || checked.errors.length > 0) {
+    logger.warn("Company not added", {askId, businessId,
+      why: checked.precondition || checked.errors.join(",")});
+    throw requestError("failed-precondition", "company_cannot");
+  }
+  const collect = checked.record.handoff === packageRequests.HANDOFF.COLLECT;
+  let quote = null;
+  const pickupPlan = collect ?
+    resolveServicePickup(business.pickupPlan, "packages") : null;
+  if (pickupPlan) {
+    try {
+      quote = await computePlanPickupFee({config: pickupPlan, business,
+        address: ask.pickup.address, key: mapsKey});
+    } catch (error) {
+      if (!ASK_PICKUP_SKIPS.includes(String(error?.details?.reason || ""))) {
+        throw error;
+      }
+      throw requestError("failed-precondition", "company_cannot");
+    }
+  }
+  // The others' lines hold what the customer said or photographed since.
+  const twins = others.filter((child) =>
+    child.pieces?.length === checked.record.pieces.length &&
+    child.pieces.every((piece, i) =>
+      piece.kind === checked.record.pieces[i].kind));
+  checked.record.pieces = checked.record.pieces.map((piece, i) => {
+    const same = twins.map((child) => child.pieces[i]);
+    const said = same.map((row) => row.said).find(Boolean);
+    // A company that said no early missed the photos that came later.
+    const photoPaths = same.map((row) => row.photoPaths || []).reduce(
+        (most, paths) => paths.length > most.length ? paths : most,
+        piece.photoPaths || []);
+    return {...piece, photoPaths, ...(said ? {said} : {})};
+  });
+  const copyOf = (path) => {
+    const parts = String(path).split("/");
+    return [parts[0], businessId, ...parts.slice(2)].join("/");
+  };
+  const photos = new Map(checked.record.pieces.flatMap((piece) =>
+    piece.photoPaths || []).map((path) => [path, copyOf(path)]));
+  const bucket = requestPhotoBucket();
+  await Promise.all([...photos].map(([from, to]) =>
+    bucket.file(from).copy(bucket.file(to))));
+  const waitsForPhoto = others.some((child) => child.photoAsk?.source ===
+      packageRequests.PHOTO_ASK.SOURCE_CUSTOMER && !child.photoAsk.doneAtMs);
+  const child = askChildDraft(db, {businessId, business, option, checked,
+    photos, quote}, {collect, pickupAddress: ask.pickup?.address || "",
+    photoLater: waitsForPhoto, nowMs});
+  let stored = null;
+  for (let attempt = 0; attempt < 6 && !stored; attempt++) {
+    const code = newRequestCode();
+    try {
+      stored = await db.runTransaction(async (tx) => {
+        const now = {id: askId, ...(await tx.get(askRef)).data()};
+        const kids = (await tx.get(db.collection(PACKAGE_REQUESTS)
+            .where("askId", "==", askId))).docs
+            .map((doc) => ({id: doc.id, ...doc.data()}));
+        if (!stillOpen(now, kids)) {
+          throw requestError("failed-precondition", "ask_closed");
+        }
+        if (kids.some((kid) => kid.businessId === businessId)) {
+          throw requestError("failed-precondition", "ask_already_sent");
+        }
+        const count = kids.length + 1;
+        const record = askChildRecord(child, {askId, count,
+          answerByMs: now.answerByMs, endsAtMs: now.endsAtMs,
+          namesHidden: now.namesHidden === true, leftOut: taken.leftOut,
+          code, uid: uidOfSender, nowMs});
+        tx.create(db.collection("packageRequestCodes").doc(code),
+            {requestId: child.ref.id,
+              createdAt: FirestoreFieldValue.serverTimestamp()});
+        tx.create(child.ref, {...record, ...requestTimerFields(record)});
+        kids.filter((kid) => kid.ask?.state === packageAsks.ASK_STATE.OPEN)
+            .forEach((kid) => tx.update(db.collection(PACKAGE_REQUESTS)
+                .doc(kid.id), {"ask.count": count}));
+        tx.update(askRef, {
+          updatedAt: FirestoreFieldValue.serverTimestamp(),
+          ...(now.namesHidden === true ? {} : {count,
+            businessIds: FirestoreFieldValue.arrayUnion(businessId),
+            [`children.${businessId}`]: {requestId: child.ref.id,
+              businessName: record.businessName}})});
+        askStatsWrite(tx, db, businessId, child.estimate ?
+          ["asked", "priced"] : ["asked"], record.timeZone, nowMs);
+        setAdminAuditLog(tx, {
+          action: "package_request_company_added",
+          actorUid: uid,
+          actorRole: platformAdminRole(user),
+          targetCollection: PACKAGE_REQUESTS,
+          targetId: child.ref.id,
+          targetLabel: code,
+          requestId: child.ref.id,
+          metadata: {askId, businessId},
+        });
+        return record;
+      });
+    } catch (error) {
+      if (error?.code !== 6 && error?.code !== "already-exists") throw error;
+    }
+  }
+  if (!stored) throw new HttpsError("internal", "Could not add the company.");
+  // Tag every file so the stray-upload sweep leaves them alone.
+  await Promise.all([...photos.values()].map((path) => bucket.file(path)
+      .setMetadata({metadata: {askId, requestId: child.ref.id}})
+      .catch((error) => logger.warn("Ask photo not tagged",
+          {path, error: String(error)}))));
+  await notifyPackageAskBusiness(db, child.estimate ? "ask_list_price" :
+    "ask_new", {id: child.ref.id, ...stored});
+  await processPackageAsk(db, askId, nowMs).catch((error) =>
+    logger.error("The ask could not be processed after adding a company",
+        {askId, error: String(error?.message || error)}));
+  return {added: {requestId: child.ref.id, code: stored.code, businessId,
+    businessName: String(stored.businessName || business.name || "")}};
+}
+
 exports.requestMessages = onCall(
     {
       // Low traffic (one conversation per request); fits the CPU budget.
@@ -56738,7 +56972,8 @@ exports.requestMessages = onCall(
       invoker: "public",
       timeoutSeconds: 120,
       memory: "512MiB",
-      secrets: [whatsappAccessToken, whatsappPhoneNumberId],
+      secrets: [whatsappAccessToken, whatsappPhoneNumberId,
+        googleMapsApiKey],
     },
     async (request) => {
       const db = admin.firestore();
@@ -56762,6 +56997,12 @@ exports.requestMessages = onCall(
         const uid = requireAuth(request);
         return {success: true, ...(await adminRemindCompanies(db, data,
             {uid, user: await getUserProfile(uid), nowMs}))};
+      }
+      if (action === "adminAddCompany") {
+        const uid = requireAuth(request);
+        return {success: true, ...(await adminAddCompany(db, data, {uid,
+          user: await getUserProfile(uid), mapsKey: googleMapsApiKey.value(),
+          nowMs}))};
       }
       if (action !== "list" && action !== "send") {
         throw new HttpsError("invalid-argument", "Unknown action");

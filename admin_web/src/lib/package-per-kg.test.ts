@@ -5,6 +5,8 @@ import test from "node:test";
 import { offerBadges, offerPriceText, raiseLineText, type AskOffer } from "./package-ask.ts";
 import {
   costOf,
+  deviceBoxLabel,
+  deviceLines,
   kgText,
   lowerUsedText,
   neverHigher,
@@ -33,7 +35,7 @@ const bag = (id: string, weight?: { value: number; unit: string }, phone = false
   inside: { electronics: phone ? [{ id: "phone", quantity: 1, paidCents: 40000 }] : [], goods: [{ id: "clothes" }], ...(weight ? { weight } : {}) },
 });
 const request = (pieces: unknown[], extra = {}) => ({ id: "r1", shipMode: "air", handoff: "bring_in", pieces, ...extra });
-const draft = (change: Partial<PerKgDraft> = {}): PerKgDraft => ({ on: true, price: "12", lowerOn: true, from: "20", lowerPrice: "10", devices: "", remember: true, ...change });
+const draft = (change: Partial<PerKgDraft> = {}): PerKgDraft => ({ on: true, price: "12", lowerOn: true, from: "20", lowerPrice: "10", devices: {}, remember: true, ...change });
 
 for (const c of cases.cost) {
   test(`cost, as on the server: ${c.name}`, () => {
@@ -69,8 +71,8 @@ test("the form: what is missing is said, commas work", () => {
   assert.equal(readPerKgDraft(draft({ from: "" }), scope).error, "per_kg_lower_invalid");
   assert.equal(readPerKgDraft(draft({ lowerPrice: "12" }), scope).error, "per_kg_lower_not_lower");
   assert.equal(readPerKgDraft(draft(), scope).error, "per_kg_devices_required");
-  const { perKg } = readPerKgDraft(draft({ price: "12,50", devices: "40" }), scope);
-  assert.deepEqual(perKgPayload(perKg as PerKg, true), { cents: 1250, lower: { fromTenths: 200, cents: 1000 }, devicesCents: 4000, remember: true });
+  const { perKg } = readPerKgDraft(draft({ price: "12,50", devices: { "p1|phone": "40" } }), scope);
+  assert.deepEqual(perKgPayload(perKg as PerKg, true), { cents: 1250, lower: { fromTenths: 200, cents: 1000 }, devices: [{ pieceId: "p1", id: "phone", cents: 4000 }], remember: true });
   assert.equal(readTenths("23,5"), 235);
   assert.equal(readTenths("0"), null);
 });
@@ -90,7 +92,7 @@ test("the form opens per kg for a new request, and on what was sent before", () 
 });
 
 test("a raise: dearer at any weight; another kind of price is not one", () => {
-  const e = (price: typeof TIERED | { cents: number; lower: null }) => ({ perKg: { ...price, tenths: null, weighedIds: ["p1"], deviceIds: [], devicesCents: 0 }, totalCents: price.cents * 10 });
+  const e = (price: typeof TIERED | { cents: number; lower: null }) => ({ perKg: { ...price, tenths: null, weighedIds: ["p1"], deviceIds: [], devicesCents: 0, devices: [] }, totalCents: price.cents * 10 });
   assert.equal(neverHigher(e(TIERED), e({ cents: 1200, lower: null })), false);
   assert.equal(neverHigher(e({ cents: 1200, lower: null }), e(TIERED)), true);
   assert.equal(isPriceRaise(request([bag("p1")], { estimate: { version: 1, totalCents: 12000, perKg: TIERED } }), 50000, {}), false);
@@ -98,7 +100,7 @@ test("a raise: dearer at any weight; another kind of price is not one", () => {
 });
 
 test("the scale's price is shared between the bags to the cent", () => {
-  const perKg = { ...TIERED, tenths: null, weighedIds: ["p1", "p2", "p3"], deviceIds: ["p3"], devicesCents: 4000 };
+  const perKg = { ...TIERED, tenths: null, weighedIds: ["p1", "p2", "p3"], deviceIds: ["p3"], devicesCents: 4000, devices: [] };
   const shares = sharesOf(perKg, 33);
   assert.equal([...shares.values()].reduce((a, b) => a + b, 0), 3960 + 4000);
 });
@@ -122,4 +124,22 @@ test("the customer's cards: words without a weight, and an honest lowest price",
 test("what the scale said is read safely", () => {
   assert.equal(readWeighed(null), null);
   assert.equal(readWeighed({ tenths: 235, kgCents: null, totalCents: 20000 })?.kgCents, null);
+});
+
+test("a phone and a tablet: a box each, a line each (R-3DXQF)", () => {
+  const two = request([{ ...bag("p1", { value: 2.2, unit: "kg" }), inside: { electronics: [{ id: "phone", quantity: 1, model: "iPhone 13" }, { id: "tablet", quantity: 2 }], goods: ["clothes"], weight: { value: 2.2, unit: "kg" } } }]);
+  const scope = perKgScope(two);
+  assert.deepEqual(scope.deviceRows.map((row) => deviceBoxLabel(row, "en")), ["Price for: Phone (iPhone 13)", "Price for: 2 × Tablet"]);
+  assert.equal(deviceBoxLabel(scope.deviceRows[1], "fr"), "Prix pour : 2 × Tablette");
+  const typed = { "p1|phone": "60" };
+  assert.equal(readPerKgDraft(draft({ devices: typed }), scope).error, "per_kg_devices_required");
+  const { perKg } = readPerKgDraft(draft({ devices: { ...typed, "p1|tablet": "30" } }), scope);
+  assert.equal(perKg?.devicesCents, 9000);
+  assert.equal(sharesOf(perKg as PerKg, 22).get("p1"), costOf(TIERED, 22).cents + 9000);
+  assert.deepEqual(deviceLines(perKg as PerKg, "fr"), [{ label: "Téléphone", cents: 6000 }, { label: "2 × Tablette", cents: 3000 }]);
+  // A price sent before: each box again, or empty when one price was for both.
+  const sent = (devices?: unknown) => ({ ...two, estimate: { version: 1, totalCents: 1, perKg: { ...perKg, devices } } });
+  assert.deepEqual(openPerKgDraft(sent(perKg?.devices), "en").devices, { "p1|phone": "60", "p1|tablet": "30" });
+  assert.deepEqual(openPerKgDraft(sent(undefined), "en").devices, {});
+  assert.deepEqual(deviceLines({ devices: [], devicesCents: 9000 }, "en"), [{ label: "Phone or device", cents: 9000 }]);
 });
