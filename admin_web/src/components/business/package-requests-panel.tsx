@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { BusinessMessagesBlock } from "@/components/request-messages";
+import { ToUsCardLines, ToUsHandoverBlock } from "@/components/business/to-us-request";
 import { readMessageSummary } from "@/lib/request-messages";
 import { RequestPhotos, requestPhotoPaths } from "@/components/business/request-photos";
 import { PhotoAskBox, WaitingForPhotoBadge } from "@/components/business/photo-ask-box";
@@ -458,6 +459,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                 <RequestTitle row={row} />
                 <PersonLines row={row} />
                 <WhenLine row={row} />
+                <ToUsCardLines row={row} />
                 <RequestPhotos linked={false} paths={requestPhotoPaths(requestPieces(row))} />
                 <WaitingForPhotoBadge row={row} />
                 {estimate && (
@@ -1066,8 +1068,10 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           <div className="pkq-detail">
             {isAsk ? <><CustomerLanguageTag language={requestLanguage(row)} /><AskLockLine /></> : <PersonLines row={row} withMessage />}
             <WhenLine row={row} />
+            <ToUsCardLines row={row} />
             {!isAsk && <WhatsAppLine row={row} />}
           </div>
+          <ToUsHandoverBlock businessId={businessId} enabled onFlash={onFlash} row={row} />
           {!isAsk && <PhotoAskBox businessId={businessId} onFlash={onFlash} row={row} />}
           {pieces.length > 1 && (
             <label className="pkq-one-total">
@@ -1496,6 +1500,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
                   {window ? <strong className="pkq-window" data-no-translate>{windowText(window, lang())}</strong> : <strong className="pkq-window">Any time today</strong>}
                   <RequestTitle row={row} />
                   <PersonLines row={row} />
+                  <ToUsCardLines row={row} />
                   <span className="pkq-actions">
                     <button className="lst-add" disabled={!enabled} onClick={() => setReceiving(row)} type="button">
                       <CheckCircle2 size={14} aria-hidden="true" /> <span data-no-translate>{lang() === "fr" ? "Reçu" : "Received"}</span>
@@ -1519,6 +1524,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
               <RequestTitle row={row} />
               <PersonLines row={row} withMessage />
               <WhenLine row={row} />
+              <ToUsCardLines row={row} />
               <ListChangeLine row={row} />
               <span className="pkq-badges">
                 {isChosenAsk(row) && <span className="status-pill ok">The customer chose you</span>}
@@ -1570,7 +1576,8 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
           <button aria-label="Close" className="lst-icon-btn" onClick={onClose} type="button"><X size={18} /></button>
         </header>
         <div className="lst-modal-body">
-          <div className="pkq-detail"><PersonLines row={row} withMessage /><WhenLine row={row} /></div>
+          <div className="pkq-detail"><PersonLines row={row} withMessage /><WhenLine row={row} /><ToUsCardLines row={row} /></div>
+          <ToUsHandoverBlock businessId={businessId} enabled onFlash={onFlash} row={row} />
           <div className="pkq-pieces">
             {pieces.map((piece, index) => (
               <div className="pkq-piece" key={piece.id}>

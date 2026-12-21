@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Award, Check, Copy, Gift, MessageCircle, Star } from "lucide-react";
+import { Award, Check, Copy, Gift, MessageCircle, ShieldCheck, Star } from "lucide-react";
 
 import { currentLanguage, formatDateTime } from "@/lib/format";
 import {
@@ -57,9 +57,15 @@ function PointsBar({ progress }: { progress: number }) {
 export function PointsPanel({
   account,
   onInviteUsed,
+  needsPhoneVerification = false,
+  onVerifyPhone,
 }: {
   account: PointsAccount;
   onInviteUsed: () => void;
+  /** No confirmed phone yet: invite codes need one (anti-fake accounts). */
+  needsPhoneVerification?: boolean;
+  /** Opens the phone check on this same account (no sign-out). */
+  onVerifyPhone?: () => void;
 }) {
   const lang = currentLanguage();
   return (
@@ -83,7 +89,12 @@ export function PointsPanel({
         </div>
       </section>
 
-      <InvitePanel account={account} onInviteUsed={onInviteUsed} />
+      <InvitePanel
+        account={account}
+        needsPhoneVerification={needsPhoneVerification}
+        onInviteUsed={onInviteUsed}
+        onVerifyPhone={onVerifyPhone}
+      />
 
       <section className="panel">
         <div className="panel-header">
@@ -142,7 +153,17 @@ export function PointsPanel({
   );
 }
 
-function InvitePanel({ account, onInviteUsed }: { account: PointsAccount; onInviteUsed: () => void }) {
+function InvitePanel({
+  account,
+  onInviteUsed,
+  needsPhoneVerification = false,
+  onVerifyPhone,
+}: {
+  account: PointsAccount;
+  onInviteUsed: () => void;
+  needsPhoneVerification?: boolean;
+  onVerifyPhone?: () => void;
+}) {
   const lang = currentLanguage();
   const [copied, setCopied] = useState(false);
   const [code, setCode] = useState("");
@@ -216,6 +237,14 @@ function InvitePanel({ account, onInviteUsed }: { account: PointsAccount; onInvi
         {account.canUseInviteCode && !done && (
           <form className="points-invite-form" onSubmit={submit}>
             <label htmlFor="points-invite-input">Who invited you?</label>
+            {needsPhoneVerification && onVerifyPhone && (
+              <div className="points-phone-first">
+                <span>First confirm your phone number. It is added to this same account, no need to sign out.</span>
+                <button className="primary-button" onClick={onVerifyPhone} type="button">
+                  <ShieldCheck size={16} /> Confirm my phone number
+                </button>
+              </div>
+            )}
             <div className="button-row">
               <input
                 autoCapitalize="characters"

@@ -530,6 +530,8 @@ test("the counter's request code is normalised as on the server, and looked up b
 test("every request screen string has a French translation", () => {
   const files = [
     "src/components/package-request-form.tsx",
+    "src/components/package-items.tsx",
+    "src/components/to-us-request-form.tsx",
     "src/components/package-estimate-page.tsx",
     "src/components/business/package-requests-panel.tsx",
     // Box sizes, the box designer and Pay now (docs/PACKAGE_BOX_SIZES_PAY_NOW.md).
@@ -559,7 +561,7 @@ test("every request screen string has a French translation", () => {
     for (const value of Object.values(table)) strings.add(value);
   }
   // Names, codes and units that read the same in both languages.
-  const same = new Set(["Total", "Containers", "History", "Pickup", "Estimate", "Expected", "Received", "Box", "Other", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "PM", "UTC", "your-business", "R-K7M4P", "Reçu", "Saving...", "Sending...", "Loading…", "Kilos (kg)",
+  const same = new Set(["Total", "Containers", "History", "Pickup", "Estimate", "Expected", "Received", "Box", "Other", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "PM", "UTC", "your-business", "R-K7M4P", "Reçu", "Saving...", "Sending...", "Loading…", "Kilos (kg)", "GNF", "USD ($)",
     // Written in both languages in code (data-no-translate), chosen by the page language.
     "Boîtes", "Choisissez un créneau de 2 heures pendant les heures d’ouverture.", "Pick a 2-hour window during opening hours.", "Envoyer ma demande", "Rue, ville, État, code postal", "Street, city, state, ZIP",
     "Indiquez l’adresse de collecte : rue, ville, État et code postal.", "Enter the pickup address: street, city, state and ZIP."]);

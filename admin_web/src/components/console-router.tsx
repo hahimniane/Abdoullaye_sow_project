@@ -1,6 +1,7 @@
 "use client";
 
 import { rememberAdClick } from "@/lib/ad-conversion";
+import { packageAudience } from "@/lib/request-audience";
 import { prefetchPackageOptions, type PackageOptionsAnswer } from "@/lib/package-request-options";
 import { requestSlugFromLocation } from "@/lib/package-requests";
 import { effectiveProfile } from "@/lib/full-access";
@@ -328,12 +329,14 @@ export function ConsoleRouter() {
     // still downloading, instead of after it has arrived
     // (lib/package-request-options.ts). The form picks this request up.
     if (intent === "barrel" || intent === "package-request") {
-      prefetchPackageOptions(
-        requestSlugFromLocation(window.location.pathname, window.location.search),
+      const slug = requestSlugFromLocation(window.location.pathname, window.location.search);
+      void packageAudience().then((audience) => prefetchPackageOptions(
+        slug,
         (data) =>
           httpsCallable<Record<string, unknown>, PackageOptionsAnswer>(functions, "listPackageRequestOptions")(data)
             .then((result) => result.data),
-      );
+        audience,
+      )).catch(() => undefined);
     }
   }, []);
 

@@ -148,9 +148,13 @@ export function optionCarsOnly(option: { carsOnly?: unknown } | null | undefined
   return option?.carsOnly === true;
 }
 
-/** Whether to offer the Car choice at all: at least one business here takes cars. */
-export function carsOffered(options: readonly { takesCars?: unknown }[]): boolean {
-  return options.some(optionTakesCars);
+/**
+ * Whether to offer the Car choice: at least one business here takes cars. Never
+ * by air: `takesCars` is about the country, not the mode, so a business that
+ * flies AND ships cars by sea would otherwise put "Add a car" on the Air page.
+ */
+export function carsOffered(options: readonly { takesCars?: unknown }[], mode: "sea" | "air" = "sea"): boolean {
+  return mode === "sea" && options.some(optionTakesCars);
 }
 
 /**

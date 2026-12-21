@@ -148,7 +148,8 @@ export function phoneFieldNationalNumber(
   const normalized = value.trim().replace(/[\s().-]/g, "");
   const digits = normalized.replace(/\D/g, "");
   if (!normalized.startsWith("+")) return digits;
-  if (!digits) return "";
+  // A "+" typed on its own stays on screen: the next keys say the country.
+  if (!digits) return normalized === "+" ? "+" : "";
   return digits.startsWith(selected.callingCode)
     ? digits.slice(selected.callingCode.length)
     : `+${digits}`;
@@ -171,6 +172,9 @@ export function phoneFromTyped(
     return composeInternationalPhone(selected.callingCode, typed);
   }
   const digits = normalized.slice(1).replace(/\D/g, "");
+  // The first key of an international number: keep the "+" (dropping it made "+1 917..." typed key by key into
+  // +224 1917... under the Guinea flag).
+  if (!digits) return "+";
   const named = callingCodeOptionForPhone(normalized, fallbackCountryCode);
   if (!named || !digits.startsWith(named.callingCode)) {
     return digits ? `+${digits}` : "";

@@ -36,6 +36,7 @@ const {
 } = require("./line_pieces");
 
 const estimateDisplay = require("./estimate_display");
+const toUsRoute = require("./to_us_route");
 
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
 const asRow = (value) => value && typeof value === "object" ? value : {};
@@ -410,7 +411,9 @@ function requestLineRecord(request, args) {
     weightLb: args.weightLb,
     weightKg: args.weightKg,
     declaredValueCents: args.declaredValueCents,
-    shipMode: args.shipMode,
+    // Guinea -> USA flies: the reverse route has no sea
+    // (docs/GUINEA_TO_USA.md).
+    shipMode: toUsRoute.isToUs(request) ? "air" : args.shipMode,
   }, {
     containerId: "",
     containerStatus: LINE_STATUS_WAITING,
@@ -418,6 +421,8 @@ function requestLineRecord(request, args) {
   });
   return {
     ...record,
+    // The route, who pays and where it started, for every reader of lines.
+    ...toUsRoute.lineFields(request),
     ...lineReceiptFields({
       lineId: args.lineId,
       source: request?.payment?.timing === "card" ? "card_order" : "request",

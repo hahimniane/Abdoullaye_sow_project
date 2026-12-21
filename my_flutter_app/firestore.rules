@@ -877,13 +877,17 @@ service cloud.firestore {
     // never confirm, price or receive a request itself. Read by the business's
     // people who work containers (the query filters businessId), platform
     // admins, and the signed-in customer who sent it (sender.uid; anonymous
-    // web senders read through getPackageRequestByToken instead).
+    // web senders read through getPackageRequestByToken instead). A Guinea ->
+    // USA request (docs/GUINEA_TO_USA.md) never carries sender.uid - an app
+    // that cannot show the route reads "My requests" by it - so its
+    // signed-in starter reads it by ownerUid.
     match /packageRequests/{requestId} {
       allow read: if request.auth != null && (
         isAdmin(request.auth.uid) ||
         canManageBusinessSection(request.auth.uid, resource.data.businessId,
             'containers') ||
-        resource.data.get('sender', {}).get('uid', '') == request.auth.uid);
+        resource.data.get('sender', {}).get('uid', '') == request.auth.uid ||
+        resource.data.get('ownerUid', '') == request.auth.uid);
       allow write: if false;
       // Voice and typed messages (docs/REQUEST_VOICE.md): only the
       // requestMessages callable reads or writes them.

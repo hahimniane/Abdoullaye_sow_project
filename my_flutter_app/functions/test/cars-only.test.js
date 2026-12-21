@@ -206,11 +206,12 @@ describe("what the list callable reads (source contract)", () => {
   it("only the form's list callable asks for cars-only rows; the WhatsApp " +
       "form and the country waiting list never see them", () => {
     assert.match(source,
-        /allPackageRequestOptions\(db,\n\s+\{allowCarsOnly: true\}\)/);
+        /allPackageRequestOptions\(db,\n\s+\{allowCarsOnly: true, hide/);
     const whatsapp = source.slice(source.indexOf("loadOptions: async"),
         source.indexOf("pickupQuotes: (address, ids)"));
-    assert.match(whatsapp, /allPackageRequestOptions\(db\)/);
-    assert.match(whatsapp, /packageRequestOptionsOf\(db, doc\)/);
+    assert.match(whatsapp, /allPackageRequestOptions\(db,/);
+    assert.match(whatsapp, /packageRequestOptionsOf\(db, doc,/);
+    assert.doesNotMatch(whatsapp, /allowCarsOnly/);
     assert.match(source,
         /servedCountryIds\(\n\s+await allPackageRequestOptions\(db\)\)/);
   });

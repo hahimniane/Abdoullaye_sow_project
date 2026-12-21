@@ -21,7 +21,8 @@ const priceMode = require("./package_price_mode");
 const estimateDisplay = require("./estimate_display");
 // package_asks.js loads package_requests.js only inside its functions, so
 // this top-level require never meets a half-built module.
-const {ASK_MESSAGES} = require("./package_asks");
+const {ASK_MESSAGES, nameHidden, shownBusinessName} =
+  require("./package_asks");
 const packageBargain = require("./package_bargain");
 const {resolveServicePickup} = require("./pickup_plan");
 const carOffer = require("./car_offer");
@@ -687,12 +688,15 @@ function bringInLocations(locations, settings) {
  * One business x destination as the customer form lists it.
  *
  * @param {object} args {businessId, business, destinationId, destination,
- *   locations}.
+ *   locations, hideBarrelPrice}. `hideBarrelPrice`: the barrel price is
+ *   left out of what the customer sees before sending
+ *   (docs/HIDE_BARREL_PRICES.md); `takesBarrels` still says the business
+ *   takes barrels. A submission is priced from an option that has it.
  * @return {object|null} The option, or null when this pair is not offered.
  */
 function requestOption({businessId, business, destinationId, destination,
   locations, priceListDoc = null, planned = [], nowMs = 0,
-  allowCarsOnly = false}) {
+  allowCarsOnly = false, hideBarrelPrice = false}) {
   if (!business || text(business.status, 40) !== "approved") return null;
   const settings = requestSettingsOf(business);
   const regular = settings.acceptRequests && text(business.requestSlug, 40) &&
@@ -735,6 +739,9 @@ function requestOption({businessId, business, destinationId, destination,
   // or a barrel price, or it has never said it ships by air (owner
   // 2026-12-12: an air-only business showed under Sea).
   option.shipsBySea = shipsBySeaOf(option);
+  // Both are read from the price, so the price goes last.
+  option.takesBarrels = option.barrelPriceCents !== null;
+  if (hideBarrelPrice === true) option.barrelPriceCents = null;
   return option;
 }
 
@@ -771,6 +778,7 @@ function carsOnlyOption({businessId, business, destinationId, destination,
     country: {id: destinationId,
       name: text(destination.name, 120) || destinationId},
     barrelPriceCents: null,
+    takesBarrels: false,
     cardBarrelBooking: false,
     area: areaOf(business, main),
     takesCars: true,
@@ -2485,7 +2493,7 @@ function photoReminderDecision(request, nowMs) {
  */
 function photoReminderPushText(request, language) {
   const fr = language === "fr";
-  const business = text(request?.businessName, 80) ||
+  const business = text(shownBusinessName(request, language), 80) ||
     (fr ? "L'entreprise" : "The business");
   const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
       .replace(/\s+/g, " ").slice(0, 200);
@@ -2785,7 +2793,7 @@ function photoAskPiecesText(request, language) {
  */
 function photoAskPushText(request, language) {
   const fr = language === "fr";
-  const business = text(request?.businessName, 80) ||
+  const business = text(shownBusinessName(request, language), 80) ||
     (fr ? "L'entreprise" : "The business");
   const pieces = photoAskPiecesText(request, fr ? "fr" : "en")
       .replace(/\s+/g, " ").slice(0, 200);
@@ -2807,7 +2815,8 @@ function photoAskPushText(request, language) {
 function photoAskSessionText(request, url) {
   const fr = request?.language === "fr";
   const name = text(request?.sender?.name, 60);
-  const business = text(request?.businessName, 80);
+  const business = text(shownBusinessName(request, request?.language, true),
+      80);
   const code = text(request?.code, 20);
   const own = request?.photoAsk?.source === PHOTO_ASK.SOURCE_CUSTOMER;
   const body = own ? (fr ?
@@ -3275,18 +3284,26 @@ function requestMessageValues(request, args = {}) {
   };
   const slotText = (lang) => slot ? `${dayText(lang)}, ` +
     `${clockText(slot.from, lang)}–${clockText(slot.to, lang)}` : "";
+  // Guinea -> USA (docs/GUINEA_TO_USA.md): the request's messages go to
+  // whoever filled the form, and say where in the USA it lands. Loaded here,
+  // not at the top: to_us_route.js loads this module.
+  const toUs = require("./to_us_route");
+  const reverse = toUs.isToUs(request);
   return {
-    name: text(request.sender?.name, 60),
-    business: text(request.businessName, 80),
+    name: reverse ? text(toUs.customerOf(request).name, 60) :
+      text(request.sender?.name, 60),
+    business: text(shownBusinessName(request, "en"), 80),
+    businessFr: text(shownBusinessName(request, "fr"), 80),
     totalEn: Number.isFinite(total) ? totalWithSaving(request, total, "en") :
       "",
     totalFr: Number.isFinite(total) ? totalWithSaving(request, total, "fr") :
       "",
     piecesEn: describePieces(request.pieces, "en"),
     piecesFr: describePieces(request.pieces, "fr"),
-    destinationEn: text(request.destinationCountryName, 80),
-    destinationFr: text(args.destinationFr || request.destinationCountryName,
-        80),
+    destinationEn: reverse ? text(toUs.destinationText(request, "en"), 80) :
+      text(request.destinationCountryName, 80),
+    destinationFr: reverse ? text(toUs.destinationText(request, "fr"), 80) :
+      text(args.destinationFr || request.destinationCountryName, 80),
     hoursEn: slot ? slotText("en") : (hours ? hoursText(hours, "en") : ""),
     hoursFr: slot ? slotText("fr") : (hours ? hoursText(hours, "fr") : ""),
     requestCode: text(request.code, 20),
@@ -3326,14 +3343,17 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     // Voice and typed messages (docs/REQUEST_VOICE.md): a summary and
     // whether the conversation is still open.
     ...requestMessages.viewFields(request, extra.nowMs || Date.now()),
-    business: {
-      id: text(request.businessId, 128),
-      name: text(business.name || request.businessName, 120),
-      phone: text(business.phone, 40),
-    },
+    business: nameHidden(request) ? {id: "",
+      name: shownBusinessName(request, request.language), phone: "",
+      anonymous: true} : {
+        id: text(request.businessId, 128),
+        name: text(business.name || request.businessName, 120),
+        phone: text(business.phone, 40),
+      },
     destination: {id: text(request.destinationCountryId, 60),
       name: text(request.destinationCountryName, 120)},
-    location: request.location ? {
+    // A hidden company's office would say who it is (Guinea -> USA).
+    location: request.location && !(request.toUs && nameHidden(request)) ? {
       id: text(request.location.id, 120),
       label: text(request.location.label, 120),
       address: text(request.location.address, 300),
@@ -3431,6 +3451,10 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     // "Ask for a better price" (docs/ASK_DISCOUNT.md).
     ...packageBargain.bargainView(request, extra.bargain,
         Number(extra.nowMs) || Date.now()),
+    // Guinea -> USA (docs/GUINEA_TO_USA.md §4.4): the route, who started it,
+    // who pays, the drop-off office and the arrival city. Nothing on any
+    // other request.
+    ...require("./to_us_route").publicView(request),
   };
 }
 
@@ -3632,6 +3656,14 @@ function requestNotificationText(event, request, language) {
         `${who} a ajouté la photo demandée — demande ${code}` :
         `${who} added the photo you asked for — request ${code}`};
     default:
+      // A Guinea -> USA request says its route in the title, so staff see
+      // at once it is the reverse trip (docs/GUINEA_TO_USA.md §6).
+      if (text(request?.direction, 20) === "to_us") {
+        const route = require("./to_us_route").routeText(request,
+            fr ? "fr" : "en");
+        return {title: fr ? `Nouvelle demande ${route}` :
+          `New request ${route}`, body: `${who} · ${tail}`};
+      }
       return {title: fr ? "Nouvelle demande d'envoi" : "New package request",
         body: `${who} · ${tail}`};
   }
@@ -3677,6 +3709,7 @@ module.exports = {
   REQUEST_MESSAGES: Object.freeze({...REQUEST_MESSAGES, ...ASK_MESSAGES,
     ...packageBargain.BARGAIN_MESSAGES}),
   e164,
+  US_STATE_CODES,
   isOpenStatus,
   REQUEST_RECEIVED_UPDATE,
   requestMessageSkipReason,
@@ -3688,6 +3721,7 @@ module.exports = {
   addDays,
   weekdayOf,
   startOfDayMs,
+  zoneOffsetMs,
   pickableDate,
   slugFromName,
   slugValid,

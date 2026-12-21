@@ -157,3 +157,31 @@ keeps it apart as `belongingWaiting` with `byBusiness` + `names` so the admin
 Today card lists "Customers of a business, still in Laawol's inbox. Hand them
 over:" by business name, and the headline/badge count only Laawol's own
 ("New people, no business yet").
+
+## 6. Meta's own account is a system sender (owner rule, 2026-12-19)
+
+Meta's official "WhatsApp Business" account (seen as +1 646-589-4168)
+writes to our numbers about the account itself. Its messages landed in
+Laawol's inbox as "Needs reply", counted as waiting and could fire the
+6-hour reminder. Now:
+
+- **One list:** `SYSTEM_SENDER_PHONES` in `functions/whatsapp_inbox.js`
+  (`isSystemSender(phone)`, any number format), pinned by
+  `test/whatsapp-inbox.test.js`. The webhook has no documented marker for an
+  official account and a profile name proves nothing, so the number decides.
+  Add a number there if Meta writes from another one.
+- **Webhook** (`whatsapp_conversations.js` `handleInbound`): a message from a
+  system sender is stored in the thread of the number it wrote to (Laawol's
+  inbox, or the business whose own number it reached), with
+  `whatsappState: "done"`, `status: "resolved"`, `systemSender: true` and no
+  waiting stretch. No auto-reply, no welcome, no STOP handling, no alert.
+- **Never waiting:** `whatsapp_waiting.js` `isWaiting` is false for a system
+  conversation (`isSystemConversation`: the flag or the number), so it is
+  never counted by `countersFor` and never reminded.
+- **Old records:** every reminder sweep first runs `settleSystemSenders()`
+  (query `whatsappPhone == n, caseType == "whatsapp"`, the webhook's own
+  shape, so no new index) and marks any still-open system conversation done;
+  `scripts/backfill-whatsapp-waiting.js` does the same in its plan.
+- The console shows such a conversation under Done (it reads
+  `whatsappState`). A "System" label in the console and the app is left for
+  the client helpers (`systemSender: true`).

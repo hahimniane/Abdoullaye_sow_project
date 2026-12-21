@@ -293,6 +293,29 @@ describe("a customer writes", () => {
     assert.equal(await notificationCount(ADMIN), 1);
   });
 
+  it("Meta's own account: kept for reading, needs no reply, no auto-reply, no alert, never waiting", async () => {
+    const META = "+16465894168";
+    await inbound(META, "Your WhatsApp Business account has a new update.", {name: "WhatsApp Business"});
+    const conv = (await caseRef("laawol", META).get()).data();
+    assert.equal(conv.whatsappState, "done");
+    assert.equal(conv.status, "resolved");
+    assert.equal(conv.systemSender, true);
+    assert.equal(conv.waitingSinceMs, 0);
+    assert.equal(conv.reminderDueAtMs, 0);
+    const msgs = await messagesOf(caseRef("laawol", META));
+    assert.equal(msgs.length, 1);
+    assert.equal(msgs[0].senderRole, "customer");
+    assert.match(msgs[0].content, /new update/);
+    assert.equal(sent.length, 0, "no auto-reply, no welcome");
+    assert.equal(await notificationCount(ADMIN), 0);
+    const counter = (await db.collection("appConfig").doc("whatsappWaiting").get()).data() || {};
+    assert.equal(Number(counter.laawolWaiting || 0), 0);
+    // A second message keeps it done.
+    await inbound(META, "Reminder: review your account.", {name: "WhatsApp Business"});
+    assert.equal((await caseRef("laawol", META).get()).data().whatsappState, "done");
+    assert.equal(sent.length, 0);
+  });
+
   it("keeps everything with Laawol in launch week, remembering whose it would be", async () => {
     await setMode("laawol_only");
     await db.collection("whatsappContacts").doc(P1).set({phone: P1, businesses: {
@@ -529,6 +552,54 @@ describe("staff answer", () => {
     // The next message follows the hand-over.
     await inbound(P1, "still there?");
     assert.ok((await messagesOf(caseRef("laawol", P1))).some((m) => m.content === "still there?"));
+  });
+
+  it("hands old Belongs-to conversations over in bulk, with no alert to anyone", async () => {
+    // Owner 2026-12-20: move the old conversations still in Laawol's inbox
+    // to the business they belong to; "they shouldn't get a notification".
+    const old = Date.now() - 3 * DAY;
+    const seed = async (phone, extra) => {
+      const id = `wa_laawol_${phone.slice(1)}`;
+      const ref = db.collection("supportCases").doc(id);
+      await ref.set({caseType: "whatsapp", channel: "whatsapp", inbox: "laawol", businessId: "",
+        whatsappPhone: phone, customerName: "Old customer", whatsappState: "needs_reply",
+        status: "waiting_for_business", waitingSinceMs: old, reminderDueAtMs: old + DAY,
+        lastMessage: "Any news?", lastCustomerMessageAtMs: old, ...extra});
+      await ref.collection("messages").doc("m1").set({senderRole: "customer", messageType: "text",
+        content: `Any news? ${phone}`, createdAt: new Date(old)});
+      return ref;
+    };
+    const a = await seed(P1, {suggestedBusinessId: BIZ, suggestedBusinessName: "Nensona"});
+    const b = await seed(P2, {suggestedBusinessId: BIZ2, suggestedBusinessName: "Keren"});
+    const own = await seed(P3, {});
+    const before = await Promise.all([OWNER, STAFF_ON, STAFF_OFF].map(notificationCount));
+    await assert.rejects(call("whatsappConversation", {action: "handOverBelonging"}, OWNER));
+    sent.length = 0;
+    const result = await call("whatsappConversation", {action: "handOverBelonging"}, ADMIN);
+    assert.equal(result.moved, 2);
+    assert.deepEqual(result.byBusiness, {[BIZ]: 1, [BIZ2]: 1});
+    // Each thread now sits with its business, messages and all, still waiting.
+    const moved = (await caseRef(BIZ, P1).get()).data();
+    assert.equal(moved.whatsappState, "needs_reply");
+    assert.equal(moved.reminderDueAtMs, 0);
+    assert.ok(moved.reminders?.businessAt > 0);
+    assert.ok((await messagesOf(caseRef(BIZ, P1))).some((m) => m.content === `Any news? ${P1}`));
+    assert.ok((await caseRef(BIZ2, P2).get()).exists);
+    assert.equal((await a.get()).data().whatsappState, "done");
+    assert.equal((await b.get()).data().whatsappState, "done");
+    // Laawol's own conversation stays with Laawol.
+    assert.equal((await own.get()).data().whatsappState, "needs_reply");
+    // No push, no bell, nothing to customers.
+    const after = await Promise.all([OWNER, STAFF_ON, STAFF_OFF].map(notificationCount));
+    assert.deepEqual(after, before);
+    assert.equal(sent.length, 0);
+    // The business badge counts it; Laawol's list no longer does.
+    const counter = (await db.collection("businesses").doc(BIZ).collection("supportCounters").doc("whatsapp").get()).data();
+    assert.equal(counter.waiting, 1);
+    const laawol = (await db.collection("appConfig").doc("whatsappWaiting").get()).data();
+    assert.equal(laawol.belongingWaiting, 0);
+    // Running it again moves nothing.
+    assert.equal((await call("whatsappConversation", {action: "handOverBelonging"}, ADMIN)).moved, 0);
   });
 
   it("launch week: a business thread uses the number's open window, and the customer's answer comes back to it", async () => {

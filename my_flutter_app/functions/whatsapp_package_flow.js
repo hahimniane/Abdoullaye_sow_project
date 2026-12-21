@@ -27,6 +27,7 @@
 
 const crypto = require("crypto");
 const priceList = require("./package_price_list");
+const hiddenBusinesses = require("./hidden_businesses");
 const packageRequests = require("./package_requests");
 const media = require("./whatsapp_flow_media");
 const {BOX_SIZE_IMAGES} = require("./box_size_images");
@@ -175,6 +176,16 @@ const T = Object.freeze({
     errAskMany: "Too many businesses. Go back and tick 20 at most.",
     errAskOff: "Asking several businesses is not available now. Go back " +
       "and choose one business.",
+    // Company names hidden (docs/HIDE_BUSINESS_NAMES.md).
+    allTitle: "Your request", allIntro: "Laawol sends your request to " +
+      "approved shipping companies. They answer with a price. You see " +
+      "their name with their price.",
+    allPay: "The prices come here on WhatsApp. You choose one, then you " +
+      "pick the day and time.",
+    errNobody: "We're working on it. We are still looking for a company " +
+      "that can take this.",
+    errNoPickup: "Nobody picks up at this address yet. Go back and choose " +
+      "I'll bring it.",
     errBusy: "Too many tries. Wait a little and try again.",
     notListed: "My country is not listed",
     notListedHelp: "My country is not listed",
@@ -281,6 +292,15 @@ const T = Object.freeze({
     errAskMany: "Trop d'entreprises. Revenez en arrière : 20 au plus.",
     errAskOff: "Demander à plusieurs entreprises n'est pas disponible " +
       "maintenant. Revenez en arrière et choisissez une entreprise.",
+    allTitle: "Votre demande", allIntro: "Laawol envoie votre demande à " +
+      "des entreprises d'envoi approuvées. Elles répondent avec un prix. " +
+      "Vous voyez leur nom avec leur prix.",
+    allPay: "Les prix arrivent ici sur WhatsApp. Vous en choisissez un, " +
+      "puis le jour et l'heure.",
+    errNobody: "Nous y travaillons. Nous cherchons encore une entreprise " +
+      "qui peut prendre cet envoi.",
+    errNoPickup: "Personne ne vient encore chercher à cette adresse. " +
+      "Revenez en arrière et choisissez Je l'apporte.",
     errBusy: "Trop d'essais. Attendez un peu et réessayez.",
     notListed: "Mon pays n’est pas listé",
     notListedHelp: "Mon pays n’est pas dans la liste",
@@ -312,9 +332,11 @@ function words(lang) {
  * never says how many businesses (owner, 2026-12-15).
  *
  * @param {string} lang "en" | "fr".
- * @return {string} "Ask these businesses for a price".
+ * @param {boolean} [hidden] The companies are hidden.
+ * @return {string} "Ask these businesses for a price" / "Ask for my prices".
  */
-function askSendLabel(lang) {
+function askSendLabel(lang, hidden = false) {
+  if (hidden) return lang === "fr" ? "Demander mes prix" : "Ask for my prices";
   return lang === "fr" ? "Demander un prix à ces entreprises" :
     "Ask these businesses for a price";
 }
@@ -322,13 +344,18 @@ function askSendLabel(lang) {
 /**
  * The chat message after an ask was sent (WhatsApp, both languages apart).
  *
- * @param {object} args {pricedCount, lowestCents, lang, link}.
+ * @param {object} args {pricedCount, lowestCents, lang, link, namesHidden
+ *   (never say how many)}.
  * @return {string} The text.
  */
-function askDoneText({pricedCount, lowestCents, lang, link}) {
+function askDoneText({pricedCount, lowestCents, lang, link,
+  namesHidden = false}) {
   const fr = lang === "fr";
   const priced = Number(pricedCount) || 0;
-  const first = priced > 0 && Number.isFinite(Number(lowestCents)) ?
+  const known = priced > 0 && Number.isFinite(Number(lowestCents));
+  const first = known && namesHidden ? (fr ?
+    ` Premier prix reçu : ${money(lowestCents, lang)}.` :
+    ` First price in: ${money(lowestCents, lang)}.`) : known ?
     (fr ? ` ${priced} prix déjà reçu${priced > 1 ? "s" : ""}, le plus bas ` +
       `: ${money(lowestCents, lang)}.` : ` ${priced} price${priced > 1 ?
       "s" : ""} already in, lowest ${money(lowestCents, lang)}.`) : "";
@@ -337,6 +364,22 @@ function askDoneText({pricedCount, lowestCents, lang, link}) {
       `${first}${link ? ` Détails : ${link}` : ""}` :
     "Your request was sent ✅ The prices will arrive here on WhatsApp." +
       `${first}${link ? ` Details: ${link}` : ""}`;
+}
+
+/**
+ * The chat message when the price came back with Send and the customer still
+ * has to accept it (a barrel price that was hidden).
+ *
+ * @param {object} args {request: {code, businessName, estimate}, lang, link}.
+ * @return {string} The text.
+ */
+function priceToAcceptText({request, lang, link}) {
+  const total = money(request.estimate?.totalCents, lang);
+  return lang === "fr" ?
+    `Demande ${request.code} : le prix de ${request.businessName} est ` +
+      `${total}. Ouvrez votre demande pour l'accepter : ${link}` :
+    `Request ${request.code}: ${request.businessName}'s price is ` +
+      `${total}. Open your request to accept it: ${link}`;
 }
 
 const clip = (value, max) => {
@@ -757,13 +800,15 @@ function catalogFor(options, mode, lang, unit = "lb") {
   const items = new Map();
   const perLb = new Map();
   let barrel = false;
+  let barrelPriced = false;
   for (const option of options) {
     const route = option.routes?.[mode];
     for (const item of route?.items || []) {
       const key = `${item.categoryId}|${item.label.toLowerCase()}`;
       const prev = items.get(key);
-      const from = prev ? Math.min(prev.from, item.priceCents) :
-        item.priceCents;
+      // No price on the merged rows of hidden companies.
+      const known = [prev?.from, item.priceCents].filter(Number.isFinite);
+      const from = known.length > 0 ? Math.min(...known) : null;
       items.set(key, {label: item.label, categoryId: item.categoryId, from,
         includedLb: priceList.convertWeight(item.includedLb || 0,
             priceList.unitOf(route), unit) || 0});
@@ -775,7 +820,15 @@ function catalogFor(options, mode, lang, unit = "lb") {
       perLb.set(categoryId, prev === undefined ? cents : Math.min(prev,
           cents));
     }
+    for (const categoryId of route?.weightCategories || []) {
+      if (!perLb.has(categoryId)) perLb.set(categoryId, null);
+    }
+    // Offered by who takes barrels; the price itself may be hidden
+    // (docs/HIDE_BARREL_PRICES.md).
     if (mode === "sea" && Number.isInteger(option.barrelPriceCents)) {
+      barrel = true;
+      barrelPriced = true;
+    } else if (mode === "sea" && option.takesBarrels === true) {
       barrel = true;
     }
   }
@@ -785,7 +838,8 @@ function catalogFor(options, mode, lang, unit = "lb") {
     a[1].label.localeCompare(b[1].label))) {
     head.push({id: `i:${key}`, kind: "item", label: item.label,
       categoryId: item.categoryId, title: clip(item.label, 30),
-      description: clip(`${w.from} ${money(item.from, lang)}` +
+      description: clip((item.from === null ? "" :
+        `${w.from} ${money(item.from, lang)}`) +
         (item.includedLb ? ` (${w.upTo} ${item.includedLb} ${unit} ` +
           `${w.each})` : ""), 300)});
   }
@@ -794,12 +848,13 @@ function catalogFor(options, mode, lang, unit = "lb") {
     head.push({id: `lb:${category.id}`, kind: "per_lb",
       label: category[lang === "fr" ? "fr" : "en"], categoryId: category.id,
       title: clip(`${category[lang === "fr" ? "fr" : "en"]} (${unit})`, 30),
-      description: `${w.from} ${money(perLb.get(category.id), lang)}` + per});
+      description: perLb.get(category.id) === null ? "" :
+        `${w.from} ${money(perLb.get(category.id), lang)}` + per});
   }
   if (barrel) {
     tail.push({id: "barrel", kind: "barrel", label: lang === "fr" ?
       "Baril" : "Barrel", categoryId: "", title: lang === "fr" ? "Baril" :
-      "Barrel", description: ""});
+      "Barrel", description: barrelPriced ? "" : w.quotes});
   }
   // Sea boxes are sold by size (four pictures); a size no business there
   // prices is quoted. Air keeps one "Box" that the business quotes.
@@ -1234,6 +1289,8 @@ function askRefusalText(error, w) {
   const code = codes.find(Boolean) || "";
   if (code === "ask_open") return w.errAskOpen;
   if (code === "ask_too_few") return w.errAskFew;
+  if (code === "ask_nobody") return w.errNobody;
+  if (code === "pickup_out_of_area") return w.errNoPickup;
   if (code === "ask_too_many") return w.errAskMany;
   if (code === "ask_unavailable") return w.errAskOff;
   if (code === "rate_limited") return w.errBusy;
@@ -1251,7 +1308,10 @@ function askRefusalText(error, w) {
  * @param {object} deps {
  *   loadSession(token) -> session|null,
  *   saveSession(token, patch),
- *   loadOptions({slug}) -> {business|null, options: requestOption[]},
+ *   loadOptions({slug, hasAccount}) -> {business|null, options:
+ *     requestOption[], namesHidden (the companies are hidden: merged rows,
+ *     one ask to all)}; `hasAccount()`: the writer has an account with us,
+ *   hasAccount(phone) -> Promise<boolean>,
  *   pickupQuotes(address, businessIds) -> quote[],
  *   createRequest(data, session) -> {code, token, status, totalCents},
  *   askEnabled() -> Promise<boolean> (the gate, appConfig/packageAsks;
@@ -1326,8 +1386,17 @@ function createPackageFlow(deps) {
       return {screen, data: withPictures(session.screens?.[screen] ||
         labels(screen, lang))};
     }
-    const {business, options} = await deps.loadOptions({slug:
-      session.slug || ""});
+    // Looked up once and kept: the whole form follows one answer.
+    const hasAccount = async () => {
+      if (typeof session.hasAccount !== "boolean") {
+        session.hasAccount = typeof deps.hasAccount === "function" &&
+          (await deps.hasAccount(session.phone)) === true;
+        await deps.saveSession(token, {hasAccount: session.hasAccount});
+      }
+      return session.hasAccount;
+    };
+    const {business, options, namesHidden} = await deps.loadOptions({slug:
+      session.slug || "", hasAccount});
     if (action === "INIT") {
       const countries = [...new Map(options.map((o) => [o.country.id,
         o.country.name])).entries()]
@@ -1595,6 +1664,16 @@ function createPackageFlow(deps) {
         handoff === "collect" ? o.collect?.available :
           o.bringIn?.available);
       if (!here.length) return fail(session, "HOW", w.noBusinesses);
+      if (namesHidden === true) {
+        // Nothing to choose: the request goes to every company that can
+        // take it. The published Flow has no way from HOW to PEOPLE, so
+        // PICK says it, with neither of its two pickers.
+        await deps.saveSession(token, {handoff, address, askMode: false,
+          askAll: true, askBusinessIds: [], businessId: ""});
+        return screenOut(token, session, "PICK", {l_title: w.allTitle,
+          l_intro: w.allIntro, single: false, multi: false,
+          businesses: [{id: "all", title: "—", description: ""}]});
+      }
       const quotes = handoff === "collect" ? await deps.pickupQuotes(address,
           here.map((o) => o.businessId)) : [];
       const quoteOf = (id) => quotes.find((q) => q.businessId === id) ||
@@ -1622,7 +1701,7 @@ function createPackageFlow(deps) {
       const askOn = !business && !session.slug && rows.length >= 2 &&
         await askGate();
       await deps.saveSession(token, {handoff, address, askMode: askOn,
-        askBusinessIds: []});
+        askAll: false, askBusinessIds: []});
       if (business || rows.length === 1) {
         const only = rows[0];
         await deps.saveSession(token, {businessId: only.businessId});
@@ -1654,6 +1733,11 @@ function createPackageFlow(deps) {
       }
       return screenOut(token, session, "PICK", {businesses, single: !askOn,
         multi: askOn});
+    }
+
+    if (screen === "PICK" && session.askAll === true) {
+      return screenOut(token, session, "PEOPLE", {sender_name:
+        clip(session.profileName || "", 80)});
     }
 
     if (screen === "PICK" && session.askMode) {
@@ -1727,14 +1811,15 @@ function createPackageFlow(deps) {
         return fail(session, "PEOPLE", w.errPhone);
       }
       const asked = askOptions(session, options);
-      if (session.askMode && asked.length >= 2) {
+      const askAll = session.askAll === true;
+      if (askAll || (session.askMode && asked.length >= 2)) {
         const lineTexts = (session.lines || []).map((l) => lineText(l,
             lang));
         if (session.other) lineTexts.push(session.other);
         const photoCount = (session.boxPhotos || []).length;
         const summary = [
-          askSendLabel(lang),
-          asked.map((o) => o.businessName).join(", "),
+          ...(askAll ? [] : [askSendLabel(lang),
+            asked.map((o) => o.businessName).join(", ")]),
           `${session.countryName || ""} · ${session.mode === "air" ?
             w.air : w.sea}`,
           `${w.items}: ${lineTexts.join(", ")}`,
@@ -1746,7 +1831,8 @@ function createPackageFlow(deps) {
         await deps.saveSession(token, {senderName: sender,
           receiverName: receiver, receiverPhone: phone});
         return screenOut(token, session, "REVIEW", {summary: clip(summary,
-            4000), l_pay: w.askPay, l_next: askSendLabel(lang)});
+            4000), l_pay: askAll ? w.allPay : w.askPay,
+        l_next: askSendLabel(lang, askAll)});
       }
       const option = countryOptions(session, options)
           .find((o) => o.businessId === session.businessId);
@@ -1779,12 +1865,15 @@ function createPackageFlow(deps) {
           4000)});
     }
 
-    if (screen === "REVIEW" && askOptions(session, options).length >= 2) {
-      const asked = askOptions(session, options);
+    const askAll = session.askAll === true;
+    if (screen === "REVIEW" && (askAll ||
+        askOptions(session, options).length >= 2)) {
+      const asked = askAll ? [] : askOptions(session, options);
       // The photos were staged before any business was known: copy them
       // once, into the first asked business's folder; the server copies
       // them into the others (docs/ASK_BUSINESSES.md §5.2).
-      const photoBusinessId = asked[0].businessId;
+      const photoBusinessId = askAll ? hiddenBusinesses.PHOTO_FOLDER :
+        asked[0].businessId;
       const staged = Array.isArray(session.boxPhotos) ? session.boxPhotos :
         [];
       const photoPaths = staged.map((path) =>
@@ -1804,10 +1893,19 @@ function createPackageFlow(deps) {
         piecesByBusiness[option.businessId] = piecesFor(session.lines || [],
             route, session.other, photoPaths);
       }
+      // One basket for all of them: each item by its name's key, which the
+      // server turns into each company's own item.
+      const anyRoute = {items: (session.lines || [])
+          .filter((line) => line.kind === "item")
+          .map((line) => ({id: hiddenBusinesses.itemKey(line.categoryId,
+              line.label), categoryId: line.categoryId, label: line.label}))};
       const ask = {
         ask: true,
-        businessIds: asked.map((o) => o.businessId),
-        destinationCountryId: asked[0].country.id,
+        ...(askAll ? {askAll: true, pieces: piecesFor(session.lines || [],
+            anyRoute, session.other, photoPaths)} : {
+              businessIds: asked.map((o) => o.businessId), piecesByBusiness}),
+        destinationCountryId: askAll ? session.country :
+          asked[0].country.id,
         handoff: session.handoff,
         shipMode: session.mode,
         channel: "whatsapp",
@@ -1816,7 +1914,6 @@ function createPackageFlow(deps) {
         sender: {name: session.senderName, phoneE164: session.phone},
         receiver: {name: session.receiverName,
           phoneE164: session.receiverPhone},
-        piecesByBusiness,
         photoBusinessId,
         language: lang,
         idempotencyKey: `wa-${token.slice(0, 40)}`,
@@ -1828,7 +1925,8 @@ function createPackageFlow(deps) {
         return fail(session, "REVIEW", askRefusalText(error, w));
       }
       await deps.saveSession(token, {askToken: created.token,
-        askCount: created.count, askPricedCount: created.pricedCount || 0,
+        askCount: created.count ?? 0, askAll,
+        askPricedCount: created.pricedCount || 0,
         askLowestCents: Number.isFinite(created.lowestCents) ?
           created.lowestCents : null, doneAtMs: deps.nowMs()});
       await dropPhotos(staged);
@@ -1937,6 +2035,7 @@ module.exports = {
   flowJson,
   askSendLabel,
   askDoneText,
+  priceToAcceptText,
   askRefusalText,
   decryptFlowRequest,
   encryptFlowResponse,

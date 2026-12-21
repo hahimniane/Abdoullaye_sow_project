@@ -246,6 +246,13 @@ test("lines the businesses no longer price are dropped and the customer lands on
   assert.deepEqual(out.draft.lines, []);
 });
 
+test("a barrel stays when only its price is hidden (docs/HIDE_BARREL_PRICES.md)", () => {
+  const hidden = [option("a", "guinea", { barrelPriceCents: null, takesBarrels: true })];
+  const out = restoreDraft(load(draftWith({ lines: [LINES[0]], handoff: "bring_in" }), "compare"), ctx(hidden));
+  assert.equal(out.dropped, false);
+  assert.deepEqual(out.draft.lines, [LINES[0]]);
+});
+
 test("a pickup comes back at the hand-off step, to fetch its fees again", () => {
   const options = [option("a", "guinea", { collect: { available: true, areas: "Bronx" } }), option("b", "guinea", { collect: { available: true, areas: "Bronx" } })];
   const draft = draftWith({ lines: [LINES[0]], handoff: "collect", pickupAddress: "1 Main St, Bronx", businessId: "a" });

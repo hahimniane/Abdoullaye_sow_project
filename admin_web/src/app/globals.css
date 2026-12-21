@@ -12817,11 +12817,15 @@ html[data-lang-pending] body {
   box-shadow: var(--shadow);
   display: grid;
   gap: 10px;
-  grid-template-columns: minmax(230px, 1fr) minmax(150px, 190px) minmax(150px, 190px) auto auto;
-  padding: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 16px;
 }
-.people-toolbar .search-box { margin: 0; min-height: 42px; }
-.people-toolbar > label,
+/* Two rows: search and the buttons, then four filters wide enough to read. */
+.people-toolbar .search-box { grid-area: 1 / 1 / 2 / 3; margin: 0; min-height: 44px; }
+.people-toolbar > .secondary-button { grid-area: 1 / 3 / 2 / 4; justify-self: end; }
+.people-toolbar > .people-invite-button { grid-area: 1 / 4 / 2 / 5; }
+/* The search box is a label too: it keeps its own one-line layout. */
+.people-toolbar > label:not(.search-box),
 .people-invite-fields label,
 .people-control { display: grid; gap: 5px; min-width: 0; }
 .people-toolbar > label > span,
@@ -13230,8 +13234,6 @@ html[data-lang-pending] body {
 }
 
 @media (max-width: 1180px) {
-  .people-toolbar { grid-template-columns: minmax(220px,1fr) repeat(2,minmax(145px,180px)) auto; }
-  .people-invite-button { grid-column: 1 / -1; justify-self: end; }
   .people-workspace { grid-template-columns: minmax(280px,320px) minmax(0,1fr); }
   .people-detail-sections { grid-template-columns: minmax(0,1fr); }
   .people-detail-activity { grid-column: auto; }
@@ -13244,8 +13246,10 @@ html[data-lang-pending] body {
     flex-direction: row;
     grid-column: 1 / -1;
   }
-  .people-toolbar { grid-template-columns: minmax(0,1fr) minmax(140px,180px) auto; }
-  .people-toolbar .search-box { grid-column: 1 / -1; }
+  .people-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .people-toolbar .search-box { grid-area: auto / 1 / auto / -1; }
+  .people-toolbar > .secondary-button,
+  .people-toolbar > .people-invite-button { grid-area: auto; justify-self: stretch; }
   .people-workspace { grid-template-columns: minmax(0,1fr); }
   .people-master { border-bottom: 1px solid var(--rule); border-right: 0; }
   .people-list { max-height: 340px; }
@@ -13273,8 +13277,8 @@ html[data-lang-pending] body {
   .people-toolbar { align-items: stretch; grid-template-columns: minmax(0,1fr); }
   .people-toolbar .search-box,
   .people-toolbar > label,
-  .people-toolbar > button,
-  .people-invite-button { grid-column: auto; width: 100%; }
+  .people-toolbar > .secondary-button,
+  .people-toolbar > .people-invite-button { grid-area: auto; width: 100%; }
   .people-master-head .status-pill { display: none; }
   .people-list-row { grid-template-columns: auto minmax(0,1fr); }
   .people-list-row > .people-state { grid-column: 2; justify-self: start; }
@@ -19349,6 +19353,13 @@ button.fleet-grid-row:focus-visible { outline: 2px solid var(--brand-strong); ou
 .wr-more { color: var(--muted); margin: 10px 0 0; }
 .wr-why { background: var(--paper-soft); border-radius: 10px; color: var(--muted); font-size: 13px; margin: 14px 0 0; padding: 10px 12px; }
 .wr-admin { display: grid; gap: 12px; margin-top: 16px; padding: 16px; }
+.wr-nobody { border-left: 4px solid #b3261e; margin: 0 0 14px; }
+.wr-calls { display: grid; gap: 4px; list-style: none; margin: 4px 0 0; padding: 0; }
+.wr-calls li { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.wr-call { align-items: center; color: var(--ink); display: inline-flex; font-variant-numeric: tabular-nums; font-weight: 700; gap: 6px; min-height: 44px; }
+.hidden-switches { display: grid; gap: 8px; justify-items: start; padding: 16px; }
+.hidden-switches h3, .hidden-switches .panel-lede { margin: 0; padding: 0; }
+.hidden-switches .inventory-service-switch + h3 { border-top: 1px solid var(--rule); margin-top: 8px; padding-top: 16px; width: 100%; }
 .wr-admin-head h3 { margin: 0; }
 .wr-admin-head p { color: var(--muted); margin: 4px 0 0; }
 .wr-admin-row { border: 1px solid var(--rule); border-radius: 12px; display: grid; gap: 4px; padding: 12px 14px; }
@@ -19941,7 +19952,7 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-state button.active { background: #032346; border-color: #032346; color: #fff; }
 .pkr-state button:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
 .pkr-state.invalid button { border-color: #c0392b; }
-.pkr-field small.pkr-inside-cover { align-items: center; background: #fff7e6; border-radius: 8px; color: #5c3d00; display: flex; font-size: 14px; font-weight: 600; gap: 10px; line-height: 1.35; padding: 10px 12px; }
+.pkr-field small.pkr-inside-cover, .tus-price small.pkr-inside-cover { align-items: center; background: #fff7e6; border-radius: 8px; color: #5c3d00; display: flex; font-size: 14px; font-weight: 600; gap: 10px; line-height: 1.35; padding: 10px 12px; }
 .pkr-inside-cover svg { flex-shrink: 0; }
 .pkr-inside-weight { display: flex; flex-direction: column; gap: 8px; }
 .pkr-inside-weight .pkr-field small { color: #6a6a6a; font-weight: 400; }
@@ -19986,7 +19997,9 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .rvm-closed p { margin: 0; }
 .rvm-link { background: none; border: 0; text-decoration: underline; cursor: pointer; font-size: 14px; min-height: 44px; }
 .rvm-talk { display: block; }
-.rvm-talk-btn { position: relative; }
+/* "Talk with Nensona Auto Sales and Shipping LLC" wraps on a phone, it never pushes the page wider. */
+.rvm-talk-btn { position: relative; max-width: 100%; height: auto; padding-block: 10px; line-height: 1.25; white-space: normal; }
+.rvm-talk-btn svg { flex: none; }
 .rvm-unread { position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--danger, #d92d20); }
 .rvm-sheet { max-width: 480px; }
 .rvm-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
@@ -20177,6 +20190,52 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .wa-waiting-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
 .wa-waiting-oldest { color: #6b7280; font-size: 13px; margin: 0 0 4px; }
 
+/* Guinea -> USA by air (docs/GUINEA_TO_USA.md §9): the direction buttons are the "Sea or Air?" photo buttons with
+   flags and a plane for the picture; a route badge on each screen; the arrival line under the US address. */
+.pkr-dir-art {
+  align-items: center;
+  background: linear-gradient(135deg, #0b3a6e 0%, #032346 100%);
+  display: flex;
+  font-size: 44px;
+  gap: 14px;
+  justify-content: center;
+  line-height: 1;
+  min-height: 112px;
+}
+.pkr-dir-art svg { color: #fff; }
+.pkr-route-badge { align-items: center; background: var(--mist); border-radius: 999px; color: var(--brand); display: inline-flex; font-size: 14px; font-weight: 700; gap: 6px; justify-self: start; margin: 0; padding: 6px 12px; }
+.pkr-flag-icon { font-size: 30px; line-height: 1; }
+.pkr-person-title { align-items: center; display: flex; gap: 10px; }
+.pkr-flag-big { font-size: 32px; line-height: 1; }
+.pkr-arrival { align-items: center; background: var(--mist); border-radius: 12px; color: var(--brand); display: flex; gap: 10px; padding: 12px 16px; }
+.pkr-arrival > div { display: grid; flex: 1; gap: 2px; }
+.pkr-arrival span { color: var(--ink, #1d2939); font-size: 14px; }
+.pkr-arrival.far { background: #fff7e6; }
+.pkr-arrival svg { flex: none; }
+.pkr-whatsapp-share { align-items: center; background: #1f7a3f; border-color: #1f7a3f; box-sizing: border-box; display: inline-flex; gap: 8px; justify-content: center; min-height: 52px; min-width: 0; text-align: center; white-space: normal; width: 100%; }
+.pkr-business-logo { overflow: hidden; }
+.pkr-business-logo img { height: 100%; object-fit: cover; width: 100%; }
+.pkr-business-total { color: var(--money) !important; font-weight: 700; }
+.pkr-to-us { background: #f7f9fc; border-radius: 12px; display: grid; gap: 10px; min-width: 0; padding: 16px; }
+.pkr-to-us p { margin: 0; }
+/* Guinea -> USA on the console's request cards (docs/GUINEA_TO_USA.md §9.3). */
+.pkq-to-us { display: grid; gap: 4px; }
+.status-pill.to-us { background: #e8f0fb; color: var(--brand); display: inline-flex; gap: 4px; align-items: center; }
+.pkq-to-us-handover { border: 1px solid var(--line, #e4e7ec); border-radius: 12px; display: grid; gap: 12px; margin-bottom: 12px; padding: 16px; }
+.pkq-to-us-handover h4 { margin: 0; }
+.pkq-to-us-choices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.pkq-to-us-choice { align-items: center; background: #fff; border: 2px solid var(--line, #e4e7ec); border-radius: 12px; color: var(--brand); cursor: pointer; display: flex; font: inherit; font-weight: 600; gap: 8px; min-height: 52px; padding: 10px 14px; text-align: left; }
+.pkq-to-us-choice.active { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand) inset; }
+.pkq-to-us-choice:disabled { cursor: default; opacity: 0.6; }
+.pkq-to-us-share { background: #effaf1; border-radius: 10px; display: grid; gap: 8px; padding: 12px 16px; }
+.pkq-to-us-share .lst-btn { align-items: center; display: inline-flex; gap: 6px; justify-self: start; min-height: 44px; text-decoration: none; }
+.to-us-route .to-us-switch { align-items: center; display: flex; font-size: 16px; gap: 10px; min-height: 44px; }
+.to-us-route .to-us-switch input { height: 22px; width: 22px; }
+.to-us-route .to-us-prices-title { font-size: 16px; margin: 8px 0 0; }
+.to-us-route .pkq-settings-block h4 { align-items: center; display: flex; gap: 6px; }
+.to-us-route-body { display: grid; gap: 14px; padding: 16px; }
+.to-us-route-body .plist-actions { margin-top: 0; }
+.to-us-route-body > *, .pkq-settings-block > * { min-width: 0; }
 /* "Get the Laawol app" moments on the customer site (get-app-banner.tsx, lib/app-promo.ts):
    the sent screen, the prices page and the tracking pages. One soft mist panel, the real app
    icon, black store badges in the stores' own style; a phone's own store big, the other small. */
@@ -20346,6 +20405,195 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-sent-see { align-items: center; color: var(--brand); display: inline-flex; font-size: 16px; font-weight: 700; gap: 6px; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
 :is(.pkr-sent-see, .pkr-sent-code button.copy-value):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 
+/* Guinea -> USA, redesigned 2026-12-19 (owner's ChatGPT design + his changes; docs/GUINEA_TO_USA.md §9):
+   screens sit on the page (no outer card), a step row with segments, big picture cards on the mist tint,
+   44px+ taps (48 for main buttons), 16px+ inside every card. WhatsApp green only on WhatsApp buttons. */
+.tus { box-sizing: border-box; color: var(--ink); display: grid; gap: 16px; margin: 0 auto; max-width: 560px; width: 100%; }
+.tus > * { min-width: 0; }
+.tus-top { display: grid; gap: 10px; }
+.tus-top-row { align-items: center; display: grid; grid-template-columns: 44px 1fr 44px; }
+.tus-back, .tus-back-space { height: 44px; width: 44px; }
+.tus-back { align-items: center; background: transparent; border: 0; border-radius: 12px; color: var(--brand); cursor: pointer; display: inline-flex; justify-content: center; padding: 0; }
+.tus-back:hover { background: var(--mist); }
+.tus-back:disabled { cursor: default; opacity: 0.5; }
+.tus-step { color: var(--brand); font-size: 15px; font-weight: 600; text-align: center; }
+.tus-top-plane { align-items: center; color: var(--brand); display: inline-flex; justify-content: flex-end; }
+.tus-bar { display: grid; gap: 6px; grid-template-columns: repeat(7, 1fr); }
+.tus-bar i { background: #dfe3e8; border-radius: 99px; display: block; height: 4px; }
+.tus-bar i.on { background: var(--brand); }
+.tus-title { color: var(--brand); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin: 4px 0 0; }
+.tus-title:focus { outline: none; }
+.tus-hint { color: var(--muted); font-size: 15px; margin: -6px 0 0; }
+.tus-note { align-items: center; color: var(--muted); display: flex; font-size: 15px; gap: 8px; margin: 0; }
+.tus-note svg { color: var(--money); flex: none; }
+.tus-card { background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; box-sizing: border-box; display: grid; gap: 12px; padding: 16px; }
+.tus-band { align-items: center; background: var(--mist); border-radius: 16px; box-sizing: border-box; color: var(--brand); display: flex; gap: 14px; margin: 0; padding: 16px; }
+.tus-band > div { display: grid; gap: 2px; min-width: 0; }
+.tus-band strong { font-size: 16px; font-weight: 700; }
+.tus-band > div > span { font-size: 15px; }
+.tus .pkr-field > span, .tus .customer-phone-label > label, .tus .addr-label { color: var(--ink); font-size: 15px; font-weight: 600; }
+.tus-band-line svg { flex: none; }
+.tus-flag { display: inline-block; flex: none; line-height: 1; }
+.tus-flag-sm { font-size: 20px; }
+.tus-flag-md { font-size: 28px; }
+.tus-flag-lg { font-size: 44px; }
+.tus-emoji { font-size: 40px; line-height: 1; }
+.tus-dash { border-top: 2px dashed #8a9bb0; display: inline-block; width: 28px; }
+.tus-arrow { color: var(--brand); }
+.tus-choices { display: grid; gap: 14px; }
+.tus-choice { background: var(--paper); border: 1px solid var(--rule); border-radius: 18px; box-sizing: border-box; color: var(--brand); cursor: pointer; display: grid; font: inherit; gap: 14px; padding: 16px; text-align: left; width: 100%; }
+.tus-choice:hover, .tus-row-card:hover, .tus-wish-card:hover:not(:disabled) { border-color: var(--brand); }
+.tus-choice.active, .tus-row-card.active, .tus-wish-card.active { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand) inset; }
+.tus-art { align-items: center; background: var(--mist); border-radius: 12px; display: flex; gap: 12px; justify-content: center; min-height: 112px; }
+.tus-choice-bar { align-items: center; display: flex; gap: 12px; justify-content: space-between; }
+.tus-choice-words { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.tus-choice-words strong { color: var(--brand); font-size: 18px; font-weight: 700; line-height: 1.25; }
+.tus-choice-words small { color: var(--ink); font-size: 15px; font-weight: 500; }
+.tus-chevron { color: var(--brand); display: inline-flex; flex: none; }
+.tus-row-card { align-items: center; background: var(--paper); border: 1px solid var(--rule); border-radius: 18px; box-sizing: border-box; color: var(--brand); cursor: pointer; display: flex; font: inherit; gap: 14px; min-height: 88px; padding: 16px; text-align: left; width: 100%; }
+.tus-logo { align-items: center; border-radius: 12px; display: inline-flex; flex: none; height: 48px; justify-content: center; overflow: hidden; width: 48px; }
+.tus-logo img { height: 100%; object-fit: cover; width: 100%; }
+.tus-money { color: var(--money) !important; font-weight: 700; }
+.tus-continue, .tus-send { align-items: center; border-radius: 14px; box-sizing: border-box; display: inline-flex; font-size: 17px; font-weight: 700; gap: 10px; justify-content: center; min-height: 52px; width: 100%; }
+.tus-sticky { background: linear-gradient(to bottom, rgba(247, 247, 247, 0), #f7f7f7 30%); bottom: 0; padding: 12px 0 8px; position: sticky; z-index: 2; }
+.tus-pair { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+.tus-pair > * { min-width: 0; }
+.tus .pkr-field input, .tus .pkr-field select, .tus .addr-input.plain { background: #fff; border: 1px solid var(--rule-strong); border-radius: 12px; box-sizing: border-box; color: var(--ink); font-size: 16px; min-height: 48px; padding: 10px 14px; width: 100%; }
+.tus .pkr-field select:disabled { background: #f3f4f6; color: var(--muted); }
+.tus .addr-field { display: grid; gap: 6px; }
+.tus .addr-label { font-size: 14px; font-weight: 600; }
+.tus .addr-input { box-sizing: border-box; min-height: 48px; width: 100%; }
+.tus .customer-phone-control { border-color: var(--rule-strong); border-radius: 12px; min-height: 48px; }
+/* Far from the arrival city: how it reaches the receiver, as two picture cards (owner 2026-12-19). */
+.tus-wish { display: grid; gap: 10px; }
+.tus-wish h3 { color: var(--brand); font-size: 17px; font-weight: 700; line-height: 1.3; margin: 4px 0 0; }
+.tus-wish-card { align-items: center; background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; box-sizing: border-box; color: var(--brand); cursor: pointer; display: flex; font: inherit; gap: 14px; min-height: 76px; padding: 14px 16px; text-align: left; width: 100%; }
+.tus-wish-card:disabled { cursor: default; opacity: 1; }
+.tus-wish-art { align-items: center; background: var(--mist); border-radius: 12px; display: inline-flex; flex: none; height: 52px; justify-content: center; width: 52px; }
+.tus-radio { align-items: center; border: 2px solid var(--rule-strong); border-radius: 50%; box-sizing: border-box; color: #fff; display: inline-flex; flex: none; height: 26px; justify-content: center; width: 26px; }
+.tus-radio.on { background: var(--brand); border-color: var(--brand); }
+/* What's inside: one row per thing with a stepper. */
+.tus-items { display: grid; gap: 10px; }
+.tus-item { align-items: center; background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; box-sizing: border-box; display: flex; gap: 12px; min-height: 76px; padding: 12px 12px 12px 16px; }
+.tus-item-name { color: var(--brand); flex: 1; font-size: 17px; font-weight: 600; min-width: 0; }
+.tus-pic { align-items: center; display: inline-flex; flex: none; font-size: 32px; height: 44px; justify-content: center; line-height: 1; width: 44px; }
+.tus-pic-icon { color: var(--brand); }
+.tus-pic-drawing img { display: block; height: 44px; transform: scale(1.3); width: 44px; }
+.tus .pkr-stepper { gap: 8px; }
+.tus .pkr-stepper .icon-button { border: 0; border-radius: 50%; height: 48px; min-height: 48px; min-width: 48px; padding: 0; width: 48px; }
+.tus .pkr-stepper .icon-button:first-child { background: var(--mist); color: var(--brand); }
+.tus .pkr-stepper .icon-button:last-child { background: var(--brand); color: #fff; }
+.tus .pkr-stepper .icon-button:disabled { opacity: 0.6; }
+.tus .pkr-stepper strong { font-size: 17px; min-width: 22px; }
+.tus-priced { display: grid; gap: 10px; }
+.tus-priced h3 { color: var(--brand); font-size: 17px; font-weight: 700; margin: 4px 0 0; }
+.tus-price .tus-band { padding: 12px 16px; }
+/* Last look. */
+.tus-review { gap: 0; padding: 4px 16px; }
+.tus-review-row { align-items: flex-start; border-bottom: 1px solid var(--rule); display: grid; gap: 12px; grid-template-columns: 32px minmax(0, 1fr) auto; padding: 14px 0; }
+.tus-review-row:last-child { border-bottom: 0; }
+.tus-review-row > div { display: grid; gap: 2px; min-width: 0; }
+.tus-review-row small { color: var(--muted); font-size: 14px; }
+.tus-review-row strong { color: var(--brand); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.tus-review-row span { font-size: 15px; overflow-wrap: anywhere; }
+.tus-review-icon { align-items: center; color: var(--brand); display: inline-flex; height: 32px; justify-content: center; width: 32px; }
+.tus-review-icon .tus-emoji, .tus-review-icon .tus-flag { font-size: 26px; }
+.tus-review-after { color: var(--brand); font-weight: 600; }
+.tus-edit { background: transparent; border: 0; border-radius: 10px; color: var(--brand); cursor: pointer; font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; min-width: 44px; padding: 0 6px; text-decoration: underline; text-underline-offset: 3px; }
+/* An extra panel above Send (the AI check on another branch) just takes its own row. */
+.tus-review-extra { display: grid; gap: 12px; }
+.tus-review-extra:empty { display: none; }
+/* Request sent. */
+.tus-sent { gap: 16px; }
+.tus-sent-head { align-items: center; display: flex; gap: 14px; justify-content: center; }
+.tus-sent-head h2 { color: var(--brand); font-size: 24px; font-weight: 700; margin: 0; }
+.tus-sent-business { color: var(--muted); font-size: 15px; font-weight: 600; margin: -8px 0 0; text-align: center; }
+.tus-sent .tus-card.pkr-sent-code { align-items: center; display: flex; gap: 12px; justify-content: space-between; }
+.tus-sent .pkr-sent-code > div { display: grid; gap: 2px; }
+.tus-sent .pkr-sent-code strong { color: var(--brand); font-size: 26px; font-weight: 700; letter-spacing: 0.04em; }
+.tus-sent .pkr-sent-code span { color: var(--muted); font-size: 14px; }
+.tus-office h3 { color: var(--brand); font-size: 18px; font-weight: 700; line-height: 1.3; margin: 0; }
+.tus-next h3 { color: var(--brand); font-size: 18px; font-weight: 700; margin: 0; }
+.tus-next ol { display: grid; gap: 14px; list-style: none; margin: 0; padding: 0; }
+.tus-next li { align-items: center; display: flex; font-size: 16px; gap: 12px; }
+.tus-next li svg { color: var(--brand); flex: none; }
+.tus-office-place { align-items: flex-start; }
+.tus-office-place svg { flex: none; margin-top: 2px; }
+.tus-office-row { align-items: center; display: flex; font-size: 16px; gap: 12px; margin: 0; }
+.tus-office-row svg { color: var(--brand); flex: none; }
+.tus-office-actions { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+.tus-big-link { align-items: center; background: var(--paper); border: 2px solid var(--brand); border-radius: 14px; box-sizing: border-box; color: var(--brand); display: inline-flex; font-size: 16px; font-weight: 700; gap: 8px; justify-content: center; min-height: 52px; padding: 8px 12px; text-align: center; text-decoration: none; }
+.tus-big-link:hover { background: var(--mist); }
+.tus-whatsapp { align-items: center; background: #25d366; border-radius: 14px; box-sizing: border-box; color: #0b2b16; display: flex; font-size: 17px; font-weight: 700; gap: 10px; justify-content: center; min-height: 56px; padding: 10px 16px; text-align: center; text-decoration: none; width: 100%; }
+.tus-whatsapp:hover { background: #1fbd5a; color: #0b2b16; }
+/* The /e/ page: timeline and the tinted facts card. */
+.tus-track { display: grid; gap: 14px; }
+.tus-track-head { align-items: center; border-bottom: 1px solid var(--rule); display: flex; gap: 10px; padding-bottom: 14px; }
+.tus-track-head strong { color: var(--brand); font-size: 17px; font-weight: 700; }
+.tus-track-plane { color: var(--brand); }
+.tus-timeline { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
+.tus-timeline li { align-items: flex-start; display: grid; gap: 14px; grid-template-columns: 40px minmax(0, 1fr); min-height: 64px; position: relative; }
+.tus-timeline li:not(:last-child)::before { background: #dfe3e8; bottom: 0; content: ""; left: 19px; position: absolute; top: 40px; width: 2px; }
+.tus-timeline li.done:not(:last-child)::before { background: var(--money); }
+.tus-timeline li > div { display: grid; gap: 2px; min-width: 0; padding-top: 9px; }
+.tus-timeline strong { color: var(--muted); font-size: 16px; font-weight: 500; }
+.tus-timeline li.done strong { color: var(--ink); }
+.tus-timeline li.current strong { color: var(--brand); font-weight: 700; }
+.tus-timeline small { color: var(--muted); font-size: 14px; }
+.tus-dot { align-items: center; background: var(--mist); border-radius: 50%; box-sizing: border-box; color: var(--brand); display: inline-flex; height: 40px; justify-content: center; position: relative; width: 40px; z-index: 1; }
+.tus-timeline li.done .tus-dot { background: var(--money); color: #fff; }
+.tus-track-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.tus-track-photos img { border-radius: 10px; display: block; height: 64px; object-fit: cover; width: 64px; }
+.tus-track-facts { align-items: stretch; display: grid; gap: 0; }
+.tus-track-arrives { align-items: center; border-bottom: 1px solid #d3dbe6; display: flex; gap: 10px; margin: 0; padding-bottom: 12px; }
+.tus-fact { align-items: center; border-bottom: 1px solid #d3dbe6; display: flex; gap: 12px; justify-content: space-between; margin: 0; padding: 12px 0; }
+.tus-fact:last-child { border-bottom: 0; padding-bottom: 0; }
+.tus-fact span { color: var(--ink); font-size: 15px; }
+.tus-fact strong { color: var(--brand); font-size: 16px; font-weight: 700; text-align: right; }
+/* Staff: the Air shipment card and the route settings. */
+.tus-route-pill { align-items: center; background: var(--mist); border-radius: 999px; color: var(--brand); display: inline-flex; font-size: 15px; font-weight: 700; gap: 8px; padding: 8px 14px; }
+.tus-staff { border: 1px solid var(--rule); border-radius: 16px; box-sizing: border-box; display: grid; gap: 14px; margin-bottom: 12px; padding: 16px; }
+.tus-staff h4 { color: var(--brand); font-size: 16px; font-weight: 700; margin: 4px 0 0; }
+.tus-staff-head { align-items: center; border-bottom: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding-bottom: 14px; }
+.tus-staff-head strong { color: var(--brand); font-size: 15px; }
+.tus-staff-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.tus-staff-card { background: var(--mist); border-radius: 14px; color: var(--brand); display: grid; gap: 4px; padding: 16px; }
+.tus-staff-card small { color: var(--muted); font-size: 13px; }
+.tus-staff-card strong { font-size: 18px; font-weight: 700; }
+.tus-staff-card > span { font-size: 15px; }
+.tus-staff-far { align-items: center; display: flex; font-weight: 600; gap: 8px; margin-top: 6px; }
+.tus-staff-wish { font-weight: 600; }
+.tus-staff-price { font-weight: 600; margin-top: 6px; }
+.tus-staff-choices { display: grid; gap: 10px; }
+.tus-staff-choice { align-items: center; background: #fff; border: 1px solid var(--rule); border-radius: 12px; color: var(--brand); cursor: pointer; display: flex; font: inherit; font-size: 15px; font-weight: 500; gap: 12px; min-height: 52px; padding: 10px 16px; text-align: left; }
+.tus-staff-choice > span { flex: 1; }
+.tus-staff-choice.active { border: 2px solid var(--brand); font-weight: 600; }
+.tus-staff-choice:disabled { cursor: default; opacity: 0.6; }
+.tus-staff-radio { border: 2px solid var(--rule-strong); border-radius: 50%; box-sizing: border-box; display: inline-block; flex: none; height: 22px; width: 22px; }
+.tus-staff-choice.active .tus-staff-radio { border: 7px solid var(--brand); }
+.tus-staff-actions, .tus-settings-actions { display: flex; justify-content: flex-end; }
+.tus-staff-save { justify-content: center; min-height: 48px; min-width: 160px; }
+.tus-settings-head { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding-bottom: 14px; }
+.tus-switch { align-items: center; color: var(--brand); display: inline-flex; font-size: 15px; font-weight: 600; gap: 10px; min-height: 44px; }
+.tus-switch input { appearance: none; background: #cfd6df; border-radius: 99px; cursor: pointer; height: 30px; margin: 0; position: relative; transition: background 0.15s; width: 54px; }
+.tus-switch input::after { background: #fff; border-radius: 50%; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); content: ""; height: 24px; left: 3px; position: absolute; top: 3px; transition: left 0.15s; width: 24px; }
+.tus-switch input:checked { background: var(--money); }
+.tus-switch input:checked::after { left: 27px; }
+.tus-switch input:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.tus-switch input:disabled { cursor: default; opacity: 0.6; }
+.tus-settings-grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.tus-settings-col { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.tus-settings-col .pkq-settings-block h4 { color: var(--brand); font-size: 16px; }
+.tus-settings-col .customer-phone-label > label { color: var(--ink-soft, #0b2f5b); font-size: 13px; font-weight: 700; }
+.tus-settings-col .customer-phone-control { border: 1.5px solid var(--rule); border-radius: 12px; }
+.tus-hours-row { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; min-height: 48px; }
+.tus-hours-times { align-items: center; display: inline-flex; gap: 6px; }
+.tus-hours-times input { min-height: 44px; }
+@media (max-width: 400px) {
+  .tus-title { font-size: 24px; }
+  .tus-flag-lg { font-size: 40px; }
+  .tus-office-actions { grid-template-columns: 1fr; }
+}
 /* The check before Send (docs/AI_REQUEST_CHECK.md): at most 2 questions above Send, big answer buttons
    with a picture, "Send anyway" always there. */
 .pkr-check {
@@ -20390,3 +20638,39 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-check-must { margin: 4px 0 0; color: #6a6a6a; font-size: 15px; font-weight: 500; text-align: center; }
 
 .customer-language { align-items: center; align-self: flex-start; background: #eef3f9; border-radius: 999px; color: #032346; display: inline-flex; font-size: 13px; font-weight: 600; gap: 5px; line-height: 1.2; padding: 4px 10px; white-space: nowrap; width: fit-content; }
+
+/* "Sign in" and "Change" stay on one line beside a long text. */
+.pkr-ask-box > .text-button { flex: none; white-space: nowrap; }
+
+/* Admin: every customer request (docs/ADMIN_REQUESTS.md). */
+.arq-panel { display: grid; gap: 16px; padding: 16px 20px 20px; }
+.arq-filters { align-items: end; display: flex; flex-wrap: wrap; gap: 12px 16px; }
+.arq-filters label { display: grid; flex: 1 1 220px; font-size: 13.5px; font-weight: 600; gap: 6px; min-width: 0; }
+.arq-filters select, .arq-filters input[type="search"] { background: #fff; border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); font: inherit; font-weight: 500; min-height: 44px; padding: 0 12px; width: 100%; }
+.arq-filters .arq-check { align-items: center; display: flex; flex: 0 1 auto; font-weight: 500; min-height: 44px; }
+.arq-filters .arq-check input { height: 20px; margin: 0; width: 20px; }
+.arq-row { gap: 6px; padding: 16px; }
+.arq-head { align-items: center; display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.arq-name { font-size: 17px; overflow-wrap: anywhere; }
+.arq-stage { background: var(--mist); border-radius: 999px; color: var(--ink); font-size: 12.5px; font-weight: 600; padding: 3px 10px; }
+.arq-stage.arq-waiting { background: #fdecea; color: #9b1c1c; }
+.arq-stage.arq-priced { background: #fff4dc; color: #7a4b00; }
+.arq-stage.arq-accepted { background: #e3f5ea; color: #14613a; }
+.arq-phone { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 4px 16px; }
+.arq-phone .wr-call { user-select: all; }
+.arq-whatsapp { align-items: center; color: #14613a; display: inline-flex; font-weight: 600; gap: 6px; min-height: 44px; }
+.arq-muted { color: var(--muted); font-size: 13.5px; }
+.arq-receiver { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.arq-piece { font-size: 14.5px; overflow-wrap: anywhere; }
+.arq-row .pkq-photos img, .arq-row .pkq-photo-wait { border-radius: 8px; height: 96px; width: 96px; }
+.arq-companies { border-top: 1px solid var(--rule); display: grid; gap: 6px; list-style: none; margin: 6px 0 0; padding: 10px 0 0; }
+.arq-companies li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+/* The conversations: every one inside the box's padding, an empty one no taller than its sentence. */
+.rvm-admin .rvm-block { display: grid; gap: 16px; padding: 16px; }
+.rvm-admin .rvm-block h4 { margin: 0 0 4px; }
+.rvm-admin .rvm-list:has(> .rvm-empty) { min-height: 0; padding: 0; }
+.rvm-admin .rvm-empty { margin: 0; padding: 0; text-align: left; }
+.arq-more { justify-self: start; min-height: 44px; }
+/* Invite code needs a confirmed phone: confirm it on this same account (owner 2026-12-20). */
+.points-phone-first { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 6px 0 10px; padding: 12px 14px; border-radius: 10px; background: var(--paper-soft, #f4f7f8); }
+.points-phone-first span { flex: 1 1 240px; font-size: 14px; line-height: 1.45; }

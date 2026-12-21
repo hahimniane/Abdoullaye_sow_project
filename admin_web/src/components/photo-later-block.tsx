@@ -10,6 +10,7 @@ import { functions } from "@/lib/firebase";
 import { photoWhatsAppLink, publicPhotoAskOf } from "@/lib/package-photo-ask";
 import { photoLaterCopy } from "@/lib/package-photo-reminder";
 import type { Lang, PublicRequest } from "@/lib/package-requests";
+import { TO_US_DIRECTIONS } from "@/lib/to-us-route";
 
 /** A page that cannot load must still answer: the link takes over after this long. */
 const LOAD_TIMEOUT_MS = 8_000;
@@ -31,7 +32,7 @@ export function PhotoLaterBlock({ token, code, lang, askToken }: { token: string
     if (!token) return;
     const timer = setTimeout(() => setFailed(true), LOAD_TIMEOUT_MS);
     try {
-      const response = await httpsCallable<Record<string, unknown>, { request: PublicRequest }>(functions, "getPackageRequestByToken")({ token });
+      const response = await httpsCallable<Record<string, unknown>, { request: PublicRequest }>(functions, "getPackageRequestByToken")({ token, directions: [...TO_US_DIRECTIONS] });
       setRequest(response.data.request);
       setFailed(false);
     } catch {

@@ -48,6 +48,9 @@ const ASK_TIMER = Object.freeze({
   ANSWER_MAX: 500,
   MAX_BUSINESSES: 20,
   MIN_BUSINESSES: 2,
+  // Company names hidden (docs/HIDE_BUSINESS_NAMES.md): Laawol's admins
+  // hear of an ask nobody priced after this long.
+  ADMIN_ALERT_MS: HOUR_MS,
   SLOW_STREAK: 5,
   RANGE_DAYS: 90,
   RANGE_MIN_ROWS: 5,
@@ -61,6 +64,7 @@ const ASK_TIMER = Object.freeze({
 const ASK_MESSAGES = Object.freeze({
   ask_unavailable: "Asking several businesses is not available yet.",
   ask_too_few: "Choose at least 2 businesses that can take this.",
+  ask_nobody: "No company can take this yet.",
   ask_too_many: "You can ask up to 20 businesses at once.",
   ask_open: "You already asked businesses for a price to this country. " +
     "Your prices and the link to choose come on WhatsApp.",
@@ -135,6 +139,60 @@ function isAnswered(child) {
  */
 function plain(value) {
   return String(value ?? "").trim();
+}
+
+/**
+ * Whether the customer may not know yet which company this is: names are
+ * hidden on its ask and it has not sent a price
+ * (docs/HIDE_BUSINESS_NAMES.md, rule 4).
+ *
+ * @param {object} child A stored child request.
+ * @return {boolean} Whether its name stays hidden.
+ */
+function nameHidden(child) {
+  // Guinea -> USA is one request to one company, not an ask: a guest's
+  // keeps the name hidden the same way (docs/GUINEA_TO_USA.md section 13).
+  if (child?.toUs?.namesHidden === true) return !hasPrice(child);
+  return child?.ask?.namesHidden === true && !hasPrice(child) &&
+    child.ask.state !== ASK_STATE.CHOSEN;
+}
+
+/**
+ * The name a customer reads for a request's company.
+ *
+ * @param {object} child A stored request (of an ask or not).
+ * @param {"en"|"fr"} language The reader's language.
+ * @param {boolean} [inside] Inside a sentence: "a company".
+ * @return {string} The company's name, or "A company" / "Une entreprise"
+ *   while it is hidden.
+ */
+function shownBusinessName(child, language, inside = false) {
+  if (!nameHidden(child)) return plain(child?.businessName);
+  const words = language === "fr" ? "Une entreprise" : "A company";
+  return inside ? words.charAt(0).toLowerCase() + words.slice(1) : words;
+}
+
+/**
+ * @param {object} ask An ask.
+ * @param {object[]} [children] Its children.
+ * @return {boolean} Whether its companies are hidden until they answer.
+ */
+function namesHiddenOn(ask, children = []) {
+  return ask?.namesHidden === true ||
+    children.some((child) => child?.ask?.namesHidden === true);
+}
+
+/**
+ * A company that asked the customer something and has no price yet: the
+ * customer sees "A company asks", never who.
+ *
+ * @param {object} child A stored child request.
+ * @return {boolean} Whether there is something to answer.
+ */
+function asksUnseen(child) {
+  return child?.ask?.state === ASK_STATE.OPEN &&
+    ((child.ask.questions || []).length > 0 ||
+    requestMessages.viewFields(child, 0).messages.count > 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -781,10 +839,14 @@ function askChangedPushText(ask, language, destinationFr = "") {
  *   reviewCount, coversLoss, departureKey, slow, timeZone, locations}},
  *   chosenBusinessPhone, nextAskToken}.
  * @param {number} nowMs Now.
- * @return {object} The view of §5.3.
+ * @return {object} The view of §5.3. With the company names hidden
+ *   (docs/HIDE_BUSINESS_NAMES.md): `namesHidden: true`, only the offers with
+ *   a price, plus an `anonymous: true` one for a company that asked
+ *   something, and no `count` or `answeredCount`.
  */
 function askView(ask, children, extras, nowMs) {
   const list = children || [];
+  const namesHidden = namesHiddenOn(ask, list);
   const options = extras?.options || {};
   const phase = askPhase(ask, list, nowMs);
   const order = Array.isArray(ask.businessIds) ? ask.businessIds : [];
@@ -794,8 +856,11 @@ function askView(ask, children, extras, nowMs) {
   };
   const decisionFor = (child) => chooseDecision(ask, list, child.id,
       requests().estimateVersion(child), nowMs);
-  const rows = list.map((child) => {
-    const option = options[child.businessId] || {};
+  const shown = namesHidden ? list.filter((child) =>
+    !nameHidden(child) || asksUnseen(child)) : list;
+  const rows = shown.map((child) => {
+    const anonymous = nameHidden(child);
+    const option = anonymous ? {} : options[child.businessId] || {};
     const state = offerState(child);
     const estimate = state === "waiting" || !child.estimate ? null :
       child.estimate;
@@ -816,9 +881,12 @@ function askView(ask, children, extras, nowMs) {
         requestId: child.id,
         // The conversation with this business (docs/REQUEST_VOICE.md).
         ...requestMessages.viewFields(child, nowMs),
-        businessId: plain(child.businessId),
-        businessName: plain(child.businessName ||
+        businessId: anonymous ? "" : plain(child.businessId),
+        businessName: anonymous ? "" : plain(child.businessName ||
           ask.children?.[child.businessId]?.businessName).slice(0, 120),
+        ...(anonymous ? {anonymous: true} : {}),
+        // Nobody takes the whole basket: what this price does not cover.
+        ...(child.ask?.leftOut ? {leftOut: child.ask.leftOut} : {}),
         profileImageUrl: plain(option.profileImageUrl),
         rating: Number.isFinite(rating) && Number(option.reviewCount) > 0 ?
           rating : null,
@@ -885,7 +953,10 @@ function askView(ask, children, extras, nowMs) {
   const pricedRows = rows.filter((row) => row.sortCents !== null);
   const chosenChild = phase === ASK_STATUS.CHOSEN ?
     list.find((c) => c.id === ask.chosenRequestId) : null;
-  const first = list[0] || {};
+  // Every company has the same pieces; with names hidden one may hold a part
+  // of the basket, so the fullest one says what was sent.
+  const first = (namesHidden ? [...list].sort((a, b) =>
+    (b.pieces || []).length - (a.pieces || []).length)[0] : list[0]) || {};
   const canSwitch = phase === ASK_STATUS.CHOSEN &&
     offers.some((o) => o.choosable);
   return {
@@ -913,8 +984,10 @@ function askView(ask, children, extras, nowMs) {
       said: plain(p.said).slice(0, ASK_TIMER.ANSWER_MAX),
       ...requests().carView(p.car),
     })),
-    count: Number(ask.count) || list.length,
-    answeredCount: list.filter(isAnswered).length,
+    ...(namesHidden ? {namesHidden: true} : {
+      count: Number(ask.count) || list.length,
+      answeredCount: list.filter(isAnswered).length,
+    }),
     pricedCount: pricedRows.length,
     lowestCents: pricedRows.length ? pricedRows[0].sortCents : null,
     createdAt: iso(ask.createdAtMs),
@@ -1042,11 +1115,21 @@ function rankText(rank, language) {
  * @param {number} answered Businesses that answered.
  * @param {string} update The ask update.
  * @param {"en"|"fr"} language The language.
+ * @param {boolean} [namesHidden] The companies are hidden: never how many.
  * @return {string} "2 prices are ready" / "All 4 businesses answered: 3
  *   prices" and their French.
  */
-function pricesText(priced, asked, answered, update, language) {
+function pricesText(priced, asked, answered, update, language,
+    namesHidden = false) {
   const fr = language === "fr";
+  if (namesHidden) {
+    const ready = priced === 1 ? (fr ? "un prix est prêt" :
+      "a price is ready") : (fr ? "vos prix sont prêts" :
+      "your prices are ready");
+    if (update !== "ask_changed") return ready;
+    return fr ? `une entreprise a modifié son offre (${ready})` :
+      `a company changed its offer (${ready})`;
+  }
   if (update === "ask_changed") {
     const ready = fr ? (priced === 1 ? "1 prix est prêt" :
       `${priced} prix sont prêts`) : (priced === 1 ? "1 price is ready" :
@@ -1094,12 +1177,14 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
       .map((c) => Number(c.estimate.totalCents))) : 0;
   const asked = Number(ask.count) || list.length;
   const answered = list.filter(isAnswered).length;
+  const namesHidden = namesHiddenOn(ask, list);
   const zone = ask.timeZone || pr.DEFAULT_TIME_ZONE;
   const questionId = String(update).startsWith("ask_question_") ?
     String(update).slice("ask_question_".length) : "";
   let question = "";
   let questionFr = "";
   let business = "";
+  let businessFr = "";
   if (questionId) {
     for (const child of list) {
       const found = (child.ask?.questions || [])
@@ -1107,7 +1192,8 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
       if (found) {
         question = plain(found.text);
         questionFr = plain(found.textFr || found.text);
-        business = plain(child.businessName);
+        business = shownBusinessName(child, "en");
+        businessFr = shownBusinessName(child, "fr");
         break;
       }
     }
@@ -1116,12 +1202,15 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
   return {
     name: plain(ask.sender?.name).slice(0, 60),
     business,
+    businessFr,
     question,
     questionFr,
-    pricesEn: pricesText(priced.length, asked, answered, update, "en"),
-    pricesFr: pricesText(priced.length, asked, answered, update, "fr"),
-    countEn: `${asked} businesses`,
-    countFr: `${asked} entreprises`,
+    pricesEn: pricesText(priced.length, asked, answered, update, "en",
+        namesHidden),
+    pricesFr: pricesText(priced.length, asked, answered, update, "fr",
+        namesHidden),
+    countEn: namesHidden ? "companies" : `${asked} businesses`,
+    countFr: namesHidden ? "entreprises" : `${asked} entreprises`,
     destinationEn,
     destinationFr: plain(args.destinationFr || destinationEn).slice(0, 80),
     lowestEn: lowest ? pr.moneyText(lowest, "en") : "",
@@ -1129,6 +1218,52 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
     endsEn: askTimeText(Number(ask.endsAtMs) || nowMs, zone, "en"),
     endsFr: askTimeText(Number(ask.endsAtMs) || nowMs, zone, "fr"),
     token: plain(ask.token),
+  };
+}
+
+/**
+ * Whether Laawol's admins hear about an ask an hour after it was sent
+ * (docs/HIDE_BUSINESS_NAMES.md, rule 7): nobody sent a price, the customer
+ * did not cancel, and it was not a test.
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @param {Set<string>} testBusinesses The businesses marked as tests.
+ * @param {number} nowMs Now.
+ * @return {boolean} Whether to tell them.
+ */
+function unansweredAlertDue(ask, children, testBusinesses, nowMs) {
+  const due = Number(ask?.adminAlertDueAtMs) || 0;
+  const list = children || [];
+  return due > 0 && nowMs >= due && list.length > 0 &&
+    ask.status !== ASK_STATUS.CANCELLED &&
+    ask.status !== ASK_STATUS.CHOSEN &&
+    !list.some(hasPrice) &&
+    !list.every((child) => testBusinesses?.has(child.businessId));
+}
+
+/**
+ * @param {object} ask The ask nobody priced.
+ * @param {object[]} children Its requests.
+ * @param {"en"|"fr"} language The admin's language.
+ * @param {string} [destinationFr] The destination's French name.
+ * @return {{title: string, body: string}} The push.
+ */
+function unansweredAlertText(ask, children, language, destinationFr = "") {
+  const fr = language === "fr";
+  const code = (children || []).map((child) => plain(child.code))
+      .filter(Boolean).sort()[0] || "";
+  const to = fr ? plain(destinationFr || ask?.destinationCountryName) :
+    plain(ask?.destinationCountryName);
+  const air = ask?.shipMode === "air";
+  const by = fr ? (air ? "par avion" : "par bateau") :
+    (air ? "by air" : "by sea");
+  return fr ? {
+    title: "Personne n'a répondu depuis 1 heure",
+    body: [`Demande ${code}`.trim(), to, by].filter(Boolean).join(" · "),
+  } : {
+    title: "Nobody answered for 1 hour",
+    body: [`Request ${code}`.trim(), to, by].filter(Boolean).join(" · "),
   };
 }
 
@@ -1160,7 +1295,9 @@ function askNotificationText(event, child, language, extra = {}) {
   switch (event) {
     case "ask_new":
       return {
-        title: fr ? `Nouvelle demande ouverte à ${count} entreprises` :
+        title: count === 1 ? (fr ? "Nouvelle demande de prix" :
+          "New price request") :
+          fr ? `Nouvelle demande ouverte à ${count} entreprises` :
           `New request open to ${count} businesses`,
         body: join(what, area, by &&
           (fr ? `Répondez avant ${by}` : `Answer by ${by}`)),
@@ -1193,7 +1330,8 @@ function askNotificationText(event, child, language, extra = {}) {
     case "ask_missed":
       return {title: fr ? "Vous n'avez pas répondu à temps" :
         "You did not answer in time",
-      body: join(what, fr ? `Demande envoyée à ${count} entreprises` :
+      body: join(what, count === 1 ? "" :
+        fr ? `Demande envoyée à ${count} entreprises` :
         `Asked to ${count} businesses`)};
     default:
       return {title: fr ? "Demande de prix" : "Price request",
@@ -1209,6 +1347,9 @@ module.exports = {
   areaLabel,
   hasContact,
   hasPrice,
+  nameHidden,
+  shownBusinessName,
+  namesHiddenOn,
   isAnswered,
   askSignature,
   offerState,
@@ -1234,5 +1375,7 @@ module.exports = {
   askTimeText,
   rankText,
   askMessageValues,
+  unansweredAlertDue,
+  unansweredAlertText,
   askNotificationText,
 };

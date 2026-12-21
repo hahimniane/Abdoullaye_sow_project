@@ -12,6 +12,9 @@ import {
   marketPriceUrl,
   numbersOnly,
   insideProblems,
+  paidText,
+  readPaidGnf,
+  readPaidIn,
   readInside,
   readPaidCents,
   togglePick,
@@ -165,6 +168,20 @@ test("staff read the model in English and French", () => {
     assert.ok(src.includes(english), english);
     assert.equal(translateValue(english, "fr"), { "Which one?": "Lequel ?", "e.g. iPhone 13": "ex. iPhone 13", "e.g. HP 15": "ex. HP 15", "e.g. iPad 9": "ex. iPad 9", "e.g. PlayStation 5": "ex. PlayStation 5" }[english]);
   }
+});
+
+test("a price paid in Guinean francs: whole francs, any separators, its own text", () => {
+  assert.equal(readPaidGnf("8000000"), 800000000);
+  assert.equal(readPaidGnf("8 000 000"), 800000000);
+  assert.equal(readPaidGnf("8.000.000 GNF"), 800000000);
+  assert.equal(readPaidGnf("8,000,000"), 800000000);
+  assert.equal(readPaidGnf("abc"), null);
+  assert.equal(readPaidGnf("0"), null);
+  assert.equal(readPaidIn("450", "USD"), 45000);
+  assert.equal(readPaidIn("450", undefined), 45000);
+  assert.equal(paidText({ paidCents: 800000000, currency: "GNF" }, "en"), "8,000,000 GNF");
+  assert.equal(paidText({ paidCents: 800000000, currency: "GNF" }, "fr"), "8 000 000 GNF");
+  assert.equal(paidText({ paidCents: 45000 }, "en"), "$450");
 });
 
 test("the price box keeps figures, never letters", () => {

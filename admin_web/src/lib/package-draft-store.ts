@@ -318,6 +318,8 @@ export type RestoreContext = {
   nowMs: number;
   /** A language switch: the customer is still on a country nobody ships to yet ("We’re working on it"). */
   keepUncovered?: boolean;
+  /** Company names are hidden (docs/HIDE_BUSINESS_NAMES.md): no comparison and no day to pick, "handoff" leads to "people". */
+  namesHidden?: boolean;
 };
 
 export type Restored = { draft: SendDraft; step: DraftStep; dropped: boolean };
@@ -352,7 +354,7 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
   }
   const modeOpts = modeOptions(ctx.options, saved.countryId, mode);
   const catalog = buildCatalog(modeOpts, mode, catalogWeightUnit(modeOpts, ctx.onlyBusinessId));
-  const carsOk = carsOffered(modeOpts);
+  const carsOk = carsOffered(modeOpts, mode);
   const keep = (line: BasketLine): boolean => {
     switch (line.type) {
       case "item": return catalog.items.some((entry) => entry.key === line.catalogKey);
@@ -381,6 +383,15 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
     pickupNote: saved.pickupNote,
     businessId: ctx.onlyBusinessId || saved.businessId,
   };
+
+  // Nobody to choose and no day to pick: who is asked is the server's answer, the day comes after a price.
+  if (ctx.namesHidden && !ctx.onlyBusinessId) {
+    draft = { ...draft, businessId: "", locationId: "", plannedDate: "", plannedWindow: "", pickupDate: "", pickupWindow: "" };
+    const open: DraftStep = dropped || itemsProblems(lines, mode).length > 0 ? "items" : handoffProblems(draft).length > 0 ? "handoff" : "people";
+    // A form kept on a step this path does not have had answered everything before it.
+    const reached: DraftStep = loaded.step === "compare" || loaded.step === "when" ? "people" : loaded.step;
+    return { draft, step: stepIndex(reached) < stepIndex(open) ? reached : open, dropped };
+  }
 
   // The business: still among those that take this basket, and not blocked.
   const rows = draft.handoff ? compareRows(ctx.options, { countryId: draft.countryId, mode, lines, handoff: draft.handoff, quotes: [] }) : [];

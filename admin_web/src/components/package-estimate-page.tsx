@@ -46,6 +46,8 @@ import { notTakenText, readDeclined, readRaises } from "@/lib/package-ask";
 import { clarityOf, sendLessOf } from "@/lib/estimate-display";
 import { SendLessBlock, type SendLessName } from "@/components/send-less-block";
 import { customerPayView, paidOnlineText, payNowButtonText, publicPayNowOf, money } from "@/lib/pay-now";
+import { ToUsEstimateBlock } from "@/components/to-us-estimate-block";
+import { TO_US_DIRECTIONS, toUsPublicOf } from "@/lib/to-us-route";
 
 const CALL_TIMEOUT_MS = 20_000;
 
@@ -116,7 +118,8 @@ export function PackageEstimatePage({ token }: { token: string }) {
     setLoading(true);
     setLoadError("");
     try {
-      const result = await call<{ request: PublicRequest }>("getPackageRequestByToken", { token });
+      // `directions`: this page can show a Guinea -> USA request (docs/GUINEA_TO_USA.md §4.3).
+      const result = await call<{ request: PublicRequest }>("getPackageRequestByToken", { token, directions: [...TO_US_DIRECTIONS] });
       setRequest(result.request);
     } catch (err) {
       const failure = requestFailure(err);
@@ -282,6 +285,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const payOpen = state === "confirmed" || state === "price_dropped" || state === "received";
   const pay = customerPayView(publicPayNowOf(request.payNow), payOpen, estimate ? estimate.totalCents : null);
   const paidText = pay.kind === "paid" ? paidOnlineText(pay, lang) : null;
+  const toUs = toUsPublicOf(request);
 
   return (
     <section className="pkr-card pkr-estimate">
@@ -328,10 +332,25 @@ export function PackageEstimatePage({ token }: { token: string }) {
         <p className="pkr-code"><span>Tracking code</span> <a data-no-translate href={`/t/${request.trackingCode}`}>{request.trackingCode}</a></p>
       )}
 
-      <p className="pkr-mode">
-        {request.shipMode === "air" ? <Plane aria-hidden="true" size={16} /> : <Ship aria-hidden="true" size={16} />}
-        <span>{request.shipMode === "air" ? "Sent by air" : "Sent by sea"}</span>
-      </p>
+      {!toUs && (
+        <p className="pkr-mode">
+          {request.shipMode === "air" ? <Plane aria-hidden="true" size={16} /> : <Ship aria-hidden="true" size={16} />}
+          <span>{request.shipMode === "air" ? "Sent by air" : "Sent by sea"}</span>
+        </p>
+      )}
+      {toUs && (
+        <ToUsEstimateBlock
+          businessName={request.business.name}
+          code={request.code}
+          lang={lang}
+          open={open}
+          payerName={toUs.payer === "receiver" ? request.receiver?.name ?? "" : request.sender?.name ?? ""}
+          priceText={estimate && estimate.totalCents > 0 ? moneyText(estimate.totalCents, lang) : ""}
+          received={state === "received"}
+          trackingCode={request.trackingCode || (Array.isArray(request.lines) ? request.lines[0]?.trackingCode ?? "" : "")}
+          view={toUs}
+        />
+      )}
       <div className="pkr-estimate-lines">
         {rows.map((row) => {
           const explanation = priceExplanation(pricesById.get(row.id), lang);
@@ -402,7 +421,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
         <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
       )}
 
-      {open && request.handoff === "bring_in" && location && (
+      {open && !toUs && request.handoff === "bring_in" && location && (
         <div className="pkr-place">
           <MapPin aria-hidden="true" size={18} />
           <div>

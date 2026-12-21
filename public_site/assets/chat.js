@@ -19,8 +19,8 @@
         "send a package", "ship a barrel", "expedier un baril",
         "envoyer un baril", "fret", "freight", "kilo", "kg", "pound", "air",
         "avion", "mer", "sea", "bateau", "cargo"],
-      fr: "Avec « Envoyer un colis », vous envoyez des barils, des cartons, des valises ou des colis, par mer ou par avion. Choisissez l’entreprise, voyez ses prix (par article, par taille de carton ou à la livre, par mer ou par avion) et votre total tout de suite, puis choisissez une heure de dépôt ou demandez un ramassage. Vous payez au comptoir, ou par carte si l’entreprise la propose.",
-      en: "With Send a package you send barrels, boxes, suitcases or parcels, by sea or air. Pick the business, see its prices (per item, per box size or per pound, sea or air) and your total right away, then choose a drop-off time or ask for a pickup. You pay at the counter, or by card if the business offers it.",
+      fr: "Avec « Envoyer un colis », vous envoyez des barils, des cartons, des valises ou des colis, par mer ou par avion. Envoyez une demande gratuite : les entreprises vous envoient leur prix et vous en choisissez une. Vous déposez votre envoi ou vous demandez un ramassage. Vous payez au comptoir, ou par carte si l’entreprise la propose.",
+      en: "With Send a package you send barrels, boxes, suitcases or parcels, by sea or air. Send a free request: the businesses send you their price and you choose one. You drop off your shipment or ask for a pickup. You pay at the counter, or by card if the business offers it.",
       actions: [
         {fr: "Envoyer un colis", en: "Send a package", href: CUSTOMER + "/?service=barrel"},
         {fr: "Voir le service", en: "See the service", href: "services.html"},
@@ -70,10 +70,10 @@
       id: "pricing",
       keywords: ["prix", "price", "cout", "cost", "combien", "how much",
         "tarif", "rate", "cher"],
-      fr: "Les prix sont fixés par chaque entreprise et affichés avant toute demande : par baril, par article, par taille de carton ou à la livre pour les colis, sur devis pour le transport de véhicules. Vous comparez librement avant de choisir.",
-      en: "Prices are set by each business and shown before you request anything: per barrel, per item, per box size or per pound for packages, by quote for vehicle transport. Compare freely before you choose.",
+      fr: "Chaque entreprise fixe son prix et vous l’envoie après votre demande. La demande est gratuite : vous voyez les prix, puis vous choisissez.",
+      en: "Each business sets its own price and sends it to you after your request. The request is free: you see the prices, then you choose.",
       actions: [
-        {fr: "Comparer en ligne", en: "Compare online", href: CUSTOMER},
+        {fr: "Recevoir les prix", en: "Get prices", href: CUSTOMER},
       ],
     },
     {
@@ -122,8 +122,8 @@
       id: "countries",
       keywords: ["pays", "country", "countries", "guinee", "guinea", "senegal",
         "mali", "gambie", "gambia", "destination", "desservi", "serve", "zone"],
-      fr: "Les destinations dépendent des entreprises : chacune choisit les pays qu’elle dessert (Guinée, Sénégal, Mali, Gambie et d’autres). La liste complète, avec les prix, est visible en ligne.",
-      en: "Destinations depend on the businesses: each chooses the countries it serves (Guinea, Senegal, Mali, Gambia, and more). The full list, with prices, is visible online.",
+      fr: "Les destinations dépendent des entreprises : chacune choisit les pays qu’elle dessert (Guinée, Sénégal, Mali, Gambie et d’autres). La liste complète est visible en ligne.",
+      en: "Destinations depend on the businesses: each chooses the countries it serves (Guinea, Senegal, Mali, Gambia, and more). The full list is visible online.",
       actions: [
         {fr: "Voir les destinations", en: "See destinations", href: "services.html#destinations"},
       ],

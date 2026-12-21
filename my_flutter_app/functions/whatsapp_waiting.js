@@ -65,7 +65,36 @@ function stateOf(conv) {
  */
 function isWaiting(conv) {
   return String(conv?.caseType || "") === "whatsapp" &&
+    !isSystemConversation(conv) &&
     stateOf(conv) === wa.CONVERSATION_STATE.NEEDS_REPLY;
+}
+
+/**
+ * A conversation with one of Meta's own accounts (wa.SYSTEM_SENDER_PHONES):
+ * kept for reading, never waiting, never reminded.
+ *
+ * @param {object} conv The supportCases record.
+ * @return {boolean} True for a system sender's conversation.
+ */
+function isSystemConversation(conv) {
+  return conv?.systemSender === true ||
+    wa.isSystemSender(conv?.whatsappPhone || conv?.customerPhone);
+}
+
+/**
+ * What a system sender's conversation is set to: done (needs no reply),
+ * marked, and out of every waiting stretch. Merge into the write.
+ *
+ * @return {object} The fields.
+ */
+function systemSenderFields() {
+  return {
+    whatsappState: wa.CONVERSATION_STATE.DONE,
+    status: "resolved",
+    systemSender: true,
+    waitingSinceMs: 0,
+    reminderDueAtMs: 0,
+  };
 }
 
 /**
@@ -309,10 +338,14 @@ function createWhatsAppWaiting(deps) {
   async function sweepReminders({notify, limit = SWEEP_BATCH,
     deadlineMs = Infinity}) {
     const nowMs = now();
+    // Conversations with Meta's own accounts that still wait from before
+    // the rule (or from a write path that missed it) are closed first, so
+    // they neither remind nor count.
+    const settled = await settleSystemSenders();
     const due = await conversations()
         .where("reminderDueAtMs", ">", 0)
         .where("reminderDueAtMs", "<=", nowMs).limit(limit).get();
-    const seen = new Set([wa.LAAWOL_INBOX]);
+    const seen = new Set([wa.LAAWOL_INBOX, ...settled]);
     let sent = 0;
     for (const doc of due.docs) {
       if (now() >= deadlineMs) break;
@@ -348,7 +381,41 @@ function createWhatsAppWaiting(deps) {
     return {checked: due.size, sent, recounted: seen.size};
   }
 
-  return {stretchFields, recount, recountMany, sweepReminders};
+  /**
+   * Marks every still-open conversation with a system sender done
+   * (systemSenderFields). The same query shape as the webhook's own look-up
+   * of a number's threads (whatsappPhone + caseType), so no new index.
+   * Never throws.
+   *
+   * @return {Promise<string[]>} The inboxes whose counters changed.
+   */
+  async function settleSystemSenders() {
+    const inboxes = [];
+    for (const phone of wa.SYSTEM_SENDER_PHONES) {
+      try {
+        const snap = await conversations()
+            .where("whatsappPhone", "==", phone)
+            .where("caseType", "==", "whatsapp").limit(50).get();
+        for (const doc of snap.docs) {
+          const conv = doc.data() || {};
+          const open = stateOf(conv) === wa.CONVERSATION_STATE.NEEDS_REPLY ||
+            Number(conv.reminderDueAtMs) > 0 ||
+            Number(conv.waitingSinceMs) > 0 || conv.systemSender !== true;
+          if (!open) continue;
+          await doc.ref.set(systemSenderFields(), {merge: true});
+          inboxes.push(String(conv.inbox || conv.businessId ||
+            wa.LAAWOL_INBOX));
+        }
+      } catch (error) {
+        logger?.warn?.("WhatsApp system sender settle failed",
+            {error: String(error?.message || error).slice(0, 200)});
+      }
+    }
+    return inboxes;
+  }
+
+  return {stretchFields, recount, recountMany, sweepReminders,
+    settleSystemSenders};
 }
 
 module.exports = {
@@ -358,10 +425,12 @@ module.exports = {
   belongsToBusiness,
   countersFor,
   createWhatsAppWaiting,
+  isSystemConversation,
   isWaiting,
   originOf,
   reminderDue,
   reminderText,
   stateOf,
+  systemSenderFields,
   thresholdMs,
 };

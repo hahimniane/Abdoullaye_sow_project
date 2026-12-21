@@ -8,13 +8,18 @@ const d = require("../app_downloads");
 const {createAppDownloads} = require("../app_downloads_handlers");
 
 const HEAD = ["Provider", "Title", "Units", "Product Type Identifier",
-  "Apple Identifier", "Device"];
-const report = (...rows) => [HEAD, ...rows.map(([units, type, app, device]) =>
-  ["APPLE", "x", units, type, app || d.APPLE_APP_ID, device || "iPhone"])]
+  "Apple Identifier", "Device", "Country Code"];
+const report = (...rows) => [HEAD, ...rows.map(
+    ([units, type, app, device, country]) => ["APPLE", "x", units, type,
+      app || d.APPLE_APP_ID, device || "iPhone", country || "US"])]
     .map((row) => row.join("\t")).join("\n");
 const play = (...rows) => "Date,Package Name,Daily Device Installs," +
   "Daily User Installs\n" + rows.map(([day, n, app]) =>
   `${day},${app || d.PLAY_PACKAGE},9,${n}`).join("\n");
+const playCountry = (...rows) => "Date,Package Name,Country," +
+  "Daily Device Installs,Daily User Installs\n" + rows.map(
+    ([day, country, n, app]) =>
+      `${day},${app || d.PLAY_PACKAGE},${country},9,${n}`).join("\n");
 const utf16 = (value) => Buffer.concat([Buffer.from([0xff, 0xfe]),
   Buffer.from(value, "utf16le")]);
 const PEM = crypto.generateKeyPairSync("ec", {namedCurve: "P-256",
@@ -42,8 +47,12 @@ describe("Apple's report", () => {
   it("counts Laawol's phones, and not the account's other apps", () => {
     assert.deepEqual(d.appleDay(report(["2", "1F"], ["1", "3F"], ["5", "7F"],
         ["40", "1F", "999"], ["6", "1F", "", "Desktop"])),
-    {first: 2, again: 1});
-    assert.deepEqual(d.appleDay(report()), {first: 0, again: 0});
+    {first: 2, again: 1, countries: {US: 2}});
+    assert.deepEqual(d.appleDay(report()),
+        {first: 0, again: 0, countries: {}});
+    assert.deepEqual(d.appleDay(report(["2", "1F"], ["1", "1F", "", "", "GN"],
+        ["1", "3F", "", "", "FR"], ["3", "1F", "", "iPad"])).countries,
+    {US: 5, GN: 1});
   });
   it("says so when its shape changes", () => {
     assert.throws(() => d.appleDay("a\tb\n1\t2"), /changed shape/);
@@ -78,6 +87,19 @@ describe("Google's report", () => {
     {"2026-11-19": {first: 2}, "2026-11-20": {first: 1}});
     assert.throws(() => d.playDays(Buffer.from("a,b\n1,2")), /changed shape/);
   });
+  it("reads the file by country, and leaves out what Google cannot place",
+      () => {
+        assert.deepEqual(d.playCountryDays(utf16(playCountry(
+            ["2026-11-19", "us", 2], ["2026-11-19", "GN", 1],
+            ["2026-11-19", "ZZ", 3], ["2026-11-20", "", 1],
+            ["2026-11-19", "US", 5, "com.other"]))),
+        {"2026-11-19": {countries: {US: 2, GN: 1}},
+          "2026-11-20": {countries: {}}});
+        assert.throws(() => d.playCountryDays(utf16(play(["2026-11-19", 2]))),
+            /changed shape/);
+        assert.match(d.playReportPath("202611", "country"),
+            /_202611_country\.csv$/);
+      });
   it("asks for each month that is still missing", () => {
     assert.deepEqual(d.playMonths("2026-11-30", "2027-01-02"),
         ["202611", "202612", "202701"]);
@@ -155,7 +177,8 @@ describe("the morning message", () => {
 // A small in-memory Firestore: what the handlers use, and no more.
 function fakeDb() {
   const store = new Map();
-  const ref = (path) => ({path});
+  const ref = (path) => ({path, get: async () => snap(path),
+    set: async (value, options) => write(path, value, options?.merge)});
   const snap = (path) => ({exists: store.has(path),
     data: () => store.get(path)});
   const write = (path, value, merge) => store.set(path,
@@ -275,4 +298,63 @@ describe("the morning message, end to end", () => {
         await handlers.sendMorningSummary(both);
         assert.equal(db.store.get("appDownloadState/summary").apple.first, 1);
       });
+});
+
+describe("which countries the downloads are from", () => {
+  const both = {appleKey: SECRET, playBucket: "b"};
+  const HOUR = 60 * 60 * 1000;
+  const files = (country) => (path) => path.endsWith("_country.csv") ?
+    country(path) : path.includes("202611") ?
+      utf16(play(["2026-11-19", 2], ["2026-11-20", 1])) : null;
+
+  it("reads the history behind the totals, each day once", async () => {
+    const {db, asked, handlers, told} = setup({
+      apple: {"2026-11-20": report(["2", "1F"], ["1", "1F", "", "", "GN"]),
+        "2026-12-01": report(["4", "1F", "", "", "GN"])},
+      play: files((path) => path.includes("202611") ? utf16(playCountry(
+          ["2026-11-19", "US", 2], ["2026-11-20", "FR", 1],
+          // Not in the totals yet: left for another day.
+          ["2026-11-21", "FR", 8])) : null)});
+    assert.equal(await handlers.syncCountries(both), "done");
+    await handlers.sendMorningSummary(both);
+    assert.equal(await handlers.syncCountries(both), "read");
+    const kept = db.store.get("appDownloadState/countries");
+    assert.deepEqual(kept.apple.byCountry, {US: 2, GN: 5});
+    assert.equal(kept.apple.through,
+        db.store.get("appDownloadState/summary").apple.through);
+    assert.deepEqual(kept.play,
+        {through: "2026-11-20", byCountry: {US: 2, FR: 1}});
+    const day = db.store.get("appDownloadDays/apple_2026-11-20");
+    assert.deepEqual([day.first, day.countries], [3, {US: 2, GN: 1}]);
+    const before = asked.length;
+    assert.equal(await handlers.syncCountries(both), "done");
+    assert.equal(asked.length, before);
+    assert.equal(told.length, 0);
+  });
+
+  it("a file that is late is asked for again two hours later", async () => {
+    let there = false;
+    const {db, clock, handlers} = setup({play: files(() => there ?
+      utf16(playCountry(["2026-11-20", "US", 1])) : null)});
+    const config = {appleKey: "", playBucket: "b"};
+    await handlers.sendMorningSummary(config);
+    assert.equal(await handlers.syncCountries(config), "late");
+    there = true;
+    assert.equal(await handlers.syncCountries(config), "wait");
+    clock.ms += 2 * HOUR;
+    assert.equal(await handlers.syncCountries(config), "read");
+    assert.deepEqual(db.store.get("appDownloadState/countries").play.byCountry,
+        {US: 1});
+  });
+
+  it("one store failing does not lose the other", async () => {
+    const {db, handlers} = setup({apple: {"2026-12-01": report(["4", "1F"])},
+      play: files(() => Buffer.from("a,b\n1,2"))});
+    await handlers.sendMorningSummary(both);
+    assert.equal(await handlers.syncCountries(both), "read");
+    const kept = db.store.get("appDownloadState/countries");
+    assert.deepEqual([kept.apple.byCountry, kept.play], [{US: 4}, undefined]);
+    assert.equal(await setup().handlers.syncCountries(
+        {appleKey: "", playBucket: ""}), "off");
+  });
 });

@@ -116,10 +116,15 @@
           <form class="a-book-pane" id="pane-package" role="tabpanel" aria-labelledby="tab-package" action="https://customer.laawoldigital.com/" method="get"><input type="hidden" name="lang" value="fr" />
             <input type="hidden" name="service" value="barrel" />
             <div class="a-fields">
-              <div class="a-field">
+              <label class="a-field" for="homeOrigin">
                 <span class="a-field-label">Départ</span>
-                <span class="a-input a-input-static">États-Unis</span>
-              </div>
+                <span class="a-input">
+                  <select id="homeOrigin" name="from">
+                    <option value="US">États-Unis</option>
+                    <option value="GN">Guinée</option>
+                  </select><svg class="a-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                </span>
+              </label>
               <label class="a-field" for="homeDestination">
                 <span class="a-field-label">Destination</span>
                 <span class="a-input">
@@ -130,8 +135,9 @@
                 </span>
               </label>
             </div>
-            <button class="a-book-btn" type="submit">Comparer les entreprises <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-            <p class="a-book-note">Sans engagement. Voyez les entreprises disponibles avant de réserver.</p>
+            <button class="a-book-btn" type="submit"><span data-way="from-us">Comparer les entreprises</span><span data-way="to-us" hidden>Envoyer un colis</span> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <p class="a-book-note" data-way="from-us">Sans engagement. Voyez les entreprises disponibles avant de réserver.</p>
+            <p class="a-book-note" data-way="to-us" hidden>En avion seulement. Rien à payer maintenant.</p>
           </form>
         <div class="a-book-pane" id="pane-cars" role="tabpanel" aria-labelledby="tab-cars" hidden>
           <p class="a-book-text">Des véhicules d’entreprises vérifiées, photos et prix à l’appui.</p>
@@ -295,7 +301,7 @@
         <details><summary>Comment suivre mon envoi ?</summary><p>Saisissez votre numéro de suivi sur la page Suivi de commande, sans vous connecter, ou ouvrez l’application. Chaque étape arrive aussi sur WhatsApp.</p></details>
         <details><summary>Comment payer ?</summary><p>Selon l’entreprise : par carte en ligne, par Zelle ou en espèces. Vous recevez un reçu pour chaque paiement.</p></details>
         <details><summary>Combien de temps dure un envoi ?</summary><p>Par mer, comptez environ 3 à 4 semaines vers la Guinée. Chaque entreprise affiche ses délais avant que vous réserviez.</p></details>
-        <details><summary>Puis-je envoyer par avion ?</summary><p>Oui. Certaines entreprises proposent l’envoi par avion, au poids. Leurs prix s’affichent quand vous choisissez votre envoi.</p></details>
+        <details><summary>Puis-je envoyer par avion ?</summary><p>Oui. Certaines entreprises proposent l’envoi par avion, au poids. Elles vous envoient leur prix après votre demande.</p></details>
         <details><summary>Les entreprises sont-elles vérifiées ?</summary><p>Oui. Laawol examine chaque entreprise avant qu’elle apparaisse aux clients.</p></details>
         <details><summary>Je suis une entreprise. Comment m’inscrire ?</summary><p>Remplissez la demande d’inscription. Après approbation, vos services et vos prix apparaissent aux clients.</p></details>
       </div>
@@ -338,10 +344,10 @@
   <script src="assets/script.js?v=14"></script>
   <script src="assets/mailto.js?v=3" defer></script>
   <script src="assets/site-config.js?v=3"></script>
-  <script src="assets/chat.js?v=8" defer></script>
-  <script src="assets/i18n.js?v=24"></script>
+  <script src="assets/chat.js?v=9" defer></script>
+  <script src="assets/i18n.js?v=25"></script>
   <script src="assets/content.js?v=13"></script>
-  <script src="assets/site.js?v=3" defer></script>
+  <script src="assets/site.js?v=4" defer></script>
   <script src="assets/story.js?v=5" defer></script>
 </body>
 </html>

@@ -16,6 +16,8 @@ const APPLE_TIMEOUT_MS = 20 * 1000;
 const APPLE_AT_ONCE = 6;
 /** The flush has two minutes: the stores get most of one. */
 const BUDGET_MS = 75 * 1000;
+/** The countries come after the alerts, in the time that is left. */
+const COUNTRIES_BUDGET_MS = 30 * 1000;
 /** appDownloadState/held: the morning messages no phone took. */
 const HELD_DOC = "held";
 
@@ -27,7 +29,7 @@ const HELD_DOC = "held";
  *   for the account and pushToPhones({uid, title, body, data}) -> how many
  *   took it (both optional: without them nothing is held)}.
  * @return {object} {sendMorningSummary, sendNewAccountsSummary,
- *   sendHeldAlerts, countNewAccounts}.
+ *   sendHeldAlerts, syncCountries, countNewAccounts}.
  */
 function createAppDownloads(deps) {
   const {db, logger} = deps;
@@ -164,7 +166,7 @@ function createAppDownloads(deps) {
       }
       const miss = downloads.appleMiss(response.status,
           await response.text().catch(() => ""));
-      if (miss === "none") return {first: 0, again: 0};
+      if (miss === "none") return {first: 0, again: 0, countries: {}};
       if (miss === "not_yet") return null;
       throw new Error(`Apple answered ${response.status}`);
     };
@@ -181,15 +183,79 @@ function createAppDownloads(deps) {
   }
 
   /**
+   * Where the downloads are from (owner, 2026-12-20: "which countries the
+   * downloads are mostly from"): each store's countries for the days its
+   * totals already cover, history included. Apart from the morning message,
+   * which it can never hold back. Nothing is sent.
+   *
+   * @param {object} config {appleKey: the secret, playBucket}.
+   * @return {Promise<string>} off | done | wait | read | late.
+   */
+  async function syncCountries(config) {
+    const appleKey = downloads.appleKeyOf(config.appleKey);
+    const states = db.collection(downloads.APP_DOWNLOAD_STATE);
+    const ref = states.doc(downloads.COUNTRIES_DOC);
+    const [summary, kept] = (await Promise.all([states.doc("summary").get(),
+      ref.get()])).map((doc) => doc.exists ? doc.data() || {} : {});
+    const stores = [["apple", Boolean(appleKey)],
+      ["play", Boolean(config.playBucket)]].filter(([, on]) => on)
+        .map(([name]) => ({name, through: summary[name]?.through || "",
+          from: kept[name]?.through ?
+            downloads.addDays(kept[name].through, 1) : downloads.FIRST_DAY}));
+    if (!stores.length) return "off";
+    const behind = stores.filter((store) => store.from <= store.through);
+    if (!behind.length) return "done";
+    if (now() - Number(kept.triedAtMs || 0) < downloads.COUNTRIES_RETRY_MS) {
+      return "wait";
+    }
+    await ref.set({triedAtMs: now()}, {merge: true});
+    const deadlineMs = now() + COUNTRIES_BUDGET_MS;
+    const batch = db.batch();
+    const keep = {};
+    await Promise.all(behind.map(async ({name, from, through}) => {
+      try {
+        const days = name === "apple" ?
+          await appleDays(appleKey, from, downloads.addDays(through, 1),
+              deadlineMs) : await playDays(from, through, "country");
+        const {added, ...next} = downloads.mergeCountries(kept[name], days,
+            through);
+        if (!added.length) return;
+        keep[name] = next;
+        for (const day of added) {
+          batch.set(db.collection(downloads.APP_DOWNLOAD_DAYS)
+              .doc(`${name}_${day.day}`), {store: name, ...day},
+          {merge: true});
+        }
+      } catch (error) {
+        logger.warn("Store countries not read", {store: name,
+          error: String(error?.message || error).slice(0, 200)});
+      }
+    }));
+    logger.info("Store countries", Object.fromEntries(behind.map(({name}) =>
+      [name, {through: keep[name]?.through || "nothing new",
+        countries: Object.keys(keep[name]?.byCountry || {}).length}])));
+    if (!Object.keys(keep).length) return "late";
+    // What is still missing is read by the next run, without the wait.
+    batch.set(ref, {...keep, triedAtMs: 0}, {merge: true});
+    await batch.commit();
+    return "read";
+  }
+
+  /**
    * @param {string} fromDay The first missing day.
    * @param {string} today New York's date.
+   * @param {string} kind overview | country.
    * @return {Promise<object>} Google's days by date.
    */
-  async function playDays(fromDay, today) {
+  async function playDays(fromDay, today, kind = "overview") {
     const days = {};
     for (const month of downloads.playMonths(fromDay, today)) {
-      const bytes = await deps.readPlayFile(downloads.playReportPath(month));
-      if (bytes) Object.assign(days, downloads.playDays(bytes));
+      const bytes = await deps.readPlayFile(
+          downloads.playReportPath(month, kind));
+      if (bytes) {
+        Object.assign(days, kind === "country" ?
+          downloads.playCountryDays(bytes) : downloads.playDays(bytes));
+      }
     }
     return days;
   }
@@ -333,6 +399,7 @@ function createAppDownloads(deps) {
   }
 
   return {sendMorningSummary, sendNewAccountsSummary, sendHeldAlerts,
+    syncCountries,
     countNewAccounts};
 }
 

@@ -285,3 +285,48 @@ describe("backfill", () => {
     assert.equal(plan.laawol.laawolWaiting, 1);
   });
 });
+
+describe("Meta's own account (system sender)", () => {
+  const META = "+16465894168";
+  const meta = (extra = {}) => laawolConv({whatsappPhone: META, customerPhone: META,
+    waitingSinceMs: NOW - 8 * HOUR, ...extra});
+
+  it("never waits, never reminds, never counts", () => {
+    assert.equal(waiting.isSystemConversation(meta()), true);
+    assert.equal(waiting.isSystemConversation(laawolConv({systemSender: true})), true);
+    assert.equal(waiting.isSystemConversation(laawolConv({whatsappPhone: "+224621000001"})), false);
+    assert.equal(waiting.isWaiting(meta()), false);
+    assert.equal(waiting.reminderDue(meta(), NOW), null);
+    const {laawol, inboxes} = waiting.countersFor([meta(), laawolConv({whatsappPhone: "+224621000001"})]);
+    assert.equal(laawol.laawolWaiting, 1, "only the real customer");
+    assert.equal(inboxes.laawol.waiting, 1);
+  });
+
+  it("the sweep closes an old open conversation with it and never reminds", async () => {
+    const db = fakeDb({
+      "supportCases/meta": meta({reminderDueAtMs: NOW - HOUR}),
+      "supportCases/real": laawolConv({whatsappPhone: "+224621000001", waitingSinceMs: NOW - 7 * HOUR, reminderDueAtMs: NOW - HOUR}),
+    });
+    const service = waiting.createWhatsAppWaiting({db, FieldValue: FV, now: () => NOW});
+    const kinds = [];
+    await service.sweepReminders({notify: async ({conv: c}) => kinds.push(c.id)});
+    assert.deepEqual(kinds, ["real"]);
+    const closed = db.store.get("supportCases/meta");
+    assert.equal(closed.whatsappState, "done");
+    assert.equal(closed.systemSender, true);
+    assert.equal(closed.waitingSinceMs, 0);
+    assert.equal(closed.reminderDueAtMs, 0);
+    // Kept, not deleted: staff can still read it.
+    assert.ok(db.store.has("supportCases/meta"));
+    // Counted out of Laawol's waiting number.
+    assert.equal(db.store.get("appConfig/whatsappWaiting").laawolWaiting, 1);
+  });
+
+  it("the backfill marks it done", () => {
+    const plan = planBackfill([{id: "m", data: meta()}], NOW);
+    assert.equal(plan.patches.length, 1);
+    assert.equal(plan.patches[0].fields.whatsappState, "done");
+    assert.equal(plan.patches[0].fields.systemSender, true);
+    assert.equal(plan.laawol.laawolWaiting, 0);
+  });
+});

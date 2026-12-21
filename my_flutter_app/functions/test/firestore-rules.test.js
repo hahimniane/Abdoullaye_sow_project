@@ -4500,6 +4500,33 @@ describe("package request rules", () => {
         "packageRequests/req_a")));
   });
 
+  // Guinea -> USA (docs/GUINEA_TO_USA.md §4.7): no sender.uid on the
+  // request, its signed-in starter reads it by ownerUid.
+  it("lets the starter of a Guinea to USA request read it by ownerUid",
+      async () => {
+        const {query, collection, where, getDocs, doc, getDoc, setDoc} =
+            require("firebase/firestore");
+        await seedRequests();
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await setDoc(doc(context.firestore(), "packageRequests/req_to_us"),
+              {businessId: "biz_a", status: "new", direction: "to_us",
+                ownerUid: "customer-us", sender: {name: "Mamadou"},
+                receiver: {name: "Aissatou"}});
+        });
+        const starter = firestoreFor("customer-us");
+        await assertSucceeds(getDoc(doc(starter, "packageRequests/req_to_us")));
+        await assertSucceeds(getDocs(query(
+            collection(starter, "packageRequests"),
+            where("ownerUid", "==", "customer-us"))));
+        await assertFails(getDoc(doc(firestoreFor("customer-stranger"),
+            "packageRequests/req_to_us")));
+        await assertFails(getDocs(query(
+            collection(firestoreFor("customer-stranger"), "packageRequests"),
+            where("ownerUid", "==", "customer-us"))));
+        await assertSucceeds(getDoc(doc(firestoreFor("owner-a"),
+            "packageRequests/req_to_us")));
+      });
+
   it("never lets a client write a request or its bookkeeping", async () => {
     const {doc, setDoc, updateDoc, getDoc} = require("firebase/firestore");
     await seedRequests();

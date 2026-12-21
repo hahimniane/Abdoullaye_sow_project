@@ -77,6 +77,28 @@ export const LOCK_HEARTBEAT_MS = 5 * 60 * 1000;
 export const REQUEST_LINK_BASE = "https://laawoldigital.com/r/";
 export const DEFAULT_TIME_ZONE = "America/New_York";
 
+/**
+ * Sent when listing the businesses and when submitting to one: this page can offer a barrel without its price, so
+ * the server may hide it (docs/HIDE_BARREL_PRICES.md). The server decides.
+ */
+export const HIDES_BARREL_PRICE = { hidesBarrelPrice: true } as const;
+
+/**
+ * Sent when listing the businesses: this page can ask without knowing any company, so the server may answer with
+ * what can be sent and no names, prices or count (docs/HIDE_BUSINESS_NAMES.md). The server decides.
+ */
+export const HIDES_BUSINESS_NAMES = { hidesBusinessNames: true } as const;
+
+/** Whether a business takes barrels, its price shown or not. */
+export function optionTakesBarrels(option: Pick<RequestOption, "takesBarrels" | "barrelPriceCents">): boolean {
+  return option.takesBarrels ?? Number(option.barrelPriceCents) > 0;
+}
+
+/** It takes barrels but the price is hidden: the customer sees it after Send, and accepts it. */
+export function barrelPriceHidden(option: Pick<RequestOption, "takesBarrels" | "barrelPriceCents">): boolean {
+  return option.takesBarrels === true && !(Number(option.barrelPriceCents) > 0);
+}
+
 export type RequestLocation = { id: string; label: string; address: string; hours: WeekHours | null };
 
 export type RequestOption = {
@@ -86,7 +108,10 @@ export type RequestOption = {
   profileImageUrl: string;
   slug: string;
   country: { id: string; name: string };
+  /** Null when there is none, or when Laawol hides barrel prices (docs/HIDE_BARREL_PRICES.md). */
   barrelPriceCents: number | null;
+  /** This business takes barrels, its price shown or not; missing on an older server (then the price says so). */
+  takesBarrels?: boolean;
   cardBarrelBooking: boolean;
   /** Where the business is (city and 2-letter state, never a street); missing on an older server. */
   area?: { city: string; state: string };
@@ -122,6 +147,8 @@ export type PublicRoute = {
   perLbCents: Record<string, number>;
   boxPricesCents?: Partial<Record<BoxSizeId, number>>;
   unit?: "kg";
+  /** Company names hidden (docs/HIDE_BUSINESS_NAMES.md): what some company prices by weight, with no price. */
+  weightCategories?: string[];
 };
 
 export type PickupPricing = {
@@ -589,6 +616,7 @@ export const REQUEST_ERROR_STEP: Record<string, RequestFieldStep> = {
   unit_invalid: "items",
   category_invalid: "items",
   handoff_invalid: "handoff",
+  ask_nobody: "where",
   pickup_address_required: "handoff",
   pickup_out_of_area: "handoff",
   pickup_out_of_range: "handoff",
@@ -759,6 +787,7 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   ask_unavailable: "Asking several businesses is not available right now. Choose one business.",
   ask_too_few: "Fewer than two of these businesses can take this request. Choose one business.",
   ask_too_many: "Too many businesses are selected. Select fewer and try again.",
+  ask_nobody: "We are working on it. No company can take this yet. Try another way to send it, or another country.",
   ask_open: "You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.",
   ask_not_found: "We could not find that request for prices.",
   ask_closed: "This request for prices is closed.",
@@ -785,6 +814,18 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   photo_not_asked: "The business did not ask for a photo of that piece.",
   photo_piece_unknown: "That piece is not on the request.",
   photo_bytes_invalid: "Use a JPEG, PNG or WebP photo.",
+  // Guinea -> USA by air (docs/GUINEA_TO_USA.md §9.2).
+  started_by_invalid: "Say who you are.",
+  payer_invalid: "Say who pays.",
+  receiver_city_required: "Enter the city.",
+  receiver_state_invalid: "Choose the state.",
+  receiver_zip_invalid: "Enter 5 numbers.",
+  handover_wish_invalid: "Choose how it reaches the receiver.",
+  to_us_route_unavailable: "This business does not fly from Guinea now.",
+  to_us_ask_unavailable: "Choose one business.",
+  origin_invalid: "Refresh the page and send again.",
+  direction_invalid: "Refresh the page and send again.",
+  update_required: "Update the app to see this.",
 };
 
 export const REQUEST_GENERIC_ERROR = "Something went wrong. Try again.";

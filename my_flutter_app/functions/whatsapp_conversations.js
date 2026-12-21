@@ -630,6 +630,22 @@ function createWhatsAppConversations(deps) {
     const contactRef = db.collection("whatsappContacts").doc(phone);
     const contact = (await contactRef.get()).data() || {};
     const lang = wa.detectLanguage(event.text, phone, contact.lang);
+    // Meta's own account (wa.SYSTEM_SENDER_PHONES): the message is kept in
+    // the thread of the number it wrote to, but the conversation needs no
+    // reply - no auto-reply, no welcome, no STOP handling, no alert, never
+    // counted as waiting and never reminded (owner 2026-12-19).
+    if (wa.isSystemSender(phone)) {
+      const systemNumber = String(event.phoneNumberId || "").trim();
+      const systemBusinessId = deps.senders && systemNumber ?
+        await deps.senders.businessForPhoneNumberId(systemNumber) : "";
+      const systemInbox = systemBusinessId || wa.LAAWOL_INBOX;
+      await appendInbound({inboxId: systemInbox,
+        inboxName: await businessName(systemInbox), event, lang,
+        state: wa.CONVERSATION_STATE.DONE,
+        extra: {status: "resolved", systemSender: true},
+        via: systemBusinessId ? systemNumber : ""});
+      return "system_sender";
+    }
     // What staff are told; "" when English is only our fallback.
     event.customerLanguage = wa.knownLanguage(event.text, phone,
         contact.customerLanguage);
@@ -1038,7 +1054,7 @@ function createWhatsAppConversations(deps) {
    * @return {Promise<{targetId: string}>}
    */
   async function moveMessages(sourceId, targetId, targetName,
-      {reason = "handoff", byName = "", note = ""} = {}) {
+      {reason = "handoff", byName = "", note = "", quiet = false} = {}) {
     if (sourceId === targetId) return {targetId};
     const sourceRef = conversations().doc(sourceId);
     const targetRef = conversations().doc(targetId);
@@ -1111,6 +1127,10 @@ function createWhatsAppConversations(deps) {
       lastActivityAtMs: now(),
       updatesStopped: src.updatesStopped === true,
       ...(isLaawol ? {handedToLaawolAtMs: now()} : {}),
+      // A quiet move (old conversations handed over in bulk): it still
+      // counts as waiting on the badge, but no reminder ever rings for it.
+      ...(quiet ? {reminderDueAtMs: 0,
+        reminders: {businessAt: now(), laawolAt: now()}} : {}),
       updatedAt: FieldValue.serverTimestamp(),
     }, {merge: true});
     batch.set(sourceRef, {
@@ -1134,6 +1154,47 @@ function createWhatsAppConversations(deps) {
     await flush();
     await waiting.recountMany([inboxOf(src), inbox]);
     return {targetId};
+  }
+
+  /**
+   * Hands every waiting conversation in Laawol's inbox that belongs to a
+   * business (a "Belongs to" conversation from before the switch to
+   * Businesses) over to that business, quietly: no push, no bell, no
+   * reminder (owner 2026-12-20: "they shouldn't get a notification").
+   * Nothing is sent to customers. Re-running moves only what is left.
+   *
+   * @param {object} opts {byName, limit}.
+   * @return {Promise<object>} {moved, byBusiness: {id: n}, skipped}.
+   */
+  async function handOverBelonging({byName = "Laawol", limit = 500} = {}) {
+    const snap = await conversations()
+        .where("caseType", "==", "whatsapp")
+        .where("inbox", "==", wa.LAAWOL_INBOX)
+        .where("whatsappState", "==", wa.CONVERSATION_STATE.NEEDS_REPLY)
+        .limit(limit).get();
+    const byBusiness = {};
+    const names = {};
+    let moved = 0;
+    let skipped = 0;
+    for (const doc of snap.docs) {
+      const conv = doc.data() || {};
+      const to = String(conv.suggestedBusinessId || "");
+      const phone = String(conv.whatsappPhone || "");
+      if (!to || !phone || to === wa.LAAWOL_INBOX) continue;
+      if (names[to] === undefined) {
+        const biz = await db.collection("businesses").doc(to).get();
+        names[to] = biz.exists ? await businessName(to) : null;
+      }
+      if (names[to] === null) {
+        skipped += 1;
+        continue;
+      }
+      await moveMessages(doc.id, wa.conversationId(to, phone), names[to],
+          {reason: "handoff", byName, quiet: true});
+      byBusiness[to] = (byBusiness[to] || 0) + 1;
+      moved += 1;
+    }
+    return {moved, byBusiness, skipped};
   }
 
   /**
@@ -1533,6 +1594,7 @@ function createWhatsAppConversations(deps) {
     setState,
     addNote,
     moveMessages,
+    handOverBelonging,
     customerPackages,
     sweepMedia,
     businessName,

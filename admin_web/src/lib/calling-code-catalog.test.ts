@@ -151,3 +151,25 @@ test("one leading national 0 is dropped, except in +1 and +39", () => {
   // A number typed with its own + is already international.
   assert.equal(composeInternationalPhone("232", "+23276123456"), "+23276123456");
 });
+
+test("typing a + number one key at a time in the Guinea field shows its own flag (the +224 flag never holds a +1 number)", () => {
+  // Regression 2026-12-19: the lone "+" was dropped, so "+1 917..." typed key by key on a phone became
+  // +2241917... under the Guinea flag, looking like a US number.
+  const field = phoneField("GN");
+  for (const key of "+1 917 517 7935") field.type(field.shown + key);
+  assert.equal(field.value, "+19175177935");
+  assert.equal(field.country, "US");
+  assert.equal(field.shown, "9175177935");
+  const back = phoneField("US");
+  for (const key of "+224 620 00 00 00") back.type(back.shown + key);
+  assert.equal(back.value, "+224620000000");
+  assert.equal(back.country, "GN");
+  // The "+" stays on screen while it is the only thing typed, and erasing it empties the field.
+  const plus = phoneField("GN");
+  plus.type("+");
+  assert.equal(plus.value, "+");
+  assert.equal(plus.shown, "+");
+  assert.equal(plus.country, "GN");
+  plus.type("");
+  assert.equal(plus.value, "");
+});

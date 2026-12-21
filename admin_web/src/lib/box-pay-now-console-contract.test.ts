@@ -4,8 +4,12 @@ import test from "node:test";
 
 const read = (file: string) => readFileSync(file, "utf8");
 const form = read("src/components/package-request-form.tsx");
+// The item cards both directions of "Send a package" share (Guinea -> USA reuses them).
+const items = read("src/components/package-items.tsx");
 const estimate = read("src/components/package-estimate-page.tsx");
 const priceList = read("src/components/business/price-list-panel.tsx");
+// The route editor the price list and the Guinea -> USA card share.
+const routeFields = read("src/components/business/price-route-fields.tsx");
 const requests = read("src/components/business/package-requests-panel.tsx");
 const boxAndPay = read("src/components/business/request-box-and-pay.tsx");
 const payouts = read("src/components/business/pay-now-payouts.tsx");
@@ -19,14 +23,16 @@ test("the Send a package form offers box lines on Sea only, and an Air package s
   assert.match(form, /\{sea && \(\s*<div className="pkr-group">\s*<h3 className="pkr-group-title"><ItemPicture src="\/box-sizes\/medium\.svg" \/><span data-no-translate>\{lang === "fr" \? "Boîtes" : "Boxes"\}<\/span><\/h3>/);
   assert.match(form, /addOtherLine\(lines, sea \? "other" : "box"\)/);
   // Air: the line is a Box (addOtherLine's "box") and the pictures say what is inside (docs/PACKAGE_INSIDE.md).
-  assert.match(form, /<PackageInsidePicker/);
+  assert.match(form, /<OtherLineCard/);
+  assert.match(items, /<PackageInsidePicker/);
   assert.match(form, /BOX_PHOTO_LIMIT/, "3 photos on a box line");
 });
 
 test("the price list's Box sizes card is on the Sea tab, three priced sizes and Extra large quoted", () => {
-  assert.match(priceList, /\{mode === "sea" && \(\s*<section className="pkq-settings-block plist-boxes">/);
-  assert.match(priceList, /BOX_PRICED_IDS\.map/);
-  assert.match(priceList, /Extra large: you quote it/);
+  assert.match(priceList, /<PriceRouteFields/);
+  assert.match(routeFields, /\{mode === "sea" && \(\s*<section className="pkq-settings-block plist-boxes">/);
+  assert.match(routeFields, /BOX_PRICED_IDS\.map/);
+  assert.match(routeFields, /Extra large: you quote it/);
 });
 
 test("the request settings carry one Pay now switch with the contract's help text", () => {

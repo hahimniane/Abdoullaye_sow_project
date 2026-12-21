@@ -90,9 +90,11 @@ test("every new kilo string has a French translation", () => {
 test("the price list editor sends its unit with the routes, and says so once", () => {
   const panel = read("components/business/price-list-panel.tsx");
   assert.match(panel, /action: "price_list", \.\.\.listPayload\(draft\), weightUnit: unit/);
-  assert.match(panel, /unitChangedNotice\(unit\)/);
+  // The rates, the unit and its notice are the shared route editor (price-route-fields.tsx).
+  const fields = read("components/business/price-route-fields.tsx");
+  assert.match(fields, /unitChangedNotice\(unit\)/);
   // The choice is a radio group, beside the by-weight rates.
-  assert.match(panel, /role="radiogroup"/);
+  assert.match(fields, /role="radiogroup"/);
   assert.match(panel, /setUnitEdit\(choice === stored\.weightUnit \? null : choice\)/);
   // A discard drops the unit change too.
   assert.match(panel, /setEdits\(null\); setUnitEdit\(null\); setError\(""\);/);
@@ -116,8 +118,11 @@ test("the weight field is in the business's unit, with a choice only without a p
 test("the customer form asks in the business's unit and sends the unit with the number", () => {
   const form = read("components/package-request-form.tsx");
   assert.match(form, /catalogWeightUnit\(modeOpts, viaBusiness \? onlyBusinessId : ""\)/);
-  assert.match(form, /addWeightLine\(lines, categoryId, weightUnit\)/);
-  assert.match(form, /setWeightUnit\(row, unit\)/);
+  // The weight lines are the shared item cards (components/package-items.tsx).
+  assert.match(form, /<WeightCategoriesGroup [^>]*weightUnit=\{weightUnit\}/);
+  const items = read("components/package-items.tsx");
+  assert.match(items, /addWeightLine\(current, categoryId, weightUnit\)/);
+  assert.match(items, /setWeightUnit\(row, unit\)/);
   const compare = read("lib/package-compare.ts");
   assert.match(compare, /weightLb, weightUnit: line\.weightUnit/);
 });

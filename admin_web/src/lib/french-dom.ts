@@ -944,8 +944,114 @@ const ADDRESS_ENTRY_TRANSLATIONS: Record<string, string> = {
   "Search instead": "Rechercher plutôt",
 };
 
+// Guinea -> USA by air (docs/GUINEA_TO_USA.md §9): the customer form, the /e/ page and the console.
+// Shared by the text and attribute dictionaries.
+const TO_US_TRANSLATIONS: Record<string, string> = {
+  "From the USA to Africa": "Des USA vers l’Afrique",
+  "By plane only": "Par avion seulement",
+  "Who are you?": "Qui êtes-vous ?",
+  "I am in the USA. I receive.": "Je suis aux USA. Je reçois.",
+  "Their WhatsApp number": "Son numéro WhatsApp",
+  "Receiver in the USA": "Destinataire aux USA",
+  "Name of the person in the USA": "Nom de la personne aux USA",
+  "Their phone number": "Son numéro de téléphone",
+  "Where does the person in America live?": "Où vit la personne en Amérique ?",
+  "Where do you live?": "Où habitez-vous ?",
+  "Choose the state": "Choisissez l’État",
+  "Choose the city": "Choisissez la ville",
+  "Street (optional)": "Rue (facultatif)",
+  "ZIP code (optional)": "Code postal (facultatif)",
+  "Who pays?": "Qui paie ?",
+  "I pay": "Je paie",
+  "The other person pays": "L’autre personne paie",
+  "You pay the business, not Laawol.": "Vous payez l’entreprise, pas Laawol.",
+  "Nothing to pay now. You pay the business, not Laawol.": "Rien à payer maintenant. Vous payez l’entreprise, pas Laawol.",
+  "The people": "Les deux personnes",
+  "Send the address on WhatsApp": "Envoyer l’adresse sur WhatsApp",
+  // Errors (lib/package-requests.ts REQUEST_ERROR_MESSAGES).
+  "Say who you are.": "Dites qui vous êtes.",
+  "Say who pays.": "Dites qui paie.",
+  "Enter the city.": "Entrez la ville.",
+  "Choose the state.": "Choisissez l’État.",
+  "Enter 5 numbers.": "Entrez 5 chiffres.",
+  "This business does not fly from Guinea now.": "Cette entreprise ne fait pas Guinée → USA en ce moment.",
+  "Choose one business.": "Choisissez une seule entreprise.",
+  "Update the app to see this.": "Mettez l’app à jour pour voir ceci.",
+  // The console's hand-over (components/business/to-us-request.tsx).
+  "How the receiver gets it": "Comment le destinataire le reçoit",
+  "Mail it on": "Envoyer par la poste",
+  "Mailing price (receiver pays)": "Prix de l’envoi (payé par le destinataire)",
+  // The route settings card (components/business/to-us-route-panel.tsx).
+  "We ship from Guinea to the USA by air": "Nous expédions de la Guinée vers les USA par avion",
+  "Drop-off office in Conakry": "Bureau de dépôt à Conakry",
+  "Hours": "Horaires",
+  "Packages arrive in": "Les colis arrivent à",
+  "Air prices for this route": "Prix avion pour ce trajet",
+  "Set up by Laawol": "Configuré par Laawol",
+  "Could not load. Try again.": "Chargement impossible. Réessayez.",
+  // The route settings and the hand-over (lib/to-us-route.ts TO_US_SETTINGS_MESSAGES).
+  "Enter your office address in Conakry.": "Entrez l’adresse de votre bureau à Conakry.",
+  "Enter the office phone with its country code.": "Entrez le téléphone du bureau avec son indicatif.",
+  "Enter the US city where packages arrive.": "Entrez la ville des USA où arrivent les colis.",
+  "Choose the US state where packages arrive.": "Choisissez l’État des USA où arrivent les colis.",
+  "Add at least one air price for this route.": "Ajoutez au moins un prix avion pour ce trajet.",
+  "Choose pickup or mail it on.": "Choisissez le retrait ou l’envoi par la poste.",
+  "Enter a mailing price between $0 and $10,000.": "Entrez un prix d’envoi entre 0 $ et 10 000 $.",
+  "This request is not a Guinea to USA request.": "Cette demande n’est pas une demande Guinée → USA.",
+  // The redesign of 2026-12-19 (owner's ChatGPT design + his changes): customer screens.
+  "By sea or plane": "Par bateau ou avion",
+  "I send the package": "J’envoie le colis",
+  "I receive the package": "Je reçois le colis",
+  "I am in the USA": "Je suis aux USA",
+  "You send": "Vous envoyez",
+  "This person sends": "Cette personne envoie",
+  "Their name": "Son nom",
+  "You receive in the USA": "Vous recevez aux USA",
+  "The person in the USA": "La personne aux USA",
+  "Your phone": "Votre téléphone",
+  "Their phone": "Son téléphone",
+  "Type the city": "Tapez la ville",
+  "What’s inside?": "Que contient le colis ?",
+  "About how heavy? (kg, optional)": "Poids approximatif ? (kg, facultatif)",
+  "Items with a set price": "Articles à prix fixe",
+  "What did you pay for it?": "Combien l’avez-vous payé ?",
+  "The business prices electronics on what they cost.": "L’entreprise fixe le prix de l’électronique selon sa valeur.",
+  "Price for one": "Prix pour un",
+  "Purchase price": "Prix d’achat",
+  "Currency": "Devise",
+  "Which one? (optional)": "Lequel ? (facultatif)",
+  "Write the price you paid.": "Écrivez le prix payé.",
+  "Write the price with numbers only.": "Écrivez le prix avec des chiffres seulement.",
+  "Pick a business": "Choisissez une entreprise",
+  "Price coming": "Prix à venir",
+  "Last look": "Dernière vérification",
+  "By plane": "En avion",
+  "Your role": "Votre rôle",
+  "Contents": "Ce qu’il y a dedans",
+  "Open in Maps": "Ouvrir dans Maps",
+  "Call the office": "Appeler le bureau",
+  "The company sends you its price.": "L’entreprise vous envoie son prix.",
+  "You say yes.": "Vous dites oui.",
+  "We show you where to bring the package.": "Nous vous montrons où apporter le colis.",
+  "Mailing": "Envoi par la poste",
+  "Air price": "Tarif aérien",
+  "Choose how it reaches the receiver.": "Choisissez comment le colis arrive au destinataire.",
+  // The console: the Air shipment card and the route settings.
+  "Air shipment": "Envoi par avion",
+  "Sender in Guinea": "Expéditeur en Guinée",
+  "Mailing price (USD)": "Prix de l’envoi (USD)",
+  "Route settings": "Paramètres du trajet",
+  "Route on": "Trajet actif",
+  "Office in Conakry": "Bureau à Conakry",
+  "Office name": "Nom du bureau",
+  "Arrival city": "Ville d’arrivée",
+  "Air prices": "Prix avion",
+  "Office hours": "Horaires du bureau",
+};
+
 export const TEXT_TRANSLATIONS: Record<string, string> = {
   ...ADDRESS_ENTRY_TRANSLATIONS,
+  ...TO_US_TRANSLATIONS,
   // Laawol points (customer/points-panel.tsx).
   "Points": "Points",
   "Laawol points and rewards": "Points Laawol et récompenses",
@@ -958,6 +1064,9 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Code:": "Code :",
   "Share on WhatsApp": "Partager sur WhatsApp",
   "Who invited you?": "Qui vous a invité ?",
+  "First confirm your phone number. It is added to this same account, no need to sign out.":
+    "Confirmez d'abord votre numéro de téléphone. Il est ajouté à ce même compte, inutile de vous déconnecter.",
+  "Confirm my phone number": "Confirmer mon numéro",
   "Use code": "Utiliser le code",
   "How Laawol points work": "Comment fonctionnent les points Laawol",
   "Earn 1 point for every $1": "Gagnez 1 point pour chaque 1 $",
@@ -1018,6 +1127,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "You are not taking package requests. Customers can still send you cars here. Turn package requests on in Request settings; open requests continue either way.": "Vous ne prenez pas de demandes de colis. Les clients peuvent toujours vous envoyer des voitures ici. Activez les demandes de colis dans les réglages des demandes ; les demandes en cours continuent dans tous les cas.",
   // Send a package: price lists, comparison, drop-off windows (docs/PACKAGE_PRICE_LIST.md).
   "See your request": "Voir votre demande",
+  "See your price": "Voir votre prix",
   "The business sends you the price": "L’entreprise vous envoie le prix",
   "You get a tracking code once the business has your goods.": "Vous recevez un code de suivi dès que l’entreprise a vos colis.",
   "See the price from each business that ships there, pick one, and say when you will bring it. Nothing is paid now.": "Voyez le prix de chaque entreprise qui expédie vers cette destination, choisissez-en une et dites quand vous l’apporterez. Rien n’est payé maintenant.",
@@ -1044,6 +1154,12 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Weighed at drop-off": "Pesé au dépôt",
   "Size": "Taille",
   "Weight in pounds": "Poids en livres",
+  "You see the price after you send": "Vous voyez le prix après l’envoi",
+  "Add each thing you will hand over. You see the prices after you send.": "Ajoutez chaque chose que vous remettrez. Vous voyez les prix après l’envoi.",
+  "You accept the price": "Vous acceptez le prix",
+  "Open your request and say yes. Nothing is agreed before that.": "Ouvrez votre demande et dites oui. Rien n’est décidé avant.",
+  "Add each thing you will hand over. If a price is not shown, you get it after you send.":
+    "Ajoutez chaque chose que vous remettrez. Si un prix n’est pas affiché, vous le recevez après l’envoi.",
   "Anything not listed. The business sends you its price on WhatsApp.": "Tout ce qui n’est pas listé. L’entreprise vous envoie son prix sur WhatsApp.",
   "Add something else": "Ajouter autre chose",
   "The pickup fee depends on the address. You see each business's fee next.": "Les frais de collecte dépendent de l’adresse. Vous verrez ensuite les frais de chaque entreprise.",
@@ -1051,6 +1167,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Picks up": "Vient chercher",
   "Doesn't pick up there": "Ne fait pas de collecte à cette adresse",
   "Compare businesses": "Comparer les entreprises",
+  "Choose the companies": "Choisissez les entreprises",
   "No business takes it that way. Go back and change how it gets there.": "Aucune entreprise ne le prend ainsi. Revenez en arrière et changez la façon dont il arrive.",
   "These are today's prices. Items that are weighed get their final price at the counter.": "Ce sont les prix d’aujourd’hui. Les articles pesés reçoivent leur prix final au comptoir.",
   "Includes a pickup fee of": "Comprend des frais de collecte de",
@@ -3620,6 +3737,12 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
     "Rechercher une personne, un courriel, un téléphone ou une entreprise",
   "Person type": "Type de personne",
   "Filter by person type": "Filtrer par type de personne",
+  "How they joined": "Origine du compte",
+  "Filter by how they joined": "Filtrer par origine du compte",
+  "Added by a business": "Ajouté par une entreprise",
+  "Joined on their own": "Inscription personnelle",
+  "Named by another customer": "Indiqué par un autre client",
+  "more to load": "d’autres à charger",
   "All people": "Toutes les personnes",
   "Platform administrators": "Administrateurs de plateforme",
   "Business owners": "Propriétaires d’entreprise",
@@ -7921,6 +8044,7 @@ Object.assign(TEXT_TRANSLATIONS, {
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
   ...ADDRESS_ENTRY_TRANSLATIONS,
+  ...TO_US_TRANSLATIONS,
   "Example: show the label": "Exemple : montrez l’étiquette",
   "Your photo": "Votre photo",
   "Invite code": "Code d’invitation",
@@ -8030,6 +8154,8 @@ export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
 // than one English source must name its English here; french-dom.test.ts fails
 // on any new ambiguous pair that is not resolved in this table.
 export const REVERSE_PREFERENCES: Record<string, string> = {
+  // Guinea -> USA's "ZIP code (optional)" says what the older address form's label says.
+  "Code postal (facultatif)": "Postal code (optional)",
   // Support's button and the request messages' mic say the same in French.
   "Enregistrer un message vocal": "Record voice note",
   // "Ajouter un colis" also says "Add a package" (air, docs/PACKAGE_INSIDE.md).
@@ -9567,6 +9693,60 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Only an open bill can be waived.": "Seule une facture ouverte peut être annulée.",
   "This staff account is not allowed to manage Fleet.": "Ce compte du personnel n’est pas autorisé à gérer Fleet.",
   "Fleet service": "Service Fleet",
+  // Company names hidden until they answer (docs/HIDE_BUSINESS_NAMES.md).
+  "What customers see before they send":
+    "Ce que les clients voient avant l’envoi",
+  "Company names":
+    "Noms des entreprises",
+  "When hidden, guests do not choose a company. Their request goes to every company that can take it, and they see the ones that send a price. Customers signed in to an account still see the companies and choose.":
+    "Si c’est caché, les visiteurs sans compte ne choisissent pas d’entreprise. Leur demande part à toutes les entreprises qui peuvent la prendre, et ils voient celles qui envoient un prix. Les clients connectés à un compte voient toujours les entreprises et choisissent.",
+  "Guests do not see company names":
+    "Les visiteurs sans compte ne voient pas les noms",
+  "Everyone sees company names":
+    "Tout le monde voit les noms des entreprises",
+  "Have an account? Sign in to choose the companies.":
+    "Vous avez un compte ? Connectez-vous pour choisir les entreprises.",
+  "Hide company names":
+    "Cacher les noms des entreprises",
+  "Show company names":
+    "Montrer les noms des entreprises",
+  "Company names are hidden":
+    "Les noms des entreprises sont cachés",
+  "Company names are shown":
+    "Les noms des entreprises sont visibles",
+  "Nobody answered":
+    "Personne n’a répondu",
+  "No company sent a price after 1 hour. Call them.":
+    "Aucune entreprise n’a envoyé de prix après 1 heure. Appelez-les.",
+  "The pickup fee depends on the address. You see it with your price.":
+    "Les frais de collecte dépendent de l’adresse. Vous les voyez avec votre prix.",
+  "No company takes it that way. Choose the other way, or go back and change the items.":
+    "Aucune entreprise ne le prend de cette façon. Choisissez l’autre façon, ou revenez changer les articles.",
+  "No company picks up at that address. Try another address, or bring it in.":
+    "Aucune entreprise ne vient chercher à cette adresse. Essayez une autre adresse, ou apportez-le.",
+  "We are working on it. No company can take this yet. Try another way to send it, or another country.":
+    "Nous y travaillons. Aucune entreprise ne peut encore prendre cet envoi. Essayez une autre façon de l’envoyer, ou un autre pays.",
+  "Sends the same request again. Nothing to retype.":
+    "Envoie la même demande encore une fois. Rien à retaper.",
+  // Settings > Barrel prices (docs/HIDE_BARREL_PRICES.md).
+  "Barrel prices": "Prix des barils",
+  "When hidden, customers still choose a barrel. They see the price after they send the request, and accept it. This is for all businesses.":
+    "Quand ils sont cachés, les clients choisissent toujours un baril. Ils voient le prix après l’envoi de la demande, puis ils l’acceptent. C’est pour toutes les entreprises.",
+  "Customers see barrel prices": "Les clients voient les prix des barils",
+  "Customers do not see barrel prices": "Les clients ne voient pas les prix des barils",
+  "Hide barrel prices": "Cacher les prix des barils",
+  "Show barrel prices": "Montrer les prix des barils",
+  "Barrel prices are hidden": "Les prix des barils sont cachés",
+  "Barrel prices are shown": "Les prix des barils sont visibles",
+  "Loading settings…": "Chargement des réglages…",
+  "Could not load this setting. Reload the page.": "Ce réglage n’a pas pu être chargé. Rechargez la page.",
+  "Air shipping": "Service avion",
+  "Air is on": "L’avion est activé",
+  "Air is off": "L’avion est désactivé",
+  "Switch Air on": "Activer l’avion",
+  "Switch Air off": "Désactiver l’avion",
+  "Air switched on": "Avion activé",
+  "Air switched off": "Avion désactivé",
   "Fleet is on": "Fleet est activé",
   "Fleet is off": "Fleet est désactivé",
   "Switch Fleet on": "Activer Fleet",
@@ -9895,6 +10075,27 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Stayed at the shop: boxes": "Restés au magasin : colis n°",
   "Now waiting as": "Maintenant en attente sous",
   "stay on": "restent dans",
+});
+// Admin: every customer request (docs/ADMIN_REQUESTS.md).
+Object.assign(TEXT_TRANSLATIONS, {
+  "Who asked, and what happened": "Qui a demandé, et la suite",
+  "Approvals and records": "Validations et fiches",
+  "Every request customers sent, newest first, with their name and number. Call them to ask what happened.": "Toutes les demandes des clients, les plus récentes d’abord, avec leur nom et leur numéro. Appelez-les pour savoir ce qui s’est passé.",
+  "Shown:": "Affichées :",
+  "All requests": "Toutes les demandes",
+  "Name, number, code or company": "Nom, numéro, code ou entreprise",
+  "Show our tests": "Afficher nos tests",
+  "No request matches.": "Aucune demande ne correspond.",
+  "Show older requests": "Voir les demandes plus anciennes",
+  "No number": "Pas de numéro",
+  "Person receiving it": "Personne qui reçoit",
+  "Price sent, no answer yet": "Prix envoyé, pas encore de réponse",
+  "Customer accepted": "Le client a accepté",
+  "Companies said no": "Les entreprises ont refusé",
+  "Price sent": "Prix envoyé",
+  "Company said no": "L’entreprise a refusé",
+  "Customer cancelled": "Le client a annulé",
+  "Ran out of time": "Délai dépassé",
 });
 // Waiting for a country (docs/COUNTRY_WAITLIST.md).
 Object.assign(TEXT_TRANSLATIONS, {

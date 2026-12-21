@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { ROUTES, WORDS, PRICES_AS_OF, priceRange } from "./seo-routes.mjs";
+import { ROUTES, WORDS } from "./seo-routes.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const SITE = "https://laawoldigital.com";
@@ -170,23 +170,15 @@ function withBlock(html, block) {
   return `${clean.slice(0, at)}\n  ${block}${clean.slice(at)}`;
 }
 
-const money = (n, lang) => (lang === "en" ? `$${n}` : `${n} $`);
-
 function routePage(route, lang, shell) {
   const t = route[lang];
-  const priced = route.barrelUsd.length > 0;
-  const w = { ...WORDS[lang], ...(priced && route.barrelUsd.length === 1 ? WORDS[lang].single : {}), ...(t.words || {}) };
-  const low = Math.min(...route.barrelUsd); const high = Math.max(...route.barrelUsd);
-  const fill = (s) => s
-    .replace(/\{range(?::([\w-]+))?\}/g, (_, id) => priceRange(id ? ROUTES.find((r) => r.id === id) : route, lang))
-    .replace("{asOf}", PRICES_AS_OF[lang]);
-  const e = (s) => escText(fill(s));
+  const w = { ...WORDS[lang], ...(route.single ? WORDS[lang].single : {}), ...(t.words || {}) };
+  const e = escText;
   const file = route.files[lang];
   const bookUrl = route.book || `https://customer.laawoldigital.com/?service=barrel&to=${route.to ?? route.id}`;
   const book = bookUrl.replace(/&/g, "&amp;");
   const compare = t.compare || w.compare;
-  const price = t.panelPrice ? t.panelPrice[0] : low === high ? money(low, lang) : w.from.replace("{price}", money(low, lang));
-  const priceNoun = t.panelPrice ? t.panelPrice[1] : w.each;
+  const price = t.panelPrice || w.panelPrice;
   const others = ROUTES.filter((r) => r.id !== route.id);
   const areas = (route.areas || []).map((id) => ROUTES.find((r) => r.id === id).country[lang]);
   const main = `
@@ -200,7 +192,7 @@ function routePage(route, lang, shell) {
       <div class="a-book">
         <div class="a-book-head">${e(t.panel)}</div>
         <div class="a-book-pane">
-          <p class="r-price"><strong>${e(price)}</strong>${priceNoun ? ` <span>${e(priceNoun)}</span>` : ""}</p>
+          <p class="r-price"><strong>${e(price)}</strong></p>
           <a class="a-book-btn" href="${book}">${e(compare)}</a>
           <p class="a-book-note">${e(t.panelNote)}</p>
         </div>
@@ -262,14 +254,13 @@ ${t.faq.map(([q, a], i) => `      <details${i === 0 ? " open" : ""}><summary>${e
     serviceType: t.serviceType || (lang === "en" ? "Barrel shipping" : "Expédition de barils"),
     provider: { "@type": "Organization", name: "Laawol", url: `${SITE}/` },
     areaServed: areas.length ? areas.map((name) => ({ "@type": "Country", name })) : { "@type": "Country", name: route.country[lang] },
-    ...(priced ? { offers: { "@type": "AggregateOffer", priceCurrency: "USD", lowPrice: low, highPrice: high, url: bookUrl } } : {}),
   });
   let html = shell
     .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escText(t.title)}</title>`)
     .replace(/(<meta name="description" content=")[^"]*"/, (_, a) => `${a}${escAttr(t.description)}"`)
     .replace(/<body class="[^"]*">/, '<body class="lw route">')
     .replace(/(<\/header>)[\s\S]*?(<footer class="site-footer">)/, (_, a, b) => `${a}${main}${b}`)
-    .replace(/(assets\/theme\.css\?v=[^"]*" \/>)/, (m) => `${m}\n  <link rel="stylesheet" href="assets/route.css?v=1" />`);
+    .replace(/(assets\/theme\.css\?v=[^"]*" \/>)/, (m) => `${m}\n  <link rel="stylesheet" href="assets/route.css?v=2" />`);
   return withLang(withBlock(html, seoBlock({ ...route.files, self: lang, extra: `${social(html, file, lang)}\n${service}` })), lang);
 }
 

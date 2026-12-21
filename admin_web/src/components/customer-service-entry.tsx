@@ -111,6 +111,10 @@ export function CustomerServiceEntry({
       setAuthIntent("service-continuation");
     });
   }
+  function openSignIn() {
+    setAccountMode("sign-in");
+    setAuthIntent("account-access");
+  }
   const guestAllowed = initialService === "barrel";
   // The container-line code the tracking page is on: the label's code from
   // the URL at arrival, then whatever the lookup box last found.
@@ -206,10 +210,7 @@ export function CustomerServiceEntry({
           ) : (
             <button
               className="secondary-button"
-              onClick={() => {
-                setAccountMode("sign-in");
-                setAuthIntent("account-access");
-              }}
+              onClick={openSignIn}
               type="button"
             >
               <LogIn aria-hidden="true" size={16} />
@@ -231,6 +232,7 @@ export function CustomerServiceEntry({
             guestReady={guestReady}
             initialService={shippingService}
             onAuthenticationRequired={askHowToContinue}
+            onSignIn={openSignIn}
             profile={profile}
             requestSlug={requestSlug}
           />

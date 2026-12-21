@@ -64,23 +64,24 @@ test("building twice changes nothing", () => {
   assert.deepEqual(build(), pages);
 });
 
-test("a route page shows only the barrel prices of the routes it names", () => {
-  for (const route of ROUTES) {
-    const allowed = new Set(route.showsPrices.flatMap((id) => ROUTES.find((r) => r.id === id).barrelUsd));
-    for (const lang of ["en", "fr"]) {
-      const text = words(pages[route.files[lang]]).join(" ").replace(/&nbsp;/g, " ");
-      const found = Array.from(text.matchAll(lang === "en" ? /\$(\d+)/g : /(\d+) \$/g), (m) => Number(m[1]));
-      assert.ok(allowed.size === 0 || found.length >= 2, route.files[lang]);
-      for (const n of found) assert.ok(allowed.has(n), `${route.files[lang]} shows ${n}`);
-      assert.ok(!/\{[\w:-]+\}|undefined/.test(text), `${route.files[lang]} has an unfilled word`);
-    }
+// 2026-12-20: companies send their price after the request. A price on a page,
+// or a promise to see one before sending, is untrue (docs/HIDE_BARREL_PRICES.md).
+test("no public page shows a shipping price or promises one before the request", () => {
+  const amount = /\$\s?\d|\d[\s\u00a0]?(?:\$|USD|dollars)/i;
+  const promise = /before you send your request|avant d’envoyer votre demande|see today’s price|prix du jour|before you request|avant toute demande|total right away|total tout de suite|See prices and companies|list, with prices|liste complète, avec les prix/i;
+  for (const route of ROUTES) for (const lang of ["en", "fr"]) {
+    const html = pages[route.files[lang]];
+    const text = words(html).join(" ").replace(/&nbsp;/g, " ");
+    assert.ok(!amount.test(text), `${route.files[lang]} shows ${amount.exec(text)?.[0]}`);
+    assert.ok(!/AggregateOffer|lowPrice|"price"/.test(html), `${route.files[lang]} gives Google a price`);
+    assert.ok(!/\{[\w:-]+\}|undefined/.test(text), `${route.files[lang]} has an unfilled word`);
   }
-});
-
-test("the general pages copy the barrel prices of their country instead of repeating them", () => {
-  for (const route of ROUTES.filter((r) => r.barrelFrom)) {
-    assert.deepEqual(route.barrelUsd, ROUTES.find((r) => r.id === route.barrelFrom).barrelUsd);
+  for (const file of Object.keys(pages).filter((f) => f.endsWith(".html"))) {
+    const text = words(pages[file]).join(" ");
+    assert.ok(!promise.test(text), `${file}: ${promise.exec(text)?.[0]}`);
   }
+  const chat = readFileSync(path.join(site, "assets/chat.js"), "utf8");
+  assert.ok(!promise.test(chat), `chat.js: ${promise.exec(chat)?.[0]}`);
 });
 
 test("the Google landing pages exist in both languages and are all in the sitemap", () => {
@@ -118,7 +119,6 @@ test("route pages: one h1, distinct titles and h1s, sensible lengths, FAQ, struc
     }
     assert.ok((html.match(/<details/g) || []).length >= 5, `${file} FAQ`);
     assert.ok(html.includes('"@type":"Service"'), file);
-    assert.equal(html.includes('"@type":"AggregateOffer"'), route.barrelUsd.length > 0, file);
   }
 });
 

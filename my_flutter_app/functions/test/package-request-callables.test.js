@@ -271,6 +271,57 @@ describe("what customers see", () => {
   });
 });
 
+// docs/HIDE_BARREL_PRICES.md: the switch hides the price only from a client
+// that says it can do without it; installed apps keep today's answer.
+describe("barrel prices hidden", () => {
+  const SWITCH = db.doc("platformConfig/packagePricing");
+  const guinea = async (data) => (await call("listPackageRequestOptions",
+      data, undefined)).options.find((o) => o.businessId === BIZ &&
+        o.country.id === "gn");
+  const barrel = {pieces: [{kind: "barrel", estimateCents: 100,
+    listCents: 100}], channel: "web", shipMode: "sea",
+  plannedWindow: {from: "09:00", to: "11:00"}};
+
+  it("off: nothing changes for anyone", async () => {
+    await SWITCH.delete();
+    const shown = await guinea({});
+    assert.equal(shown.barrelPriceCents, 15000);
+    assert.equal(shown.takesBarrels, true);
+    assert.deepEqual(await guinea({hidesBarrelPrice: true}), shown);
+    const sent = await submit({...barrel, hidesBarrelPrice: true});
+    assert.equal(sent.status, "confirmed");
+    assert.equal(sent.totalCents, 15000);
+    // A form that was open when the switch went back: still not confirmed.
+    const late = await submit({...barrel, hidesBarrelPrice: true,
+      barrelPriceUnseen: true});
+    assert.equal(late.status, "estimate_sent");
+  });
+
+  it("on: the new client gets its price after Send, and accepts it",
+      async () => {
+        await SWITCH.set({barrelPricesHidden: true});
+        try {
+          assert.equal((await guinea({})).barrelPriceCents, 15000);
+          assert.equal((await submit(barrel)).status, "confirmed");
+          const hidden = await guinea({hidesBarrelPrice: true});
+          assert.equal(hidden.barrelPriceCents, null);
+          assert.equal(hidden.takesBarrels, true);
+          const bySlug = await call("listPackageRequestOptions",
+              {slug: "dala-bronx", hidesBarrelPrice: true});
+          assert.ok(bySlug.options.every((o) =>
+            o.barrelPriceCents === null));
+          const sent = await submit({...barrel, hidesBarrelPrice: true});
+          assert.equal(sent.status, "estimate_sent");
+          assert.equal(sent.totalCents, 15000);
+          const stored = await requestDoc(sent.requestId);
+          assert.equal(stored.confirmedVersion, null);
+          assert.equal(stored.pieces[0].estimateCents, 15000);
+        } finally {
+          await SWITCH.delete();
+        }
+      });
+});
+
 describe("submitting a request", () => {
   it("sends an all-barrel request's estimate at once", async () => {
     const sent = await submit({pieces: [{kind: "barrel"}, {kind: "barrel"}]});
@@ -2095,4 +2146,239 @@ describe("the number stays hidden until the customer accepts " +
         assert.equal(row.contactSealed, false);
         assert.equal(row.sender.phoneE164, data.sender.phoneE164);
       });
+});
+
+// Guinea -> USA by air (docs/GUINEA_TO_USA.md §4): the route settings,
+// the options, a request either side starts, the drop-off message behind
+// its OFF switch, the hand-over choice, and what an old client sees.
+describe("Guinea to USA by air", () => {
+  const LAAWOL_ADMIN = "req-test-laawol-admin";
+  const route = (extra = {}) => ({
+    action: "to_us_route", businessId: BIZ, originCountryId: "guinea",
+    on: true,
+    dropoff: {label: "Conakry office", address: "Kaloum, Conakry",
+      phoneE164: "+224620000001"},
+    arrival: {city: "New York", state: "NY"},
+    air: {items: [{id: "i_phone", categoryId: "electronics", label: "Phone",
+      priceCents: 4000, includedLb: 2}], perLbCents: {clothing: 900}},
+    ...extra,
+  });
+  const toUs = (extra = {}) => ({
+    direction: "to_us", businessId: BIZ, originCountryId: "guinea",
+    startedBy: "receiver", payer: "receiver",
+    sender: {name: "Mamadou Bah", phoneE164: "+224620000099"},
+    receiver: {name: "Aissatou Bah", phoneE164: freshPhone(),
+      address: {city: "Phoenix", state: "AZ", zip: "85001"}},
+    pieces: [{priceItemId: "i_phone", quantity: 1}],
+    language: "en", channel: "web",
+    idempotencyKey: `to-us-${Date.now()}-${++keys}`,
+    ...extra,
+  });
+  const rowsOf = async (requestId) => (await db.collection("containerUpdates")
+      .where("requestId", "==", requestId).get()).docs
+      .map((doc) => ({id: doc.id, ...doc.data()}));
+
+  before(async () => {
+    await db.collection("users").doc(LAAWOL_ADMIN).set({role: "admin",
+      fullName: "Laawol Admin"});
+    // Platform access needs a verified email on the Auth record.
+    await admin.auth().createUser({uid: LAAWOL_ADMIN,
+      email: "laawol-admin@example.test", emailVerified: true})
+        .catch((error) => {
+          if (error.code !== "auth/uid-already-exists") throw error;
+        });
+  });
+
+  it("the owner or a Laawol admin switches it on; staff cannot", async () => {
+    assert.equal(await reasonOf(call("setPackageRequestSettings", route(),
+        MARIAMA)), "permission-denied");
+    assert.equal(await reasonOf(call("setPackageRequestSettings", route(),
+        OTHER_OWNER)), "permission-denied");
+    assert.equal(await reasonOf(call("setPackageRequestSettings",
+        route({arrival: {city: ""}}))), "arrival_city_required");
+    const saved = await call("setPackageRequestSettings", route());
+    assert.equal(saved.routes.guinea.on, true);
+    assert.equal(saved.routes.guinea.dropoff.id, "to_us_guinea");
+    const biz = (await db.collection("businesses").doc(BIZ).get()).data();
+    assert.deepEqual(biz.toUsRouteOrigins, ["guinea"]);
+    assert.equal(biz.toUsRoutes.guinea.updatedByLaawol, false);
+    const byAdmin = await call("setPackageRequestSettings",
+        route({dropoff: {label: "Conakry office", address: "Kaloum, Conakry",
+          phoneE164: "+224620000001"}}), LAAWOL_ADMIN);
+    assert.equal(byAdmin.routes.guinea.on, true);
+    assert.equal((await db.collection("businesses").doc(BIZ).get()).data()
+        .toUsRoutes.guinea.updatedByLaawol, true);
+    const read = await call("setPackageRequestSettings",
+        {action: "to_us_route_get", businessId: BIZ});
+    assert.equal(read.routes.guinea.arrival.city, "New York");
+  });
+
+  it("lists it only when asked for, never among the usual rows", async () => {
+    const reverse = await call("listPackageRequestOptions",
+        {direction: "to_us"});
+    const ours = reverse.options.filter((o) => o.businessId === BIZ);
+    assert.equal(ours.length, 1);
+    assert.equal(ours[0].origin.id, "guinea");
+    assert.deepEqual(ours[0].arrival, {city: "New York", state: "NY"});
+    assert.equal(ours[0].dropoff.address, "Kaloum, Conakry");
+    assert.deepEqual(reverse.origins.map((o) => o.id), ["guinea"]);
+    const usual = await call("listPackageRequestOptions", {});
+    assert.ok(usual.options.every((o) => o.direction !== "to_us"));
+    const bySlug = await call("listPackageRequestOptions",
+        {direction: "to_us", slug: "dala-bronx"});
+    assert.equal(bySlug.business.acceptRequests, true);
+    assert.equal(bySlug.options.length, 1);
+    assert.equal(await reasonOf(call("listPackageRequestOptions",
+        {direction: "sideways"})), "direction_invalid");
+  });
+
+  it("the US side starts it: no sender.uid, its owner, messages to them, " +
+      "the drop-off message held by its switch", async () => {
+    delete process.env.TO_US_DROPOFF_TEMPLATE;
+    // Not priced from the list: "we got your request" goes to the starter.
+    const data = toUs({pieces: [{kind: "box", description: "Clothes"}],
+      foundVia: "business"});
+    const {requestId} = await call("submitPackageRequest", data, CUSTOMER);
+    const row = await requestDoc(requestId);
+    assert.equal(row.direction, "to_us");
+    assert.equal(row.ownerUid, CUSTOMER);
+    assert.equal(row.sender.uid, undefined);
+    assert.equal(row.shipMode, "air");
+    assert.equal(row.location.id, "to_us_guinea");
+    assert.equal(row.toUs.dropoffMessage.status, "switched_off");
+    assert.equal(row.history[0].byName, "Aissatou Bah");
+    const rows = await rowsOf(requestId);
+    assert.ok(rows.length > 0);
+    assert.ok(rows.every((r) => r.update !== "to_us_dropoff"));
+    for (const r of rows) {
+      assert.equal(r.phone, data.receiver.phoneE164, r.update);
+      assert.equal(r.customerSide, "receiver");
+      assert.equal(r.name, "Aissatou Bah");
+    }
+  });
+
+  it("found on Laawol (numbers hidden), the message still reaches the " +
+      "person who started it", async () => {
+    connectWhatsApp();
+    try {
+      const data = toUs({pieces: [{kind: "box", description: "Clothes"}]});
+      const {requestId} = await call("submitPackageRequest", data, CUSTOMER);
+      const row = await requestDoc(requestId);
+      assert.equal(row.contactSealed, true);
+      assert.equal(row.receiver.phoneE164, "");
+      const rowId = `req_${requestId}_request_received`;
+      const queued = (await db.collection("containerUpdates").doc(rowId)
+          .get()).data();
+      assert.equal(queued.phone, "");
+      fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.TOUS"}]}});
+      await deliver(rowId);
+      assert.equal(whatsappCalls.length, 1);
+      assert.equal(whatsappCalls[0].to, data.receiver.phoneE164.slice(1));
+      assert.deepEqual(whatsappCalls[0].template.components[0].parameters
+          .map((p) => p.text).slice(0, 4), ["Aissatou Bah", "Dala Shipping",
+        "1 box", "New York, United States"]);
+    } finally {
+      disconnectWhatsApp();
+    }
+  });
+
+  it("with the switch on the sender in Guinea gets a row; switched off " +
+      "again before sending, it is held", async () => {
+    process.env.TO_US_DROPOFF_TEMPLATE = "on";
+    connectWhatsApp();
+    let requestId;
+    try {
+      ({requestId} = await call("submitPackageRequest", toUs(), CUSTOMER));
+    } finally {
+      delete process.env.TO_US_DROPOFF_TEMPLATE;
+    }
+    assert.equal((await requestDoc(requestId)).toUs.dropoffMessage.status,
+        "queued");
+    const dropoff = (await rowsOf(requestId))
+        .find((r) => r.update === "to_us_dropoff");
+    assert.ok(dropoff);
+    assert.equal(dropoff.phone, "+224620000099");
+    assert.equal(dropoff.customerSide, "sender");
+    assert.equal(dropoff.status, "queued");
+    fakeWhatsApp({status: 200, body: {messages: [{id: "wamid.x"}]}});
+    try {
+      await deliver(dropoff.id);
+    } finally {
+      disconnectWhatsApp();
+    }
+    assert.equal(whatsappCalls.length, 0, "never sent while off");
+    const after = (await db.collection("containerUpdates").doc(dropoff.id)
+        .get()).data();
+    assert.equal(after.status, "skipped");
+  });
+
+  it("the Guinea side starts it: no drop-off message is needed", async () => {
+    const {requestId} = await call("submitPackageRequest",
+        toUs({startedBy: "sender", payer: "sender", foundVia: "business",
+          sender: {name: "Mamadou Bah", phoneE164: "+224620000098"},
+          pieces: [{kind: "box", description: "Clothes"}]}),
+        `anon-to-us-${keys}`, ANON);
+    const row = await requestDoc(requestId);
+    assert.equal(row.toUs.dropoffMessage.status, "not_needed");
+    assert.equal(row.ownerUid, undefined, "anonymous: no owner");
+    const rows = await rowsOf(requestId);
+    assert.deepEqual(rows.map((r) => r.update), ["request_received"]);
+    assert.equal(rows[0].phone, "+224620000098");
+    assert.equal(rows[0].customerSide, "sender");
+  });
+
+  it("refuses an ask, sea and a business without the route", async () => {
+    assert.equal(await reasonOf(call("submitPackageRequest",
+        toUs({ask: true}), CUSTOMER)), "to_us_ask_unavailable");
+    assert.equal(await reasonOf(call("submitPackageRequest",
+        toUs({shipMode: "sea"}), CUSTOMER)), "ship_mode_invalid");
+    assert.equal(await reasonOf(call("submitPackageRequest",
+        toUs({businessId: OTHER_BIZ}), CUSTOMER)), "to_us_route_unavailable");
+  });
+
+  it("an old client is asked to update; a new one sees the route", async () => {
+    const {requestId} = await call("submitPackageRequest", toUs(), CUSTOMER);
+    const {token} = await requestDoc(requestId);
+    assert.equal(await reasonOf(call("getPackageRequestByToken", {token})),
+        "update_required");
+    const {request: page} = await call("getPackageRequestByToken",
+        {token, directions: ["to_us"]});
+    assert.equal(page.direction, "to_us");
+    assert.equal(page.toUs.arrival.city, "New York");
+    assert.equal(page.receiverCity, "Phoenix");
+  });
+
+  it("staff with containers choose pickup or mail it on", async () => {
+    const {requestId} = await call("submitPackageRequest", toUs(), CUSTOMER);
+    const out = await staff("setPackageRequestSettings", {
+      action: "to_us_handover", requestId, mode: "mail", mailCents: 2500,
+      note: "USPS"}, MARIAMA);
+    assert.equal(out.handover.mode, "mail");
+    assert.equal(out.handover.mailCents, 2500);
+    const row = await requestDoc(requestId);
+    assert.equal(row.toUs.handover.byName, "Mariama");
+    assert.equal(row.history.at(-1).action, "to_us_handover");
+    assert.equal(await reasonOf(staff("setPackageRequestSettings", {
+      action: "to_us_handover", requestId, mode: "pickup"}, NO_CONTAINERS)),
+    "permission-denied");
+    assert.equal(await reasonOf(staff("setPackageRequestSettings", {
+      action: "to_us_handover", requestId, mode: "drone"}, MARIAMA)),
+    "handover_invalid");
+    const plain = await submit();
+    assert.equal(await reasonOf(staff("setPackageRequestSettings", {
+      action: "to_us_handover", requestId: plain.requestId, mode: "pickup"},
+    MARIAMA)), "not_to_us");
+  });
+
+  it("Received makes an air line that carries the route", async () => {
+    const {requestId} = await call("submitPackageRequest", toUs(), CUSTOMER);
+    const received = await staff("receivePackageRequest", {requestId,
+      pieces: [{id: "p1", priceCents: 4000}]}, MARIAMA);
+    const line = (await db.collection("containerLines")
+        .doc(received.lineId).get()).data();
+    assert.equal(line.direction, "to_us");
+    assert.equal(line.shipMode, "air");
+    assert.equal(line.payer, "receiver");
+    assert.equal(line.customerPhone, "+224620000099");
+  });
 });

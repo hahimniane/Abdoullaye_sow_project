@@ -37,6 +37,22 @@ const INBOX_MODE = Object.freeze({
   BUSINESSES: "businesses",
 });
 
+/**
+ * Meta's own accounts (system senders). Meta's official "WhatsApp Business"
+ * account writes to our numbers about the account itself (policy, billing,
+ * verification): a message from it is kept in the thread so staff can read
+ * it, but nobody is waiting for an answer - it is never counted as waiting,
+ * never reminded and never auto-replied (owner, 2026-12-19). The webhook
+ * payload has no documented marker for an official account (the profile
+ * name alone proves nothing: anyone can call themselves "WhatsApp
+ * Business"), so the number decides. Add a number here when Meta writes
+ * from another one; test/whatsapp-inbox.test.js pins the list.
+ */
+const SYSTEM_SENDER_PHONES = Object.freeze([
+  // Profile name "WhatsApp Business", seen in Laawol's inbox 2026-12-19.
+  "+16465894168",
+]);
+
 /** Conversation states shown to staff. */
 const CONVERSATION_STATE = Object.freeze({
   NEEDS_REPLY: "needs_reply",
@@ -86,6 +102,17 @@ const ENGLISH_MARKERS = new RegExp("\\b(" + [
 function phoneFromWa(value) {
   const digits = String(value ?? "").replace(/\D/g, "");
   return digits ? `+${digits}` : "";
+}
+
+/**
+ * Whether a number is one of Meta's own accounts (SYSTEM_SENDER_PHONES).
+ *
+ * @param {unknown} value A phone or WhatsApp id, in any format.
+ * @return {boolean} True for a system sender.
+ */
+function isSystemSender(value) {
+  const phone = phoneFromWa(value);
+  return Boolean(phone) && SYSTEM_SENDER_PHONES.includes(phone);
 }
 
 /**
@@ -719,6 +746,8 @@ module.exports = {
   INBOX_MODE,
   CONVERSATION_STATE,
   DELIVERY_RANK,
+  SYSTEM_SENDER_PHONES,
+  isSystemSender,
   phoneFromWa,
   conversationId,
   verifyTokenFor,

@@ -40,6 +40,15 @@ function planBackfill(rows, nowMs) {
   for (const {id, data} of rows) {
     const conv = {...data};
     inboxes.add(String(conv.inbox || conv.businessId || wa.LAAWOL_INBOX));
+    // Meta's own account (wa.SYSTEM_SENDER_PHONES) never waits: a
+    // conversation still open from before the rule is marked done.
+    if (waiting.isSystemConversation(conv) &&
+        (waiting.stateOf(conv) === wa.CONVERSATION_STATE.NEEDS_REPLY ||
+          conv.systemSender !== true)) {
+      const fields = waiting.systemSenderFields();
+      Object.assign(conv, fields);
+      patches.push({id, fields});
+    }
     if (waiting.isWaiting(conv) && !(Number(conv.waitingSinceMs) > 0)) {
       const since = Number(conv.lastCustomerMessageAtMs) ||
         Number(conv.lastActivityAtMs) || nowMs;

@@ -6,6 +6,29 @@
   "use strict";
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  /* ---- "From": the United States, or Guinea to the USA (by plane). From Guinea the only destination is the USA. ---- */
+  var origin = document.getElementById("homeOrigin");
+  var destination = document.getElementById("homeDestination");
+  if (origin && destination) {
+    var fromUsOptions = destination.innerHTML;
+    var wayTexts = Array.prototype.slice.call(document.querySelectorAll("#pane-package [data-way]"));
+    var showRoute = function () {
+      var toUs = origin.value === "GN";
+      if (toUs === (destination.value === "US")) return;
+      if (toUs) {
+        destination.textContent = "";
+        destination.appendChild(new Option(origin.options[0].text, "US"));
+      } else {
+        destination.innerHTML = fromUsOptions;
+      }
+      wayTexts.forEach(function (node) { node.hidden = (node.getAttribute("data-way") === "to-us") !== toUs; });
+    };
+    origin.addEventListener("change", showRoute);
+    // Back from the form: the browser puts the chosen "From" back by itself.
+    window.addEventListener("pageshow", showRoute);
+    showRoute();
+  }
+
   /* ---- Tabs, with an underline that slides to the chosen one ---- */
   var tabs = Array.prototype.slice.call(document.querySelectorAll(".a-tab"));
   var tabList = document.querySelector(".a-tabs");
