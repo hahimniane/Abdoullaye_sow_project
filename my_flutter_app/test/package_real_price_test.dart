@@ -11,6 +11,7 @@ InsideItem _row(String model, {String condition = '', int quantity = 1}) => (
   id: 'phone',
   quantity: quantity,
   paidCents: 20000,
+  currency: '',
   model: model,
   condition: condition,
 );

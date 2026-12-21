@@ -218,6 +218,19 @@ void main() {
       expect(basket.others.single.name, 'Clothes');
     });
 
+    test('a price paid reads in its own money (Guinea to USA)', () {
+      InsideItem read(Map<String, Object?> extra) => InsideView.from({
+        'electronics': [
+          {'id': 'phone', 'quantity': 1, 'paidCents': 800000000, ...extra},
+        ],
+      })!.electronics.single;
+      final francs = read({'currency': 'GNF'});
+      expect(InsideView.paidText(francs, 'en'), '8,000,000 GNF');
+      expect(InsideView.paidText(francs, 'fr'), '8\u00a0000\u00a0000 GNF');
+      expect(InsideView.paidText(read({}), 'fr'), r'$8,000,000');
+      expect(read({'currency': 'EUR'}).currency, '');
+    });
+
     test('staff read what the server stored', () {
       final piece = RequestPiece.fromMap({
         'id': 'p1',

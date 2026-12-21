@@ -84,7 +84,7 @@ class NumbersOnlyFormatter extends TextInputFormatter {
             if (row.condition == 'new') l10n.insStateNew,
             if (row.condition == 'used') l10n.insStateUsed,
           ].join(' · '),
-          InsideView.dollars(row.paidCents),
+          InsideView.paidText(row, l10n.localeName),
         ),
     ],
     goods: inside.goodsLine(label),

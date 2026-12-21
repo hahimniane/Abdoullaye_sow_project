@@ -283,10 +283,13 @@ class InsideDraft {
 
 /// One electronic row of a stored `inside`; [model] is '' when not typed,
 /// [condition] `new`, `used` or '' (an app from before it was asked).
+/// [currency] is `GNF` when [paidCents] are hundredths of a Guinean franc
+/// (Guinea -> USA, docs/GUINEA_TO_USA.md section 12), else '' = dollars.
 typedef InsideItem = ({
   String id,
   int quantity,
   int paidCents,
+  String currency,
   String model,
   String condition,
 });
@@ -339,6 +342,7 @@ class InsideView {
           id: id,
           quantity: q.toInt(),
           paidCents: p.toInt(),
+          currency: e['currency'] == 'GNF' ? 'GNF' : '',
           model: m is String ? m.trim() : '',
           condition: insideConditions.contains(e['condition'])
               ? e['condition'] as String
@@ -377,6 +381,17 @@ class InsideView {
 
   /// "\$900", "\$1,200.50".
   static String dollars(int cents) => _dollars(cents);
+
+  /// A price paid in its money: "\$900", or "8,000,000 GNF" ("8 000 000 GNF"
+  /// in French): the website's paidText.
+  static String paidText(InsideItem row, String lang) {
+    if (row.currency != 'GNF') return _dollars(row.paidCents);
+    final francs = (row.paidCents / 100).round().toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+$)'),
+      (m) => '${m[1]}${lang.startsWith('fr') ? '\u00a0' : ','}',
+    );
+    return '$francs GNF';
+  }
 
   /// "2 × Phone" or "Phone".
   static String itemName(InsideItem row, InsideLabel label) {
