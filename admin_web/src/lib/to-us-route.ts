@@ -241,6 +241,20 @@ export function arrivalCities(options: readonly Pick<ToUsOption, "arrival">[]): 
 // The customer's draft.
 // ---------------------------------------------------------------------------
 
+/**
+ * Did the customer already start the USA -> Africa form (so "which way?" is not asked)? A country they chose, a later
+ * step or a kept form says yes. The one country a business's own link fills in by itself (`filledCountry`) does not:
+ * Keetah Wayz's link hid the Guinea -> USA choice that way (12/20/2026).
+ */
+export function fromUsStarted(form: { countryId: string; filledCountry: string; step: string; resuming: boolean }): boolean {
+  return (form.countryId !== "" && form.countryId !== form.filledCountry) || form.step !== "where" || form.resuming;
+}
+
+/** A link that already says "from Guinea" (`?from=GN`, the homepage's "From" box): the form opens on this route. */
+export function linkedToUs(search: string): boolean {
+  return String(new URLSearchParams(search).get("from") ?? "").trim().toUpperCase() === "GN";
+}
+
 export type Side = "sender" | "receiver";
 export type ToUsStep = "who" | "guinea" | "usa" | "pays" | "items" | "prices" | "business" | "review";
 

@@ -21,7 +21,7 @@ import { PhotoLaterBlock } from "@/components/photo-later-block";
 import { PhotoReminderDialog } from "@/components/photo-reminder-dialog";
 import { CatalogItemRows, OtherLineCard, WeightCategoriesGroup, fieldFlags } from "@/components/package-items";
 import { DirectionChoice, ToUsRequestForm } from "@/components/to-us-request-form";
-import { readToUsAnswer, takeToUsDraft, toUsCacheKey, type ToUsAnswer, type ToUsDraft, type ToUsStep } from "@/lib/to-us-route";
+import { fromUsStarted, linkedToUs, readToUsAnswer, takeToUsDraft, toUsCacheKey, type ToUsAnswer, type ToUsDraft, type ToUsStep } from "@/lib/to-us-route";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { functions } from "@/lib/firebase";
 import { phoneCountryForDestination } from "@/lib/container-manifest";
@@ -412,12 +412,18 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   });
   // "" until the customer answers (a country tapped or a kept form answers "From the USA"); "choose" after Back.
   const [direction, setDirection] = useState<"" | "choose" | "from_us" | "to_us">("");
+  // A business's own link with one country fills it in by itself: that is not the customer's answer.
+  const [filledCountry, setFilledCountry] = useState("");
+  const [toUsFailed, setToUsFailed] = useState(false);
   const [toUsKept, setToUsKept] = useState<{ draft: ToUsDraft; step: ToUsStep } | null>(null);
   useEffect(() => {
     // A language switch reloaded the page in the middle of a Guinea -> USA form: it comes back where it was.
     const kept = takeToUsDraft(deviceStorage(), Date.now());
     if (kept) {
       setToUsKept(kept);
+      setDirection("to_us");
+    } else if (linkedToUs(window.location.search)) {
+      // The homepage's "From: Guinea" already answered it.
       setDirection("to_us");
     }
   }, []);
@@ -433,6 +439,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       })
       .catch(() => {
         // The other direction still works; the choice just is not offered.
+        if (active) setToUsFailed(true);
       });
     return () => {
       active = false;
@@ -456,12 +463,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setNamesHidden(!result.business && (result as { namesHidden?: unknown }).namesHidden === true);
       if (result.business) {
         const countries = [...new Set(list.map((o) => o.country.id))];
-        setDraft((d) => ({ ...d, businessId: result.business?.businessId ?? "", countryId: countries.length === 1 ? countries[0] : d.countryId }));
+        const only = countries.length === 1 ? countries[0] : "";
+        setFilledCountry(only);
+        setDraft((d) => ({ ...d, businessId: result.business?.businessId ?? "", countryId: only || d.countryId }));
       }
       // The homepage's "Compare available providers" (?to=GN) opens on that
       // destination; the customer can still change it. A link to a country
       // nobody ships to yet opens its waiting-list form.
-      const linked = typeof window === "undefined" ? "" : linkedStartCountry(window.location.search, list, Boolean(result.business));
+      const linked = typeof window === "undefined" || linkedToUs(window.location.search) ? "" : linkedStartCountry(window.location.search, list, Boolean(result.business));
       if (linked) setDraft((d) => (d.countryId ? d : { ...d, countryId: linked }));
     };
     // The last answer on this device shows at once; the fresh one replaces it
@@ -2498,8 +2507,17 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const photoCopy = photoReminder ? photoReminderCopy(photoReminder.titles, lang) : null;
   const anyPhoto = draft.lines.some((line) => hasPhotos(line) && line.photos.length > 0);
   // Which way the package goes: asked first when the route exists, until the customer started the other form.
-  const startedFromUs = draft.countryId !== "" || step !== "where" || resume !== null;
+  const startedFromUs = fromUsStarted({ countryId: draft.countryId, filledCountry, step, resuming: resume !== null });
   const way = !toUsOffered ? "from_us" : direction === "" ? (startedFromUs ? "from_us" : "choose") : direction;
+  if (direction === "to_us" && toUs === null && !toUsFailed) {
+    // Opened from "From: Guinea" and the route is still loading: never flash the other form.
+    return (
+      <div className="customer-service-loading" role="status">
+        <span className="loading-spinner" />
+        Loading businesses...
+      </div>
+    );
+  }
   if (way === "to_us" && toUs && toUsOffered) {
     return (
       <ToUsRequestForm

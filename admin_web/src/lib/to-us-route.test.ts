@@ -16,6 +16,8 @@ import {
   contentsLines,
   contentsProblems,
   emptyContents,
+  fromUsStarted,
+  linkedToUs,
   mailingPayerText,
   mapsLink,
   pricesProblems,
@@ -561,4 +563,32 @@ test("a guest does not learn which company it is before it answers", () => {
 test("the request page shows the Guinea office once, not again in the US drop-off block", () => {
   const page = readFileSync(new URL("../components/package-estimate-page.tsx", import.meta.url), "utf8");
   assert.match(page, /open && !toUs && request\.handoff === "bring_in" && location/);
+});
+
+test("which way is still asked when a business's own link filled in its only country", () => {
+  const form = { countryId: "", filledCountry: "", step: "where", resuming: false };
+  assert.equal(fromUsStarted(form), false);
+  assert.equal(fromUsStarted({ ...form, countryId: "guinea", filledCountry: "guinea" }), false);
+  assert.equal(fromUsStarted({ ...form, countryId: "guinea" }), true, "a country the customer tapped");
+  assert.equal(fromUsStarted({ ...form, countryId: "sierra-leone", filledCountry: "guinea" }), true);
+  assert.equal(fromUsStarted({ ...form, countryId: "guinea", filledCountry: "guinea", step: "items" }), true);
+  assert.equal(fromUsStarted({ ...form, resuming: true }), true, "a kept form is offered first");
+});
+
+test("the request form marks the country it fills in by itself", () => {
+  const source = readFileSync(new URL("../components/package-request-form.tsx", import.meta.url), "utf8");
+  assert.match(source, /setFilledCountry\(only\)/);
+  assert.match(source, /fromUsStarted\(\{ countryId: draft\.countryId, filledCountry, step, resuming: resume !== null \}\)/);
+});
+
+test("the homepage's From box: Guinea opens this route, in both languages", () => {
+  assert.equal(linkedToUs("?lang=en&service=barrel&from=GN&to=US"), true);
+  assert.equal(linkedToUs("?from=gn"), true);
+  assert.equal(linkedToUs("?lang=en&service=barrel&from=US&to=GN"), false);
+  assert.equal(linkedToUs("?service=barrel&to=GN"), false);
+  for (const file of ["index.html", "index-en.html"]) {
+    const page = readFileSync(new URL(`../../../public_site/${file}`, import.meta.url), "utf8");
+    assert.match(page, /<select id="homeOrigin" name="from">\s*<option value="US">[^<]+<\/option>\s*<option value="GN">/, file);
+    assert.ok(page.includes(file === "index.html" ? ">En avion seulement. Rien à payer maintenant.<" : ">By plane only. Nothing to pay now.<"), file);
+  }
 });

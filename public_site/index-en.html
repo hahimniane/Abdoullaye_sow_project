@@ -115,10 +115,15 @@
           <form class="a-book-pane" id="pane-package" role="tabpanel" aria-labelledby="tab-package" action="https://customer.laawoldigital.com/" method="get"><input type="hidden" name="lang" value="en" />
             <input type="hidden" name="service" value="barrel" />
             <div class="a-fields">
-              <div class="a-field">
+              <label class="a-field" for="homeOrigin">
                 <span class="a-field-label">From</span>
-                <span class="a-input a-input-static">United States</span>
-              </div>
+                <span class="a-input">
+                  <select id="homeOrigin" name="from">
+                    <option value="US">United States</option>
+                    <option value="GN">Guinea</option>
+                  </select><svg class="a-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                </span>
+              </label>
               <label class="a-field" for="homeDestination">
                 <span class="a-field-label">Destination</span>
                 <span class="a-input">
@@ -129,8 +134,9 @@
                 </span>
               </label>
             </div>
-            <button class="a-book-btn" type="submit">Compare businesses <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-            <p class="a-book-note">No obligation. See the available businesses before you book.</p>
+            <button class="a-book-btn" type="submit"><span data-way="from-us">Compare businesses</span><span data-way="to-us" hidden>Send a package</span> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <p class="a-book-note" data-way="from-us">No obligation. See the available businesses before you book.</p>
+            <p class="a-book-note" data-way="to-us" hidden>By plane only. Nothing to pay now.</p>
           </form>
         <div class="a-book-pane" id="pane-cars" role="tabpanel" aria-labelledby="tab-cars" hidden>
           <p class="a-book-text">Cars from verified businesses, with photos and prices.</p>
@@ -340,7 +346,7 @@
   <script src="assets/chat.js?v=9" defer></script>
   <script src="assets/i18n.js?v=25"></script>
   <script src="assets/content.js?v=13"></script>
-  <script src="assets/site.js?v=3" defer></script>
+  <script src="assets/site.js?v=4" defer></script>
   <script src="assets/story.js?v=5" defer></script>
 </body>
 </html>

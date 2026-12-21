@@ -406,6 +406,7 @@
     "From": "Départ",
     "Compare businesses": "Comparer les entreprises",
     "No obligation. See the available businesses before you book.": "Sans engagement. Voyez les entreprises disponibles avant de réserver.",
+    "By plane only. Nothing to pay now.": "En avion seulement. Rien à payer maintenant.",
     "See the routes": "Voir les trajets",
     "By sea · ~21–28 days": "Par mer · ~21–28 jours",
     "By sea · ~24–31 days": "Par mer · ~24–31 jours",
