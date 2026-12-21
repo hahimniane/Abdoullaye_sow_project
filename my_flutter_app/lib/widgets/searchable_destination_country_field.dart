@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../data/country_catalog.dart'
+    show foldForSearch, localizedCountryNameById;
 import '../l10n/app_localizations.dart';
 import '../models/destination_country.dart';
+
+/// The country's name in the person's language: "Guinée" on a French phone.
+String _nameOf(DestinationCountry country, Locale locale) =>
+    localizedCountryNameById(country.id, country.name, locale);
 
 class SearchableDestinationCountryField extends StatelessWidget {
   const SearchableDestinationCountryField({
@@ -85,12 +91,25 @@ class _DestinationCountrySheetState extends State<_DestinationCountrySheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final normalizedQuery = _query.trim().toLowerCase();
-    final filtered = widget.countries.where((country) {
-      if (normalizedQuery.isEmpty) return true;
-      return country.name.toLowerCase().contains(normalizedQuery) ||
-          country.displayCode.toLowerCase().contains(normalizedQuery);
-    }).toList();
+    final locale = Localizations.localeOf(context);
+    final query = foldForSearch(_query.trim());
+    // Found by the name shown, by the English name and by the code, with or
+    // without accents: "Guinée", "guinee", "Guinea" and "GN" are one country.
+    final filtered = [
+      for (final country in widget.countries)
+        if (query.isEmpty ||
+            foldForSearch(_nameOf(country, locale)).contains(query) ||
+            foldForSearch(country.name).contains(query) ||
+            foldForSearch(country.displayCode).contains(query))
+          country,
+    ];
+    if (locale.languageCode == 'fr') {
+      filtered.sort(
+        (a, b) => foldForSearch(
+          _nameOf(a, locale),
+        ).compareTo(foldForSearch(_nameOf(b, locale))),
+      );
+    }
 
     return FractionallySizedBox(
       heightFactor: 0.78,
@@ -101,7 +120,7 @@ class _DestinationCountrySheetState extends State<_DestinationCountrySheet> {
             child: TextField(
               autofocus: true,
               decoration: InputDecoration(
-                hintText: l10n.searchDestinationCountry,
+                hintText: l10n.prqSearchCountry,
                 prefixIcon: const Icon(Icons.search),
               ),
               onChanged: (value) => setState(() => _query = value),
@@ -109,7 +128,7 @@ class _DestinationCountrySheetState extends State<_DestinationCountrySheet> {
           ),
           Expanded(
             child: filtered.isEmpty
-                ? Center(child: Text(l10n.noDestinationCountriesMatch))
+                ? Center(child: Text(l10n.noMatchFor(_query.trim())))
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
                     itemCount: filtered.length,
@@ -121,7 +140,7 @@ class _DestinationCountrySheetState extends State<_DestinationCountrySheet> {
                           country.flagEmoji,
                           style: const TextStyle(fontSize: 24),
                         ),
-                        title: Text(country.name),
+                        title: Text(_nameOf(country, locale)),
                         subtitle: country.displayCode.isEmpty
                             ? null
                             : Text(country.displayCode),
@@ -146,13 +165,16 @@ class _CountryOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = _nameOf(country, Localizations.localeOf(context));
     return Row(
       children: [
         Text(country.flagEmoji, style: const TextStyle(fontSize: 20)),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            country.displayNameWithCode,
+            country.displayCode.isEmpty
+                ? name
+                : '$name (${country.displayCode})',
             overflow: TextOverflow.ellipsis,
           ),
         ),
