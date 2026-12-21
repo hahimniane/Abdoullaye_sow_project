@@ -30,11 +30,11 @@ export function RequestInsideDetail({ piece, lang }: { piece: unknown; lang: "en
           )}
         </span>
       ))}
-      {lines.goods && (
+      {(lines.goods || lines.weight) && (
         <span className="pkq-inside-line">
-          <strong data-no-translate>{lines.goods}</strong>
+          {lines.goods && <strong data-no-translate>{lines.goods}</strong>}
           <small className="pkq-muted">
-            {lines.weight && <span data-no-translate>{`${lines.weight} · `}</span>}
+            {lines.weight ? <span data-no-translate>{`${lines.weight} · `}</span> : <><span>The customer did not give the weight.</span>{" "}</>}
             <span>Weigh it at drop-off.</span>
           </small>
         </span>

@@ -775,6 +775,7 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   quantity_invalid: "Enter how many (1 to 50).",
   weight_invalid: "Enter the weight in pounds (0.1 to 2,000).",
   weight_kg_invalid: "Enter the weight in kilos (0.1 to 900).",
+  weight_required: "Say how heavy it is, or tap I don’t know.",
   unit_invalid: "Choose pounds or kilos.",
   category_invalid: "Choose what kind of goods it is.",
   box_size_invalid: "Choose a box size.",
