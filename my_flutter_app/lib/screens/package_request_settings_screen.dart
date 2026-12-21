@@ -379,7 +379,10 @@ class _PackageRequestSettingsScreenState
     final saved = _saved ?? const PackageRequestSettings();
     final edit = widget.canEdit && _busy.isEmpty;
     final link = saved.requestLink;
-    return ListView(
+    // Not a ListView: it throws away the sections scrolled off the screen. The
+    // Guinea to USA one then loads again at another height, which jumped the
+    // page back down on every scroll up, and lost what was typed in it.
+    return SingleChildScrollView(
       key: const Key('request-settings'),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -387,406 +390,426 @@ class _PackageRequestSettingsScreenState
         AppSpacing.lg,
         48,
       ),
-      children: [
-        if (!widget.canEdit)
-          RequestBanner(
-            key: const Key('settings-owner-only'),
-            text: l10n.prqOwnerOnly,
-            icon: Icons.lock_outline,
-            color: AppColors.muted,
-          ),
-        RequestCard(
-          child: SwitchListTile.adaptive(
-            key: const Key('settings-accept'),
-            contentPadding: EdgeInsets.zero,
-            value: _accept,
-            onChanged: edit ? (v) => setState(() => _accept = v) : null,
-            title: Text(
-              l10n.prqAccept,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!widget.canEdit)
+            RequestBanner(
+              key: const Key('settings-owner-only'),
+              text: l10n.prqOwnerOnly,
+              icon: Icons.lock_outline,
+              color: AppColors.muted,
             ),
-            subtitle: Text(
-              l10n.prqAcceptNote,
-              style: const TextStyle(fontSize: 12.5),
-            ),
-          ),
-        ),
-        RequestSectionTitle(l10n.prqLinkTitle),
-        RequestCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                link.isEmpty ? l10n.prqLinkNone : link,
-                key: const Key('settings-link'),
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: link.isEmpty ? FontWeight.w400 : FontWeight.w700,
-                  color: link.isEmpty ? AppColors.muted : AppColors.cobaltDeep,
+          RequestCard(
+            child: SwitchListTile.adaptive(
+              key: const Key('settings-accept'),
+              contentPadding: EdgeInsets.zero,
+              value: _accept,
+              onChanged: edit ? (v) => setState(() => _accept = v) : null,
+              title: Text(
+                l10n.prqAccept,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              if (link.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    OutlinedButton.icon(
-                      key: const Key('settings-copy'),
-                      onPressed: () => _copy(link),
-                      icon: const Icon(Icons.copy, size: 16),
-                      label: Text(l10n.prqCopy),
-                    ),
-                    OutlinedButton.icon(
-                      key: const Key('settings-share'),
-                      onPressed: () => _share(link),
-                      icon: const Icon(Icons.ios_share, size: 16),
-                      label: Text(l10n.prqShare),
-                    ),
-                    OutlinedButton.icon(
-                      key: const Key('settings-qr'),
-                      onPressed: _busy.isEmpty ? _showQr : null,
-                      icon: _busy == 'qr'
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.qr_code_2, size: 16),
-                      label: Text(l10n.prqShowQr),
-                    ),
-                  ],
-                ),
-              ],
-              if (widget.canEdit) ...[
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  key: const Key('settings-slug'),
-                  controller: _slug,
-                  enabled: edit && saved.slugEditable,
-                  maxLength: 40,
-                  autocorrect: false,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9-]')),
-                  ],
-                  onChanged: (_) => setState(
-                    () =>
-                        _errors = {..._errors}
-                          ..removeAll(const ['slug_invalid', 'slug_taken']),
-                  ),
-                  decoration: InputDecoration(
-                    labelText: l10n.prqSlugField,
-                    helperText: saved.slugEditable
-                        ? l10n.prqSlugHint
-                        : l10n.prqSlugLocked,
-                    helperMaxLines: 2,
-                    counterText: '',
-                    errorText: _errors.contains('slug_invalid')
-                        ? l10n.prqErrSlugInvalid
-                        : _errors.contains('slug_taken')
-                        ? l10n.prqErrSlugTaken
-                        : _errors.contains('slug_locked')
-                        ? l10n.prqSlugLocked
-                        : null,
-                    errorMaxLines: 2,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (widget.receiptModes != null) ...[
-          RequestSectionTitle(l10n.prcSettingsTitle),
-          PackageReceiptModeCard(
-            businessId: widget.businessId,
-            canEdit: widget.canEdit,
-            source: widget.receiptModes!,
-          ),
-        ],
-        if (widget.priceModes != null)
-          PackagePriceModeCard(
-            businessId: widget.businessId,
-            canEdit: widget.canEdit,
-            source: widget.priceModes!,
-          ),
-        if (widget.toUsService != null)
-          ToUsRouteSettings(
-            businessId: widget.businessId,
-            canEdit: widget.canEdit,
-            service: widget.toUsService!,
-          ),
-        RequestSectionTitle(l10n.prqHoursTitle),
-        Text(
-          l10n.prqHoursHint,
-          style: const TextStyle(
-            fontSize: 12.5,
-            height: 1.35,
-            color: AppColors.muted,
-          ),
-        ),
-        if (_errors.contains('hours_invalid'))
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              l10n.prqErrHoursInvalid,
-              key: const Key('settings-hours-error'),
-              style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+              subtitle: Text(
+                l10n.prqAcceptNote,
+                style: const TextStyle(fontSize: 12.5),
+              ),
             ),
           ),
-        const SizedBox(height: AppSpacing.sm),
-        for (final place in _places)
+          RequestSectionTitle(l10n.prqLinkTitle),
           RequestCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  place.title.isEmpty ? l10n.prqHeadquarters : place.title,
-                  style: const TextStyle(
+                  link.isEmpty ? l10n.prqLinkNone : link,
+                  key: const Key('settings-link'),
+                  style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    fontWeight: link.isEmpty
+                        ? FontWeight.w400
+                        : FontWeight.w700,
+                    color: link.isEmpty
+                        ? AppColors.muted
+                        : AppColors.cobaltDeep,
                   ),
                 ),
-                RequestHoursEditor(
-                  keyPrefix: 'settings-day:${place.id}',
-                  week: _weekOf(place.id),
-                  enabled: edit,
-                  onChanged: (week) => _setWeek(place.id, week),
-                ),
+                if (link.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      OutlinedButton.icon(
+                        key: const Key('settings-copy'),
+                        onPressed: () => _copy(link),
+                        icon: const Icon(Icons.copy, size: 16),
+                        label: Text(l10n.prqCopy),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('settings-share'),
+                        onPressed: () => _share(link),
+                        icon: const Icon(Icons.ios_share, size: 16),
+                        label: Text(l10n.prqShare),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('settings-qr'),
+                        onPressed: _busy.isEmpty ? _showQr : null,
+                        icon: _busy == 'qr'
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.qr_code_2, size: 16),
+                        label: Text(l10n.prqShowQr),
+                      ),
+                    ],
+                  ),
+                ],
+                if (widget.canEdit) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    key: const Key('settings-slug'),
+                    controller: _slug,
+                    enabled: edit && saved.slugEditable,
+                    maxLength: 40,
+                    autocorrect: false,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'[a-zA-Z0-9-]'),
+                      ),
+                    ],
+                    onChanged: (_) => setState(
+                      () =>
+                          _errors = {..._errors}
+                            ..removeAll(const ['slug_invalid', 'slug_taken']),
+                    ),
+                    decoration: InputDecoration(
+                      labelText: l10n.prqSlugField,
+                      helperText: saved.slugEditable
+                          ? l10n.prqSlugHint
+                          : l10n.prqSlugLocked,
+                      helperMaxLines: 2,
+                      counterText: '',
+                      errorText: _errors.contains('slug_invalid')
+                          ? l10n.prqErrSlugInvalid
+                          : _errors.contains('slug_taken')
+                          ? l10n.prqErrSlugTaken
+                          : _errors.contains('slug_locked')
+                          ? l10n.prqSlugLocked
+                          : null,
+                      errorMaxLines: 2,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-        RequestSectionTitle(l10n.prqPickupSettingsTitle),
-        RequestCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SwitchListTile.adaptive(
-                key: const Key('settings-pickup'),
-                contentPadding: EdgeInsets.zero,
-                value: _pickup,
-                onChanged: edit
-                    ? (v) => setState(() {
-                        _pickup = v;
-                        _errors = {..._errors}..remove('pickup_areas_required');
-                      })
-                    : null,
-                title: Text(
-                  l10n.prqPickupSettingsTitle,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: Text(
-                  l10n.prqPickupSettingsNote,
-                  style: const TextStyle(fontSize: 12.5),
-                ),
+          if (widget.receiptModes != null) ...[
+            RequestSectionTitle(l10n.prcSettingsTitle),
+            PackageReceiptModeCard(
+              businessId: widget.businessId,
+              canEdit: widget.canEdit,
+              source: widget.receiptModes!,
+            ),
+          ],
+          if (widget.priceModes != null)
+            PackagePriceModeCard(
+              businessId: widget.businessId,
+              canEdit: widget.canEdit,
+              source: widget.priceModes!,
+            ),
+          if (widget.toUsService != null)
+            ToUsRouteSettings(
+              businessId: widget.businessId,
+              canEdit: widget.canEdit,
+              service: widget.toUsService!,
+            ),
+          RequestSectionTitle(l10n.prqHoursTitle),
+          Text(
+            l10n.prqHoursHint,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.35,
+              color: AppColors.muted,
+            ),
+          ),
+          if (_errors.contains('hours_invalid'))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l10n.prqErrHoursInvalid,
+                key: const Key('settings-hours-error'),
+                style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
               ),
-              if (_pickup)
-                TextField(
-                  key: const Key('settings-areas'),
-                  controller: _areas,
-                  enabled: edit,
-                  maxLength: requestMaxAreas,
-                  minLines: 1,
-                  maxLines: 3,
-                  onChanged: (_) => setState(
-                    () =>
-                        _errors = {..._errors}..remove('pickup_areas_required'),
+            ),
+          const SizedBox(height: AppSpacing.sm),
+          for (final place in _places)
+            RequestCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    place.title.isEmpty ? l10n.prqHeadquarters : place.title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
                   ),
-                  decoration: InputDecoration(
-                    labelText: l10n.prqAreas,
-                    hintText: l10n.prqAreasHint,
-                    counterText: '',
-                    errorText: _errors.contains('pickup_areas_required')
-                        ? l10n.prqErrPickupAreas
+                  RequestHoursEditor(
+                    keyPrefix: 'settings-day:${place.id}',
+                    week: _weekOf(place.id),
+                    enabled: edit,
+                    onChanged: (week) => _setWeek(place.id, week),
+                  ),
+                ],
+              ),
+            ),
+          RequestSectionTitle(l10n.prqPickupSettingsTitle),
+          RequestCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile.adaptive(
+                  key: const Key('settings-pickup'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _pickup,
+                  onChanged: edit
+                      ? (v) => setState(() {
+                          _pickup = v;
+                          _errors = {..._errors}
+                            ..remove('pickup_areas_required');
+                        })
+                      : null,
+                  title: Text(
+                    l10n.prqPickupSettingsTitle,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    l10n.prqPickupSettingsNote,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+                if (_pickup)
+                  TextField(
+                    key: const Key('settings-areas'),
+                    controller: _areas,
+                    enabled: edit,
+                    maxLength: requestMaxAreas,
+                    minLines: 1,
+                    maxLines: 3,
+                    onChanged: (_) => setState(
+                      () =>
+                          _errors = {..._errors}
+                            ..remove('pickup_areas_required'),
+                    ),
+                    decoration: InputDecoration(
+                      labelText: l10n.prqAreas,
+                      hintText: l10n.prqAreasHint,
+                      counterText: '',
+                      errorText: _errors.contains('pickup_areas_required')
+                          ? l10n.prqErrPickupAreas
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          RequestCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile.adaptive(
+                  key: const Key('settings-pay-now'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _payNow,
+                  onChanged: edit ? (v) => setState(() => _payNow = v) : null,
+                  title: Text(
+                    l10n.payNowSwitchTitle,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    l10n.payNowSwitchNote,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+                if (_payNow && _payNowChargeType.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      _payNowChargeType == 'direct'
+                          ? l10n.payNowChargeDirect
+                          : l10n.payNowChargePlatform,
+                      key: const Key('settings-pay-now-charge'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (widget.canEdit)
+            PayNowPayoutsPanel(
+              businessId: widget.businessId,
+              service: widget.payouts,
+            ),
+          // Bargaining (docs/ASK_DISCOUNT.md): on/off and how far down a
+          // customer may ask.
+          RequestSectionTitle(l10n.brgSettingTitle),
+          if (_noticeShown)
+            RequestBanner(
+              key: const Key('settings-bargain-notice'),
+              text: l10n.brgNotice,
+              icon: Icons.sell_outlined,
+              action: IconButton(
+                key: const Key('settings-bargain-notice-dismiss'),
+                tooltip: l10n.brgNoticeDismiss,
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                onPressed: _dismissNotice,
+                icon: const Icon(Icons.close, size: 20),
+              ),
+            ),
+          RequestCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile.adaptive(
+                  key: const Key('settings-bargain'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _bargain.on,
+                  onChanged: edit
+                      ? (v) =>
+                            setState(() => _bargain = _bargain.copyWith(on: v))
+                      : null,
+                  title: Text(
+                    l10n.brgSettingTitle,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    l10n.brgSettingNote,
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
+                if (_bargain.on) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  DropdownButtonFormField<int>(
+                    key: const Key('settings-bargain-percent'),
+                    initialValue:
+                        bargainPercentOptions.contains(_bargain.maxPercent)
+                        ? _bargain.maxPercent
+                        : null,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: l10n.brgPercentLabel,
+                    ),
+                    items: [
+                      for (final p in bargainPercentOptions)
+                        DropdownMenuItem(
+                          value: p,
+                          child: Text(l10n.brgPercentItem(p)),
+                        ),
+                    ],
+                    onChanged: edit
+                        ? (v) {
+                            if (v != null) {
+                              setState(
+                                () =>
+                                    _bargain = _bargain.copyWith(maxPercent: v),
+                              );
+                            }
+                          }
                         : null,
                   ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        RequestCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile.adaptive(
-                key: const Key('settings-pay-now'),
-                contentPadding: EdgeInsets.zero,
-                value: _payNow,
-                onChanged: edit ? (v) => setState(() => _payNow = v) : null,
-                title: Text(
-                  l10n.payNowSwitchTitle,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: Text(
-                  l10n.payNowSwitchNote,
-                  style: const TextStyle(fontSize: 12.5),
-                ),
-              ),
-              if (_payNow && _payNowChargeType.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    _payNowChargeType == 'direct'
-                        ? l10n.payNowChargeDirect
-                        : l10n.payNowChargePlatform,
-                    key: const Key('settings-pay-now-charge'),
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.muted,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (widget.canEdit)
-          PayNowPayoutsPanel(
-            businessId: widget.businessId,
-            service: widget.payouts,
-          ),
-        // Bargaining (docs/ASK_DISCOUNT.md): on/off and how far down a
-        // customer may ask.
-        RequestSectionTitle(l10n.brgSettingTitle),
-        if (_noticeShown)
-          RequestBanner(
-            key: const Key('settings-bargain-notice'),
-            text: l10n.brgNotice,
-            icon: Icons.sell_outlined,
-            action: IconButton(
-              key: const Key('settings-bargain-notice-dismiss'),
-              tooltip: l10n.brgNoticeDismiss,
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              onPressed: _dismissNotice,
-              icon: const Icon(Icons.close, size: 20),
+                ],
+              ],
             ),
           ),
-        RequestCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SwitchListTile.adaptive(
-                key: const Key('settings-bargain'),
-                contentPadding: EdgeInsets.zero,
-                value: _bargain.on,
-                onChanged: edit
-                    ? (v) => setState(() => _bargain = _bargain.copyWith(on: v))
-                    : null,
-                title: Text(
-                  l10n.brgSettingTitle,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: Text(
-                  l10n.brgSettingNote,
-                  style: const TextStyle(fontSize: 14),
-                ),
-              ),
-              if (_bargain.on) ...[
-                const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<int>(
-                  key: const Key('settings-bargain-percent'),
-                  initialValue:
-                      bargainPercentOptions.contains(_bargain.maxPercent)
-                      ? _bargain.maxPercent
-                      : null,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: l10n.brgPercentLabel),
-                  items: [
-                    for (final p in bargainPercentOptions)
-                      DropdownMenuItem(
-                        value: p,
-                        child: Text(l10n.brgPercentItem(p)),
-                      ),
-                  ],
+          // Proof at every step (docs/AIR_PACKAGES.md §1.3): three switches,
+          // all off by default, saved with the rest as `proof`.
+          RequestSectionTitle(l10n.proofSettingTitle),
+          RequestCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ProofSwitch(
+                  key: const Key('settings-proof-photos'),
+                  value: _proof.photosRequired,
+                  title: l10n.proofSettingPhotosRequired,
+                  note: l10n.proofSettingPhotosRequiredNote,
                   onChanged: edit
-                      ? (v) {
-                          if (v != null) {
-                            setState(
-                              () => _bargain = _bargain.copyWith(maxPercent: v),
-                            );
-                          }
-                        }
+                      ? (v) => setState(
+                          () => _proof = _proof.copyWith(photosRequired: v),
+                        )
                       : null,
                 ),
-              ],
-            ],
-          ),
-        ),
-        // Proof at every step (docs/AIR_PACKAGES.md §1.3): three switches,
-        // all off by default, saved with the rest as `proof`.
-        RequestSectionTitle(l10n.proofSettingTitle),
-        RequestCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _ProofSwitch(
-                key: const Key('settings-proof-photos'),
-                value: _proof.photosRequired,
-                title: l10n.proofSettingPhotosRequired,
-                note: l10n.proofSettingPhotosRequiredNote,
-                onChanged: edit
-                    ? (v) => setState(
-                        () => _proof = _proof.copyWith(photosRequired: v),
-                      )
-                    : null,
-              ),
-              _ProofSwitch(
-                key: const Key('settings-proof-sender'),
-                value: _proof.senderConfirm,
-                title: l10n.proofSettingSenderConfirm,
-                note: l10n.proofSettingSenderConfirmNote,
-                onChanged: edit
-                    ? (v) => setState(
-                        () => _proof = _proof.copyWith(senderConfirm: v),
-                      )
-                    : null,
-              ),
-              _ProofSwitch(
-                key: const Key('settings-proof-pickup-code'),
-                value: _proof.pickupCode,
-                title: l10n.proofSettingPickupCode,
-                note: l10n.proofSettingPickupCodeNote,
-                onChanged: edit
-                    ? (v) => setState(
-                        () => _proof = _proof.copyWith(pickupCode: v),
-                      )
-                    : null,
-              ),
-              if (_errors.contains('proof_settings_invalid'))
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    l10n.deliverRefusalProofSettingsInvalid,
-                    key: const Key('settings-proof-error'),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.errorRed,
+                _ProofSwitch(
+                  key: const Key('settings-proof-sender'),
+                  value: _proof.senderConfirm,
+                  title: l10n.proofSettingSenderConfirm,
+                  note: l10n.proofSettingSenderConfirmNote,
+                  onChanged: edit
+                      ? (v) => setState(
+                          () => _proof = _proof.copyWith(senderConfirm: v),
+                        )
+                      : null,
+                ),
+                _ProofSwitch(
+                  key: const Key('settings-proof-pickup-code'),
+                  value: _proof.pickupCode,
+                  title: l10n.proofSettingPickupCode,
+                  note: l10n.proofSettingPickupCodeNote,
+                  onChanged: edit
+                      ? (v) => setState(
+                          () => _proof = _proof.copyWith(pickupCode: v),
+                        )
+                      : null,
+                ),
+                if (_errors.contains('proof_settings_invalid'))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      l10n.deliverRefusalProofSettingsInvalid,
+                      key: const Key('settings-proof-error'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.errorRed,
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-        if (widget.canEdit) ...[
-          const SizedBox(height: AppSpacing.lg),
-          RequestPrimaryButton(
-            key: const Key('settings-save'),
-            label: l10n.save,
-            busyLabel: l10n.prqSaving,
-            busy: _busy == 'save',
-            onTap: _save,
-          ),
+          if (widget.canEdit) ...[
+            const SizedBox(height: AppSpacing.lg),
+            RequestPrimaryButton(
+              key: const Key('settings-save'),
+              label: l10n.save,
+              busyLabel: l10n.prqSaving,
+              busy: _busy == 'save',
+              onTap: _save,
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

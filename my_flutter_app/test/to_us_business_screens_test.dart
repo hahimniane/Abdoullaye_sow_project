@@ -31,8 +31,14 @@ class _FakeToUs implements ToUsBusinessService {
   RequestFailure? refuse;
   bool silent = false;
 
+  /// How many times the route was read, and how long a read takes.
+  int reads = 0;
+  Duration wait = Duration.zero;
+
   @override
   Stream<ToUsBizRoute> watchRoute(String businessId) async* {
+    reads++;
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
     if (!silent) yield first;
     yield* routes.stream;
   }
@@ -439,8 +445,10 @@ void main() {
       String lang = 'en',
       double width = 430,
       double text = 1,
+      double height = 9000,
+      Duration wait = Duration.zero,
     }) async {
-      final toUs = _FakeToUs(route: route);
+      final toUs = _FakeToUs(route: route)..wait = wait;
       await _pump(
         tester,
         PackageRequestSettingsScreen(
@@ -454,7 +462,7 @@ void main() {
         lang: lang,
         width: width,
         text: text,
-        height: 9000,
+        height: height,
       );
       return toUs;
     }
@@ -611,6 +619,39 @@ void main() {
       toUs.routes.add(const ToUsBizRoute());
       await tester.pumpAndSettle();
       expect(find.text('Matam'), findsOneWidget);
+    });
+
+    testWidgets('on a phone: down to the end and back up, the route is not '
+        'loaded again and what was typed stays', (tester) async {
+      final toUs = await open(
+        tester,
+        route: _route,
+        height: 850,
+        wait: const Duration(milliseconds: 300),
+      );
+      final page = find.byKey(const Key('request-settings'));
+      final address = find.byKey(const Key('to-us-route-address'));
+      await tester.ensureVisible(address);
+      await tester.pumpAndSettle();
+      await tester.enterText(address, 'Nongo, Conakry');
+      // A field being typed in is never thrown away; any other one was.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final accept = find.byKey(const Key('settings-accept'));
+      for (var i = 0; i < 8; i++) {
+        await tester.drag(page, const Offset(0, -700));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+      expect(accept.hitTestable(), findsNothing);
+      for (var i = 0; i < 8; i++) {
+        await tester.drag(page, const Offset(0, 700));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+      expect(accept.hitTestable(), findsOneWidget);
+      expect(find.text('Nongo, Conakry'), findsOneWidget);
+      expect(toUs.reads, 1);
     });
 
     testWidgets('staff read it and cannot change it', (tester) async {
