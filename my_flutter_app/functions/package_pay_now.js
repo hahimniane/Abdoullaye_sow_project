@@ -186,6 +186,8 @@ function inexactReason(request) {
     if (!Number.isInteger(row) || row < 0) return "unpriced_piece";
   }
   if (pieces.length === 0) return "unpriced_piece";
+  // A price per kg is final once the scale has spoken.
+  if (isObject(estimate.perKg)) return "weighed_at_counter";
   // A person's estimate (auto: false) names every piece's price and the
   // customer agreed to it. An estimate the price list wrote is exact only
   // when no piece waits for the counter's scale.

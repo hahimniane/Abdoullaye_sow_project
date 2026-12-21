@@ -316,7 +316,7 @@ test("the console's estimate sends the real pickup day and window, as the app do
   assert.equal("pickupSchedule" in (sendEstimatePayload("dala", row(), prices, { pickupFee: "", note: "", schedule: { date: "2026-10-23", window: "morning" }, nowMs: NOW }).payload ?? {}), false);
   assert.equal(REQUEST_ERROR_MESSAGES.pickup_schedule_invalid, "Choose a valid pickup day and time.");
   const panel = readFileSync("src/components/business/package-requests-panel.tsx", "utf8");
-  assert.match(panel, /sendEstimatePayload\(businessId, row, linePrices, \{ pickupFee, note, schedule, draft: lineDraft, \.\.\.\(raising \? \{ raise \} : \{\}\) \}\)/);
+  assert.match(panel, /sendEstimatePayload\(businessId, restRow, linePrices, \{ pickupFee, note, schedule, draft: restDraft, \.\.\.\(raising \? \{ raise \} : \{\}\), /);
   assert.match(panel, /type="date"/);
 });
 

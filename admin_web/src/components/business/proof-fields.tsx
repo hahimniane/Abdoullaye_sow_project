@@ -29,7 +29,7 @@ const PHOTO_UPLOAD_ERRORS: Record<string, string> = {
 };
 const PHOTO_UPLOAD_FAILED = "One of the photos could not be used. Add it again.";
 
-function photoUploadError(error: unknown): string {
+export function photoUploadError(error: unknown): string {
   const code = error instanceof Error ? error.message : String(error);
   return PHOTO_UPLOAD_ERRORS[code] ?? PHOTO_UPLOAD_FAILED;
 }

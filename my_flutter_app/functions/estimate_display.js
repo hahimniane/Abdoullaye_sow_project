@@ -67,7 +67,10 @@ function estimateSavings(estimate) {
   // A line the business cannot take ("declined") is not part of the price.
   const rows = (Array.isArray(estimate?.pieces) ? estimate.pieces : [])
       .filter((row) => row?.declined !== true);
-  const oneTotal = estimate?.oneTotal === true;
+  // No weight yet (docs/PRICE_PER_KG.md): the lines have no price of their
+  // own, so nothing may show them as $0.
+  const oneTotal = estimate?.oneTotal === true ||
+    rows.some((row) => row?.byWeight === true && !isCents(row?.cents));
   const itemsCents = rows.reduce((sum, row) =>
     sum + (isCents(row?.cents) ? row.cents : 0), 0);
   const lines = rows.map((row) => {

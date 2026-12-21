@@ -16,6 +16,7 @@
 const requests = () => require("./package_requests");
 const requestMessages = require("./request_messages");
 const packageBargain = require("./package_bargain");
+const packagePerKg = require("./package_per_kg");
 const {estimateClarityView} = require("./estimate_display");
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -912,8 +913,11 @@ function askView(ask, children, extras, nowMs) {
         // docs/PRICE_CLARITY.md: Free / quoted lines, normal price, saving.
         clarity: estimate ?
           estimateClarityView(estimate) : null,
-        note: estimate ? offerNote(estimate.note, declined,
-            extras?.partialAware === true, ask.language) : "",
+        perKg: packagePerKg.perKgView(estimate),
+        note: estimate ? [estimate.perKg && extras?.perKgAware !== true ?
+          packagePerKg.plainNote(estimate, ask.language) : "",
+        offerNote(estimate.note, declined, extras?.partialAware === true,
+            ask.language)].filter(Boolean).join(" ") : "",
         sentAt: estimate ? iso(estimate.sentAtMs ||
           requests().toMillis(estimate.sentAt)) : "",
         choosable: action === "choose" || action === "switch",
@@ -1004,6 +1008,7 @@ function askView(ask, children, extras, nowMs) {
       code: plain(chosenChild.code).slice(0, 20),
       status: plain(chosenChild.status),
       totalCents: Number(chosenChild.estimate?.totalCents) || 0,
+      perKg: packagePerKg.perKgView(chosenChild.estimate),
       plannedDate: plain(chosenChild.plannedDate).slice(0, 10),
       plannedWindow: chosenChild.plannedWindow?.from ? {
         from: plain(chosenChild.plannedWindow.from).slice(0, 5),
@@ -1175,6 +1180,13 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
     pr.declinedPieceIds(c.estimate).length === 0);
   const lowest = priced.length ? Math.min(...(whole.length ? whole : priced)
       .map((c) => Number(c.estimate.totalCents))) : 0;
+  // Without a weight, a price per kg is said as one (docs/PRICE_PER_KG.md).
+  const lowestPerKg = (whole.length ? whole : priced).find((c) =>
+    Number(c.estimate.totalCents) === lowest &&
+      packagePerKg.weightUnknown(c.estimate))?.estimate.perKg || null;
+  const lowestText = (lang) => lowestPerKg ?
+    packagePerKg.perKgShort(lowestPerKg, lang) :
+    (lowest ? pr.moneyText(lowest, lang) : "");
   const asked = Number(ask.count) || list.length;
   const answered = list.filter(isAnswered).length;
   const namesHidden = namesHiddenOn(ask, list);
@@ -1213,8 +1225,8 @@ function askMessageValues(ask, children, update, nowMs, args = {}) {
     countFr: namesHidden ? "entreprises" : `${asked} entreprises`,
     destinationEn,
     destinationFr: plain(args.destinationFr || destinationEn).slice(0, 80),
-    lowestEn: lowest ? pr.moneyText(lowest, "en") : "",
-    lowestFr: lowest ? pr.moneyText(lowest, "fr") : "",
+    lowestEn: lowestText("en"),
+    lowestFr: lowestText("fr"),
     endsEn: askTimeText(Number(ask.endsAtMs) || nowMs, zone, "en"),
     endsFr: askTimeText(Number(ask.endsAtMs) || nowMs, zone, "fr"),
     token: plain(ask.token),

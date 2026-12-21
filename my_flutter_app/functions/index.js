@@ -259,6 +259,7 @@ const hiddenBusinesses = require("./hidden_businesses");
 const newAccountRules = require("./new_accounts");
 const peopleOrigin = require("./people_origin");
 const packageBargain = require("./package_bargain");
+const packagePerKg = require("./package_per_kg");
 const requestMessages = require("./request_messages");
 const packagePriceList = require("./package_price_list");
 // Pay now on package requests (docs/PACKAGE_BOX_SIZES_PAY_NOW.md §3): the
@@ -53939,8 +53940,8 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
  * @param {number} nowMs Now.
  * @return {Promise<object>} {ask: view}.
  */
-async function packageAskPage(db, askDoc, nowMs, {partialAware = false} =
-{}) {
+async function packageAskPage(db, askDoc, nowMs, {partialAware = false,
+  perKgAware = false} = {}) {
   await processPackageAsk(db, askDoc.id, nowMs);
   const fresh = await askDoc.ref.get();
   const ask = {id: fresh.id, ...fresh.data()};
@@ -53983,7 +53984,7 @@ async function packageAskPage(db, askDoc, nowMs, {partialAware = false} =
   }
   return {ask: packageAsks.askView(ask, children, {options,
     chosenBusinessPhone: phones[ask.chosenBusinessId] || "",
-    nextAskToken, partialAware}, nowMs)};
+    nextAskToken, partialAware, perKgAware}, nowMs)};
 }
 
 /**
@@ -54167,7 +54168,8 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
       askId: ask.id,
       requestId: chosen.id,
       chosenAtMs: nowMs,
-      void: false,
+      // No weight, so no real amount for "the usual price".
+      void: packagePerKg.weightUnknown(chosen.estimate),
     });
     const switches = decision.action === "switch" ?
       [...(Array.isArray(ask.switches) ? ask.switches : []),
@@ -55130,10 +55132,15 @@ exports.getPackageRequestByToken = onCall(
       if (request.data?.askToken) {
         return packageAskPage(db, await packageAskByToken(db,
             request.data.askToken), Date.now(),
-        {partialAware: request.data.partialAware === true});
+        {partialAware: request.data.partialAware === true,
+          perKgAware: request.data.perKgAware === true});
       }
       const doc = await requestByToken(db, request.data?.token);
       const row = doc.data() || {};
+      // "Your bag was weighed" (docs/PRICE_PER_KG.md): the scale's photo.
+      if (request.data?.action === "scale_photo") {
+        return scalePhotoOf(row);
+      }
       // Guinea -> USA: only a client that says it can show the route
       // (`directions: ["to_us"]`); an older one is asked to update.
       if (toUsRoute.isToUs(row) && !toUsRoute.clientKnowsToUs(request.data)) {
@@ -55153,9 +55160,35 @@ exports.getPackageRequestByToken = onCall(
       return {request: {...packageRequests.publicRequestView(doc.id, row,
           business, {hours: settings.openingHours[
               String(row.locationId || "")] || null,
-          bargain: settings.bargain, nowMs: Date.now()}), payNow}};
+          bargain: settings.bargain, nowMs: Date.now(),
+          perKgAware: request.data?.perKgAware === true}), payNow}};
     },
 );
+
+/**
+ * The photo of the scale staff took when they received a package priced per
+ * kg, for the customer holding the request's link.
+ *
+ * @param {object} row The stored request.
+ * @return {Promise<{photoDataUrl: string}>} "" when there is none.
+ */
+async function scalePhotoOf(row) {
+  const path = String(row.weighed?.photoPath || "");
+  if (!path) return {photoDataUrl: ""};
+  try {
+    const file = requestPhotoBucket().file(path);
+    const [meta] = await file.getMetadata();
+    if (Number(meta.size) > 6 * 1024 * 1024) return {photoDataUrl: ""};
+    const [bytes] = await file.download();
+    const type = /^image\/(jpeg|png|webp)$/.test(meta.contentType) ?
+      meta.contentType : "image/jpeg";
+    return {photoDataUrl: `data:${type};base64,${bytes.toString("base64")}`};
+  } catch (error) {
+    logger.warn("Scale photo not read",
+        {error: String(error?.message || error)});
+    return {photoDataUrl: ""};
+  }
+}
 
 /**
  * "Pick a new time" on the customer's /e/ page: a new drop-off day and
@@ -55341,7 +55374,7 @@ exports.confirmPackageEstimate = onCall(
           history: packageRequests.appendHistory(row.history, {
             atMs: nowMs, action: "confirmed_link", byUid: "",
             byName: String(row.sender?.name || ""), version,
-            totalCents: Number(row.estimate?.totalCents) || 0}),
+            totalCents: packagePerKg.knownTotal(row.estimate)}),
         }));
         return {already: false, row};
       });
@@ -55899,6 +55932,9 @@ exports.getPackageRequestLinkQr = onCall(
     },
 );
 
+// Server-only: what a business charges is never readable by another one.
+const PACKAGE_PER_KG_PRICES = "packagePerKgPrices";
+
 exports.startPackageEstimate = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public"},
     async (request) => {
@@ -55936,6 +55972,14 @@ exports.startPackageEstimate = onCall(
         return {answer: {success: true, lock,
           version: packageRequests.estimateVersion(row)}, row};
       });
+      // The price per kg this business asked to remember for this route
+      // (docs/PRICE_PER_KG.md).
+      if (packagePerKg.perKgScope(started.row).weighedIds.length > 0) {
+        const saved = (await db.collection(PACKAGE_PER_KG_PRICES)
+            .doc(businessId).get()).data() || {};
+        started.answer.perKgPrice =
+          saved[packagePerKg.rememberKey(started.row)] || null;
+      }
       // A child of an ask also learns what customers usually choose.
       if (!started.row.askId) return started.answer;
       return {...started.answer, usualRange: await packageAskUsualRange(db,
@@ -56004,6 +56048,8 @@ exports.sendPackageEstimate = onCall(
         if (raised.code) throw requestInvalid([raised.code]);
         if (raised.raise) body.raise = raised.raise;
         const sentBefore = Number(row.estimate?.totalCents) > 0;
+        const perKgWords = (e) => e?.perKg ?
+          packagePerKg.perKgText(e.perKg, "en") : "";
         if (asked) {
           const late = packageAsks.priceSendRefusal(row, body.totalCents,
               nowMs);
@@ -56019,7 +56065,13 @@ exports.sendPackageEstimate = onCall(
         }
         const version = packageRequests.estimateVersion(row) + 1;
         const after = packageRequests.statusAfterEstimate(row,
-            body.totalCents);
+            body.totalCents, body);
+        if (body.perKg && data.perKg.remember === true) {
+          tx.set(db.collection(PACKAGE_PER_KG_PRICES).doc(businessId), {
+            [packagePerKg.rememberKey(row)]: {cents: body.perKg.cents,
+              lower: body.perKg.lower},
+            updatedAt: FirestoreFieldValue.serverTimestamp()}, {merge: true});
+        }
         // A new price while a customer waits for an answer to "a better
         // price" is the answer (docs/ASK_DISCOUNT.md).
         const bargainAnswered = packageBargain.implicitAnswer(row.bargain,
@@ -56054,12 +56106,13 @@ exports.sendPackageEstimate = onCall(
           ...(asked ? {ask: {...row.ask, listPriceAuto: false}} : {}),
           history: packageRequests.appendHistory(row.history, {
             atMs: nowMs, action: "estimate_sent", byUid: uid, byName: name,
-            version, totalCents: body.totalCents}),
+            version, totalCents: packagePerKg.knownTotal(body)}),
         }));
         // The customer is told when an offer they may have seen changes: a
         // different total, or a different set of items taken.
         const changed = sentBefore && (
           body.totalCents !== Number(row.estimate.totalCents) ||
+          perKgWords(body) !== perKgWords(row.estimate) ||
           packageRequests.declinedPieceIds(body).join() !==
             packageRequests.declinedPieceIds(row.estimate).join());
         return {version, ...after, totalCents: body.totalCents, asked,
@@ -57296,7 +57349,7 @@ exports.confirmPackageRequestByPhone = onCall(
           history: packageRequests.appendHistory(row.history, {
             atMs: nowMs, action: "confirmed_phone", byUid: uid, byName: name,
             version: data.version,
-            totalCents: Number(row.estimate?.totalCents) || 0}),
+            totalCents: packagePerKg.knownTotal(row.estimate)}),
         }));
         return false;
       });
@@ -57561,6 +57614,18 @@ exports.receivePackageRequest = onCall(
         const finalFee = requestReceive.cleanReceivePickupFee(
             data.pickupFeeCents, row).pickupFeeCents;
         const finalPlan = requestReceive.receivedPlan(final, finalFee);
+        // What the scale said, for a price per kg (docs/PRICE_PER_KG.md).
+        const priced = new Set([...(row.estimate?.perKg?.weighedIds || []),
+          ...(row.estimate?.perKg?.deviceIds || [])]);
+        const {weighed, error: scaleError} = packagePerKg.weighedRecord(row,
+            data.scaleTenths, {
+              totalCents: finalPlan.totalCents,
+              weighedCents: final.pieces.filter((p) => priced.has(p.id))
+                  .reduce((sum, p) => sum + (p.priceCents || 0), 0),
+              photoPath: proof.fields.photoPaths.includes(
+                  data.scalePhotoPath) ? data.scalePhotoPath : "",
+              nowMs});
+        if (scaleError) throw requestInvalid([scaleError]);
         // The money was spread over the lines read above: if the lines or
         // their prices moved, nothing is written.
         const finalPrices = [...(finalPlan.packageLine ?
@@ -57683,6 +57748,7 @@ exports.receivePackageRequest = onCall(
               totalCents: finalPlan.totalCents, nowMs})} :
             packagePayNow.closePatch(row, nowMs)),
           status: packageRequests.STATUS.RECEIVED,
+          ...(weighed ? {weighed} : {}),
           // The first line is the request's line (the package, else the
           // first car); every line is listed beside it.
           lineId: primary.ref.id,

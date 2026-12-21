@@ -1,0 +1,9 @@
+{"cost": [
+ {"name":"plain price","perKg":{"cents":1200,"lower":null},"tenths":100,"cents":12000,"rateCents":1200,"lowerUsed":false},
+ {"name":"below the lower price","perKg":{"cents":1200,"lower":{"fromTenths":200,"cents":1000}},"tenths":100,"cents":12000,"rateCents":1200,"lowerUsed":false},
+ {"name":"19 kg never costs more than 20 kg","perKg":{"cents":1200,"lower":{"fromTenths":200,"cents":1000}},"tenths":190,"cents":20000,"rateCents":null,"lowerUsed":true},
+ {"name":"where the cap starts to help","perKg":{"cents":1200,"lower":{"fromTenths":200,"cents":1000}},"tenths":166,"cents":19920,"rateCents":1200,"lowerUsed":false},
+ {"name":"exactly the first lower kilo","perKg":{"cents":1200,"lower":{"fromTenths":200,"cents":1000}},"tenths":200,"cents":20000,"rateCents":1000,"lowerUsed":true},
+ {"name":"over it, half kilos","perKg":{"cents":1200,"lower":{"fromTenths":200,"cents":1000}},"tenths":235,"cents":23500,"rateCents":1000,"lowerUsed":true},
+ {"name":"cents are rounded","perKg":{"cents":1055,"lower":null},"tenths":33,"cents":3482,"rateCents":1055,"lowerUsed":false}
+]}

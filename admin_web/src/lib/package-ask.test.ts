@@ -280,7 +280,7 @@ test("the choose payload is exactly the contract's", () => {
 
 test("the other actions' payloads", () => {
   // The page shows refused items itself, so it asks the server to keep them out of the note.
-  assert.deepEqual(loadPayload(TOKEN), { askToken: TOKEN, partialAware: true });
+  assert.deepEqual(loadPayload(TOKEN), { askToken: TOKEN, partialAware: true, perKgAware: true });
   assert.deepEqual(questionPhotoPayload(TOKEN, "r-a", "p2", "AAAA"), { askToken: TOKEN, requestId: "r-a", pieceId: "p2", imageBase64: "AAAA" });
   assert.deepEqual(askAgainPayload(TOKEN), { askToken: TOKEN, action: "ask_again" });
   assert.deepEqual(cancelPayload(TOKEN), { askToken: TOKEN, action: "cancel" });

@@ -2,6 +2,7 @@
 // from requestMessages {action: "adminRequests"}, parsed defensively, and the
 // pure helpers the view uses. Nothing here reads Firestore.
 
+import { readPerKgView, type PerKgView } from "./package-per-kg.ts";
 import { pieceDescriptionAddsToBox, requestBoxOf, requestBoxText, requestSummaryText } from "./package-box.ts";
 import { carPieceLine, readCarDetails } from "./package-cars.ts";
 
@@ -17,6 +18,8 @@ export type AdminRequestCompany = {
   businessName: string;
   status: string;
   totalCents: number | null;
+  /** The price of a kilo, while the weight is not known (docs/PRICE_PER_KG.md). */
+  perKg: PerKgView | null;
   reason: string;
   numberHidden: boolean;
 };
@@ -75,6 +78,7 @@ export function parseAdminRequests(data: unknown): AdminRequestPage {
         businessName: str(company.businessName, 160),
         status: str(company.status, 40),
         totalCents: typeof company.totalCents === "number" && Number.isFinite(company.totalCents) ? company.totalCents : null,
+        perKg: readPerKgView(company.perKg),
         reason: str(company.reason, 300),
         numberHidden: company.numberHidden === true,
       })),

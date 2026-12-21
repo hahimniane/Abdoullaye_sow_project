@@ -20694,3 +20694,67 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 /* Invite code needs a confirmed phone: confirm it on this same account (owner 2026-12-20). */
 .points-phone-first { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 6px 0 10px; padding: 12px 14px; border-radius: 10px; background: var(--paper-soft, #f4f7f8); }
 .points-phone-first span { flex: 1 1 240px; font-size: 14px; line-height: 1.45; }
+
+/* The price per kg (docs/PRICE_PER_KG.md, drawing approved 2026-12-21). */
+.pkg-mode { background: var(--mist); border-radius: 10px; display: grid; gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px 0; padding: 4px; }
+.pkg-mode button { background: transparent; border: 0; border-radius: 8px; color: var(--brand); cursor: pointer; font: inherit; font-size: 16px; font-weight: 600; min-height: 46px; }
+.pkg-mode button.active { background: var(--brand); color: #fff; font-weight: 700; }
+.pkg-editor { display: grid; gap: 16px; margin: 16px 0; }
+.pkg-weight { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; margin: 0; }
+.pkg-pill { background: var(--mist); border-radius: 999px; color: var(--brand); font-size: 14px; font-weight: 700; padding: 6px 12px; white-space: nowrap; }
+.pkg-pill.unknown { background: #fff1d6; color: #7a4a00; }
+.pkg-field { display: grid; gap: 6px; min-width: 0; }
+.pkg-field label { color: var(--ink); font-size: 15px; font-weight: 600; }
+.pkg-input { align-items: center; background: #fff; border: 2px solid var(--brand); border-radius: 10px; color: var(--brand); display: flex; font-size: 24px; font-weight: 700; gap: 6px; min-height: 52px; padding: 0 14px; }
+.pkg-input:focus-within { box-shadow: 0 0 0 4px rgba(3, 35, 70, 0.12); }
+.pkg-input[data-invalid] { border-color: var(--danger); }
+.pkg-input input { background: transparent; border: 0; color: inherit; flex: 1; font: inherit; min-width: 0; outline: none; padding: 0; width: 0; }
+.pkg-input > span { color: var(--muted); font-size: 16px; font-weight: 400; white-space: nowrap; }
+.pkg-input.big { font-size: 34px; min-height: 64px; }
+.pkg-tier { border: 1px solid var(--rule); border-radius: 12px; display: grid; gap: 12px; padding: 8px 16px; }
+.pkg-tier:has(.pkg-pair) { padding-bottom: 16px; }
+.pkg-switch { align-items: center; color: var(--brand); cursor: pointer; display: flex; font-size: 17px; font-weight: 700; gap: 12px; justify-content: space-between; min-height: 44px; }
+.pkg-switch input { appearance: none; background: var(--rule-strong); border-radius: 15px; cursor: pointer; flex: none; height: 30px; margin: 0; position: relative; transition: background 0.15s ease; width: 52px; }
+.pkg-switch input::after { background: #fff; border-radius: 12px; content: ""; height: 24px; left: 3px; position: absolute; top: 3px; transition: transform 0.15s ease; width: 24px; }
+.pkg-switch input:checked { background: var(--brand); }
+.pkg-switch input:checked::after { transform: translateX(22px); }
+.pkg-switch input:focus-visible { outline: 3px solid rgba(3, 35, 70, 0.35); outline-offset: 2px; }
+.pkg-pair { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pkg-reads { background: var(--mist); border-radius: 12px; color: var(--ink); display: grid; font-size: 16px; gap: 6px; padding: 16px; }
+.pkg-reads > small { color: var(--muted); font-size: 14px; font-weight: 600; }
+.pkg-reads > strong { color: var(--brand); font-size: 18px; }
+.pkg-remember { align-items: center; cursor: pointer; display: flex; font-size: 16px; gap: 12px; min-height: 44px; }
+.pkg-remember input { accent-color: var(--brand); height: 22px; margin: 0; width: 22px; }
+.pkg-photo { align-items: center; background: #fff; border: 1.5px dashed var(--brand); border-radius: 10px; color: var(--brand); cursor: pointer; display: flex; font: inherit; font-size: 16px; font-weight: 600; gap: 10px; justify-content: center; min-height: 56px; }
+.pkg-scale-photo { align-items: center; display: flex; gap: 12px; }
+.pkg-scale-photo img { border-radius: 8px; height: 72px; object-fit: cover; width: 96px; }
+.pkg-scale-photo > button { height: 44px; margin-left: auto; width: 44px; }
+.pkg-note { align-items: center; background: var(--mist); border-radius: 10px; color: var(--ink); display: flex; font-size: 16px; gap: 12px; margin: 0; padding: 14px 16px; }
+.pkg-note svg { color: var(--brand); flex: none; }
+.pkg-offer { display: grid; gap: 12px; }
+.pkg-offer p { margin: 0; }
+.pkg-each { align-items: baseline; color: var(--muted); display: flex; font-size: 17px; font-weight: 600; gap: 8px; }
+.pkg-each strong { color: var(--brand); font-size: 32px; line-height: 1.1; }
+.pkg-lower { align-items: center; color: #1b6e3c; display: flex; font-size: 16px; font-weight: 700; gap: 8px; margin: 0; }
+.pkg-lower svg { flex: none; }
+.pkg-same { color: var(--muted); font-size: 16px; }
+.pkg-examples { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pkg-examples p { background: var(--mist); border-radius: 8px; display: grid; font-size: 15px; gap: 2px; padding: 10px 12px; }
+.pkg-examples strong { color: var(--brand); font-size: 19px; }
+.pkg-sum { display: grid; gap: 10px; }
+.pkg-sum p { align-items: baseline; display: flex; font-size: 16px; gap: 12px; justify-content: space-between; margin: 0; }
+.pkg-sum p strong { color: var(--brand); font-size: 17px; white-space: nowrap; }
+.pkg-sum p.total { border-top: 1px solid var(--rule-strong); color: var(--brand); font-size: 18px; font-weight: 700; padding-top: 10px; }
+.pkg-sum p.total strong { font-size: 24px; }
+.pkg-offer .pkg-sum { background: var(--mist); border-radius: 12px; padding: 16px; }
+.pkg-weighed { display: grid; gap: 16px; }
+.pkg-weighed h2 { color: var(--brand); font-size: 24px; margin: 0; }
+.pkg-weighed img { background: var(--mist); border-radius: 12px; max-height: 320px; object-fit: contain; width: 100%; }
+.pkg-weighed .pkg-sum { border: 1px solid var(--rule); border-radius: 12px; padding: 16px; }
+.pkr-ask-card-foot.kg { display: grid; justify-content: stretch; }
+.pkr-ask-card-foot.kg > span:empty { display: none; }
+.pkr-ask-card-foot.kg > .pkr-tag { justify-self: start; }
+.pkr-ask-card-foot.kg .primary-button { font-size: 17px; min-height: 52px; width: 100%; }
+.pkg-agreed { background: var(--mist); border-radius: 10px; margin: 12px 0; padding: 12px 16px; }
+.pkr-ask-facts p { gap: 12px; }
+.pkr-ask-facts p > strong { text-align: right; }

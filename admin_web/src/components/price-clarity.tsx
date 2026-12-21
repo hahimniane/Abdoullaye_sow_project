@@ -2,6 +2,7 @@
 
 import type { Clarity } from "@/lib/estimate-display";
 import { moneyText, type Lang } from "@/lib/package-requests";
+import { EXAMPLE_TENTHS, kgText, type PerKgView } from "@/lib/package-per-kg";
 import { currentRaise, raiseLineText, raiseReasonText, type PriceRaise } from "@/lib/package-ask";
 
 // What the customer sees of a price (docs/PRICE_CLARITY.md): a Free line, a
@@ -72,13 +73,13 @@ export function SavingNote({ clarity, totalCents, lang }: { clarity: Clarity | n
  * one and the business's reason. Nothing when the price never went up, or
  * came back down under the old one.
  */
-export function PriceRaiseNote({ raises, totalCents, lang }: { raises: readonly PriceRaise[]; totalCents: number | null; lang: Lang }) {
+export function PriceRaiseNote({ raises, totalCents, lang, perKg = null }: { raises: readonly PriceRaise[]; totalCents: number | null; lang: Lang; perKg?: PerKgView | null }) {
   const raise = currentRaise(raises, totalCents);
   if (!raise || totalCents === null) return null;
   const reason = raiseReasonText(raise, lang);
   return (
     <p className="pkr-ask-change" role="status">
-      <strong data-no-translate>{raiseLineText(raise.fromCents, totalCents, lang)}</strong>
+      <strong data-no-translate>{raiseLineText(raise.fromCents, totalCents, lang, perKg && perKg.tenths === null ? kgText(EXAMPLE_TENTHS, lang) : "")}</strong>
       {reason && <span><span>Why:</span> <span data-no-translate>{reason}</span></span>}
     </p>
   );

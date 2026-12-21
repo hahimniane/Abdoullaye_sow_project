@@ -77,6 +77,23 @@ import {
   windowText,
 } from "@/lib/business-price-list";
 import { unitOf } from "@/lib/package-price-list";
+import { PerKgEditor, PerKgScale, SCALE_PHOTO_KEY } from "@/components/business/per-kg-editor";
+import {
+  EXAMPLE_TENTHS,
+  costOf,
+  draftOfPrice,
+  neverHigher,
+  openPerKgDraft,
+  perKgPayload,
+  perKgScope,
+  readPerKgDraft,
+  readSavedPrice,
+  readTenths,
+  sharesOf,
+  storedPerKg,
+  storedPerKgText,
+  type PerKgDraft,
+} from "@/lib/package-per-kg";
 import { CopyValue } from "@/components/copy-value";
 import { auth, functions } from "@/lib/firebase";
 import { RECEIPT_MODE_OPTIONS, receiptSendMode, type ReceiptSendMode } from "@/lib/package-receipt";
@@ -463,7 +480,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
                 <RequestPhotos linked={false} paths={requestPhotoPaths(requestPieces(row))} />
                 <WaitingForPhotoBadge row={row} />
                 {estimate && (
-                  <small><span>Estimate</span> <span data-no-translate>{`v${estimate.version} · ${moneyText(estimate.totalCents, lang())}`}</span></small>
+                  <small><span>Estimate</span> <span data-no-translate>{`v${estimate.version} · ${storedPerKgText(row, lang()) || moneyText(estimate.totalCents, lang())}`}</span></small>
                 )}
                 <ListChangeLine row={row} />
                 {lock.lockedByOther && (
@@ -936,6 +953,8 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   const isAsk = isOpenAsk(row);
   const [usualRange, setUsualRange] = useState<{ lowCents: number; highCents: number } | null>(null);
   const held = useRef(false);
+  // docs/PRICE_PER_KG.md: by air, what goes on the scale is priced per kg.
+  const [kg, setKg] = useState<PerKgDraft>(() => openPerKgDraft(row, l));
   const pieces = requestPieces(row);
   const rawPieces: unknown[] = Array.isArray(row.pieces) ? row.pieces : [];
   const estimate = requestEstimate(row);
@@ -943,8 +962,17 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   // payload all read these.
   const linePrices = lineTotalTexts(rawPieces, listPrices, prices, rowModes, l);
   const lineDraft: EstimateDraftExtras = { ...draft, normals: lineTotalTexts(rawPieces, listPrices, draft.normals, rowModes, l) };
-  const total = draftTotalCents(row, linePrices, pickupFee, lineDraft);
-  const savings = draftSavings(row, linePrices, lineDraft);
+  const kgScope = perKgScope(row, draft.declined ?? {});
+  const kgOffered = kgScope.weighedIds.length > 0;
+  const kgOn = kgOffered && kg.on;
+  const inKg = new Set(kgOn ? [...kgScope.weighedIds, ...kgScope.deviceIds] : []);
+  // The other pieces keep a price of their own beside the kilos.
+  const restRow: Row = kgOn ? { ...row, pieces: rawPieces.filter((piece) => !inKg.has(str(asRow(piece).id, 10))) } : row;
+  const restDraft: EstimateDraftExtras = kgOn ? { ...lineDraft, oneTotal: false, forAll: false } : lineDraft;
+  const kgRead = kgOn ? readPerKgDraft(kg, kgScope) : null;
+  const restTotal = draftTotalCents(restRow, linePrices, pickupFee, restDraft);
+  const total = !kgOn ? restTotal : kgRead?.perKg && restTotal !== null ? restTotal + kgRead.perKg.devicesCents + costOf(kgRead.perKg, kgScope.tenths ?? EXAMPLE_TENTHS).cents : null;
+  const savings = kgOn ? null : draftSavings(row, linePrices, lineDraft);
   const collect = str(row.handoff) === "collect";
   const status = requestStatus(row);
   const declined = draft.declined ?? {};
@@ -952,14 +980,20 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   // A line can be refused while the customer has not agreed, and never the only one.
   const mayDecline = pieces.length > 1 && status !== "confirmed";
   // Above the last price sent: it cannot go without a reason.
-  const raising = isPriceRaise(row, total, declined);
+  const lastKg = storedPerKg(row);
+  const raising = kgOn
+    ? Boolean(estimate && lastKg && kgRead?.perKg && total !== null && !neverHigher({ perKg: lastKg, totalCents: estimate.totalCents }, { perKg: kgRead.perKg, totalCents: total }))
+    : isPriceRaise(row, total, declined);
 
   const takeLock = useCallback(async () => {
     setBusy("lock");
     setError("");
     try {
-      const started = await callRequest<{ usualRange?: unknown }>("startPackageEstimate", { businessId, requestId });
+      const started = await callRequest<{ usualRange?: unknown; perKgPrice?: unknown }>("startPackageEstimate", { businessId, requestId });
       held.current = true;
+      // The price remembered for this route, unless one was sent or typed.
+      const saved = readSavedPrice(started?.perKgPrice);
+      if (saved) setKg((current) => (current.price.trim() ? current : { ...current, ...draftOfPrice(saved, lang()) }));
       setUsualRange(readUsualRange(started?.usualRange));
       setLockState("mine");
     } catch (err) {
@@ -993,7 +1027,11 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   }, [businessId, requestId]);
 
   async function send() {
-    const { payload, error: problem } = sendEstimatePayload(businessId, row, linePrices, { pickupFee, note, schedule, draft: lineDraft, ...(raising ? { raise } : {}) });
+    if (kgRead?.error) {
+      setError(REQUEST_ERROR_MESSAGES[kgRead.error]);
+      return;
+    }
+    const { payload, error: problem } = sendEstimatePayload(businessId, restRow, linePrices, { pickupFee, note, schedule, draft: restDraft, ...(raising ? { raise } : {}), ...(kgRead?.perKg ? { perKg: perKgPayload(kgRead.perKg, kg.remember) } : {}) });
     if (!payload) {
       setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.amount_invalid);
       return;
@@ -1044,6 +1082,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   }
 
   const editable = lockState === "mine";
+  const oneTotal = draft.oneTotal && !kgOn;
   return (
     <div className="lst-modal-overlay" role="dialog" aria-modal="true" {...overlayDismiss(onClose)}>
       <div className="lst-modal pkq-modal" onClick={(event) => event.stopPropagation()}>
@@ -1073,7 +1112,13 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           </div>
           <ToUsHandoverBlock businessId={businessId} enabled onFlash={onFlash} row={row} />
           {!isAsk && <PhotoAskBox businessId={businessId} onFlash={onFlash} row={row} />}
-          {pieces.length > 1 && (
+          {kgOffered && (
+            <div aria-label="How do you price it?" className="pkg-mode" role="radiogroup">
+              <button aria-checked={kg.on} className={kg.on ? "active" : ""} disabled={!editable} onClick={() => setKg((d) => ({ ...d, on: true }))} role="radio" type="button">Price per kg</button>
+              <button aria-checked={!kg.on} className={kg.on ? "" : "active"} disabled={!editable} onClick={() => setKg((d) => ({ ...d, on: false }))} role="radio" type="button">One price</button>
+            </div>
+          )}
+          {pieces.length > 1 && !kgOn && (
             <label className="pkq-one-total">
               <input checked={draft.oneTotal} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, oneTotal: event.target.checked }))} type="checkbox" />
               <span>
@@ -1086,9 +1131,10 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
             {pieces.map((piece, index) => {
               const listCents = listPrices.get(piece.id) ?? null;
               const out = declined[piece.id] === true;
-              const free = !draft.oneTotal && draft.free[piece.id] === true;
+              const byKg = inKg.has(piece.id);
+              const free = !oneTotal && draft.free[piece.id] === true;
               const typed = readDollars(prices[piece.id] ?? "");
-              const needs = !out && listCents === null && !draft.oneTotal && !free && !(typed !== null && typed > 0);
+              const needs = !out && !byKg && listCents === null && !oneTotal && !free && !(typed !== null && typed > 0);
               const several = quotedRowQuantity(rawPieces[index], listCents, l);
               const mode: RowMode = rowModes[piece.id] ?? "each";
               const words = rowModeWords(several, l);
@@ -1099,6 +1145,8 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                     <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, lang())}</span></strong>
                     {out ? (
                       <small className="pkq-tag declined">You do not take this item</small>
+                    ) : byKg ? (
+                      <small className="pkq-tag list">{kgScope.weighedIds.includes(piece.id) ? "Priced by weight" : "One price below"}</small>
                     ) : listCents !== null ? (
                       <small className="pkq-tag list"><span>From your price list</span><span data-no-translate>{` · ${moneyText(listCents, l)}`}</span></small>
                     ) : (
@@ -1124,7 +1172,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                       </span>
                     )}
                   </span>
-                  {!out && (
+                  {!out && !byKg && (
                   <span className="pkq-price-col">
                     {several > 1 && (
                       <div aria-label="Price for one or for all" className="service-segments pkq-row-mode" role="radiogroup">
@@ -1133,7 +1181,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                             aria-checked={mode === choice}
                             className={`segment${mode === choice ? " active" : ""}`}
                             data-no-translate
-                            disabled={!editable || (free && !draft.oneTotal)}
+                            disabled={!editable || (free && !oneTotal)}
                             key={choice}
                             onClick={() => setRowModes((current) => ({ ...current, [piece.id]: choice }))}
                             role="radio"
@@ -1144,14 +1192,14 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                         ))}
                       </div>
                     )}
-                    {!draft.oneTotal && (
+                    {!oneTotal && (
                       <label className="lst-field pkq-price">
                         {several > 1 ? <span data-no-translate>{mode === "each" ? words.priceEach : words.priceAll}</span> : <span>Price ($)</span>}
                         <input disabled={!editable || free} inputMode="decimal" onChange={(event) => setPrices((p) => ({ ...p, [piece.id]: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={free ? "" : (prices[piece.id] ?? "")} />
                       </label>
                     )}
-                    {!draft.oneTotal && sum && <small className="pkq-row-sum" data-no-translate>{sum}</small>}
-                    {!draft.oneTotal && (
+                    {!oneTotal && sum && <small className="pkq-row-sum" data-no-translate>{sum}</small>}
+                    {!oneTotal && (
                       <label className="pkq-free">
                         <input checked={free} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, free: { ...d.free, [piece.id]: event.target.checked } }))} type="checkbox" />
                         <span>Free</span>
@@ -1168,7 +1216,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                 </div>
               );
             })}
-            {draft.oneTotal && (
+            {oneTotal && (
               <div className="pkq-piece">
                 <span><strong>{takenCount < pieces.length ? "Price for the items you take" : "Price for everything"}</strong><small>Shared equally between the items on the receipt.</small></span>
                 <label className="lst-field pkq-price">
@@ -1187,6 +1235,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               </div>
             )}
           </div>
+          {kgOn && <PerKgEditor disabled={!editable} draft={kg} lang={l} onChange={setKg} request={row} scope={kgScope} />}
           {collect && !isAsk && (
             <div className="pkq-schedule">
               <label className="lst-field">
@@ -1218,7 +1267,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               <small className="lst-hint">The customer sees this day and time on their estimate.</small>
             </div>
           )}
-          <p className="pkq-total"><span>{isAsk ? "Total the customer sees" : "Estimated total"}</span> <strong data-no-translate>{total === null || takenCount === 0 ? "—" : moneyText(total, l)}</strong></p>
+          {!(kgOn && kgScope.tenths === null && restTotal === 0) && <p className="pkq-total"><span>{kgOn && kgScope.tenths === null ? "Total if it is 10 kg" : isAsk ? "Total the customer sees" : "Estimated total"}</span> <strong data-no-translate>{total === null || takenCount === 0 ? "—" : moneyText(total, l)}</strong></p>}
           {takenCount === 0 && <p className="pkq-taken none" role="status">You cannot take any item. Use Not for us instead.</p>}
           {takenCount > 0 && takenCount < pieces.length && (
             <p className="pkq-taken" role="status">
@@ -1228,7 +1277,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           )}
           {raising && estimate && (
             <div className="pkq-raise">
-              <strong><span>This price is higher than the one you sent</span> <span data-no-translate>{`(${moneyText(estimate.totalCents, l)})`}</span></strong>
+              <strong><span>This price is higher than the one you sent</span> <span data-no-translate>{`(${storedPerKgText(row, l) || moneyText(estimate.totalCents, l)})`}</span></strong>
               <small>The customer sees the old price, the new price and your reason.</small>
               <label className="lst-field wide">
                 <span>Why is it higher?</span>
@@ -1282,7 +1331,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
             </ul>
           )}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
-          {estimate && status === "confirmed" && <p className="lst-hint">The customer confirmed <span data-no-translate>{moneyText(Number(row.confirmedTotalCents) || 0, l)}</span>. A higher total asks them to confirm again; a lower one is only told.</p>}
+          {estimate && status === "confirmed" && <p className="lst-hint">The customer confirmed <span data-no-translate>{storedPerKgText(row, l) || moneyText(Number(row.confirmedTotalCents) || 0, l)}</span>. A higher total asks them to confirm again; a lower one is only told.</p>}
           <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
           <HistoryList row={row} />
           {error && <div className="lst-form-error" ref={errorRef} role="alert">{error}</div>}
@@ -1530,7 +1579,7 @@ export function ExpectedRequestsSection({ businessId, rows, staffOptions, onFlas
                 {isChosenAsk(row) && <span className="status-pill ok">The customer chose you</span>}
                 {card && <span className="status-pill ok"><CreditCard aria-hidden="true" size={12} /> Paid online</span>}
                 {str(row.confirmedVia) === "staff_phone" && <span className="status-pill muted">Customer agreed by phone</span>}
-                {estimate && <span className="status-pill muted" data-no-translate>{moneyText(estimate.totalCents, lang())}</span>}
+                {estimate && <span className="status-pill muted" data-no-translate>{storedPerKgText(row, lang()) || moneyText(estimate.totalCents, lang())}</span>}
                 {payChip(requestPayNowOf(row), lang()) && (
                   <span className={`status-pill ${payChip(requestPayNowOf(row), lang())?.tone === "paid" ? "ok" : "muted"}`} data-no-translate>{payChip(requestPayNowOf(row), lang())?.text}</span>
                 )}
@@ -1593,7 +1642,7 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
               </div>
             ))}
           </div>
-          {estimate && <p className="pkq-total"><span>Estimated total</span> <strong data-no-translate>{moneyText(estimate.totalCents, l)}</strong></p>}
+          {estimate && <p className="pkq-total"><span>{storedPerKg(row)?.tenths === null ? "Price per kg" : "Estimated total"}</span> <strong data-no-translate>{storedPerKgText(row, l) || moneyText(estimate.totalCents, l)}</strong></p>}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
           <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
         </div>
@@ -1677,6 +1726,35 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
       }
     }
   }
+  // Priced per kg (docs/PRICE_PER_KG.md): one weight, what the scale says,
+  // fills the prices of the pieces that came. Staff can still change them.
+  const perKg = useMemo(() => storedPerKg(row), [row]);
+  const [scale, setScale] = useState("");
+  const scalePhoto = proof.photos.find((photo) => photo.key === SCALE_PHOTO_KEY) ?? null;
+  const here = new Set(pieces.map((piece) => piece.id));
+  const kgHere = perKg && {
+    ...perKg,
+    weighedIds: perKg.weighedIds.filter((id) => here.has(id)),
+    deviceIds: perKg.deviceIds.filter((id) => here.has(id)),
+  };
+  const kgCame = kgHere && kgHere.weighedIds.length > 0 ? { ...kgHere, devicesCents: kgHere.deviceIds.length > 0 ? kgHere.devicesCents : 0 } : null;
+  function typeScale(typed: string) {
+    setScale(typed);
+    const tenths = readTenths(typed);
+    // The weight box of the proof follows, so the label and the scale agree.
+    setProof((current) => ({ ...current, weightLb: typed, weightUnit: "kg" }));
+    if (!kgCame) return;
+    const shares = tenths === null ? null : sharesOf(kgCame, tenths);
+    const nextPieces = pieces.map((piece) => {
+      if (!kgCame.weighedIds.includes(piece.id) && !kgCame.deviceIds.includes(piece.id)) return piece;
+      return { ...piece, price: shares ? ledgerCentsToInput(shares.get(piece.id) ?? 0) : "" };
+    });
+    setPieces(nextPieces);
+    if (onePriceMode) {
+      const cents = nextPieces.map((piece) => readPiecePrice(piece.price));
+      setOnePrice(cents.every((value) => value !== null && !Number.isNaN(value)) ? ledgerCentsToInput((cents as number[]).reduce((sum, value) => sum + value, 0)) : "");
+    }
+  }
   // A discount "only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md):
   // once a piece of the request is taken off, what came opens at the normal
   // price. Staff may keep the discount; a price they typed is never touched.
@@ -1718,6 +1796,12 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
   const [pickupFee, setPickupFee] = useState(() => (receiveTakesPickupFee(row) ? ledgerCentsToInput(receivePrefillPickupFeeCents(row)) : ""));
 
   async function receive() {
+    const scaleTenths = kgCame ? readTenths(scale) : null;
+    if (kgCame && scaleTenths === null) {
+      setShowErrors(true);
+      setError(REQUEST_ERROR_MESSAGES.scale_required);
+      return;
+    }
     const { pieces: payloadPieces, pickupFeeCents, error: problem } = receivePayload(pieces, receiveTakesPickupFee(row) ? pickupFee : null, pricing, cars);
     if (problem) {
       setShowErrors(true);
@@ -1752,6 +1836,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
         pieces: payloadPieces,
         ...(pickupFeeCents !== undefined ? { pickupFeeCents } : {}),
         payOnArrival,
+        ...(scaleTenths !== null ? { scaleTenths, ...(scalePhoto?.path ? { scalePhotoPath: scalePhoto.path } : {}) } : {}),
         ...(payment ? { payment } : {}),
         ...proofPayloadFor(shipMode, proof),
         shipMode,
@@ -1770,7 +1855,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
       <div className="lst-modal pkq-modal" onClick={(event) => event.stopPropagation()}>
         <header className="lst-modal-head">
           <div>
-            <h3>{collect ? "Picked up · Received" : <span data-no-translate>{l === "fr" ? "Reçu" : "Received"}</span>}</h3>
+            <h3>{kgCame ? "Weigh the package" : collect ? "Picked up · Received" : <span data-no-translate>{l === "fr" ? "Reçu" : "Received"}</span>}</h3>
             {onePriceMode
               ? <p>Confirm the final price. This registers the package and sends the received message on WhatsApp.</p>
               : <p>Confirm the final price of each piece. This registers the package and sends the received message on WhatsApp.</p>}
@@ -1780,6 +1865,8 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
         <div className="lst-modal-body">
           {(shipsByAir || requestMode === "air") && <ShipsByChoice id="pkq-receive-ships-by" value={shipMode} onChange={setShipMode} disabled={busy} />}
           <div className="pkq-detail"><PersonLines row={row} /><WhenLine row={row} /></div>
+          {perKg && <p className="pkg-agreed"><span>Agreed price:</span> <strong data-no-translate>{storedPerKgText(row, l)}</strong></p>}
+          {kgCame && <PerKgScale businessId={businessId} disabled={busy} invalid={showErrors && readTenths(scale) === null} lang={l} onType={typeScale} perKg={kgCame} photo={scalePhoto} setProof={setProof} typed={scale} />}
           {weighable.length > 0 && (
             <section className="pkq-weigh">
               <h4>Weigh at the counter</h4>

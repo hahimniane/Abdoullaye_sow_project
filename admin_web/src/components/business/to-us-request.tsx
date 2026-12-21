@@ -1,5 +1,6 @@
 "use client";
 
+import { storedPerKgText } from "@/lib/package-per-kg";
 import { useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { Mail, MapPin, MessageCircle, Plane, Store, Truck } from "lucide-react";
@@ -144,7 +145,7 @@ function HandoverEditor({ businessId, row, view, enabled, onFlash }: { businessI
           <small>Who pays?</small>
           <strong data-no-translate>{payerName}</strong>
           <span>{view.payer === "receiver" ? "Receiver in the USA" : "Sender in Guinea"}</span>
-          <span className="tus-staff-price"><span>Air price</span><span aria-hidden="true"> · </span>{airCents ? <span className="tus-money" data-no-translate>{moneyText(airCents, l)}</span> : <span>Price coming</span>}</span>
+          <span className="tus-staff-price"><span>Air price</span><span aria-hidden="true"> · </span>{airCents ? <span className="tus-money" data-no-translate>{storedPerKgText(row, l) || moneyText(airCents, l)}</span> : <span>Price coming</span>}</span>
           {draft.mode === "mail" && <span data-no-translate>{l === "fr" ? "Le destinataire paie l’envoi." : "The receiver pays the mailing."}</span>}
         </div>
       </div>

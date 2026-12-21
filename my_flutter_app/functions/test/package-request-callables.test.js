@@ -2381,4 +2381,65 @@ describe("Guinea to USA by air", () => {
     assert.equal(line.payer, "receiver");
     assert.equal(line.customerPhone, "+224620000099");
   });
+
+  // docs/PRICE_PER_KG.md
+  it("a price per kg: sent without a weight, then the scale sets the total",
+      async () => {
+        const data = toUs({pieces: [{kind: "box", description: "Clothes"}],
+          foundVia: "business"});
+        const {requestId} = await call("submitPackageRequest", data, CUSTOMER);
+        const {token} = await requestDoc(requestId);
+        const perKg = {cents: 1200, lower: {fromTenths: 200, cents: 1000}};
+        assert.equal((await staff("startPackageEstimate", {requestId},
+            MARIAMA)).perKgPrice, null);
+        assert.equal(await reasonOf(staff("sendPackageEstimate", {requestId,
+          baseVersion: 0, pieces: [], perKg: {...perKg,
+            lower: {fromTenths: 200, cents: 1300}}}, MARIAMA)),
+        "per_kg_lower_not_lower");
+        await staff("sendPackageEstimate", {requestId, baseVersion: 0,
+          pieces: [], perKg: {...perKg, remember: true}}, MARIAMA);
+        const sent = await requestDoc(requestId);
+        assert.equal(sent.estimate.totalCents, 12000, "the total for 10 kg");
+        assert.equal(sent.estimate.pieces[0].cents, null);
+        const pageOf = async (extra) => (await call("getPackageRequestByToken",
+            {token, directions: ["to_us"], ...extra}, "anon-kg-page", ANON))
+            .request;
+        const page = await pageOf({perKgAware: true});
+        assert.equal(page.estimate.perKg.cents, 1200);
+        assert.equal(page.estimate.perKg.tenths, null);
+        assert.equal(page.estimate.note, "");
+        assert.match((await pageOf({})).estimate.note, /\$12 per kg/);
+
+        // The next request of this route starts with the remembered price.
+        const next = await call("submitPackageRequest", toUs({pieces:
+          [{kind: "box", description: "Shoes"}], foundVia: "business"}),
+        CUSTOMER);
+        assert.deepEqual((await staff("startPackageEstimate",
+            {requestId: next.requestId}, MARIAMA)).perKgPrice, perKg);
+
+        await call("confirmPackageEstimate", {token, version: 1},
+            "anon-kg-page", ANON);
+        const photo = `packagePhotos/${BIZ}/${MARIAMA}/photo-scale0001.jpg`;
+        await admin.storage().bucket(
+            `${process.env.GCLOUD_PROJECT}.firebasestorage.app`).file(photo)
+            .save(Buffer.alloc(64, 7), {contentType: "image/jpeg"});
+        const receive = {requestId, pieces: [{id: "p1", priceCents: 23500}],
+          shipMode: "air", photoPaths: [photo]};
+        // An older staff app sends no weight, so none is accepted; a wrong
+        // one is refused.
+        assert.equal(await reasonOf(staff("receivePackageRequest",
+            {...receive, scaleTenths: 0}, MARIAMA)), "weight_kg_invalid");
+        await staff("receivePackageRequest", {...receive, scaleTenths: 235,
+          scalePhotoPath: photo}, MARIAMA);
+        const done = await requestDoc(requestId);
+        assert.equal(done.weighed.totalCents, 23500);
+        const weighed = (await pageOf({perKgAware: true})).weighed;
+        assert.equal(weighed.tenths, 235);
+        assert.equal(weighed.rateCents, 1000);
+        assert.equal(weighed.lowerUsed, true);
+        assert.equal(weighed.hasPhoto, true);
+        assert.match((await call("getPackageRequestByToken", {token,
+          action: "scale_photo", directions: ["to_us"]}, "anon-kg-page",
+        ANON)).photoDataUrl, /^data:image\/jpeg;base64,/);
+      });
 });

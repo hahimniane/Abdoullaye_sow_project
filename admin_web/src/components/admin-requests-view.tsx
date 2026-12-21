@@ -7,6 +7,7 @@
 // from Firestore. Look only. Strings are static (French in lib/french-dom.ts);
 // names, numbers and dates are marked data-no-translate.
 
+import { perKgUnknownText } from "@/lib/package-per-kg";
 import { useCallback, useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { MessageCircle, Package, Phone, RefreshCw } from "lucide-react";
@@ -82,7 +83,7 @@ function RequestCard({ request, lang }: { request: AdminRequest; lang: "en" | "f
           <li key={company.requestId || company.code}>
             <strong data-no-translate>{company.businessName || company.businessId}</strong>
             <span>{companyStatusText(company.status)}</span>
-            {company.totalCents !== null && <span data-no-translate>{moneyText(company.totalCents, lang)}</span>}
+            {company.totalCents !== null && <span data-no-translate>{perKgUnknownText(company.perKg, lang) || moneyText(company.totalCents, lang)}</span>}
             {company.reason && <span className="arq-muted" data-no-translate>{company.reason}</span>}
             <span className="arq-muted" data-no-translate>{company.code}</span>
           </li>

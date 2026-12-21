@@ -142,7 +142,10 @@ function gateOf(request, nowMs) {
     const ends = Number(request.ask?.endsAtMs) || 0;
     if (ends && nowMs >= ends) return {code: "ask_closed", reason: ""};
   }
-  if (!(total > 0)) return {code: "bargain_no_price", reason: ""};
+  // Per kg there is no total to lower yet (docs/PRICE_PER_KG.md).
+  if (!(total > 0) || request?.estimate?.perKg) {
+    return {code: "bargain_no_price", reason: ""};
+  }
   return {code: "", reason: ""};
 }
 

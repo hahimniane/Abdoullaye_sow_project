@@ -10187,6 +10187,54 @@ const REQUEST_MESSAGE_TRANSLATIONS: Record<string, string> = {
 };
 Object.assign(TEXT_TRANSLATIONS, REQUEST_MESSAGE_TRANSLATIONS);
 Object.assign(ATTRIBUTE_TRANSLATIONS, REQUEST_MESSAGE_TRANSLATIONS);
+// The price per kg (docs/PRICE_PER_KG.md).
+Object.assign(TEXT_TRANSLATIONS, {
+  "Price per kg": "Prix par kg",
+  "One price": "Un seul prix",
+  "Priced by weight": "Prix selon le poids",
+  "One price below": "Un prix plus bas sur la page",
+  "Weight the customer gave": "Poids donné par le client",
+  "Weight not known": "Poids non connu",
+  "Your price per kg": "Votre prix par kg",
+  "per kg": "par kg",
+  "Price for the phone": "Prix pour le téléphone",
+  "Price for the phones and devices": "Prix pour les téléphones et appareils",
+  "Lower price for more kilos": "Prix réduit pour plus de kilos",
+  "The customer reads": "Le client lit",
+  "Phone or device": "Téléphone ou appareil",
+  "Remember my price for next time": "Garder mon prix pour la prochaine fois",
+  "Total if it is 10 kg": "Total pour 10 kg",
+  "Agreed price:": "Prix convenu :",
+  "Weigh the package": "Pesez le colis",
+  "What the scale says": "Ce que dit la balance",
+  "Photo of the scale": "Photo de la balance",
+  "Photo of the scale (optional)": "Photo de la balance (facultatif)",
+  "The company weighs your bag, then you know the total.": "L’entreprise pèse votre sac, puis vous connaissez le total.",
+  "The company weighs your bag. The final price comes after.": "L’entreprise pèse votre sac. Le prix final vient après.",
+  "Same price for any weight": "Même prix pour tous les poids",
+  "Total for your weight": "Total pour votre poids",
+  "These totals include": "Ces totaux comprennent",
+  "for the phone or device": "pour le téléphone ou l’appareil",
+  "that does not change with the weight": "qui ne change pas avec le poids",
+  "Other items and pickup": "Autres articles et collecte",
+  "Your bag was weighed": "Votre sac a été pesé",
+  "Weight": "Poids",
+  "For the weight": "Pour le poids",
+  "You pay": "Vous payez",
+  "See my package": "Voir mon colis",
+  "Type what the scale says.": "Écrivez ce que dit la balance.",
+  "A price per kg works only for things sent by plane that go on the scale.": "Le prix par kg marche seulement pour ce qui part en avion et passe sur la balance.",
+  "Enter your price per kg: numbers only, up to $1,000.": "Écrivez votre prix par kg : des chiffres seulement, jusqu’à 1 000 $.",
+  "Enter from how many kilos, and the lower price per kg.": "Écrivez à partir de combien de kilos, et le prix réduit par kg.",
+  "The price for more kilos must be lower than your price per kg.": "Le prix pour plus de kilos doit être plus bas que votre prix par kg.",
+  "Enter the price for the phone or device.": "Écrivez le prix pour le téléphone ou l’appareil.",
+});
+Object.assign(ATTRIBUTE_TRANSLATIONS, {
+  "How do you price it?": "Comment donnez-vous le prix ?",
+  "Photo of the scale": "Photo de la balance",
+  "Photo of the scale (optional)": "Photo de la balance (facultatif)",
+});
+
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };
 const frenchDictionary = buildReverseDictionary([
   TEXT_TRANSLATIONS,

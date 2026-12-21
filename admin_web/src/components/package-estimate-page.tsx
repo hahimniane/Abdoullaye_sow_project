@@ -42,6 +42,8 @@ import { TalkButton } from "@/components/request-messages";
 import { readMessageSummary } from "@/lib/request-messages";
 import { askFailureOf, askPayload as bargainAskPayload, readBargainInfo, type AskFailure } from "@/lib/package-bargain";
 import { LinePrice, PriceRaiseNote, SavingLines } from "@/components/price-clarity";
+import { ByWeight, PerKgOffer, WeighNote, WeighedCard } from "@/components/per-kg";
+import { perKgUnknownText, readPerKgView, readWeighed } from "@/lib/package-per-kg";
 import { notTakenText, readDeclined, readRaises } from "@/lib/package-ask";
 import { clarityOf, sendLessOf } from "@/lib/estimate-display";
 import { SendLessBlock, type SendLessName } from "@/components/send-less-block";
@@ -119,7 +121,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
     setLoadError("");
     try {
       // `directions`: this page can show a Guinea -> USA request (docs/GUINEA_TO_USA.md §4.3).
-      const result = await call<{ request: PublicRequest }>("getPackageRequestByToken", { token, directions: [...TO_US_DIRECTIONS] });
+      const result = await call<{ request: PublicRequest }>("getPackageRequestByToken", { token, directions: [...TO_US_DIRECTIONS], perKgAware: true });
       setRequest(result.request);
     } catch (err) {
       const failure = requestFailure(err);
@@ -265,7 +267,11 @@ export function PackageEstimatePage({ token }: { token: string }) {
   const state = estimatePageState(request);
   const rows = estimateRows(request);
   const estimate = request.estimate;
-  const clarity = clarityOf(estimate?.clarity);
+  // docs/PRICE_PER_KG.md: the price of a kilo, then what the scale said.
+  const perKg = readPerKgView(estimate?.perKg);
+  const weighed = state === "received" ? readWeighed(request.weighed) : null;
+  const sentClarity = clarityOf(estimate?.clarity);
+  const clarity = perKg && sentClarity ? { ...sentClarity, oneTotal: false } : sentClarity;
   // docs/REQUEST_FIXES.md: items the business cannot take, and a price that went up.
   const notTaken = readDeclined(estimate?.declined);
   const notTakenIds = new Set(notTaken.map((line) => line.id));
@@ -345,11 +351,18 @@ export function PackageEstimatePage({ token }: { token: string }) {
           lang={lang}
           open={open}
           payerName={toUs.payer === "receiver" ? request.receiver?.name ?? "" : request.sender?.name ?? ""}
-          priceText={estimate && estimate.totalCents > 0 ? moneyText(estimate.totalCents, lang) : ""}
+          priceText={weighed ? moneyText(weighed.totalCents, lang) : perKgUnknownText(perKg, lang) || (estimate && estimate.totalCents > 0 ? moneyText(estimate.totalCents, lang) : "")}
           received={state === "received"}
           trackingCode={request.trackingCode || (Array.isArray(request.lines) ? request.lines[0]?.trackingCode ?? "" : "")}
           view={toUs}
         />
+      )}
+      {weighed && <WeighedCard lang={lang} token={token} trackingCode={request.trackingCode} weighed={weighed} />}
+      {perKg && !weighed && (
+        <>
+          <PerKgOffer lang={lang} price={perKg} />
+          {state !== "received" && <WeighNote known={perKg.tenths !== null} />}
+        </>
       )}
       <div className="pkr-estimate-lines">
         {rows.map((row) => {
@@ -364,7 +377,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
                 <RequestCarDetail lang={lang} piece={piecesById.get(row.id)} />
                 <RequestBox lang={lang} piece={piecesById.get(row.id)} />
               </span>
-              {notTakenIds.has(row.id) ? <span className="pc-in-total">Not taken</span> : <LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} />}
+              {notTakenIds.has(row.id) ? <span className="pc-in-total">Not taken</span> : <ByWeight on={perKg?.weighedIds.includes(row.id)}><LinePrice cents={cents} clarity={clarity} id={row.id} lang={lang} /></ByWeight>}
             </div>
           );
         })}
@@ -375,7 +388,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
             <span data-no-translate>{moneyText(pickupFeeCents, lang)}</span>
           </div>
         )}
-        {estimate && (
+        {estimate && !perKg && (
           <div className="pkr-estimate-line total">
             <span><strong>Estimated total</strong></span>
             <strong data-no-translate>{moneyText(estimate.totalCents, lang)}</strong>
@@ -384,7 +397,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
         <SavingLines clarity={clarity} lang={lang} part="saving" />
       </div>
       {notTaken.length > 0 && <p className="pkr-banner warn" data-no-translate role="status">{notTakenText(notTaken, lang)}</p>}
-      {estimate && <PriceRaiseNote lang={lang} raises={raises} totalCents={estimate.totalCents} />}
+      {estimate && <PriceRaiseNote lang={lang} perKg={perKg} raises={raises} totalCents={estimate.totalCents} />}
       {estimate && (state === "confirm" || state === "price_dropped") && (
         <BargainBlock disabled={Boolean(busy)} info={readBargainInfo(request)} businessName={request.business.name} lang={lang} onAsk={askBetter} totalCents={estimate.totalCents} />
       )}

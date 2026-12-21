@@ -10,6 +10,7 @@
  */
 
 const requestContact = require("./request_contact");
+const packagePerKg = require("./package_per_kg");
 
 // Companies' requests read for one page. One ask writes one per company.
 const PAGE_ROWS = 200;
@@ -133,6 +134,9 @@ function buildRequests(rows, {contacts = {}, asks = {}, tests = {}} = {}) {
         status: text(r.status, 40),
         totalCents: Number.isFinite(r.estimate?.totalCents) ?
           r.estimate.totalCents : null,
+        // No total before the scale: the price of a kilo instead.
+        perKg: packagePerKg.weightUnknown(r.estimate) ?
+          packagePerKg.perKgView(r.estimate) : null,
         reason: text(r.declineReason),
         numberHidden: requestContact.isSealed(r),
       })),

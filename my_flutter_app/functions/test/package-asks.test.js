@@ -902,7 +902,7 @@ describe("askView", () => {
       "choosable", "clarity",
       "coversLoss", "declined",
       "departureKey", "itemsCents", "messages", "messagesClosedReason",
-      "messagesOpen", "note", "pickupFeeCents", "pieces",
+      "messagesOpen", "note", "perKg", "pickupFeeCents", "pieces",
       "profileImageUrl", "questions", "raises", "rating", "requestId",
       "reviewCount",
       "sentAt", "slow", "state", "takes", "totalCents", "version", "when"]);

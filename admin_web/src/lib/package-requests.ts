@@ -216,9 +216,13 @@ export type PublicRequest = {
     listChange?: { savedCents: number; fromTotalCents: number } | null;
     pickupFeeCents: number;
     pickupSchedule: { date: string; window: string } | null;
+    /** docs/PRICE_PER_KG.md (raw; read with readPerKgView). */
+    perKg?: unknown;
     note: string;
     sentAt: string;
   } | null;
+  /** What the scale said once received (raw; read with readWeighed). */
+  weighed?: unknown;
   confirmedVersion: number | null;
   confirmedAt: string;
   confirmedVia: string;
@@ -665,6 +669,12 @@ export const COMPRESSION_QUALITIES = [0.82, 0.72, 0.62, 0.52, 0.42] as const;
 // ---------------------------------------------------------------------------
 
 export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
+  per_kg_unavailable: "A price per kg works only for things sent by plane that go on the scale.",
+  per_kg_invalid: "Enter your price per kg: numbers only, up to $1,000.",
+  per_kg_lower_invalid: "Enter from how many kilos, and the lower price per kg.",
+  per_kg_lower_not_lower: "The price for more kilos must be lower than your price per kg.",
+  per_kg_devices_required: "Enter the price for the phone or device.",
+  scale_required: "Type what the scale says.",
   business_unavailable: "This business is not taking requests right now.",
   business_not_found: "We could not find that business.",
   requests_off: "This business is not taking requests right now.",
@@ -1074,6 +1084,8 @@ export type RaiseDraft = { reason: RaiseReason | ""; text: string };
  */
 export function isPriceRaise(row: unknown, newTotalCents: number | null, declined: Record<string, boolean> = {}): boolean {
   const last = requestEstimate(row);
+  // One price after a price per kg is another kind of price (docs/PRICE_PER_KG.md).
+  if (asRow(asRow(row).estimate).perKg) return false;
   if (!last || !(last.totalCents > 0) || newTotalCents === null || newTotalCents <= last.totalCents) return false;
   for (const id of last.declined) if (!declined[id]) return false;
   return true;
@@ -1121,14 +1133,14 @@ export function sendEstimatePayload(
   businessId: string,
   row: Row,
   prices: Record<string, string>,
-  extra: { pickupFee: string; note: string; schedule?: { date: string; window: string }; nowMs?: number; draft?: EstimateDraftExtras; raise?: RaiseDraft },
+  extra: { pickupFee: string; note: string; schedule?: { date: string; window: string }; nowMs?: number; draft?: EstimateDraftExtras; raise?: RaiseDraft; /** The rest of the request is priced per kg: `row` holds only the other pieces. */ perKg?: Record<string, unknown> },
 ): { payload: Record<string, unknown> | null; error: string } {
   const draft = extra.draft;
   const lists = requestListPrices(row);
   const pieces: { id: string; cents?: number; free?: true; normalCents?: number; declined?: true }[] = [];
   // Every line refused is "Not for us", not a price.
   const all = requestPieces(row);
-  if (all.length > 0 && all.every((piece) => draft?.declined?.[piece.id])) return { payload: null, error: "estimate_all_declined" };
+  if (!extra.perKg && all.length > 0 && all.every((piece) => draft?.declined?.[piece.id])) return { payload: null, error: "estimate_all_declined" };
   let itemsCents: number | undefined;
   if (draft?.oneTotal) {
     const total = readDollars(draft.totalText);
@@ -1196,6 +1208,7 @@ export function sendEstimatePayload(
       ...(pickupFeeCents !== undefined ? { pickupFeeCents } : {}),
       ...(pickupSchedule ? { pickupSchedule } : {}),
       ...(raise ? { raise } : {}),
+      ...(extra.perKg ? { perKg: extra.perKg } : {}),
       note: extra.note.trim(),
     },
   };

@@ -16,6 +16,7 @@
 
 const adminRequests = require("./admin_requests");
 const insights = require("./insights");
+const packagePerKg = require("./package_per_kg");
 const {testSets} = require("./new_accounts");
 const {ADDED_BY, accountAddedBy} = require("./people_origin");
 const countryWaitlist = require("./country_waitlist");
@@ -219,7 +220,9 @@ function customerRequests(requests, {contacts, asks, tests}) {
       deal,
       acceptedAtMs: deal ?
         ms(deal.confirmedAtMs) || ms(deal.receivedAtMs) : 0,
-      dealCents: deal ? Math.max(0, num(deal.confirmedTotalCents) ||
+      // A price per kg with no weight yet is worth nothing known.
+      dealCents: deal && !packagePerKg.weightUnknown(deal.estimate) ?
+        Math.max(0, num(deal.confirmedTotalCents) ||
         num(deal.estimate?.totalCents)) : 0,
       received: rows.some((row) => row.status === "received" ||
         Boolean(row.lineId)),
@@ -746,7 +749,8 @@ function activityOf({entries, packages, accounts, applications, waiting,
           row.estimateHistory : [])[0] || row.estimate;
         add(insights.firstEstimateMs(row), `price_${row.id}`,
             KIND.PRICE_SENT, {...own,
-              cents: Math.max(0, num(first?.totalCents))});
+              cents: packagePerKg.weightUnknown(first) ? 0 :
+                Math.max(0, num(first?.totalCents))});
       }
       if (row === entry.deal) {
         add(entry.acceptedAtMs, `accepted_${row.id}`, KIND.ACCEPTED,

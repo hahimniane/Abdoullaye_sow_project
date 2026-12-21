@@ -24,6 +24,7 @@ const estimateDisplay = require("./estimate_display");
 const {ASK_MESSAGES, nameHidden, shownBusinessName} =
   require("./package_asks");
 const packageBargain = require("./package_bargain");
+const packagePerKg = require("./package_per_kg");
 const {resolveServicePickup} = require("./pickup_plan");
 const carOffer = require("./car_offer");
 const {requestCustomerLanguage} = require("./customer_language");
@@ -255,6 +256,14 @@ const REQUEST_MESSAGES = Object.freeze({
   raise_reason_required: "Say why the new price is higher.",
   raise_reason_invalid: "Choose a reason from the list, and write a few " +
     "words for another reason (120 characters at most).",
+  per_kg_unavailable: "A price per kg works only for things sent by plane " +
+    "that go on the scale.",
+  per_kg_invalid: "Enter a price per kg between $0.01 and $1,000.",
+  per_kg_lower_invalid: "Enter from how many kilos, and the lower price " +
+    "per kg.",
+  per_kg_lower_not_lower: "The price for more kilos must be lower than " +
+    "your price per kg.",
+  per_kg_devices_required: "Enter the price for the phone or device.",
 });
 
 // Why a business raised a price it had already sent (owner, 2026-12-18:
@@ -1508,7 +1517,23 @@ function cleanEstimateInput(input, request, nowMs) {
   // the scenes), a line is never $0 unless marked Free, and a quoted line
   // may carry the business's normal price (a list line's normal price is
   // its list price).
-  const oneTotal = data.oneTotal === true;
+  const oneTotal = data.oneTotal === true && !data.perKg;
+  // A price per kg (docs/PRICE_PER_KG.md): the weighed pieces and the
+  // electronics are priced together; `pieces` prices only the others.
+  let perKg = null;
+  let perKgShares = new Map();
+  if (data.perKg !== undefined && data.perKg !== null) {
+    const refused = new Set((Array.isArray(data.pieces) ? data.pieces : [])
+        .filter((row) => row?.declined === true).map((row) =>
+          text(row.id, 10)));
+    const cleaned = packagePerKg.cleanPerKg(data.perKg, request, refused);
+    cleaned.errors.forEach(add);
+    perKg = cleaned.perKg;
+    if (perKg) {
+      perKgShares = packagePerKg.sharesOf(perKg,
+          perKg.tenths ?? packagePerKg.PER_KG.EXAMPLE_TENTHS);
+    }
+  }
   const given = new Map();
   for (const row of Array.isArray(data.pieces) ? data.pieces : []) {
     const id = text(row?.id, 10);
@@ -1516,6 +1541,7 @@ function cleanEstimateInput(input, request, nowMs) {
       add("estimate_piece_unknown");
       continue;
     }
+    if (perKgShares.has(id)) continue;
     // "We cannot take this" (owner, 2026-12-18): the line has no price, is
     // left out of the total and the customer is told.
     if (row?.declined === true) {
@@ -1569,7 +1595,16 @@ function cleanEstimateInput(input, request, nowMs) {
   }
   const rows = [];
   (request.pieces || []).forEach((piece, index) => {
+    if (perKgShares.has(piece.id)) {
+      const byWeight = perKg.weighedIds.includes(piece.id);
+      // Nobody knows the weight: no amount to prefill or to show.
+      rows.push({id: piece.id, cents: byWeight && perKg.tenths === null ?
+        null : perKgShares.get(piece.id), ...(byWeight ? {byWeight} : {})});
+      return;
+    }
     if (!given.has(piece.id)) {
+      // Its price per kg was refused above: that is the problem to show.
+      if (data.perKg && !perKg) return;
       add("estimate_piece_missing");
       return;
     }
@@ -1627,9 +1662,10 @@ function cleanEstimateInput(input, request, nowMs) {
   }
   if (errors.length > 0) return {estimate: null, errors};
   const body = {
-    totalCents: rows.reduce((sum, row) => sum + row.cents, 0) +
-      pickupFeeCents,
+    totalCents: rows.reduce((sum, row) =>
+      sum + (perKgShares.get(row.id) ?? row.cents), 0) + pickupFeeCents,
     pieces: rows,
+    ...(perKg ? {perKg} : {}),
     ...(oneTotal ? {oneTotal: true} : {}),
     pickupFeeCents,
     pickupSchedule,
@@ -1669,8 +1705,13 @@ function declinedPieceIds(estimate) {
  */
 function raiseDecision(request, body, input, args = {}) {
   const before = Number(request?.estimate?.totalCents) || 0;
-  const now = Number(body?.totalCents) || 0;
-  if (!(before > 0) || now <= before) return {code: null, raise: null};
+  const last = request?.estimate;
+  if (!(before > 0)) return {code: null, raise: null};
+  // A price per kg against one price: two different offers, not a raise.
+  if (Boolean(last.perKg) !== Boolean(body?.perKg)) {
+    return {code: null, raise: null};
+  }
+  if (packagePerKg.neverHigher(last, body)) return {code: null, raise: null};
   const wasDeclined = new Set(declinedPieceIds(request.estimate));
   const takesMore = (body.pieces || []).some((row) =>
     row.declined !== true && wasDeclined.has(row.id));
@@ -1702,7 +1743,11 @@ function raiseDecision(request, body, input, args = {}) {
 function raisesOf(request) {
   const history = Array.isArray(request?.estimateHistory) ?
     request.estimateHistory : [];
-  return history.filter((e) => e?.raise && Number(e.raise.fromCents) > 0)
+  // Per kg, the amounts are for an example weight: only a raise that shows
+  // in them can be said in money.
+  return history.filter((e) => e?.raise && Number(e.raise.fromCents) > 0 &&
+    Boolean(e.perKg) === Boolean(request.estimate?.perKg) &&
+    Number(e.totalCents) > Number(e.raise.fromCents))
       .map((e) => ({
         fromCents: Number(e.raise.fromCents),
         toCents: Number(e.totalCents) || 0,
@@ -1787,13 +1832,22 @@ function estimateSendRefusal(request, {uid, nowMs, baseVersion}) {
  *
  * @param {object} request The stored request.
  * @param {number} totalCents The new total.
+ * @param {object} [body] The new estimate, when it can be per kg.
  * @return {{status: string, reconfirmRequired: boolean,
  *   priceDropped: boolean}}
  */
-function statusAfterEstimate(request, totalCents) {
+function statusAfterEstimate(request, totalCents, body = null) {
   if (request.status === STATUS.CONFIRMED) {
     const confirmed = Number(request.confirmedTotalCents);
-    if (Number.isFinite(confirmed) && totalCents <= confirmed) {
+    // Per kg: what the customer agreed to is the price of a kilo, so the
+    // new one must never be higher at any weight.
+    const agreed = (Array.isArray(request.estimateHistory) ?
+      request.estimateHistory : []).find((e) =>
+      e?.version === request.confirmedVersion) || request.estimate;
+    const lower = agreed?.perKg || body?.perKg ?
+      Boolean(body) && packagePerKg.neverHigher(agreed, body) :
+      Number.isFinite(confirmed) && totalCents <= confirmed;
+    if (lower) {
       return {status: STATUS.CONFIRMED, reconfirmRequired: false,
         priceDropped: true};
     }
@@ -3245,6 +3299,14 @@ function hoursText(week, language) {
  * @return {string} The text.
  */
 function totalWithSaving(request, total, lang) {
+  const perKg = request.estimate?.perKg;
+  if (perKg && packagePerKg.weightUnknown(request.estimate)) {
+    return packagePerKg.perKgShort(perKg, lang);
+  }
+  if (perKg) {
+    return `${moneyText(total, lang)} (${lang === "fr" ?
+      "définitif après la pesée" : "final after weighing"})`;
+  }
   const saved = estimateDisplay.estimateSavings(request.estimate).savedCents;
   if (!(saved > 0)) return moneyText(total, lang);
   return lang === "fr" ?
@@ -3426,8 +3488,23 @@ function publicRequestView(id, request, business = {}, extra = {}) {
           } : null,
       pickupFeeCents: Number(estimate.pickupFeeCents) || 0,
       pickupSchedule: estimate.pickupSchedule || null,
-      note: text(estimate.note, LIMIT.NOTE),
+      perKg: packagePerKg.perKgView(estimate),
+      note: estimate.perKg && extra.perKgAware !== true ?
+        [packagePerKg.plainNote(estimate, request.language),
+          text(estimate.note, LIMIT.NOTE)].filter(Boolean).join(" ") :
+        text(estimate.note, LIMIT.NOTE),
       sentAt: iso(estimate.sentAtMs || estimate.sentAt),
+    } : null,
+    // What the scale said (docs/PRICE_PER_KG.md), once received.
+    weighed: request.weighed && typeof request.weighed === "object" ? {
+      tenths: Number(request.weighed.tenths) || 0,
+      kgCents: request.weighed.kgCents ?? null,
+      rateCents: request.weighed.rateCents ?? null,
+      lowerUsed: request.weighed.lowerUsed === true,
+      devicesCents: Number(request.weighed.devicesCents) || 0,
+      totalCents: request.weighed.totalCents ?? null,
+      lowerFromTenths: estimate?.perKg?.lower?.fromTenths ?? null,
+      hasPhoto: Boolean(request.weighed.photoPath),
     } : null,
     confirmedVersion: Number.isInteger(request.confirmedVersion) ?
       request.confirmedVersion : null,

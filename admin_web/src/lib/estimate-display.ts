@@ -39,7 +39,8 @@ export function normalCentsOf(row: Row | null | undefined): number | null {
 /** What the customer is shown for an estimate (see the server's estimateSavings). */
 export function estimateSavings(estimate: Row | null | undefined): Clarity {
   const rows = (Array.isArray(estimate?.pieces) ? estimate.pieces : []) as Row[];
-  const oneTotal = estimate?.oneTotal === true;
+  // No weight yet (docs/PRICE_PER_KG.md): the lines have no price of their own.
+  const oneTotal = estimate?.oneTotal === true || rows.some((row) => row?.byWeight === true && !isCents(row?.cents));
   const itemsCents = rows.reduce((sum, row) => sum + (isCents(row?.cents) ? row.cents : 0), 0);
   const lines: ClarityLine[] = rows.map((row) => {
     const cents = isCents(row?.cents) ? row.cents : 0;

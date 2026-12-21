@@ -9,6 +9,8 @@ import { BargainBlock } from "@/components/bargain-block";
 import { TalkButton } from "@/components/request-messages";
 import { askFailureOf, askPayload as bargainAskPayload, type AskFailure } from "@/lib/package-bargain";
 import { ForAllNote, PriceRaiseNote, SavingNote } from "@/components/price-clarity";
+import { PerKgOffer, WeighNote } from "@/components/per-kg";
+import { perKgUnknownText } from "@/lib/package-per-kg";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { CheckCircle2, Clock3, MapPin, Phone, RefreshCw, Star, Store } from "lucide-react";
@@ -218,6 +220,7 @@ export function PackageAskPage({ token }: { token: string }) {
   const nowMs = view ? serverNowMs(view, fetchedAt, Date.now()) : Date.now();
   const sorted = useMemo(() => (view ? sortOffers(view.offers, sort) : []), [view, sort]);
   const badges = useMemo(() => (view ? offerBadges(view.offers) : {}), [view]);
+  const perKgOffer = view?.offers.find((offer) => offer.perKg && offer.state === "priced")?.perKg;
 
   async function run(action: Busy, work: () => Promise<void>) {
     setBusy(action);
@@ -352,7 +355,8 @@ export function PackageAskPage({ token }: { token: string }) {
         <ForAllNote clarity={choosing.clarity} />
         {leftOutText(choosing, lang) && <p className="pkr-banner warn" data-no-translate role="status">{leftOutText(choosing, lang)}</p>}
         {choosing.declined.length > 0 && <p className="pkr-banner warn" data-no-translate role="status">{leavesOutText(choosing, lang)}</p>}
-        <PriceRaiseNote lang={lang} raises={choosing.raises} totalCents={choosing.totalCents} />
+        {choosing.perKg && <WeighNote known={choosing.perKg.tenths !== null} />}
+        <PriceRaiseNote lang={lang} perKg={choosing.perKg} raises={choosing.raises} totalCents={choosing.totalCents} />
         {view.photoAskOpen && <AskPhotoUpload askToken={token} lang={lang} onAdded={() => void load(true)} />}
       {changed && <p className="pkr-banner warn" role="status">The price changed. Check it, then choose.</p>}
         {!collect && choosing.when.locations.length > 1 && (
@@ -447,9 +451,10 @@ export function PackageAskPage({ token }: { token: string }) {
         {plan && <p className="pkr-hint" data-no-translate>{plan}</p>}
         <div className="pkr-ask-facts">
           {chosen.totalCents !== null && (
-            <p><span>Total</span> <strong data-no-translate>{moneyText(chosen.totalCents, lang)}</strong></p>
+            <p><span>{chosen.perKg?.tenths === null ? "Price" : "Total"}</span> <strong data-no-translate>{perKgUnknownText(chosen.perKg, lang) || moneyText(chosen.totalCents, lang)}</strong></p>
           )}
           <p><span>Request code</span> <strong data-no-translate>{chosen.code}</strong></p>
+          {chosen.perKg && <WeighNote known={chosen.perKg.tenths !== null} />}
           <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
         </div>
         <h2>What happens next</h2>
@@ -554,6 +559,7 @@ export function PackageAskPage({ token }: { token: string }) {
           ))}
         </div>
       )}
+      {perKgOffer && <WeighNote known={perKgOffer.tenths !== null} />}
       <ul className="pkr-ask-cards">
         {sorted.map((offer) => {
           // "A company asks": it has no price yet, so no name and nothing else about it.
@@ -581,7 +587,9 @@ export function PackageAskPage({ token }: { token: string }) {
                   )}
                   {offer.auto && offer.totalCents !== null && <small>From its price list</small>}
                 </span>
-                {offer.totalCents !== null && offer.state !== "declined" ? (
+                {offer.perKg && offer.state !== "declined" ? (
+                  pickup && <small className="pkr-hint" data-no-translate>{pickup}</small>
+                ) : offer.totalCents !== null && offer.state !== "declined" ? (
                   <span className="pkr-compare-total">
                     <strong data-no-translate>{offerPriceText(offer, lang)}</strong>
                     <SavingNote clarity={offer.clarity} lang={lang} totalCents={offer.totalCents} />
@@ -592,13 +600,14 @@ export function PackageAskPage({ token }: { token: string }) {
                   label && <span className="pkr-ask-label">{label === "waiting" && <Clock3 aria-hidden="true" size={14} />} {OFFER_LABEL_TEXT[label]}</span>
                 )}
               </div>
+              {offer.perKg && offer.state !== "declined" && <PerKgOffer lang={lang} price={offer.perKg} />}
               {offer.totalCents !== null && offer.state !== "declined" && leftOutText(offer, lang) && (
                 <p className="pkr-ask-takes" data-no-translate>{leftOutText(offer, lang)}</p>
               )}
               {offer.totalCents !== null && offer.state !== "declined" && takesText(offer, lang) && (
                 <p className="pkr-ask-takes" data-no-translate>{takesText(offer, lang)}</p>
               )}
-              {offer.totalCents !== null && offer.state !== "declined" && <PriceRaiseNote lang={lang} raises={offer.raises} totalCents={offer.totalCents} />}
+              {offer.totalCents !== null && offer.state !== "declined" && <PriceRaiseNote lang={lang} perKg={offer.perKg} raises={offer.raises} totalCents={offer.totalCents} />}
               {offer.note && <p className="pkr-note" data-no-translate>{offer.note}</p>}
               {offer.totalCents !== null && offer.state !== "declined" && offer.state !== "chosen" && view.status === "open" && (
                 <BargainBlock disabled={busy !== ""} businessName={offer.businessName} info={offer.bargain} lang={lang} onAsk={(cents) => askBetter(offer, cents)} totalCents={offer.totalCents} />
@@ -614,7 +623,7 @@ export function PackageAskPage({ token }: { token: string }) {
                 />
               )}
               {(badge || offer.state === "chosen" || mayChoose(view, offer)) && (
-                <div className="pkr-ask-card-foot">
+                <div className={`pkr-ask-card-foot${offer.perKg ? " kg" : ""}`}>
                   {offer.state === "chosen" ? <span className="pkr-tag">Your choice</span> : badge ? <span className="pkr-tag">{OFFER_BADGE_TEXT[badge]}</span> : <span />}
                   {mayChoose(view, offer) && (
                     // The label carries the business's own name, so the whole
@@ -628,7 +637,7 @@ export function PackageAskPage({ token }: { token: string }) {
                       onClick={() => startChoosing(offer)}
                       type="button"
                     >
-                      {lang === "fr" ? "Choisir" : "Choose"}
+                      {offer.perKg ? (lang === "fr" ? "Choisir ce prix" : "Choose this price") : lang === "fr" ? "Choisir" : "Choose"}
                     </button>
                   )}
                 </div>

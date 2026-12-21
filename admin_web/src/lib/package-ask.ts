@@ -10,6 +10,7 @@
  * the components and french-dom.ts.
  */
 
+import { EXAMPLE_TENTHS, SECOND_EXAMPLE_TENTHS, perKgUnknownText, readPerKgView, totalAt, type PerKgView } from "./package-per-kg.ts";
 import { clarityOf, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import { pieceKindLabel } from "./piece-drafts.ts";
@@ -98,6 +99,8 @@ export type AskOffer = {
   /** Free lines, normal prices and the saving (docs/PRICE_CLARITY.md). */
   clarity: Clarity | null;
   note: string;
+  /** A price per kg (docs/PRICE_PER_KG.md); without a weight, `totalCents` is for 10 kg. */
+  perKg?: PerKgView | null;
   sentAt: string;
   choosable: boolean;
   /** It only asked something: who it is stays unknown until it sends a price (docs/HIDE_BUSINESS_NAMES.md). */
@@ -121,6 +124,7 @@ export type AskChosen = {
   code: string;
   status: string;
   totalCents: number | null;
+  perKg?: PerKgView | null;
   plannedDate: string;
   plannedWindow: { from: string; to: string } | null;
   pickup: { date: string; window: string } | null;
@@ -220,6 +224,7 @@ function readOffer(value: unknown): AskOffer {
     raises: readRaises(v.raises),
     clarity: clarityOf(v.clarity),
     note: str(v.note, 600),
+    perKg: readPerKgView(v.perKg),
     sentAt: str(v.sentAt, 40),
     choosable: v.choosable === true,
     anonymous: v.anonymous === true,
@@ -265,6 +270,7 @@ function readChosen(value: unknown): AskChosen | null {
     code: str(v.code, 20),
     status: str(v.status, 30),
     totalCents: int(v.totalCents),
+    perKg: readPerKgView(v.perKg),
     plannedDate: str(v.plannedDate, 12),
     plannedWindow: readWindowObject(v.plannedWindow),
     pickup: str(pickup.date, 12) ? { date: str(pickup.date, 12), window: str(pickup.window, 20) } : null,
@@ -457,8 +463,8 @@ export function offerPickupText(offer: Pick<AskOffer, "pickupFeeCents">, handoff
 }
 
 /** The price line: "$175.00", "" without one. */
-export function offerPriceText(offer: Pick<AskOffer, "totalCents">, lang: Lang): string {
-  return offer.totalCents === null ? "" : moneyText(offer.totalCents, lang);
+export function offerPriceText(offer: Pick<AskOffer, "totalCents" | "perKg">, lang: Lang): string {
+  return offer.totalCents === null ? "" : perKgUnknownText(offer.perKg, lang) || moneyText(offer.totalCents, lang);
 }
 
 export type OfferLabel = "waiting" | "declined" | "no_answer" | "no_price";
@@ -538,11 +544,17 @@ export function offerBadges(offers: readonly AskOffer[]): Record<string, OfferBa
   // "Lowest price" goes to a price for everything when there is one.
   const whole = priced.filter(forEverything);
   const lowest = Math.min(...(whole.length > 0 ? whole : priced).map((o) => o.totalCents as number));
+  // Prices per kg with no weight: the lowest must be so for a light bag AND
+  // a heavy one, and against prices per kg only (docs/PRICE_PER_KG.md).
+  const runners = whole.length > 0 ? whole : priced;
+  const sure = !priced.some((o) => o.perKg && o.perKg.tenths === null) || (runners.every((o) => o.perKg) &&
+    runners.some((o) => [EXAMPLE_TENTHS, SECOND_EXAMPLE_TENTHS].every((tenths) =>
+      runners.every((other) => totalAt(o.perKg as PerKgView, tenths) <= totalAt(other.perKg as PerKgView, tenths)) && o.totalCents === lowest)));
   const dated = priced.filter((o) => o.departureKey).map((o) => o.departureKey).sort();
   const first = dated[0] ?? "";
   for (const offer of priced) {
     out[offer.requestId] =
-      priced.length > 1 && offer.totalCents === lowest && (whole.length === 0 || forEverything(offer)) ? "lowest"
+      sure && priced.length > 1 && offer.totalCents === lowest && (whole.length === 0 || forEverything(offer)) ? "lowest"
         : first && offer.departureKey === first && priced.length > 1 ? "leaves_first"
           : offer.coversLoss ? "covers_loss" : "";
   }
@@ -662,7 +674,7 @@ export function answerPayload(askToken: string, requestId: string, questionId: s
 
 /** `partialAware`: this page shows refused items itself, so the server keeps them out of the note. */
 export function loadPayload(askToken: string) {
-  return { askToken, partialAware: true as const };
+  return { askToken, partialAware: true as const, perKgAware: true as const };
 }
 
 /** The upload for a question about one item: `addPackageRequestPhotoByToken`. */
@@ -800,10 +812,12 @@ export function currentRaise(raises: readonly PriceRaise[], totalCents: number |
 }
 
 /** "Price corrected: was $75.00, now $1,015.00." */
-export function raiseLineText(fromCents: number, totalCents: number, lang: Lang): string {
+export function raiseLineText(fromCents: number, totalCents: number, lang: Lang, forKg = ""): string {
+  // Per kg with no weight, both amounts are for the same example weight.
+  const example = forKg ? (lang === "fr" ? ` pour ${forKg}` : ` for ${forKg}`) : "";
   return lang === "fr"
-    ? `Prix corrigé : c’était ${moneyText(fromCents, lang)}, maintenant ${moneyText(totalCents, lang)}.`
-    : `Price corrected: was ${moneyText(fromCents, lang)}, now ${moneyText(totalCents, lang)}.`;
+    ? `Prix corrigé : c’était ${moneyText(fromCents, lang)}, maintenant ${moneyText(totalCents, lang)}${example}.`
+    : `Price corrected: was ${moneyText(fromCents, lang)}, now ${moneyText(totalCents, lang)}${example}.`;
 }
 
 /** The name of a refused item: its words, else its kind. */
