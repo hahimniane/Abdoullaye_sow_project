@@ -31,6 +31,8 @@ const ITEM_KINDS = Object.freeze(["barrel", "packages", "car", "other"]);
 const SOURCES = Object.freeze(["web", "whatsapp", "app"]);
 /** What a client may say about itself (WhatsApp is the server's word). */
 const CLIENT_SOURCES = Object.freeze(["web", "app"]);
+/** A route: the country is open one way, and the person wants the other. */
+const SHIP_MODES = Object.freeze(["air", "sea"]);
 const LIMITS = Object.freeze({name: 80, fromText: 80, countryName: 120});
 const DEFAULT_FROM = "United States";
 /** Entries per run of the notifier and per admin list. */
@@ -45,6 +47,7 @@ const REASONS = Object.freeze({
   name_required: "Enter your name.",
   phone_invalid: "Enter your WhatsApp number with its country code.",
   item_kind_invalid: "Choose what you are sending.",
+  ship_mode_invalid: "Choose sea or air.",
   consent_required: "Tick the box so we can message you on WhatsApp.",
   text_too_long: "One of the answers is too long.",
   country_served: "Good news, companies already ship there.",
@@ -162,6 +165,33 @@ function servedCountryIds(options) {
 
 /**
  * @param {string} countryId A catalog id.
+ * @param {string} shipMode air | sea.
+ * @return {string} One way to one country: "c-te-d-ivoire_air".
+ */
+function routeKey(countryId, shipMode) {
+  return `${countryId}_${shipMode}`;
+}
+
+/**
+ * The routes somebody offers, read as the customer form reads them: air only
+ * when the business says so, sea unless it says it does not.
+ *
+ * @param {Array<object>} options The comparison options.
+ * @return {Set<string>} routeKey values.
+ */
+function servedRoutes(options) {
+  const routes = new Set();
+  for (const option of options || []) {
+    if (!option?.country) continue;
+    const id = servedKey(option.country);
+    if (option.shipsByAir === true) routes.add(routeKey(id, "air"));
+    if (option.shipsBySea !== false) routes.add(routeKey(id, "sea"));
+  }
+  return routes;
+}
+
+/**
+ * @param {string} countryId A catalog id.
  * @param {Set<string>} served servedCountryIds' answer.
  * @return {boolean} Some business ships there (any mode).
  */
@@ -172,10 +202,28 @@ function isServed(countryId, served) {
 /**
  * @param {string} phoneE164 A strict E.164 number.
  * @param {string} countryId A catalog id.
- * @return {string} The document id: "{digits}_{countryId}".
+ * @param {string=} shipMode air | sea when they wait for one way only.
+ * @return {string} The document id: "{digits}_{countryId}", or
+ *   "{digits}_{countryId}_{air|sea}" for one way.
  */
-function docId(phoneE164, countryId) {
-  return `${String(phoneE164).replace(/\D/g, "")}_${countryId}`;
+function docId(phoneE164, countryId, shipMode = "") {
+  return `${String(phoneE164).replace(/\D/g, "")}_` +
+    (shipMode ? routeKey(countryId, shipMode) : countryId);
+}
+
+/**
+ * @param {string} countryId A catalog id.
+ * @param {string} shipMode air | sea, or "" for any way.
+ * @param {string} language en | fr.
+ * @return {string} "Côte d'Ivoire by air": what they wait for, in words.
+ */
+function placeIn(countryId, shipMode, language) {
+  const name = countryNameIn(countryId, language);
+  if (!name || !SHIP_MODES.includes(shipMode)) return name;
+  if (language === "fr") {
+    return `${name} ${shipMode === "air" ? "par avion" : "par bateau"}`;
+  }
+  return `${name} by ${shipMode}`;
 }
 
 /**
@@ -191,7 +239,7 @@ function clean(value, max) {
  * Checks one submission, from any source.
  *
  * @param {object} data {countryId, name, phone, fromText, itemKind,
- *   consent, lang, source}.
+ *   shipMode (only when one way is missing), consent, lang, source}.
  * @return {{errors: string[], value: ?object}} The reasons it is refused
  *   (REASONS keys), or the cleaned values.
  */
@@ -209,6 +257,10 @@ function validateJoin(data) {
   if (itemKind && !ITEM_KINDS.includes(itemKind)) {
     errors.push("item_kind_invalid");
   }
+  const shipMode = String(raw.shipMode || "").trim();
+  if (shipMode && !SHIP_MODES.includes(shipMode)) {
+    errors.push("ship_mode_invalid");
+  }
   if (raw.consent !== true) errors.push("consent_required");
   const fromText = clean(raw.fromText, LIMITS.fromText + 1) || DEFAULT_FROM;
   if (name.length > LIMITS.name || fromText.length > LIMITS.fromText) {
@@ -224,6 +276,7 @@ function validateJoin(data) {
     phone,
     fromText,
     itemKind,
+    shipMode,
     lang: raw.lang === "fr" ? "fr" : "en",
     source,
   }};
@@ -243,21 +296,24 @@ function waitlistDue(entries, servedIds) {
 
 /**
  * @param {Array<{id: string, data: object}>} entries Waitlist entries.
- * @return {Array<object>} One row per country, most people first:
- *   {countryId, countryName, count, notified, latestMs}.
+ * @return {Array<object>} One row per country and way, most people first:
+ *   {countryId, countryName, shipMode ("" = any way), count, notified,
+ *   latestMs}.
  */
 function countByCountry(entries) {
   const rows = new Map();
   for (const {data} of entries || []) {
     const id = String(data?.countryId || "");
     if (!id) continue;
-    const row = rows.get(id) || {countryId: id,
-      countryName: String(data.countryName || id), count: 0, notified: 0,
-      latestMs: 0};
+    const shipMode = SHIP_MODES.includes(data.shipMode) ? data.shipMode : "";
+    const key = shipMode ? routeKey(id, shipMode) : id;
+    const row = rows.get(key) || {countryId: id,
+      countryName: String(data.countryName || id), shipMode, count: 0,
+      notified: 0, latestMs: 0};
     row.count += 1;
     if (data.notifiedAt) row.notified += 1;
     row.latestMs = Math.max(row.latestMs, Number(data.createdAtMs) || 0);
-    rows.set(id, row);
+    rows.set(key, row);
   }
   return [...rows.values()].sort((a, b) => b.count - a.count ||
     b.latestMs - a.latestMs || a.countryName.localeCompare(b.countryName));
@@ -306,7 +362,7 @@ function waitlistSentence(language, rows) {
   const fr = language === "fr";
   const shown = list.slice(0, 5);
   const more = list.length - shown.length;
-  const name = (row) => countryNameIn(row.countryId, language) ||
+  const name = (row) => placeIn(row.countryId, row.shipMode, language) ||
     row.countryName;
   const [first, ...rest] = shown;
   const lead = fr ?
@@ -352,6 +408,7 @@ module.exports = {
   COLLECTION, CONFIG_DOC, ITEM_KINDS, SOURCES, CLIENT_SOURCES, LIMITS,
   DEFAULT_FROM, NOTIFY_BATCH, LIST_MAX, MAX_ATTEMPTS, REASONS, AFRICA_CODES,
   fold, africanCountries, countryById, countryByTypedName, countryNameIn,
-  servedKey, servedCountryIds, isServed, docId, validateJoin, waitlistDue,
+  SHIP_MODES, servedKey, servedCountryIds, routeKey, servedRoutes, isServed,
+  docId, placeIn, validateJoin, waitlistDue,
   countByCountry, thankYouText, vettingText, waitlistSentence, morningMessage,
 };

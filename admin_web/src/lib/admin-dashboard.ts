@@ -115,7 +115,8 @@ export type Dashboard = {
     /** Downloads no store placed in a country. */
     noCountry: { period: number; allTime: number };
   };
-  waitlist: Array<{ countryId: string; countryName: string; count: number }>;
+  /** `shipMode`: only that way is missing ("" = nobody ships there). */
+  waitlist: Array<{ countryId: string; countryName: string; shipMode: "air" | "sea" | ""; count: number }>;
   /** null when the bills could not be read: never shown as $0. */
   bills: { unpaidCents: number | null; byBusiness: Array<{ businessId: string; name: string; unpaidCents: number }> };
   activity: DashActivity[];
@@ -216,7 +217,7 @@ export function parseDashboard(raw: unknown): Dashboard | null {
         .map((row) => ({ code: str(row.code), ...numbers(row, ["apple", "google", "allTime"]) })) : null,
       noCountry: numbers(downloads.noCountry, ["period", "allTime"]),
     },
-    waitlist: rows(d.waitlist).map((row) => ({ countryId: str(row.countryId), countryName: str(row.countryName), count: num(row.count) })),
+    waitlist: rows(d.waitlist).map((row) => ({ countryId: str(row.countryId), countryName: str(row.countryName), shipMode: row.shipMode === "air" || row.shipMode === "sea" ? row.shipMode : "", count: num(row.count) })),
     bills: {
       unpaidCents: numOrNull(bills.unpaidCents),
       byBusiness: rows(bills.byBusiness).map((row) => ({
@@ -487,7 +488,7 @@ export function todoList(input: {
   shipments: number;
   profiles: number;
   bills: { unpaidCents: number; companies: number };
-  waitlist: ReadonlyArray<{ count: number }>;
+  waitlist: ReadonlyArray<{ count: number; countryId?: string }>;
 }): Todo[] {
   const undecided = input.requests.filter((r) => !r.test && r.stage === "priced" && input.nowMs - r.createdAtMs > 24 * HOUR_MS).length;
   const people = input.waitlist.reduce((sum, row) => sum + row.count, 0);
@@ -499,7 +500,7 @@ export function todoList(input: {
     input.purchases > 0 && { kind: "purchases", count: input.purchases },
     input.shipments > 0 && { kind: "shipments", count: input.shipments },
     input.bills.unpaidCents > 0 && { kind: "bills", cents: input.bills.unpaidCents, companies: input.bills.companies },
-    people > 0 && { kind: "countries", people, countries: input.waitlist.filter((row) => row.count > 0).length },
+    people > 0 && { kind: "countries", people, countries: new Set(input.waitlist.filter((row) => row.count > 0).map((row, i) => row.countryId || i)).size },
     input.profiles > 0 && { kind: "profiles", count: input.profiles },
   ];
   return list.filter((item): item is Todo => Boolean(item));

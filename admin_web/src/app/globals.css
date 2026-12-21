@@ -15775,35 +15775,6 @@ button.pkr-handoff-card:disabled { cursor: progress; opacity: 0.7; }
 button.pkr-handoff-card.active .pkr-handoff-go { background: var(--money); }
 button.pkr-handoff-card .pkr-handoff-go svg { color: #fff; }
 
-.pkr-gap {
-  background: var(--paper-soft);
-  border: 1px solid var(--rule-strong);
-  border-radius: 8px;
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-}
-.pkr-gap p { margin: 0; }
-.pkr-gap-choice {
-  align-content: center;
-  background: var(--paper, #fff);
-  border: 1px solid var(--rule-strong);
-  border-radius: 8px;
-  color: inherit;
-  cursor: pointer;
-  display: grid;
-  font: inherit;
-  font-weight: 600;
-  gap: 2px;
-  justify-items: start;
-  min-height: 48px;
-  padding: 12px 14px;
-  text-align: left;
-  width: 100%;
-}
-.pkr-gap-choice:hover,
-.pkr-gap-choice:focus-visible { border-color: var(--brand); }
-.pkr-gap-choice small { color: var(--muted); font-size: 14px; font-weight: 400; }
 
 .pkr-review {
   border: 1px solid var(--rule-strong);
@@ -20758,3 +20729,16 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkg-agreed { background: var(--mist); border-radius: 10px; margin: 12px 0; padding: 12px 16px; }
 .pkr-ask-facts p { gap: 12px; }
 .pkr-ask-facts p > strong { text-align: right; }
+
+/* "We're working on it" for one missing way: the ways to send it today (docs/COUNTRY_WAITLIST.md). */
+.pkr-soon-route svg.pkr-soon-plane { transform: rotate(45deg); }
+.pkr-soon-ways { border-top: 1px solid var(--rule); display: grid; gap: 10px; margin-top: 8px; padding-top: 18px; text-align: left; }
+.pkr-soon-ways > p { color: var(--ink); font-size: 17px; font-weight: 600; margin: 0; }
+.pkr-soon-way { align-items: center; background: var(--surface, #fff); border: 1px solid var(--rule); border-radius: 14px; color: var(--ink); cursor: pointer; display: flex; font: inherit; gap: 14px; min-height: 64px; padding: 14px 16px; text-align: left; width: 100%; }
+.pkr-soon-way:hover, .pkr-soon-way:focus-visible { border-color: var(--brand); }
+.pkr-soon-way > svg { color: var(--brand); flex: none; }
+.pkr-soon-way-art { flex: none; font-size: 28px; line-height: 1; }
+.pkr-soon-way-words { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.pkr-soon-way-words strong { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.pkr-soon-way-words small { color: var(--muted); font-size: 14px; }
+.waitlist-way { color: var(--muted); font-weight: 600; }

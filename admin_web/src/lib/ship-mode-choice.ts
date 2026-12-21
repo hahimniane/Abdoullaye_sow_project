@@ -1,9 +1,10 @@
 // "Sea or Air?" is always asked, and a mode nobody offers to that country says
-// so and offers a way out (docs/SHIP_MODE_CHOICE.md). Pure logic: the form only
+// so (the "We're working on it" screen, docs/COUNTRY_WAITLIST.md) and offers a
+// way out (docs/SHIP_MODE_CHOICE.md). Pure logic: the form only
 // draws it. Seen 2026-12-16: a customer who wanted Air picked a country nobody
 // flies to, was never shown the choice, and landed at a sea business.
 
-import { destinationCountryOptionForRow } from "./destination-countries.ts";
+import { canonicalCountryId } from "./country-waitlist.ts";
 import { modeOptions, type ShipMode } from "./package-compare.ts";
 import { countryName, type RequestOption } from "./package-requests.ts";
 
@@ -35,13 +36,11 @@ export const NEARBY_COUNTRIES: Readonly<Record<string, readonly string[]>> = {
 /** At most this many nearby countries are suggested. */
 export const NEARBY_LIMIT = 2;
 
-function canonicalId(country: { id: string; name: string }): string {
-  return destinationCountryOptionForRow({ id: country.id, name: country.name }).id || country.id;
-}
-
 export type ModeGap = {
   /** The mode the customer asked for, which nobody offers to this country. */
   mode: ShipMode;
+  /** The country's catalog id (an option may carry an old spelling): what the waiting list keeps. */
+  catalogId: string;
   /** The other mode, when a business offers it to this country; else "". */
   otherMode: ShipMode | "";
   /** Nearby countries a business ships to by the asked mode (ids as the options carry them). */
@@ -57,16 +56,18 @@ export function modeGap(options: readonly RequestOption[], countryId: string, wa
   if (modeOptions(options, countryId, wanted).length > 0) return null;
   const other: ShipMode = wanted === "air" ? "sea" : "air";
   const here = options.find((option) => option.country.id === countryId);
-  const neighbours = NEARBY_COUNTRIES[here ? canonicalId(here.country) : countryId] ?? [];
+  const catalogId = here ? canonicalCountryId(here.country) : countryId;
+  const neighbours = NEARBY_COUNTRIES[catalogId] ?? [];
   const nearby = new Map<string, { id: string; name: string; rank: number }>();
   for (const option of options) {
     if (wanted === "air" ? option.shipsByAir !== true : option.shipsBySea === false) continue;
-    const rank = neighbours.indexOf(canonicalId(option.country));
+    const rank = neighbours.indexOf(canonicalCountryId(option.country));
     if (rank < 0 || option.country.id === countryId) continue;
     if (!nearby.has(option.country.id)) nearby.set(option.country.id, { id: option.country.id, name: countryName(option.country, lang), rank });
   }
   return {
     mode: wanted,
+    catalogId,
     otherMode: modeOptions(options, countryId, other).length > 0 ? other : "",
     nearby: [...nearby.values()].sort((a, b) => a.rank - b.rank).slice(0, NEARBY_LIMIT).map(({ id, name }) => ({ id, name })),
   };
@@ -96,19 +97,6 @@ export function modeAfterCountry(options: readonly RequestOption[], countryId: s
 // ---------------------------------------------------------------------------
 // Words (both languages; shown with data-no-translate because they carry names).
 // ---------------------------------------------------------------------------
-
-// The owner's wording (2026-12-16): never "nobody ships there" - Laawol is
-// talking to businesses for these routes, so it says it is still vetting them.
-export function gapTitle(mode: ShipMode, country: string, lang: Lang): string {
-  if (lang === "fr") {
-    return mode === "air"
-      ? `${country} : nous vérifions encore les entreprises qui y envoient par avion.`
-      : `${country} : nous vérifions encore les entreprises qui y envoient par mer.`;
-  }
-  return mode === "air"
-    ? `We are still vetting businesses that fly to ${country}.`
-    : `We are still vetting businesses that ship by sea to ${country}.`;
-}
 
 /** The one big word on each photo button: the thing in the picture. */
 export function travelWord(mode: ShipMode, lang: Lang): string {

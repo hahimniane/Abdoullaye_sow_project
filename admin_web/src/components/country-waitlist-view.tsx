@@ -12,7 +12,7 @@ import { Globe2, RefreshCw } from "lucide-react";
 
 import { functions } from "@/lib/firebase";
 import { formatDateTime } from "@/lib/format";
-import { parseWaitingList, peopleFor, totalWaiting, kindText, type WaitingList } from "@/lib/waitlist-admin";
+import { parseWaitingList, peopleFor, totalWaiting, kindText, wayText, type WaitingList } from "@/lib/waitlist-admin";
 
 export function AdminCountryWaitlistView({ previewMode }: { previewMode: boolean }) {
   const [list, setList] = useState<WaitingList | null>(null);
@@ -49,8 +49,8 @@ export function AdminCountryWaitlistView({ previewMode }: { previewMode: boolean
     void load();
   }, [load, previewMode]);
 
-  const chosen = list?.countries.find((row) => row.countryId === selected) ?? null;
-  const people = list && chosen ? peopleFor(list, chosen.countryId) : [];
+  const chosen = list?.countries.find((row) => row.key === selected) ?? null;
+  const people = list && chosen ? peopleFor(list, chosen.key) : [];
 
   return (
     <div className="stack waitlist-page">
@@ -94,18 +94,20 @@ export function AdminCountryWaitlistView({ previewMode }: { previewMode: boolean
                 <thead>
                   <tr>
                     <th scope="col">Country</th>
+                    <th scope="col">How</th>
                     <th className="waitlist-num" scope="col">People waiting</th>
                     <th className="waitlist-num" scope="col">Latest request</th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.countries.map((row) => (
-                    <tr aria-selected={row.countryId === selected} className={row.countryId === selected ? "waitlist-selected" : undefined} key={row.countryId}>
+                    <tr aria-selected={row.key === selected} className={row.key === selected ? "waitlist-selected" : undefined} key={row.key}>
                       <th scope="row">
-                        <button className="waitlist-pick" onClick={() => setSelected(row.countryId === selected ? "" : row.countryId)} type="button">
+                        <button className="waitlist-pick" onClick={() => setSelected(row.key === selected ? "" : row.key)} type="button">
                           <span data-no-translate>{row.countryName}</span>
                         </button>
                       </th>
+                      <td><span>{wayText(row.shipMode)}</span></td>
                       <td className="waitlist-num"><span data-no-translate>{row.count}</span></td>
                       <td className="waitlist-num"><span data-no-translate>{row.latestMs ? formatDateTime(row.latestMs) : "—"}</span></td>
                     </tr>
@@ -121,7 +123,7 @@ export function AdminCountryWaitlistView({ previewMode }: { previewMode: boolean
         <section className="panel waitlist-card">
           <div className="panel-header">
             <div>
-              <h2><span>Waiting for</span> <span data-no-translate>{chosen.countryName}</span></h2>
+              <h2><span>Waiting for</span> <span data-no-translate>{chosen.countryName}</span>{chosen.shipMode && <> <span className="waitlist-way">{wayText(chosen.shipMode)}</span></>}</h2>
             </div>
           </div>
           <div className="waitlist-body">

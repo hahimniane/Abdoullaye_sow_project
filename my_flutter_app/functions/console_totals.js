@@ -91,7 +91,7 @@ const DASHBOARD_FIELDS = Object.freeze({
   businessApplications: ["applicantUid", "businessId", "businessName",
     "ownerName", "submittedAt"],
   countryWaitlist: ["countryId", "countryName", "createdAt", "name",
-    "notifiedAt", "uid"],
+    "notifiedAt", "shipMode", "uid"],
 });
 /** Open containers read for Today; the list shows five. */
 const TODAY_CONTAINER_READ = 60;

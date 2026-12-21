@@ -894,8 +894,10 @@ function buildDashboard(input) {
         .filter((row) => !row.notifiedAt)
         .map((row) => ({data: {...row, createdAtMs: ms(row.createdAt)}})))
         .slice(0, WAITLIST_MAX)
-        .map(({countryId, countryName, count}) =>
-          ({countryId, countryName, count})),
+        .map(({countryId, countryName, shipMode, count}) =>
+          ({countryId, countryName, count,
+            // Only one way is missing: "air" or "sea".
+            ...(shipMode ? {shipMode} : {})})),
     bills: {
       unpaidCents: bills ?
         [...bills.values()].reduce((sum, cents) => sum + cents, 0) : null,

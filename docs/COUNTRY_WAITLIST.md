@@ -56,3 +56,19 @@ Same words and order on the website and in the app:
 `joinCountryWaitlist` no longer needs `name` or `itemKind` (both optional; a wrong `itemKind` is still refused).
 A repeat with them empty never wipes what was given before. Older apps still send them.
 Changing the language keeps the country.
+
+
+## One missing way (12/21/2026)
+
+Owner: a country open by sea but not by air (Côte d'Ivoire) must get this same screen, not a gray box. The same
+for a country open by air only.
+
+- Screen: the same, with a plane or a boat between the two flags, "Sorry, sending by plane isn't available there
+  yet.", then under the button "You can send it another way today:" with the other way first (it reaches the country
+  they asked for), then the nearby countries that have the way they picked. They stay after "Done!".
+- `joinCountryWaitlist` takes an optional `shipMode: "air" | "sea"`. It answers `country_served` only when that way
+  is open. Its document is `{phoneDigits}_{countryId}_{air|sea}`.
+- That document holds `routeWaiting: "c-te-d-ivoire_air"` until the person is told, and NO `notifiedAt` field, so
+  the country line (`notifiedAt == null`) can never tell them the country is open when only the other way is.
+- The console list, the dashboard and the morning push count each way on its own ("Côte d'Ivoire by air").
+- App twin: owed in the next app build.

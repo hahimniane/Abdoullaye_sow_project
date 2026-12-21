@@ -1,6 +1,6 @@
 // "Tell me when you ship to my country" (docs/COUNTRY_WAITLIST.md): the
-// destination picker offers every country; one nobody ships to opens a short
-// form instead of the normal flow. Pure logic: the component only draws it.
+// destination picker offers every country; one nobody ships to, or not the way
+// the customer picked, opens a short form instead of the normal flow. Pure logic: the component only draws it.
 
 import { COUNTRY_CATALOG } from "./country-catalog.ts";
 import { destinationCountryOptionForRow } from "./destination-countries.ts";
@@ -40,7 +40,7 @@ export function emptyWaitlistForm(seed: { name?: string; phone?: string } = {}):
 }
 
 /** The catalog id a served destination stands for (an old spelling still maps). */
-function canonicalId(country: { id: string; name: string }): string {
+export function canonicalCountryId(country: { id: string; name: string }): string {
   const known = destinationCountryOptionForRow({ id: country.id, name: country.name });
   // "sierra_leone", "gn": another spelling of the id is still that country.
   return COUNTRY_CATALOG.find((entry) => entry.code === known.code)?.id ?? (known.id || country.id);
@@ -48,7 +48,7 @@ function canonicalId(country: { id: string; name: string }): string {
 
 /** The catalog ids somebody ships to. */
 export function servedCountryIds(options: readonly RequestOption[]): Set<string> {
-  return new Set(options.map((option) => canonicalId(option.country)));
+  return new Set(options.map((option) => canonicalCountryId(option.country)));
 }
 
 export type CountryChoices = {
@@ -119,13 +119,34 @@ export const WAITLIST_MESSAGES: Record<string, string> = {
   generic: "We could not save that. Check your connection and try again.",
 };
 
-export function waitlistPayload(countryId: string, form: WaitlistForm, lang: Lang) {
+/** One way that is missing: the country is open by sea and the customer wants air, or the other way round. */
+export type MissingWay = "air" | "sea";
+
+/** What the "We're working on it" screen says is missing (static English; the French is in french-dom.ts). */
+export const WAITLIST_SORRY: Record<MissingWay | "any", string> = {
+  any: "Sorry, shipping isn’t available yet.",
+  air: "Sorry, sending by plane isn’t available there yet.",
+  sea: "Sorry, sending by boat isn’t available there yet.",
+};
+
+/** "Done!": what the customer is told next. French never puts an article before the country, so it does not name it. */
+export function waitlistDoneText(country: string, way: MissingWay | "", lang: Lang): string {
+  if (lang === "fr") {
+    const how = way === "air" ? "l’envoi par avion" : way === "sea" ? "l’envoi par bateau" : "l’envoi";
+    return `Nous vous écrirons sur WhatsApp dès que ${how} vers ce pays ouvre.`;
+  }
+  const how = way === "air" ? "sending by plane" : way === "sea" ? "sending by boat" : "shipping";
+  return `We’ll message you on WhatsApp as soon as ${how} to ${country} opens.`;
+}
+
+export function waitlistPayload(countryId: string, form: WaitlistForm, lang: Lang, way: MissingWay | "" = "") {
   return {
     countryId,
     name: form.name.trim().slice(0, WAITLIST_LIMITS.name),
     phone: e164(form.phone),
     fromText: form.fromText.trim().slice(0, WAITLIST_LIMITS.fromText) || WAITLIST_DEFAULT_FROM,
     itemKind: form.itemKind,
+    ...(way ? { shipMode: way } : {}),
     consent: form.consent === true,
     lang,
     source: "web" as const,

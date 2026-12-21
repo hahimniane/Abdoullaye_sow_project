@@ -135,7 +135,7 @@ import {
 import { markerFor, markerOf, moveToStep, popToEntry, startHistory, type StepHistory } from "@/lib/package-step-history";
 import { DRAFT_STEPS } from "@/lib/package-draft-store";
 import { progressOf, progressText } from "@/lib/package-progress";
-import { gapTitle, modeAfterCountry, modeGap, modeTap, modeIsAsked, nearbyLabel, nearbyNote, otherModeLabel, travelWord } from "@/lib/ship-mode-choice";
+import { modeAfterCountry, modeGap, modeTap, modeIsAsked, nearbyLabel, nearbyNote, otherModeLabel, travelWord } from "@/lib/ship-mode-choice";
 import { airOnlyNote, shipModeLine, paymentNote, receiverPhoneHelp, trustLine } from "@/lib/package-form-copy";
 import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
 import { carsOnly,
@@ -772,7 +772,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if ((target === "travel" && step !== "where") || (target === "pickup" && (step !== "handoff" || draft.handoff !== "collect"))) return;
     revealNext.current = "";
     try {
-      cardRef.current?.querySelector(target === "travel" ? ".pkr-travel, .pkr-gap" : ".pkr-pickup")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      cardRef.current?.querySelector(target === "travel" ? ".pkr-travel" : ".pkr-pickup")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     } catch {
       // The customer scrolls.
     }
@@ -1082,7 +1082,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     // The same country: nothing re-renders, so the question is brought into view now.
     if (same) {
       try {
-        cardRef.current?.querySelector(".pkr-travel, .pkr-gap")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        cardRef.current?.querySelector(".pkr-travel")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       } catch {
         // The customer scrolls.
       }
@@ -1521,7 +1521,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const headerOption = option ?? (business ? (options.find((o) => o.businessId === business.businessId) ?? null) : null);
   const headerArea = areaText(headerOption);
   // One total for the whole flow (lib/package-progress.ts): a skipped day-and-time screen keeps its number.
-  const progress = waiting && step === "where" ? null : progressOf(step, { viaBusiness, namesHidden });
+  const progress = (waiting || gap) && step === "where" ? null : progressOf(step, { viaBusiness, namesHidden });
   const progressBar = progress ? (
     <div className="pkr-progress" data-no-translate>
       <span>{progressText(progress, lang)}</span>
@@ -1702,6 +1702,47 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         </section>
       );
     }
+    // Open the other way only (Air picked, only boats go there): the same screen, with the ways to send it today.
+    if (gap) {
+      return (
+        <section className="pkr-card pkr-card-soon" ref={cardRef}>
+          <CountryWaitlistForm
+            countryFlag={pickedCountry?.flag}
+            countryId={gap.catalogId}
+            countryLabel={whereName}
+            key={`${draft.countryId}-${gap.mode}`}
+            lang={lang}
+            onChooseOther={() => { setWanted(""); pickCountry(""); }}
+            onServed={() => setReload((r) => r + 1)}
+            otherWays={(gap.otherMode || gap.nearby.length > 0) && (
+              <div className="pkr-soon-ways">
+                <p>You can send it another way today:</p>
+                {gap.otherMode && (
+                  <button className="pkr-soon-way" onClick={() => tapMode(gap.otherMode as ShipMode)} type="button">
+                    <span aria-hidden="true" className="pkr-soon-way-art">{gap.otherMode === "air" ? "✈️" : "🚢"}</span>
+                    <span className="pkr-soon-way-words"><strong data-no-translate>{otherModeLabel(gap.otherMode, whereName, lang)}</strong></span>
+                    <ChevronRight aria-hidden="true" size={22} />
+                  </button>
+                )}
+                {gap.nearby.map((near) => (
+                  <button className="pkr-soon-way" key={near.id} onClick={() => tapNearby(near.id)} type="button">
+                    <span aria-hidden="true" className="pkr-soon-way-art">{gap.mode === "air" ? "✈️" : "🚢"}</span>
+                    <span className="pkr-soon-way-words">
+                      <strong data-no-translate>{nearbyLabel(gap.mode, near.name, lang)}</strong>
+                      <small data-no-translate>{nearbyNote(near.name, lang)}</small>
+                    </span>
+                    <ChevronRight aria-hidden="true" size={22} />
+                  </button>
+                ))}
+              </div>
+            )}
+            seedName={draft.senderName}
+            seedPhone={draft.senderPhone}
+            way={gap.mode}
+          />
+        </section>
+      );
+    }
     return (
       <section className="pkr-card" ref={cardRef}>
         {progressBar}
@@ -1780,23 +1821,6 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                     </span>
                   </button>
                 ))}
-              </div>
-            )}
-            {gap && (
-              <div className="pkr-gap" role="status">
-                <p data-no-translate><strong>{gapTitle(gap.mode, whereName, lang)}</strong></p>
-                <p className="pkr-hint">You can still send it another way:</p>
-                {gap.nearby.map((near) => (
-                  <button className="pkr-gap-choice" key={near.id} onClick={() => tapNearby(near.id)} type="button">
-                    <span data-no-translate>{nearbyLabel(gap.mode, near.name, lang)}</span>
-                    <small data-no-translate>{nearbyNote(near.name, lang)}</small>
-                  </button>
-                ))}
-                {gap.otherMode && (
-                  <button className="pkr-gap-choice" data-no-translate onClick={() => tapMode(gap.otherMode as ShipMode)} type="button">
-                    {otherModeLabel(gap.otherMode, whereName, lang)}
-                  </button>
-                )}
               </div>
             )}
             {!waiting && showWhereError && <p className="customer-field-error" role="alert">Choose a country.</p>}

@@ -494,6 +494,13 @@ export function namedText(n: number, lang: DashLang): string {
   if (lang === "fr") return `${count(n, lang)} ${n > 1 ? "autres comptes sont des destinataires nommés par un client" : "autre compte est un destinataire nommé par un client"}. Compté à part.`;
   return `${count(n, lang)} more ${n === 1 ? "account is a receiver" : "accounts are receivers"} a customer named. Counted apart.`;
 }
+/** " by plane" after a country open by sea only, "" when nobody ships there at all. */
+export function wayText(way: "air" | "sea" | "", lang: DashLang): string {
+  if (!way) return "";
+  if (lang === "fr") return way === "air" ? " en avion" : " en bateau";
+  return way === "air" ? " by plane" : " by boat";
+}
+
 export function peopleText(n: number, lang: DashLang): string {
   if (lang === "fr") return `${count(n, lang)} ${n > 1 ? "personnes" : "personne"}`;
   return `${count(n, lang)} ${n === 1 ? "person" : "people"}`;

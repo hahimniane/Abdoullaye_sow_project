@@ -6,7 +6,6 @@ import type { RequestOption } from "./package-requests.ts";
 import {
   NEARBY_COUNTRIES,
   NEARBY_LIMIT,
-  gapTitle,
   modeAfterCountry,
   modeGap,
   modeIsAsked,
@@ -63,6 +62,7 @@ test("a mode that is offered there has no gap", () => {
 test("air to a country nobody flies to: says so, offers the neighbour that has air and sea there", () => {
   assert.deepEqual(modeGap(LIVE, "sierra-leone", "air", "en"), {
     mode: "air",
+    catalogId: "sierra-leone",
     otherMode: "sea",
     nearby: [{ id: "guinea", name: "Guinea" }],
   });
@@ -72,13 +72,14 @@ test("air to a country nobody flies to: says so, offers the neighbour that has a
 test("a neighbour is suggested only when a business really ships there by that mode", () => {
   // Liberia has sea only: asking Air for Sierra Leone must not suggest it.
   const options = [option("company-b", SIERRA), option("company-d", LIBERIA)];
-  assert.deepEqual(modeGap(options, "sierra-leone", "air", "en"), { mode: "air", otherMode: "sea", nearby: [] });
+  assert.deepEqual(modeGap(options, "sierra-leone", "air", "en"), { mode: "air", catalogId: "sierra-leone", otherMode: "sea", nearby: [] });
 });
 
 test("sea to an air-only country: the other mode and a sea neighbour", () => {
   const options = [option("company-c", GUINEA, { shipsByAir: true, shipsBySea: false }), option("company-b", SIERRA)];
   assert.deepEqual(modeGap(options, "guinea", "sea", "en"), {
     mode: "sea",
+    catalogId: "guinea",
     otherMode: "air",
     nearby: [{ id: "sierra-leone", name: "Sierra Leone" }],
   });
@@ -100,7 +101,11 @@ test("at most two neighbours, nearest in the list first, each once", () => {
 
 test("a country with no neighbour list still gets an honest answer", () => {
   const options = [option("x", { id: "france", name: "France" })];
-  assert.deepEqual(modeGap(options, "france", "air", "en"), { mode: "air", otherMode: "sea", nearby: [] });
+  assert.deepEqual(modeGap(options, "france", "air", "en"), { mode: "air", catalogId: "france", otherMode: "sea", nearby: [] });
+});
+
+test("the waiting list gets the catalog id, whatever spelling the option carries", () => {
+  assert.equal(modeGap([option("x", { id: "sierra_leone", name: "Sierra Leone" })], "sierra_leone", "air", "en")?.catalogId, "sierra-leone");
 });
 
 test("every neighbour id is a real country, and neighbours are mutual", () => {
@@ -153,9 +158,6 @@ test("the word on each photo button names the thing in the picture, in both lang
 });
 
 test("the words, in both languages", () => {
-  assert.equal(gapTitle("air", "Sierra Leone", "en"), "We are still vetting businesses that fly to Sierra Leone.");
-  assert.equal(gapTitle("sea", "Guinea", "en"), "We are still vetting businesses that ship by sea to Guinea.");
-  assert.equal(gapTitle("air", "Sierra Leone", "fr"), "Sierra Leone : nous vérifions encore les entreprises qui y envoient par avion.");
   assert.equal(nearbyLabel("air", "Guinea", "en"), "Fly it to Guinea instead");
   assert.equal(nearbyLabel("air", "Guinée", "fr"), "Envoyer par avion vers un pays voisin : Guinée");
   assert.equal(nearbyNote("Guinea", "en"), "It arrives in Guinea. Your receiver collects it there.");

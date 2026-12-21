@@ -65,6 +65,7 @@ import {
   namedText,
   packagesText,
   peopleText,
+  wayText,
   periodText,
   remindResult,
   requestsText,
@@ -661,7 +662,7 @@ function Countries({ data, lang, navigate }: { data: Dashboard; lang: DashLang; 
       }))} />
       <h3>{w.wanted}</h3>
       {data.waitlist.length === 0 ? <p className="dash-empty">{w.wantedNothing}</p> : (
-        <ul className="dash-lines">{data.waitlist.map((row) => <li key={row.countryId || row.countryName}><span>{name(row)}</span><b>{peopleText(row.count, lang)}</b></li>)}</ul>
+        <ul className="dash-lines">{data.waitlist.map((row) => <li key={`${row.countryId || row.countryName}_${row.shipMode}`}><span>{name(row)}{wayText(row.shipMode, lang)}</span><b>{peopleText(row.count, lang)}</b></li>)}</ul>
       )}
     </Card>
   );

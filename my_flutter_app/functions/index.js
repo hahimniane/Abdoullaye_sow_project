@@ -59763,6 +59763,8 @@ function countryWaitlistService() {
       // The same comparison the customer form shows.
       servedIds: async () => countryWaitlist.servedCountryIds(
           await allPackageRequestOptions(db)),
+      servedRoutes: async () => countryWaitlist.servedRoutes(
+          await allPackageRequestOptions(db)),
       refuse: (status, reason, details = {}) => new HttpsError(status,
           countryWaitlist.REASONS[reason] || "The request was refused.",
           {reason, ...details}),

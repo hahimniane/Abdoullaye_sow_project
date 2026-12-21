@@ -10,6 +10,7 @@ import {
   waitlistPayload,
   waitlistProblems,
   fromCountryChoices,
+  waitlistDoneText,
   WAITLIST_DEFAULT_FROM,
 } from "./country-waitlist.ts";
 import { COUNTRY_CATALOG } from "./country-catalog.ts";
@@ -89,4 +90,17 @@ test("a served country with another spelling of its id never opens the waiting l
   const odd = [{ country: { id: "sierra_leone", name: "Sierra Leone" } }, { country: { id: "gn", name: "Guinea" } }] as unknown as Parameters<typeof needsWaitlist>[0];
   for (const id of ["sierra_leone", "sierra-leone", "gn", "guinea"]) assert.equal(needsWaitlist(odd, id), false, id);
   assert.equal(needsWaitlist(odd, "mali"), true);
+});
+
+test("one missing way goes along with the number, and nothing is added for a whole country", () => {
+  const form = { ...emptyWaitlistForm({ phone: "+16465550100" }), consent: true };
+  assert.equal(waitlistPayload("c-te-d-ivoire", form, "en", "air").shipMode, "air");
+  assert.equal("shipMode" in waitlistPayload("mali", form, "en"), false);
+});
+
+test("what comes next names the way that was missing, in both languages", () => {
+  assert.equal(waitlistDoneText("Mali", "", "en"), "We’ll message you on WhatsApp as soon as shipping to Mali opens.");
+  assert.equal(waitlistDoneText("Côte d'Ivoire", "air", "en"), "We’ll message you on WhatsApp as soon as sending by plane to Côte d'Ivoire opens.");
+  assert.equal(waitlistDoneText("Côte d'Ivoire", "air", "fr"), "Nous vous écrirons sur WhatsApp dès que l’envoi par avion vers ce pays ouvre.");
+  assert.equal(waitlistDoneText("Guinée", "sea", "fr"), "Nous vous écrirons sur WhatsApp dès que l’envoi par bateau vers ce pays ouvre.");
 });

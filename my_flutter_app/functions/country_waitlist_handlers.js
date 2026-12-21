@@ -12,8 +12,10 @@ const {countryAvailableTemplateMessage} = require("./whatsapp_templates");
 /**
  * @param {object} deps {db, FieldValue, Timestamp, logger,
  *   servedIds() -> Promise<Set<string>> (the countries somebody ships to,
- *   computed as the customer form does), refuse(status, reason) ->
- *   HttpsError, sendWhatsApp(body) -> {ok, httpStatus, error},
+ *   computed as the customer form does), servedRoutes() ->
+ *   Promise<Set<string>> (the same by way: "guinea_air"),
+ *   refuse(status, reason) -> HttpsError,
+ *   sendWhatsApp(body) -> {ok, httpStatus, error},
  *   whatsappConfigured() -> boolean}.
  * @return {object} {join, list, notify, newEntryCounts}.
  */
@@ -21,9 +23,17 @@ function createCountryWaitlist(deps) {
   const {db, FieldValue, Timestamp, logger} = deps;
   const entries = () => db.collection(waitlist.COLLECTION);
 
+  // Two kinds of line. A country nobody ships to: `notifiedAt` is null until
+  // the person is told. One way that is missing (the country is open by sea,
+  // the person wants air): `routeWaiting` holds the route until they are told
+  // and `notifiedAt` stays absent, so the country query, which finds
+  // `notifiedAt == null`, can never tell them that a country is open when only
+  // the other way is.
+
   /**
    * Adds a person to a country's list, or updates the entry they already
-   * have (one per number and country).
+   * have (one per number and country, and one per way when they wait for
+   * one way only).
    *
    * @param {object} data The submission (country_waitlist.validateJoin).
    * @param {object} who {uid: the signed-in account or "", source}.
@@ -36,10 +46,13 @@ function createCountryWaitlist(deps) {
           {reasons: checked.errors});
     }
     const value = checked.value;
-    if (waitlist.isServed(value.countryId, await deps.servedIds())) {
-      throw deps.refuse("failed-precondition", "country_served");
-    }
-    const ref = entries().doc(waitlist.docId(value.phone, value.countryId));
+    const {countryId, shipMode} = value;
+    const route = shipMode ? waitlist.routeKey(countryId, shipMode) : "";
+    const open = route ? (await deps.servedRoutes()).has(route) :
+      waitlist.isServed(countryId, await deps.servedIds());
+    if (open) throw deps.refuse("failed-precondition", "country_served");
+    const ref = entries().doc(waitlist.docId(value.phone, countryId,
+        shipMode));
     const created = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const fields = {...value, uid: who.uid || null,
@@ -56,7 +69,8 @@ function createCountryWaitlist(deps) {
         return false;
       }
       tx.set(ref, {...fields, consentAt: FieldValue.serverTimestamp(),
-        createdAt: FieldValue.serverTimestamp(), notifiedAt: null});
+        createdAt: FieldValue.serverTimestamp(),
+        ...(route ? {routeWaiting: route} : {notifiedAt: null})});
       return true;
     });
     return {success: true, created, countryId: value.countryId,
@@ -81,6 +95,7 @@ function createCountryWaitlist(deps) {
         name: String(d.name || ""),
         phone: String(d.phone || ""),
         itemKind: String(d.itemKind || ""),
+        shipMode: String(d.shipMode || ""),
         fromText: String(d.fromText || ""),
         source: String(d.source || ""),
         createdAtMs: d.createdAt?.toMillis?.() || 0,
@@ -108,6 +123,7 @@ function createCountryWaitlist(deps) {
       const data = snap.exists ? snap.data() || {} : null;
       if (!data || data.notifiedAt) return null;
       tx.update(ref, {notifiedAt: FieldValue.serverTimestamp(),
+        ...(data.routeWaiting ? {routeWaiting: null} : {}),
         notifyStatus: "sending",
         notifyAttempts: (Number(data.notifyAttempts) || 0) + 1});
       return data;
@@ -134,21 +150,33 @@ function createCountryWaitlist(deps) {
       return {outcome: "not_configured", told: 0, failed: 0};
     }
     // Anyone waiting at all? One read keeps a quiet run cheap.
-    const any = await entries().where("notifiedAt", "==", null).limit(1).get();
-    if (any.empty) return {outcome: "quiet", told: 0, failed: 0};
+    const anyCountry = await entries().where("notifiedAt", "==", null)
+        .limit(1).get();
+    const anyRoute = await entries().where("routeWaiting", ">", "")
+        .limit(1).get();
+    if (anyCountry.empty && anyRoute.empty) {
+      return {outcome: "quiet", told: 0, failed: 0};
+    }
     // Ask per served country, never "the first N waiting": a long line for
     // countries nobody serves yet must not hide the people who are due.
-    const served = [...(await deps.servedIds())];
     const due = [];
-    for (let i = 0; i < served.length && due.length < waitlist.NOTIFY_BATCH;
-      i += 30) {
-      const snap = await entries()
-          .where("countryId", "in", served.slice(i, i + 30))
-          .where("notifiedAt", "==", null)
-          .limit(waitlist.NOTIFY_BATCH - due.length).get();
-      for (const doc of snap.docs) {
-        due.push({id: doc.id, ref: doc.ref, data: doc.data() || {}});
+    const collect = async (values, queryFor) => {
+      for (let i = 0; i < values.length && due.length < waitlist.NOTIFY_BATCH;
+        i += 30) {
+        const snap = await queryFor(values.slice(i, i + 30))
+            .limit(waitlist.NOTIFY_BATCH - due.length).get();
+        for (const doc of snap.docs) {
+          due.push({id: doc.id, ref: doc.ref, data: doc.data() || {}});
+        }
       }
+    };
+    if (!anyCountry.empty) {
+      await collect([...(await deps.servedIds())], (ids) => entries()
+          .where("countryId", "in", ids).where("notifiedAt", "==", null));
+    }
+    if (!anyRoute.empty) {
+      await collect([...(await deps.servedRoutes())], (routes) => entries()
+          .where("routeWaiting", "in", routes));
     }
     if (due.length === 0) return {outcome: "quiet", told: 0, failed: 0};
     let told = 0;
@@ -159,7 +187,7 @@ function createCountryWaitlist(deps) {
       const language = data.lang === "fr" ? "fr" : "en";
       const result = await deps.sendWhatsApp(countryAvailableTemplateMessage({
         phone: data.phone, name: data.name, language,
-        country: waitlist.countryNameIn(data.countryId, language) ||
+        country: waitlist.placeIn(data.countryId, data.shipMode, language) ||
           data.countryName,
       }));
       if (result.ok) {
@@ -176,8 +204,10 @@ function createCountryWaitlist(deps) {
       await entry.ref.update({
         notifyStatus: retry ? "retry" : "failed",
         notifyError: String(result.error || "").slice(0, 300),
-        // Back in line only for a passing failure.
-        notifiedAt: retry ? null : FieldValue.serverTimestamp(),
+        // Back in line only for a passing failure, in the line they were in.
+        ...(!retry ? {notifiedAt: FieldValue.serverTimestamp()} :
+          data.routeWaiting ? {notifiedAt: FieldValue.delete(),
+            routeWaiting: data.routeWaiting} : {notifiedAt: null}),
       });
       logger.warn("Country waitlist message not sent", {entryId: entry.id,
         httpStatus: result.httpStatus, retry});

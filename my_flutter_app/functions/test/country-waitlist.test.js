@@ -128,7 +128,8 @@ function fakeDb(store) {
   const refOf = (path) => ({path, id: path.split("/").pop(),
     get: async () => ({exists: path in store, data: () => store[path]}),
     update: async (patch) => {
-      store[path] = {...store[path], ...patch};
+      store[path] = Object.fromEntries(Object.entries(
+          {...store[path], ...patch}).filter(([, v]) => v !== GONE));
     }});
   return {
     store,
@@ -150,7 +151,9 @@ function fakeDb(store) {
           get: async () => {
             const keep = (d) => filters.every(([field, op, value]) =>
               op === "in" ? value.includes(d[field]) :
-                (d[field] ?? null) === value);
+                op === ">" ? typeof d[field] === "string" && d[field] > value :
+                  // As Firestore: an absent field is not null.
+                  field in d && d[field] === value);
             const docs = Object.keys(store).filter((k) =>
               k.startsWith(`${name}/`) && keep(store[k])).slice(0, max)
                 .map((k) => ({id: k.split("/")[1], ref: refOf(k),
@@ -173,7 +176,8 @@ function fakeDb(store) {
   };
 }
 
-const FV = {serverTimestamp: () => "NOW"};
+const GONE = Symbol("delete");
+const FV = {serverTimestamp: () => "NOW", delete: () => GONE};
 
 /**
  * @param {object} store Documents.
@@ -185,6 +189,7 @@ function harness(store, over = {}) {
   const handlers = createCountryWaitlist({
     db: fakeDb(store), FieldValue: FV, Timestamp: {}, logger: {warn() {}},
     servedIds: async () => new Set(["guinea"]),
+    servedRoutes: async () => new Set(["guinea_sea"]),
     refuse: (status, reason, details) => Object.assign(new Error(reason),
         {code: status, details: {reason, ...details}}),
     sendWhatsApp: async (body) => {
@@ -384,4 +389,73 @@ test("WhatsApp form: the not-listed row, the screen, the doc", async () => {
     joined[0].itemKind, joined[0].consent], ["mali", "Fatou",
     "+16465550100", "car", true]);
   assert.ok(saved.length > 0);
+});
+
+const BY_AIR = {...GOOD, countryId: "guinea", itemKind: "", shipMode: "air"};
+
+test("routes: air only when a business says so, sea unless it says not", () => {
+  const routes = waitlist.servedRoutes([
+    {country: {id: "ivory", name: "Côte d'Ivoire"}},
+    {country: {id: "guinea", name: "Guinea"}, shipsByAir: true,
+      shipsBySea: false},
+  ]);
+  assert.deepEqual([...routes].sort(), ["c-te-d-ivoire_sea", "guinea_air"]);
+  assert.deepEqual(waitlist.validateJoin({...GOOD, shipMode: "rail"}).errors,
+      ["ship_mode_invalid"]);
+});
+
+test("join: the missing way of an open country has its own line", async () => {
+  const store = {};
+  const {handlers} = harness(store);
+  await handlers.join(BY_AIR, {uid: "", source: "web"});
+  const entry = store["countryWaitlist/22370123456_guinea_air"];
+  assert.equal(entry.shipMode, "air");
+  assert.equal(entry.routeWaiting, "guinea_air");
+  // Absent, never null: the country line finds notifiedAt == null, and
+  // would tell this person that Guinea is open although it is not by air.
+  assert.equal("notifiedAt" in entry, false);
+  await assert.rejects(handlers.join({...BY_AIR, shipMode: "sea"},
+      {uid: "", source: "web"}), {code: "failed-precondition"});
+  assert.equal(Object.keys(store).length, 1);
+});
+
+test("notify: one way is told only when that way opens, once", async () => {
+  const store = {"appConfig/countryWaitlist": {notifyEnabled: true}};
+  let routes = ["guinea_sea"];
+  let result = {ok: false, httpStatus: 0, error: "timeout"};
+  const sent = [];
+  const {handlers} = harness(store, {
+    servedRoutes: async () => new Set(routes),
+    sendWhatsApp: async (body) => {
+      sent.push(body);
+      return result;
+    }});
+  await handlers.join(BY_AIR, {uid: "", source: "web"});
+  const key = "countryWaitlist/22370123456_guinea_air";
+  assert.equal((await handlers.notify()).told, 0);
+  assert.equal(sent.length, 0);
+  routes = ["guinea_sea", "guinea_air"];
+  // A passing failure puts them back in their own line.
+  await handlers.notify();
+  assert.equal(store[key].routeWaiting, "guinea_air");
+  assert.equal("notifiedAt" in store[key], false);
+  result = {ok: true, messageId: "w1"};
+  assert.equal((await handlers.notify()).told, 1);
+  assert.equal(sent[1].template.components[0].parameters[1].text,
+      "Guinée par avion");
+  assert.equal(store[key].notifiedAt, "NOW");
+  assert.equal((await handlers.notify()).told, 0);
+  assert.equal(sent.length, 2);
+});
+
+test("counts and the morning line name the way", () => {
+  const rows = waitlist.countByCountry([
+    {data: {countryId: "guinea", shipMode: "air", createdAtMs: 2}},
+    {data: {countryId: "guinea", shipMode: "air", createdAtMs: 3}},
+    {data: {countryId: "mali", createdAtMs: 1}},
+  ]);
+  assert.deepEqual(rows.map((r) => [r.countryId, r.shipMode, r.count]),
+      [["guinea", "air", 2], ["mali", "", 1]]);
+  assert.equal(waitlist.waitlistSentence("en", rows),
+      "2 people are waiting for Guinea by air, 1 for Mali.");
 });

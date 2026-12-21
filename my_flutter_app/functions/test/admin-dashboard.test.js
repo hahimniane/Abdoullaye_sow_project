@@ -529,6 +529,11 @@ describe("the waiting list and the activity", () => {
     assert.deepEqual(answer.waitlist.slice(0, 2), [
       {countryId: "c9", countryName: "C9", count: 2},
       {countryId: "c0", countryName: "C0", count: 1}]);
+    // Open by sea, wanted by air: its own row, with the way.
+    assert.deepEqual(build({waitlist: [{id: "a_guinea_air",
+      countryId: "guinea", countryName: "Guinea", shipMode: "air",
+      createdAt: NOW}]}).waitlist, [
+      {countryId: "guinea", countryName: "Guinea", count: 1, shipMode: "air"}]);
   });
 
   it("the newest 40, with no number anywhere", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { kindText, parseWaitingList, peopleFor, totalWaiting } from "./waitlist-admin.ts";
+import { kindText, parseWaitingList, peopleFor, totalWaiting, wayText } from "./waitlist-admin.ts";
 
 test("junk becomes an empty list", () => {
   for (const junk of [null, undefined, "x", 3, { countries: "no", people: [null, 4] }]) {
@@ -28,4 +28,19 @@ test("countries and people keep their numbers; one country's people, newest firs
   assert.equal(list.truncated, true);
   assert.equal(kindText("packages"), "Boxes or packages");
   assert.equal(kindText("zzz"), "Something else");
+});
+
+test("a country with one missing way is its own row, with its own people", () => {
+  const list = parseWaitingList({
+    countries: [{ countryId: "mali", countryName: "Mali", count: 1 }, { countryId: "mali", countryName: "Mali", shipMode: "air", count: 2 }, { countryId: "togo", shipMode: "balloon", count: 1 }],
+    people: [
+      { id: "a", countryId: "mali", createdAtMs: 1 },
+      { id: "b", countryId: "mali", shipMode: "air", createdAtMs: 2 },
+      { id: "c", countryId: "mali", shipMode: "air", createdAtMs: 3 },
+    ],
+  });
+  assert.deepEqual(list.countries.map((row) => row.key), ["mali", "mali_air", "togo"]);
+  assert.deepEqual(peopleFor(list, "mali").map((p) => p.id), ["a"]);
+  assert.deepEqual(peopleFor(list, "mali_air").map((p) => p.id), ["c", "b"]);
+  assert.deepEqual(list.countries.map((row) => wayText(row.shipMode)), ["Any way", "By plane", "Any way"]);
 });
