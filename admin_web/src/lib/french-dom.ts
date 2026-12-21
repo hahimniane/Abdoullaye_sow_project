@@ -1012,6 +1012,7 @@ const TO_US_TRANSLATIONS: Record<string, string> = {
   "Their phone": "Son téléphone",
   "Type the city": "Tapez la ville",
   "What’s inside?": "Que contient le colis ?",
+  "Now tap what is in it too: clothes, food, a phone…": "Touchez aussi ce qu’il y a dedans : vêtements, aliments, téléphone…",
   "How heavy is it all together?": "Combien ça pèse en tout ?",
   "Or type the kilos": "Ou écrivez les kilos",
   "I don’t know": "Je ne sais pas",
