@@ -15075,7 +15075,7 @@
       }
     }
   },
-  "pointsInviteErrPhoneRequired": "Sign in with your phone number to use an invite code.",
+  "pointsInviteErrPhoneRequired": "First confirm your phone number. It is added to this same account, no need to sign out.",
   "parkMilesAway": "{miles} mi away",
   "@parkMilesAway": {
     "placeholders": {
@@ -16150,5 +16150,6 @@
   "pointsHowBonusReview": "Rate the company",
   "pointsHowBadgesToUnlock": "Badges to unlock",
   "pointsHowMore": "More",
-  "pointsHowLess": "Less"
+  "pointsHowLess": "Less",
+  "pointsInviteVerifyPhone": "Confirm my phone number"
 }

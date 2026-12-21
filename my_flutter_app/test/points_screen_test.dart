@@ -400,6 +400,39 @@ void main() {
       expect(find.text("That's your own code."), findsOneWidget);
     });
 
+    // Owner 2026-12-20: an email account must not be told to sign out; it
+    // confirms its phone right here, then the code is tried again.
+    testWidgets('no confirmed phone: Confirm my phone number, then retry', (
+      tester,
+    ) async {
+      final service = _FakeService(
+        _json(canUseInviteCode: true),
+        inviteError: PointsInviteFailureReason.phoneRequired,
+      );
+      var opened = 0;
+      await _pump(
+        tester,
+        PointsScreen(service: service, verifyPhone: (_) async => opened++),
+      );
+      await tester.enterText(
+        find.byKey(const Key('points-code-field')),
+        'AMINATA7',
+      );
+      await tester.tap(find.byKey(const Key('points-code-apply')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'First confirm your phone number. It is added to this same '
+          'account, no need to sign out.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('points-code-verify-phone')));
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+      expect(service.codes, ['AMINATA7', 'AMINATA7']);
+    });
+
     testWidgets('Share on WhatsApp opens wa.me with the invite link', (
       tester,
     ) async {

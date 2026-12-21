@@ -15065,7 +15065,7 @@
       }
     }
   },
-  "pointsInviteErrPhoneRequired": "Connectez-vous avec votre numéro de téléphone pour utiliser un code d'invitation.",
+  "pointsInviteErrPhoneRequired": "Confirmez d'abord votre numéro de téléphone. Il est ajouté à ce même compte, inutile de vous déconnecter.",
   "parkMilesAway": "à {miles} mi",
   "@parkMilesAway": {
     "placeholders": {
@@ -16101,5 +16101,6 @@
   "pointsHowBonusReview": "Noter l’entreprise",
   "pointsHowBadgesToUnlock": "Badges à gagner",
   "pointsHowMore": "Plus de détails",
-  "pointsHowLess": "Moins"
+  "pointsHowLess": "Moins",
+  "pointsInviteVerifyPhone": "Confirmer mon numéro"
 }

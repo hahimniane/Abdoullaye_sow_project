@@ -26218,7 +26218,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pointsInviteErrPhoneRequired =>
-      'Connectez-vous avec votre numéro de téléphone pour utiliser un code d\'invitation.';
+      'Confirmez d\'abord votre numéro de téléphone. Il est ajouté à ce même compte, inutile de vous déconnecter.';
 
   @override
   String parkMilesAway(String miles) {
@@ -28171,4 +28171,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pointsHowLess => 'Moins';
+
+  @override
+  String get pointsInviteVerifyPhone => 'Confirmer mon numéro';
 }

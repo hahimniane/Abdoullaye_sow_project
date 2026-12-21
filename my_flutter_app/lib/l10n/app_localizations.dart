@@ -43323,7 +43323,7 @@ abstract class AppLocalizations {
   /// No description provided for @pointsInviteErrPhoneRequired.
   ///
   /// In en, this message translates to:
-  /// **'Sign in with your phone number to use an invite code.'**
+  /// **'First confirm your phone number. It is added to this same account, no need to sign out.'**
   String get pointsInviteErrPhoneRequired;
 
   /// No description provided for @parkMilesAway.
@@ -46547,6 +46547,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Less'**
   String get pointsHowLess;
+
+  /// No description provided for @pointsInviteVerifyPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm my phone number'**
+  String get pointsInviteVerifyPhone;
 }
 
 class _AppLocalizationsDelegate

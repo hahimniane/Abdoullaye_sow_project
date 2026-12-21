@@ -408,9 +408,14 @@ class PointsScreen extends StatefulWidget {
     this.service = const CallablePointsService(),
     this.launcher,
     this.celebrator,
+    this.verifyPhone,
   });
 
   final PointsService service;
+
+  /// Opens the phone check on this same account; tests hand in their own.
+  /// Defaults to the /verify-phone route.
+  final Future<void> Function(BuildContext context)? verifyPhone;
 
   /// Decides which pop-ups to show; tests hand in their own.
   final PointsCelebrator? celebrator;
@@ -433,6 +438,7 @@ class _PointsScreenState extends State<PointsScreen> {
   String? _codeDone;
   bool _copied = false;
   bool _howMore = false;
+  bool _needsPhone = false;
 
   @override
   void initState() {
@@ -480,6 +486,18 @@ class _PointsScreenState extends State<PointsScreen> {
     if (summary != null) await _celebrate(summary);
   }
 
+  /// Invite codes need a confirmed phone: confirm it on this same account
+  /// (no sign-out, owner 2026-12-20), then try the code again.
+  Future<void> _confirmPhone() async {
+    final open =
+        widget.verifyPhone ??
+        (BuildContext c) => Navigator.of(c).pushNamed<void>('/verify-phone');
+    await open(context);
+    if (!mounted) return;
+    setState(() => _needsPhone = false);
+    await _applyCode();
+  }
+
   Future<void> _applyCode() async {
     final code = _codeController.text.trim();
     if (code.isEmpty || _applying) return;
@@ -499,7 +517,10 @@ class _PointsScreenState extends State<PointsScreen> {
       unawaited(_refreshQuietly());
     } on PointsInviteFailure catch (e) {
       if (!mounted) return;
-      setState(() => _codeError = pointsInviteErrorText(l10n, e.reason));
+      setState(() {
+        _codeError = pointsInviteErrorText(l10n, e.reason);
+        _needsPhone = e.reason == PointsInviteFailureReason.phoneRequired;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _codeError = l10n.pointsInviteErrOther);
@@ -1143,6 +1164,19 @@ class _PointsScreenState extends State<PointsScreen> {
                 key: const Key('points-code-error'),
                 style: const TextStyle(color: AppColors.errorRed),
               ),
+              if (_needsPhone) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    key: const Key('points-code-verify-phone'),
+                    onPressed: _applying ? null : _confirmPhone,
+                    icon: const Icon(Icons.verified_user_outlined),
+                    label: Text(l10n.pointsInviteVerifyPhone),
+                  ),
+                ),
+              ],
             ],
             const SizedBox(height: 12),
             SizedBox(
