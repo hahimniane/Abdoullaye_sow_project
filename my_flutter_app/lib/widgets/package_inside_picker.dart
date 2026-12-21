@@ -432,142 +432,6 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
     ),
   );
 
-  /// "New or second hand?": two big buttons, one tap answers.
-  Widget _condition(AppLocalizations l10n, String id) {
-    final said = widget.draft.conditions[id];
-    final missing = widget.showErrors && said == null;
-    final error = Theme.of(context).colorScheme.error;
-    Widget button(String value, IconData icon, String words) {
-      final on = said == value;
-      final color = on ? Colors.white : AppColors.cobalt;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: on,
-          child: Material(
-            color: on ? AppColors.cobalt : AppColors.paper,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(
-                color: missing
-                    ? error
-                    : on
-                    ? AppColors.cobalt
-                    : AppColors.rule,
-                width: 2,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: Key('${widget.keyPrefix}:condition:$id:$value'),
-              focusNode: value == insideConditions.first
-                  ? _focusFor('condition:$id')
-                  : null,
-              onTap: () {
-                widget.draft.conditions[id] = value;
-                _changed();
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 56),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 8,
-                  ),
-                  // On a narrow phone the words go under the picture, whole.
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    runAlignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    children: [
-                      Icon(icon, size: 22, color: color),
-                      Text(
-                        words,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          height: 1.2,
-                          color: color,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          l10n.insCondition,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            button('new', Icons.verified_outlined, l10n.insConditionNew),
-            const SizedBox(width: 10),
-            button('used', Icons.repeat_rounded, l10n.insConditionUsed),
-          ],
-        ),
-        if (missing)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              l10n.insErrCondition,
-              key: Key('${widget.keyPrefix}:condition:$id:error'),
-              style: TextStyle(color: error, fontSize: 13),
-            ),
-          ),
-      ],
-    );
-  }
-
-  /// Under the price: a low one is also the most the customer can get back. A
-  /// limit, never a promise to pay (docs/PACKAGE_INSIDE.md, "The real price").
-  Widget _realPrice(AppLocalizations l10n, String id) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        l10n.insPaidReal,
-        style: const TextStyle(fontSize: 13, color: AppColors.muted),
-      ),
-      const SizedBox(height: AppSpacing.sm),
-      Container(
-        key: Key('${widget.keyPrefix}:cover:$id'),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFF7E6),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.gpp_maybe_outlined, size: 20, color: _coverInk),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                l10n.insPaidLimit,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  height: 1.35,
-                  color: _coverInk,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
-
   Widget _electronic(AppLocalizations l10n, String id) {
     final draft = widget.draft;
     final typed = (draft.paid[id] ?? '').trim();
@@ -639,9 +503,18 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
             ),
           ),
           const SizedBox(height: 6),
-          _realPrice(l10n, id),
+          InsideRealPrice(keyPrefix: '${widget.keyPrefix}:cover:$id'),
           const SizedBox(height: AppSpacing.md),
-          _condition(l10n, id),
+          InsideConditionButtons(
+            value: widget.draft.conditions[id] ?? '',
+            showErrors: widget.showErrors,
+            keyPrefix: '${widget.keyPrefix}:condition:$id',
+            focusNode: _focusFor('condition:$id'),
+            onChanged: (value) {
+              widget.draft.conditions[id] = value;
+              _changed();
+            },
+          ),
           const SizedBox(height: AppSpacing.lg),
           if (id == 'phone')
             PhonePicker(
@@ -801,6 +674,167 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// "New or second hand?": two big buttons, one tap answers. Shared with the
+/// Guinea -> USA form.
+class InsideConditionButtons extends StatelessWidget {
+  const InsideConditionButtons({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.keyPrefix,
+    this.showErrors = false,
+    this.focusNode,
+  });
+
+  /// `new`, `used` or '' before an answer.
+  final String value;
+  final ValueChanged<String> onChanged;
+  final String keyPrefix;
+  final bool showErrors;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final missing = showErrors && value.isEmpty;
+    final error = Theme.of(context).colorScheme.error;
+    Widget button(String value, IconData icon, String words) {
+      final on = this.value == value;
+      final color = on ? Colors.white : AppColors.cobalt;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: Material(
+            color: on ? AppColors.cobalt : AppColors.paper,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(
+                color: missing
+                    ? error
+                    : on
+                    ? AppColors.cobalt
+                    : AppColors.rule,
+                width: 2,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: Key('$keyPrefix:$value'),
+              focusNode: value == insideConditions.first ? focusNode : null,
+              onTap: () => onChanged(value),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
+                  // On a narrow phone the words go under the picture, whole.
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    runAlignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Icon(icon, size: 22, color: color),
+                      Text(
+                        words,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.insCondition,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            button('new', Icons.verified_outlined, l10n.insConditionNew),
+            const SizedBox(width: 10),
+            button('used', Icons.repeat_rounded, l10n.insConditionUsed),
+          ],
+        ),
+        if (missing)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              l10n.insErrCondition,
+              key: Key('$keyPrefix:error'),
+              style: TextStyle(color: error, fontSize: 13),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Under the price: a low one is also the most the customer can get back. A
+/// limit, never a promise to pay (docs/PACKAGE_INSIDE.md, "The real price").
+class InsideRealPrice extends StatelessWidget {
+  const InsideRealPrice({super.key, required this.keyPrefix});
+
+  final String keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.insPaidReal,
+          style: const TextStyle(fontSize: 13, color: AppColors.muted),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          key: Key(keyPrefix),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF7E6),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.gpp_maybe_outlined, size: 20, color: _coverInk),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.insPaidLimit,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                    color: _coverInk,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

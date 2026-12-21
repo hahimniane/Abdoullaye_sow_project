@@ -30,6 +30,7 @@ import '../services/package_request_service.dart';
 import '../services/package_request_draft.dart';
 import '../services/package_requests.dart';
 import '../services/request_check.dart';
+import '../services/to_us_route.dart' show ToUsAnswer, fromUsStarted;
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
@@ -53,6 +54,7 @@ import '../widgets/request_check_card.dart';
 import '../widgets/structured_address_fields.dart';
 import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
+import 'to_us_request_form.dart';
 
 /// What `/package-request` carries: a business chosen by its request link.
 class PackageRequestFormArguments {
@@ -523,6 +525,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _draftTimer?.cancel();
     _flushDraft();
     _safety?.cancel();
+    _toUsWait?.cancel();
     for (final timer in _electronicsTimers) {
       timer.cancel();
     }
@@ -549,8 +552,66 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     super.dispose();
   }
 
+  // Guinea -> USA by air (docs/GUINEA_TO_USA.md §9.1): "which way?" is asked
+  // first, only when a business offers the route.
+  ToUsAnswer? _toUs;
+
+  /// The route's answer came, failed, or took too long: the form shows
+  /// without waiting for it any more.
+  bool _toUsSettled = false;
+  Timer? _toUsWait;
+
+  /// '' until the customer answers; `choose` after Back from the route's
+  /// form; `from_us`; `to_us`.
+  String _direction = '';
+
+  /// The one country a business's own link fills in by itself: not the
+  /// customer's answer.
+  String _filledCountry = '';
+
+  /// Which form shows. A barrel or a car tapped on the home page already
+  /// means "from the USA".
+  String get _way {
+    if (!(_toUs?.offered ?? false)) return 'from_us';
+    if (_direction.isNotEmpty) return _direction;
+    return fromUsStarted(
+          countryId: _countryId,
+          filledCountry: _filledCountry,
+          pastFirstStep: _step != RequestStep.where,
+          resuming: _offeredDraft != null,
+        )
+        ? 'from_us'
+        : 'choose';
+  }
+
+  /// The route's businesses, beside the other direction's. A failure leaves
+  /// the choice out: the other direction still works.
+  Future<void> _loadToUs(int ticket) async {
+    if (widget.startWithBarrel || widget.startWithCar) {
+      _toUsSettled = true;
+      return;
+    }
+    _toUsWait?.cancel();
+    _toUsWait = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _toUsSettled = true);
+    });
+    ToUsAnswer? answer;
+    try {
+      answer = await _service.listToUsOptions(slug: widget.slug);
+    } catch (_) {
+      // Kept as it was.
+    }
+    if (!mounted || ticket != _loadTicket) return;
+    _toUsWait?.cancel();
+    setState(() {
+      _toUs = answer ?? _toUs;
+      _toUsSettled = true;
+    });
+  }
+
   Future<void> _load() async {
     final ticket = ++_loadTicket;
+    unawaited(_loadToUs(ticket));
     setState(() {
       _loading = true;
       _loadError = null;
@@ -576,7 +637,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         _loading = false;
         final countries = options.countries;
         if (_countryId.isNotEmpty) _fitAnswers();
-        if (countries.length == 1) _pickCountryId(countries.first.id);
+        if (countries.length == 1) {
+          if (_countryId.isEmpty) _filledCountry = countries.first.id;
+          _pickCountryId(countries.first.id);
+        }
       });
       unawaited(_offerDraft());
       if (_showCompanies) _goToCompanies();
@@ -708,6 +772,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (_draftDone || _loading || _options == null || _offeredDraft != null) {
       return;
     }
+    // The other form is on screen: nothing of this one was answered.
+    if (_way != 'from_us') return;
     final draft = _draftFromState();
     if (draft.isEmpty) return;
     unawaited(_draftStore.save(_scopeKey, draft));
@@ -1623,8 +1689,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             for (final photo in line.photos)
-              _PhotoTile(
-                photo: photo,
+              RequestPhotoTile(
+                bytes: photo.bytes,
+                uploading: photo.uploading,
+                failed: photo.failed,
                 onRemove: () => setState(() => line.photos.remove(photo)),
                 onRetry: () => setState(() => photo.failed = false),
               ),
@@ -2411,6 +2479,25 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final customer = widget.customer ?? RequestCustomer.of(context);
     if (customer != null) _prefill(customer);
     final business = _options?.business;
+    final toUs = _toUs;
+    // Kept on screen while a sign-in reloads the businesses.
+    if (toUs != null && _way == 'to_us') {
+      return ToUsRequestForm(
+        answer: toUs,
+        viaBusiness: _fromBusinessLink || toUs.businessId.isNotEmpty,
+        service: _service,
+        photoPicker: widget.photoPicker,
+        customer: customer,
+        onBack: () => setState(() => _direction = 'choose'),
+      );
+    }
+    if (toUs != null && !_loading && _way == 'choose') {
+      return ToUsDirectionChoice(
+        answer: toUs,
+        onFromUs: () => setState(() => _direction = 'from_us'),
+        onToUs: () => setState(() => _direction = 'to_us'),
+      );
+    }
 
     // Nobody has to sign in to ask for an estimate: a signed-out phone fills
     // the form (its name and WhatsApp number included) and the service starts
@@ -2418,7 +2505,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     Widget body;
     var formShown = false;
     _scopeKey = _computeScope();
-    if (_loading) {
+    if (_loading || !_toUsSettled) {
       body = const Center(child: CircularProgressIndicator());
     } else if (_loadError != null) {
       body = Center(
@@ -3046,8 +3133,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final photo in line.photos)
-                _PhotoTile(
-                  photo: photo,
+                RequestPhotoTile(
+                  bytes: photo.bytes,
+                  uploading: photo.uploading,
+                  failed: photo.failed,
                   onRemove: () => setState(() => line.photos.remove(photo)),
                   onRetry: () => setState(() => photo.failed = false),
                 ),
@@ -3461,8 +3550,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final photo in piece.photos)
-                _PhotoTile(
-                  photo: photo,
+                RequestPhotoTile(
+                  bytes: photo.bytes,
+                  uploading: photo.uploading,
+                  failed: photo.failed,
                   onRemove: () => setState(() => piece.photos.remove(photo)),
                   onRetry: () => setState(() => photo.failed = false),
                 ),
@@ -4794,14 +4885,20 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   }
 }
 
-class _PhotoTile extends StatelessWidget {
-  const _PhotoTile({
-    required this.photo,
+/// A photo added to a request: what it shows, its upload, and the way out.
+class RequestPhotoTile extends StatelessWidget {
+  const RequestPhotoTile({
+    super.key,
+    required this.bytes,
     required this.onRemove,
     required this.onRetry,
+    this.uploading = false,
+    this.failed = false,
   });
 
-  final _Photo photo;
+  final Uint8List bytes;
+  final bool uploading;
+  final bool failed;
   final VoidCallback onRemove;
   final VoidCallback onRetry;
 
@@ -4817,12 +4914,12 @@ class _PhotoTile extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
             child: Image.memory(
-              photo.bytes,
+              bytes,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Container(color: AppColors.parchment),
             ),
           ),
-          if (photo.uploading)
+          if (uploading)
             Container(
               color: Colors.black26,
               alignment: Alignment.center,
@@ -4835,7 +4932,7 @@ class _PhotoTile extends StatelessWidget {
                 ),
               ),
             ),
-          if (photo.failed)
+          if (failed)
             Material(
               color: Colors.black45,
               borderRadius: BorderRadius.circular(AppSpacing.radiusSm),

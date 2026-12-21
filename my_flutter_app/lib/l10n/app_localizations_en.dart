@@ -27940,5 +27940,437 @@ class AppLocalizationsEn extends AppLocalizations {
       'This request is not a Guinea to USA request.';
 
   @override
+  String get toUsFormFromUsa => 'From the USA to Africa';
+
+  @override
+  String get toUsFormFromUsaLine => 'By sea or plane';
+
+  @override
+  String toUsFormFromOrigin(String id, String origin) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'guinea': 'From Guinea to the USA',
+      'other': 'From $origin to the USA',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get toUsFormPlaneOnly => 'By plane only';
+
+  @override
+  String get toUsFormNothingNow => 'Nothing to pay now.';
+
+  @override
+  String get toUsFormWho => 'Who are you?';
+
+  @override
+  String toUsFormIamIn(String origin) {
+    return 'I am in $origin';
+  }
+
+  @override
+  String get toUsFormIamUsa => 'I am in the USA';
+
+  @override
+  String get toUsFormISend => 'I send the package';
+
+  @override
+  String get toUsFormIReceive => 'I receive the package';
+
+  @override
+  String toUsFormYouSendFrom(String origin) {
+    return 'You send from $origin';
+  }
+
+  @override
+  String toUsFormPersonIn(String origin) {
+    return 'The person in $origin';
+  }
+
+  @override
+  String get toUsFormYouSend => 'You send';
+
+  @override
+  String get toUsFormPersonSends => 'This person sends';
+
+  @override
+  String get toUsFormYourName => 'Your name';
+
+  @override
+  String get toUsFormTheirName => 'Their name';
+
+  @override
+  String get toUsFormYourWhatsApp => 'Your WhatsApp number';
+
+  @override
+  String get toUsFormTheirWhatsApp => 'Their WhatsApp number';
+
+  @override
+  String get toUsFormYouReceiveUsa => 'You receive in the USA';
+
+  @override
+  String get toUsFormPersonUsa => 'The person in the USA';
+
+  @override
+  String get toUsFormYourPhone => 'Your phone';
+
+  @override
+  String get toUsFormTheirPhone => 'Their phone';
+
+  @override
+  String toUsFormArrives(String city) {
+    return 'It arrives in $city.';
+  }
+
+  @override
+  String get toUsFormState => 'State';
+
+  @override
+  String get toUsFormCity => 'City';
+
+  @override
+  String get toUsFormChoose => 'Choose';
+
+  @override
+  String get toUsFormSearch => 'Search';
+
+  @override
+  String get toUsFormOtherCity => 'Other city';
+
+  @override
+  String get toUsFormTypeCity => 'Type the city';
+
+  @override
+  String get toUsFormStreet => 'Street (optional)';
+
+  @override
+  String get toUsFormApartment => 'Apt, suite, floor (optional)';
+
+  @override
+  String get toUsFormZip => 'ZIP code (optional)';
+
+  @override
+  String toUsFormFarMe(String city) {
+    return 'You live far from $city. How do you get it?';
+  }
+
+  @override
+  String toUsFormFarThem(String city) {
+    return 'They live far from $city. How do they get it?';
+  }
+
+  @override
+  String toUsFormWishPickupMe(String city) {
+    return 'I pick it up in $city';
+  }
+
+  @override
+  String toUsFormWishPickupThem(String city) {
+    return 'Picked up in $city';
+  }
+
+  @override
+  String get toUsFormWishPickupLine => 'At the business’s office';
+
+  @override
+  String get toUsFormWishMailMe => 'Mail it to me';
+
+  @override
+  String get toUsFormWishMailThem => 'Mailed to their home';
+
+  @override
+  String get toUsFormWishMailPayMe => 'You pay the mailing';
+
+  @override
+  String get toUsFormWishMailPayThem => 'The receiver pays the mailing';
+
+  @override
+  String get toUsFormWhoPays => 'Who pays?';
+
+  @override
+  String get toUsFormIPay => 'I pay';
+
+  @override
+  String get toUsFormOtherPays => 'The other person pays';
+
+  @override
+  String get toUsFormPayBusiness => 'You pay the business, not Laawol.';
+
+  @override
+  String get toUsFormMailingPayer => 'The receiver pays the mailing.';
+
+  @override
+  String get toUsFormInside => 'What’s inside?';
+
+  @override
+  String get toUsFormBox => 'Box';
+
+  @override
+  String get toUsFormBag => 'Bag';
+
+  @override
+  String get toUsFormFood => 'Food';
+
+  @override
+  String get toUsFormDocuments => 'Documents';
+
+  @override
+  String get toUsFormWhatIsIt => 'What is it?';
+
+  @override
+  String get toUsFormWeight => 'How heavy is it all together?';
+
+  @override
+  String get toUsFormSetPrices => 'Items with a set price';
+
+  @override
+  String get toUsFormPhotosHint =>
+      'Optional, up to 5 photos. Only the business sees them.';
+
+  @override
+  String get toUsFormPaidTitle => 'What did you pay for it?';
+
+  @override
+  String get toUsFormPaidWhy =>
+      'The business prices electronics on what they cost.';
+
+  @override
+  String get toUsFormPaidOne => 'Purchase price';
+
+  @override
+  String get toUsFormPaidEach => 'Price for one';
+
+  @override
+  String get toUsFormCurrency => 'Currency';
+
+  @override
+  String get toUsFormPaidBad => 'Write the price with numbers only.';
+
+  @override
+  String get toUsFormWhichOne => 'Which one? (optional)';
+
+  @override
+  String get toUsFormPickBusiness => 'Pick a business';
+
+  @override
+  String get toUsFormPriceComing => 'Price coming';
+
+  @override
+  String get toUsFormACompany => 'A company';
+
+  @override
+  String get toUsFormLastLook => 'Last look';
+
+  @override
+  String get toUsFormByPlane => 'By plane';
+
+  @override
+  String get toUsFormRole => 'Your role';
+
+  @override
+  String get toUsFormSender => 'Sender';
+
+  @override
+  String get toUsFormReceiver => 'Receiver';
+
+  @override
+  String get toUsFormTheSender => 'The sender';
+
+  @override
+  String get toUsFormTheReceiver => 'The receiver';
+
+  @override
+  String get toUsFormContents => 'Contents';
+
+  @override
+  String get toUsFormEdit => 'Edit';
+
+  @override
+  String toUsFormPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '$count photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get toUsFormNothingPayBusiness =>
+      'Nothing to pay now. You pay the business, not Laawol.';
+
+  @override
+  String get toUsFormUploading => 'Uploading photos...';
+
+  @override
+  String get toUsFormSending => 'Sending request...';
+
+  @override
+  String get toUsFormSend => 'Send';
+
+  @override
+  String get toUsFormNext => 'What happens next';
+
+  @override
+  String get toUsFormNext1 => 'The company sends you its price.';
+
+  @override
+  String get toUsFormNext2 => 'You say yes.';
+
+  @override
+  String get toUsFormNext3 => 'We show you where to bring the package.';
+
+  @override
+  String get toUsFormMaps => 'Open in Maps';
+
+  @override
+  String get toUsFormCallOffice => 'Call the office';
+
+  @override
+  String get toUsFormShare => 'Send the address on WhatsApp';
+
+  @override
+  String toUsFormTellSender(String sender, String place) {
+    return 'Tell $sender to bring the package to $place.';
+  }
+
+  @override
+  String toUsFormBringIt(String place) {
+    return 'Bring the package to $place. They will call you.';
+  }
+
+  @override
+  String get toUsFormWhereToBring => 'Where to bring the package';
+
+  @override
+  String toUsFormShareText(String place) {
+    return 'Bring the package to $place.';
+  }
+
+  @override
+  String toUsFormShareTextCode(String place, String code) {
+    return 'Bring the package to $place. Request $code.';
+  }
+
+  @override
+  String get toUsFormCopyCode => 'Copy code';
+
+  @override
+  String get toUsFormCopied => 'Copied';
+
+  @override
+  String toUsFormAboutKg(String kg) {
+    return 'About $kg kg';
+  }
+
+  @override
+  String toUsFormAboutKgSmall(String kg) {
+    return 'about $kg kg';
+  }
+
+  @override
+  String toUsFormWishPickup(String city) {
+    return 'Pick up in $city';
+  }
+
+  @override
+  String toUsFormWishMail(String place) {
+    return 'Mailed to $place';
+  }
+
+  @override
+  String toUsFormRoute(String origin) {
+    return '$origin → USA';
+  }
+
+  @override
+  String toUsFormMarkOffice(String city) {
+    return 'Brought to the office in $city';
+  }
+
+  @override
+  String get toUsFormMarkPlane => 'On the plane';
+
+  @override
+  String toUsFormMarkArrived(String city) {
+    return 'Arrived in $city';
+  }
+
+  @override
+  String toUsFormMarkPickedUp(String city) {
+    return 'Picked up in $city';
+  }
+
+  @override
+  String get toUsFormMarkMailedYou => 'Mailed to you';
+
+  @override
+  String get toUsFormMarkMailedThem => 'Mailed to the receiver';
+
+  @override
+  String get toUsFormMailing => 'Mailing';
+
+  @override
+  String get toUsFormAirPrice => 'Air price';
+
+  @override
+  String get toUsFormDropoffPhoto => 'Photo of the drop-off';
+
+  @override
+  String get toUsFormErrStartedBy => 'Say who you are.';
+
+  @override
+  String get toUsFormErrPayer => 'Say who pays.';
+
+  @override
+  String get toUsFormErrCity => 'Enter the city.';
+
+  @override
+  String get toUsFormErrState => 'Choose the state.';
+
+  @override
+  String get toUsFormErrZip => 'Enter 5 numbers.';
+
+  @override
+  String get toUsFormErrWish => 'Choose how it reaches the receiver.';
+
+  @override
+  String get toUsFormErrRoute => 'This business does not fly from Guinea now.';
+
+  @override
+  String get toUsFormErrAsk => 'Choose one business.';
+
+  @override
+  String get toUsFormErrUpdate => 'Update the app to see this.';
+
+  @override
+  String get toUsFormErrOrigin => 'Go back and send again.';
+
+  @override
+  String get toUsFormWeightType => 'Or type the kilos';
+
+  @override
+  String get toUsFormWeightDontKnow => 'I don’t know';
+
+  @override
+  String get toUsFormWeightWillWeigh => 'The business will weigh it.';
+
+  @override
+  String get toUsFormWeightUnknown => 'Weight not known';
+
+  @override
+  String get toUsFormErrWeight => 'Say how heavy it is, or tap I don’t know.';
+
+  @override
+  String get toUsFormSendPackage => 'Send a package';
+
+  @override
+  String get toUsFormErrName => 'Enter the name.';
+
+  @override
+  String get toUsFormErrPhone => 'Enter the number.';
+
+  @override
   String get toUsBizNoWeight => 'The customer did not give the weight.';
 }

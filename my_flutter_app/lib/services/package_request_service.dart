@@ -13,11 +13,13 @@ import 'business_activity_queries.dart'
         packageAskOutcomesSpec,
         packageAsksMineSpec,
         packageRequestsMineSpec,
-        packageRequestsOpenSpec;
+        packageRequestsOpenSpec,
+        packageRequestsStartedSpec;
 import 'business_price_list.dart';
 import 'package_asks.dart';
 import 'package_requests.dart';
 import 'request_messages.dart';
+import 'to_us_route.dart' show ToUsAnswer, toUsDirection, toUsDirections;
 import 'waiting_package_service.dart'
     show ContainerCallableCaller, callContainerCallable;
 
@@ -122,11 +124,61 @@ class RequestLinkQr {
   final Uint8List? png;
 }
 
+/// "My requests" is two reads: what this account sends ([mine]) and what it
+/// started for somebody else ([started]), each request once, newest first.
+/// The first answer of [mine] is shown at once; [started] failing leaves it
+/// as it is.
+Stream<List<PackageRequest>> mergeMyRequests(
+  Stream<List<PackageRequest>> mine,
+  Stream<List<PackageRequest>> started,
+) {
+  List<PackageRequest>? sent;
+  var others = const <PackageRequest>[];
+  StreamSubscription<List<PackageRequest>>? a;
+  StreamSubscription<List<PackageRequest>>? b;
+  late final StreamController<List<PackageRequest>> out;
+  void emit() {
+    final first = sent;
+    if (first == null) return;
+    final ids = {for (final r in first) r.id};
+    out.add(
+      sortRequestsNewestFirst([
+        ...first,
+        for (final r in others)
+          if (!ids.contains(r.id)) r,
+      ]),
+    );
+  }
+
+  out = StreamController<List<PackageRequest>>(
+    onListen: () {
+      a = mine.listen((list) {
+        sent = list;
+        emit();
+      }, onError: out.addError);
+      b = started.listen((list) {
+        others = list;
+        emit();
+      }, onError: (Object _) {});
+    },
+    onCancel: () async {
+      await a?.cancel();
+      await b?.cancel();
+    },
+  );
+  return out.stream;
+}
+
 /// Every call a request screen makes, behind one interface so each screen is
 /// widget-tested with a fake (`test/fixtures/fake_package_requests.dart`).
 abstract interface class PackageRequestService {
   // The customer.
   Future<RequestOptions> listOptions({String slug = ''});
+
+  /// The businesses that fly from Guinea to the USA (docs/GUINEA_TO_USA.md
+  /// §4.1): `listPackageRequestOptions {direction: "to_us"}`. Empty from an
+  /// older server.
+  Future<ToUsAnswer> listToUsOptions({String slug = ''});
   Future<RequestSubmitted> submit(Map<String, Object?> payload);
 
   /// The check before Send (docs/AI_REQUEST_CHECK.md §3):
@@ -203,9 +255,7 @@ abstract interface class PackageRequestService {
 
   /// Voice and typed messages (docs/REQUEST_VOICE.md): `requestMessages`
   /// `action: "list"`. Marks the caller's side read.
-  Future<RequestMessagesList> listRequestMessages(
-    Map<String, Object?> payload,
-  );
+  Future<RequestMessagesList> listRequestMessages(Map<String, Object?> payload);
 
   /// `requestMessages` `action: "send"` (text or voice); answers the message.
   Future<RequestMessage?> sendRequestMessage(Map<String, Object?> payload);
@@ -376,6 +426,16 @@ class FirebasePackageRequestService implements PackageRequestService {
   // as it is.
 
   @override
+  Future<ToUsAnswer> listToUsOptions({String slug = ''}) async =>
+      ToUsAnswer.fromResponse(
+        await _call('listPackageRequestOptions', {
+          'direction': toUsDirection,
+          'hidesBusinessNames': true,
+          if (slug.trim().isNotEmpty) 'slug': slug.trim(),
+        }),
+      );
+
+  @override
   Future<RequestOptions> listOptions({String slug = ''}) async =>
       RequestOptions.fromResponse(
         await _call('listPackageRequestOptions', {
@@ -406,7 +466,10 @@ class FirebasePackageRequestService implements PackageRequestService {
 
   @override
   Future<PackageRequest> getByToken(String token) async {
-    final data = await _call('getPackageRequestByToken', {'token': token});
+    final data = await _call('getPackageRequestByToken', {
+      'token': token,
+      'directions': toUsDirections,
+    });
     final m = data is Map ? data : const {};
     final request = m['request'];
     if (request is! Map) {
@@ -558,9 +621,8 @@ class FirebasePackageRequestService implements PackageRequestService {
   @override
   Future<RequestMessagesList> listRequestMessages(
     Map<String, Object?> payload,
-  ) async => RequestMessagesList.fromResponse(
-    await _call('requestMessages', payload),
-  );
+  ) async =>
+      RequestMessagesList.fromResponse(await _call('requestMessages', payload));
 
   @override
   Future<RequestMessage?> sendRequestMessage(
@@ -604,8 +666,10 @@ class FirebasePackageRequestService implements PackageRequestService {
       ]);
 
   @override
-  Stream<List<PackageRequest>> watchMine(String uid) =>
-      packageRequestsMineSpec(uid).build(_db).snapshots().map(_rows);
+  Stream<List<PackageRequest>> watchMine(String uid) => mergeMyRequests(
+    packageRequestsMineSpec(uid).build(_db).snapshots().map(_rows),
+    packageRequestsStartedSpec(uid).build(_db).snapshots().map(_rows),
+  );
 
   @override
   Stream<PackageRequest?> watchRequest(String requestId) =>

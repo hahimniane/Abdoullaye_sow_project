@@ -28350,5 +28350,440 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cette demande n’est pas une demande Guinée → USA.';
 
   @override
+  String get toUsFormFromUsa => 'Des USA vers l’Afrique';
+
+  @override
+  String get toUsFormFromUsaLine => 'Par bateau ou avion';
+
+  @override
+  String toUsFormFromOrigin(String id, String origin) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'guinea': 'De la Guinée vers les USA',
+      'other': 'De $origin vers les USA',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get toUsFormPlaneOnly => 'Par avion seulement';
+
+  @override
+  String get toUsFormNothingNow => 'Rien à payer maintenant.';
+
+  @override
+  String get toUsFormWho => 'Qui êtes-vous ?';
+
+  @override
+  String toUsFormIamIn(String origin) {
+    return 'Je suis en $origin';
+  }
+
+  @override
+  String get toUsFormIamUsa => 'Je suis aux USA';
+
+  @override
+  String get toUsFormISend => 'J’envoie le colis';
+
+  @override
+  String get toUsFormIReceive => 'Je reçois le colis';
+
+  @override
+  String toUsFormYouSendFrom(String origin) {
+    return 'Vous envoyez depuis la $origin';
+  }
+
+  @override
+  String toUsFormPersonIn(String origin) {
+    return 'La personne en $origin';
+  }
+
+  @override
+  String get toUsFormYouSend => 'Vous envoyez';
+
+  @override
+  String get toUsFormPersonSends => 'Cette personne envoie';
+
+  @override
+  String get toUsFormYourName => 'Votre nom';
+
+  @override
+  String get toUsFormTheirName => 'Son nom';
+
+  @override
+  String get toUsFormYourWhatsApp => 'Votre numéro WhatsApp';
+
+  @override
+  String get toUsFormTheirWhatsApp => 'Son numéro WhatsApp';
+
+  @override
+  String get toUsFormYouReceiveUsa => 'Vous recevez aux USA';
+
+  @override
+  String get toUsFormPersonUsa => 'La personne aux USA';
+
+  @override
+  String get toUsFormYourPhone => 'Votre téléphone';
+
+  @override
+  String get toUsFormTheirPhone => 'Son téléphone';
+
+  @override
+  String toUsFormArrives(String city) {
+    return 'Le colis arrive à $city.';
+  }
+
+  @override
+  String get toUsFormState => 'État';
+
+  @override
+  String get toUsFormCity => 'Ville';
+
+  @override
+  String get toUsFormChoose => 'Choisir';
+
+  @override
+  String get toUsFormSearch => 'Rechercher';
+
+  @override
+  String get toUsFormOtherCity => 'Autre ville';
+
+  @override
+  String get toUsFormTypeCity => 'Tapez la ville';
+
+  @override
+  String get toUsFormStreet => 'Rue (facultatif)';
+
+  @override
+  String get toUsFormApartment => 'Appartement, étage (facultatif)';
+
+  @override
+  String get toUsFormZip => 'Code postal (facultatif)';
+
+  @override
+  String toUsFormFarMe(String city) {
+    return 'Vous habitez loin de $city. Comment le recevez-vous ?';
+  }
+
+  @override
+  String toUsFormFarThem(String city) {
+    return 'Le destinataire habite loin de $city. Comment le reçoit-il ?';
+  }
+
+  @override
+  String toUsFormWishPickupMe(String city) {
+    return 'Je le récupère à $city';
+  }
+
+  @override
+  String toUsFormWishPickupThem(String city) {
+    return 'Récupéré à $city';
+  }
+
+  @override
+  String get toUsFormWishPickupLine => 'Au bureau de l’entreprise';
+
+  @override
+  String get toUsFormWishMailMe => 'Envoyez-le-moi par la poste';
+
+  @override
+  String get toUsFormWishMailThem => 'Envoyé chez lui par la poste';
+
+  @override
+  String get toUsFormWishMailPayMe => 'Vous payez l’envoi';
+
+  @override
+  String get toUsFormWishMailPayThem => 'Le destinataire paie l’envoi';
+
+  @override
+  String get toUsFormWhoPays => 'Qui paie ?';
+
+  @override
+  String get toUsFormIPay => 'Je paie';
+
+  @override
+  String get toUsFormOtherPays => 'L’autre personne paie';
+
+  @override
+  String get toUsFormPayBusiness => 'Vous payez l’entreprise, pas Laawol.';
+
+  @override
+  String get toUsFormMailingPayer => 'Le destinataire paie l’envoi.';
+
+  @override
+  String get toUsFormInside => 'Que contient le colis ?';
+
+  @override
+  String get toUsFormBox => 'Carton';
+
+  @override
+  String get toUsFormBag => 'Sac';
+
+  @override
+  String get toUsFormFood => 'Aliments';
+
+  @override
+  String get toUsFormDocuments => 'Documents';
+
+  @override
+  String get toUsFormWhatIsIt => 'Qu’est-ce que c’est ?';
+
+  @override
+  String get toUsFormWeight => 'Combien ça pèse en tout ?';
+
+  @override
+  String get toUsFormSetPrices => 'Articles à prix fixe';
+
+  @override
+  String get toUsFormPhotosHint =>
+      'Facultatif, jusqu’à 5 photos. Seule l’entreprise les voit.';
+
+  @override
+  String get toUsFormPaidTitle => 'Combien l’avez-vous payé ?';
+
+  @override
+  String get toUsFormPaidWhy =>
+      'L’entreprise fixe le prix de l’électronique selon sa valeur.';
+
+  @override
+  String get toUsFormPaidOne => 'Prix d’achat';
+
+  @override
+  String get toUsFormPaidEach => 'Prix pour un';
+
+  @override
+  String get toUsFormCurrency => 'Devise';
+
+  @override
+  String get toUsFormPaidBad => 'Écrivez le prix avec des chiffres seulement.';
+
+  @override
+  String get toUsFormWhichOne => 'Lequel ? (facultatif)';
+
+  @override
+  String get toUsFormPickBusiness => 'Choisissez une entreprise';
+
+  @override
+  String get toUsFormPriceComing => 'Prix à venir';
+
+  @override
+  String get toUsFormACompany => 'Une entreprise';
+
+  @override
+  String get toUsFormLastLook => 'Dernière vérification';
+
+  @override
+  String get toUsFormByPlane => 'En avion';
+
+  @override
+  String get toUsFormRole => 'Votre rôle';
+
+  @override
+  String get toUsFormSender => 'Expéditeur';
+
+  @override
+  String get toUsFormReceiver => 'Destinataire';
+
+  @override
+  String get toUsFormTheSender => 'L’expéditeur';
+
+  @override
+  String get toUsFormTheReceiver => 'Le destinataire';
+
+  @override
+  String get toUsFormContents => 'Ce qu’il y a dedans';
+
+  @override
+  String get toUsFormEdit => 'Modifier';
+
+  @override
+  String toUsFormPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '$count photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get toUsFormNothingPayBusiness =>
+      'Rien à payer maintenant. Vous payez l’entreprise, pas Laawol.';
+
+  @override
+  String get toUsFormUploading => 'Envoi des photos...';
+
+  @override
+  String get toUsFormSending => 'Envoi de la demande...';
+
+  @override
+  String get toUsFormSend => 'Envoyer';
+
+  @override
+  String get toUsFormNext => 'La suite';
+
+  @override
+  String get toUsFormNext1 => 'L’entreprise vous envoie son prix.';
+
+  @override
+  String get toUsFormNext2 => 'Vous dites oui.';
+
+  @override
+  String get toUsFormNext3 => 'Nous vous montrons où apporter le colis.';
+
+  @override
+  String get toUsFormMaps => 'Ouvrir dans Maps';
+
+  @override
+  String get toUsFormCallOffice => 'Appeler le bureau';
+
+  @override
+  String get toUsFormShare => 'Envoyer l’adresse sur WhatsApp';
+
+  @override
+  String toUsFormTellSender(String sender, String place) {
+    return 'Dites à $sender d’apporter le colis à $place.';
+  }
+
+  @override
+  String toUsFormBringIt(String place) {
+    return 'Apportez le colis à $place. Ils vont vous appeler.';
+  }
+
+  @override
+  String get toUsFormWhereToBring => 'Où apporter le colis';
+
+  @override
+  String toUsFormShareText(String place) {
+    return 'Apportez le colis à $place.';
+  }
+
+  @override
+  String toUsFormShareTextCode(String place, String code) {
+    return 'Apportez le colis à $place. Demande $code.';
+  }
+
+  @override
+  String get toUsFormCopyCode => 'Copier le code';
+
+  @override
+  String get toUsFormCopied => 'Copié';
+
+  @override
+  String toUsFormAboutKg(String kg) {
+    return 'Environ $kg kg';
+  }
+
+  @override
+  String toUsFormAboutKgSmall(String kg) {
+    return 'environ $kg kg';
+  }
+
+  @override
+  String toUsFormWishPickup(String city) {
+    return 'Retrait à $city';
+  }
+
+  @override
+  String toUsFormWishMail(String place) {
+    return 'Envoyé par la poste à $place';
+  }
+
+  @override
+  String toUsFormRoute(String origin) {
+    return '$origin → USA';
+  }
+
+  @override
+  String toUsFormMarkOffice(String city) {
+    return 'Déposé au bureau à $city';
+  }
+
+  @override
+  String get toUsFormMarkPlane => 'Dans l’avion';
+
+  @override
+  String toUsFormMarkArrived(String city) {
+    return 'Arrivé à $city';
+  }
+
+  @override
+  String toUsFormMarkPickedUp(String city) {
+    return 'Retiré à $city';
+  }
+
+  @override
+  String get toUsFormMarkMailedYou => 'Envoyé chez vous par la poste';
+
+  @override
+  String get toUsFormMarkMailedThem => 'Envoyé au destinataire par la poste';
+
+  @override
+  String get toUsFormMailing => 'Envoi par la poste';
+
+  @override
+  String get toUsFormAirPrice => 'Tarif aérien';
+
+  @override
+  String get toUsFormDropoffPhoto => 'Photo du dépôt';
+
+  @override
+  String get toUsFormErrStartedBy => 'Dites qui vous êtes.';
+
+  @override
+  String get toUsFormErrPayer => 'Dites qui paie.';
+
+  @override
+  String get toUsFormErrCity => 'Entrez la ville.';
+
+  @override
+  String get toUsFormErrState => 'Choisissez l’État.';
+
+  @override
+  String get toUsFormErrZip => 'Entrez 5 chiffres.';
+
+  @override
+  String get toUsFormErrWish =>
+      'Choisissez comment le colis arrive au destinataire.';
+
+  @override
+  String get toUsFormErrRoute =>
+      'Cette entreprise ne fait pas Guinée → USA en ce moment.';
+
+  @override
+  String get toUsFormErrAsk => 'Choisissez une seule entreprise.';
+
+  @override
+  String get toUsFormErrUpdate => 'Mettez l’app à jour pour voir ceci.';
+
+  @override
+  String get toUsFormErrOrigin => 'Revenez en arrière et renvoyez.';
+
+  @override
+  String get toUsFormWeightType => 'Ou écrivez les kilos';
+
+  @override
+  String get toUsFormWeightDontKnow => 'Je ne sais pas';
+
+  @override
+  String get toUsFormWeightWillWeigh => 'L’entreprise va le peser.';
+
+  @override
+  String get toUsFormWeightUnknown => 'Poids inconnu';
+
+  @override
+  String get toUsFormErrWeight =>
+      'Dites combien ça pèse, ou touchez Je ne sais pas.';
+
+  @override
+  String get toUsFormSendPackage => 'Envoyer un colis';
+
+  @override
+  String get toUsFormErrName => 'Entrez le nom.';
+
+  @override
+  String get toUsFormErrPhone => 'Entrez le numéro.';
+
+  @override
   String get toUsBizNoWeight => 'Le client n’a pas donné le poids.';
 }

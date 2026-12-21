@@ -12,6 +12,8 @@ import '../services/eastern_clock.dart' show easternWall;
 import '../services/estimate_display.dart' show sendLessOf;
 import '../services/package_bargain.dart';
 import '../services/package_request_compare.dart';
+import '../services/guest_tracking_service.dart'
+    show GuestTrackingLookupService;
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
@@ -28,6 +30,7 @@ import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
 import '../widgets/send_less_block.dart';
+import '../widgets/to_us_request_block.dart';
 import 'request_messages_screen.dart';
 import 'package_request_form_screen.dart'
     show PickedRequestPhoto, RequestPhotoPicker, pickRequestPhoto;
@@ -66,6 +69,7 @@ class PackageRequestDetailScreen extends StatefulWidget {
     this.onTrack,
     this.onCall,
     this.onOpenLink,
+    this.tracking,
     this.clock = DateTime.now,
     this.focusPhoto = false,
     this.photoPicker = pickRequestPhoto,
@@ -84,6 +88,9 @@ class PackageRequestDetailScreen extends StatefulWidget {
   /// Opens the card page of Pay now; the browser when null. Answers whether
   /// it opened.
   final Future<bool> Function(String url)? onOpenLink;
+
+  /// Where a received Guinea -> USA package is; the public lookup when null.
+  final GuestTrackingLookupService? tracking;
 
   /// Now; tests set it.
   final DateTime Function() clock;
@@ -307,7 +314,7 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     final sent = await showBargainAskSheet(
       context,
       totalCents: total,
-      businessName: request.businessName,
+      businessName: _businessOf(request),
       submit: (cents) async {
         try {
           await _service.askBetterPrice(
@@ -336,7 +343,7 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
       context,
       requestId: request.id,
       asCustomer: true,
-      businessName: request.businessName,
+      businessName: _businessOf(request),
       token: _token,
       // Before the customer accepts, the business has no number.
       phoneHidden:
@@ -478,6 +485,12 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     }
     if (!opened && mounted) showErrorSnackBar(context, l10n.payNowOpenFailed);
   }
+
+  /// The business's name, or "A company" while the customer may not read it.
+  String _businessOf(PackageRequest request) =>
+      request.toUsView?.companyHidden ?? false
+      ? AppLocalizations.of(context)!.toUsFormACompany
+      : request.businessName;
 
   /// The id the photo callable needs: the signed-in sender's own request.
   String _requestIdFor(PackageRequest request) => widget.requestId.isNotEmpty
@@ -636,7 +649,7 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
             title: request == null || request.code.isEmpty
                 ? l10n.prqMyRequests
                 : l10n.prqDetailTitle(request.code),
-            subtitle: request?.businessName,
+            subtitle: request == null ? null : _businessOf(request),
           ),
           Expanded(child: body),
         ],
@@ -647,7 +660,10 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
   Widget _content(AppLocalizations l10n, PackageRequest request) {
     final locale = dateLocaleOf(context);
     final state = customerStateOf(request);
-    final business = request.businessName;
+    // Guinea -> USA (docs/GUINEA_TO_USA.md §9.5): its own block says where,
+    // who pays and how far it is; there is no Pay now, day or place to pick.
+    final toUs = request.toUsView;
+    final business = _businessOf(request);
     final answering = customerCanAnswer(request);
     // "I will send less": offered by the server only when the price is for
     // everything and the list can change (`estimate.sendLess`).
@@ -695,7 +711,7 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
           )
         else if (photoDone)
           PhotoAskDoneLine(
-            business: request.businessName,
+            business: business,
             sent: [for (final l in _sentPhotos.values) ...l],
           ),
         if (_changed && answering)
@@ -712,6 +728,13 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
           locale: locale,
           onTrack: _track,
         ),
+        if (toUs != null)
+          ToUsRequestBlock(
+            request: request,
+            view: toUs,
+            tracking: widget.tracking,
+            onOpenLink: widget.onOpenLink,
+          ),
         RequestSectionTitle(l10n.prqPieces),
         RequestCard(child: RequestPriceTable(request: request, explain: true)),
         // The customer took things off a list whose discount was for
@@ -744,7 +767,7 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
           BargainCustomerBlock(
             key: ValueKey('bargain:${request.version}'),
             view: request.bargain,
-            businessName: request.businessName,
+            businessName: _businessOf(request),
             totalCents: request.totalCents,
             busy: _busy.isNotEmpty,
             onAsk: () => _askBetter(request),
@@ -752,15 +775,16 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
         // Voice and typed messages (docs/REQUEST_VOICE.md).
         if (_token.isNotEmpty && request.messages.showsTalk)
           RequestTalkButton(
-            businessName: request.businessName,
+            businessName: _businessOf(request),
             unread: request.messages.unreadForCustomer,
             onTap: () => _talk(request),
           ),
-        CustomerPayNowCard(
-          request: request,
-          busy: _busy == 'pay',
-          onPay: () => _pay(request),
-        ),
+        if (toUs == null)
+          CustomerPayNowCard(
+            request: request,
+            busy: _busy == 'pay',
+            onPay: () => _pay(request),
+          ),
         if ((request.estimate?.note ?? '').isNotEmpty)
           RequestCard(
             color: AppColors.parchment,
@@ -780,7 +804,7 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
               ],
             ),
           ),
-        if (request.isOpen)
+        if (request.isOpen && toUs == null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             // One sentence: it already says the final price is set at the
@@ -802,18 +826,19 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
               ),
             ),
           ),
-        RequestSectionTitle(l10n.prqWhereWhen),
-        _WhereWhen(
-          request: request,
-          locale: locale,
-          onReschedule:
-              request.isOpen &&
-                  request.isBringIn &&
-                  request.location?.hours != null &&
-                  _token.isNotEmpty
-              ? () => _reschedule(request)
-              : null,
-        ),
+        if (toUs == null) RequestSectionTitle(l10n.prqWhereWhen),
+        if (toUs == null)
+          _WhereWhen(
+            request: request,
+            locale: locale,
+            onReschedule:
+                request.isOpen &&
+                    request.isBringIn &&
+                    request.location?.hours != null &&
+                    _token.isNotEmpty
+                ? () => _reschedule(request)
+                : null,
+          ),
         if (request.receiverName.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -829,7 +854,8 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
               style: const TextStyle(fontSize: 13, color: AppColors.muted),
             ),
           ),
-        if (request.businessPhone.isNotEmpty) ...[
+        if (request.businessPhone.isNotEmpty &&
+            !(toUs?.companyHidden ?? false)) ...[
           const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(
             key: const Key('request-call-business'),

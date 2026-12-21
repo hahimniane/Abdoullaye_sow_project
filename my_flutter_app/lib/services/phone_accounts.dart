@@ -361,6 +361,8 @@ class MyShipmentsCursor {
 
 Map<String, Object?> myShipmentsPayload({MyShipmentsCursor? cursor}) => {
   'action': PhoneAccountAction.myShipments,
+  // This app can show Guinea -> USA requests (docs/GUINEA_TO_USA.md §4.7).
+  'directions': const ['to_us'],
   if (cursor != null) 'cursor': cursor.toMap(),
 };
 
@@ -425,7 +427,11 @@ class MyShipmentItem {
     this.reviewed = false,
     this.ownRequest = false,
     this.air = false,
+    this.toUsOriginId = '',
   });
+
+  /// Where a Guinea -> USA request starts ("guinea"); '' on every other row.
+  final String toUsOriginId;
 
   /// A package that flies: its stage words say flight, not container.
   final bool air;
@@ -588,6 +594,9 @@ class MyShipmentItem {
       rootLineId: callableString(d['rootLineId']),
       reviewed: d['reviewed'] == true,
       ownRequest: d['ownRequest'] == true,
+      toUsOriginId: d['direction'] == 'to_us'
+          ? callableString(d['originCountryId'], 'guinea')
+          : '',
       air:
           serviceType == GuestTrackingServiceType.container &&
           guestTrackingIsAir(d),
@@ -619,6 +628,7 @@ class MyShipmentItem {
     reviewed: true,
     ownRequest: ownRequest,
     air: air,
+    toUsOriginId: toUsOriginId,
   );
 }
 

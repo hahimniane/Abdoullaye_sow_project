@@ -472,6 +472,18 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'question_required' => l10n.askErrQuestionRequired,
       'ask_not_chosen' => l10n.askErrNotChosen,
       'package_price_required' => l10n.pcsErrPackagePriceRequired,
+      // Guinea -> USA (docs/GUINEA_TO_USA.md §8).
+      'started_by_invalid' => l10n.toUsFormErrStartedBy,
+      'origin_invalid' => l10n.toUsFormErrOrigin,
+      'payer_invalid' => l10n.toUsFormErrPayer,
+      'weight_required' => l10n.toUsFormErrWeight,
+      'receiver_city_required' => l10n.toUsFormErrCity,
+      'receiver_state_invalid' => l10n.toUsFormErrState,
+      'receiver_zip_invalid' => l10n.toUsFormErrZip,
+      'handover_wish_invalid' => l10n.toUsFormErrWish,
+      'to_us_route_unavailable' => l10n.toUsFormErrRoute,
+      'to_us_ask_unavailable' => l10n.toUsFormErrAsk,
+      'update_required' => l10n.toUsFormErrUpdate,
       // The payment taken at Received follows addWaitingPackage's rules
       // and reasons: those already have words.
       _ when containerRefusalCodes.contains(reason) => containerErrorText(

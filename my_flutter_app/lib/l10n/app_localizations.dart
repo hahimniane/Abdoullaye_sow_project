@@ -46860,6 +46860,756 @@ abstract class AppLocalizations {
   /// **'This request is not a Guinea to USA request.'**
   String get toUsBizErrNotToUs;
 
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'From the USA to Africa'**
+  String get toUsFormFromUsa;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By sea or plane'**
+  String get toUsFormFromUsaLine;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{id, select, guinea{From Guinea to the USA} other{From {origin} to the USA}}'**
+  String toUsFormFromOrigin(String id, String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By plane only'**
+  String get toUsFormPlaneOnly;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to pay now.'**
+  String get toUsFormNothingNow;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Who are you?'**
+  String get toUsFormWho;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I am in {origin}'**
+  String toUsFormIamIn(String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I am in the USA'**
+  String get toUsFormIamUsa;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I send the package'**
+  String get toUsFormISend;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I receive the package'**
+  String get toUsFormIReceive;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You send from {origin}'**
+  String toUsFormYouSendFrom(String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The person in {origin}'**
+  String toUsFormPersonIn(String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You send'**
+  String get toUsFormYouSend;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This person sends'**
+  String get toUsFormPersonSends;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your name'**
+  String get toUsFormYourName;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Their name'**
+  String get toUsFormTheirName;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your WhatsApp number'**
+  String get toUsFormYourWhatsApp;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Their WhatsApp number'**
+  String get toUsFormTheirWhatsApp;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You receive in the USA'**
+  String get toUsFormYouReceiveUsa;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The person in the USA'**
+  String get toUsFormPersonUsa;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone'**
+  String get toUsFormYourPhone;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Their phone'**
+  String get toUsFormTheirPhone;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'It arrives in {city}.'**
+  String toUsFormArrives(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get toUsFormState;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get toUsFormCity;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get toUsFormChoose;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get toUsFormSearch;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other city'**
+  String get toUsFormOtherCity;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type the city'**
+  String get toUsFormTypeCity;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Street (optional)'**
+  String get toUsFormStreet;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Apt, suite, floor (optional)'**
+  String get toUsFormApartment;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'ZIP code (optional)'**
+  String get toUsFormZip;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You live far from {city}. How do you get it?'**
+  String toUsFormFarMe(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'They live far from {city}. How do they get it?'**
+  String toUsFormFarThem(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I pick it up in {city}'**
+  String toUsFormWishPickupMe(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Picked up in {city}'**
+  String toUsFormWishPickupThem(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'At the business’s office'**
+  String get toUsFormWishPickupLine;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mail it to me'**
+  String get toUsFormWishMailMe;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailed to their home'**
+  String get toUsFormWishMailThem;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You pay the mailing'**
+  String get toUsFormWishMailPayMe;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver pays the mailing'**
+  String get toUsFormWishMailPayThem;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Who pays?'**
+  String get toUsFormWhoPays;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I pay'**
+  String get toUsFormIPay;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The other person pays'**
+  String get toUsFormOtherPays;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You pay the business, not Laawol.'**
+  String get toUsFormPayBusiness;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver pays the mailing.'**
+  String get toUsFormMailingPayer;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What’s inside?'**
+  String get toUsFormInside;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Box'**
+  String get toUsFormBox;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bag'**
+  String get toUsFormBag;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Food'**
+  String get toUsFormFood;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get toUsFormDocuments;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What is it?'**
+  String get toUsFormWhatIsIt;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'How heavy is it all together?'**
+  String get toUsFormWeight;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Items with a set price'**
+  String get toUsFormSetPrices;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Optional, up to 5 photos. Only the business sees them.'**
+  String get toUsFormPhotosHint;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What did you pay for it?'**
+  String get toUsFormPaidTitle;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The business prices electronics on what they cost.'**
+  String get toUsFormPaidWhy;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase price'**
+  String get toUsFormPaidOne;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price for one'**
+  String get toUsFormPaidEach;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get toUsFormCurrency;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price with numbers only.'**
+  String get toUsFormPaidBad;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Which one? (optional)'**
+  String get toUsFormWhichOne;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a business'**
+  String get toUsFormPickBusiness;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price coming'**
+  String get toUsFormPriceComing;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A company'**
+  String get toUsFormACompany;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Last look'**
+  String get toUsFormLastLook;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By plane'**
+  String get toUsFormByPlane;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your role'**
+  String get toUsFormRole;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sender'**
+  String get toUsFormSender;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver'**
+  String get toUsFormReceiver;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The sender'**
+  String get toUsFormTheSender;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver'**
+  String get toUsFormTheReceiver;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Contents'**
+  String get toUsFormContents;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get toUsFormEdit;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} photo} other{{count} photos}}'**
+  String toUsFormPhotoCount(int count);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to pay now. You pay the business, not Laawol.'**
+  String get toUsFormNothingPayBusiness;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading photos...'**
+  String get toUsFormUploading;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sending request...'**
+  String get toUsFormSending;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get toUsFormSend;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What happens next'**
+  String get toUsFormNext;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The company sends you its price.'**
+  String get toUsFormNext1;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You say yes.'**
+  String get toUsFormNext2;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'We show you where to bring the package.'**
+  String get toUsFormNext3;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Maps'**
+  String get toUsFormMaps;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Call the office'**
+  String get toUsFormCallOffice;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send the address on WhatsApp'**
+  String get toUsFormShare;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tell {sender} to bring the package to {place}.'**
+  String toUsFormTellSender(String sender, String place);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bring the package to {place}. They will call you.'**
+  String toUsFormBringIt(String place);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Where to bring the package'**
+  String get toUsFormWhereToBring;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bring the package to {place}.'**
+  String toUsFormShareText(String place);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bring the package to {place}. Request {code}.'**
+  String toUsFormShareTextCode(String place, String code);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get toUsFormCopyCode;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get toUsFormCopied;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'About {kg} kg'**
+  String toUsFormAboutKg(String kg);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'about {kg} kg'**
+  String toUsFormAboutKgSmall(String kg);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pick up in {city}'**
+  String toUsFormWishPickup(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailed to {place}'**
+  String toUsFormWishMail(String place);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{origin} → USA'**
+  String toUsFormRoute(String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Brought to the office in {city}'**
+  String toUsFormMarkOffice(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'On the plane'**
+  String get toUsFormMarkPlane;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrived in {city}'**
+  String toUsFormMarkArrived(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Picked up in {city}'**
+  String toUsFormMarkPickedUp(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailed to you'**
+  String get toUsFormMarkMailedYou;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailed to the receiver'**
+  String get toUsFormMarkMailedThem;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailing'**
+  String get toUsFormMailing;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Air price'**
+  String get toUsFormAirPrice;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Photo of the drop-off'**
+  String get toUsFormDropoffPhoto;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say who you are.'**
+  String get toUsFormErrStartedBy;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say who pays.'**
+  String get toUsFormErrPayer;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the city.'**
+  String get toUsFormErrCity;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the state.'**
+  String get toUsFormErrState;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 5 numbers.'**
+  String get toUsFormErrZip;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how it reaches the receiver.'**
+  String get toUsFormErrWish;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This business does not fly from Guinea now.'**
+  String get toUsFormErrRoute;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one business.'**
+  String get toUsFormErrAsk;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Update the app to see this.'**
+  String get toUsFormErrUpdate;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Go back and send again.'**
+  String get toUsFormErrOrigin;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Or type the kilos'**
+  String get toUsFormWeightType;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I don’t know'**
+  String get toUsFormWeightDontKnow;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The business will weigh it.'**
+  String get toUsFormWeightWillWeigh;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weight not known'**
+  String get toUsFormWeightUnknown;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say how heavy it is, or tap I don’t know.'**
+  String get toUsFormErrWeight;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send a package'**
+  String get toUsFormSendPackage;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the name.'**
+  String get toUsFormErrName;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the number.'**
+  String get toUsFormErrPhone;
+
   /// Staff, what is inside an air package: weighed goods with no weight
   ///
   /// In en, this message translates to:

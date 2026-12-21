@@ -114,7 +114,8 @@ class RequestQuantityStepper extends StatelessWidget {
         IconButton(
           key: Key('$keyPrefix:$name'),
           tooltip: tip,
-          visualDensity: VisualDensity.compact,
+          // 44 px to tap: compact leaves 40.
+          visualDensity: const VisualDensity(horizontal: -1, vertical: -1),
           onPressed: tap,
           icon: Icon(icon, size: 20),
           color: AppColors.cobaltDeep,

@@ -7,6 +7,7 @@ import 'package:my_flutter_app/services/package_bargain.dart';
 import 'package:my_flutter_app/services/package_request_service.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/services/request_messages.dart';
+import 'package:my_flutter_app/services/to_us_route.dart';
 
 /// A [PackageRequestService] for widget tests: records every call, answers
 /// from what the test set, and refuses with [refuse] when it names a call.
@@ -80,6 +81,16 @@ class FakePackageRequests implements PackageRequestService {
     final error = optionsError;
     if (error != null) throw error;
     return options;
+  }
+
+  /// The Guinea -> USA businesses; none by default, so no test sees the
+  /// choice of the way unless it asks for it.
+  ToUsAnswer toUsAnswer = const ToUsAnswer();
+
+  @override
+  Future<ToUsAnswer> listToUsOptions({String slug = ''}) async {
+    await _record('listToUsOptions', {'slug': slug});
+    return toUsAnswer;
   }
 
   /// What `checkPackageRequestDraft` answers (the raw data); [onCheck],

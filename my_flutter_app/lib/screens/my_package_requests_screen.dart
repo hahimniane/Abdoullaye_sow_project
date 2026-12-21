@@ -15,6 +15,7 @@ import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/to_us_request_block.dart' show ToUsRouteBadge;
 import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
 import 'package_request_form_screen.dart';
@@ -348,7 +349,9 @@ class MyRequestCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    request.businessName,
+                    request.toUsView?.companyHidden ?? false
+                        ? l10n.toUsFormACompany
+                        : request.businessName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -372,11 +375,18 @@ class MyRequestCard extends StatelessWidget {
               [
                 request.code,
                 requestPiecesSummary(l10n, countRequestPieces(request)),
-                if (request.destinationCountryName.isNotEmpty)
+                // The route's badge says where it goes.
+                if (request.toUsView == null &&
+                    request.destinationCountryName.isNotEmpty)
                   request.destinationCountryName,
               ].where((s) => s.isNotEmpty).join(' · '),
               style: const TextStyle(fontSize: 13, color: AppColors.muted),
             ),
+            if (request.toUsView != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: ToUsRouteBadge(view: request.toUsView),
+              ),
             if (isWaitingForPhoto(request))
               const Padding(
                 padding: EdgeInsets.only(top: AppSpacing.sm),

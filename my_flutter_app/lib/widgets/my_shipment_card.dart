@@ -9,6 +9,7 @@ import '../utils/date_display.dart';
 import 'guest_tracking_lookup.dart'
     show guestTrackingServiceLabel, guestTrackingStageLabel;
 import 'package_request_widgets.dart' show requestStatusLabel;
+import 'to_us_request_block.dart' show ToUsRouteBadge;
 
 /// A tracking stage in the tracking page's own words; a package request in
 /// the request's.
@@ -163,6 +164,10 @@ class MyShipmentCard extends StatelessWidget {
                     key: const Key('my-package-business'),
                     style: muted,
                   ),
+                ],
+                if (item.toUsOriginId.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  ToUsRouteBadge(originId: item.toUsOriginId),
                 ],
                 if (showComing && item.isReceiver) ...[
                   const SizedBox(height: 4),

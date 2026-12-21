@@ -175,10 +175,10 @@ void main() {
         'action': 'completePhoneSignIn',
         'placeholderIdToken': 'tok',
       });
-      expect(
-        syncRecordPayload(collection: 'transportRequests', id: 't1'),
-        {'action': 'syncRecord', 'key': 'transportRequests/t1'},
-      );
+      expect(syncRecordPayload(collection: 'transportRequests', id: 't1'), {
+        'action': 'syncRecord',
+        'key': 'transportRequests/t1',
+      });
       expect(reportNotMinePayload(key: 'containerLines/l1', role: 'x'), {
         'action': 'reportShipmentNotMine',
         'key': 'containerLines/l1',
@@ -190,6 +190,7 @@ void main() {
         ),
         {
           'action': 'getMyShipments',
+          'directions': ['to_us'],
           'cursor': {
             'beforeMs': 9,
             'skipKeys': ['a/b'],

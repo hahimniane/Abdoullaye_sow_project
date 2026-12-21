@@ -13,6 +13,9 @@ const insideGoods = ['clothes', 'shoes', 'food', 'beauty', 'medicine', 'other'];
 
 const insideMaxQuantity = 50;
 const insideMaxPaidCents = 10000000;
+
+/// 1,000,000,000 GNF, kept in hundredths like every price paid.
+const insideMaxPaidCentsGnf = 100000000000;
 const insideMaxOtherText = 60;
 const insideMaxModel = 40;
 const insideMaxWeightLb = 2000.0;
@@ -49,6 +52,22 @@ int? readPaidCents(String typed) {
   return cents >= 1 && cents <= insideMaxPaidCents ? cents : null;
 }
 
+/// A price typed in Guinean francs ("8000000", "8 000 000", "8.000.000") to
+/// hundredths of a franc (the server keeps every price that way), or null.
+/// Francs are whole: no decimals.
+int? readPaidGnf(String typed) {
+  final raw = typed
+      .replaceAll(RegExp('GNF', caseSensitive: false), '')
+      .replaceAll(RegExp('[\\s.,\u00a0\u202f]'), '');
+  if (raw.length > 12 || !RegExp(r'^\d+$').hasMatch(raw)) return null;
+  final cents = int.parse(raw) * 100;
+  return cents >= 100 && cents <= insideMaxPaidCentsGnf ? cents : null;
+}
+
+/// A typed price in its money: `GNF` (hundredths of a franc) or dollars.
+int? readPaidIn(String typed, String? currency) =>
+    currency == 'GNF' ? readPaidGnf(typed) : readPaidCents(typed);
+
 /// A typed weight ("10", "10,5") to a tenth, or null when blank or out of
 /// range.
 double? readInsideWeight(String typed, String unit) {
@@ -66,6 +85,10 @@ class InsideDraft {
   final picks = <String>[];
   final counts = <String, int>{};
   final paid = <String, String>{};
+
+  /// The money each price is typed in: `GNF`, or dollars when absent (only
+  /// the Guinea -> USA form asks, docs/GUINEA_TO_USA.md).
+  final currencies = <String, String>{};
 
   /// "Which one?" per electronic (optional), as typed.
   final models = <String, String>{};
@@ -93,6 +116,7 @@ class InsideDraft {
     'picks': [...picks],
     'counts': {...counts},
     'paid': {...paid},
+    if (currencies.isNotEmpty) 'currencies': {...currencies},
     'models': {...models},
     if (phoneStep.isNotEmpty) 'phoneStep': phoneStep,
     if (phoneStep.isNotEmpty) 'phoneBrand': phoneBrand,
@@ -126,6 +150,14 @@ class InsideDraft {
       paid.forEach((k, v) {
         if (isInsideElectronic('$k') && v is String && v.length <= 20) {
           d.paid['$k'] = numbersOnly(v);
+        }
+      });
+    }
+    final currencies = raw['currencies'];
+    if (currencies is Map) {
+      currencies.forEach((k, v) {
+        if (isInsideElectronic('$k') && (v == 'GNF' || v == 'USD')) {
+          d.currencies['$k'] = v as String;
         }
       });
     }
@@ -194,7 +226,9 @@ class InsideDraft {
   String firstProblemField() {
     for (final id in insideElectronics) {
       if (!picks.contains(id)) continue;
-      if (readPaidCents((paid[id] ?? '').trim()) == null) return 'paid:$id';
+      if (readPaidIn((paid[id] ?? '').trim(), currencies[id]) == null) {
+        return 'paid:$id';
+      }
       if (!conditions.containsKey(id)) return 'condition:$id';
     }
     if (picks.contains('other') && otherText.trim().isEmpty) return 'other';
@@ -218,7 +252,7 @@ class InsideDraft {
       final typed = (paid[id] ?? '').trim();
       if (typed.isEmpty) {
         add('inside_paid_required');
-      } else if (readPaidCents(typed) == null) {
+      } else if (readPaidIn(typed, currencies[id]) == null) {
         add('inside_paid_invalid');
       }
       if (!conditions.containsKey(id)) add('inside_condition_required');
@@ -255,7 +289,8 @@ class InsideDraft {
             {
               'id': id,
               'quantity': countOf(id),
-              'paidCents': readPaidCents(paid[id] ?? '') ?? 0,
+              'paidCents': readPaidIn(paid[id] ?? '', currencies[id]) ?? 0,
+              if (currencies[id] == 'GNF') 'currency': 'GNF',
               if (modelOf(id).isNotEmpty) 'model': modelOf(id),
               'condition': ?conditions[id],
             },

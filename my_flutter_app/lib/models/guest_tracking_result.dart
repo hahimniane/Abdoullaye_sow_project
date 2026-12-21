@@ -191,7 +191,13 @@ class GuestTrackingRecord {
     this.parking,
     this.signIn = const [],
     this.air = false,
+    this.dropoffPhotos = const [],
   });
+
+  /// Container lines, for their signed-in sender or receiver: links to the
+  /// photos taken when the package was dropped off (docs/AIR_PACKAGES.md
+  /// §4.12). A guest gets none.
+  final List<String> dropoffPhotos;
 
   final String trackingCode;
   final GuestTrackingServiceType service;
@@ -285,6 +291,14 @@ class GuestTrackingRecord {
           : 0,
       signIn: TrackingSignInHint.listFrom(data['signIn']),
       air: container && guestTrackingIsAir(data),
+      dropoffPhotos: [
+        if (container && data['photos'] is List)
+          for (final photo in (data['photos'] as List).take(20))
+            if (photo is Map &&
+                photo['kind'] == 'dropoff' &&
+                '${photo['url']}'.startsWith('https://'))
+              '${photo['url']}',
+      ],
     );
   }
 }
