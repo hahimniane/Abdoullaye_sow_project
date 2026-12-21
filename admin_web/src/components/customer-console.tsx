@@ -521,7 +521,20 @@ export function CustomerConsole({
             />
           )}
           {activeTab === "points" && points && (
-            <PointsPanel account={points} onInviteUsed={reloadPoints} />
+            <PointsPanel
+              account={points}
+              needsPhoneVerification={profile?.phoneVerified !== true}
+              onInviteUsed={reloadPoints}
+              onVerifyPhone={() => {
+                setActiveTab("profile");
+                // Land on the phone check, not the top of the profile.
+                window.setTimeout(() => {
+                  document
+                    .getElementById("customer-phone-verification")
+                    ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }, 120);
+              }}
+            />
           )}
           {activeTab === "profile" && (
             <ProfileView firebaseUser={firebaseUser} profile={profile} />
@@ -1737,7 +1750,7 @@ function ProfileView({ firebaseUser, profile }: { firebaseUser: User; profile: U
           </span>
         </div>
         {!phoneVerified && (
-          <div className="customer-phone-verification">
+          <div className="customer-phone-verification" id="customer-phone-verification">
             <div className="customer-phone-verification-head">
               <span className="customer-phone-verification-icon">
                 <ShieldCheck aria-hidden="true" size={20} />

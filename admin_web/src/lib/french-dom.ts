@@ -958,6 +958,9 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Code:": "Code :",
   "Share on WhatsApp": "Partager sur WhatsApp",
   "Who invited you?": "Qui vous a invité ?",
+  "First confirm your phone number. It is added to this same account, no need to sign out.":
+    "Confirmez d'abord votre numéro de téléphone. Il est ajouté à ce même compte, inutile de vous déconnecter.",
+  "Confirm my phone number": "Confirmer mon numéro",
   "Use code": "Utiliser le code",
   "How Laawol points work": "Comment fonctionnent les points Laawol",
   "Earn 1 point for every $1": "Gagnez 1 point pour chaque 1 $",
