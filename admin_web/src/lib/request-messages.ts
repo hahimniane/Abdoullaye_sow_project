@@ -174,8 +174,11 @@ export function bubblesFor(messages: readonly RequestMessage[], viewer: Viewer, 
 // the ones that carry a business or staff name are written per language.
 // ---------------------------------------------------------------------------
 
+/** While the name is hidden the pages pass "A company"; "Parler avec Une entreprise" is not French. */
 export function talkWithText(business: string, lang: Lang): string {
-  return lang === "fr" ? `Parler avec ${business}` : `Talk with ${business}`;
+  const hidden = business === "A company" || business === "Une entreprise";
+  if (lang === "fr") return `Parler avec ${hidden ? "l’entreprise" : business}`;
+  return `Talk with ${hidden ? "the company" : business}`;
 }
 
 const TYPE_MESSAGE: Record<Lang, string> = { en: "Type a message", fr: "Tapez un message" };

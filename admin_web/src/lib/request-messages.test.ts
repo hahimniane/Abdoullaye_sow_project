@@ -19,6 +19,7 @@ import {
   voicePayload,
   voiceProblem,
   MESSAGE_ERROR_WORDS,
+  talkWithText,
 } from "./request-messages.ts";
 
 test("US date is month first, 12-hour", () => {
@@ -135,4 +136,10 @@ test("every request-message string has a French translation", () => {
   strings.add("New message from the customer");
   const missing = [...strings].filter((value) => translateValue(value, "fr") === value);
   assert.deepEqual(missing, []);
+});
+
+test("talk with a company whose name is still hidden reads as a sentence", () => {
+  assert.equal(talkWithText("Une entreprise", "fr"), "Parler avec l’entreprise");
+  assert.equal(talkWithText("A company", "en"), "Talk with the company");
+  assert.equal(talkWithText("Keren", "fr"), "Parler avec Keren");
 });
