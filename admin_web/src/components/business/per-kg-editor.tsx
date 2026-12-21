@@ -31,8 +31,10 @@ type Lang = "en" | "fr";
 export const SCALE_PHOTO_KEY = "scale";
 
 /** One big box: "$ 12 per kg". */
-function BigInput({ label, value, onChange, before, after, disabled, big, invalid }: {
+function BigInput({ label, labelAsIs, value, onChange, before, after, disabled, big, invalid }: {
   label: string;
+  /** Already in the reader's language, with a model's name in it. */
+  labelAsIs?: boolean;
   value: string;
   onChange: (next: string) => void;
   before?: string;
@@ -44,7 +46,7 @@ function BigInput({ label, value, onChange, before, after, disabled, big, invali
   const id = useId();
   return (
     <div className="pkg-field">
-      <label htmlFor={id}>{label}</label>
+      <label data-no-translate={labelAsIs || undefined} htmlFor={id}>{label}</label>
       <span className={`pkg-input${big ? " big" : ""}`} data-invalid={invalid || undefined}>
         {before && <b data-no-translate>{before}</b>}
         <input
@@ -90,6 +92,7 @@ export function PerKgEditor({ draft, scope, onChange, disabled, lang }: {
           disabled={disabled}
           key={deviceKey(row)}
           label={deviceBoxLabel(row, lang)}
+          labelAsIs
           onChange={(typed) => onChange((current) => ({ ...current, devices: { ...current.devices, [deviceKey(row)]: typed } }))}
           value={draft.devices[deviceKey(row)] ?? ""}
         />
