@@ -433,6 +433,55 @@ void main() {
       expect(service.codes, ['AMINATA7', 'AMINATA7']);
     });
 
+    // Points opens inside a tab. The tab does not know /verify-phone, so
+    // asking it threw the person back to Home (seen 2026-12-21).
+    testWidgets('inside a tab, Confirm my phone number opens the phone step', (
+      tester,
+    ) async {
+      final service = _FakeService(
+        _json(canUseInviteCode: true),
+        inviteError: PointsInviteFailureReason.phoneRequired,
+      );
+      tester.view.physicalSize = const Size(430, 6000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          routes: {
+            '/verify-phone': (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('the phone step'),
+              ),
+            ),
+          },
+          home: Navigator(
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => settings.name == '/'
+                  ? PointsScreen(service: service)
+                  : const Text('the tab home'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('points-code-field')),
+        'AMINATA7',
+      );
+      await tester.tap(find.byKey(const Key('points-code-apply')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('points-code-verify-phone')));
+      await tester.pumpAndSettle();
+      expect(find.text('the tab home'), findsNothing);
+      await tester.tap(find.text('the phone step'));
+      await tester.pumpAndSettle();
+      expect(service.codes, ['AMINATA7', 'AMINATA7']);
+    });
+
     testWidgets('Share on WhatsApp opens wa.me with the invite link', (
       tester,
     ) async {

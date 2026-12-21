@@ -11,7 +11,9 @@ import '../services/points_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
+import '../utils/root_navigation.dart';
 import '../widgets/points_celebration_dialogs.dart';
+import 'phone_verification_screen.dart' show PhoneVerificationArguments;
 
 export '../services/points_service.dart' show pointsLevelMins;
 
@@ -489,9 +491,15 @@ class _PointsScreenState extends State<PointsScreen> {
   /// Invite codes need a confirmed phone: confirm it on this same account
   /// (no sign-out, owner 2026-12-20), then try the code again.
   Future<void> _confirmPhone() async {
+    // From the root: this page is inside a tab, whose own navigator does not
+    // know /verify-phone and would land on the tab's first page instead.
     final open =
         widget.verifyPhone ??
-        (BuildContext c) => Navigator.of(c).pushNamed<void>('/verify-phone');
+        (BuildContext c) => pushRootNamed<bool>(
+          c,
+          '/verify-phone',
+          arguments: const PhoneVerificationArguments(),
+        );
     await open(context);
     if (!mounted) return;
     setState(() => _needsPhone = false);
