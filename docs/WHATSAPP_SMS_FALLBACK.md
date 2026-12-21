@@ -86,6 +86,11 @@ the page's words; give the Flutter app the same question (until then its text
 send is refused with `receipt_text_consent`); one real text to the owner's
 phone, watching its report come back.
 
+**Approved and switched on (2026-12-21).** Twilio approved the number at 10:27
+AM and the owner said yes to about 1.3 cents a text. `SMS_LIVE` and
+`SMS_FALLBACK` are `on` in `functions/.env.laawol-a855a`; `SMS_PARKING` stays
+off. The Flutter app does not ask the question yet.
+
 ## The texts
 
 `{biz}` the business name, `{link}` = `https://customer.laawoldigital.com/t/{code}`,
