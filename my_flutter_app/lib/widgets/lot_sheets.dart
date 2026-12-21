@@ -364,7 +364,12 @@ class LotPickerField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PressableScale(
-          onTap: onTap,
+          // Leave the text field first: closing the list would otherwise give
+          // it back the focus, the keyboard comes up and the page jumps.
+          onTap: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            onTap();
+          },
           scale: 0.99,
           child: Container(
             padding: const EdgeInsets.symmetric(

@@ -63,6 +63,25 @@ class ToUsFlag extends StatelessWidget {
   );
 }
 
+/// The globe turned to Africa (the Material "public" icon shows the
+/// Americas, wrong beside "to Africa").
+class ToUsGlobe extends StatelessWidget {
+  const ToUsGlobe({super.key, this.size = 34});
+
+  static const String africa = '\u{1F30D}';
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Text(
+      africa,
+      softWrap: false,
+      textScaler: TextScaler.noScaling,
+      style: TextStyle(fontSize: size, height: 1.15),
+    ),
+  );
+}
+
 /// "Mon–Fri 9:00 AM–5:00 PM": days with the same hours together, closed days
 /// left out.
 List<String> toUsHoursLines(RequestWeekHours? week, String locale) {

@@ -29,6 +29,29 @@ Widget _host({
 }
 
 void main() {
+  testWidgets('the country button leaves the floating label readable', (
+    tester,
+  ) async {
+    // Seen on the simulator 2026-12-20: the button covered the bottom of
+    // "Your WhatsApp number" once a number was typed.
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(controller: controller));
+    await tester.enterText(find.byKey(const Key('phone-field')), '620000002');
+    await tester.pumpAndSettle();
+    final pill = find.byKey(const Key('phone-country-pill'));
+    final drawn = find.descendant(
+      of: pill,
+      matching: find.byType(DecoratedBox),
+    );
+    // 8 px: the empty bottom of the label's line box (24 px at 40 px tall).
+    expect(
+      tester.getRect(drawn.first).top,
+      greaterThanOrEqualTo(tester.getRect(find.text('Phone')).bottom - 8),
+    );
+    expect(tester.getSize(pill).height, greaterThanOrEqualTo(44));
+  });
+
   testWidgets('a long error under the number is shown whole, not cut', (
     tester,
   ) async {

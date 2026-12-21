@@ -15,6 +15,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/services/to_us_route.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/to_us_request_block.dart';
+import 'package:my_flutter_app/widgets/to_us_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures/fake_package_requests.dart';
@@ -265,6 +266,33 @@ void main() {
       startsWith('Mon–Sat 9:00'),
     );
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('picking the state does not bring the keyboard back on the '
+      'phone field', (t) async {
+    // Seen on the simulator 2026-12-20: closing the list gave the phone
+    // field its focus back and the page jumped up to it.
+    await _pump(t, _fake());
+    await _tap(t, 'to-us-way-to-us');
+    await _tap(t, 'to-us-who:sender');
+    await _type(t, 'to-us-sender-name', 'Mamadou');
+    await _type(t, 'to-us-sender-phone', '620000000');
+    await _tap(t, 'to-us-continue');
+    await _type(t, 'to-us-receiver-phone', '2125550101');
+    await _tap(t, 'to-us-state');
+    await _choose(t, 'New York');
+    expect(
+      t
+          .widgetList<EditableText>(find.byType(EditableText))
+          .where((field) => field.focusNode.hasFocus),
+      isEmpty,
+    );
+  });
+
+  testWidgets('"to Africa" shows the African side of the globe', (t) async {
+    await _pump(t, _fake());
+    expect(find.text(ToUsGlobe.africa), findsOneWidget);
+    expect(find.byIcon(Icons.public), findsNothing);
   });
 
   testWidgets('I don\'t know clears the box, typing clears I don\'t know, and '

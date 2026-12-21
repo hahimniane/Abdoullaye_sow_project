@@ -332,8 +332,12 @@ class _CountryCodeButton extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         onTap: enabled ? onPressed : null,
+        // 32 px drawn, 48 px to tap: at 40 it covered the bottom of the
+        // field's floating label ("Your WhatsApp number").
         child: Container(
-          height: 40,
+          key: const Key('phone-country-pill'),
+          height: 32,
+          margin: const EdgeInsets.symmetric(vertical: 8),
           padding: const EdgeInsetsDirectional.only(start: 8, end: 6),
           decoration: BoxDecoration(
             color: enabled

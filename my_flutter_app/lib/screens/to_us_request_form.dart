@@ -269,7 +269,6 @@ class _Note extends StatelessWidget {
         Flexible(
           child: Text(
             text,
-            textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 14,
               height: 1.35,
@@ -316,7 +315,8 @@ class ToUsDirectionChoice extends StatelessWidget {
           band: [
             const ToUsFlag('US', size: 44),
             _picture(Icons.directions_boat_outlined, 40),
-            _picture(Icons.public, 44),
+            // Icons.public draws the Americas: this is Africa's side of the globe.
+            const ToUsGlobe(size: 44),
           ],
           title: l10n.toUsFormFromUsa,
           lines: [Text(l10n.toUsFormFromUsaLine, style: _plain)],
