@@ -30819,6 +30819,12 @@ abstract class AppLocalizations {
   /// **'What are you sending?'**
   String get prqPieces;
 
+  /// No description provided for @prqPiecesFromCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'What the customer is sending'**
+  String get prqPiecesFromCustomer;
+
   /// No description provided for @prqPieceN.
   ///
   /// In en, this message translates to:

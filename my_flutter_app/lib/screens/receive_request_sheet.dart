@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../l10n/app_localizations.dart';
 import '../services/invoice_ledger.dart' show invoicePaymentMethods;
 import '../services/lot_ledger.dart' show LotStaff;
@@ -557,7 +558,11 @@ class _ReceiveRequestSheetState extends State<ReceiveRequestSheet> {
             [
               request.senderName,
               request.receiverName,
-              request.destinationCountryName,
+              localizedCountryNameById(
+                request.destinationCountryId,
+                request.destinationCountryName,
+                Localizations.localeOf(context),
+              ),
             ].where((s) => s.isNotEmpty).join(' → '),
             style: const TextStyle(fontSize: 13, color: AppColors.muted),
           ),

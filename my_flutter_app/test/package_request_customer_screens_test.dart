@@ -1641,7 +1641,7 @@ void main() {
       );
       expect(find.text('Vous avez refusé'), findsOneWidget);
       expect(
-        find.text('R-AAAAA · 2 barils · 1 boîte · Guinea'),
+        find.text('R-AAAAA · 2 barils · 1 boîte · Guinée'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

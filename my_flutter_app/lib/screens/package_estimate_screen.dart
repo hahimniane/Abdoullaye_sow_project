@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../services/package_asks.dart';
@@ -1074,7 +1075,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           onResend: _resendLink,
           onRefund: _refund,
         ),
-        RequestSectionTitle(l10n.prqPieces),
+        RequestSectionTitle(l10n.prqPiecesFromCustomer),
         if (request.pieces.length > 1)
           _OneTotalSwitch(
             value: _oneTotal,
@@ -1635,7 +1636,7 @@ class _CustomerFacts extends StatelessWidget {
             ),
           if (request.receiverName.isNotEmpty)
             Text(
-              '→ ${[request.receiverName, if (!request.contactSealed) request.receiverPhone, request.destinationCountryName].where((s) => s.isNotEmpty).join(' · ')}',
+              '→ ${[request.receiverName, if (!request.contactSealed) request.receiverPhone, localizedCountryNameById(request.destinationCountryId, request.destinationCountryName, Localizations.localeOf(context))].where((s) => s.isNotEmpty).join(' · ')}',
               style: muted(),
             ),
           CustomerLanguageTag(

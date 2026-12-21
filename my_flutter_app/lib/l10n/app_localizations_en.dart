@@ -17988,6 +17988,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqPieces => 'What are you sending?';
 
   @override
+  String get prqPiecesFromCustomer => 'What the customer is sending';
+
+  @override
   String prqPieceN(int n) {
     return 'Piece $n';
   }

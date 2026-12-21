@@ -8827,6 +8827,7 @@
   "prqReceiverName": "Receiver’s name",
   "prqReceiverPhone": "Receiver’s phone",
   "prqPieces": "What are you sending?",
+  "prqPiecesFromCustomer": "What the customer is sending",
   "prqPieceN": "Piece {n}",
   "@prqPieceN": {
     "placeholders": {

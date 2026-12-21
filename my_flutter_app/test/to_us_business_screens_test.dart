@@ -397,6 +397,16 @@ void main() {
       expect(find.byKey(const Key('to-us-biz-share')), findsNothing);
     });
 
+    testWidgets('French: the country and the heading are for the company', (
+      tester,
+    ) async {
+      await open(tester, _req(), lang: 'fr');
+      expect(find.textContaining('United States'), findsNothing);
+      expect(find.textContaining('États-Unis'), findsOneWidget);
+      expect(find.text('Ce que le client envoie'), findsOneWidget);
+      expect(find.text('Qu’envoyez-vous ?'), findsNothing);
+    });
+
     testWidgets('another request has no such card', (tester) async {
       await open(tester, _req(extra: const {'direction': null}));
       expect(find.byKey(const Key('to-us-biz-staff')), findsNothing);

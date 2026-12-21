@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../models/destination_country.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
@@ -731,7 +732,11 @@ class BusinessRequestCard extends StatelessWidget {
                               requestSummaryPieces(request),
                             ),
                           if (request.destinationCountryName.isNotEmpty)
-                            request.destinationCountryName,
+                            localizedCountryNameById(
+                              request.destinationCountryId,
+                              request.destinationCountryName,
+                              Localizations.localeOf(context),
+                            ),
                           request.code,
                         ].where((s) => s.isNotEmpty).join(' · '),
                         style: const TextStyle(

@@ -7,6 +7,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../l10n/app_localizations.dart';
 import '../services/eastern_clock.dart' show easternWallAsLocal;
 import '../services/package_asks.dart';
@@ -664,7 +665,11 @@ class AskOutcomeCard extends StatelessWidget {
             [
               requestPiecesSummary(l10n, countRequestPieces(request)),
               if (request.destinationCountryName.isNotEmpty)
-                request.destinationCountryName,
+                localizedCountryNameById(
+                  request.destinationCountryId,
+                  request.destinationCountryName,
+                  Localizations.localeOf(context),
+                ),
               request.code,
             ].where((s) => s.isNotEmpty).join(' · '),
             style: const TextStyle(fontSize: 12.5, color: AppColors.muted),

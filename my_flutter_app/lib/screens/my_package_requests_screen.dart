@@ -378,7 +378,11 @@ class MyRequestCard extends StatelessWidget {
                 // The route's badge says where it goes.
                 if (request.toUsView == null &&
                     request.destinationCountryName.isNotEmpty)
-                  request.destinationCountryName,
+                  localizedCountryNameById(
+                    request.destinationCountryId,
+                    request.destinationCountryName,
+                    Localizations.localeOf(context),
+                  ),
               ].where((s) => s.isNotEmpty).join(' · '),
               style: const TextStyle(fontSize: 13, color: AppColors.muted),
             ),
