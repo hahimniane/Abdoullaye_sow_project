@@ -638,25 +638,26 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     );
   }
 
-  // ---- 02 Who are you? ------------------------------------------------------
+  // ---- 02 Where are you now? ------------------------------------------------------
   if (step === "who") {
     return (
       <section className="tus" ref={cardRef}>
         <StepRow lang={lang} onBack={() => back("who")} step="who" />
-        <h2 className="tus-title" id="tus-who-q">Who are you?</h2>
-        <div aria-labelledby="tus-who-q" className="tus-choices" role="group">
+        {/* One plain question, one big flag each: arrows and boxes here looked like the "which way" cards of step 1 (owner 12/21). */}
+        <h2 className="tus-title" id="tus-who-q">Where are you now?</h2>
+        <div aria-labelledby="tus-who-q" className="tus-choices tus-choices-where" role="group">
           <ChoiceCard
             active={draft.startedBy === "sender"}
-            art={<><Flag code={origin?.code || "GN"} size="lg" /><ArrowRight className="tus-arrow" size={22} /><span className="tus-emoji">📦</span></>}
-            line="I send the package"
+            art={<Flag code={origin?.code || "GN"} size="lg" />}
+            line="I have the package"
             onClick={() => tapStarter("sender")}
             title={lang === "fr" ? `Je suis en ${originLabel}` : `I am in ${originLabel}`}
             translateTitle={false}
           />
           <ChoiceCard
             active={draft.startedBy === "receiver"}
-            art={<><span className="tus-emoji">📦</span><ArrowRight className="tus-arrow" size={22} /><Flag code="US" size="lg" /></>}
-            line="I receive the package"
+            art={<Flag code="US" size="lg" />}
+            line="Someone is sending it to me"
             onClick={() => tapStarter("receiver")}
             title="I am in the USA"
           />

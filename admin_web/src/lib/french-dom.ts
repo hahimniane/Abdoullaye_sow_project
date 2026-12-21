@@ -949,7 +949,9 @@ const ADDRESS_ENTRY_TRANSLATIONS: Record<string, string> = {
 const TO_US_TRANSLATIONS: Record<string, string> = {
   "From the USA to Africa": "Des USA vers l’Afrique",
   "By plane only": "Par avion seulement",
-  "Who are you?": "Qui êtes-vous ?",
+  "Where are you now?": "Où êtes-vous maintenant ?",
+  "I have the package": "J’ai le colis",
+  "Someone is sending it to me": "Quelqu’un me l’envoie",
   "I am in the USA. I receive.": "Je suis aux USA. Je reçois.",
   "Their WhatsApp number": "Son numéro WhatsApp",
   "Receiver in the USA": "Destinataire aux USA",
