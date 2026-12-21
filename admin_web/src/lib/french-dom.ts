@@ -7774,6 +7774,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Start a new request": "Commencer une nouvelle demande",
   "Sends the same request to the same businesses. Nothing to retype.": "Envoie la même demande aux mêmes entreprises. Rien à retaper.",
   "Your prices": "Vos prix",
+  "Your prices, ready to choose.": "Vos prix, prêts à choisir.",
   "Sort prices": "Trier les prix",
   "Leaves first": "Part en premier",
   "Best rated": "Les mieux notées",
