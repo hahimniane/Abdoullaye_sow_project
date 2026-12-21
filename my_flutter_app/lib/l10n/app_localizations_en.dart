@@ -28363,6 +28363,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toUsFormErrWeight => 'Say how heavy it is, or tap I don’t know.';
 
   @override
+  String get toUsFormTapContents =>
+      'Now tap what is in it too: clothes, food, a phone…';
+
+  @override
   String get toUsFormSendPackage => 'Send a package';
 
   @override

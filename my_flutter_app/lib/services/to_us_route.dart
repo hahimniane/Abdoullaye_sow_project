@@ -459,6 +459,9 @@ class ToUsContents {
 
   bool get isEmpty => containers == 0 && !hasInside;
 
+  /// A box or a bag was picked, and nothing that is in it yet.
+  bool get wantsInside => containers > 0 && !hasInside;
+
   /// The pieces these make: one per box and bag, at least one when anything
   /// is inside.
   int get pieceCount => isEmpty
@@ -501,7 +504,7 @@ class ToUsContents {
   /// [pricedItems]: rows of the business's own list, enough by themselves.
   List<String> problems({int pricedItems = 0}) => [
     if (isEmpty && pricedItems == 0) 'pieces_required',
-    if (containers > 0 && !hasInside) 'inside_empty',
+    if (wantsInside) 'inside_empty',
     if (countOf('other') > 0 && inside.otherText.trim().isEmpty)
       'inside_other_required',
     if (inside.otherText.trim().length > toUsMaxOtherText) 'text_too_long',

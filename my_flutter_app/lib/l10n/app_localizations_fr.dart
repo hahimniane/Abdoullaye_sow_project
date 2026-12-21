@@ -28776,6 +28776,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Dites combien ça pèse, ou touchez Je ne sais pas.';
 
   @override
+  String get toUsFormTapContents =>
+      'Touchez aussi ce qu’il y a dedans : vêtements, aliments, téléphone…';
+
+  @override
   String get toUsFormSendPackage => 'Envoyer un colis';
 
   @override

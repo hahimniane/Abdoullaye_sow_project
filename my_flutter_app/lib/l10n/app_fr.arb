@@ -16449,6 +16449,7 @@
   "@toUsFormWeightUnknown": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
   "toUsFormErrWeight": "Dites combien ça pèse, ou touchez Je ne sais pas.",
   "@toUsFormErrWeight": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTapContents": "Touchez aussi ce qu’il y a dedans : vêtements, aliments, téléphone…",
   "toUsFormSendPackage": "Envoyer un colis",
   "@toUsFormSendPackage": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
   "toUsFormErrName": "Entrez le nom.",

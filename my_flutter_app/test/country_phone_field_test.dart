@@ -122,7 +122,9 @@ void main() {
     expect(
       CallingCodeCatalog.countryCodeForReference(
         'dest-7',
-        extra: const [DestinationCountry(id: 'dest-7', name: 'Senegal', code: 'SN')],
+        extra: const [
+          DestinationCountry(id: 'dest-7', name: 'Senegal', code: 'SN'),
+        ],
       ),
       'SN',
     );

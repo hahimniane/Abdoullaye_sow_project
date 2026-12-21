@@ -1269,12 +1269,45 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
           },
         );
 
+  Widget _tapContents(AppLocalizations l10n, {required bool refused}) {
+    final color = refused ? AppColors.errorRed : AppColors.cobalt;
+    return Padding(
+      key: const Key('to-us-tap-contents'),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        AppSpacing.sm,
+        AppSpacing.xs,
+        AppSpacing.lg,
+      ),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.arrow_downward_rounded, size: 22, color: color),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                l10n.toUsFormTapContents,
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _items(AppLocalizations l10n) {
     final shown = _shown(ToUsStep.items);
     final catalog = _catalog;
     final general = _errorFor(shown, const [
       'pieces_required',
-      'inside_empty',
       'too_many_pieces',
       'inside_invalid',
       'inside_quantity_invalid',
@@ -1288,7 +1321,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
       step: ToUsStep.items,
       title: l10n.toUsFormInside,
       children: [
-        for (final id in toUsContentRows)
+        for (final id in toUsContentRows) ...[
           RequestCatalogRow(
             key: ValueKey('to-us-row:$id'),
             keyPrefix: 'to-us-$id',
@@ -1298,6 +1331,10 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
             max: toUsMaxOf(id),
             onChanged: (n) => _change(() => _contents.setCount(id, n)),
           ),
+          // Right above the things to tap, before Continue refuses.
+          if (id == toUsContainerRows.last && _contents.wantsInside)
+            _tapContents(l10n, refused: shown.contains('inside_empty')),
+        ],
         const SizedBox(height: AppSpacing.md),
         if (_contents.countOf('other') > 0)
           _text(

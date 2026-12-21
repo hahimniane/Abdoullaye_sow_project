@@ -15,6 +15,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/services/to_us_route.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/to_us_request_block.dart';
+import 'package:my_flutter_app/theme/app_colors.dart';
 import 'package:my_flutter_app/widgets/to_us_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -287,6 +288,26 @@ void main() {
           .where((field) => field.focusNode.hasFocus),
       isEmpty,
     );
+  });
+
+  testWidgets('a box alone: the line under it says to tap what is in it, and '
+      'a refused Continue moves up to it', (t) async {
+    await _pump(t, _fake());
+    await _toItems(t);
+    final hint = _key('to-us-tap-contents');
+    expect(hint, findsNothing);
+    await _add(t, 'box');
+    expect(hint, findsOneWidget);
+    await _tap(t, 'to-us-weight:suitcase');
+    await _tap(t, 'to-us-continue');
+    expect(find.text('What’s inside?'), findsOneWidget);
+    final words = find.text(
+      'Now tap what is in it too: clothes, food, a phone…',
+    );
+    expect(t.widget<Text>(words).style?.color, AppColors.errorRed);
+    expect(words.hitTestable(), findsOneWidget);
+    await _add(t, 'clothes');
+    expect(hint, findsNothing);
   });
 
   testWidgets('"to Africa" shows the African side of the globe', (t) async {

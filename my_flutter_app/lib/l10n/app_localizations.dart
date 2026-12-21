@@ -47592,6 +47592,12 @@ abstract class AppLocalizations {
   /// **'Say how heavy it is, or tap I don’t know.'**
   String get toUsFormErrWeight;
 
+  /// Guinea to USA: under a box or bag picked with nothing in it (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Now tap what is in it too: clothes, food, a phone…'**
+  String get toUsFormTapContents;
+
   /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
   ///
   /// In en, this message translates to:
