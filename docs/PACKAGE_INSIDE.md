@@ -87,3 +87,7 @@ Some customers write $200 for a $400 phone to pay less. Under the price box:
 "If it gets lost, you cannot get back more than this price." That is a limit, not
 a promise: no business has agreed to pay a lost item back, so never word it as
 one. Staff get "See today's price", a search on the model only (`marketPriceUrl`).
+
+## Model required (2026-12-21, R-XNVZF)
+
+A phone, tablet or laptop must name its brand or model before the request is sent. The server refuses `inside_model_required` ("Write the brand and model of each phone, tablet or laptop."), so older apps show that message too. A brand alone ("Samsung") is enough; the price typed again ("1300", "$1,300") is not a model. The generic "Other electronics" stays optional. Website: `modelGiven` in `admin_web/src/lib/package-inside.ts`, error under the model field in both forms. App: same rule in `package_inside.dart` / `to_us_route.dart` (1.0.49).
