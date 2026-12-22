@@ -8,6 +8,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
+import '../services/arrive_by.dart';
+import '../services/arrive_by_source.dart';
+import '../services/eastern_clock.dart' show shopToday;
 import '../services/package_asks.dart';
 import '../services/package_bargain.dart';
 import '../services/package_cars.dart';
@@ -25,6 +28,7 @@ import '../theme/app_spacing.dart';
 import '../utils/action_confirmation.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/arrive_by_widgets.dart';
 import '../widgets/box_size_widgets.dart';
 import '../widgets/customer_language_tag.dart';
 import '../widgets/day_picker.dart';
@@ -64,7 +68,12 @@ class PackageEstimateScreen extends StatefulWidget {
     this.priceModes,
     this.toUsService = const FirebaseToUsBusinessService(),
     this.onOpenLink,
+    this.arriveSource,
   });
+
+  /// The saved "Arrives in about" (docs/ARRIVE_BY.md). Given, the drop-down
+  /// is required before a price is sent; null (tests) leaves it optional.
+  final ArriveSource? arriveSource;
 
   final String businessId;
   final String requestId;
@@ -161,6 +170,13 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   StreamSubscription<String>? _modeSub;
   final _pickupFee = TextEditingController();
   final _note = TextEditingController();
+
+  /// "Arrives in about" and "Can it arrive by...?" (docs/ARRIVE_BY.md).
+  Transit? _transit;
+  CanMeet? _canMeet;
+  bool _canMeetTouched = false;
+  bool _transitError = false;
+  bool _arriveOpened = false;
   String _scheduleDate = '';
   String _scheduleWindow = '';
   Set<String> _missing = {};
@@ -348,6 +364,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         ? ''
         : requestCentsToInput(estimate!.pickupFeeCents!);
     _note.text = estimate?.note ?? '';
+    _openArrive(request);
     // The price per kg sent before, else per kg with empty boxes (typed
     // the way every reader can read back: "12.50").
     final kg = openPerKgDraft(request, 'en');
@@ -603,6 +620,60 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   EstimateRaise get _raise =>
       EstimateRaise(reason: _raiseReason, text: _raiseText.text);
 
+  String _arriveMode(PackageRequest r) =>
+      r.toUsBiz != null || r.shipMode == 'air' ? 'air' : 'sea';
+
+  DateTime get _today => dayOnly(shopToday(DateTime.now()));
+
+  /// The last price's choice, else the business's saved default for this
+  /// country and mode; "Can it arrive" starts from the math.
+  void _openArrive(PackageRequest request) {
+    if (_arriveOpened) return;
+    _arriveOpened = true;
+    final mode = _arriveMode(request);
+    _canMeetTouched = request.canMeet != null;
+    _canMeet = request.canMeet;
+    _transit = snapToOption(request.transit, mode);
+    if (_transit != null) {
+      _guessCanMeet();
+      return;
+    }
+    final source = widget.arriveSource;
+    if (source == null) return;
+    final key = transitDefaultKey(
+      request.toUsBiz != null ? 'US' : request.destinationCountryId,
+      mode,
+    );
+    source
+        .defaultFor(widget.businessId, key)
+        .then((saved) {
+          final snapped = snapToOption(saved, mode);
+          if (!mounted || _transit != null || snapped == null) return;
+          setState(() {
+            _transit = snapped;
+            _guessCanMeet();
+          });
+        })
+        .catchError((Object _) {});
+  }
+
+  /// Yes / Maybe / Too late from the math, until the business picks.
+  void _guessCanMeet() {
+    final request = _request;
+    final needed = request?.neededBy;
+    final transit = _transit;
+    if (request == null || needed == null || transit == null) return;
+    if (_canMeetTouched) return;
+    _canMeet = canMeet(
+      start: arriveStart(request),
+      transit: transit,
+      needed: needed.date,
+    );
+  }
+
+  DateTime arriveStart(PackageRequest request) =>
+      arrivalStart(plannedDate: request.plannedDate, today: _today);
+
   Future<void> _send() async {
     final l10n = AppLocalizations.of(context)!;
     final request = _request;
@@ -616,6 +687,12 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         context,
         perKgErrorText(l10n, kg.error) ?? l10n.prqErrGeneric,
       );
+      return;
+    }
+    if (widget.arriveSource != null && _transit == null) {
+      AppHaptics.refuse();
+      setState(() => _transitError = true);
+      showErrorSnackBar(context, l10n.abArrivesRequired);
       return;
     }
     final check = _check(request);
@@ -669,6 +746,8 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           // server keeps it only then too.
           forAll: _forAll && estimateDiscountPreview(request, check) != null,
           raise: raising ? _raise : null,
+          transit: _transit,
+          canMeet: request.neededBy == null ? null : _canMeet,
           perKg: kg?.perKg == null
               ? null
               : perKgPayload(kg!.perKg!, remember: _kgRemember),
@@ -1555,6 +1634,26 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             },
           ),
         const SizedBox(height: AppSpacing.md),
+        if (request.isOpen && !request.isCardOrder)
+          ArriveInAboutField(
+            mode: _arriveMode(request),
+            transit: _transit,
+            today: _today,
+            neededBy: request.neededBy,
+            canMeetValue: _canMeet,
+            enabled: editing && _busy.isEmpty,
+            showError: _transitError,
+            onTransit: (t) => setState(() {
+              _transit = t;
+              _transitError = false;
+              _guessCanMeet();
+            }),
+            onCanMeet: (c) => setState(() {
+              _canMeet = c;
+              _canMeetTouched = true;
+            }),
+          ),
+        const SizedBox(height: AppSpacing.md),
         TextField(
           key: const Key('estimate-note'),
           controller: _note,
@@ -1814,6 +1913,10 @@ class _CustomerFacts extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          NeedsByLine(
+            neededBy: request.neededBy,
+            today: dayOnly(shopToday(DateTime.now())),
+          ),
           // The status drops under the name when large text fills the line.
           SizedBox(
             width: double.infinity,

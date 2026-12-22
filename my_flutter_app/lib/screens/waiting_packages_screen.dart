@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/destination_country.dart';
+import '../services/arrive_by_source.dart';
 import '../services/container_manifest.dart';
 import '../services/container_packages.dart';
 import '../services/line_pieces.dart' show LineGroupSummary;
@@ -362,6 +363,7 @@ class _WaitingPackagesScreenState extends State<WaitingPackagesScreen> {
           initial: request,
           service: service,
           priceModes: const FirebasePackagePriceModeSource(),
+          arriveSource: const FirebaseArriveSource(),
         ),
       ),
     );

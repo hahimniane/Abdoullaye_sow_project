@@ -7,6 +7,9 @@ import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../models/destination_country.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
+import '../services/arrive_by.dart';
+import '../services/arrive_by_source.dart';
+import '../services/eastern_clock.dart' show shopToday;
 import '../services/package_asks.dart';
 import '../services/package_coming_today.dart';
 import '../services/package_price_mode_source.dart';
@@ -22,6 +25,7 @@ import '../theme/app_spacing.dart';
 import '../utils/action_confirmation.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/arrive_by_widgets.dart';
 import '../widgets/customer_language_tag.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
@@ -259,6 +263,7 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
           initial: request,
           service: _service,
           priceModes: const FirebasePackagePriceModeSource(),
+          arriveSource: const FirebaseArriveSource(),
           myUid: widget.myUid,
         ),
       ),
@@ -724,6 +729,10 @@ class BusinessRequestCard extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 2, bottom: 2),
                           child: AskOpenBlock(request: request),
                         ),
+                      NeedsByLine(
+                        neededBy: request.neededBy,
+                        today: dayOnly(shopToday(DateTime.now())),
+                      ),
                       Text(
                         [
                           if (!asking)

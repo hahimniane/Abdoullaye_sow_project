@@ -3148,6 +3148,8 @@ Map<String, Object?> sendEstimatePayload({
   bool forAll = false,
   EstimateRaise? raise,
   Map<String, Object?>? perKg,
+  Transit? transit,
+  CanMeet? canMeet,
 }) => {
   'businessId': businessId,
   'requestId': request.id,
@@ -3175,6 +3177,10 @@ Map<String, Object?> sendEstimatePayload({
       'reason': raise.reason,
       if (raise.text.trim().isNotEmpty) 'text': raise.text.trim(),
     },
+  // docs/ARRIVE_BY.md: "Arrives in about" and, when the customer gave a
+  // day, whether it can arrive by then. Old servers read neither.
+  if (transit != null) 'transit': transit.toJson(),
+  if (transit != null && canMeet != null) 'canMeet': canMeet.wire,
   if (check.oneTotal) 'oneTotal': true,
   if (check.oneTotal) 'itemsCents': check.itemsCents,
   // docs/PRICE_PER_KG.md: the price per kg and each device's price.

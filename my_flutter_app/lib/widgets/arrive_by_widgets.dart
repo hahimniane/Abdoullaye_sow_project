@@ -367,3 +367,144 @@ class ArrivesAboutLines extends StatelessWidget {
     );
   }
 }
+
+/// The business's price form: the required "Arrives in about" drop-down
+/// (counted from drop-off) and, when the customer gave a day, "Can it arrive
+/// by 12/31?" with Yes / Maybe / Too late.
+class ArriveInAboutField extends StatelessWidget {
+  const ArriveInAboutField({
+    super.key,
+    required this.mode,
+    required this.transit,
+    required this.onTransit,
+    required this.today,
+    this.neededBy,
+    this.canMeetValue,
+    this.onCanMeet,
+    this.enabled = true,
+    this.showError = false,
+  });
+
+  /// `air` or `sea` (a car request uses sea).
+  final String mode;
+  final Transit? transit;
+  final ValueChanged<Transit?> onTransit;
+  final DateTime today;
+  final NeededBy? neededBy;
+  final CanMeet? canMeetValue;
+  final ValueChanged<CanMeet>? onCanMeet;
+  final bool enabled;
+
+  /// Send was tapped without a choice.
+  final bool showError;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final needed = neededBy;
+    return Column(
+      key: const Key('arrive-in-about'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<Transit>(
+          key: ValueKey('arrive-in-about:menu:${transit?.minDays}'),
+          initialValue: transit,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: '${l10n.abArrivesIn} (${l10n.abFromDropoff})',
+            prefixIcon: const Icon(Icons.event_available),
+            errorText: showError && transit == null
+                ? l10n.abArrivesRequired
+                : null,
+          ),
+          hint: Text(l10n.abChoose),
+          items: [
+            for (final t in transitOptionsFor(mode))
+              DropdownMenuItem(
+                value: t,
+                child: Text(transitLabel(l10n, t, mode)),
+              ),
+          ],
+          onChanged: enabled ? onTransit : null,
+        ),
+        if (needed != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            l10n.abCanItTitle(shortDate(needed.date, today)),
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              for (final (i, c) in CanMeet.values.indexed) ...[
+                if (i > 0) const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _Pick(
+                    key: Key('can-meet:${c.name}'),
+                    icon: switch (c) {
+                      CanMeet.yes => Icons.check_circle,
+                      CanMeet.maybe => Icons.help,
+                      CanMeet.no => Icons.cancel,
+                    },
+                    label: switch (c) {
+                      CanMeet.yes => l10n.abYes,
+                      CanMeet.maybe => l10n.abMaybe,
+                      CanMeet.no => l10n.abTooLate,
+                    },
+                    active: canMeetValue == c,
+                    onTap: enabled && onCanMeet != null
+                        ? () => onCanMeet!(c)
+                        : () {},
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The business's strong line: "Needs it by 12/31 (9 days)". Nothing when
+/// the customer gave no day.
+class NeedsByLine extends StatelessWidget {
+  const NeedsByLine({super.key, required this.neededBy, required this.today});
+
+  final NeededBy? neededBy;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final needed = neededBy;
+    if (needed == null) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context)!;
+    final count = needsByCount(needed.date, today);
+    final urgent = count.when != NeedsByWhen.days || count.days <= 7;
+    final color = urgent ? AppColors.warn : AppColors.ink;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        key: const Key('needs-by-line'),
+        children: [
+          Icon(Icons.event, size: 18, color: color),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              needsByLineText(l10n, needed.date, today),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
