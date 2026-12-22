@@ -270,6 +270,8 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
         helperText: widget.separateLines
             ? null
             : baseDecoration.helperText ?? widget.helperText,
+        // The help line too: "then enter the mobile num..." was cut (12/22).
+        helperMaxLines: baseDecoration.helperMaxLines ?? 3,
         errorText: widget.errorText ?? baseDecoration.errorText,
         // A whole sentence, never cut with "..." (the French ones are long).
         errorMaxLines: baseDecoration.errorMaxLines ?? 3,

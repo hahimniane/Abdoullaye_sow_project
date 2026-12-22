@@ -89,6 +89,49 @@ void main() {
     expect(tester.getSize(find.text(message)).height, greaterThan(24));
   });
 
+  testWidgets('the help line under the number is shown whole, not cut', (
+    tester,
+  ) async {
+    // Seen on the phone check 2026-12-22: "then enter the mobile num…".
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final locale in const [Locale('en'), Locale('fr')]) {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      late String help;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Builder(
+                builder: (context) {
+                  help = AppLocalizations.of(
+                    context,
+                  )!.phoneVerificationCountryCodeHelp;
+                  return CountryPhoneField(
+                    controller: controller,
+                    labelText: 'Phone',
+                    helperText: help,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final text = tester.widget<Text>(find.text(help));
+      expect(text.maxLines, greaterThanOrEqualTo(2));
+      expect(tester.getSize(find.text(help)).height, greaterThan(24));
+    }
+  });
+
   test('catalog exposes common and formerly missing calling codes', () {
     expect(CallingCodeCatalog.optionForCountryCode('US')?.dialCode, '+1');
     expect(CallingCodeCatalog.optionForCountryCode('GN')?.dialCode, '+224');
