@@ -21669,7 +21669,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get proofSettingSenderConfirmNote =>
-      'Right after drop-off, the sender gets the first photo and the item list with OK / Something’s wrong.';
+      'Right after drop-off, the sender gets the first photo and the item list on WhatsApp, with two buttons: OK and Something’s wrong.';
 
   @override
   String get proofSettingPickupCode => 'Pickup code at delivery';

@@ -1,4 +1,6 @@
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/services/container_manifest.dart';
 import 'package:my_flutter_app/services/package_proof.dart';
 import 'package:my_flutter_app/services/package_requests.dart'
@@ -445,5 +447,21 @@ void main() {
         isTrue,
       );
     });
+  });
+
+  // Owner 12/22: the French settings note read "... avec OK / Something's
+  // wrong." like an untranslated line. The WhatsApp buttons really are in
+  // English, so French names them in quotes and says what the second means.
+  test('the sender-confirm setting note reads as French', () {
+    final fr = lookupAppLocalizations(
+      const Locale('fr'),
+    ).proofSettingSenderConfirmNote;
+    expect(fr, contains('deux boutons : « OK » et « Something’s wrong »'));
+    expect(fr, contains('(il y a un problème)'));
+    expect(fr, isNot(contains('OK / Something')));
+    final en = lookupAppLocalizations(
+      const Locale('en'),
+    ).proofSettingSenderConfirmNote;
+    expect(en, contains('two buttons: OK and Something’s wrong'));
   });
 }

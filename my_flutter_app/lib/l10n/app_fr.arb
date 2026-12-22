@@ -11263,7 +11263,7 @@
   "proofSettingPhotosRequired": "Photos obligatoires au dépôt",
   "proofSettingPhotosRequiredNote": "Le personnel doit ajouter au moins une photo avant d’enregistrer un colis au comptoir.",
   "proofSettingSenderConfirm": "Demander à l’expéditeur de confirmer par WhatsApp",
-  "proofSettingSenderConfirmNote": "Juste après le dépôt, l’expéditeur reçoit la première photo et la liste des articles avec OK / Something’s wrong.",
+  "proofSettingSenderConfirmNote": "Juste après le dépôt, l’expéditeur reçoit sur WhatsApp la première photo et la liste des articles, avec deux boutons : « OK » et « Something’s wrong » (il y a un problème).",
   "proofSettingPickupCode": "Code de retrait à la livraison",
   "proofSettingPickupCodeNote": "Chaque colis reçoit un code à 4 chiffres envoyé au destinataire ; votre agent le demande à la remise.",
   "lookupTitle": "Entrer le code du client",

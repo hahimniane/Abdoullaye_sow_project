@@ -22008,7 +22008,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get proofSettingSenderConfirmNote =>
-      'Juste après le dépôt, l’expéditeur reçoit la première photo et la liste des articles avec OK / Something’s wrong.';
+      'Juste après le dépôt, l’expéditeur reçoit sur WhatsApp la première photo et la liste des articles, avec deux boutons : « OK » et « Something’s wrong » (il y a un problème).';
 
   @override
   String get proofSettingPickupCode => 'Code de retrait à la livraison';

@@ -36669,7 +36669,7 @@ abstract class AppLocalizations {
   /// No description provided for @proofSettingSenderConfirmNote.
   ///
   /// In en, this message translates to:
-  /// **'Right after drop-off, the sender gets the first photo and the item list with OK / Something’s wrong.'**
+  /// **'Right after drop-off, the sender gets the first photo and the item list on WhatsApp, with two buttons: OK and Something’s wrong.'**
   String get proofSettingSenderConfirmNote;
 
   /// No description provided for @proofSettingPickupCode.

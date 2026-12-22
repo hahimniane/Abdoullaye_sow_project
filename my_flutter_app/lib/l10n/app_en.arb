@@ -11264,7 +11264,7 @@
   "proofSettingPhotosRequired": "Photos required at drop-off",
   "proofSettingPhotosRequiredNote": "Staff must add at least one photo before a counter package is saved.",
   "proofSettingSenderConfirm": "Ask the sender to confirm by WhatsApp",
-  "proofSettingSenderConfirmNote": "Right after drop-off, the sender gets the first photo and the item list with OK / Something’s wrong.",
+  "proofSettingSenderConfirmNote": "Right after drop-off, the sender gets the first photo and the item list on WhatsApp, with two buttons: OK and Something’s wrong.",
   "proofSettingPickupCode": "Pickup code at delivery",
   "proofSettingPickupCodeNote": "Each package gets a 4-digit code sent to the receiver; your agent asks for it at handover.",
   "lookupTitle": "Enter the customer’s code",
