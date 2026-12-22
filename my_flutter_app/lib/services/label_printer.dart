@@ -535,6 +535,7 @@ class LabelPrinterController extends ChangeNotifier {
     this.pm241DoneWait = pm241DoneTimeout,
     this.pm241CreditWait = pm241CreditTimeout,
     this.m421DoneWait = m421DoneTimeout,
+    this.m421Settle = m421BetweenLabels,
     this.scanTimeout = const Duration(seconds: 8),
     this.connectTimeout = const Duration(seconds: 15),
     this.writeTimeout = const Duration(seconds: 10),
@@ -556,6 +557,13 @@ class LabelPrinterController extends ChangeNotifier {
   final Duration pm241DoneWait;
   final Duration pm241CreditWait;
   final Duration m421DoneWait;
+
+  /// The M421's rest between labels ([m421BetweenLabels]).
+  final Duration m421Settle;
+
+  /// When the M421 last said "label done", to give it [m421Settle] before
+  /// the next label, across print runs too (each box is its own run).
+  DateTime? _m421DoneAt;
   final Duration scanTimeout;
   final Duration connectTimeout;
   final Duration writeTimeout;
@@ -1012,6 +1020,17 @@ class LabelPrinterController extends ChangeNotifier {
           ? pm241CreditWait
           : const Duration(seconds: 1),
     );
+    final last = _m421DoneAt;
+    if (last != null) {
+      final wait = m421Settle - _clock().difference(last);
+      if (wait > Duration.zero) {
+        log.add(
+          'wait: ${wait.inMilliseconds} ms for the printer to push the '
+          'last label out',
+        );
+        await pause(wait);
+      }
+    }
     final raster = m421Raster(image);
     final steps = m221LabelSteps(raster);
     var packets = 0;
@@ -1042,6 +1061,7 @@ class LabelPrinterController extends ChangeNotifier {
         if (!finished) {
           throw const PrinterException(PrintFailure.connectionLost);
         }
+        _m421DoneAt = _clock();
         log.add('done: printer finished the label');
         return;
       }

@@ -155,6 +155,44 @@ void main() {
       expect(t.creditViolations, 0);
     });
 
+    test('rests after "done" before the next label, across boxes', () async {
+      // Owner's log, 2026-12-22: box 2 went out 33 ms after box 1's
+      // "done" (each box is its own print run) and the printer never
+      // printed it.
+      final t = _m421();
+      var now = DateTime(2026, 12, 22, 17, 34, 31);
+      final pauses = <Duration>[];
+      final c = LabelPrinterController(
+        transport: t,
+        store: MemoryPrinterStore(_m421Settings),
+        pause: (d) async {
+          pauses.add(d);
+          now = now.add(d);
+        },
+        doneTimeout: const Duration(milliseconds: 200),
+        pm241DoneWait: const Duration(milliseconds: 200),
+        pm241CreditWait: const Duration(milliseconds: 200),
+        m421DoneWait: const Duration(milliseconds: 200),
+        idleDisconnect: Duration.zero,
+        clock: () => now,
+      )..updateSettings(_m421Settings);
+      expect((await c.printLabels(image: _label(), what: 'box 1')).ok, isTrue);
+      expect(pauses, isNot(contains(m421BetweenLabels)));
+      now = now.add(const Duration(milliseconds: 33));
+      expect((await c.printLabels(image: _label(), what: 'box 2')).ok, isTrue);
+      expect(
+        pauses,
+        contains(m421BetweenLabels - const Duration(milliseconds: 33)),
+      );
+      final text = c.log.entries.map((e) => e.message).join('\n');
+      expect(text, contains('for the printer to push the last label out'));
+      // A box printed long after the last one does not wait.
+      pauses.clear();
+      now = now.add(const Duration(minutes: 1));
+      expect((await c.printLabels(image: _label(), what: 'box 3')).ok, isTrue);
+      expect(pauses.where((d) => d >= const Duration(seconds: 1)), isEmpty);
+    });
+
     test('no "done" reply fails as not finished, after one label', () async {
       final t = _m421(answerDone: false);
       final c = _controller(t);

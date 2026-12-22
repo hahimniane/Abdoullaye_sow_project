@@ -56,6 +56,12 @@ PackedRaster m421Raster(LabelBitmap image) => packRaster(
 /// How long an M421 may take to answer "label done" after the footer.
 const m421DoneTimeout = Duration(seconds: 25);
 
+/// How long an M421 is left alone after its "label done" reply before the
+/// next label goes out. The reply comes while the printer is still pushing
+/// the label out: a label sent 33 ms after it was taken in and never
+/// printed (owner's log, 2026-12-22: box 1 of 4 printed, box 2 hung).
+const m421BetweenLabels = Duration(seconds: 3);
+
 /// Writes go in chunks of at most 128 bytes, 20 ms apart.
 const m221ChunkBytes = 128;
 const m221ChunkGap = Duration(milliseconds: 20);
