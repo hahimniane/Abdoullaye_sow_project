@@ -7,6 +7,8 @@ import 'package:image_picker/image_picker.dart';
 import '../data/us_locations.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_analytics.dart';
+import '../services/arrive_by.dart';
+import '../services/eastern_clock.dart' show shopToday;
 import '../services/box_sizes.dart' show boxSizeAsset;
 import '../services/business_price_list.dart' show priceLbText;
 import '../services/package_form_clarity.dart' show RequestProgress;
@@ -21,6 +23,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/arrive_by_widgets.dart';
 import '../widgets/country_phone_field.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_form_clarity_widgets.dart';
@@ -1735,6 +1738,18 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
       step: ToUsStep.review,
       title: l10n.toUsFormLastLook,
       children: [
+        // "When do you need it?" (docs/ARRIVE_BY.md): optional; air only.
+        RequestSectionTitle(
+          l10n.abWhenTitle,
+          leading: const Icon(Icons.event, color: AppColors.cobalt, size: 28),
+        ),
+        NeededByQuestion(
+          value: _draft.neededBy,
+          today: dayOnly(shopToday(DateTime.now())),
+          mode: 'air',
+          onChanged: (v) => setState(() => _draft.neededBy = v),
+        ),
+        const SizedBox(height: AppSpacing.md),
         RequestCard(
           child: Column(
             children: [
@@ -1815,6 +1830,12 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
                 ],
                 onEdit: _editTo(ToUsStep.items),
               ),
+              if (_draft.neededBy != null)
+                _ReviewRow(
+                  picture: _picture(Icons.event, 24),
+                  label: l10n.abNeededByLabel,
+                  strong: [fullDate(_draft.neededBy!.date)],
+                ),
               _ReviewRow(
                 picture: _picture(Icons.storefront_outlined, 24),
                 strong: [toUsCompany(l10n, option)],

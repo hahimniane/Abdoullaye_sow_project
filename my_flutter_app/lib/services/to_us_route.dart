@@ -9,6 +9,7 @@ library;
 
 import '../data/us_locations.dart' show usStateNames;
 import '../models/structured_address.dart';
+import 'arrive_by.dart' show NeededBy;
 import 'package_inside.dart';
 import 'package_price_list.dart' show DepartureResult;
 import 'package_request_compare.dart';
@@ -659,6 +660,9 @@ class ToUsDraft {
 
   /// [toUsPickup], [toUsMail] or '' (not asked, or not answered yet).
   String handoverWish = '';
+
+  /// "When do you need it?" (docs/ARRIVE_BY.md); null = No rush.
+  NeededBy? neededBy;
   final contents = ToUsContents();
 
   int get pricedItems => items.values.where((n) => n > 0).length;
@@ -855,6 +859,7 @@ Map<String, Object?> toUsPayload(
       },
     },
     if (draft.handoverWish.isNotEmpty) 'handoverWish': draft.handoverWish,
+    if (draft.neededBy != null) 'neededBy': draft.neededBy!.toJson(),
     'pieces': toUsPieces(
       draft,
       option,
