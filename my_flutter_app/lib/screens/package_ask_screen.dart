@@ -5,7 +5,8 @@ import 'package:image_picker/image_picker.dart' show ImageSource;
 
 import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
-import '../services/eastern_clock.dart' show easternWall;
+import '../services/arrive_by.dart';
+import '../services/eastern_clock.dart' show easternWall, shopToday;
 import '../services/package_asks.dart';
 import '../services/package_bargain.dart';
 import '../services/package_per_kg.dart' show perKgMoney;
@@ -18,6 +19,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/arrive_by_widgets.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
@@ -1082,6 +1084,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           offer: offer,
           highlights: highlights,
           collect: ask.isCollect,
+          neededBy: ask.neededBy,
           locale: locale,
           canChoose: ask.canChoose,
           busy: _busy,
@@ -1350,6 +1353,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
               offer: offer,
               highlights: AskHighlights.of(ask.offers),
               collect: ask.isCollect,
+              neededBy: ask.neededBy,
               locale: locale,
               canChoose: ask.canSwitch,
               busy: _busy,
@@ -1570,8 +1574,12 @@ class AskOfferCard extends StatelessWidget {
     this.onQuestionPhoto,
     this.onBargain,
     this.onTalk,
+    this.neededBy,
     this.busy = '',
   });
+
+  /// What the customer said she needs (docs/ARRIVE_BY.md).
+  final NeededBy? neededBy;
 
   /// "Ask for a better price" (docs/ASK_DISCOUNT.md): opens the sheet.
   final VoidCallback? onBargain;
@@ -1733,6 +1741,19 @@ class AskOfferCard extends StatelessWidget {
                 ),
               ),
           ],
+          // "Arrives about 12/28 – 01/02" and the can-arrive line
+          // (docs/ARRIVE_BY.md); nothing from an app that sends no transit.
+          if (hasPrice && offer.transit != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: ArrivesAboutLines(
+                transit: offer.transit,
+                today: dayOnly(shopToday(DateTime.now())),
+                arrival: offer.arrival,
+                neededBy: neededBy,
+                canMeetValue: offer.canMeet,
+              ),
+            ),
           if (hasPrice && collect)
             Padding(
               padding: const EdgeInsets.only(top: 2),

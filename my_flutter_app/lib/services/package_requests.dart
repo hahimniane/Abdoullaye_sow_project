@@ -18,7 +18,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
-import 'arrive_by.dart' show NeededBy;
+import 'arrive_by.dart' show ArrivalRange, CanMeet, NeededBy, Transit;
 import 'package_bargain.dart';
 import 'request_messages.dart';
 
@@ -1098,6 +1098,10 @@ class PackageRequest {
     this.messages = RequestMessagesView.none,
     this.toUsBiz,
     this.toUsView,
+    this.neededBy,
+    this.transit,
+    this.canMeet,
+    this.arrival,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -1196,8 +1200,24 @@ class PackageRequest {
       messages: RequestMessagesView.fromMap(d),
       toUsBiz: ToUsBizRequest.from(d),
       toUsView: ToUsView.fromMap(d),
+      neededBy: NeededBy.read(d['neededBy']),
+      transit: Transit.read(d['transit']),
+      canMeet: CanMeet.read(d['canMeet']),
+      arrival: ArrivalRange.read(d['arrival'] ?? _map(d['estimate'])['arrival']),
     );
   }
+
+  /// "When do you need it?" (docs/ARRIVE_BY.md): what the customer needs.
+  final NeededBy? neededBy;
+
+  /// "Arrives in about" of the last price, null without one.
+  final Transit? transit;
+
+  /// Yes / maybe / no to [neededBy]; null when no date was given.
+  final CanMeet? canMeet;
+
+  /// The two days the server counted (the customer's page only).
+  final ArrivalRange? arrival;
 
   /// Guinea -> USA by air (docs/GUINEA_TO_USA.md) as staff read it; null on
   /// every other request.

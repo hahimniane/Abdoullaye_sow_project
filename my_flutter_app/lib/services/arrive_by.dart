@@ -269,3 +269,22 @@ enum NeedsByWhen { late, today, oneDay, days }
   if (n == 1) return (when: NeedsByWhen.oneDay, days: 1);
   return (when: NeedsByWhen.days, days: n);
 }
+
+/// The days an offer arrives between, as the server computes them
+/// (`arrival: {from, to}`): shown instead of our own sum when present.
+class ArrivalRange {
+  const ArrivalRange({required this.from, required this.to});
+
+  final DateTime from;
+  final DateTime to;
+
+  static ArrivalRange? read(Object? value) {
+    if (value is! Map) return null;
+    final a = parseDayKey(value['from']), b = parseDayKey(value['to']);
+    return a == null || b == null ? null : ArrivalRange(from: a, to: b);
+  }
+
+  /// "12/28 – 01/02": month first, the year only where it is not this year.
+  String text(DateTime today) =>
+      '${shortDate(from, today)} – ${shortDate(to, today)}';
+}

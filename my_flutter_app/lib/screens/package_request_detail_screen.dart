@@ -8,7 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
-import '../services/eastern_clock.dart' show easternWall;
+import '../services/arrive_by.dart';
+import '../services/eastern_clock.dart' show easternWall, shopToday;
 import '../services/estimate_display.dart' show sendLessOf;
 import '../services/package_bargain.dart';
 import '../services/package_request_compare.dart';
@@ -27,6 +28,7 @@ import '../widgets/lot_sheets.dart';
 import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
+import '../widgets/arrive_by_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
 import '../widgets/send_less_block.dart';
@@ -737,6 +739,19 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
           ),
         RequestSectionTitle(l10n.prqPieces),
         RequestCard(child: RequestPriceTable(request: request, explain: true)),
+        // "Arrives about 12/28 – 01/02" (docs/ARRIVE_BY.md); nothing when the
+        // price came without transit (an older business app).
+        if (request.transit != null)
+          RequestCard(
+            child: ArrivesAboutLines(
+              transit: request.transit,
+              today: dayOnly(shopToday(DateTime.now())),
+              plannedDate: request.plannedDate,
+              arrival: request.arrival,
+              neededBy: request.neededBy,
+              canMeetValue: request.canMeet,
+            ),
+          ),
         // The customer took things off a list whose discount was for
         // everything: this is the normal price (docs/DISCOUNT_FOR_EVERYTHING.md).
         if (request.isOpen && requestListChange(request) != null)

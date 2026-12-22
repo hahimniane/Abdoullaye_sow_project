@@ -12,6 +12,7 @@
 /// is mapped from its `details.reason`, never from its English message.
 library;
 
+import 'arrive_by.dart';
 import 'estimate_display.dart';
 import 'eastern_clock.dart' show easternWall;
 import 'package_request_compare.dart' show ComparisonRow;
@@ -347,6 +348,9 @@ class AskOffer {
     this.anonymous = false,
     this.leftOut = '',
     this.perKg,
+    this.transit,
+    this.canMeet,
+    this.arrival,
   });
 
   factory AskOffer.fromMap(Object? value) {
@@ -394,6 +398,9 @@ class AskOffer {
           ? _text(m['leftOut'])
           : '',
       perKg: PerKgOffer.read(m['perKg']),
+      transit: Transit.read(m['transit']),
+      canMeet: CanMeet.read(m['canMeet']),
+      arrival: ArrivalRange.read(m['arrival']),
     );
   }
 
@@ -401,6 +408,17 @@ class AskOffer {
   /// for one price. Then [totalCents] is for the customer's weight, or for
   /// 10 kg while nobody knows it.
   final PerKgOffer? perKg;
+
+  /// "Arrives in about" (docs/ARRIVE_BY.md): null from a business app that
+  /// does not send it.
+  final Transit? transit;
+
+  /// Whether it can arrive by the day the customer needs it; null when she
+  /// gave none.
+  final CanMeet? canMeet;
+
+  /// The two days the server counted.
+  final ArrivalRange? arrival;
 
   /// A company that asked something and has not answered with a price: the
   /// server says nothing else about it, not even its name (docs/
@@ -593,6 +611,7 @@ class PackageAsk {
     this.nextAskToken = '',
     this.photoAskOpen = false,
     this.namesHidden = false,
+    this.neededBy,
     this.skew = Duration.zero,
   });
 
@@ -637,6 +656,7 @@ class PackageAsk {
       nextAskToken: _text(m['nextAskToken']),
       photoAskOpen: _bool(m['photoAskOpen']),
       namesHidden: _bool(m['namesHidden']),
+      neededBy: NeededBy.read(m['neededBy']),
       skew: serverNow == null || deviceNow == null
           ? Duration.zero
           : serverNow.difference(deviceNow),
@@ -685,6 +705,9 @@ class PackageAsk {
   /// The companies are not named before they answer with a price, and who was
   /// asked is never said (docs/HIDE_BUSINESS_NAMES.md).
   final bool namesHidden;
+
+  /// When the customer needs it (docs/ARRIVE_BY.md); null = no rush.
+  final NeededBy? neededBy;
 
   /// Nobody sent a price yet and nothing may be said about who was asked:
   /// there is nothing to sort, hold or choose.

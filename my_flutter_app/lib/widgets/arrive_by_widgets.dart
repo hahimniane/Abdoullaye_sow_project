@@ -274,6 +274,7 @@ class ArrivesAboutLines extends StatelessWidget {
     this.plannedDate = '',
     this.neededBy,
     this.canMeetValue,
+    this.arrival,
   });
 
   final Transit? transit;
@@ -282,16 +283,21 @@ class ArrivesAboutLines extends StatelessWidget {
   final NeededBy? neededBy;
   final CanMeet? canMeetValue;
 
+  /// The server's own count, shown when it sends one.
+  final ArrivalRange? arrival;
+
   @override
   Widget build(BuildContext context) {
     final t = transit;
     if (t == null) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
-    final range = arrivalRangeText(
-      arrivalStart(plannedDate: plannedDate, today: today),
-      t,
-      today,
-    );
+    final range =
+        arrival?.text(today) ??
+        arrivalRangeText(
+          arrivalStart(plannedDate: plannedDate, today: today),
+          t,
+          today,
+        );
     final needed = neededBy;
     final can = canMeetValue;
     final (icon, text, color) = needed == null || can == null
