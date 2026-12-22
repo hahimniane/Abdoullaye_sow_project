@@ -21,6 +21,16 @@ test("public customer service links select every supported customer journey", ()
   assert.equal(customerServiceUrl("barrel"), "https://customer.laawoldigital.com/?service=barrel");
 });
 
+test("a from-Guinea link with no service opens the send form, not sign-in", () => {
+  // 12/22/2026: ?from=GN&lang=fr shared on WhatsApp opened the sign-in page.
+  assert.equal(customerServiceFromSearch("?from=GN&lang=fr"), "barrel");
+  assert.equal(customerServiceFromSearch("?from=gn"), "barrel");
+  assert.equal(customerServiceFromSearch("?service=barrel&from=GN&to=US"), "barrel");
+  assert.equal(customerServiceFromSearch("?service=tracking&from=GN"), "tracking");
+  assert.equal(customerServiceFromSearch("?from="), null);
+  assert.equal(customerServiceFromSearch("?lang=fr"), null);
+});
+
 test("an old freight link opens Send a package, never an error", () => {
   // Freight folded into Send a package (docs/PACKAGE_PRICE_LIST.md decision
   // 12): the public site's and WhatsApp's old ?service=freight links still work.

@@ -35,7 +35,13 @@ const RETIRED_SERVICES: Record<string, CustomerService> = {
 export function customerServiceFromSearch(
   search: string,
 ): CustomerService | null {
-  const value = new URLSearchParams(search).get("service");
+  const params = new URLSearchParams(search);
+  const value = params.get("service");
+  // A "from Guinea" link with no service (`?from=GN&lang=fr`, shared on
+  // WhatsApp 12/22/2026) opened the sign-in page: it means the send form.
+  if (value === null && String(params.get("from") ?? "").trim() !== "") {
+    return "barrel";
+  }
   if (value !== null && Object.hasOwn(RETIRED_SERVICES, value)) {
     return RETIRED_SERVICES[value];
   }
