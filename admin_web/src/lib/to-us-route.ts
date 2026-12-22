@@ -12,8 +12,9 @@
  * live in the components and french-dom.ts.
  */
 
+import type { NeededBy } from "./arrive-by.ts";
 import { composeAddressLine } from "./address-fields.ts";
-import { piecesFor, type BasketLine } from "./package-compare.ts";
+import { neededByField, piecesFor, type BasketLine } from "./package-compare.ts";
 import {
   INSIDE_ELECTRONICS,
   INSIDE_LABELS,
@@ -519,6 +520,8 @@ export type ToUsDraft = {
   contents: ToUsContents;
   /** Photos of the package (optional); they go with the first piece. */
   photos: PhotoDraft[];
+  /** "When do you need it?" (docs/ARRIVE_BY.md): absent or null is "No rush". Guinea to USA is always air. */
+  neededBy?: NeededBy | null;
 };
 
 export function emptyToUsDraft(originId = ""): ToUsDraft {
@@ -540,6 +543,7 @@ export function emptyToUsDraft(originId = ""): ToUsDraft {
     handoverWish: "",
     contents: emptyContents(),
     photos: [],
+    neededBy: null,
   };
 }
 
@@ -729,6 +733,7 @@ export function toUsPayload(
       },
     },
     ...(draft.handoverWish ? { handoverWish: draft.handoverWish } : {}),
+    ...neededByField(draft.neededBy),
     pieces: toUsPieces(draft, option, extra.lang),
     ...(extra.photoLater ? { photoLater: true as const } : {}),
     channel: "web" as const,

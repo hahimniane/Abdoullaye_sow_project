@@ -140,6 +140,11 @@ describe("saved default", () => {
     assert.equal(ab.defaultKey("GN", "sea"), "GN_sea");
     assert.deepEqual(ab.defaultPatch("GN", "air", {minDays: 3, maxDays: 5}),
         {"transitDefaults.GN_air": {minDays: 3, maxDays: 5}});
+    const business = {transitDefaults: {GN_air: {minDays: 3, maxDays: 5}}};
+    assert.deepEqual(ab.defaultOf(business, "GN", "air"),
+        {minDays: 3, maxDays: 5});
+    assert.equal(ab.defaultOf(business, "GN", "sea"), null);
+    assert.equal(ab.defaultOf({}, "GN", "air"), null);
     assert.equal(ab.defaultPatch("", "air", {minDays: 3, maxDays: 5}), null);
   });
 });

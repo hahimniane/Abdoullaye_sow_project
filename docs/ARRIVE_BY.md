@@ -98,7 +98,8 @@ Never show or say the day a container LEAVES (owner rule). Only arrival estimate
     `canMeet`, `shipMode`, `plannedDate`, `destinationCountryId`. **transitDefault** is NOT in the request:
     read it from the business doc the console already has: `businesses/{id}.transitDefaults["GN_air"]`
     = `{minDays, maxDays}` (key = destinationCountryId upper-case + "_" + shipMode; Guinea -> USA = "US_air").
-    Saved by the server when a price with transit is sent.
+    Saved by the server when a price with transit is sent. ALSO returned as `transitDefault` ({minDays,maxDays}|null)
+    by `startPackageEstimate` (the call the price form already makes on open) - the app should read it there.
   - **Customer offer object** (askView `offers[]`, and publicRequestView `estimate`): `transit`
     `{minDays,maxDays}|null`, `canMeet` `"yes"|"maybe"|"no"|null` (null when she gave no date),
     `arrival` `{from: "YYYY-MM-DD", to: "YYYY-MM-DD", text: "12/28 - 01/02"}|null` (start = planned drop-off day
@@ -108,4 +109,7 @@ Never show or say the day a container LEAVES (owner rule). Only arrival estimate
   - Holiday table (2027: Korite 03/09, Tabaski 05/16; 2028: 02/26, 05/05), too-soon (sea < 42 days, air < 5)
     and the "Needs it by" line: in functions/arrive_by.js; web twin in admin_web/src/lib/arrive-by.ts.
   - Push text for businesses: " · needs it by 12/31" appended (see index.js notifyPackageRequestStaff words).
+- Website (done): customer picker admin_web/src/components/needed-by-picker.tsx (both forms, last look row), console price form
+  + "Needs it by" line in package-requests-panel.tsx, customer offers via components/offer-arrival.tsx (ask page + /e/ page),
+  words in admin_web/src/lib/arrive-by.ts (EN+FR, tested). WhatsApp templates untouched.
 - App: _to fill_

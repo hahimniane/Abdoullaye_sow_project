@@ -14,6 +14,7 @@
  * strings live in the components and french-dom.ts.
  */
 
+import { neededByPayload, type NeededBy } from "./arrive-by.ts";
 import { INSIDE_LABELS, emptyInside, insidePayload, insideProblems, type Inside, type InsideDraft } from "./package-inside.ts";
 import { paymentNote } from "./package-form-copy.ts";
 import {
@@ -931,6 +932,8 @@ export type SendDraft = {
   senderPhone: string;
   receiverName: string;
   receiverPhone: string;
+  /** "When do you need it?" (docs/ARRIVE_BY.md): absent or null is "No rush"; drafts saved before it have none. */
+  neededBy?: NeededBy | null;
 };
 
 export function emptySendDraft(sender: { name?: string; phone?: string } = {}): SendDraft {
@@ -951,12 +954,13 @@ export function emptySendDraft(sender: { name?: string; phone?: string } = {}): 
     senderPhone: sender.phone ?? "",
     receiverName: "",
     receiverPhone: "",
+    neededBy: null,
   };
 }
 
 /** The first answers again: another country or mode starts the basket over. */
 export function chooseCountry(draft: SendDraft, countryId: string, onlyBusinessId = ""): SendDraft {
-  return { ...emptySendDraft({ name: draft.senderName, phone: draft.senderPhone }), receiverName: draft.receiverName, receiverPhone: draft.receiverPhone, countryId, businessId: onlyBusinessId };
+  return { ...emptySendDraft({ name: draft.senderName, phone: draft.senderPhone }), receiverName: draft.receiverName, receiverPhone: draft.receiverPhone, neededBy: draft.neededBy ?? null, countryId, businessId: onlyBusinessId };
 }
 
 export function chooseMode(draft: SendDraft, mode: ShipMode, onlyBusinessId = ""): SendDraft {
@@ -1051,6 +1055,12 @@ export function pickupQuotePayloads(address: string, options: readonly RequestOp
   return (chunks.length ? chunks : [[]]).map((businessIds) => ({ action: "pickup_quote" as const, address: clean, businessIds }));
 }
 
+/** `neededBy` for a payload: only a day the server would keep (docs/ARRIVE_BY.md); "No rush" sends nothing. */
+export function neededByField(value: NeededBy | null | undefined): { neededBy?: NeededBy } {
+  const clean = neededByPayload(value, Date.now());
+  return clean ? { neededBy: clean } : {};
+}
+
 /** The submitPackageRequest payload (docs/PACKAGE_PRICE_LIST.md §4). */
 export function submitPayload(
   draft: SendDraft,
@@ -1084,6 +1094,7 @@ export function submitPayload(
         }),
     sender: { name: draft.senderName.trim(), phoneE164: e164(draft.senderPhone) },
     receiver: { name: draft.receiverName.trim(), phoneE164: e164(draft.receiverPhone) },
+    ...neededByField(draft.neededBy),
     pieces: piecesFor(draft.lines, option, draft.shipMode),
     // "Send now, add the photo later": the server ignores it when no piece needs a photo.
     ...(extra.photoLater ? { photoLater: true as const } : {}),

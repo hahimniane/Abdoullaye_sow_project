@@ -1,5 +1,6 @@
 "use client";
 
+import { TRANSIT_CHOICES, canMeetFor, canMeetWords, keyValid, neededLine, priceFormWords, readTransitValue, startKeyOf, transitLabel, transitValid, transitValue, type NeededBy } from "@/lib/arrive-by";
 import { confirmedWaitingAction, confirmedWaitingText } from "@/lib/confirmed-waiting-note";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
@@ -228,6 +229,32 @@ function str(value: unknown, max = 200): string {
   return String(value ?? "").trim().slice(0, max);
 }
 
+type ArriveMode = "air" | "sea";
+
+/** The customer's "needed by" on a request row, or null. */
+function neededByOf(row: Row): NeededBy | null {
+  const raw = asRow(row.neededBy);
+  return keyValid(raw.date) ? { date: raw.date as string, reason: (["new_year", "korite", "tabaski"].includes(str(raw.reason)) ? str(raw.reason) : "date") as NeededBy["reason"] } : null;
+}
+
+function transitOf(raw: unknown): { minDays: number; maxDays: number } | null {
+  const row = asRow(raw);
+  const value = { minDays: Number(row.minDays), maxDays: Number(row.maxDays) };
+  return transitValid(value) ? value : null;
+}
+
+function canMeetOf(raw: unknown): "yes" | "maybe" | "no" | "" {
+  return raw === "yes" || raw === "maybe" || raw === "no" ? raw : "";
+}
+
+/** The five choices for the mode, plus the saved range when it is not one of them. */
+function transitOptions(mode: ArriveMode, current: string): [number, number][] {
+  const list: [number, number][] = TRANSIT_CHOICES[mode].map(([a, b]) => [a, b]);
+  const extra = readTransitValue(current);
+  if (extra && transitValid(extra) && !list.some(([a, b]) => a === extra.minDays && b === extra.maxDays)) list.push([extra.minDays, extra.maxDays]);
+  return list;
+}
+
 function lang(): "en" | "fr" {
   return currentLanguage() === "fr" ? "fr" : "en";
 }
@@ -243,6 +270,22 @@ async function callRequest<T = Row>(name: string, data: Record<string, unknown>)
  * an estimate set them, and the customer's pickup note, always.
  */
 function WhenLine({ row }: { row: Row }) {
+  return (
+    <>
+      <NeededLine row={row} />
+      <WhenLineBody row={row} />
+    </>
+  );
+}
+
+/** "Needs it by 12/31 (9 days)" when the customer said when she needs it (docs/ARRIVE_BY.md). */
+function NeededLine({ row }: { row: Row }) {
+  const neededBy = neededByOf(row);
+  if (!neededBy) return null;
+  return <small className="pkr-needed-line" data-no-translate>{neededLine(neededBy, Date.now(), lang())}</small>;
+}
+
+function WhenLineBody({ row }: { row: Row }) {
   const l = lang();
   const when = pickupWhen(row);
   if (when) {
@@ -934,6 +977,12 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   // The real pickup day and time (spec §2, §8.6 sendPackageEstimate
   // pickupSchedule): prefilled from the last estimate, else the customer's ask.
   const [schedule, setSchedule] = useState(() => estimateScheduleDraft(row));
+  // "Arrives in about" and "Can it arrive by ...?" (docs/ARRIVE_BY.md): prefilled from the last price, else the saved default.
+  const arriveMode: ArriveMode = str(row.shipMode) === "air" ? "air" : "sea";
+  const neededBy = neededByOf(row);
+  const [transit, setTransit] = useState(() => transitValue(transitOf(asRow(row.estimate).transit)));
+  const [canMeet, setCanMeet] = useState<"yes" | "maybe" | "no" | "">(() => canMeetOf(asRow(row.estimate).canMeet));
+  const meetTouched = useRef(canMeet !== "");
   const [lockState, setLockState] = useState<"taking" | "mine" | "other" | "closed">("taking");
   const [lockedBy, setLockedBy] = useState("");
   const [busy, setBusy] = useState<"" | "send" | "phone" | "lock">("");
@@ -985,16 +1034,26 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     ? Boolean(estimate && lastKg && kgRead?.perKg && total !== null && !neverHigher({ perKg: lastKg, totalCents: estimate.totalCents }, { perKg: kgRead.perKg, totalCents: total }))
     : isPriceRaise(row, total, declined);
 
+  const transitRead = readTransitValue(transit);
+  const meetStart = startKeyOf(str(row.plannedDate, 10), Date.now());
+  useEffect(() => {
+    if (!neededBy || !transitRead || meetTouched.current) return;
+    setCanMeet(canMeetFor(meetStart, transitRead, neededBy.date) ?? "");
+  }, [neededBy, transitRead?.minDays, transitRead?.maxDays, meetStart]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const takeLock = useCallback(async () => {
     setBusy("lock");
     setError("");
     try {
-      const started = await callRequest<{ usualRange?: unknown; perKgPrice?: unknown }>("startPackageEstimate", { businessId, requestId });
+      const started = await callRequest<{ usualRange?: unknown; perKgPrice?: unknown; transitDefault?: unknown }>("startPackageEstimate", { businessId, requestId });
       held.current = true;
       // The price remembered for this route, unless one was sent or typed.
       const saved = readSavedPrice(started?.perKgPrice);
       if (saved) setKg((current) => (current.price.trim() ? current : { ...current, ...draftOfPrice(saved, lang()) }));
       setUsualRange(readUsualRange(started?.usualRange));
+      // The business's saved range for this country and mode, unless one was sent or picked.
+      const savedTransit = transitOf((started as { transitDefault?: unknown } | null)?.transitDefault);
+      if (savedTransit) setTransit((current) => current || transitValue(savedTransit));
       setLockState("mine");
     } catch (err) {
       const failure = requestFailure(err);
@@ -1031,7 +1090,15 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
       setError(REQUEST_ERROR_MESSAGES[kgRead.error]);
       return;
     }
-    const { payload, error: problem } = sendEstimatePayload(businessId, restRow, linePrices, { pickupFee, note, schedule, draft: restDraft, ...(raising ? { raise } : {}), ...(kgRead?.perKg ? { perKg: perKgPayload(kgRead.perKg, kg.remember) } : {}) });
+    if (!transitRead) {
+      setError(priceFormWords(lang()).required);
+      return;
+    }
+    if (neededBy && !canMeet) {
+      setError(priceFormWords(lang()).canMeetRequired);
+      return;
+    }
+    const { payload, error: problem } = sendEstimatePayload(businessId, restRow, linePrices, { pickupFee, note, schedule, draft: restDraft, ...(raising ? { raise } : {}), transit: transitRead, canMeet: neededBy ? canMeet : "", ...(kgRead?.perKg ? { perKg: perKgPayload(kgRead.perKg, kg.remember) } : {}) });
     if (!payload) {
       setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.amount_invalid);
       return;
@@ -1318,6 +1385,28 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               <small>From prices customers chose in the last 90 days. Not from this request.</small>
             </div>
           )}
+          <div className="lst-field wide pkr-transit-form">
+            <label className="lst-field wide">
+              <span>Arrives in about</span>
+              <select aria-label="Arrives in about" disabled={!editable} onChange={(event) => setTransit(event.target.value)} value={transit}>
+                <option value="">{priceFormWords(l).choose}</option>
+                {transitOptions(arriveMode, transit).map(([min, max]) => (
+                  <option key={`${min}-${max}`} value={`${min}-${max}`}>{transitLabel({ minDays: min, maxDays: max }, l)}</option>
+                ))}
+              </select>
+              <small>Counting from drop-off</small>
+            </label>
+            {neededBy && (
+              <div role="group" aria-label={canMeetWords(neededBy.date, l).question}>
+                <span data-no-translate>{canMeetWords(neededBy.date, l).question}</span>
+                <div className="pkr-transit-meet">
+                  {(["yes", "maybe", "no"] as const).map((answer) => (
+                    <button aria-pressed={canMeet === answer} data-no-translate disabled={!editable} key={answer} onClick={() => { meetTouched.current = true; setCanMeet(answer); }} type="button">{canMeetWords(neededBy.date, l).answers[answer]}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
           <label className="lst-field wide">
             <span>Note for the customer (optional)</span>
             <input disabled={!editable} maxLength={300} onChange={(event) => setNote(event.target.value)} value={note} />

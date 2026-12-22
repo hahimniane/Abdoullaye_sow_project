@@ -8,7 +8,9 @@
  * `data-no-translate`; fixed strings live in the components and french-dom.ts.
  */
 
+import type { NeededBy } from "./arrive-by.ts";
 import {
+  neededByField,
   piecesFor,
   type CompareRow,
   type SendDraft,
@@ -223,6 +225,7 @@ type AskCommon = {
   sender: { name: string; phoneE164: string };
   receiver: { name: string; phoneE164: string };
   photoLater?: true;
+  neededBy?: NeededBy;
   language: Lang;
   idempotencyKey: string;
 };
@@ -269,6 +272,7 @@ function askCommon(draft: SendDraft, extra: { lang: Lang; idempotencyKey: string
     sender: { name: draft.senderName.trim(), phoneE164: e164(draft.senderPhone) },
     receiver: { name: draft.receiverName.trim(), phoneE164: e164(draft.receiverPhone) },
     ...(extra.photoLater ? { photoLater: true as const } : {}),
+    ...neededByField(draft.neededBy),
     language: extra.lang,
     idempotencyKey: extra.idempotencyKey,
   };

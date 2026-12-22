@@ -1,5 +1,6 @@
 "use client";
 
+import { OfferArrival } from "@/components/offer-arrival";
 import { AskPhotoUpload } from "@/components/ask-photo-upload";
 import { GetAppBanner } from "@/components/get-app-banner";
 import { paymentNote } from "@/lib/package-form-copy";
@@ -608,6 +609,7 @@ export function PackageAskPage({ token }: { token: string }) {
                 <p className="pkr-ask-takes" data-no-translate>{takesText(offer, lang)}</p>
               )}
               {offer.totalCents !== null && offer.state !== "declined" && <PriceRaiseNote lang={lang} perKg={offer.perKg} raises={offer.raises} totalCents={offer.totalCents} />}
+              {offer.totalCents !== null && offer.state !== "declined" && <OfferArrival arrival={offer.arrival} canMeet={offer.canMeet} lang={lang} neededDate={view.neededBy?.date} />}
               {offer.note && <p className="pkr-note" data-no-translate>{offer.note}</p>}
               {offer.totalCents !== null && offer.state !== "declined" && offer.state !== "chosen" && view.status === "open" && (
                 <BargainBlock disabled={busy !== ""} businessName={offer.businessName} info={offer.bargain} lang={lang} onAsk={(cents) => askBetter(offer, cents)} totalCents={offer.totalCents} />

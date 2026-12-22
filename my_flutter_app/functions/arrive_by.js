@@ -284,6 +284,21 @@ function defaultPatch(countryId, mode, transit) {
 }
 
 /**
+ * The saved default of a business for a country and mode.
+ *
+ * @param {object} business The business document.
+ * @param {string} countryId The destination country.
+ * @param {string} mode "air" or "sea".
+ * @return {?{minDays: number, maxDays: number}} The saved range, or null.
+ */
+function defaultOf(business, countryId, mode) {
+  const saved = business?.transitDefaults?.[defaultKey(countryId, mode)];
+  const {transit} = cleanTransit(saved ? {minDays: saved.minDays,
+    maxDays: saved.maxDays} : null);
+  return transit;
+}
+
+/**
  * What the customer's page carries for one price.
  *
  * @param {object} request A stored request (neededBy, plannedDate).
@@ -332,5 +347,6 @@ module.exports = {
   pushSuffix,
   defaultKey,
   defaultPatch,
+  defaultOf,
   offerFields,
 };

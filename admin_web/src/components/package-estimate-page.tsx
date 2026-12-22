@@ -1,5 +1,7 @@
 "use client";
 
+import { OfferArrival } from "@/components/offer-arrival";
+import { readArrival, readCanMeet, readNeededBy } from "@/lib/arrive-by";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
 import { linkIsDead } from "@/lib/link-not-working";
@@ -388,6 +390,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
             <span data-no-translate>{moneyText(pickupFeeCents, lang)}</span>
           </div>
         )}
+        {estimate && <OfferArrival arrival={readArrival(estimate.arrival)} canMeet={readCanMeet(estimate.canMeet)} lang={lang} neededDate={readNeededBy(request.neededBy)?.date} />}
         {estimate && !perKg && (
           <div className="pkr-estimate-line total">
             <span><strong>Estimated total</strong></span>

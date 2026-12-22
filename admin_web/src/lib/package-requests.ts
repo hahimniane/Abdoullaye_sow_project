@@ -220,7 +220,12 @@ export type PublicRequest = {
     perKg?: unknown;
     note: string;
     sentAt: string;
+    /** docs/ARRIVE_BY.md (raw; read with readArrival / readCanMeet): "Arrives about" and the answer to the customer's date. */
+    arrival?: unknown;
+    canMeet?: unknown;
   } | null;
+  /** "When do you need it?" (raw; read with readNeededBy): null or absent is No rush. */
+  neededBy?: unknown;
   /** What the scale said once received (raw; read with readWeighed). */
   weighed?: unknown;
   confirmedVersion: number | null;
@@ -1135,7 +1140,7 @@ export function sendEstimatePayload(
   businessId: string,
   row: Row,
   prices: Record<string, string>,
-  extra: { pickupFee: string; note: string; schedule?: { date: string; window: string }; nowMs?: number; draft?: EstimateDraftExtras; raise?: RaiseDraft; /** The rest of the request is priced per kg: `row` holds only the other pieces. */ perKg?: Record<string, unknown> },
+  extra: { pickupFee: string; note: string; schedule?: { date: string; window: string }; nowMs?: number; draft?: EstimateDraftExtras; raise?: RaiseDraft; /** The rest of the request is priced per kg: `row` holds only the other pieces. */ perKg?: Record<string, unknown>; /** "Arrives in about" (docs/ARRIVE_BY.md). */ transit?: { minDays: number; maxDays: number } | null; /** "Can it arrive by ...?" answer; sent only with a transit. */ canMeet?: "yes" | "maybe" | "no" | "" },
 ): { payload: Record<string, unknown> | null; error: string } {
   const draft = extra.draft;
   const lists = requestListPrices(row);
@@ -1211,6 +1216,7 @@ export function sendEstimatePayload(
       ...(pickupSchedule ? { pickupSchedule } : {}),
       ...(raise ? { raise } : {}),
       ...(extra.perKg ? { perKg: extra.perKg } : {}),
+      ...(extra.transit ? { transit: { minDays: extra.transit.minDays, maxDays: extra.transit.maxDays }, ...(extra.canMeet ? { canMeet: extra.canMeet } : {}) } : {}),
       note: extra.note.trim(),
     },
   };

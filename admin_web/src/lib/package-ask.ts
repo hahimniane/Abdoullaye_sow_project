@@ -10,6 +10,7 @@
  * the components and french-dom.ts.
  */
 
+import { readArrival, readCanMeet, readNeededBy, type Arrival, type CanMeet, type NeededBy } from "./arrive-by.ts";
 import { EXAMPLE_TENTHS, SECOND_EXAMPLE_TENTHS, perKgUnknownText, readPerKgView, totalAt, type PerKgView } from "./package-per-kg.ts";
 import { clarityOf, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
@@ -102,6 +103,9 @@ export type AskOffer = {
   /** A price per kg (docs/PRICE_PER_KG.md); without a weight, `totalCents` is for 10 kg. */
   perKg?: PerKgView | null;
   sentAt: string;
+  /** "Arrives about 12/28 - 01/02" and the answer to "by my date" (docs/ARRIVE_BY.md); null on a price without a range. */
+  arrival?: Arrival | null;
+  canMeet?: CanMeet | null;
   choosable: boolean;
   /** It only asked something: who it is stays unknown until it sends a price (docs/HIDE_BUSINESS_NAMES.md). */
   anonymous?: boolean;
@@ -155,6 +159,8 @@ export type AskView = {
   endsAt: string;
   now: string;
   offers: AskOffer[];
+  /** "When do you need it?" the customer gave (docs/ARRIVE_BY.md), or null. */
+  neededBy?: NeededBy | null;
   chosen: AskChosen | null;
   /** The customer asked to add the photo later and it is still wanted: the page offers the upload. */
   photoAskOpen: boolean;
@@ -226,6 +232,8 @@ function readOffer(value: unknown): AskOffer {
     note: str(v.note, 600),
     perKg: readPerKgView(v.perKg),
     sentAt: str(v.sentAt, 40),
+    arrival: readArrival(v.arrival),
+    canMeet: readCanMeet(v.canMeet),
     choosable: v.choosable === true,
     anonymous: v.anonymous === true,
     leftOut: v.leftOut === "cars" || v.leftOut === "packages" ? v.leftOut : "",
@@ -314,6 +322,7 @@ export function readAskView(value: unknown): AskView | null {
     endsAt: str(v.endsAt, 40),
     now: str(v.now, 40),
     offers: list(v.offers).map(readOffer).filter((offer) => offer.requestId),
+    neededBy: readNeededBy(v.neededBy),
     chosen: readChosen(v.chosen),
     photoAskOpen: v.photoAskOpen === true,
     canChoose: v.canChoose === true,

@@ -1,5 +1,7 @@
 "use client";
 
+import { NeededByPicker } from "@/components/needed-by-picker";
+import { neededByPayload, words as arriveWords } from "@/lib/arrive-by";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import {
@@ -8,6 +10,7 @@ import {
   ArrowRight,
   BadgeCheck,
   Banknote,
+  CalendarClock,
   Check,
   ChevronRight,
   Mail,
@@ -1052,6 +1055,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     <button className="tus-edit" disabled={sending} onClick={() => go(to)} type="button">Edit</button>
   );
   const lines = [...contentsLines(draft.contents, lang), ...itemLines.map((line) => (line.type === "item" ? `${line.quantity} × ${line.label}` : ""))].filter(Boolean);
+  const neededShown = neededByPayload(draft.neededBy, Date.now());
   return (
     <section className="tus" ref={cardRef}>
       <StepRow disabled={sending} lang={lang} onBack={() => back("review")} step="review" />
@@ -1107,6 +1111,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           {severalBusinesses && edit("business")}
         </div>
       </div>
+      <NeededByPicker disabled={sending} lang={lang} mode="air" onChange={(next) => update({ neededBy: next })} value={draft.neededBy} />
       {/* Room for one more panel above Send (another branch adds an "AI check" here): the column just grows. */}
       <div className="tus-review-extra" />
       {error && <p className="customer-field-error" role="alert">{error}</p>}

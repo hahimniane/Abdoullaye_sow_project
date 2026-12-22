@@ -56024,6 +56024,12 @@ exports.startPackageEstimate = onCall(
         started.answer.perKgPrice =
           saved[packagePerKg.rememberKey(started.row)] || null;
       }
+      // The business's saved "Arrives in about" for this country and mode
+      // (docs/ARRIVE_BY.md section 3): null the first time.
+      const businessData = (await db.collection("businesses")
+          .doc(businessId).get()).data() || {};
+      started.answer.transitDefault = arriveBy.defaultOf(businessData,
+          started.row.destinationCountryId, started.row.shipMode);
       // A child of an ask also learns what customers usually choose.
       if (!started.row.askId) return started.answer;
       return {...started.answer, usualRange: await packageAskUsualRange(db,

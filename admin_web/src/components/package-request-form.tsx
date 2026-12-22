@@ -132,6 +132,8 @@ import {
   takeLangSwitch,
   type LoadedDraft,
 } from "@/lib/package-draft-store";
+import { NeededByPicker } from "@/components/needed-by-picker";
+import { neededByPayload, words as arriveWords } from "@/lib/arrive-by";
 import { markerFor, markerOf, moveToStep, popToEntry, startHistory, type StepHistory } from "@/lib/package-step-history";
 import { DRAFT_STEPS } from "@/lib/package-draft-store";
 import { progressOf, progressText } from "@/lib/package-progress";
@@ -1103,6 +1105,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setQuotedKey("");
     setDraft((d) => chooseMode(d, mode, onlyBusinessId));
   }
+
+  // "Switch to Air" under the too-soon warning (docs/ARRIVE_BY.md): the date stays, the basket starts again in air.
+  function switchToAir() {
+    pickMode("air");
+    setWanted("air");
+    go("items");
+  }
+  const neededWords = arriveWords(lang);
+  const neededShown = neededByPayload(draft.neededBy, Date.now());
 
   // The browser's Back moves between the form's steps (lib/package-step-history.ts): one history entry per forward
   // step, no personal data in it, the address untouched. A change of step the browser itself caused finds the trail
@@ -2313,6 +2324,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           {!namesHidden && <span>{draft.shipMode === "air" ? "By air" : "By sea"}</span>}
           <span>{handoff === "collect" ? "Pickup: they see the area only, never your street" : "You drop it off at the business"}</span>
         </div>
+        <NeededByPicker
+          disabled={sending}
+          lang={lang}
+          mode={draft.shipMode}
+          onChange={(next) => setDraft((d) => ({ ...d, neededBy: next }))}
+          {...(airOk && draft.shipMode !== "air" ? { onSwitchToAir: switchToAir } : {})}
+          value={draft.neededBy}
+        />
         {peopleFields}
         <FieldError codes={shownPeople} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
@@ -2510,7 +2529,23 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </div>
           <button className="text-button" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? "handoff" : "when")} type="button">Change</button>
         </div>
+        {neededShown && (
+          <div className="pkr-review-row">
+            <div>
+              <small data-no-translate>{neededWords.reviewTitle}</small>
+              <span data-no-translate>{neededWords.needed(neededShown.date)}</span>
+            </div>
+          </div>
+        )}
       </div>
+      <NeededByPicker
+        disabled={sending}
+        lang={lang}
+        mode={draft.shipMode}
+        onChange={(next) => setDraft((d) => ({ ...d, neededBy: next }))}
+        {...(airOk && draft.shipMode !== "air" ? { onSwitchToAir: switchToAir } : {})}
+        value={draft.neededBy}
+      />
       {peopleFields}
       <FieldError codes={shownPeople} show={["text_too_long"]} />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
