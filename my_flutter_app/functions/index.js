@@ -276,6 +276,7 @@ const requestContact = require("./request_contact");
 // Guinea -> USA by air (docs/GUINEA_TO_USA.md).
 const toUsRoute = require("./to_us_route");
 const adminRequests = require("./admin_requests");
+const adminFixAsk = require("./admin_fix_ask");
 const {createAdminRemind} = require("./admin_remind");
 const {
   TEMPLATE: WHATSAPP_TEMPLATE,
@@ -56969,6 +56970,322 @@ async function adminAddCompany(db, data, {uid, user, mapsKey, nowMs}) {
   return {added: {requestId: child.ref.id, code: stored.code, businessId,
     businessName: String(stored.businessName || business.name || "")}};
 }
+
+/**
+ * What a fix would do, without writing anything: the corrected basket, the
+ * companies that take it, and what happens to each company's copy.
+ *
+ * @param {object} db Firestore.
+ * @param {object} ask The ask ({id, ...data}).
+ * @param {object[]} children The copies ({id, ...request}).
+ * @param {object} data {input: {pieces, shipMode?, destinationCountryId?},
+ *   sendTo?: string[]}.
+ * @return {Promise<object>} {basket, route, eligible: Map, checked: Map,
+ *   byCompany, plan, names: Map}.
+ */
+async function evaluateFixPackageAsk(db, ask, children, data) {
+  const nowMs = Date.now();
+  const input = data.input && typeof data.input === "object" ? data.input : {};
+  const shipMode = input.shipMode === "air" || input.shipMode === "sea" ?
+    input.shipMode : (ask.shipMode === "air" ? "air" : "sea");
+  const countryId = String(input.destinationCountryId ||
+    ask.destinationCountryId || "").trim();
+  if (!countryId || countryId.includes("/")) {
+    throw new HttpsError("invalid-argument", "Missing country.");
+  }
+  const rawPieces = Array.isArray(input.pieces) ? input.pieces : [];
+  // Photos are the customer's: a fix never adds or moves one.
+  const typed = rawPieces.map((piece) => {
+    const rest = {...(piece || {})};
+    delete rest.photoPaths;
+    delete rest.said;
+    return rest;
+  });
+  const oldBasket = ask.input?.askAll === true ? ask.input.pieces || [] : [];
+  const basket = adminFixAsk.carryOver(oldBasket, typed).map((piece) => {
+    const rest = {...piece};
+    delete rest.said;
+    return rest;
+  });
+  const options = await allPackageRequestOptions(db, {allowCarsOnly: true});
+  const chosen = hiddenBusinesses.companiesFor(options, {countryId,
+    shipMode, handoff: ask.handoff, pieces: basket});
+  const names = new Map(options.map((option) =>
+    [option.businessId, String(option.businessName || "")]));
+  children.forEach((child) => {
+    if (!names.get(child.businessId)) {
+      names.set(child.businessId, String(child.businessName || ""));
+    }
+  });
+  const leftOutBy = new Map((chosen.companies || []).map((row) =>
+    [row.businessId, row.leftOut]));
+  const eligibleIds = new Set();
+  const checked = new Map();
+  const byCompany = {};
+  const problems = [];
+  const route = {shipMode, destinationCountryId: countryId,
+    destinationCountryName: ""};
+  // An existing copy must also pass the checks a new request passes.
+  for (const child of children) {
+    const businessId = String(child.businessId);
+    if (!leftOutBy.has(businessId)) continue;
+    const businessDoc = await db.collection("businesses").doc(businessId)
+        .get();
+    const business = businessDoc.exists ? businessDoc.data() || {} : null;
+    const option = business ? await loadPackageRequestOption(db, businessId,
+        business, countryId) : null;
+    if (!option) continue;
+    const priceRoute = packagePriceList.routeOf(option.priceListDoc || null,
+        countryId, shipMode);
+    const forCompany = hiddenBusinesses.piecesForCompany(basket, priceRoute,
+        leftOutBy.get(businessId));
+    const result = packageRequests.validateSubmission({
+      handoff: ask.handoff,
+      shipMode,
+      channel: ask.channel,
+      foundVia: "laawol",
+      idempotencyKey: crypto.randomBytes(18).toString("base64url"),
+      language: ask.language,
+      destinationCountryId: countryId,
+      sender: {name: ask.sender?.name, phoneE164: ask.sender?.phoneE164},
+      receiver: ask.receiver,
+      pieces: forCompany,
+      ...(ask.pickup ? {pickup: {address: ask.pickup.address}} : {}),
+    }, {option, business, businessId: String(ask.input?.photoBusinessId ||
+      ""), uid: String(ask.submittedByUid || ""), nowMs, deferWhen: true,
+    carPhotoWaived: true, priceListDoc: option.priceListDoc});
+    if (result.precondition || result.errors.length > 0) {
+      problems.push(...result.errors);
+      continue;
+    }
+    eligibleIds.add(businessId);
+    checked.set(businessId, result.record);
+    byCompany[businessId] = forCompany;
+    route.destinationCountryName = route.destinationCountryName ||
+      String(result.record.destinationCountryName || "");
+  }
+  const addable = (chosen.companies || []).map((row) => row.businessId)
+      .filter((id) => !children.some((c) => String(c.businessId) === id));
+  addable.forEach((id) => eligibleIds.add(id));
+  if (eligibleIds.size === 0) {
+    if (problems.length > 0) throw requestInvalid([...new Set(problems)]);
+    throw new HttpsError("failed-precondition",
+        adminFixAsk.REFUSAL_MESSAGES.ask_nobody,
+        {reason: chosen.reason || "ask_nobody"});
+  }
+  const sendTo = Array.isArray(data.sendTo) ?
+    data.sendTo.map((id) => String(id || "").trim()) : addable;
+  const plan = adminFixAsk.planCopies({children,
+    eligibleIds: [...eligibleIds], sendTo});
+  plan.add.forEach((id) => {
+    byCompany[id] = basket;
+  });
+  return {basket, route, eligibleIds, checked, byCompany, plan, names,
+    nowMs, addable};
+}
+
+/**
+ * "Fix this request" (docs/FIX_REQUEST.md, owner 2026-12-22): a super admin
+ * corrects what a customer's request really is. Without `input` it reads the
+ * request for the panel; with `input` and `dryRun` it says what would happen;
+ * with `input` it does it. Nothing is deleted.
+ *
+ * @param {object} db Firestore.
+ * @param {object} data {askId, input?, sendTo?, note?, dryRun?}.
+ * @param {object} args {uid, user, mapsKey, nowMs}.
+ * @return {Promise<object>} The panel's data, a preview, or {askId, updated,
+ *   added, closed, failed}.
+ */
+async function adminFixPackageAsk(db, data, {uid, user, mapsKey, nowMs}) {
+  requireSuperAdmin(user, "Only super admins can fix a request");
+  const askId = String(data.askId || "").trim();
+  if (!askId || askId.includes("/")) {
+    throw new HttpsError("invalid-argument", "Missing request.");
+  }
+  const askRef = db.collection(PACKAGE_ASKS).doc(askId);
+  if (!(await askRef.get()).exists) {
+    throw new HttpsError("not-found", "Request not found.");
+  }
+  await processPackageAsk(db, askId, nowMs);
+  const ask = {id: askId, ...(await askRef.get()).data()};
+  const children = await packageAskChildren(db, askId);
+  const refused = adminFixAsk.refusal(ask, children, nowMs);
+  if (refused) {
+    throw new HttpsError("failed-precondition",
+        adminFixAsk.REFUSAL_MESSAGES[refused], {reason: refused});
+  }
+  const view = (child) => ({businessId: String(child.businessId),
+    businessName: String(child.businessName || ""),
+    code: String(child.code || ""), status: String(child.status || "")});
+  if (!data.input) {
+    const lists = Object.values(ask.input?.piecesByBusiness || {})
+        .sort((a, b) => b.length - a.length);
+    return {askId, shipMode: ask.shipMode === "air" ? "air" : "sea",
+      destinationCountryId: String(ask.destinationCountryId || ""),
+      destinationCountryName: String(ask.destinationCountryName || ""),
+      handoff: String(ask.handoff || ""),
+      pieces: ask.input?.askAll === true ? ask.input.pieces || [] :
+        lists[0] || [],
+      companies: children.map(view)};
+  }
+  const plan = await evaluateFixPackageAsk(db, ask, children, data);
+  if (data.dryRun === true) {
+    const planned = new Map(plan.plan.copies.map((row) =>
+      [row.businessId, row.action]));
+    const companies = [...plan.eligibleIds].map((id) => ({
+      businessId: id, businessName: plan.names.get(id) || id,
+      hasIt: children.some((c) => String(c.businessId) === id),
+      action: planned.get(id) || adminFixAsk.ACTION.ADD,
+      willAdd: plan.plan.add.includes(id)}));
+    const closes = plan.plan.copies.filter((row) =>
+      row.action === adminFixAsk.ACTION.CLOSE).map((row) => ({
+      businessId: row.businessId,
+      businessName: plan.names.get(row.businessId) || row.businessId}));
+    return {askId, dryRun: true, companies: companies.sort((a, b) =>
+      a.businessName.localeCompare(b.businessName)), closes};
+  }
+  const note = adminFixAsk.cleanNote(data.note);
+  const actorRole = platformAdminRole(user);
+  const result = {askId, updated: [], added: [], closed: [], failed: []};
+  const touched = [];
+  await db.runTransaction(async (tx) => {
+    result.updated = [];
+    result.closed = [];
+    touched.length = 0;
+    const fresh = {id: askId, ...(await tx.get(askRef)).data()};
+    const kids = (await tx.get(db.collection(PACKAGE_REQUESTS)
+        .where("askId", "==", askId))).docs
+        .map((doc) => ({id: doc.id, ...doc.data()}));
+    const again = adminFixAsk.refusal(fresh, kids, nowMs);
+    if (again) {
+      throw new HttpsError("failed-precondition",
+          adminFixAsk.REFUSAL_MESSAGES[again], {reason: again});
+    }
+    const mine = adminFixAsk.planCopies({children: kids,
+      eligibleIds: [...plan.eligibleIds], sendTo: plan.plan.add});
+    for (const row of mine.copies) {
+      const child = kids.find((kid) => kid.id === row.id);
+      const ref = db.collection(PACKAGE_REQUESTS).doc(row.id);
+      if (row.action === adminFixAsk.ACTION.CLOSE) {
+        tx.update(ref, {...closeRequestPatch(child,
+            packageRequests.STATUS.CANCELLED, {action: "cancelled",
+              byUid: uid, byName: "Laawol"}, nowMs, adminFixAsk.REASON),
+        ask: adminFixAsk.closedAskBlock(child, nowMs), fixedAtMs: nowMs});
+        result.closed.push(String(child.code || ""));
+      } else if (row.action === adminFixAsk.ACTION.UPDATE ||
+          row.action === adminFixAsk.ACTION.REPRICE) {
+        const record = plan.checked.get(row.businessId);
+        if (!record) continue;
+        const pieces = adminFixAsk.carryOver(child.pieces, record.pieces);
+        const fee = Number(child.pickup?.feeCents);
+        const collect = ask.handoff === packageRequests.HANDOFF.COLLECT;
+        const pickupPriced = !collect || Number.isFinite(fee);
+        const automatic = pickupPriced ?
+          packageRequests.automaticEstimate(pieces, nowMs) : null;
+        const estimate = automatic ? {...automatic,
+          pickupFeeCents: collect ? fee : 0,
+          totalCents: automatic.totalCents + (collect ? fee : 0)} : null;
+        const patch = {...adminFixAsk.updatePatch(child, {pieces, route:
+          plan.route, estimate, note, nowMs}),
+        ask: {...(child.ask || {}), listPriceAuto: Boolean(estimate)}};
+        tx.update(ref, requestPatch(child, patch));
+        touched.push({...child, ...patch, id: row.id});
+        result.updated.push(String(child.code || ""));
+      }
+    }
+    tx.update(askRef, {
+      input: adminFixAsk.fixedInput(fresh, plan.basket, plan.byCompany),
+      shipMode: plan.route.shipMode,
+      destinationCountryId: plan.route.destinationCountryId,
+      ...(plan.route.destinationCountryName ? {destinationCountryName:
+        plan.route.destinationCountryName} : {}),
+      fixedAtMs: nowMs,
+      fixedBy: uid,
+      updatedAt: FirestoreFieldValue.serverTimestamp(),
+    });
+    setAdminAuditLog(tx, {
+      action: "package_request_fixed",
+      actorUid: uid,
+      actorRole,
+      targetCollection: PACKAGE_ASKS,
+      targetId: askId,
+      targetLabel: askId,
+      metadata: {updated: result.updated, closed: result.closed,
+        addTo: plan.plan.add},
+    });
+  });
+  await Promise.all(touched.map((child) => notifyPackageRequestStaff(db, {
+    businessId: String(child.businessId), requestId: child.id,
+    request: child, event: "ask_new",
+    words: (language) => adminFixAsk.companyPushText(child, language)})));
+  // Companies that had no copy yet get one, exactly as "Send to another
+  // company" does it, from the corrected input.
+  const anyCopy = children[0]?.id || "";
+  for (const businessId of plan.plan.add) {
+    try {
+      const done = await adminAddCompany(db, {requestId: anyCopy,
+        businessId}, {uid, user, mapsKey, nowMs: Date.now()});
+      result.added.push(done.added.code);
+    } catch (error) {
+      result.failed.push({businessId,
+        reason: String(error?.details?.reason || error?.code || "failed")});
+    }
+  }
+  await pushPackageAskFixed(db, {...ask, input: {pieces: plan.basket}})
+      .catch((error) => logger.warn("Fix push not sent",
+          {askId, error: String(error?.message || error)}));
+  await processPackageAsk(db, askId, Date.now()).catch((error) =>
+    logger.error("The fixed ask could not be processed",
+        {askId, error: String(error?.message || error)}));
+  return result;
+}
+
+/**
+ * The one app notification to the customer: "We corrected your request".
+ *
+ * @param {object} db Firestore.
+ * @param {object} ask The ask ({id, ...data}).
+ * @return {Promise<void>}
+ */
+async function pushPackageAskFixed(db, ask) {
+  const uid = await packageRequestOwnerUid(db, {sender: ask.sender || {}});
+  if (!uid) return;
+  const user = (await db.collection("users").doc(uid).get()).data() || {};
+  const saved = ["preferredLanguage", "language", "locale"]
+      .some((key) => String(user[key] || "").trim());
+  const language = saved ? recipientLanguage(user) :
+    (ask.language === "fr" ? "fr" : "en");
+  const words = adminFixAsk.customerPushText(ask, language);
+  await sendPreferenceNotification({
+    uid,
+    preferenceKey: "shipmentActivity",
+    title: words.title,
+    body: words.body,
+    data: {type: "package_ask", event: "ask_fixed",
+      askToken: String(ask.token || "")},
+  });
+}
+
+exports.adminFixPackageAsk = onCall(
+    {
+      // Rare (a super admin fixing a request): fits the CPU budget.
+      maxInstances: 2,
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      cors: true,
+      invoker: "public",
+      timeoutSeconds: 120,
+      memory: "512MiB",
+      secrets: [whatsappAccessToken, whatsappPhoneNumberId,
+        googleMapsApiKey],
+    },
+    async (request) => {
+      const uid = requireAuth(request);
+      return {success: true, ...(await adminFixPackageAsk(
+          admin.firestore(), request.data || {}, {uid,
+            user: await getUserProfile(uid),
+            mapsKey: googleMapsApiKey.value(), nowMs: Date.now()}))};
+    },
+);
 
 exports.requestMessages = onCall(
     {
