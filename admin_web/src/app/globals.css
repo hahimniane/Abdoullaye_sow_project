@@ -20751,3 +20751,9 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .waitlist-way { color: var(--muted); font-weight: 600; }
 /* A device's price and its optional normal price, side by side when there is room. */
 .pkg-device { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+/* "Where are you now?": the flag IS the answer, so it is big. */
+.tus-choices-where .tus-art { font-size: 84px; min-height: 124px; }
+.tus-choices-where .tus-art > * { font-size: 84px; line-height: 1; }
+.tus-choices-where .tus-choice-words strong { font-size: 21px; }
+.tus-choices-where .tus-choice-words small { font-size: 16px; }
