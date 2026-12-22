@@ -20,6 +20,7 @@ import '../services/phone_account_service.dart';
 import '../services/phone_accounts.dart';
 import '../services/push_notification_service.dart';
 import '../services/account_deletion.dart';
+import '../services/app_analytics.dart' show AppAnalytics, analyticsUserKind;
 import '../services/social_sign_in.dart';
 import '../services/staff_invites.dart'
     show
@@ -539,6 +540,7 @@ class AuthProvider extends ChangeNotifier {
       _clearProfileState();
       _userEmail = null;
       _pushNotifications.setAudience(NotificationAudience.customer);
+      AppAnalytics.setUserKind(null);
     }
 
     if (_isInitializing) {
@@ -752,6 +754,16 @@ class AuthProvider extends ChangeNotifier {
           hasBusinessDashboardAccess
               ? NotificationAudience.business
               : NotificationAudience.customer,
+        );
+        // Customers vs staff on the dashboards; nothing about who they are.
+        AppAnalytics.setUserKind(
+          analyticsUserKind(
+            signedIn: true,
+            anonymous: signedInUser.isAnonymous,
+            isAdmin: _isAdmin,
+            isBusinessOwner: _isBusinessOwner,
+            isStaff: _isStaff,
+          ),
         );
       }
     }

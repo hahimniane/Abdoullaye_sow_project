@@ -115,6 +115,25 @@ Map<String, Object> sanitizeAnalyticsProps(Map<String, Object?> props) {
   return out;
 }
 
+/// The `user_kind` super property: which side of the app a signed-in person
+/// is on, so the dashboards can split customers from business staff
+/// (owner 12/22). Only these three words, never who the person is: no id,
+/// name, phone or email. Business owners (and full-access staff) count as
+/// `staff`, the business side; Laawol's own admins as `admin`. Null when
+/// nobody is signed in, or for a guest session (no account yet).
+String? analyticsUserKind({
+  required bool signedIn,
+  required bool anonymous,
+  required bool isAdmin,
+  required bool isBusinessOwner,
+  required bool isStaff,
+}) {
+  if (!signedIn || anonymous) return null;
+  if (isAdmin) return 'admin';
+  if (isBusinessOwner || isStaff) return 'staff';
+  return 'customer';
+}
+
 class AppAnalytics {
   AppAnalytics._();
 
@@ -146,6 +165,32 @@ class AppAnalytics {
   /// True once PostHog is running in this app.
   static bool get started => _started;
 
+  static String? _userKind;
+
+  /// The `user_kind` last set ([analyticsUserKind]); tests read it.
+  @visibleForTesting
+  static String? get userKind => _userKind;
+
+  @visibleForTesting
+  static void resetUserKindForTest() => _userKind = null;
+
+  /// Puts `user_kind` on every later event (a PostHog super property), or
+  /// takes it off when [kind] is null. Only a change reaches PostHog; never
+  /// waits and never throws. Kept until PostHog starts, then sent.
+  static void setUserKind(String? kind) {
+    if (kind == _userKind) return;
+    _userKind = kind;
+    if (_started) _sendUserKind();
+  }
+
+  static void _sendUserKind() {
+    final kind = _userKind;
+    final call = kind == null
+        ? Posthog().unregister('user_kind')
+        : Posthog().register('user_kind', kind);
+    unawaited(call.catchError((_) {}));
+  }
+
   /// Starts PostHog when this build is allowed to; otherwise does nothing.
   static Future<void> start({required bool usesEmulators}) async {
     if (_started) return;
@@ -162,6 +207,8 @@ class AppAnalytics {
     if (await isStoreTestDevice()) return;
     await Posthog().setup(appAnalyticsConfig());
     _started = true;
+    // The role may have loaded first.
+    if (_userKind != null) _sendUserKind();
   }
 
   /// Screen names for PostHog (only named routes, e.g. "/staff-home").

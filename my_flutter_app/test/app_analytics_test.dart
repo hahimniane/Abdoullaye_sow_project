@@ -4,6 +4,47 @@ import 'package:my_flutter_app/services/app_analytics.dart';
 
 void main() {
   sanitizerTests();
+  // Owner 12/22: the dashboards split customers from business staff.
+  group('user_kind', () {
+    String? kind({
+      bool signedIn = true,
+      bool anonymous = false,
+      bool isAdmin = false,
+      bool isBusinessOwner = false,
+      bool isStaff = false,
+    }) => analyticsUserKind(
+      signedIn: signedIn,
+      anonymous: anonymous,
+      isAdmin: isAdmin,
+      isBusinessOwner: isBusinessOwner,
+      isStaff: isStaff,
+    );
+
+    test('one of three words for a signed-in account', () {
+      expect(kind(), 'customer');
+      expect(kind(isStaff: true), 'staff');
+      expect(kind(isBusinessOwner: true), 'staff');
+      expect(kind(isAdmin: true), 'admin');
+      expect(kind(isAdmin: true, isBusinessOwner: true), 'admin');
+    });
+
+    test('nobody signed in, or a guest session: no kind', () {
+      expect(kind(signedIn: false), isNull);
+      expect(kind(anonymous: true), isNull);
+      expect(kind(signedIn: false, isStaff: true), isNull);
+    });
+
+    test('set and cleared without PostHog running (tests, debug)', () {
+      AppAnalytics.resetUserKindForTest();
+      addTearDown(AppAnalytics.resetUserKindForTest);
+      expect(AppAnalytics.started, isFalse);
+      AppAnalytics.setUserKind('staff');
+      expect(AppAnalytics.userKind, 'staff');
+      AppAnalytics.setUserKind('staff');
+      AppAnalytics.setUserKind(null);
+      expect(AppAnalytics.userKind, isNull);
+    });
+  });
   group('appAnalyticsAllowed', () {
     test('only release phone builds send anything', () {
       for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
