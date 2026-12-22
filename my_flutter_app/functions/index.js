@@ -52454,10 +52454,14 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
     const people = await packageRequestStaffOf(db, businessId, request);
     const rings = requestRing.eventRings(event);
     await Promise.all([...people.values()].map((user) => {
-      const words = typeof customWords === "function" ?
+      const baseWords = typeof customWords === "function" ?
         customWords(recipientLanguage(user)) :
         packageRequests.requestNotificationText(event, request,
             recipientLanguage(user));
+      // "When do you need it?" (docs/ARRIVE_BY.md): a new request says so.
+      const words = ["new", "ask_new", "ask_list_price"].includes(event) ?
+        {...baseWords, body: `${baseWords.body}${arriveBy.pushSuffix(
+            request.neededBy, recipientLanguage(user))}`} : baseWords;
       return safeSendPreferenceNotification({
         uid: user.id,
         preferenceKey: "businessActivity",

@@ -124,6 +124,16 @@ describe("arrival range", () => {
   });
 });
 
+describe("push text", () => {
+  it("adds the date to a new request, in both languages", () => {
+    assert.equal(ab.pushSuffix({date: "2026-12-31"}, "en"),
+        " · needs it by 12/31");
+    assert.equal(ab.pushSuffix({date: "2026-12-31"}, "fr"),
+        " · en besoin avant le 12/31");
+    assert.equal(ab.pushSuffix(null, "en"), "");
+  });
+});
+
 describe("saved default", () => {
   it("keys by destination country and mode", () => {
     assert.equal(ab.defaultKey("gn", "air"), "GN_air");

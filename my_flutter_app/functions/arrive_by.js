@@ -246,6 +246,20 @@ function neededState(neededBy, nowMs) {
 }
 
 /**
+ * What a new-request push adds when the customer gave a date.
+ *
+ * @param {?object} neededBy The stored value.
+ * @param {string} language "fr" or anything else (English).
+ * @return {string} " · needs it by 12/31", or "".
+ */
+function pushSuffix(neededBy, language) {
+  if (!neededBy || !keyValid(neededBy.date)) return "";
+  const [, m, d] = neededBy.date.split("-");
+  return language === "fr" ? ` · en besoin avant le ${m}/${d}` :
+    ` · needs it by ${m}/${d}`;
+}
+
+/**
  * @param {string} countryId The destination country (ISO2, e.g. "GN").
  * @param {string} mode "air" or "sea".
  * @return {string} The key inside `transitDefaults`.
@@ -315,6 +329,7 @@ module.exports = {
   shortDate,
   arrivalText,
   neededState,
+  pushSuffix,
   defaultKey,
   defaultPatch,
   offerFields,
