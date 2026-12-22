@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/services/arrive_by.dart';
+import 'package:my_flutter_app/services/package_asks.dart';
+import 'package:my_flutter_app/services/package_requests.dart';
 
 void main() {
   final today = DateTime.utc(2026, 12, 22);
@@ -85,7 +87,6 @@ void main() {
     expect(transitOptionsFor('air').length, 5);
     expect(transitUnits(const Transit(minDays: 28, maxDays: 42), 'sea').from, 4);
     expect(transitUnits(const Transit(minDays: 14, maxDays: 21), 'air').weeks, isFalse);
-    expect(true, isTrue);
     expect(snapToOption(const Transit(minDays: 5, maxDays: 7), 'air'),
         isNotNull);
     expect(snapToOption(const Transit(minDays: 5, maxDays: 7), 'sea'), isNull);
@@ -99,5 +100,25 @@ void main() {
         NeedsByWhen.oneDay);
     expect(needsByCount(DateTime.utc(2026, 12, 20), today).when,
         NeedsByWhen.late);
+  });
+
+  test('neededBy rides the request and the ask only when set', () {
+    const bare = RequestDraft(
+      businessId: 'b',
+      destinationCountryId: 'GN',
+      handoff: requestHandoffBringIn,
+    );
+    final withDate = RequestDraft(
+      businessId: 'b',
+      destinationCountryId: 'GN',
+      handoff: requestHandoffBringIn,
+      neededBy: NeededBy(date: DateTime.utc(2026, 12, 31), reason: 'new_year'),
+    );
+    expect(submitRequestPayload(bare).containsKey('neededBy'), isFalse);
+    expect(submitRequestPayload(withDate)['neededBy'],
+        {'date': '2026-12-31', 'reason': 'new_year'});
+    expect(submitAskAllPayload(bare).containsKey('neededBy'), isFalse);
+    expect(submitAskAllPayload(withDate)['neededBy'],
+        {'date': '2026-12-31', 'reason': 'new_year'});
   });
 }

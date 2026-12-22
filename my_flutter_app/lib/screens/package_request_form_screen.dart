@@ -18,7 +18,9 @@ import '../services/box_sizes.dart';
 import '../services/country_waitlist.dart';
 import '../services/ship_mode_choice.dart';
 import '../services/business_price_list.dart' show priceLbText;
-import '../services/eastern_clock.dart' show easternWall;
+import '../services/arrive_by.dart';
+import '../services/eastern_clock.dart' show easternWall, shopToday;
+import '../widgets/arrive_by_widgets.dart';
 import '../services/package_asks.dart';
 import '../services/package_cars.dart';
 import '../services/package_form_clarity.dart';
@@ -379,6 +381,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   // When.
   String _locationId = '';
   String _plannedDate = '';
+
+  /// "When do you need it?" (docs/ARRIVE_BY.md); null = No rush.
+  NeededBy? _neededBy;
   String _plannedWindow = '';
   String _pickupDate = '';
   String _pickupWindow = '';
@@ -412,6 +417,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   final _handoffKey = GlobalKey();
   final _pickupKey = GlobalKey();
   final _whenKey = GlobalKey();
+  final _neededKey = GlobalKey();
   final _peopleKey = GlobalKey();
   bool _busy = false;
 
@@ -1839,6 +1845,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           ? (option.locations.firstOrNull?.id ?? '')
           : _locationId,
       arrangeHandover: arrange,
+      neededBy: _neededBy,
       plannedDate: _plannedDate,
       pickupAddress: _composedAddress,
       pickupDate: _pickupDate,
@@ -4409,7 +4416,24 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final ready = basket.allPriced && !chosen.feePending;
     final carsOnly = _basket.carsOnly;
     _preStartCheck();
+    final today = dayOnly(shopToday(DateTime.now()));
     return [
+      // "When do you need it?" (docs/ARRIVE_BY.md): optional, never blocks.
+      KeyedSubtree(
+        key: _neededKey,
+        child: RequestSectionTitle(
+          l10n.abWhenTitle,
+          leading: const Icon(Icons.event, color: AppColors.cobalt, size: 28),
+        ),
+      ),
+      NeededByQuestion(
+        value: _neededBy,
+        today: today,
+        mode: _mode,
+        airAvailable: anyOfferedForMode(_countryOptions, 'air'),
+        onChanged: (v) => setState(() => _neededBy = v),
+        onSwitchToAir: () => _tapMode('air'),
+      ),
       // The last look before sending (docs/SHIP_MODE_CHOICE.md section 3):
       // each answer with its own way back.
       RequestLastLook(rows: _lastLookRows(l10n, option)),
@@ -4638,6 +4662,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         ),
         onChange: () => _scrollBackTo(_countryKey),
       ),
+      if (_neededBy != null)
+        LastLookRow(
+          id: 'needed-by',
+          label: l10n.abNeededByLabel,
+          value: fullDate(_neededBy!.date),
+          icon: Icons.event,
+          onChange: () => _scrollBackTo(_neededKey),
+        ),
       LastLookRow(
         id: 'items',
         label: l10n.smcWhatYouSend,

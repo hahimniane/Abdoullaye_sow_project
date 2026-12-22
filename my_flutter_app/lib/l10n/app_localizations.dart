@@ -47885,6 +47885,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Someone is sending it to me'**
   String get toUsFormSomeoneSends;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'When do you need it?'**
+  String get abWhenTitle;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No rush'**
+  String get abNoRush;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By a date'**
+  String get abByDate;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the date'**
+  String get abPickDate;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Before New Year'**
+  String get abNewYear;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Before Korité'**
+  String get abKorite;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Before Tabaski'**
+  String get abTabaski;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'about {date}'**
+  String abAboutDate(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sea usually takes 4 to 8 weeks. Air is faster.'**
+  String get abSeaSoon;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to Air'**
+  String get abSwitchAir;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This is very soon. The companies will tell you if they can.'**
+  String get abAirSoon;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needed by'**
+  String get abNeededByLabel;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrives about {range}'**
+  String abArrivesAbout(String range);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Estimate, not a promise'**
+  String get abEstimate;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Can arrive by {date}'**
+  String abCanYes(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Maybe by {date}'**
+  String abCanMaybe(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Too late for {date}'**
+  String abCanNo(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs it by {date} ({days} days)'**
+  String abNeedsByDays(String date, String days);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs it by {date} (1 day)'**
+  String abNeedsByOne(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs it by {date} (today)'**
+  String abNeedsByToday(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs it by {date} (late)'**
+  String abNeedsByLate(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrives in about'**
+  String get abArrivesIn;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'counting from drop-off'**
+  String get abFromDropoff;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get abChoose;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{from}–{to} days'**
+  String abDaysRange(String from, String to);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{from}–{to} weeks'**
+  String abWeeksRange(String from, String to);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when it arrives'**
+  String get abArrivesRequired;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Can it arrive by {date}?'**
+  String abCanItTitle(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get abYes;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Maybe'**
+  String get abMaybe;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Too late'**
+  String get abTooLate;
 }
 
 class _AppLocalizationsDelegate

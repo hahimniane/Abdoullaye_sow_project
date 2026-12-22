@@ -28536,4 +28536,122 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toUsFormSomeoneSends => 'Someone is sending it to me';
+
+  @override
+  String get abWhenTitle => 'When do you need it?';
+
+  @override
+  String get abNoRush => 'No rush';
+
+  @override
+  String get abByDate => 'By a date';
+
+  @override
+  String get abPickDate => 'Choose the date';
+
+  @override
+  String get abNewYear => 'Before New Year';
+
+  @override
+  String get abKorite => 'Before Korité';
+
+  @override
+  String get abTabaski => 'Before Tabaski';
+
+  @override
+  String abAboutDate(String date) {
+    return 'about $date';
+  }
+
+  @override
+  String get abSeaSoon => 'Sea usually takes 4 to 8 weeks. Air is faster.';
+
+  @override
+  String get abSwitchAir => 'Switch to Air';
+
+  @override
+  String get abAirSoon =>
+      'This is very soon. The companies will tell you if they can.';
+
+  @override
+  String get abNeededByLabel => 'Needed by';
+
+  @override
+  String abArrivesAbout(String range) {
+    return 'Arrives about $range';
+  }
+
+  @override
+  String get abEstimate => 'Estimate, not a promise';
+
+  @override
+  String abCanYes(String date) {
+    return 'Can arrive by $date';
+  }
+
+  @override
+  String abCanMaybe(String date) {
+    return 'Maybe by $date';
+  }
+
+  @override
+  String abCanNo(String date) {
+    return 'Too late for $date';
+  }
+
+  @override
+  String abNeedsByDays(String date, String days) {
+    return 'Needs it by $date ($days days)';
+  }
+
+  @override
+  String abNeedsByOne(String date) {
+    return 'Needs it by $date (1 day)';
+  }
+
+  @override
+  String abNeedsByToday(String date) {
+    return 'Needs it by $date (today)';
+  }
+
+  @override
+  String abNeedsByLate(String date) {
+    return 'Needs it by $date (late)';
+  }
+
+  @override
+  String get abArrivesIn => 'Arrives in about';
+
+  @override
+  String get abFromDropoff => 'counting from drop-off';
+
+  @override
+  String get abChoose => 'Choose';
+
+  @override
+  String abDaysRange(String from, String to) {
+    return '$from–$to days';
+  }
+
+  @override
+  String abWeeksRange(String from, String to) {
+    return '$from–$to weeks';
+  }
+
+  @override
+  String get abArrivesRequired => 'Choose when it arrives';
+
+  @override
+  String abCanItTitle(String date) {
+    return 'Can it arrive by $date?';
+  }
+
+  @override
+  String get abYes => 'Yes';
+
+  @override
+  String get abMaybe => 'Maybe';
+
+  @override
+  String get abTooLate => 'Too late';
 }

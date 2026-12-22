@@ -1046,6 +1046,7 @@ Map<String, Object?> _askCommon(
     'destinationCountryId': first.destinationCountryId,
     'handoff': first.handoff,
     if (first.shipMode.isNotEmpty) 'shipMode': first.shipMode,
+    if (first.neededBy != null) 'neededBy': first.neededBy!.toJson(),
     'channel': first.channel.isEmpty ? 'app' : first.channel,
     if (collect) 'pickup': {'address': first.pickupAddress.trim()},
     'sender': {

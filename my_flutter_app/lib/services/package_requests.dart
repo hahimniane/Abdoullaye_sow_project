@@ -18,6 +18,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
+import 'arrive_by.dart' show NeededBy;
 import 'package_bargain.dart';
 import 'request_messages.dart';
 
@@ -2080,7 +2081,12 @@ class RequestDraft {
     this.channel = '',
     this.plannedWindow,
     this.arrangeHandover = false,
+    this.neededBy,
   });
+
+  /// "When do you need it?" (docs/ARRIVE_BY.md); null = No rush, nothing is
+  /// sent.
+  final NeededBy? neededBy;
 
   final String businessId;
   final String destinationCountryId;
@@ -2326,6 +2332,7 @@ Map<String, Object?> submitRequestPayload(
     if (draft.shipMode.isNotEmpty) 'shipMode': draft.shipMode,
     if (draft.channel.isNotEmpty) 'channel': draft.channel,
     if (draft.channel.isNotEmpty) 'foundVia': draft.foundVia,
+    if (draft.neededBy != null) 'neededBy': draft.neededBy!.toJson(),
     if (bring) 'locationId': draft.locationId,
     if (bring && !draft.arrangeHandover) 'plannedDate': draft.plannedDate,
     if (bring && !draft.arrangeHandover && window != null)
