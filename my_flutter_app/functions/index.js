@@ -57163,10 +57163,20 @@ async function adminFixPackageAsk(db, data, {uid, user, mapsKey, nowMs}) {
     }
     const mine = adminFixAsk.planCopies({children: kids,
       eligibleIds: [...plan.eligibleIds], sendTo: plan.plan.add});
+    const deadlines = adminFixAsk.extendedDeadlines(fresh, nowMs);
     for (const row of mine.copies) {
       const child = kids.find((kid) => kid.id === row.id);
       const ref = db.collection(PACKAGE_REQUESTS).doc(row.id);
-      if (row.action === adminFixAsk.ACTION.CLOSE) {
+      if (row.action === adminFixAsk.ACTION.CHOSEN) {
+        // The customer's choice stays; the company confirms its price again.
+        const record = plan.checked.get(row.businessId);
+        const patch = adminFixAsk.chosenPatch(child, {pieces: record ?
+          adminFixAsk.carryOver(child.pieces, record.pieces) : null,
+        route: plan.route, note, nowMs});
+        tx.update(ref, requestPatch(child, patch));
+        touched.push({...child, ...patch, id: row.id});
+        result.updated.push(String(child.code || ""));
+      } else if (row.action === adminFixAsk.ACTION.CLOSE) {
         tx.update(ref, {...closeRequestPatch(child,
             packageRequests.STATUS.CANCELLED, {action: "cancelled",
               byUid: uid, byName: "Laawol"}, nowMs, adminFixAsk.REASON),
@@ -57187,7 +57197,8 @@ async function adminFixPackageAsk(db, data, {uid, user, mapsKey, nowMs}) {
           totalCents: automatic.totalCents + (collect ? fee : 0)} : null;
         const patch = {...adminFixAsk.updatePatch(child, {pieces, route:
           plan.route, estimate, note, nowMs}),
-        ask: {...(child.ask || {}), listPriceAuto: Boolean(estimate)}};
+        ask: {...(child.ask || {}), listPriceAuto: Boolean(estimate),
+          answerByMs: deadlines.answerByMs, endsAtMs: deadlines.endsAtMs}};
         tx.update(ref, requestPatch(child, patch));
         touched.push({...child, ...patch, id: row.id});
         result.updated.push(String(child.code || ""));
@@ -57199,6 +57210,7 @@ async function adminFixPackageAsk(db, data, {uid, user, mapsKey, nowMs}) {
       destinationCountryId: plan.route.destinationCountryId,
       ...(plan.route.destinationCountryName ? {destinationCountryName:
         plan.route.destinationCountryName} : {}),
+      ...deadlines,
       fixedAtMs: nowMs,
       fixedBy: uid,
       updatedAt: FirestoreFieldValue.serverTimestamp(),

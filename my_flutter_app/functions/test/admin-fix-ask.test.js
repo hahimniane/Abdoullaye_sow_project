@@ -35,16 +35,50 @@ test("regression: a chosen copy that was paid is refused", () => {
       [link], NOW), fix.REFUSAL.RECEIVED_OR_PAID);
 });
 
-test("a chosen or ended ask is refused", () => {
+test("a chosen ask that was not received or paid can be fixed", () => {
   const chosen = copy("1", "a", "confirmed", {ask: {state: "chosen"}});
   assert.equal(fix.refusal(ask({status: "chosen", chosenRequestId: "1"}),
-      [chosen], NOW), fix.REFUSAL.CHOSEN);
+      [chosen, copy("2", "b", "new")], NOW), "");
+});
+
+test("an ended ask is refused", () => {
   assert.equal(fix.refusal(ask({status: "ended"}), [copy("1", "a", "new")],
       NOW), fix.REFUSAL.ENDED);
   assert.equal(fix.refusal(ask({status: "cancelled"}), [], NOW),
       fix.REFUSAL.ENDED);
   assert.equal(fix.refusal(ask({endsAtMs: NOW - 1}), [copy("1", "a", "new")],
       NOW), fix.REFUSAL.ENDED);
+  const chosen = copy("1", "a", "confirmed", {ask: {state: "chosen"}});
+  assert.equal(fix.refusal(ask({status: "chosen", endsAtMs: NOW - 1}),
+      [chosen], NOW), fix.REFUSAL.ENDED);
+});
+
+test("the chosen copy keeps its choice and confirms its price again", () => {
+  const chosen = copy("1", "a", "confirmed", {ask: {state: "chosen"},
+    estimate: {totalCents: 9000}});
+  const plan = fix.planCopies({children: [chosen, copy("2", "b", "new")],
+    eligibleIds: ["b"], sendTo: []});
+  // Never closed, even when its company no longer takes the request.
+  assert.equal(plan.copies[0].action, "chosen");
+  const patch = fix.chosenPatch(chosen, {pieces: null, route: {},
+    note: "Phone", nowMs: NOW});
+  assert.equal(patch.status, undefined);
+  assert.equal(patch.estimate, undefined);
+  assert.equal(patch.fixedAfterPrice, true);
+  assert.equal(patch.priceAgain, true);
+  assert.equal(patch.pieces, undefined);
+  assert.equal(patch.history.at(-1).action, "fixed");
+});
+
+test("a fix gives companies a fresh answer window, never a shorter one", () => {
+  const late = fix.extendedDeadlines({answerByMs: NOW - HOUR,
+    endsAtMs: NOW + HOUR}, NOW);
+  assert.equal(late.answerByMs, NOW + 24 * HOUR);
+  assert.equal(late.endsAtMs, NOW + 48 * HOUR);
+  const long = fix.extendedDeadlines({answerByMs: NOW + 30 * HOUR,
+    endsAtMs: NOW + 60 * HOUR}, NOW);
+  assert.equal(long.answerByMs, NOW + 30 * HOUR);
+  assert.equal(long.endsAtMs, NOW + 60 * HOUR);
 });
 
 test("each copy is updated, re-priced, closed, kept or left alone", () => {

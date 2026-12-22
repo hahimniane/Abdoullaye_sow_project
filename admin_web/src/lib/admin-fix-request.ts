@@ -223,7 +223,6 @@ export function fixErrorText(error: unknown): string {
   const reason = typeof details.reason === "string" ? details.reason : "";
   if (reason === "ask_ended") return "This request has ended, so it cannot be fixed.";
   if (reason === "chosen_received_or_paid") return "The package was already received or paid, so this request cannot be fixed.";
-  if (reason === "ask_chosen") return "The customer already chose a company, so this request cannot be fixed.";
   if (reason === "ask_nobody" || reason === "car_not_offered") return "No company takes this corrected request.";
   if (reason === "car_invalid") return "Check the car: make, model and year.";
   if (reason === "piece_description_required") return "Say what the item is.";

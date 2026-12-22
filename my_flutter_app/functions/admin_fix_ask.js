@@ -21,7 +21,6 @@ const REASON = "fixed_by_laawol";
 const REFUSAL = Object.freeze({
   ENDED: "ask_ended",
   RECEIVED_OR_PAID: "chosen_received_or_paid",
-  CHOSEN: "ask_chosen",
 });
 
 const ACTION = Object.freeze({
@@ -30,6 +29,7 @@ const ACTION = Object.freeze({
   CLOSE: "close",
   ADD: "add",
   KEEP: "keep",
+  CHOSEN: "chosen",
   SKIP: "skip",
 });
 
@@ -39,8 +39,6 @@ const REFUSAL_MESSAGES = Object.freeze({
   ask_ended: "This request has ended, so it cannot be fixed.",
   chosen_received_or_paid: "The package was already received or paid, so " +
     "this request cannot be fixed.",
-  ask_chosen: "The customer already chose a company, so this request " +
-    "cannot be fixed.",
   ask_nobody: "No company takes this corrected request.",
 });
 
@@ -91,13 +89,14 @@ function refusal(ask, children, nowMs) {
     return REFUSAL.RECEIVED_OR_PAID;
   }
   const phase = packageAsks.askPhase(ask, kids, nowMs);
+  const ends = Number(ask?.endsAtMs) || 0;
   if (phase === packageAsks.ASK_STATUS.ENDED ||
-      phase === packageAsks.ASK_STATUS.CANCELLED) {
+      phase === packageAsks.ASK_STATUS.CANCELLED ||
+      (ends && nowMs >= ends)) {
     return REFUSAL.ENDED;
   }
-  // The customer already chose a company: its price was agreed on the old
-  // description.
-  if (phase === packageAsks.ASK_STATUS.CHOSEN) return REFUSAL.CHOSEN;
+  // A chosen ask can be fixed (owner 2026-12-22): the choice stays and the
+  // chosen company confirms its price again.
   return "";
 }
 
@@ -133,6 +132,10 @@ function planCopies({children, eligibleIds, sendTo}) {
       if (!eligible.has(businessId)) action = ACTION.CLOSE;
       else if (status === packageRequests.STATUS.NEW) action = ACTION.UPDATE;
       else action = ACTION.REPRICE;
+    } else if (status === packageRequests.STATUS.CONFIRMED &&
+        child.ask?.state === packageAsks.ASK_STATE.CHOSEN) {
+      // The customer's choice is never closed or un-chosen.
+      action = ACTION.CHOSEN;
     } else if (status === packageRequests.STATUS.CONFIRMED) {
       action = ACTION.KEEP;
     }
@@ -227,6 +230,52 @@ function updatePatch(child, {pieces, route, estimate, note, nowMs,
 }
 
 /**
+ * The chosen copy: the choice and status stay; the company is asked to
+ * confirm its price again (`priceAgain`). Pieces are rewritten when the
+ * company still takes the corrected request.
+ *
+ * @param {object} child The stored chosen copy.
+ * @param {object} args {pieces (or null: left as they are), route, note,
+ *   nowMs, byName}.
+ * @return {object} The patch.
+ */
+function chosenPatch(child, {pieces, route, note, nowMs, byName = "Laawol"}) {
+  return {
+    ...(pieces ? {pieces} : {}),
+    ...(pieces && route.shipMode ? {shipMode: route.shipMode} : {}),
+    ...(pieces && route.destinationCountryId ? {
+      destinationCountryId: route.destinationCountryId,
+      destinationCountryName: route.destinationCountryName} : {}),
+    fixedAfterPrice: true,
+    priceAgain: true,
+    fixedAtMs: nowMs,
+    fixNote: cleanNote(note),
+    reminders: {},
+    history: packageRequests.appendHistory(child.history, {
+      atMs: nowMs, action: "fixed", byUid: "", byName,
+      ...(cleanNote(note) ? {reason: cleanNote(note)} : {}),
+    }),
+  };
+}
+
+/**
+ * A fresh answer window once a request is fixed: at least 24 hours to answer
+ * and 48 hours before the ask ends (never shorter than it was).
+ *
+ * @param {object} ask The ask.
+ * @param {number} nowMs Now.
+ * @return {{answerByMs: number, endsAtMs: number, remindAtMs: number}}
+ */
+function extendedDeadlines(ask, nowMs) {
+  const answerByMs = Math.max(Number(ask?.answerByMs) || 0,
+      nowMs + packageAsks.ASK_TIMER.ANSWER_MS);
+  const endsAtMs = Math.max(Number(ask?.endsAtMs) || 0,
+      nowMs + packageAsks.ASK_TIMER.HOLD_MS);
+  const remindAtMs = endsAtMs - packageAsks.ASK_TIMER.REMIND_BEFORE_MS;
+  return {answerByMs, endsAtMs, remindAtMs};
+}
+
+/**
  * The fields closing a copy that no longer fits writes, besides what
  * closeRequestPatch writes.
  *
@@ -315,6 +364,8 @@ module.exports = {
   carryOver,
   cleanNote,
   updatePatch,
+  chosenPatch,
+  extendedDeadlines,
   closedAskBlock,
   fixedInput,
   customerPushText,

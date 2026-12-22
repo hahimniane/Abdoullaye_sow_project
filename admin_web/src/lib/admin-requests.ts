@@ -189,9 +189,9 @@ export function canAddCompany(request: AdminRequest): boolean {
   return Boolean(request.askId) && (request.stage === "waiting" || request.stage === "priced");
 }
 
-/** Whether Laawol can still fix what the request says (docs/FIX_REQUEST.md): sent to companies, and the customer has not chosen yet. The server refuses the rest. */
+/** Whether Laawol can still fix what the request says (docs/FIX_REQUEST.md): sent to companies. A chosen request can be fixed too; the server refuses one that was received or paid, or ended. */
 export function canFixRequest(request: AdminRequest): boolean {
-  return canAddCompany(request);
+  return Boolean(request.askId) && (request.stage === "waiting" || request.stage === "priced" || request.stage === "accepted");
 }
 
 /** Why a company was not added (static English, French in french-dom.ts). */

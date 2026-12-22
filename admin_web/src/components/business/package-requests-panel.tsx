@@ -1127,6 +1127,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               </span>
             </label>
           )}
+          {typeof row.fixNote === "string" && row.fixNote.trim() !== "" && <p className="pkq-said"><strong>Laawol says:</strong> <span data-no-translate>{row.fixNote}</span></p>}
           <div className="pkq-pieces">
             {pieces.map((piece, index) => {
               const listCents = listPrices.get(piece.id) ?? null;

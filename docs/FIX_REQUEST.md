@@ -102,3 +102,15 @@ Website: Requests page > a request (sent to companies, customer has not chosen) 
 `waitingSinceMs` in `package_requests.js`: a fixed request waits again from the fix). Then the website.
 Deploy `adminFixPackageAsk` with `DEPLOY_SKIP_FUNCTIONS` handled per the deploy-skip-list guard.
 
+
+**Follow-up 12/22 (owner decisions):**
+- A chosen request can be fixed. Refused only when the chosen copy is received or paid, or the ask ended
+  (`endsAtMs` passed). The chosen copy keeps its status and choice, is marked `fixedAfterPrice` + `priceAgain`
+  (company confirms its price again), pieces rewritten when it still takes the corrected request; it is never
+  closed. Other copies follow the normal rules. Adding a company to an already chosen ask is not possible
+  (reported in `failed`). The Requests page shows the button for waiting, priced and accepted requests.
+- `fixNote` shows in the business console as "Laawol says: ..." (FR "Laawol dit : ...") above the items.
+- A fix gives a fresh window: `answerByMs = max(current, now + 24h)`, `endsAtMs = max(current, now + 48h)`,
+  on the ask and on every open copy.
+- Photos cannot be added in the panel yet (later).
+- Deploy list unchanged: `adminFixPackageAsk`, `sweepPackageRequests`, then the website.

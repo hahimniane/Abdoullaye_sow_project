@@ -10257,6 +10257,7 @@ Object.assign(ATTRIBUTE_TRANSLATIONS, {
 // "Fix this request" (docs/FIX_REQUEST.md): the panel on the admin Requests page.
 Object.assign(TEXT_TRANSLATIONS, {
   "Fix this request": "Corriger cette demande",
+  "Laawol says:": "Laawol dit :",
   "What the customer sent": "Ce que le client a envoyé",
   "What it really is": "Ce que c’est vraiment",
   "Show who gets it": "Voir qui la reçoit",
