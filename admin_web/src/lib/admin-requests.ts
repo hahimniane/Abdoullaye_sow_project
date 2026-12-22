@@ -189,6 +189,11 @@ export function canAddCompany(request: AdminRequest): boolean {
   return Boolean(request.askId) && (request.stage === "waiting" || request.stage === "priced");
 }
 
+/** Whether Laawol can still fix what the request says (docs/FIX_REQUEST.md): sent to companies. A chosen request can be fixed too; the server refuses one that was received or paid, or ended. */
+export function canFixRequest(request: AdminRequest): boolean {
+  return Boolean(request.askId) && (request.stage === "waiting" || request.stage === "priced" || request.stage === "accepted");
+}
+
 /** Why a company was not added (static English, French in french-dom.ts). */
 export function addCompanyError(error: unknown): string {
   const reason = ((error as { details?: { reason?: unknown } } | null)?.details ?? {}).reason;

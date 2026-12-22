@@ -10,14 +10,16 @@
 import { perKgUnknownText } from "@/lib/package-per-kg";
 import { useCallback, useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { MessageCircle, Package, Phone, Plus, RefreshCw, Send } from "lucide-react";
+import { MessageCircle, Package, Pencil, Phone, Plus, RefreshCw, Send } from "lucide-react";
 
 import { RequestPhotos } from "@/components/business/request-photos";
+import { AdminFixRequest } from "@/components/admin-fix-request";
 import { CustomerLanguageTag } from "@/components/customer-language-tag";
 import { AdminConversations } from "@/components/request-messages";
 import {
   addCompanyError,
   canAddCompany,
+  canFixRequest,
   companyStatusText,
   joinPages,
   parseAdminRequests,
@@ -112,6 +114,21 @@ function AddCompany({ requestId, onAdded }: { requestId: string; onAdded: () => 
   );
 }
 
+/** "Fix this request": opens the panel (docs/FIX_REQUEST.md) when the admin asks for it. */
+function FixThisRequest({ request, lang, onFixed }: { request: AdminRequest; lang: "en" | "fr"; onFixed: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <div className="arq-add">
+        <button className="secondary-button" onClick={() => setOpen(true)} type="button">
+          <Pencil aria-hidden="true" size={16} /> <span>Fix this request</span>
+        </button>
+      </div>
+    );
+  }
+  return <AdminFixRequest askId={request.askId} code={request.companies[0]?.code || ""} customerName={request.name} lang={lang} onClose={() => setOpen(false)} onFixed={onFixed} sentText={whatText(request, lang)} />;
+}
+
 function RequestCard({ request, lang, onChanged }: { request: AdminRequest; lang: "en" | "fr"; onChanged: () => void }) {
   const photos = requestPhotoPaths(request);
   return (
@@ -152,6 +169,7 @@ function RequestCard({ request, lang, onChanged }: { request: AdminRequest; lang
         ))}
       </ul>
       {canAddCompany(request) && <AddCompany onAdded={onChanged} requestId={request.requestId} />}
+      {canFixRequest(request) && <FixThisRequest lang={lang} onFixed={onChanged} request={request} />}
       <AdminConversations askId={request.askId} lang={lang} requestId={request.requestId} />
     </li>
   );

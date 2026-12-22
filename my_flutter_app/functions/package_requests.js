@@ -2301,7 +2301,9 @@ function waitingSinceMs(request) {
   const ask = request?.photoAsk;
   const asked = ask && typeof ask === "object" &&
     ask.source !== PHOTO_ASK.SOURCE_CUSTOMER;
-  return Math.max(created, asked ? Number(ask.doneAtMs) || 0 : 0);
+  // A request Laawol fixed waits again from the fix (docs/FIX_REQUEST.md).
+  return Math.max(created, asked ? Number(ask.doneAtMs) || 0 : 0,
+      Number(request?.fixedAtMs) || 0);
 }
 
 /**

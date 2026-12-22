@@ -10273,6 +10273,48 @@ Object.assign(ATTRIBUTE_TRANSLATIONS, {
   "Photo of the scale": "Photo de la balance",
   "Photo of the scale (optional)": "Photo de la balance (facultatif)",
 });
+// "Fix this request" (docs/FIX_REQUEST.md): the panel on the admin Requests page.
+Object.assign(TEXT_TRANSLATIONS, {
+  "Fix this request": "Corriger cette demande",
+  "Laawol says:": "Laawol dit :",
+  "What the customer sent": "Ce que le client a envoyé",
+  "What it really is": "Ce que c’est vraiment",
+  "Show who gets it": "Voir qui la reçoit",
+  "Who gets it": "Qui la reçoit",
+  "Has it already": "L’a déjà",
+  "These companies do not take the corrected request. Their copy is closed and kept in the history:":
+    "Ces entreprises ne prennent pas la demande corrigée. Leur copie est fermée et gardée dans l’historique :",
+  "Note to the companies (optional)": "Note pour les entreprises (facultatif)",
+  "Why it was corrected": "Pourquoi elle a été corrigée",
+  "Shoes, clothes, food…": "Chaussures, vêtements, nourriture…",
+  "Fix it and send to the companies": "Corriger et envoyer aux entreprises",
+  "Every company that has it is asked again. Sure?": "Chaque entreprise qui l’a reçoit la demande à nouveau. Sûr ?",
+  "Yes, fix it": "Oui, corriger",
+  "Request fixed": "Demande corrigée",
+  "The companies were asked again.": "Les entreprises ont reçu la demande à nouveau.",
+  "Corrected:": "Corrigées :",
+  "New request numbers:": "Nouveaux numéros de demande :",
+  "Closed, kept in the history:": "Fermées, gardées dans l’historique :",
+  "Some companies did not get it. Use \"Send to another company\" for them.":
+    "Certaines entreprises ne l’ont pas reçue. Utilisez « Envoyer à une autre entreprise » pour elles.",
+  "Priced from a company list. Kept as it was.": "Prix de la liste d’une entreprise. Gardé tel quel.",
+  "Remove this item": "Retirer cet article",
+  "This request has ended, so it cannot be fixed.": "Cette demande est terminée, elle ne peut plus être corrigée.",
+  "The package was already received or paid, so this request cannot be fixed.":
+    "Le colis est déjà reçu ou payé, cette demande ne peut plus être corrigée.",
+  "The customer already chose a company, so this request cannot be fixed.":
+    "Le client a déjà choisi une entreprise, cette demande ne peut plus être corrigée.",
+  "No company takes this corrected request.": "Aucune entreprise ne prend cette demande corrigée.",
+  "Check the car: make, model and year.": "Vérifiez la voiture : marque, modèle et année.",
+  "Say what the item is.": "Dites ce qu’est l’article.",
+  "Check what is inside: the model, the price paid, and new or second hand.":
+    "Vérifiez ce qu’il y a dedans : le modèle, le prix payé, et neuf ou d’occasion.",
+  "It was not fixed. Try again in a moment.": "Ce n’est pas corrigé. Réessayez dans un instant.",
+  "Add at least one item.": "Ajoutez au moins un article.",
+  "That is too many items.": "Ça fait trop d’articles.",
+  "That is too many cars.": "Ça fait trop de voitures.",
+  "Check the items.": "Vérifiez les articles.",
+});
 
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };
 const frenchDictionary = buildReverseDictionary([

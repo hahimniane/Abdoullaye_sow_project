@@ -20663,6 +20663,26 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .arq-add p { flex-basis: 100%; margin: 0; }
 .arq-add .arq-add-error { color: var(--danger); font-weight: 600; }
 .arq-add .arq-added { color: var(--money, #008a05); }
+.afr-panel { background: #fff; border: 1px solid var(--rule); border-radius: 16px; display: grid; gap: 16px; margin-top: 12px; padding: 20px; }
+.afr-panel h3, .afr-panel h4, .afr-panel p { margin: 0; }
+.afr-head { align-items: start; display: flex; gap: 12px; justify-content: space-between; }
+.afr-step { border: 1px solid var(--rule); border-radius: 14px; display: grid; gap: 12px; padding: 16px; }
+.afr-step h4 { align-items: center; display: flex; font-size: 16px; gap: 10px; }
+.afr-num { align-items: center; background: #032346; border-radius: 999px; color: #fff; display: inline-flex; font-size: 13px; height: 26px; justify-content: center; width: 26px; }
+.afr-items, .afr-companies, .afr-problems { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.afr-item { border: 1px solid var(--rule); border-radius: 12px; display: grid; gap: 12px; padding: 16px; }
+.afr-item-head, .afr-item-foot { align-items: center; display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; }
+.afr-kinds { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.afr-kind { align-items: center; background: #fff; border: 2px solid var(--rule); border-radius: 12px; color: var(--ink); cursor: pointer; display: flex; font: inherit; font-weight: 600; gap: 8px; justify-content: center; min-height: 48px; padding: 0 12px; }
+.afr-kind.active { background: #e8edf5; border-color: #032346; }
+.afr-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.afr-fields label, .afr-wide, .afr-count { display: grid; font-size: 13.5px; font-weight: 600; gap: 6px; min-width: 0; }
+.afr-panel input:not([type="checkbox"]), .afr-panel select, .afr-panel textarea { background: #fff; border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); font: inherit; font-weight: 500; min-height: 44px; padding: 8px 12px; width: 100%; }
+.afr-companies label { align-items: center; display: flex; flex-wrap: wrap; font-weight: 500; gap: 10px; min-height: 44px; }
+.afr-problems { color: var(--danger); font-weight: 600; }
+.afr-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.afr-actions button { min-height: 44px; }
+.afr-confirm { font-weight: 600; }
 /* The conversations: every one inside the box's padding, an empty one no taller than its sentence. */
 .rvm-admin .rvm-block { display: grid; gap: 16px; padding: 16px; }
 .rvm-admin .rvm-block h4 { margin: 0 0 4px; }
