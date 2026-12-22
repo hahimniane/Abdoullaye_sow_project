@@ -1,0 +1,59 @@
+"use strict";
+const assert = require("node:assert/strict");
+const {describe, it} = require("node:test");
+const {adoptionUpdate, adoptGuestRequests} = require("../guest_requests");
+
+/**
+ * A tiny Firestore stand-in: where(field == value).limit().get().
+ *
+ * @param {object} docs {collection: [{id, data}]}.
+ * @param {Array} writes Where updates are recorded.
+ * @return {object} The fake db.
+ */
+function fakeDb(docs, writes) {
+  const row = (d) => ({data: () => d.data,
+    ref: {update: async (u) => writes.push([d.id, u])}});
+  const get = (name, f, v) => async () => ({
+    docs: (docs[name] || []).filter((d) => d.data[f] === v).map(row)});
+  return {collection: (name) => ({
+    where: (f, op, v) => ({limit: () => ({get: get(name, f, v)})})})};
+}
+
+describe("guest requests follow the account (owner report 12/21)", () => {
+  it("ties a guest request by sender.uid", () => {
+    assert.deepEqual(adoptionUpdate({sender: {phoneE164: "+1"}}, "U1"),
+        {"sender.uid": "U1"});
+  });
+  it("ties a Guinea->USA request by ownerUid, never sender.uid", () => {
+    assert.deepEqual(adoptionUpdate({direction: "to_us", sender: {}}, "U1"),
+        {ownerUid: "U1"});
+  });
+  it("leaves a request that is already someone's", () => {
+    assert.equal(adoptionUpdate({sender: {uid: "OTHER"}}, "U1"), null);
+    assert.equal(adoptionUpdate({ownerUid: "OTHER"}, "U1"), null);
+    assert.equal(adoptionUpdate({sender: {}}, ""), null);
+  });
+  it("updates only untied docs of the given guests", async () => {
+    const writes = [];
+    const db = fakeDb({
+      packageRequests: [
+        {id: "a", data: {submittedByUid: "G", sender: {}}},
+        {id: "b", data: {submittedByUid: "G", sender: {uid: "X"}}},
+        {id: "d", data: {submittedByUid: "OTHER", sender: {}}},
+      ],
+      packageAsks: [{id: "c", data: {submittedByUid: "G", sender: {}}}],
+    }, writes);
+    const n = await adoptGuestRequests(db,
+        {fromUids: ["G", "G", ""], toUid: "U1"});
+    assert.equal(n, 2);
+    assert.deepEqual(writes,
+        [["a", {"sender.uid": "U1"}], ["c", {"sender.uid": "U1"}]]);
+  });
+  it("never throws (a sign-in must not fail)", async () => {
+    const broken = {collection: () => {
+      throw new Error("down");
+    }};
+    assert.equal(
+        await adoptGuestRequests(broken, {fromUids: ["G"], toUid: "U1"}), 0);
+  });
+});

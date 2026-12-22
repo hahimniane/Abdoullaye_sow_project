@@ -59,6 +59,7 @@ const receiptSend = require("./package_receipt_send");
 const smsFallback = require("./sms_fallback");
 const packagePriceMode = require("./package_price_mode");
 const {createPhoneAccounts, notSignedInYet} = require("./phone_accounts");
+const {adoptGuestRequests} = require("./guest_requests");
 const whatsappInbox = require("./whatsapp_inbox");
 const whatsappWaiting = require("./whatsapp_waiting");
 const whatsappSenderLib = require("./whatsapp_senders");
@@ -1724,6 +1725,10 @@ exports.syncVerifiedCustomerPhone = onCall(
           updatedAt: now,
         }, {merge: true});
       });
+      // A guest that confirmed its number keeps its uid: what it sent as a
+      // guest now shows in its own lists (guest_requests.js).
+      await adoptGuestRequests(db, {fromUids: [uid], toUid: uid,
+        log: logger});
 
       return {success: true, phone, normalizedPhone, phoneVerified: true};
     },
