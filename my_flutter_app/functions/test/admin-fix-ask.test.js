@@ -5,7 +5,7 @@ const {test} = require("node:test");
 const fix = require("../admin_fix_ask");
 const packageRequests = require("../package_requests");
 
-const NOW = 1_800_000_000_000;
+const NOW = 1800000000000;
 const HOUR = 60 * 60 * 1000;
 const ask = (extra = {}) => ({status: "open", endsAtMs: NOW + 40 * HOUR,
   answerByMs: NOW + 10 * HOUR, input: {askAll: true, pieces: []}, ...extra});
