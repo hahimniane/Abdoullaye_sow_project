@@ -1,6 +1,7 @@
 "use strict";
 
-const {adoptGuestRequests} = require("./guest_requests");
+const {adoptGuestRequests, adoptRequestsByPhone} =
+  require("./guest_requests");
 
 /**
  * Phone accounts (docs/PHONE_ACCOUNTS.md).
@@ -994,8 +995,13 @@ function createPhoneAccounts(deps) {
   const db = () => deps.db();
   // Requests sent as a guest follow the person into the account they sign
   // in to (guest_requests.js). Never fails a sign-in.
-  const tieGuestRequests = (fromUids, toUid) =>
-    adoptGuestRequests(db(), {fromUids, toUid, log: deps.logger || console});
+  // e164 (a number just proven) also ties asks sent from it: a text-code
+  // sign-in replaces the guest session, so its uid is gone.
+  const tieGuestRequests = async (fromUids, toUid, e164) => {
+    const log = deps.logger || console;
+    await adoptGuestRequests(db(), {fromUids, toUid, log});
+    if (e164) await adoptRequestsByPhone(db(), {e164, toUid, log});
+  };
   const auth = () => deps.auth();
   const now = () => (deps.nowMs ? deps.nowMs() : Date.now());
   const log = deps.logger || console;
@@ -2067,7 +2073,7 @@ function createPhoneAccounts(deps) {
     const {phoneE164: e164, purpose, linkUid} = attempt.challenge;
     if (purpose === "link") {
       const linked = await linkPhoneToAccount(linkUid, e164);
-      await tieGuestRequests([linkUid], linkUid);
+      await tieGuestRequests([linkUid], linkUid, e164);
       return linked;
     }
     const account = await accountForSignIn(e164);
@@ -2076,7 +2082,7 @@ function createPhoneAccounts(deps) {
     // sent to the number's account it is signing in to.
     const guestUid = request.auth && isAnonymous(request) ?
       request.auth.uid : "";
-    await tieGuestRequests([guestUid, account.uid], account.uid);
+    await tieGuestRequests([guestUid, account.uid], account.uid, e164);
     const customToken = await auth().createCustomToken(account.uid);
     return {customToken, uid: account.uid,
       isNewAccount: account.created || booked.firstSignIn};
@@ -2116,7 +2122,7 @@ function createPhoneAccounts(deps) {
       }
       const linked = await linkPhoneToAccount(uid, e164,
           {proofHolderUid: holder.uid});
-      await tieGuestRequests([uid], uid);
+      await tieGuestRequests([uid], uid, e164);
       return linked;
     }
     const userRecord = await auth().getUser(uid);
@@ -2132,7 +2138,7 @@ function createPhoneAccounts(deps) {
     const booked = await signInBookkeeping(uid, e164);
     // A guest that confirmed its number by text keeps its uid: what it sent
     // as a guest is now this account's.
-    await tieGuestRequests([uid], uid);
+    await tieGuestRequests([uid], uid, e164);
     return {uid, profileCreated: booked.profileCreated,
       isNewAccount: booked.firstSignIn};
   }

@@ -1082,3 +1082,96 @@ describe("one phone, one account, under concurrency", () => {
       businessPermissions: ["containers"]});
   });
 });
+
+describe("requests sent as a guest follow the person (owner report 12/21)",
+    () => {
+      /**
+       * A guest's ask and its company requests, as createPackageRequest
+       * leaves them: submittedByUid set, sender.uid missing.
+       *
+       * @param {object} opts {guestUid, phone, toUs, owner}.
+       * @return {Promise<object>} {askId, fromUs, toUs} doc ids.
+       */
+      async function guestAsk({guestUid, phone = "", toUs = false,
+        owner = ""}) {
+        const askId = nextId("ask");
+        const sender = {name: "Guest", ...(phone ? {phoneE164: phone} : {}),
+          ...(owner ? {uid: owner} : {})};
+        await db.collection("packageAsks").doc(askId).set(
+            {submittedByUid: guestUid, sender, status: "open"});
+        const fromUs = nextId("req");
+        await db.collection("packageRequests").doc(fromUs).set(
+            {askId, submittedByUid: guestUid, sender: {name: "Guest"},
+              direction: "from_us", status: "estimate_sent"});
+        let toUsId = "";
+        if (toUs) {
+          toUsId = nextId("req");
+          await db.collection("packageRequests").doc(toUsId).set(
+              {askId, submittedByUid: guestUid, sender: {name: "Guest"},
+                direction: "to_us", status: "sent"});
+        }
+        return {askId, fromUs, toUs: toUsId};
+      }
+      const doc = async (c, id) => (await db.collection(c).doc(id).get())
+          .data();
+      const asGuest = (uid) => ({uid, token: {
+        firebase: {sign_in_provider: "anonymous"}}});
+
+      it("text-code sign-in (guest session replaced) ties by the number",
+          async () => {
+            const phone = freshUs();
+            const ids = await guestAsk({guestUid: nextId("anon"), phone,
+              toUs: true});
+            const session = await smsSignIn(phone);
+            await call("completePhoneSignIn", {}, asUser(session.localId));
+            assert.equal((await doc("packageAsks", ids.askId)).sender.uid,
+                session.localId);
+            assert.equal((await doc("packageRequests", ids.fromUs))
+                .sender.uid, session.localId);
+            const toUs = await doc("packageRequests", ids.toUs);
+            assert.equal(toUs.ownerUid, session.localId);
+            assert.equal(toUs.sender.uid, undefined);
+          });
+
+      it("WhatsApp code from the guest session ties what the guest sent",
+          async () => {
+            const phone = freshUs();
+            const guest = nextId("anon");
+            // The number is sealed away: only the guest uid links them.
+            const ids = await guestAsk({guestUid: guest});
+            // A known number (the code is only sent to one).
+            await parkedCar({customerPhone: phone});
+            const asked = await call("requestPhoneLoginCode", {phone},
+                asGuest(guest));
+            const result = await call("verifyPhoneLoginCode",
+                {challengeId: asked.challengeId, code: lastCodeTo(phone)},
+                asGuest(guest));
+            assert.equal((await doc("packageAsks", ids.askId)).sender.uid,
+                result.uid);
+            assert.equal((await doc("packageRequests", ids.fromUs))
+                .sender.uid, result.uid);
+          });
+
+      it("a guest that kept its uid (number linked) gets its requests",
+          async () => {
+            const phone = freshUs();
+            const session = await smsSignIn(phone);
+            const ids = await guestAsk({guestUid: session.localId});
+            await call("completePhoneSignIn", {}, asUser(session.localId));
+            assert.equal((await doc("packageRequests", ids.fromUs))
+                .sender.uid, session.localId);
+          });
+
+      it("never takes a request that is already someone else's",
+          async () => {
+            const phone = freshUs();
+            const ids = await guestAsk({guestUid: "x", phone,
+              owner: "someone-else"});
+            const session = await smsSignIn(phone);
+            await call("completePhoneSignIn", {}, asUser(session.localId));
+            assert.equal((await doc("packageAsks", ids.askId)).sender.uid,
+                "someone-else");
+            assert.equal((await doc("packageRequests", ids.fromUs))
+                .sender.uid, undefined);
+          });
+    });
