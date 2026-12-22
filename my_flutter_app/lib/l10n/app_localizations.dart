@@ -30675,6 +30675,18 @@ abstract class AppLocalizations {
   /// **'The business picks it up'**
   String get prqCollectNote;
 
+  /// Staff side: the customer brings the package to the shop (the customer's own words are prqBringIn).
+  ///
+  /// In en, this message translates to:
+  /// **'Customer drops it off'**
+  String get prqBizBringIn;
+
+  /// Staff side: the business picks the package up (the customer's own words are prqCollect).
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup from the customer'**
+  String get prqBizCollect;
+
   /// No description provided for @prqUnavailableNote.
   ///
   /// In en, this message translates to:

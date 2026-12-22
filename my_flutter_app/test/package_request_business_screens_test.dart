@@ -144,7 +144,13 @@ void main() {
       await open(tester);
       expect(find.text('Needs estimate · 2'), findsOneWidget);
       expect(find.text('Waiting for customer · 1'), findsOneWidget);
-      expect(find.text('Bring it in · Brings it Sat, Oct 24'), findsWidgets);
+      // Staff read how it comes about the customer (owner 12/22), not in
+      // the customer's own words ("Bring it in").
+      expect(
+        find.text('Customer drops it off · Brings it Sat, Oct 24'),
+        findsWidgets,
+      );
+      expect(find.textContaining('Bring it in'), findsNothing);
       expect(find.text('Mariama is writing the estimate'), findsOneWidget);
       expect(find.text('Customer not reachable on WhatsApp'), findsOneWidget);
       // Said the way a line's pieces are (phase 1's containerPiecesSummary).
@@ -187,7 +193,32 @@ void main() {
       expect(find.text('À estimer · 2'), findsOneWidget);
       expect(find.text('En attente du client · 1'), findsOneWidget);
       expect(find.text('Mariama rédige l’estimation'), findsOneWidget);
+      expect(
+        find.textContaining('Le client le dépose sur place'),
+        findsWidgets,
+      );
+      expect(find.textContaining('Je le dépose'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a collection reads as a pickup from the customer', (
+      tester,
+    ) async {
+      final collect = _req('a', 'new', {
+        'handoff': 'collect',
+        'pickup': {
+          'address': '9 Elm St, Bronx',
+          'date': '2026-10-25',
+          'window': 'evening',
+          'note': '',
+        },
+      });
+      await open(tester, list: [collect]);
+      expect(find.textContaining('Pickup from the customer'), findsOneWidget);
+      expect(find.textContaining('Collect from me'), findsNothing);
+      await open(tester, list: [collect], locale: const Locale('fr'));
+      expect(find.textContaining('Collecte chez le client'), findsOneWidget);
+      expect(find.textContaining('Venez le chercher'), findsNothing);
     });
   });
 

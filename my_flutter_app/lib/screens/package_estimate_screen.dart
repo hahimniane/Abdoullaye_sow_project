@@ -1793,7 +1793,7 @@ class _AskFacts extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  request.isCollect ? l10n.prqCollect : l10n.prqBringIn,
+                  request.isCollect ? l10n.prqBizCollect : l10n.prqBizBringIn,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,

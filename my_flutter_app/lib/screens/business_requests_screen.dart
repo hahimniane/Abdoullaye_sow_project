@@ -702,9 +702,11 @@ class BusinessRequestCard extends StatelessWidget {
                         ),
                         Text(
                           [
+                            // Staff read it about the customer, not in
+                            // the customer's own words (owner 12/22).
                             request.isCollect
-                                ? l10n.prqCollect
-                                : l10n.prqBringIn,
+                                ? l10n.prqBizCollect
+                                : l10n.prqBizBringIn,
                             if (when.isNotEmpty) when,
                           ].join(' · '),
                           key: const Key('request-card-when'),

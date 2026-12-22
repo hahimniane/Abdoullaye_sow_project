@@ -18182,6 +18182,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get prqCollectNote => 'L’entreprise vient le récupérer';
 
   @override
+  String get prqBizBringIn => 'Le client le dépose sur place';
+
+  @override
+  String get prqBizCollect => 'Collecte chez le client';
+
+  @override
   String get prqUnavailableNote => 'Non proposé par cette entreprise';
 
   @override

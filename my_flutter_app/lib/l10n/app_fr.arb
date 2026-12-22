@@ -8785,6 +8785,8 @@
   "prqBringInNote": "Je le dépose chez l’entreprise",
   "prqCollect": "Venez le chercher",
   "prqCollectNote": "L’entreprise vient le récupérer",
+  "prqBizBringIn": "Le client le dépose sur place",
+  "prqBizCollect": "Collecte chez le client",
   "prqUnavailableNote": "Non proposé par cette entreprise",
   "prqDropOffAt": "Lieu de dépôt",
   "prqPlannedDay": "Jour où vous prévoyez de venir",

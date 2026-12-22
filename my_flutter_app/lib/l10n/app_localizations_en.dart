@@ -17911,6 +17911,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqCollectNote => 'The business picks it up';
 
   @override
+  String get prqBizBringIn => 'Customer drops it off';
+
+  @override
+  String get prqBizCollect => 'Pickup from the customer';
+
+  @override
   String get prqUnavailableNote => 'Not offered by this business';
 
   @override
