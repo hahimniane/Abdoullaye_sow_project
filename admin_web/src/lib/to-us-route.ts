@@ -12,7 +12,7 @@
  * live in the components and french-dom.ts.
  */
 
-import type { NeededBy } from "./arrive-by.ts";
+import { readNeededBy, type NeededBy } from "./arrive-by.ts";
 import { composeAddressLine } from "./address-fields.ts";
 import { neededByField, piecesFor, type BasketLine } from "./package-compare.ts";
 import {
@@ -1211,6 +1211,8 @@ export function takeToUsDraft(storage: KeepStorage | null | undefined, nowMs: nu
       handoverWish: kept.handoverWish === "pickup" || kept.handoverWish === "mail" ? kept.handoverWish : "",
       contents: contentsFrom(kept.contents),
       photos: [],
+      // "When do you need it?" survives the language button (12/22/2026: it fell back to "No rush").
+      neededBy: readNeededBy(kept.neededBy),
     };
     return { draft, step };
   } catch {

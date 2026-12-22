@@ -242,6 +242,17 @@ test("the payload is the contract's: to_us, the start country, both people, the 
   for (const absent of ["handoff", "locationId", "shipMode", "dropoffDate", "countryId"]) assert.ok(!(absent in payload), absent);
 });
 
+test("When do you need it? survives the language switch", () => {
+  // 12/22/2026: "Before New Year" fell back to "No rush" after FR/EN.
+  const store = new Map<string, string>();
+  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  const draft = { ...filledDraft(), neededBy: { date: "2026-12-31", reason: "new_year" as const } };
+  keepToUsDraft(storage, draft, "review", 1_000);
+  assert.deepEqual(takeToUsDraft(storage, 2_000)?.draft.neededBy, { date: "2026-12-31", reason: "new_year" });
+  keepToUsDraft(storage, { ...draft, neededBy: null }, "review", 1_000);
+  assert.equal(takeToUsDraft(storage, 2_000)?.draft.neededBy, null);
+});
+
 test("the form survives a language switch, once, without its photos", () => {
   const store = new Map<string, string>();
   const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };

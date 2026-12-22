@@ -85,6 +85,15 @@ test("a draft is kept without its photos, and says whether it had some", () => {
   assert.equal(none?.hadPhotos, false);
 });
 
+test("When do you need it? is kept with the draft", () => {
+  // 12/22/2026: "Before New Year" fell back to "No rush" after FR/EN.
+  const needed = { date: "2026-12-31", reason: "new_year" as const };
+  const loaded = parseDraft(serializeDraft(draftWith({ neededBy: needed }), "review", "all", NOW), "all", NOW);
+  assert.deepEqual(loaded?.draft.neededBy, needed);
+  const plain = parseDraft(serializeDraft(draftWith(), "review", "all", NOW), "all", NOW);
+  assert.equal(plain?.draft.neededBy, null);
+});
+
 test("an empty form is never kept", () => {
   assert.equal(draftIsEmpty(emptySendDraft()), true);
   assert.equal(serializeDraft(emptySendDraft({ name: "Fatou" }), "where", "all", NOW), null);

@@ -30,6 +30,7 @@ import {
   type ShipMode,
 } from "./package-compare.ts";
 import { carsOffered } from "./package-cars.ts";
+import { readNeededBy } from "./arrive-by.ts";
 import { needsWaitlist } from "./country-waitlist.ts";
 import { dateKeyValid, todayKeyIn, type RequestOption } from "./package-requests.ts";
 
@@ -244,6 +245,8 @@ export function parseDraft(raw: string | null | undefined, scope: string, nowMs:
       senderPhone: senderPhone as string,
       receiverName: receiverName as string,
       receiverPhone: receiverPhone as string,
+      // "When do you need it?" survives the language button (12/22/2026: it fell back to "No rush").
+      neededBy: readNeededBy(d.neededBy),
     };
     if (draftIsEmpty(draft)) return null;
     return { savedAtMs, step: parsed.step as DraftStep, hadPhotos: parsed.hadPhotos === true, draft };
@@ -382,6 +385,7 @@ export function restoreDraft(loaded: LoadedDraft, ctx: RestoreContext): Restored
     pickupWindow: saved.pickupWindow,
     pickupNote: saved.pickupNote,
     businessId: ctx.onlyBusinessId || saved.businessId,
+    neededBy: saved.neededBy ?? null,
   };
 
   // Nobody to choose and no day to pick: who is asked is the server's answer, the day comes after a price.
