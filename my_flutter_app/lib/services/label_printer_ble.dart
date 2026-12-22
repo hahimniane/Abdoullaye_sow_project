@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
+import 'app_analytics.dart' show AppAnalytics;
 import 'generic_label_printer.dart';
 import 'label_printer.dart';
 import 'm221_protocol.dart';
@@ -24,9 +25,19 @@ bool _same(Guid guid, String uuid) => guid.str128.toLowerCase() == uuid;
 LabelPrinterController? _shared;
 
 /// The app's one label printer: one connection, one log, shared by the
-/// print sheet and the settings screen.
+/// print sheet and the settings screen. A failed run's log goes to PostHog
+/// (release builds only), so the developer sees it without asking.
 LabelPrinterController sharedLabelPrinter() =>
-    _shared ??= LabelPrinterController(transport: const BlePrinterTransport());
+    _shared ??= LabelPrinterController(
+      transport: const BlePrinterTransport(),
+      onFailure: (r) => AppAnalytics.captureLabelPrintFailed(
+        model: r.model,
+        failure: r.failure,
+        printed: r.printed,
+        requested: r.requested,
+        log: r.log,
+      ),
+    );
 
 /// Maps a plugin error to what the shop can act on.
 PrinterException _mapError(Object error, PrintFailure fallback) {

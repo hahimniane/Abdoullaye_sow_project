@@ -83,6 +83,7 @@ abstract final class AnalyticsEvent {
   static const signInCodeFailed = 'Sign-in code failed';
   static const signedIn = 'Signed in';
   static const packageRequestSent = 'Package request sent';
+  static const labelPrintFailed = 'label_print_failed';
 }
 
 const _allowedChannels = {'sms', 'whatsapp'};
@@ -157,6 +158,37 @@ class AppAnalytics {
     if (!_started) return;
     unawaited(
       Posthog().capture(eventName: event, properties: clean).catchError((_) {}),
+    );
+  }
+
+  /// A label print run that failed (owner 12/22): the developer reads the
+  /// printer log in PostHog instead of asking the owner to copy it. Fixed
+  /// keys only; [log] is the printer's technical log with codes and nearby
+  /// device names already taken out (label_printer.dart redactPrintReport)
+  /// and is cut to 4000 characters here too. Fire and forget.
+  static void captureLabelPrintFailed({
+    required String model,
+    required String failure,
+    required int printed,
+    required int requested,
+    required String log,
+  }) {
+    final props = <String, Object>{
+      'model': model,
+      'failure': failure,
+      'printed': printed,
+      'requested': requested,
+      'log': log.length <= 4000 ? log : log.substring(log.length - 4000),
+    };
+    testSink?.call(AnalyticsEvent.labelPrintFailed, props);
+    if (!_started) return;
+    unawaited(
+      Posthog()
+          .capture(
+            eventName: AnalyticsEvent.labelPrintFailed,
+            properties: props,
+          )
+          .catchError((_) {}),
     );
   }
 

@@ -520,6 +520,56 @@ class PrintOutcome {
   bool get ok => failure == null && !cancelled && printed == requested;
 }
 
+/// A print run that failed, for the developer (owner 12/22: failures were
+/// only on the phone, read out by the owner). Technical only: the printer
+/// model, why, how far it got, and the log with codes and the names of
+/// other nearby devices taken out ([redactPrintReport]).
+@immutable
+class PrintFailureReport {
+  const PrintFailureReport({
+    required this.model,
+    required this.failure,
+    required this.printed,
+    required this.requested,
+    required this.log,
+  });
+
+  final String model;
+  final String failure;
+  final int printed;
+  final int requested;
+
+  /// [LabelPrinterController.logReport], redacted, at most
+  /// [printFailureLogLimit] characters.
+  final String log;
+}
+
+/// Sends a [PrintFailureReport] somewhere. Must not wait or throw for long:
+/// it is called as the print run ends.
+typedef PrintFailureReporter = void Function(PrintFailureReport report);
+
+/// The most log text one failure report carries.
+const printFailureLogLimit = 4000;
+
+/// The log as it may leave the phone: a package or tag code becomes "…",
+/// and so does the name of every device the scan found (a phone or earbuds
+/// nearby can carry a person's name). The chosen printer stays.
+String redactPrintReport(String text) => text
+    .replaceAllMapped(RegExp(r'( x (?:package|tag)) \S+'), (m) => '${m[1]} …')
+    .replaceAllMapped(RegExp(r'(scan: found )"[^"\n]*"'), (m) => '${m[1]}"…"');
+
+/// At most [limit] characters: the header (above "---") whole, then the
+/// END of the log, where the failure is.
+String clipPrintReport(String text, [int limit = printFailureLogLimit]) {
+  if (text.length <= limit) return text;
+  final cut = text.indexOf('\n---\n');
+  final head = cut < 0 || cut + 5 > limit ~/ 2
+      ? ''
+      : text.substring(0, cut + 5);
+  final room = limit - head.length - 2;
+  return '$head…\n${text.substring(text.length - room)}';
+}
+
 typedef PrintPause = Future<void> Function(Duration duration);
 
 Future<void> _realPause(Duration d) =>
@@ -542,6 +592,7 @@ class LabelPrinterController extends ChangeNotifier {
     this.idleDisconnect = const Duration(seconds: 90),
     this.genericAfterJob = genericAfterJobGap,
     this.notifyWindow = genericNotifyWindow,
+    this.onFailure,
     DateTime Function()? clock,
   }) : log = log ?? PrintLog(),
        _clock = clock ?? DateTime.now;
@@ -549,6 +600,10 @@ class LabelPrinterController extends ChangeNotifier {
   final PrinterTransport transport;
   final LabelPrinterStore store;
   final PrintLog log;
+
+  /// Told once when a print run ends in a failure (not a cancel, not
+  /// "busy"); null sends nothing.
+  final PrintFailureReporter? onFailure;
   final PrintPause pause;
   final Duration doneTimeout;
 
@@ -1454,24 +1509,45 @@ class LabelPrinterController extends ChangeNotifier {
       log.add('print: failed ${e.failure.name} ${e.detail}');
       _lastError = _failureText(e);
       _lastGatt = e.gatt ?? _lastGatt;
-      return PrintOutcome(
-        printed: printed,
-        requested: copies,
-        failure: e.failure,
+      return _failed(
+        PrintOutcome(printed: printed, requested: copies, failure: e.failure),
       );
     } catch (e) {
       log.add('print: failed $e');
       _lastError = '$e';
-      return PrintOutcome(
-        printed: printed,
-        requested: copies,
-        failure: PrintFailure.writeFailed,
+      return _failed(
+        PrintOutcome(
+          printed: printed,
+          requested: copies,
+          failure: PrintFailure.writeFailed,
+        ),
       );
     } finally {
       _cancel = false;
       _set(isConnected ? PrinterStatus.connected : PrinterStatus.idle);
       if (isConnected) _scheduleIdleDisconnect();
     }
+  }
+
+  /// Sends the failed run's log to [onFailure], once; never lets the report
+  /// change or hold up what the print sheet shows.
+  PrintOutcome _failed(PrintOutcome outcome) {
+    final report = onFailure;
+    if (report == null) return outcome;
+    try {
+      report(
+        PrintFailureReport(
+          model: printerModelLogName(model),
+          failure: outcome.failure?.name ?? '',
+          printed: outcome.printed,
+          requested: outcome.requested,
+          log: clipPrintReport(redactPrintReport(logReport())),
+        ),
+      );
+    } catch (e) {
+      log.add('report: failed $e');
+    }
+    return outcome;
   }
 
   String _failureText(PrinterException e) =>

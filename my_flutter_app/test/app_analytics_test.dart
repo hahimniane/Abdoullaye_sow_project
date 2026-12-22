@@ -5,6 +5,26 @@ import 'package:my_flutter_app/services/app_analytics.dart';
 void main() {
   sanitizerTests();
   // Owner 12/22: the dashboards split customers from business staff.
+  test('a failed label print goes out with fixed keys, log cut to 4000', () {
+    final sent = <(String, Map<String, Object>)>[];
+    AppAnalytics.testSink = (name, props) => sent.add((name, props));
+    addTearDown(() => AppAnalytics.testSink = null);
+    AppAnalytics.captureLabelPrintFailed(
+      model: 'Phomemo M421 (raster, 864-dot rows)',
+      failure: 'noCompletion',
+      printed: 1,
+      requested: 3,
+      log: 'x' * 5000,
+    );
+    expect(sent, hasLength(1));
+    final (name, props) = sent.single;
+    expect(name, 'label_print_failed');
+    expect(props.keys, {'model', 'failure', 'printed', 'requested', 'log'});
+    expect(props['printed'], 1);
+    expect(props['requested'], 3);
+    expect((props['log']! as String).length, 4000);
+  });
+
   group('user_kind', () {
     String? kind({
       bool signedIn = true,
