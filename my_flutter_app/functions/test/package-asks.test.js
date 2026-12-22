@@ -897,15 +897,16 @@ describe("askView", () => {
 
   it("exposes only the listed offer fields", () => {
     assert.deepEqual(Object.keys(view().offers[0]).sort(), [
-      "auto", "bargain", "bargainClosedReason",
-      "bargainOpen", "businessId", "businessName",
+      "arrival", "auto", "bargain", "bargainClosedReason",
+      "bargainOpen", "businessId", "businessName", "canMeet",
       "choosable", "clarity",
       "coversLoss", "declined",
       "departureKey", "itemsCents", "messages", "messagesClosedReason",
       "messagesOpen", "note", "perKg", "pickupFeeCents", "pieces",
       "profileImageUrl", "questions", "raises", "rating", "requestId",
       "reviewCount",
-      "sentAt", "slow", "state", "takes", "totalCents", "version", "when"]);
+      "sentAt", "slow", "state", "takes", "totalCents", "transit", "version",
+      "when"]);
   });
 
   it("the pieces carry no price and no photo path", () => {

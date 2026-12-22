@@ -84,5 +84,28 @@ Never show or say the day a container LEAVES (owner rule). Only arrival estimate
 
 ## 6. As built (helpers fill this in: exact functions, files, view field names)
 
-- Server + website: _to fill_
+- Server + website (functions/arrive_by.js = all pure rules; tests test/arrive-by.test.js):
+  - **Customer input** (submitPackageRequest, single AND ask, both directions incl. Guinea -> USA):
+    `neededBy: {date: "YYYY-MM-DD", reason: "date"|"new_year"|"korite"|"tabaski"}` optional; a bad one
+    is dropped silently. Stored on the packageRequests doc as `neededBy` and on the ask doc as `neededBy`.
+  - **Price input** (sendPackageEstimate, same call as before): optional `transit: {minDays, maxDays}`
+    (ints, 1 <= min <= max <= 120, DAYS, sea weeks x7) and `canMeet: "yes"|"maybe"|"no"` (kept only when
+    the request has `neededBy`). Bad -> `invalid-argument` reason `transit_invalid` / `can_meet_invalid`.
+    A price with neither still works (old apps). A bargain "yes/counter" price keeps the old transit/canMeet.
+  - **Stored**: request doc top level `transit`, `canMeet` (null when the last price had none) AND the same
+    two keys inside `estimate` and every `estimateHistory` entry.
+  - **Staff request object** (the packageRequests doc the consoles already read): `neededBy`, `transit`,
+    `canMeet`, `shipMode`, `plannedDate`, `destinationCountryId`. **transitDefault** is NOT in the request:
+    read it from the business doc the console already has: `businesses/{id}.transitDefaults["GN_air"]`
+    = `{minDays, maxDays}` (key = destinationCountryId upper-case + "_" + shipMode; Guinea -> USA = "US_air").
+    Saved by the server when a price with transit is sent.
+  - **Customer offer object** (askView `offers[]`, and publicRequestView `estimate`): `transit`
+    `{minDays,maxDays}|null`, `canMeet` `"yes"|"maybe"|"no"|null` (null when she gave no date),
+    `arrival` `{from: "YYYY-MM-DD", to: "YYYY-MM-DD", text: "12/28 - 01/02"}|null` (start = planned drop-off day
+    if known else today in New York; year added to the text only when it is not this year). Show `arrival.text`
+    or format from/from-to yourself. All null/absent for a price without transit.
+  - **Customer request object**: askView and publicRequestView carry `neededBy` `{date, reason}|null`.
+  - Holiday table (2027: Korite 03/09, Tabaski 05/16; 2028: 02/26, 05/05), too-soon (sea < 42 days, air < 5)
+    and the "Needs it by" line: in functions/arrive_by.js; web twin in admin_web/src/lib/arrive-by.ts.
+  - Push text for businesses: " · needs it by 12/31" appended (see index.js notifyPackageRequestStaff words).
 - App: _to fill_

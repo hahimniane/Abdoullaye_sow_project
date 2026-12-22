@@ -29,6 +29,7 @@ const {resolveServicePickup} = require("./pickup_plan");
 const carOffer = require("./car_offer");
 const {requestCustomerLanguage} = require("./customer_language");
 const requestMessages = require("./request_messages");
+const arriveBy = require("./arrive_by");
 
 const STATUS = Object.freeze({
   NEW: "new",
@@ -209,6 +210,8 @@ const REQUEST_MESSAGES = Object.freeze({
   amount_invalid: "Enter a valid amount.",
   pickup_fee_invalid: "Enter a valid pickup fee.",
   pickup_schedule_invalid: "Choose a valid pickup day and time.",
+  transit_invalid: "Choose how long it takes to arrive (1 to 120 days).",
+  can_meet_invalid: "Answer Yes, Maybe or Too late.",
   card_order: "This request was paid by card. Refund the barrel order " +
     "instead.",
   reason_required: "Give a reason.",
@@ -1426,6 +1429,7 @@ function validateSubmission(input, ctx) {
   pieceErrors.forEach(add);
   const language = text(data.language, 5);
   if (!LANGUAGES.includes(language)) add("language_invalid");
+  const neededBy = arriveBy.cleanNeededBy(data.neededBy, ctx.nowMs);
   const idempotencyKey = text(data.idempotencyKey, 80);
   if (!IDEMPOTENCY_KEY.test(idempotencyKey)) add("idempotency_key_invalid");
   if (errors.length > 0) {
@@ -1464,6 +1468,9 @@ function validateSubmission(input, ctx) {
       language,
       // What staff are told: French words win over an English screen.
       customerLanguage: requestCustomerLanguage(data),
+      // "When do you need it?" (docs/ARRIVE_BY.md): optional, dropped when
+      // wrong, never fails the request.
+      ...(neededBy ? {neededBy} : {}),
       idempotencyKey,
       timeZone: zone,
     },
@@ -1677,6 +1684,12 @@ function cleanEstimateInput(input, request, nowMs) {
       rows.some((row) => row.declined === true)) {
     add("decline_after_agreed");
   }
+  // "Arrives in about" (docs/ARRIVE_BY.md): optional, so apps from before it
+  // still send prices; a wrong value is refused with a clear message.
+  const cleanedTransit = arriveBy.cleanTransit(data.transit);
+  if (!cleanedTransit.ok) add("transit_invalid");
+  const cleanedMeet = arriveBy.cleanCanMeet(data.canMeet);
+  if (!cleanedMeet.ok) add("can_meet_invalid");
   if (errors.length > 0) return {estimate: null, errors};
   const body = {
     totalCents: rows.reduce((sum, row) =>
@@ -1687,6 +1700,10 @@ function cleanEstimateInput(input, request, nowMs) {
     pickupFeeCents,
     pickupSchedule,
     note,
+    ...(cleanedTransit.transit ? {transit: cleanedTransit.transit} : {}),
+    // The answer only means something when the customer gave a date.
+    ...(cleanedTransit.transit && cleanedMeet.canMeet && request.neededBy ?
+      {canMeet: cleanedMeet.canMeet} : {}),
   };
   // "Only if they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md): kept
   // only when the customer is really shown a saving.
@@ -3445,6 +3462,11 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     // A business with no hours of its own: no day, it contacts the customer.
     handoffToArrange: request.handoffToArrange === true,
     shipMode: request.shipMode === "air" ? "air" : "sea",
+    // "When do you need it?" (docs/ARRIVE_BY.md); null without one.
+    neededBy: request.neededBy && arriveBy.keyValid(request.neededBy.date) ?
+      {date: request.neededBy.date,
+        reason: arriveBy.REASONS.includes(request.neededBy.reason) ?
+          request.neededBy.reason : "date"} : null,
     pickup: request.pickup ? {
       address: text(request.pickup.address, LIMIT.ADDRESS),
       date: text(request.pickup.date, 10),
@@ -3511,6 +3533,10 @@ function publicRequestView(id, request, business = {}, extra = {}) {
           text(estimate.note, LIMIT.NOTE)].filter(Boolean).join(" ") :
         text(estimate.note, LIMIT.NOTE),
       sentAt: iso(estimate.sentAtMs || estimate.sentAt),
+      // "Arrives in about" (docs/ARRIVE_BY.md): transit, canMeet, arrival
+      // {from, to, text}; all null on a price from before it.
+      ...arriveBy.offerFields(request, estimate,
+          Number(extra.nowMs) || Date.now()),
     } : null,
     // What the scale said (docs/PRICE_PER_KG.md), once received.
     weighed: request.weighed && typeof request.weighed === "object" ? {

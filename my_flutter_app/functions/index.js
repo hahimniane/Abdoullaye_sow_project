@@ -261,6 +261,7 @@ const hiddenBusinesses = require("./hidden_businesses");
 const newAccountRules = require("./new_accounts");
 const peopleOrigin = require("./people_origin");
 const packageBargain = require("./package_bargain");
+const arriveBy = require("./arrive_by");
 const packagePerKg = require("./package_per_kg");
 const requestMessages = require("./request_messages");
 const packagePriceList = require("./package_price_list");
@@ -53705,6 +53706,7 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
       language: data.language,
       idempotencyKey: key,
       destinationCountryId: countryId,
+      neededBy: data.neededBy,
       sender: data.sender,
       receiver: data.receiver,
       pieces: piecesOf(entry),
@@ -53862,6 +53864,9 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
             kept[0].checked.record.destinationCountryName,
           shipMode: kept[0].checked.record.shipMode,
           handoff: kept[0].checked.record.handoff,
+          // "When do you need it?" (docs/ARRIVE_BY.md).
+          ...(kept[0].checked.record.neededBy ?
+            {neededBy: kept[0].checked.record.neededBy} : {}),
           pickup: collect ? {address: pickupAddress,
             areaLabel: children[0].area} : null,
           // The sender can read this document: with the names hidden it
@@ -56101,6 +56106,14 @@ exports.sendPackageEstimate = onCall(
         const version = packageRequests.estimateVersion(row) + 1;
         const after = packageRequests.statusAfterEstimate(row,
             body.totalCents, body);
+        // The range is the business's default for the next price to that
+        // country and mode (docs/ARRIVE_BY.md section 3).
+        const transitDefault = body.transit ? arriveBy.defaultPatch(
+            row.destinationCountryId, row.shipMode, body.transit) : null;
+        if (transitDefault) {
+          tx.set(db.collection("businesses").doc(businessId),
+              transitDefault, {merge: true});
+        }
         if (body.perKg && data.perKg.remember === true) {
           tx.set(db.collection(PACKAGE_PER_KG_PRICES).doc(businessId), {
             [packagePerKg.rememberKey(row)]: {cents: body.perKg.cents,
@@ -56126,6 +56139,10 @@ exports.sendPackageEstimate = onCall(
         tx.update(ref, requestPatch(row, {
           status: after.status,
           estimate,
+          // "Arrives in about" (docs/ARRIVE_BY.md): overwritten by each new
+          // price, so a price without one clears the old one.
+          transit: body.transit || null,
+          canMeet: body.canMeet || null,
           estimateHistory: [...(Array.isArray(row.estimateHistory) ?
             row.estimateHistory : []), estimate].slice(-50),
           // The list price is kept on the piece the first time it is
@@ -56376,6 +56393,9 @@ exports.answerBetterPrice = onCall(
         const body = packageBargain.loweredEstimate(row.estimate,
             decision.totalCents);
         if (!body) throw requestInvalid(["bargain_counter_invalid"]);
+        // A lower price keeps the arrival estimate of the one it replaces.
+        if (row.estimate?.transit) body.transit = row.estimate.transit;
+        if (row.estimate?.canMeet) body.canMeet = row.estimate.canMeet;
         const version = packageRequests.estimateVersion(row) + 1;
         const after = packageRequests.statusAfterEstimate(row,
             body.totalCents);

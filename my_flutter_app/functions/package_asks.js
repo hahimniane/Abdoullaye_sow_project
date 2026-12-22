@@ -17,6 +17,7 @@ const requests = () => require("./package_requests");
 const requestMessages = require("./request_messages");
 const packageBargain = require("./package_bargain");
 const packagePerKg = require("./package_per_kg");
+const arriveBy = require("./arrive_by");
 const {estimateClarityView} = require("./estimate_display");
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -920,6 +921,10 @@ function askView(ask, children, extras, nowMs) {
             ask.language)].filter(Boolean).join(" ") : "",
         sentAt: estimate ? iso(estimate.sentAtMs ||
           requests().toMillis(estimate.sentAt)) : "",
+        // "Arrives in about" (docs/ARRIVE_BY.md): transit, canMeet and
+        // arrival {from, to, text}; all null on a price without a range.
+        ...arriveBy.offerFields({...child, neededBy: ask.neededBy || null},
+            estimate, nowMs),
         choosable: action === "choose" || action === "switch",
         // "Ask for a better price" (docs/ASK_DISCOUNT.md).
         ...packageBargain.bargainView(child, option.bargain, nowMs),
@@ -970,6 +975,9 @@ function askView(ask, children, extras, nowMs) {
     endReason: phase === ASK_STATUS.ENDED ? plain(ask.endReason) : "",
     language: plain(ask.language) === "fr" ? "fr" : "en",
     shipMode: ask.shipMode === "air" ? "air" : "sea",
+    // "When do you need it?" (docs/ARRIVE_BY.md); null without one.
+    neededBy: ask.neededBy && arriveBy.keyValid(ask.neededBy.date) ?
+      {date: ask.neededBy.date, reason: ask.neededBy.reason || "date"} : null,
     handoff: plain(ask.handoff),
     destination: {id: plain(ask.destinationCountryId),
       name: plain(ask.destinationCountryName)},
