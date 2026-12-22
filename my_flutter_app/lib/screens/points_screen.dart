@@ -411,9 +411,14 @@ class PointsScreen extends StatefulWidget {
     this.launcher,
     this.celebrator,
     this.verifyPhone,
+    this.openRoute,
   });
 
   final PointsService service;
+
+  /// Opens a "Ways to earn" row's page (Send a package, the profile) from
+  /// the root navigator; tests hand in their own.
+  final Future<void> Function(BuildContext context, String route)? openRoute;
 
   /// Opens the phone check on this same account; tests hand in their own.
   /// Defaults to the /verify-phone route.
@@ -441,6 +446,7 @@ class _PointsScreenState extends State<PointsScreen> {
   bool _copied = false;
   bool _howMore = false;
   bool _needsPhone = false;
+  final _inviteKey = GlobalKey();
 
   @override
   void initState() {
@@ -504,6 +510,30 @@ class _PointsScreenState extends State<PointsScreen> {
     if (!mounted) return;
     setState(() => _needsPhone = false);
     await _applyCode();
+  }
+
+  /// A "Ways to earn" row: open where that is done, then read the points
+  /// again (a saved profile earns +50 at once).
+  Future<void> _openWay(String route) async {
+    // From the root: this page is inside a tab, whose own navigator would
+    // land on the tab's first page for a route it does not know.
+    final open =
+        widget.openRoute ??
+        (BuildContext c, String r) => pushRootNamed<void>(c, r);
+    await open(context, route);
+    if (mounted) unawaited(_refreshQuietly());
+  }
+
+  void _showInvite() {
+    final target = _inviteKey.currentContext;
+    if (target == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      ),
+    );
   }
 
   Future<void> _applyCode() async {
@@ -631,7 +661,10 @@ class _PointsScreenState extends State<PointsScreen> {
         _badges(l10n, s, locale),
         const SizedBox(height: 18),
         _ways(l10n, s),
-        if (s.hasInviteCode) ...[const SizedBox(height: 18), _invite(l10n, s)],
+        if (s.hasInviteCode) ...[
+          const SizedBox(height: 18),
+          KeyedSubtree(key: _inviteKey, child: _invite(l10n, s)),
+        ],
         if (s.canUseInviteCode || (_codeDone != null && !s.invitedBy)) ...[
           const SizedBox(height: 18),
           _whoInvited(l10n),
@@ -948,33 +981,49 @@ class _PointsScreenState extends State<PointsScreen> {
   }
 
   Widget _ways(AppLocalizations l10n, PointsSummary s) {
+    // A row with somewhere to go opens it (owner 12/22); one already done,
+    // Join and Rate (after a delivery) have nowhere to go.
     final rows = <_Way>[
       _Way(
         l10n.pointsWaySend,
         l10n.pointsWaySendSub,
         l10n.pointsWaySendPts,
         false,
+        id: 'send',
+        onTap: () => _openWay('/package-request'),
       ),
       _Way(
         l10n.pointsWayJoin,
         s.welcomeDone ? l10n.pointsWayDone : '',
         '+100',
         s.welcomeDone,
+        id: 'join',
       ),
       _Way(
         l10n.pointsWayFirst,
         s.firstPackageDone ? l10n.pointsWayDone : '',
         '+100',
         s.firstPackageDone,
+        id: 'first',
+        onTap: s.firstPackageDone ? null : () => _openWay('/package-request'),
       ),
       _Way(
         l10n.pointsWayProfile,
         s.profileDone ? l10n.pointsWayDone : '',
         '+50',
         s.profileDone,
+        id: 'profile',
+        onTap: s.profileDone ? null : () => _openWay('/account-profile'),
       ),
-      _Way(l10n.pointsWayInvite, l10n.pointsWayInviteSub, '+200', false),
-      _Way(l10n.pointsWayReview, '', '+25', false),
+      _Way(
+        l10n.pointsWayInvite,
+        l10n.pointsWayInviteSub,
+        '+200',
+        false,
+        id: 'invite',
+        onTap: s.hasInviteCode ? _showInvite : null,
+      ),
+      _Way(l10n.pointsWayReview, '', '+25', false, id: 'review'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -982,58 +1031,76 @@ class _PointsScreenState extends State<PointsScreen> {
         _sectionTitle(l10n.pointsWaysTitle),
         Container(
           decoration: _cardDecoration,
-          child: Column(
-            children: [
-              for (var i = 0; i < rows.length; i++)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    border: i == 0
-                        ? null
-                        : const Border(
-                            top: BorderSide(color: AppColors.hairline),
-                          ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              rows[i].name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+          // The rows' tap ripple shows on the card, inside its corners.
+          child: Material(
+            type: MaterialType.transparency,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  InkWell(
+                    key: Key('points-way-${rows[i].id}'),
+                    onTap: rows[i].onTap,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        border: i == 0
+                            ? null
+                            : const Border(
+                                top: BorderSide(color: AppColors.hairline),
                               ),
-                            ),
-                            if (rows[i].sub.isNotEmpty)
-                              Text(
-                                rows[i].sub,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.muted,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  rows[i].name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
+                                if (rows[i].sub.isNotEmpty)
+                                  Text(
+                                    rows[i].sub,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.muted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            rows[i].pts,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: rows[i].done
+                                  ? AppColors.muted
+                                  : AppColors.cobalt,
+                            ),
+                          ),
+                          if (rows[i].onTap != null) ...[
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.chevron_right,
+                              size: 20,
+                              color: AppColors.muted,
+                            ),
                           ],
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        rows[i].pts,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: rows[i].done
-                              ? AppColors.muted
-                              : AppColors.cobalt,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -1670,9 +1737,20 @@ class _PointsScreenState extends State<PointsScreen> {
 }
 
 class _Way {
-  const _Way(this.name, this.sub, this.pts, this.done);
+  const _Way(
+    this.name,
+    this.sub,
+    this.pts,
+    this.done, {
+    required this.id,
+    this.onTap,
+  });
   final String name;
   final String sub;
   final String pts;
   final bool done;
+  final String id;
+
+  /// Null: the row has nowhere to go and is not tappable.
+  final VoidCallback? onTap;
 }

@@ -482,6 +482,105 @@ void main() {
       expect(service.codes, ['AMINATA7', 'AMINATA7']);
     });
 
+    // Owner 2026-12-22: the Ways to earn rows did nothing when tapped.
+    testWidgets('Ways to earn: a row opens where that is done', (tester) async {
+      final opened = <String>[];
+      await _pump(
+        tester,
+        PointsScreen(
+          service: _FakeService(_json()),
+          openRoute: (_, route) async => opened.add(route),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('points-way-profile')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('points-way-send')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('points-way-first')));
+      await tester.pumpAndSettle();
+      expect(opened, [
+        '/account-profile',
+        '/package-request',
+        '/package-request',
+      ]);
+      // Join (already done) and Rate (after a delivery) go nowhere.
+      InkWell row(String id) =>
+          tester.widget<InkWell>(find.byKey(Key('points-way-$id')));
+      expect(row('join').onTap, isNull);
+      expect(row('review').onTap, isNull);
+      expect(row('invite').onTap, isNotNull);
+    });
+
+    testWidgets('Ways to earn: a done profile is not a link', (tester) async {
+      final opened = <String>[];
+      await _pump(
+        tester,
+        PointsScreen(
+          service: _FakeService({
+            ..._json(),
+            'bonuses': {'welcome': true, 'firstPackage': true, 'profile': true},
+          }),
+          openRoute: (_, route) async => opened.add(route),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('points-way-profile')));
+      await tester.tap(find.byKey(const Key('points-way-first')));
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+    });
+
+    testWidgets('Ways to earn: Invite a friend brings the invite card up', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        PointsScreen(service: _FakeService(_json())),
+        size: const Size(430, 800),
+      );
+      final row = find.byKey(const Key('points-way-invite'));
+      await tester.scrollUntilVisible(row, 200);
+      await tester.pumpAndSettle();
+      final card = find.byKey(const Key('points-invite-card'));
+      final before = tester.getTopLeft(card).dy;
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(card).dy;
+      expect(top, lessThan(before));
+      expect(top, inInclusiveRange(0, 800));
+    });
+
+    // Points opens inside a tab: the profile is a root route.
+    testWidgets('inside a tab, Complete your profile opens the profile', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(430, 6000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          routes: {
+            '/account-profile': (context) =>
+                const Scaffold(body: Text('the profile')),
+          },
+          home: Navigator(
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => settings.name == '/'
+                  ? PointsScreen(service: _FakeService(_json()))
+                  : const Text('the tab home'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('points-way-profile')));
+      await tester.pumpAndSettle();
+      expect(find.text('the profile'), findsOneWidget);
+      expect(find.text('the tab home'), findsNothing);
+    });
+
     testWidgets('Share on WhatsApp opens wa.me with the invite link', (
       tester,
     ) async {
