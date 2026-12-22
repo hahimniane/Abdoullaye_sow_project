@@ -387,6 +387,7 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'inside_paid_invalid' => l10n.insErrPaidBad,
       'inside_condition_required' ||
       'inside_condition_invalid' => l10n.insErrConditionAll,
+      'inside_model_required' => l10n.insErrModelAll,
       'inside_other_required' => l10n.insErrOther,
       'text_too_long' => l10n.prqErrTextTooLong,
       'size_invalid' => l10n.wpkErrSizeInvalid,

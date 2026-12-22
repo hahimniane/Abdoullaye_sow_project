@@ -349,11 +349,22 @@ void main() {
     }
     await _tap(tester, 'request-inside:1:condition:laptop:used');
     expect(find.text(condition), findsNothing);
+    // A laptop needs its brand or model too (R-XNVZF).
+    const model = 'Choose or write the brand and model.';
+    expect(find.text(model), findsOneWidget);
+    await _type(tester, 'request-inside:1:model:laptop', 'HP 15');
+    expect(find.text(model), findsNothing);
     await _tap(tester, 'request-send');
     await _withoutPhoto(tester);
     final pieces = fake.of('submitPackageRequest').single['pieces'] as List;
     expect(((pieces.last as Map)['inside'] as Map)['electronics'], [
-      {'id': 'laptop', 'quantity': 1, 'paidCents': 40000, 'condition': 'used'},
+      {
+        'id': 'laptop',
+        'quantity': 1,
+        'paidCents': 40000,
+        'model': 'HP 15',
+        'condition': 'used',
+      },
     ]);
     // The check never gets it.
     expect(

@@ -28153,7 +28153,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toUsFormPaidBad => 'Write the price with numbers only.';
 
   @override
-  String get toUsFormWhichOne => 'Which one? (optional)';
+  String get toUsFormWhichOne => 'Which one?';
 
   @override
   String get toUsFormPickBusiness => 'Pick a business';
@@ -28520,4 +28520,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kgPriceLabel => 'Price';
+
+  @override
+  String get insErrModel => 'Choose or write the brand and model.';
+
+  @override
+  String get insErrModelAll =>
+      'Write the brand and model of each phone, tablet or laptop.';
 }

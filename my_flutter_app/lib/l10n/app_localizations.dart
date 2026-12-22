@@ -45288,7 +45288,7 @@ abstract class AppLocalizations {
   /// **'See today’s price'**
   String get insSeePrice;
 
-  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  /// Air package contents, "Which one?" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)
   ///
   /// In en, this message translates to:
   /// **'Which one?'**
@@ -45348,19 +45348,19 @@ abstract class AppLocalizations {
   /// **'Search'**
   String get insPhoneSearch;
 
-  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  /// Air package contents, "Which one?" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)
   ///
   /// In en, this message translates to:
   /// **'e.g. HP 15'**
   String get insModelHintLaptop;
 
-  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  /// Air package contents, "Which one?" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)
   ///
   /// In en, this message translates to:
   /// **'e.g. iPad 9'**
   String get insModelHintTablet;
 
-  /// Air package contents, optional "Which one?" under a picked electronic (docs/PACKAGE_INSIDE.md)
+  /// Air package contents, "Which one?" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)
   ///
   /// In en, this message translates to:
   /// **'e.g. PlayStation 5'**
@@ -47241,7 +47241,7 @@ abstract class AppLocalizations {
   /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
   ///
   /// In en, this message translates to:
-  /// **'Which one? (optional)'**
+  /// **'Which one?'**
   String get toUsFormWhichOne;
 
   /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
@@ -47855,6 +47855,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Price'**
   String get kgPriceLabel;
+
+  /// Air package contents: red words under the model of a phone, tablet or laptop when it is missing (required since R-XNVZF)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose or write the brand and model.'**
+  String get insErrModel;
+
+  /// Air package contents: whole-form message, inside_model_required
+  ///
+  /// In en, this message translates to:
+  /// **'Write the brand and model of each phone, tablet or laptop.'**
+  String get insErrModelAll;
 }
 
 class _AppLocalizationsDelegate

@@ -1535,6 +1535,10 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
               readPaidIn(typed, currency) == null
         ? l10n.toUsFormPaidBad
         : null;
+    // A phone, tablet or laptop needs its brand or model (R-XNVZF).
+    final noModel =
+        shown.contains('inside_model_required') &&
+        !insideModelGiven(id, inside.models[id], readPaidIn(typed, currency));
     final paid = _paid.putIfAbsent(
       id,
       () => TextEditingController(text: inside.paid[id] ?? ''),
@@ -1613,6 +1617,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
               onChanged: () => _change(() {}),
               keyPrefix: 'to-us',
               focusNode: _phoneBrand,
+              error: noModel ? l10n.insErrModel : null,
             )
           else
             TextField(
@@ -1626,6 +1631,8 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
               decoration: InputDecoration(
                 labelText: l10n.toUsFormWhichOne,
                 counterText: '',
+                errorText: noModel ? l10n.insErrModel : null,
+                errorMaxLines: 3,
               ),
             ),
         ],

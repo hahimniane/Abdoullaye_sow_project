@@ -438,6 +438,14 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
     final missing = widget.showErrors && typed.isEmpty;
     final bad =
         widget.showErrors && typed.isNotEmpty && readPaidCents(typed) == null;
+    // A phone, tablet or laptop needs its brand or model (R-XNVZF).
+    final noModel =
+        widget.showErrors &&
+        !insideModelGiven(
+          id,
+          draft.models[id],
+          readPaidIn(typed, draft.currencies[id]),
+        );
     final count = draft.countOf(id);
     return Container(
       margin: const EdgeInsets.only(top: 10),
@@ -522,6 +530,7 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
               keyPrefix: widget.keyPrefix,
               focusNode: _focusFor('model:phone'),
               onChanged: _changed,
+              error: noModel ? l10n.insErrModel : null,
             )
           else
             TextField(
@@ -542,6 +551,8 @@ class _PackageInsidePickerState extends State<PackageInsidePicker> {
                   _ => l10n.insModelHintElectronics,
                 },
                 counterText: '',
+                errorText: noModel ? l10n.insErrModel : null,
+                errorMaxLines: 3,
               ),
             ),
         ],

@@ -68,6 +68,36 @@ int? readPaidGnf(String typed) {
 int? readPaidIn(String typed, String? currency) =>
     currency == 'GNF' ? readPaidGnf(typed) : readPaidCents(typed);
 
+/// A phone, tablet or laptop is priced on its model: it needs at least the
+/// brand ("Samsung"). Other electronics stay optional (R-XNVZF, 2026-12-21;
+/// the server's NEEDS_MODEL).
+const insideNeedsModel = ['phone', 'laptop', 'tablet'];
+
+/// The model's words, spaces made single ('' when none).
+String cleanInsideModel(String? typed) =>
+    (typed ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// Whether the "model" is only the price again ("1300" under a phone bought
+/// for $1,300). The server's modelIsPrice, rule for rule.
+bool insideModelIsPrice(String model, int paidCents) {
+  final bare = model
+      .replaceAll(RegExp(r'USD|GNF|dollars?|[$\s]', caseSensitive: false), '')
+      .replaceFirstMapped(RegExp(r'[.,](\d{1,2})$'), (m) => '.${m[1]}')
+      .replaceAll(RegExp(r'[.,](?=\d{3})'), '');
+  if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(bare)) return false;
+  return (double.parse(bare) * 100).round() == paidCents;
+}
+
+/// Whether [id] has the model it needs: always for one that needs none; else
+/// some words that are not just the price paid ([paidCents], in the money
+/// typed; null when there is no readable price).
+bool insideModelGiven(String id, String? typed, int? paidCents) {
+  if (!insideNeedsModel.contains(id)) return true;
+  final model = cleanInsideModel(typed);
+  return model.isNotEmpty &&
+      !(paidCents != null && insideModelIsPrice(model, paidCents));
+}
+
 /// A typed weight ("10", "10,5") to a tenth, or null when blank or out of
 /// range.
 double? readInsideWeight(String typed, String unit) {
@@ -220,7 +250,8 @@ class InsideDraft {
 
   /// The first thing still missing, top to bottom, named as the picker's
   /// `focusField`: `paid:<id>` for a phone with no (or an unreadable) price,
-  /// `condition:<id>` when nobody said new or second hand, `other` for an
+  /// `condition:<id>` when nobody said new or second hand, `model:<id>` for a
+  /// phone, tablet or laptop with no brand or model, `other` for an
   /// Other with no words, `weight` for one that does not read; '' when there
   /// is none.
   String firstProblemField() {
@@ -230,6 +261,8 @@ class InsideDraft {
         return 'paid:$id';
       }
       if (!conditions.containsKey(id)) return 'condition:$id';
+      final cents = readPaidIn((paid[id] ?? '').trim(), currencies[id]);
+      if (!insideModelGiven(id, models[id], cents)) return 'model:$id';
     }
     if (picks.contains('other') && otherText.trim().isEmpty) return 'other';
     return weightUnreadable ? 'weight' : '';
@@ -256,6 +289,13 @@ class InsideDraft {
         add('inside_paid_invalid');
       }
       if (!conditions.containsKey(id)) add('inside_condition_required');
+      if (!insideModelGiven(
+        id,
+        models[id],
+        readPaidIn(typed, currencies[id]),
+      )) {
+        add('inside_model_required');
+      }
     }
     for (final id in picks) {
       if (isInsideElectronic(id) && modelOf(id).length > insideMaxModel) {

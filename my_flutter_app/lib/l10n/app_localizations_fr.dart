@@ -28563,7 +28563,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get toUsFormPaidBad => 'Écrivez le prix avec des chiffres seulement.';
 
   @override
-  String get toUsFormWhichOne => 'Lequel ? (facultatif)';
+  String get toUsFormWhichOne => 'Lequel ?';
 
   @override
   String get toUsFormPickBusiness => 'Choisissez une entreprise';
@@ -28933,4 +28933,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get kgPriceLabel => 'Prix';
+
+  @override
+  String get insErrModel => 'Choisissez ou écrivez la marque et le modèle.';
+
+  @override
+  String get insErrModelAll =>
+      'Écrivez la marque et le modèle de chaque téléphone, tablette ou ordinateur.';
 }

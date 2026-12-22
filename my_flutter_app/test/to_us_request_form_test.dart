@@ -352,6 +352,14 @@ void main() {
     expect(_key('to-us-condition:laptop:error'), findsOneWidget);
     await _type(t, 'to-us-paid:laptop', '8 000 000');
     await _tap(t, 'to-us-condition:laptop:used');
+    // The model is required too (R-XNVZF): said on its box, in French.
+    await _tap(t, 'to-us-continue');
+    expect(
+      find.text('Choisissez ou écrivez la marque et le modèle.'),
+      findsOneWidget,
+    );
+    expect(find.text('Lequel ?'), findsOneWidget);
+    await _type(t, 'to-us-model:laptop', 'HP 15');
     await _tap(t, 'to-us-continue');
     expect(find.text('Dernière vérification'), findsOneWidget);
     await _tap(t, 'to-us-send');
@@ -507,6 +515,10 @@ void main() {
         await _type(t, 'to-us-paid:$id', '1500000');
         await _tap(t, 'to-us-condition:$id:new');
       }
+      // A phone needs at least its brand (R-XNVZF).
+      await _tap(t, 'to-us:model:phone');
+      await t.tap(find.text('Samsung').last);
+      await t.pumpAndSettle();
       await _tap(t, 'to-us-continue');
       await _tap(t, 'to-us-send');
       expect(_key('request-sent-code'), findsOneWidget);

@@ -1893,6 +1893,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     'inside_paid_invalid',
     'inside_condition_required',
     'inside_condition_invalid',
+    'inside_model_required',
     'inside_other_required',
     'weight_invalid',
     'weight_kg_invalid',

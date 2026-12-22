@@ -373,6 +373,7 @@ const toUsErrorStep = <String, ToUsStep>{
   'inside_quantity_invalid': ToUsStep.items,
   'inside_paid_required': ToUsStep.prices,
   'inside_condition_required': ToUsStep.prices,
+  'inside_model_required': ToUsStep.prices,
   'inside_condition_invalid': ToUsStep.prices,
   'inside_paid_invalid': ToUsStep.prices,
   'inside_other_required': ToUsStep.items,
@@ -514,7 +515,8 @@ class ToUsContents {
   ];
 
   /// What is wrong on the price-paid screen: every electronic needs its price
-  /// (francs or dollars) and new or second hand.
+  /// (francs or dollars) and new or second hand; a phone, tablet or laptop
+  /// its brand or model.
   List<String> priceProblems() {
     final out = <String>{};
     for (final id in electronics) {
@@ -526,6 +528,10 @@ class ToUsContents {
       }
       if (!insideConditions.contains(inside.conditions[id])) {
         out.add('inside_condition_required');
+      }
+      final cents = readPaidIn(typed, inside.currencies[id]);
+      if (!insideModelGiven(id, inside.models[id], cents)) {
+        out.add('inside_model_required');
       }
     }
     return out.toList();

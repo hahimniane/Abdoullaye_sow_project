@@ -304,6 +304,7 @@ void main() {
       expect(c.priceProblems(), [
         'inside_paid_required',
         'inside_condition_required',
+        'inside_model_required',
       ]);
       c.inside
         ..paid['phone'] = '8 000 000'

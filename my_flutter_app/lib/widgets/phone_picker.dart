@@ -17,6 +17,7 @@ class PhonePicker extends StatefulWidget {
     required this.onChanged,
     required this.keyPrefix,
     required this.focusNode,
+    this.error,
   });
 
   final InsideDraft draft;
@@ -25,6 +26,10 @@ class PhonePicker extends StatefulWidget {
 
   /// The brand's field: where the check before Send jumps to.
   final FocusNode focusNode;
+
+  /// Red words when the brand or model is missing (required: R-XNVZF). Shown
+  /// under the box to write in when "Other" is picked, else under the brand.
+  final String? error;
 
   @override
   State<PhonePicker> createState() => _PhonePickerState();
@@ -176,6 +181,7 @@ class _PhonePickerState extends State<PhonePicker> {
                 brand?.name ?? (choice.typed ? l10n.insPhoneBrandOther : null),
             placeholder: l10n.insPhoneBrandChoose,
             maxLines: 2,
+            error: choice.typed ? null : widget.error,
             onTap: () => _pickBrand(l10n),
           ),
         ),
@@ -212,6 +218,8 @@ class _PhonePickerState extends State<PhonePicker> {
               // Small above the box from the start: whole on a 320 px phone.
               floatingLabelBehavior: FloatingLabelBehavior.always,
               counterText: '',
+              errorText: widget.error,
+              errorMaxLines: 3,
             ),
           ),
         ],

@@ -58,6 +58,7 @@ void main() {
       expect(d.problems(), [
         'inside_paid_required',
         'inside_condition_required',
+        'inside_model_required',
         'inside_other_required',
       ]);
       expect(d.firstProblemField(), 'paid:phone');
@@ -66,10 +67,13 @@ void main() {
       d.paid['phone'] = '900';
       expect(d.problems(), [
         'inside_condition_required',
+        'inside_model_required',
         'inside_other_required',
       ]);
       expect(d.firstProblemField(), 'condition:phone');
       d.conditions['phone'] = 'used';
+      expect(d.firstProblemField(), 'model:phone');
+      d.models['phone'] = 'Tecno';
       expect(d.firstProblemField(), 'other');
       d.otherText = 'rice cooker';
       expect(d.problems(), isEmpty);
