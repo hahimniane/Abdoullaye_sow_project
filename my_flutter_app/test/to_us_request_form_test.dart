@@ -192,7 +192,7 @@ void main() {
     final fake = _fake();
     await _pump(t, fake);
     await _tap(t, 'to-us-way-to-us');
-    expect(find.text('Who are you?'), findsOneWidget);
+    expect(find.text('Where are you now?'), findsOneWidget);
     expect(find.text('Step 2 of 7'), findsOneWidget);
     await _tap(t, 'to-us-who:receiver');
 
@@ -478,7 +478,7 @@ void main() {
     expect(find.text('You send from Guinea'), findsOneWidget);
     await t.tap(find.byIcon(Icons.arrow_back_ios_new));
     await t.pumpAndSettle();
-    expect(find.text('Who are you?'), findsOneWidget);
+    expect(find.text('Where are you now?'), findsOneWidget);
     await t.tap(find.byIcon(Icons.arrow_back_ios_new));
     await t.pumpAndSettle();
     expect(_key('to-us-way-from-us'), findsOneWidget);
