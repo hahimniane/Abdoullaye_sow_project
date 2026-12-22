@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/screens/package_request_form_screen.dart';
+import 'package:my_flutter_app/services/country_waitlist.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/services/ship_mode_choice.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
@@ -63,6 +64,7 @@ Future<void> _pump(
   Locale locale = const Locale('en'),
   double width = 430,
   double height = 4000,
+  WaitlistJoiner? joiner,
 }) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
@@ -81,6 +83,7 @@ Future<void> _pump(
         clock: () => DateTime.utc(2026, 10, 22, 16),
         photoPicker: (_) async => null,
         addressSuggestions: (_) async => const [],
+        waitlistJoiner: joiner ?? (_) async => const WaitlistJoined(),
       ),
     ),
   );
@@ -222,20 +225,25 @@ void main() {
       expect(find.byKey(const Key('request-mode-tick:air')), findsNothing);
     });
 
-    testWidgets('a mode nobody offers says we are still vetting, with the '
+    // Owner 12/21 (the website's bell for a missing route): the same
+    // "We're working on it" screen as a country nobody ships to, for that
+    // way, with the ways to send it today under the number.
+    testWidgets('a mode nobody offers opens the bell for that way, with the '
         'real ways out', (tester) async {
       await _pump(tester, fake());
       await _pickCountry(tester, 'Guinea');
       await _tap(tester, 'request-mode:air');
+      expect(find.byKey(const Key('request-waitlist-way')), findsOneWidget);
+      expect(find.byKey(const Key('waitlist-route-way:air')), findsOneWidget);
       expect(
-        find.text('We are still vetting businesses that fly to Guinea.'),
+        find.text('Sorry, sending by plane isn’t available there yet.'),
         findsOneWidget,
       );
       expect(
         find.textContaining('no business', findRichText: true),
         findsNothing,
       );
-      expect(find.text('You can still send it another way:'), findsOneWidget);
+      expect(find.text('You can send it another way today:'), findsOneWidget);
       // Two nearby countries at most, with the receiver note.
       expect(
         find.byKey(const Key('request-gap-nearby:sierra-leone')),
@@ -256,6 +264,47 @@ void main() {
       expect(find.text('Send it by sea to Guinea'), findsOneWidget);
       // The customer stays: nothing of the form below.
       expect(_movedOn, findsNothing);
+    });
+
+    testWidgets('Notify me keeps the way with the number; the ways stay', (
+      tester,
+    ) async {
+      final sent = <Map<String, Object?>>[];
+      await _pump(
+        tester,
+        fake(),
+        joiner: (payload) async {
+          sent.add(payload);
+          return const WaitlistJoined();
+        },
+      );
+      await _pickCountry(tester, 'Guinea');
+      await _tap(tester, 'request-mode:air');
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('waitlist-phone')),
+          matching: find.byType(TextFormField),
+        ),
+        '9175551234',
+      );
+      await _tap(tester, 'waitlist-submit');
+      expect(sent, hasLength(1));
+      expect(sent.single['countryId'], 'guinea');
+      expect(sent.single['shipMode'], 'air');
+      expect(
+        find.text(
+          'We’ll message you on WhatsApp as soon as sending by plane to '
+          'Guinea opens.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('request-gap-other')), findsOneWidget);
+      // Choose another destination asks Sea / Air again.
+      await _tap(tester, 'waitlist-choose-another');
+      expect(find.byKey(const Key('request-waitlist-way')), findsNothing);
+      await _pickCountry(tester, 'Guinea');
+      expect(find.byKey(const Key('request-waitlist-way')), findsNothing);
+      expect(find.byKey(const Key('request-mode:air')), findsOneWidget);
     });
 
     testWidgets('the nearby country keeps the answer and moves on', (
@@ -295,8 +344,12 @@ void main() {
       await _tap(tester, 'request-mode:sea');
       expect(
         find.text(
-          'Ghana : nous vérifions encore les entreprises qui y envoient par mer.',
+          'Désolé, l’envoi par bateau vers ce pays n’est pas encore disponible.',
         ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Vous pouvez l’envoyer autrement dès aujourd’hui :'),
         findsOneWidget,
       );
       expect(find.text('Envoyer par avion : Ghana'), findsOneWidget);
@@ -453,10 +506,7 @@ void main() {
       await press('request-window:10:00-12:00');
       // No receiver: Send is refused.
       await press('request-send');
-      expect(
-        f.calls.where((c) => c.$1 == 'submitPackageRequest'),
-        isEmpty,
-      );
+      expect(f.calls.where((c) => c.$1 == 'submitPackageRequest'), isEmpty);
       expect(
         find.byKey(const Key('request-receiver-name')).hitTestable(),
         findsOneWidget,

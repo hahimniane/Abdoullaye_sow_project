@@ -385,8 +385,10 @@ void main() {
         find.byKey(const ValueKey('request-item:phone|electronics')),
         findsNothing,
       );
-      // One tap on Sea answers and moves on, priced by sea.
-      await _tap(tester, 'request-mode:sea');
+      // The bell screen for that way (12/21); its "Send it by sea" answers
+      // and moves on, priced by sea.
+      expect(find.byKey(const Key('request-waitlist-way')), findsOneWidget);
+      await _tap(tester, 'request-gap-other');
       expect(find.byKey(const Key('request-mode-gap')), findsNothing);
       expect(
         find.byKey(const ValueKey('request-item:phone|electronics')),

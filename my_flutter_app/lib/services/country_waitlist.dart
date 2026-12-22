@@ -91,12 +91,27 @@ List<String> waitlistProblems(WaitlistForm form) => [
     'text_too_long',
 ];
 
-/// What `joinCountryWaitlist` is sent.
+/// The catalog id the waiting list keeps for a picked country: an option
+/// may carry an old spelling ("sierra_leone"); its name still says which.
+String waitlistCountryId(RequestOptions options, String countryId) {
+  if (catalogCountryById(countryId) != null) return countryId;
+  for (final option in options.options) {
+    if (option.countryId != countryId) continue;
+    final slug = countrySlug(option.countryName);
+    if (catalogCountryById(slug) != null) return slug;
+  }
+  return countryId;
+}
+
+/// What `joinCountryWaitlist` is sent. [way] (`air` / `sea`): only that way
+/// is missing, the country is open the other way (12/21); it waits in its
+/// own line on the server.
 Map<String, Object?> waitlistPayload(
   String countryId,
   WaitlistForm form,
-  String lang,
-) => {
+  String lang, {
+  String way = '',
+}) => {
   'countryId': countryId,
   'name': form.name.trim(),
   'phone': form.phone.trim(),
@@ -104,6 +119,7 @@ Map<String, Object?> waitlistPayload(
       ? waitlistDefaultFrom
       : form.fromText.trim(),
   'itemKind': form.itemKind,
+  if (way == 'air' || way == 'sea') 'shipMode': way,
   'consent': form.consent,
   'lang': lang == 'fr' ? 'fr' : 'en',
   'source': 'app',

@@ -43752,6 +43752,36 @@ abstract class AppLocalizations {
   /// **'We’ll message you on WhatsApp as soon as shipping to {country} opens.'**
   String cwlDoneBody(String country);
 
+  /// No description provided for @cwlSorryAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorry, sending by plane isn’t available there yet.'**
+  String get cwlSorryAir;
+
+  /// No description provided for @cwlSorrySea.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorry, sending by boat isn’t available there yet.'**
+  String get cwlSorrySea;
+
+  /// No description provided for @cwlCountsWhyWay.
+  ///
+  /// In en, this message translates to:
+  /// **'We focus on what people ask for most.'**
+  String get cwlCountsWhyWay;
+
+  /// No description provided for @cwlDoneBodyAir.
+  ///
+  /// In en, this message translates to:
+  /// **'We’ll message you on WhatsApp as soon as sending by plane to {country} opens.'**
+  String cwlDoneBodyAir(String country);
+
+  /// No description provided for @cwlDoneBodySea.
+  ///
+  /// In en, this message translates to:
+  /// **'We’ll message you on WhatsApp as soon as sending by boat to {country} opens.'**
+  String cwlDoneBodySea(String country);
+
   /// No description provided for @cwlPhone.
   ///
   /// In en, this message translates to:
@@ -44801,6 +44831,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You can still send it another way:'**
   String get smcOtherWay;
+
+  /// No description provided for @smcOtherWayToday.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send it another way today:'**
+  String get smcOtherWayToday;
 
   /// No description provided for @smcNearbyAir.
   ///

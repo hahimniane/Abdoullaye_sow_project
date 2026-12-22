@@ -179,8 +179,10 @@ class _TravelButton extends StatelessWidget {
   }
 }
 
-/// The mode nobody offers to this country: "We are still vetting businesses
-/// that ..." and only real ways out (a nearby country, or the other mode).
+/// The mode nobody offers to this country: the ways to send it today, under
+/// the "We're working on it" bell (docs/COUNTRY_WAITLIST.md "One missing
+/// way", 12/21): the other way to the same country first, then the nearby
+/// countries the picked way reaches. Nothing when there is no way out.
 /// [countryName] and the nearby names are already in the customer's language.
 class ModeGapBlock extends StatelessWidget {
   const ModeGapBlock({
@@ -201,83 +203,91 @@ class ModeGapBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final air = gap.mode == 'air';
-    ButtonStyle style() => OutlinedButton.styleFrom(
-      minimumSize: const Size.fromHeight(48),
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: 10,
-      ),
-    );
-    return Container(
-      key: const Key('request-mode-gap'),
-      margin: const EdgeInsets.only(top: AppSpacing.md),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.parchment,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        border: Border.all(color: AppColors.rule),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            air ? l10n.smcGapAir(countryName) : l10n.smcGapSea(countryName),
-            style: const TextStyle(
-              fontSize: 15,
-              height: 1.35,
-              fontWeight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
+    if (gap.nearby.isEmpty && gap.otherMode.isEmpty) {
+      return const SizedBox.shrink(key: Key('request-mode-gap'));
+    }
+    Widget way(
+      Key key,
+      String mode,
+      String title,
+      String note,
+      VoidCallback onTap,
+    ) => Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: OutlinedButton(
+        key: key,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(56),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: 10,
           ),
-          if (gap.nearby.isNotEmpty || gap.otherMode.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              l10n.smcOtherWay,
-              style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
+        ),
+        onPressed: onTap,
+        child: Row(
+          children: [
+            Icon(
+              mode == 'air'
+                  ? Icons.flight_rounded
+                  : Icons.directions_boat_filled_rounded,
+              size: 24,
             ),
-          ],
-          for (final near in gap.nearby) ...[
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton(
-              key: Key('request-gap-nearby:${near.id}'),
-              style: style(),
-              onPressed: () => onNearby(near.id),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    air
-                        ? l10n.smcNearbyAir(nearbyName(near))
-                        : l10n.smcNearbySea(nearbyName(near)),
+                    title,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  Text(
-                    l10n.smcNearbyNote(nearbyName(near)),
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.muted,
+                  if (note.isNotEmpty)
+                    Text(
+                      note,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
+            const Icon(Icons.chevron_right_rounded, size: 22),
           ],
-          if (gap.otherMode.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton(
-              key: const Key('request-gap-other'),
-              style: style(),
-              onPressed: () => onOtherMode(gap.otherMode),
-              child: Text(
-                gap.otherMode == 'air'
-                    ? l10n.smcOtherModeAir(countryName)
-                    : l10n.smcOtherModeSea(countryName),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
+        ),
+      ),
+    );
+    return Padding(
+      key: const Key('request-mode-gap'),
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.smcOtherWayToday,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15, color: AppColors.muted),
+          ),
+          if (gap.otherMode.isNotEmpty)
+            way(
+              const Key('request-gap-other'),
+              gap.otherMode,
+              gap.otherMode == 'air'
+                  ? l10n.smcOtherModeAir(countryName)
+                  : l10n.smcOtherModeSea(countryName),
+              '',
+              () => onOtherMode(gap.otherMode),
             ),
-          ],
+          for (final near in gap.nearby)
+            way(
+              Key('request-gap-nearby:${near.id}'),
+              gap.mode,
+              gap.mode == 'air'
+                  ? l10n.smcNearbyAir(nearbyName(near))
+                  : l10n.smcNearbySea(nearbyName(near)),
+              l10n.smcNearbyNote(nearbyName(near)),
+              () => onNearby(near.id),
+            ),
         ],
       ),
     );

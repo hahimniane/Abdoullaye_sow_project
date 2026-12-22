@@ -120,6 +120,41 @@ void main() {
       expect(payload['name'], '');
       expect(payload['fromText'], 'United States');
       expect(payload['itemKind'], '');
+      // A whole country waits with no way named.
+      expect(payload.containsKey('shipMode'), isFalse);
+    });
+
+    // 12/21: open by sea but not by air (or the other way): the way goes
+    // with the number, and the server keeps it in its own line.
+    test('a missing way goes with the number; anything else does not', () {
+      const form = WaitlistForm(phone: '+19175177935', consent: true);
+      expect(
+        waitlistPayload('guinea', form, 'en', way: 'air')['shipMode'],
+        'air',
+      );
+      expect(
+        waitlistPayload('guinea', form, 'en', way: 'sea')['shipMode'],
+        'sea',
+      );
+      expect(
+        waitlistPayload(
+          'guinea',
+          form,
+          'en',
+          way: 'boat',
+        ).containsKey('shipMode'),
+        isFalse,
+      );
+    });
+
+    test('the waiting list keeps the catalog id, not an old spelling', () {
+      final options = _served([
+        ('sierra_leone', 'Sierra Leone'),
+        ('guinea', 'Guinea'),
+      ]);
+      expect(waitlistCountryId(options, 'sierra_leone'), 'sierra-leone');
+      expect(waitlistCountryId(options, 'guinea'), 'guinea');
+      expect(waitlistCountryId(options, 'atlantis'), 'atlantis');
     });
 
     test('what is still wrong is named', () {

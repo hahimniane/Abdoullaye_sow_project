@@ -26124,6 +26124,26 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get cwlSorryAir =>
+      'Sorry, sending by plane isn’t available there yet.';
+
+  @override
+  String get cwlSorrySea => 'Sorry, sending by boat isn’t available there yet.';
+
+  @override
+  String get cwlCountsWhyWay => 'We focus on what people ask for most.';
+
+  @override
+  String cwlDoneBodyAir(String country) {
+    return 'We’ll message you on WhatsApp as soon as sending by plane to $country opens.';
+  }
+
+  @override
+  String cwlDoneBodySea(String country) {
+    return 'We’ll message you on WhatsApp as soon as sending by boat to $country opens.';
+  }
+
+  @override
   String get cwlPhone => 'WhatsApp number';
 
   @override
@@ -26758,6 +26778,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get smcOtherWay => 'You can still send it another way:';
+
+  @override
+  String get smcOtherWayToday => 'You can send it another way today:';
 
   @override
   String smcNearbyAir(String country) {

@@ -14,7 +14,8 @@ import 'country_phone_field.dart';
 const waitlistPicture = 'assets/images/country-soon.webp';
 const waitlistStillPicture = 'assets/images/country-soon-still.webp';
 
-/// "We're working on it": a country no business ships to yet
+/// "We're working on it": a country no business ships to yet, or not the way
+/// the customer picked ([way], 12/21)
 /// (docs/COUNTRY_WAITLIST.md, the website's country-waitlist-form.tsx). Takes
 /// the whole step: the picture edge to edge, then one question, the WhatsApp
 /// number (owner 12/19). Draws it; the call is [joiner] (a fake in tests).
@@ -31,7 +32,16 @@ class CountryWaitlistForm extends StatefulWidget {
     this.countryFlag = '',
     this.seedName = '',
     this.seedPhone = '',
+    this.way = '',
+    this.otherWays,
   });
+
+  /// `air` / `sea`: only that way is missing (the country is open the other
+  /// way); it goes with the number. '' for a country nobody ships to.
+  final String way;
+
+  /// The ways to send it today, under the button and after "Done!".
+  final Widget? otherWays;
 
   final String countryId;
 
@@ -127,7 +137,14 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
     try {
       // The call that never answers is a button that never comes back.
       await widget
-          .joiner(waitlistPayload(widget.countryId, _form, widget.language))
+          .joiner(
+            waitlistPayload(
+              widget.countryId,
+              _form,
+              widget.language,
+              way: widget.way,
+            ),
+          )
           .timeout(waitlistTimeout);
       if (!mounted) return;
       setState(() => _done = true);
@@ -202,8 +219,13 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
             startCountryFlag('united-states', 'United States'),
             l10n.cwlUsa,
           ),
-          const Icon(
-            Icons.arrow_forward_rounded,
+          Icon(
+            switch (widget.way) {
+              'air' => Icons.flight_rounded,
+              'sea' => Icons.directions_boat_filled_rounded,
+              _ => Icons.arrow_forward_rounded,
+            },
+            key: Key('waitlist-route-way:${widget.way}'),
             size: 22,
             color: AppColors.muted,
           ),
@@ -268,11 +290,16 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
     ),
     const SizedBox(height: AppSpacing.md),
     Text(
-      l10n.cwlDoneBody(widget.countryName),
+      switch (widget.way) {
+        'air' => l10n.cwlDoneBodyAir(widget.countryName),
+        'sea' => l10n.cwlDoneBodySea(widget.countryName),
+        _ => l10n.cwlDoneBody(widget.countryName),
+      },
       textAlign: TextAlign.center,
       style: _text,
     ),
     const SizedBox(height: AppSpacing.md),
+    ?widget.otherWays,
     _another(l10n),
   ];
 
@@ -294,7 +321,12 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
       Text(l10n.cwlTitle, textAlign: TextAlign.center, style: _title),
       const SizedBox(height: 6),
       Text(
-        l10n.cwlSorry,
+        switch (widget.way) {
+          'air' => l10n.cwlSorryAir,
+          'sea' => l10n.cwlSorrySea,
+          _ => l10n.cwlSorry,
+        },
+        key: const Key('waitlist-sorry'),
         textAlign: TextAlign.center,
         style: _text.copyWith(color: AppColors.muted),
       ),
@@ -311,7 +343,10 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
                 color: AppColors.sage,
               ),
             ),
-            TextSpan(text: ' ${l10n.cwlCountsWhy}'),
+            TextSpan(
+              text:
+                  ' ${widget.way.isEmpty ? l10n.cwlCountsWhy : l10n.cwlCountsWhyWay}',
+            ),
           ],
         ),
         key: const Key('waitlist-counts'),
@@ -380,6 +415,7 @@ class _CountryWaitlistFormState extends State<CountryWaitlistForm> {
         ),
       ),
       const SizedBox(height: AppSpacing.xs),
+      ?widget.otherWays,
       _another(l10n),
     ];
   }

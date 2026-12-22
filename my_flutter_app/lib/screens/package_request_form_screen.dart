@@ -1501,11 +1501,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     }
   }
 
-  /// "Choose another destination": back to the country list, none picked.
+  /// "Choose another destination": back to the country list, none picked,
+  /// and Sea / Air asked again (the website does the same), so the next
+  /// country does not open on the bell for the way just refused.
   void _leaveWaitlist() {
     AppHaptics.selection();
     setState(() {
       _changingCountry = false;
+      _wanted = '';
       _pickCountryId('');
     });
   }
@@ -2581,7 +2584,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       Localizations.localeOf(context),
     );
     final waitlist = !_fromBusinessLink && needsWaitlist(options, _countryId);
-    _showProgress = !waitlist;
+    final gap = waitlist ? null : _modeGap;
+    _showProgress = !waitlist && gap == null;
     final countryOptions = _countryOptions;
     _step = RequestStep.where;
     _trackScreen();
@@ -2592,18 +2596,23 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           namesHidden: _namesHidden,
         ) ??
         const RequestProgress(1, 6);
-    // Nobody ships there yet: a screen of its own, not a form squeezed under
-    // the country list (docs/COUNTRY_WAITLIST.md).
-    if (waitlist) {
+    // Nobody ships there yet, or not the way picked (Air, and only boats go
+    // there; 12/21): a screen of its own, not a form squeezed under the
+    // country list (docs/COUNTRY_WAITLIST.md). A missing way keeps the ways
+    // to send it today under the bell.
+    if (waitlist || gap != null) {
+      final locale = Localizations.localeOf(context);
       return ColoredBox(
         color: AppColors.paper,
         child: ListView(
-          key: const Key('request-waitlist'),
+          key: Key(waitlist ? 'request-waitlist' : 'request-waitlist-way'),
           padding: const EdgeInsets.only(bottom: 48),
           children: [
             CountryWaitlistForm(
-              key: ValueKey('waitlist:$_countryId'),
-              countryId: _countryId,
+              key: ValueKey('waitlist:$_countryId:${gap?.mode ?? ''}'),
+              countryId: waitlist
+                  ? _countryId
+                  : waitlistCountryId(options, _countryId),
               countryName: countryName,
               countryFlag: startCountryFlag(_countryId, englishCountryName),
               onChooseAnother: _leaveWaitlist,
@@ -2614,6 +2623,17 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                   ? _senderPhone.text.trim()
                   : '',
               onServed: _load,
+              way: gap?.mode ?? '',
+              otherWays: gap == null
+                  ? null
+                  : ModeGapBlock(
+                      gap: gap,
+                      countryName: countryName,
+                      nearbyName: (c) =>
+                          localizedCountryNameById(c.id, c.name, locale),
+                      onNearby: _tapNearby,
+                      onOtherMode: _tapMode,
+                    ),
             ),
           ],
         ),
@@ -2739,19 +2759,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   }
 
   List<Widget> _modeStep(AppLocalizations l10n, String countryName) {
-    final gap = _modeGap;
-    final locale = Localizations.localeOf(context);
+    // A way nobody offers there opens the bell screen instead (see _form).
     return [
       KeyedSubtree(key: _modeKey, child: RequestSectionTitle(l10n.spkStepMode)),
       TravelModeQuestion(wanted: _wanted, onTap: _tapMode),
-      if (gap != null)
-        ModeGapBlock(
-          gap: gap,
-          countryName: countryName,
-          nearbyName: (c) => localizedCountryNameById(c.id, c.name, locale),
-          onNearby: _tapNearby,
-          onOtherMode: _tapMode,
-        ),
       if (_errorFor(l10n, const ['ship_mode_invalid']) case final String e)
         Padding(
           padding: const EdgeInsets.only(top: 5, left: 4),
