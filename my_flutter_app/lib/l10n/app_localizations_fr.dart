@@ -28940,4 +28940,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get insErrModelAll =>
       'Écrivez la marque et le modèle de chaque téléphone, tablette ou ordinateur.';
+
+  @override
+  String get toUsFormWhere => 'Où êtes-vous maintenant ?';
+
+  @override
+  String get toUsFormIHaveIt => 'J’ai le colis';
+
+  @override
+  String get toUsFormSomeoneSends => 'Quelqu’un me l’envoie';
 }

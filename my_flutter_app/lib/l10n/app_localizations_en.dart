@@ -28527,4 +28527,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get insErrModelAll =>
       'Write the brand and model of each phone, tablet or laptop.';
+
+  @override
+  String get toUsFormWhere => 'Where are you now?';
+
+  @override
+  String get toUsFormIHaveIt => 'I have the package';
+
+  @override
+  String get toUsFormSomeoneSends => 'Someone is sending it to me';
 }

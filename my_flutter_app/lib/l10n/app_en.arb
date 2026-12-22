@@ -16588,5 +16588,11 @@
   "insErrModel": "Choose or write the brand and model.",
   "@insErrModel": {"description": "Air package contents: red words under the model of a phone, tablet or laptop when it is missing (required since R-XNVZF)"},
   "insErrModelAll": "Write the brand and model of each phone, tablet or laptop.",
-  "@insErrModelAll": {"description": "Air package contents: whole-form message, inside_model_required"}
+  "@insErrModelAll": {"description": "Air package contents: whole-form message, inside_model_required"},
+  "toUsFormWhere": "Where are you now?",
+  "@toUsFormWhere": {"description": "Guinea to USA: Where are you now? (website bfa17001)"},
+  "toUsFormIHaveIt": "I have the package",
+  "@toUsFormIHaveIt": {"description": "Guinea to USA: Where are you now? (website bfa17001)"},
+  "toUsFormSomeoneSends": "Someone is sending it to me",
+  "@toUsFormSomeoneSends": {"description": "Guinea to USA: Where are you now? (website bfa17001)"}
 }

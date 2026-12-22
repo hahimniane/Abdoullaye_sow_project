@@ -47867,6 +47867,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Write the brand and model of each phone, tablet or laptop.'**
   String get insErrModelAll;
+
+  /// Guinea to USA: Where are you now? (website bfa17001)
+  ///
+  /// In en, this message translates to:
+  /// **'Where are you now?'**
+  String get toUsFormWhere;
+
+  /// Guinea to USA: Where are you now? (website bfa17001)
+  ///
+  /// In en, this message translates to:
+  /// **'I have the package'**
+  String get toUsFormIHaveIt;
+
+  /// Guinea to USA: Where are you now? (website bfa17001)
+  ///
+  /// In en, this message translates to:
+  /// **'Someone is sending it to me'**
+  String get toUsFormSomeoneSends;
 }
 
 class _AppLocalizationsDelegate

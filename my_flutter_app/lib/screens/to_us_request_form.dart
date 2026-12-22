@@ -958,7 +958,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
     final code = _origin?.callingCountry ?? 'GN';
     return _StepPage(
       step: ToUsStep.who,
-      title: l10n.toUsFormWho,
+      title: l10n.toUsFormWhere,
       children: [
         _errorText(
           _errorFor(_shown(ToUsStep.who), const [
@@ -969,25 +969,17 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
         _TapCard(
           key: const Key('to-us-who:sender'),
           active: _draft.startedBy == toUsSender,
-          band: [
-            ToUsFlag(code, size: 44),
-            _picture(Icons.arrow_forward, 24),
-            _picture(Icons.inventory_2_outlined, 40),
-          ],
+          band: [ToUsFlag(code, size: 84)],
           title: l10n.toUsFormIamIn(toUsOriginName(l10n, _origin)),
-          lines: [Text(l10n.toUsFormISend, style: _plain)],
+          lines: [Text(l10n.toUsFormIHaveIt, style: _plain)],
           onTap: () => _tapStarter(toUsSender),
         ),
         _TapCard(
           key: const Key('to-us-who:receiver'),
           active: _draft.startedBy == toUsReceiver,
-          band: [
-            _picture(Icons.inventory_2_outlined, 40),
-            _picture(Icons.arrow_forward, 24),
-            const ToUsFlag('US', size: 44),
-          ],
+          band: [const ToUsFlag('US', size: 84)],
           title: l10n.toUsFormIamUsa,
-          lines: [Text(l10n.toUsFormIReceive, style: _plain)],
+          lines: [Text(l10n.toUsFormSomeoneSends, style: _plain)],
           onTap: () => _tapStarter(toUsReceiver),
         ),
       ],
