@@ -2116,7 +2116,9 @@ class _MoneyField extends StatelessWidget {
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
     decoration: InputDecoration(
-      labelText: label,
+      // Long labels ("Normal price ($, optional)") wrap on a small phone,
+      // never cut to "..." (owner 12/22).
+      label: Text(label, maxLines: 3, softWrap: true),
       isDense: true,
       errorText: error,
       errorMaxLines: 4,

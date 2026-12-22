@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/screens/business_requests_screen.dart';
@@ -558,6 +559,28 @@ void main() {
           final field = find.byKey(const Key('estimate-normal:p2'));
           expect(field, findsOneWidget);
           expect(tester.getSize(field).width, greaterThan(280));
+          expect(tester.takeException(), isNull);
+        }
+      });
+
+      // Owner 12/22: still cut on a small phone. The label wraps, never "...".
+      testWidgets('the normal price label wraps whole on a 320 px phone', (
+        tester,
+      ) async {
+        for (final (locale, label) in const [
+          (Locale('en'), r'Normal price ($, optional)'),
+          (Locale('fr'), r'Prix normal ($, facultatif)'),
+        ]) {
+          await open(tester, _req('a', 'new'), locale: locale, width: 320);
+          final text = find.descendant(
+            of: find.byKey(const Key('estimate-normal:p2')),
+            matching: find.text(label),
+          );
+          expect(text, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: text, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse);
           expect(tester.takeException(), isNull);
         }
       });
