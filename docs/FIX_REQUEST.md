@@ -59,4 +59,46 @@ Return `{ askId, updated: [code], added: [code], closed: [code] }`.
 
 ## As built (helper fills in)
 
-_to fill_
+Built 12/22/2026 on `feature/fix-request` (not deployed).
+
+**Callable `adminFixPackageAsk`** (`my_flutter_app/functions/index.js`; pure rules in `admin_fix_ask.js`,
+tests `test/admin-fix-ask.test.js`). Super admin only (`requireSuperAdmin`, same check as the Requests page).
+
+Three modes, one name:
+- `{askId}` -> reads the request for the panel: `{askId, shipMode, destinationCountryId,
+  destinationCountryName, handoff, pieces (what the customer sent, as the ask holds it), companies:
+  [{businessId, businessName, code, status}]}`.
+- `{askId, input, sendTo?, dryRun: true}` -> says what would happen, writes nothing: `{askId, dryRun: true,
+  companies: [{businessId, businessName, hasIt, willAdd, action}], closes: [{businessId, businessName}]}`.
+- `{askId, input, sendTo?, note?}` -> does it. `input = {pieces, shipMode?, destinationCountryId?}` (pieces in
+  the shape a new request sends; photos are never taken from the admin, the customer's photos and words stay).
+  Returns `{askId, updated: [code], added: [code], closed: [code], failed: [{businessId, reason}]}`.
+
+What happens to each company's copy:
+- open copy, no price, company still takes it -> pieces/route rewritten in place, `said` and photos kept,
+  history `fixed` (note in `reason`), reminders cleared and the wait restarts from `fixedAtMs`
+  (`waitingSinceMs`), a list price is recomputed when the pieces have one; the company gets the normal
+  new-request alert (rings) worded "Request corrected by Laawol".
+- open copy with a price -> same, status back to `new` (or a fresh list price), `fixedAfterPrice: true`; the old
+  price stays in `estimateHistory`.
+- open copy of a company that no longer takes it -> closed `cancelled`, reason `fixed_by_laawol`, copy's
+  `ask.state` `cancelled`. Never deleted.
+- copies that already ended (said no, ran out of time) -> left alone.
+- ticked companies with no copy -> created by the existing "Send to another company" code (`adminAddCompany`)
+  from the corrected `ask.input`, so codes, timers, hidden-number and hidden-name rules are identical.
+- the ask: `input`, `shipMode`, destination, `fixedAtMs`, `fixedBy`; audit entry `package_request_fixed`.
+- the customer: their page shows the corrected items at once; one app push "We corrected your request"
+  (EN/FR by their language, `data.event = ask_fixed`). No WhatsApp template.
+
+Refused (`failed-precondition`, `details.reason`): `chosen_received_or_paid` (a chosen copy is received or paid),
+`ask_chosen` (the customer already chose a company), `ask_ended`, `ask_nobody` (no company takes the corrected
+request).
+
+Website: Requests page > a request (sent to companies, customer has not chosen) > "Fix this request"
+(`admin_web/src/components/admin-fix-request.tsx`, `lib/admin-fix-request.ts` + test, French in
+`french-dom.ts`). Reuses the car make/model/year lists, `PackageInsidePicker` (air), the country catalog.
+
+**Deploy (exact list):** `adminFixPackageAsk` (new) and `sweepPackageRequests` (reads the changed
+`waitingSinceMs` in `package_requests.js`: a fixed request waits again from the fix). Then the website.
+Deploy `adminFixPackageAsk` with `DEPLOY_SKIP_FUNCTIONS` handled per the deploy-skip-list guard.
+

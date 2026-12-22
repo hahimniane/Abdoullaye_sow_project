@@ -35,7 +35,7 @@ test("regression: a chosen copy that was paid is refused", () => {
       [link], NOW), fix.REFUSAL.RECEIVED_OR_PAID);
 });
 
-test("an ask the customer already chose from, or that ended, is refused", () => {
+test("a chosen or ended ask is refused", () => {
   const chosen = copy("1", "a", "confirmed", {ask: {state: "chosen"}});
   assert.equal(fix.refusal(ask({status: "chosen", chosenRequestId: "1"}),
       [chosen], NOW), fix.REFUSAL.CHOSEN);
