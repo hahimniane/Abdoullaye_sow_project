@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// A guest signs in from the last step of the form, through the account
 /// provider the app really uses (no `customer:` handed to the form). The
@@ -133,6 +134,7 @@ RequestOptions _named() => RequestOptions.fromResponse({
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);

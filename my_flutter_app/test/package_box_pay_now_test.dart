@@ -12,6 +12,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// Box sizes and Pay now in the app (docs/PACKAGE_BOX_SIZES_PAY_NOW.md): the
 /// customer's box line, the card link on a request, what staff see of a box
@@ -45,6 +46,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -52,6 +54,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),
@@ -352,6 +355,7 @@ void main() {
       expect(total(tester), r'$70.00');
       // Large instead: $100.
       await _tap(tester, 'request-box-size:0:large');
+      await _tap(tester, 'request-bring-in');
       expect(total(tester), r'$100.00');
       // The quantity never goes below one.
       await _tap(tester, 'request-box-qty:0:minus');
@@ -400,6 +404,7 @@ void main() {
       // Choosing a picture replaces the inches.
       await _tap(tester, 'request-box-size:0:small');
       expect(find.byKey(const Key('request-box-summary:0')), findsNothing);
+      await _tap(tester, 'request-bring-in');
       expect(total(tester), r'$25.00');
       // Inches again, then send with them.
       await _tap(tester, 'request-box-inches:0');

@@ -6,6 +6,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// Ask several businesses, the customer form: the customer's package-request screens as a signed-in customer meets
 /// them: the form step by step, its checks and refusals, the sent page,
@@ -181,6 +182,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -188,6 +190,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),

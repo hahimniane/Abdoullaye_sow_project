@@ -10,6 +10,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// One door in the app (docs/ONE_DOOR.md): a car is a piece of "Send a
 /// package". The form's Car group, the comparison with businesses that do and
@@ -100,6 +101,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -107,6 +109,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),
@@ -211,16 +214,26 @@ void main() {
       final fake = FakePackageRequests()..options = _response([_noCars]);
       await _pump(tester, _form(fake));
       expect(find.byKey(const Key('request-add-car')), findsNothing);
+      expect(find.byKey(const Key('request-car-tile')), findsNothing);
       expect(find.byKey(const Key('request-cars-hint')), findsNothing);
-      expect(find.text('Send a package'), findsOneWidget);
-      expect(find.text('Send a package or a car'), findsNothing);
+      // One question per screen (1.0.51): the items screen asks the question.
+      expect(find.text('What are you sending?'), findsOneWidget);
     });
 
     testWidgets('shows when one does, and the form says so', (tester) async {
       await loadCars(tester);
       final fake = FakePackageRequests()..options = _response([_noCars, _cars]);
       await _pump(tester, _form(fake));
-      expect(find.text('Send a package or a car'), findsOneWidget);
+      // A Car picture among the others; its words once a car is picked.
+      expect(find.byKey(const Key('request-car-tile')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('request-car-tile')),
+          matching: find.text('Car'),
+        ),
+        findsOneWidget,
+      );
+      await _tap(tester, 'request-add-car');
       expect(
         find.text(
           'Price on request. You get the business’s price here in the app. '
@@ -228,7 +241,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Add a car'), findsOneWidget);
     });
 
     testWidgets('a missing takesCars reads as no', (tester) async {
@@ -245,7 +257,7 @@ void main() {
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-add-car');
       expect(find.byKey(const Key('request-car:0')), findsOneWidget);
-      expect(find.text('Add another car'), findsOneWidget);
+      expect(find.byKey(const Key('request-cars:qty')), findsOneWidget);
       final name = await _pickCar(tester, 0);
       expect(find.text(name), findsWidgets);
 
@@ -267,25 +279,19 @@ void main() {
       // Typed in capitals.
       expect(find.text('1HGCM82633A004352'), findsOneWidget);
 
-      await _tap(tester, 'request-add-car');
-      await _tap(tester, 'request-add-car');
+      await _tap(tester, 'request-cars:plus');
+      await _tap(tester, 'request-cars:plus');
       expect(find.byKey(const Key('request-car:2')), findsOneWidget);
-      expect(
-        tester
-            .widget<OutlinedButton>(find.byKey(const Key('request-add-car')))
-            .onPressed,
-        isNull,
-        reason: 'three cars is the most a request holds',
-      );
+      bool plusOn() =>
+          tester
+              .widget<InkWell>(find.byKey(const Key('request-cars:plus')))
+              .onTap !=
+          null;
+      expect(plusOn(), isFalse, reason: 'three cars is the most a request holds');
       // Removing one lets another in.
       await _tap(tester, 'request-remove-car:2');
       expect(find.byKey(const Key('request-car:2')), findsNothing);
-      expect(
-        tester
-            .widget<OutlinedButton>(find.byKey(const Key('request-add-car')))
-            .onPressed,
-        isNotNull,
-      );
+      expect(plusOn(), isTrue);
     });
 
     testWidgets('Send a car opens with one car added', (tester) async {
@@ -314,9 +320,8 @@ void main() {
         locale: const Locale('fr'),
         width: 320,
       );
-      expect(find.text('Envoyer un colis ou une voiture'), findsOneWidget);
+      expect(find.text('Qu’envoyez-vous ?'), findsOneWidget);
       expect(find.text('Voiture'), findsWidgets);
-      expect(find.text('Ajouter une autre voiture'), findsOneWidget);
       expect(find.text('Oui, elle roule'), findsOneWidget);
       expect(find.text('Non, elle ne roule pas'), findsOneWidget);
       expect(tester.takeException(), isNull);

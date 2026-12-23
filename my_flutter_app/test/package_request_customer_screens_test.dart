@@ -12,6 +12,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/package_request_compare_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// The customer's package-request screens as a signed-in customer meets
 /// them: the form step by step, its checks and refusals, the sent page,
@@ -224,6 +225,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -231,6 +233,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),
@@ -285,12 +288,16 @@ String _totalOf(WidgetTester tester, String businessId) =>
 Future<FakePackageRequests> _toBusiness(
   WidgetTester tester, {
   int phones = 2,
+  int tvs = 0,
   RequestOptions? options,
 }) async {
   final fake = FakePackageRequests()..options = options ?? _bothBusinesses();
   await _pump(tester, _form(fake));
   await _tap(tester, 'request-mode:sea');
   await _addPhones(tester, phones);
+  for (var i = 0; i < tvs; i++) {
+    await _tap(tester, 'request-item-tv|fragile:plus');
+  }
   await _tap(tester, 'request-bring-in');
   if (phones > 0) await _tap(tester, 'request-business:$_atlanticId');
   return fake;
@@ -320,6 +327,8 @@ void main() {
       );
 
       await _tap(tester, 'request-mode:sea');
+      // One question per screen (1.0.51): the items alone, Next off until
+      // something is picked.
       expect(
         find.byKey(const ValueKey('request-item:phone|electronics')),
         findsOneWidget,
@@ -329,17 +338,19 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('request-barrels')), findsOneWidget);
-      expect(find.byKey(const Key('request-bring-in')), findsOneWidget);
-      // How it gets there is asked, but no business is compared before it is
-      // answered, and no day before a business is chosen.
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
+      expect(requestButtonEnabled('request-items-next'), isFalse);
       expect(find.byKey(const ValueKey('request-business:b1')), findsNothing);
       expect(find.byKey(const Key('request-sender-name')), findsNothing);
 
-      await _tap(tester, 'request-bring-in');
-      expect(find.byKey(const Key('request-add-items-hint')), findsOneWidget);
+      await _addPhones(tester, 1);
+      expect(requestButtonEnabled('request-items-next'), isTrue);
+      await tapRequestNext(tester);
+      // How it gets there, on its own screen: nothing compared yet.
+      expect(find.byKey(const Key('request-bring-in')), findsOneWidget);
       expect(find.byKey(const ValueKey('request-business:b1')), findsNothing);
 
-      await _addPhones(tester, 1);
+      await _tap(tester, 'request-bring-in');
       expect(find.byKey(const ValueKey('request-business:b1')), findsOneWidget);
       expect(find.byKey(const ValueKey('request-business:b2')), findsOneWidget);
       // Two businesses: the customer chooses; until then no day, no people.
@@ -418,13 +429,13 @@ void main() {
     testWidgets('a business with no price for an item says it will quote', (
       tester,
     ) async {
-      final fake = await _toBusiness(tester, phones: 0);
       // Only Baobab Cargo lists TVs.
-      await _tap(tester, 'request-item-tv|fragile:plus');
+      final fake = await _toBusiness(tester, phones: 0, tvs: 1);
       expect(_totalOf(tester, _baobabId), r'$120.00');
       expect(_totalOf(tester, _atlanticId), 'Sends you a price');
       // A phone Conakry Express can price: part of the total, one piece left.
       await _addPhones(tester, 1);
+      await _tap(tester, 'request-bring-in');
       expect(
         _totalOf(tester, _atlanticId),
         'Priced: Phone \$40.00\nThe business will send a price for: TV',
@@ -556,14 +567,16 @@ void main() {
     ) async {
       await _toBusiness(tester);
       await _tap(tester, 'request-mode:air');
-      // The two phones carry over; Baobab Cargo does not ship by air, and
-      // barrels are a sea service.
+      // The two phones carry over; barrels are a sea service.
+      expect(find.byKey(const Key('request-barrels')), findsNothing);
+      await _tap(tester, 'request-bring-in');
+      // Baobab Cargo does not ship by air.
       expect(find.byKey(const ValueKey('request-business:b2')), findsNothing);
       expect(find.byKey(const ValueKey('request-business:b1')), findsOneWidget);
-      expect(find.byKey(const Key('request-barrels')), findsNothing);
       expect(_totalOf(tester, _atlanticId), r'$120.00');
       // Back to Sea: both are offered again at their sea prices.
       await _tap(tester, 'request-mode:sea');
+      await _tap(tester, 'request-bring-in');
       expect(_totalOf(tester, _baobabId), r'$70.00');
       expect(_totalOf(tester, _atlanticId), r'about $80.00');
     });
@@ -632,32 +645,21 @@ void main() {
 
   group('Send a package: what is being sent', () {
     // Owner report 2026-12-12: "Add at least one piece" showed at the bottom
-    // with no item section in sight. Send now scrolls back up to it.
-    testWidgets('Send with no piece brings the item section back into view', (
+    // with no item section in sight. Since 1.0.51 the items are a screen of
+    // their own and Next waits for a piece, so nothing can be sent empty.
+    testWidgets('nothing picked: Next is off and the items stay', (
       tester,
     ) async {
       final fake = FakePackageRequests()..options = _response([_conakry()]);
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-mode:sea');
-      await _tap(tester, 'request-bring-in');
-      await _pickDay(tester, 'request-planned-day', '24');
-      await _tap(tester, 'request-window:10:00-12:00');
-      await _fillPeople(tester);
-      await _type(tester, 'request-sender-name', 'Awa Camara');
-      await _type(tester, 'request-sender-phone', '9175550188');
-      await _tap(tester, 'request-send');
+      expect(find.text('What are you sending?'), findsOneWidget);
+      expect(requestButtonEnabled('request-items-next'), isFalse);
+      await tester.tap(find.byKey(const Key('request-items-next')));
       await tester.pumpAndSettle();
-      expect(fake.of('submitPackageRequest'), isEmpty);
-      final title = find.text('What are you sending?');
-      expect(title, findsOneWidget);
-      final view = tester.getRect(find.byKey(const Key('request-form')));
-      final at = tester.getRect(title);
-      expect(
-        at.top >= view.top && at.bottom <= view.bottom,
-        isTrue,
-        reason: 'the item section is on screen after the refused Send',
-      );
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
       expect(find.byKey(const Key('request-add-else')), findsOneWidget);
+      expect(fake.of('submitPackageRequest'), isEmpty);
     });
 
     testWidgets('size buttons fill in the pounds and the total reads about', (
@@ -666,7 +668,6 @@ void main() {
       final fake = FakePackageRequests()..options = _bothBusinesses();
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-mode:sea');
-      await _tap(tester, 'request-bring-in');
       await _tap(tester, 'request-add-weight:clothing');
       expect(find.text('Weight (lb)'), findsOneWidget);
       await _tap(tester, 'request-size:0:suitcase');
@@ -674,6 +675,7 @@ void main() {
         find.byKey(const Key('request-weight:0')),
       );
       expect(field.controller!.text, '50');
+      await _tap(tester, 'request-bring-in');
       // 50 lb at $6/lb and $6.50/lb: weighed at the counter, so "about".
       expect(_totalOf(tester, _atlanticId), r'about $300.00');
       expect(_totalOf(tester, _baobabId), r'about $325.00');
@@ -682,9 +684,15 @@ void main() {
       bool selected(String id) => tester
           .widget<RequestPill>(find.byKey(Key('request-size:0:$id')))
           .selected;
+      // Back to the items, answers kept.
+      await reachRequestPart(
+        tester,
+        find.byKey(const Key('request-size:0:suitcase')),
+      );
       expect(selected('suitcase'), isTrue);
       await _type(tester, 'request-weight:0', '12,5');
       expect(selected('suitcase'), isFalse);
+      await _tap(tester, 'request-bring-in');
       expect(_totalOf(tester, _atlanticId), r'about $75.00');
       await _tap(tester, 'request-size:0:small_bag');
       expect(
@@ -694,6 +702,7 @@ void main() {
             .text,
         '10',
       );
+      await _tap(tester, 'request-bring-in');
       expect(_totalOf(tester, _atlanticId), r'about $60.00');
     });
 
@@ -703,8 +712,8 @@ void main() {
       final fake = FakePackageRequests()..options = _response([_conakry()]);
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-mode:sea');
-      await _tap(tester, 'request-bring-in');
       await _tap(tester, 'request-add-weight:clothing');
+      await _tap(tester, 'request-bring-in');
       await _pickDay(tester, 'request-planned-day', '24');
       await _tap(tester, 'request-window:10:00-12:00');
       await _fillPeople(tester);
@@ -728,7 +737,6 @@ void main() {
         _form(fake, picker: (_) async => PickedRequestPhoto(bytes)),
       );
       await _tap(tester, 'request-mode:sea');
-      await _tap(tester, 'request-bring-in');
       await _tap(tester, 'request-add-else');
       await _tap(tester, 'request-add-photo:0');
       await tester.tap(find.text('Choose from photos'));
@@ -736,6 +744,7 @@ void main() {
       expect(find.text('Photos: 1 of 5'), findsOneWidget);
       // Photos go up into the business folder when it is sent, not before.
       expect(fake.of('uploadPhoto'), isEmpty);
+      await _tap(tester, 'request-bring-in');
       await _pickDay(tester, 'request-planned-day', '24');
       await _tap(tester, 'request-window:10:00-12:00');
       await _fillPeople(tester);
@@ -967,9 +976,7 @@ void main() {
       tester,
     ) async {
       // Conakry Express has no TV price.
-      final fake = await _toBusiness(tester, phones: 1);
-      await _tap(tester, 'request-item-tv|fragile:plus');
-      await _tap(tester, 'request-business:$_atlanticId');
+      final fake = await _toBusiness(tester, phones: 1, tvs: 1);
       expect(
         find.text('You get Conakry Express’s price here in the app.'),
         findsOneWidget,
@@ -1015,9 +1022,10 @@ void main() {
       expect(find.byKey(const Key('request-see-prices')), findsOneWidget);
       expect(find.byKey(const ValueKey('request-business:b1')), findsNothing);
       expect(find.byKey(const Key('request-planned-day')), findsNothing);
-      // Checking nothing says what is missing.
-      await _tap(tester, 'request-see-prices');
-      expect(find.text('Enter the pickup address.'), findsOneWidget);
+      // No address yet: Continue waits for one (1.0.51).
+      expect(requestButtonEnabled('request-see-prices'), isFalse);
+      await _type(tester, 'request-pickup-address', '9 Elm St');
+      expect(requestButtonEnabled('request-see-prices'), isTrue);
     });
 
     testWidgets('the instant pickup fee joins each total', (tester) async {
@@ -1150,13 +1158,21 @@ void main() {
       expect(fake.of('submitPackageRequest'), isEmpty);
     });
 
-    testWidgets('a handoff nobody offers cannot be chosen', (tester) async {
+    testWidgets('a handoff nobody offers is hidden, not grayed', (
+      tester,
+    ) async {
       final fake = FakePackageRequests()..options = _options(collect: false);
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-mode:sea');
-      expect(find.text('Not offered by this business'), findsOneWidget);
-      await _tap(tester, 'request-collect');
-      expect(find.byKey(const Key('request-pickup-address')), findsNothing);
+      await _addPhones(tester, 1);
+      await tapRequestNext(tester);
+      // Customers tapped the grayed card again and again (12/22): one photo
+      // button and a short note instead.
+      expect(find.byKey(const Key('request-bring-in')), findsOneWidget);
+      expect(find.byKey(const Key('request-collect')), findsNothing);
+      expect(find.text('Not offered by this business'), findsNothing);
+      expect(find.byKey(const Key('request-no-pickup-note')), findsOneWidget);
+      expect(find.text('Tap the picture.'), findsOneWidget);
     });
   });
 
@@ -1242,6 +1258,10 @@ void main() {
       await _tap(tester, 'request-add-else');
       await _tap(tester, 'request-send');
       expect(fake.of('submitPackageRequest'), isEmpty);
+      // The first problem is on the items: Send opens that screen on it.
+      expect(find.text('Tell us what it is.'), findsOneWidget);
+      // The rest are said on the last screen.
+      await reachRequestPart(tester, find.byKey(const Key('request-send')));
       expect(
         find.text('Choose a day between today and 60 days from now.'),
         findsOneWidget,
@@ -1252,8 +1272,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Enter the receiver’s name.'), findsOneWidget);
-      expect(find.text('Tell us what it is.'), findsOneWidget);
-      expect(find.text('Check the highlighted fields.'), findsOneWidget);
     });
 
     testWidgets('the server\'s refusal is said in our words', (tester) async {
@@ -1272,6 +1290,10 @@ void main() {
       );
       // Still on the form, nothing lost.
       expect(find.byKey(const Key('request-form')), findsOneWidget);
+      await reachRequestPart(
+        tester,
+        find.byKey(const Key('request-item-phone|electronics:qty')),
+      );
       expect(
         find.byKey(const Key('request-item-phone|electronics:qty')),
         findsOneWidget,
@@ -1325,8 +1347,9 @@ void main() {
         expect(tester.takeException(), isNull);
         // Pickup, French, same width.
         await _tap(tester, 'request-collect');
-        await _tap(tester, 'request-see-prices');
-        expect(find.text('Indiquez l’adresse de collecte.'), findsOneWidget);
+        expect(find.text('Où viennent-ils le chercher ?'), findsOneWidget);
+        expect(find.text('Utiliser l’endroit où je suis'), findsOneWidget);
+        expect(requestButtonEnabled('request-see-prices'), isFalse);
         expect(tester.takeException(), isNull);
       },
     );
@@ -1674,8 +1697,7 @@ void main() {
       final fake = FakePackageRequests()
         ..options = _response([kiloBusiness()], business: link());
       await _pump(tester, _form(fake, slug: 'kilo'));
-      // No business here ships by air, so Sea is not asked.
-      await _tap(tester, 'request-bring-in');
+      // No business here ships by air, so Sea is not asked: the items first.
       return fake;
     }
 
@@ -1696,6 +1718,7 @@ void main() {
           '23',
         );
         // 23 kg at $7 a kilo, weighed at the counter.
+        await _tap(tester, 'request-bring-in');
         expect(_totalOf(tester, 'k1'), r'about $161.00');
       },
     );
@@ -1706,6 +1729,7 @@ void main() {
         await ownLink(tester);
         await _tap(tester, 'request-add-weight:clothing');
         await _type(tester, 'request-weight:0', '10');
+        await _tap(tester, 'request-bring-in');
         expect(_totalOf(tester, 'k1'), r'about $70.00');
         await _tap(tester, 'request-unit:0:lb');
         expect(find.text('Weight (lb)'), findsOneWidget);
@@ -1718,6 +1742,7 @@ void main() {
           '22',
         );
         // 22 lb is 10 kg on the business's list, to a tenth: $70.
+        await _tap(tester, 'request-bring-in');
         expect(_totalOf(tester, 'k1'), r'about $70.00');
       },
     );
@@ -1726,6 +1751,7 @@ void main() {
       final fake = await ownLink(tester);
       await _tap(tester, 'request-add-weight:clothing');
       await _tap(tester, 'request-size:0:suitcase');
+      await _tap(tester, 'request-bring-in');
       await _pickDay(tester, 'request-planned-day', '24');
       await _tap(tester, 'request-window:10:00-12:00');
       await _fillPeople(tester);
@@ -1743,6 +1769,7 @@ void main() {
       final fake = await ownLink(tester);
       await _tap(tester, 'request-add-weight:clothing');
       await _type(tester, 'request-weight:0', '901');
+      await _tap(tester, 'request-bring-in');
       await _pickDay(tester, 'request-planned-day', '24');
       await _tap(tester, 'request-window:10:00-12:00');
       await _fillPeople(tester);
@@ -1761,11 +1788,11 @@ void main() {
           ..options = _response([_baobab(), kiloBusiness()]);
         await _pump(tester, _form(fake));
         await _tap(tester, 'request-mode:sea');
-        await _tap(tester, 'request-bring-in');
         await _tap(tester, 'request-add-weight:clothing');
         expect(find.text('Weight (lb)'), findsOneWidget);
         expect(find.text('Suitcase · 50 lb'), findsOneWidget);
         await _tap(tester, 'request-size:0:suitcase');
+        await _tap(tester, 'request-bring-in');
         // 50 lb: $6.50 a pound at Baobab; 22.7 kg at $7 a kilo at Kilo Cargo.
         expect(_totalOf(tester, _baobabId), r'about $325.00');
         expect(_totalOf(tester, 'k1'), r'about $158.90');
@@ -1786,7 +1813,6 @@ void main() {
         );
       await _pump(tester, _form(fake, slug: 'conakry'));
       await _tap(tester, 'request-mode:sea');
-      await _tap(tester, 'request-bring-in');
       await _tap(tester, 'request-add-weight:clothing');
       expect(find.text('Weight (lb)'), findsOneWidget);
       expect(find.text('Up to 2 lb each'), findsOneWidget);
@@ -1801,7 +1827,6 @@ void main() {
         locale: const Locale('fr'),
         width: 320,
       );
-      await _tap(tester, 'request-bring-in');
       expect(find.text('Jusqu’à 2 kg chacun'), findsOneWidget);
       await _tap(tester, 'request-add-weight:clothing');
       expect(find.text('Poids (kg)'), findsOneWidget);

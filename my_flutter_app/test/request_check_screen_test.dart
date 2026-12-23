@@ -13,6 +13,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/request_check_card.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// The check before Send (docs/AI_REQUEST_CHECK.md) on the app's form: the
 /// card takes the place of Send, "Send anyway" is always there, one tap
@@ -95,6 +96,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   if (finder.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
       finder,
@@ -109,6 +111,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final finder = find.byKey(Key(key));
   if (finder.evaluate().isEmpty) {
     await tester.scrollUntilVisible(

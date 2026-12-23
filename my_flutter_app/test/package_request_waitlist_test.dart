@@ -12,6 +12,7 @@ import 'package:my_flutter_app/widgets/country_waitlist_form.dart';
 import 'package:my_flutter_app/widgets/package_form_clarity_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// "We're working on it": the country picker's Other countries, and the
 /// screen a country nobody ships to opens. Firebase is the fake service and a fake
@@ -89,6 +90,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -426,7 +428,8 @@ void main() {
       expect(find.byKey(const Key('request-form')), findsOneWidget);
       // Sea or Air is asked first; one tap answers.
       await _tap(tester, 'request-mode:sea');
-      expect(find.byKey(const Key('request-bring-in')), findsOneWidget);
+      // Then what is sent, on its own screen (1.0.51).
+      expect(find.byKey(const Key('request-item-grid')), findsOneWidget);
     });
 
     testWidgets('a rate limit and any other failure keep the form', (

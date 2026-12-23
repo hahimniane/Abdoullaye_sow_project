@@ -9,6 +9,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// "Is it electronic?" while the form is filled in
 /// (docs/AI_REQUEST_CHECK.md §9, owner 12/19): the question is right under
@@ -117,6 +118,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -124,6 +126,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final finder = find.byKey(Key(key));
   final inner = find.descendant(of: finder, matching: find.byType(TextField));
   final target = inner.evaluate().isEmpty ? finder : inner.first;
@@ -225,23 +228,14 @@ void main() {
     expect(sent, isNot(contains('Test Sender')));
     expect(sent, isNot(contains('9175177935')));
 
-    await _ready(tester);
-    // On a real phone's height, Send comes back to the question.
+    // On a real phone's height, Next (always at the bottom) is refused
+    // and comes back to the question (1.0.51: before, Send did).
     tester.view.physicalSize = const Size(375, 700);
     await tester.pumpAndSettle();
-    final send = find.byKey(const Key('request-send'));
-    await tester.scrollUntilVisible(
-      send,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.tap(find.byKey(const Key('request-items-next')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(send);
-    await tester.pumpAndSettle();
-    await tester.tap(send);
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('request-bring-in')), findsNothing);
     expect(fake.of('submitPackageRequest'), isEmpty);
-    expect(find.byKey(const Key('photo-reminder-without')), findsNothing);
     final shown = tester.getRect(_question);
     expect(shown.top, greaterThan(0));
     expect(shown.bottom, lessThan(700));
@@ -263,6 +257,7 @@ void main() {
 
     tester.view.physicalSize = const Size(375, 7000);
     await tester.pumpAndSettle();
+    await _ready(tester);
     await _tap(tester, 'request-send');
     expect(fake.of('submitPackageRequest'), isEmpty);
     expect(find.text('Write the price you paid.'), findsOneWidget);
@@ -292,9 +287,11 @@ void main() {
     final fake = _fake({'labtop dell': 'phone'});
     await _pump(tester, fake);
     await _other(tester, 'labtop dell');
-    // Touching the rest of the page is enough, the keyboard still up.
-    await _tap(tester, 'request-bring-in');
+    // Next is enough, the keyboard still up: the question stays on the
+    // items screen (1.0.51).
+    await _tap(tester, 'request-items-next');
     expect(find.text('Is this a phone?'), findsOneWidget);
+    expect(find.byKey(const Key('request-bring-in')), findsNothing);
     await tester.tap(find.text('Yes, another device'));
     await tester.pumpAndSettle();
     expect(_focused(tester, 'request-inside:0:paid:electronics'), isTrue);
@@ -432,8 +429,9 @@ void main() {
     expect(find.text('Oui, un téléphone'), findsOneWidget);
     expect(find.text('Oui, un autre appareil'), findsOneWidget);
     expect(find.text('Non'), findsOneWidget);
-    await _ready(tester);
-    await _tap(tester, 'request-send');
+    // Next is refused while it is open, said above Next.
+    await _tap(tester, 'request-items-next');
+    expect(find.byKey(const Key('request-bring-in')), findsNothing);
     expect(fake.of('submitPackageRequest'), isEmpty);
     expect(find.text('Répondez à la question pour envoyer.'), findsOneWidget);
     await tester.tap(find.text('Oui, un téléphone'));
@@ -444,7 +442,7 @@ void main() {
     expect(find.text('Un téléphone'), findsNothing);
   });
 
-  testWidgets('the field never left: Send asks, waits 3 seconds at most for '
+  testWidgets('the field never left: Next asks, waits 3 seconds at most for '
       'a slow answer, then the word list', (tester) async {
     final fake = _fake(const {});
     await _pump(tester, fake);
@@ -452,13 +450,15 @@ void main() {
     await _ready(tester);
     await _type(tester, 'request-inside:0:other', 'my phone');
     final hold = fake.hold['checkPackageRequestDraft'] = Completer<void>();
-    await tester.tap(find.byKey(const Key('request-send')));
+    await tester.tap(find.byKey(const Key('request-items-next')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 2900));
     expect(_question, findsNothing);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     expect(find.text('Is this a phone?'), findsOneWidget);
+    // It stays on the items screen with the question.
+    expect(find.byKey(const Key('request-bring-in')), findsNothing);
     expect(fake.of('submitPackageRequest'), isEmpty);
     // The late answer ("not electronic") leaves the question where it is.
     hold.complete();
@@ -466,22 +466,25 @@ void main() {
     expect(find.text('Is this a phone?'), findsOneWidget);
   });
 
-  testWidgets('a slow answer still opens the question, behind the photo '
-      'reminder too', (tester) async {
+  testWidgets('a slow answer still opens the question: Send comes back to '
+      'it', (tester) async {
     final fake = _fake({'aifone': 'phone'});
     await _pump(tester, fake);
     await _other(tester, 'riz');
     await _ready(tester);
     await _type(tester, 'request-inside:0:other', 'aifone');
     final hold = fake.hold['checkPackageRequestDraft'] = Completer<void>();
-    await tester.tap(find.byKey(const Key('request-send')));
+    await tester.tap(find.byKey(const Key('request-items-next')));
     await tester.pump();
+    // 3 seconds at most: Next moves on without the answer.
     await tester.pump(const Duration(milliseconds: 3100));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('request-bring-in')), findsOneWidget);
+    // The late answer opens the question; Send is refused and goes to it.
     hold.complete();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('photo-reminder-without')));
-    await tester.pumpAndSettle();
+    await _tap(tester, 'request-bring-in');
+    await _tap(tester, 'request-send');
     expect(fake.of('submitPackageRequest'), isEmpty);
     expect(find.text('Is this a phone?'), findsOneWidget);
   });
@@ -492,14 +495,15 @@ void main() {
     final fake = _fake({'labtop': 'laptop'}, businesses: 2);
     await _pump(tester, fake);
     await _other(tester, 'labtop');
-    await _tap(tester, 'request-bring-in');
-    await _receiver(tester);
+    // Refused at Next, before the businesses are asked.
+    await _tap(tester, 'request-items-next');
     expect(find.text('Is this a laptop?'), findsOneWidget);
-    await _tap(tester, 'ask-send');
+    expect(find.byKey(const Key('request-bring-in')), findsNothing);
     expect(fake.of('submitPackageRequest'), isEmpty);
-    expect(find.byKey(const Key('photo-reminder-without')), findsNothing);
     await tester.tap(find.text('No'));
     await tester.pumpAndSettle();
+    await _tap(tester, 'request-bring-in');
+    await _receiver(tester);
     await _tap(tester, 'ask-send');
     await tester.tap(find.byKey(const Key('photo-reminder-without')));
     await tester.pumpAndSettle();

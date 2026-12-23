@@ -10,6 +10,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// The simulator walk-through of "Send a package or a car" (2026-12-15): the
 /// request page prices what the list priced, a hand-over the business
@@ -105,6 +106,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   if (finder.evaluate().isEmpty) {
     // A short window builds only what is near: scroll down until it is.
     await tester.scrollUntilVisible(
@@ -120,6 +122,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),

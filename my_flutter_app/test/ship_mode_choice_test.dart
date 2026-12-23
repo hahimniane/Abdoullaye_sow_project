@@ -8,6 +8,7 @@ import 'package:my_flutter_app/services/ship_mode_choice.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// docs/SHIP_MODE_CHOICE.md: "How should it travel?" is asked every time, as
 /// two big photo buttons; one tap answers and moves on; a mode nobody offers
@@ -92,6 +93,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -106,7 +108,14 @@ Future<void> _pickCountry(WidgetTester tester, String search) async {
   await tester.pumpAndSettle();
 }
 
-final _movedOn = find.byKey(const Key('request-bring-in'));
+// One question per screen (1.0.51): answering moves on to the items screen.
+final _movedOn = find.byKey(const Key('request-item-grid'));
+
+/// Back from the items screen to the question, its answer kept.
+Future<void> _backToQuestion(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('request-step-back')));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('the rules', () {
@@ -219,9 +228,10 @@ void main() {
       await _pickCountry(tester, 'Guinea');
       await _tap(tester, 'request-mode:sea');
       expect(_movedOn, findsOneWidget);
+      // Back to the question: the answer is still marked.
+      await _backToQuestion(tester);
       expect(find.byKey(const Key('request-mode-tick:sea')), findsOneWidget);
       expect(find.byKey(const Key('request-mode-gap')), findsNothing);
-      // Back to the question: the answer is still marked.
       expect(find.byKey(const Key('request-mode-tick:air')), findsNothing);
     });
 
@@ -314,9 +324,10 @@ void main() {
       await _pickCountry(tester, 'Guinea');
       await _tap(tester, 'request-mode:air');
       await _tap(tester, 'request-gap-nearby:sierra-leone');
+      expect(_movedOn, findsOneWidget);
+      await _backToQuestion(tester);
       expect(find.byKey(const Key('request-mode-gap')), findsNothing);
       expect(find.byKey(const Key('request-mode-tick:air')), findsOneWidget);
-      expect(_movedOn, findsOneWidget);
       expect(find.text('Sierra Leone'), findsWidgets);
     });
 
@@ -325,9 +336,10 @@ void main() {
       await _pickCountry(tester, 'Guinea');
       await _tap(tester, 'request-mode:air');
       await _tap(tester, 'request-gap-other');
+      expect(_movedOn, findsOneWidget);
+      await _backToQuestion(tester);
       expect(find.byKey(const Key('request-mode-tick:sea')), findsOneWidget);
       expect(find.byKey(const Key('request-mode-gap')), findsNothing);
-      expect(_movedOn, findsOneWidget);
     });
 
     testWidgets('the sea wording, and French', (tester) async {
@@ -428,6 +440,7 @@ void main() {
       await _pump(tester, f, height: 800);
       final list = find.byType(Scrollable).first;
       Future<void> reach(String key) async {
+        await reachRequestPart(tester, find.byKey(Key(key)));
         await tester.scrollUntilVisible(
           find.byKey(Key(key)),
           200,
@@ -484,6 +497,7 @@ void main() {
       await _pump(tester, f, height: 800);
       final list = find.byType(Scrollable).first;
       Future<void> press(String key) async {
+        await reachRequestPart(tester, find.byKey(Key(key)));
         await tester.scrollUntilVisible(
           find.byKey(Key(key)),
           200,

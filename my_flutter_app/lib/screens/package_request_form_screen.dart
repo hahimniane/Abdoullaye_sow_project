@@ -32,6 +32,7 @@ import '../services/package_request_service.dart';
 import '../services/package_request_draft.dart';
 import '../services/package_requests.dart';
 import '../services/request_check.dart';
+import '../services/request_speech.dart';
 import '../services/to_us_route.dart' show ToUsAnswer, fromUsStarted;
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
@@ -53,6 +54,7 @@ import '../widgets/package_request_widgets.dart';
 import '../widgets/package_inside_picker.dart';
 import '../widgets/request_car_card.dart';
 import '../widgets/request_check_card.dart';
+import '../widgets/request_step_widgets.dart';
 import '../widgets/structured_address_fields.dart';
 import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
@@ -264,7 +266,17 @@ class PackageRequestFormScreen extends StatefulWidget {
     this.startWithCar = false,
     this.startWithBarrel = false,
     this.draftStore,
+    this.speaker,
+    this.openLink,
   });
+
+  /// Reads the question screens aloud (Listen); the phone's own voice when
+  /// null.
+  final RequestSpeaker? speaker;
+
+  /// Opens "Need help?" (Laawol's WhatsApp) outside the app; the phone's
+  /// browser / WhatsApp when null.
+  final RequestLinkOpener? openLink;
 
   /// Where the answers are kept on this device; `shared_preferences` when
   /// null.
@@ -450,6 +462,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   // settled within 3 s), and the timers that see to it.
   final _electronics = ElectronicsMemory();
   Future<void> _electronicsWait = Future.value();
+
+  /// Next on the items screen waits for "is it electronic?".
+  bool _itemsChecking = false;
   final _electronicsTimers = <Timer>{};
 
   /// "Show more" was tapped: every business is listed.
@@ -461,6 +476,82 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// No progress line on the "We're working on it" screen: it is not part of
   /// the path.
   bool _showProgress = true;
+
+  /// The screen the customer is on (one question per screen, 1.0.51); what
+  /// shows is this, settled against the answers ([settleRequestPage]).
+  RequestPage _page = RequestPage.where;
+
+  /// Country and Sea / Air are answered and somebody ships that way.
+  bool get _whereAnswered =>
+      _options != null &&
+      _countryId.isNotEmpty &&
+      _mode.isNotEmpty &&
+      _modeGap == null &&
+      _offered.isNotEmpty;
+
+  /// The country screen asks something: Sea / Air, or a country that can be
+  /// changed. Otherwise the form opens on the items and Back leaves.
+  bool get _whereHasQuestion =>
+      _options != null &&
+      (_modeAsked ||
+          canChangeCountry(
+            viaBusiness: _fromBusinessLink,
+            servedCount: _servedCountries.length,
+          ));
+
+  RequestPage _settledPage([RequestPage? wanted]) => settleRequestPage(
+    wanted ?? _page,
+    whereAnswered: _whereAnswered,
+    whereHasQuestion: _whereHasQuestion,
+    hasItems: _basket.pieceCount > 0,
+    handoff: _handoff,
+    pricesReady:
+        _handoff == requestHandoffBringIn ||
+        (_handoff == requestHandoffCollect && _quotesFresh),
+  );
+
+  /// On to [page] (a new screen opens at its top). Call inside or outside a
+  /// setState.
+  void _goTo(RequestPage page) {
+    if (!mounted) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_page == page) {
+      setState(() {});
+      return;
+    }
+    setState(() => _page = page);
+  }
+
+  /// Back one screen, answers kept.
+  void _goBack() {
+    final previous = previousRequestPage(
+      _settledPage(),
+      handoff: _handoff,
+      whereHasQuestion: _whereHasQuestion,
+    );
+    if (previous == null) {
+      Navigator.maybePop(context);
+      return;
+    }
+    AppHaptics.selection();
+    _goTo(previous);
+  }
+
+  /// The screen holding [key]: where a scroll back to it has to go first.
+  RequestPage _pageOfKey(GlobalKey key) {
+    if (key == _countryKey || key == _modeKey) return RequestPage.where;
+    if (key == _handoffKey) return RequestPage.handoff;
+    if (key == _pickupKey) return RequestPage.pickup;
+    if (key == _compareKey ||
+        key == _whenKey ||
+        key == _neededKey ||
+        key == _peopleKey ||
+        key == _checkKey) {
+      return RequestPage.rest;
+    }
+    // A piece's own anchor, or the items title.
+    return RequestPage.items;
+  }
 
   @override
   void initState() {
@@ -678,14 +769,17 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
 
   RequestStep _step = RequestStep.where;
 
-  /// The step last named to analytics: a name goes out once per change.
-  RequestStep? _trackedStep;
+  /// The screen last named to analytics: a name goes out once per change.
+  String? _trackedScreen;
 
-  /// "Send a package - items" etc. Fixed words only; no answers.
-  void _trackScreen() {
-    if (_trackedStep == _step) return;
-    _trackedStep = _step;
-    AppAnalytics.screen('Send a package - ${_step.name}');
+  /// "Send a package - items" etc., once per screen shown. Fixed words only;
+  /// no answers. Called once per build, after the screen is settled (it used
+  /// to fire twice a build, "where" then the real step, 12/22).
+  void _trackScreen(RequestPage page) {
+    final name = requestScreenName(page, _step);
+    if (_trackedScreen == name) return;
+    _trackedScreen = name;
+    AppAnalytics.screen('Send a package - $name');
   }
 
   String _computeScope() {
@@ -916,6 +1010,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       if (d.senderPhone.isNotEmpty) _senderPhone.text = d.senderPhone;
       if (d.receiverName.isNotEmpty) _receiverName.text = d.receiverName;
       if (d.receiverPhone.isNotEmpty) _receiverPhone.text = d.receiverPhone;
+      // Back on the screen it was kept at (settled: one the answers no
+      // longer reach is not opened).
+      _page = requestPageOfDraftStep(
+        d.step,
+        handoff: _handoff,
+        whereAnswered: d.countryId.isNotEmpty && d.mode.isNotEmpty,
+      );
     });
   }
 
@@ -1323,7 +1424,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _clear(const ['ship_mode_invalid']);
       if (goes) _pickMode(mode);
     });
-    if (goes) _scrollTo(_itemsKey);
+    // One tap answers and moves on: the items screen.
+    if (goes) _goTo(RequestPage.items);
   }
 
   /// The way out "send it to a nearby country": the country changes, the
@@ -1331,7 +1433,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   void _tapNearby(String countryId) {
     AppHaptics.selection();
     setState(() => _pickCountryId(countryId));
-    if (_mode.isNotEmpty) _scrollTo(_itemsKey);
+    if (_mode.isNotEmpty) _goTo(RequestPage.items);
   }
 
   /// Brings a part of the form into view once it is built.
@@ -1358,6 +1460,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     double alignment = 0.05,
     bool down = false,
   }) {
+    // One question per screen: the part may be on another screen, which
+    // opens at its top, so the walk goes down.
+    final page = _pageOfKey(key);
+    if (mounted && _settledPage() != page) {
+      setState(() => _page = page);
+      down = true;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       for (var step = 0; step < 24; step++) {
         if (!mounted || !_formScroll.hasClients) return;
@@ -1497,7 +1606,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (_modeAsked) {
       _scrollTo(_modeKey);
     } else if (_mode.isNotEmpty) {
-      _scrollTo(_itemsKey);
+      _goTo(RequestPage.items);
     }
   }
 
@@ -1605,20 +1714,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     });
   }
 
-  /// The prices land below the button that asked for them: bring them into
-  /// view, or the tap looks like it did nothing.
-  void _showComparison() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _compareKey.currentContext;
-      if (!mounted || target == null) return;
-      Scrollable.ensureVisible(
-        target,
-        alignment: 0.05,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    });
-  }
+  /// The prices are in: on to the last screen, which opens on them.
+  void _showComparison() => _goTo(RequestPage.rest);
 
   Future<void> _seePrices() async {
     if (_quoting) return;
@@ -1913,7 +2010,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// the error is not far above or below the button that was pressed.
   void _showFirstProblem(Iterable<String> reasons) {
     final section = firstProblemSection(reasons);
-    if (section == null) return;
+    if (section == null) {
+      // Guests are told "nobody picks up there" under the address, which
+      // is on its own screen since 1.0.51: go there.
+      if (_namesHidden &&
+          _handoff == requestHandoffCollect &&
+          reasons.contains('pickup_out_of_area')) {
+        _scrollBackTo(_pickupKey);
+      }
+      return;
+    }
     // An open "Is this a phone?" is the first thing to answer.
     if (_showElectronics()) return;
     // A phone with no price, or nobody said new or second hand: go to that
@@ -1937,7 +2043,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     }
     final key = switch (section) {
       RequestFormSection.items => _itemsKey,
-      RequestFormSection.handoff => _handoffKey,
+      // A pickup's problems (no address, nobody comes there) are on its
+      // address screen.
+      RequestFormSection.handoff =>
+        _handoff == requestHandoffCollect ? _pickupKey : _handoffKey,
       RequestFormSection.when => _whenKey,
       RequestFormSection.people => _peopleKey,
     };
@@ -2140,6 +2249,30 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       if (_electronicsQuestion(piece, l10n) != null) return piece;
     }
     return null;
+  }
+
+  /// Next on the items screen. Words under Other are asked "is it
+  /// electronic?" by Air when the field is left: Next waits for that
+  /// (3 s at most) and stays while the question is open, so it is never
+  /// left behind on a screen the customer has gone past.
+  Future<void> _itemsNext() async {
+    if (_itemsChecking) return;
+    AppHaptics.selection();
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_checkOn && _mode == 'air') {
+      _askElectronics();
+      setState(() => _itemsChecking = true);
+      try {
+        // (Future.wait underneath: made a plain Future<void> to time out.)
+        await _electronicsWait
+            .then<void>((_) {})
+            .timeout(checkWait, onTimeout: () {});
+      } finally {
+        if (mounted) setState(() => _itemsChecking = false);
+      }
+      if (!mounted || _stopAtElectronics()) return;
+    }
+    _goTo(RequestPage.handoff);
   }
 
   /// Scrolls to the open "Is this a phone?"; false when there is none.
@@ -2548,29 +2681,86 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _queueDraftSave();
     }
 
-    return RequestTapTargets(
-      child: Scaffold(
-        backgroundColor: AppColors.cream,
-        body: Column(
-          children: [
-            RequestPageHeader(
-              title: _carsAnywhere
-                  ? l10n.odrSendPackageOrCar
-                  : l10n.prqSendPackage,
-              subtitle: business?.name,
-              bottom: formShown && _showProgress
-                  ? Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.xs),
-                      child: RequestProgressBar(progress: _progress),
-                    )
-                  : null,
-            ),
-            Expanded(child: body),
-          ],
+    // The question screens (items, handoff, pickup address) are whole
+    // screens of their own: their own back, step and Listen at the top.
+    final page = formShown ? _page : RequestPage.where;
+    final ownScreen =
+        page == RequestPage.items ||
+        page == RequestPage.handoff ||
+        page == RequestPage.pickup;
+    // Back (the header's arrow, Android's back) goes one screen back with
+    // the answers kept; only the first screen leaves the form.
+    final back = formShown
+        ? previousRequestPage(
+            page,
+            handoff: _handoff,
+            whereHasQuestion: _whereHasQuestion,
+          )
+        : null;
+    return PopScope(
+      canPop: back == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBack();
+      },
+      child: RequestTapTargets(
+        child: Scaffold(
+          backgroundColor: ownScreen ? AppColors.paper : AppColors.cream,
+          body: ownScreen
+              ? body
+              : Column(
+                  children: [
+                    RequestPageHeader(
+                      title: _carsAnywhere
+                          ? l10n.odrSendPackageOrCar
+                          : l10n.prqSendPackage,
+                      subtitle: business?.name,
+                      bottom: formShown && _showProgress
+                          ? Padding(
+                              padding: const EdgeInsets.only(
+                                right: AppSpacing.xs,
+                              ),
+                              child: RequestProgressBar(progress: _progress),
+                            )
+                          : null,
+                    ),
+                    Expanded(child: body),
+                  ],
+                ),
         ),
       ),
     );
   }
+
+  /// The place of [step] on the path; a step the path skips keeps the
+  /// handoff's number.
+  RequestProgress _progressOf(RequestStep step) =>
+      requestProgressOf(
+        step,
+        viaBusiness: _fromBusinessLink,
+        namesHidden: _namesHidden,
+      ) ??
+      requestProgressOf(
+        RequestStep.handoff,
+        viaBusiness: _fromBusinessLink,
+        namesHidden: _namesHidden,
+      ) ??
+      const RequestProgress(3, 6);
+
+  /// The kept-draft offer and the note at the top, on whichever screen shows.
+  List<Widget> _notes() => [
+    if (_offeredDraft case final draft?)
+      RequestDraftBanner(
+        hadPhotos: draft.hadPhotos,
+        onContinue: () => _applyDraft(draft),
+        onStartOver: _startOver,
+      ),
+    if (_topNote.isNotEmpty)
+      RequestBanner(
+        key: const Key('request-top-note'),
+        text: _topNote,
+        icon: Icons.info_outline,
+      ),
+  ];
 
   Widget _form(AppLocalizations l10n) {
     final options = _options!;
@@ -2586,16 +2776,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final waitlist = !_fromBusinessLink && needsWaitlist(options, _countryId);
     final gap = waitlist ? null : _modeGap;
     _showProgress = !waitlist && gap == null;
-    final countryOptions = _countryOptions;
-    _step = RequestStep.where;
-    _trackScreen();
-    _progress =
-        requestProgressOf(
-          RequestStep.where,
-          viaBusiness: _fromBusinessLink,
-          namesHidden: _namesHidden,
-        ) ??
-        const RequestProgress(1, 6);
+    if (waitlist || gap != null) {
+      _page = RequestPage.where;
+      _step = RequestStep.where;
+      _progress = _progressOf(RequestStep.where);
+      _trackScreen(RequestPage.where);
+    }
     // Nobody ships there yet, or not the way picked (Air, and only boats go
     // there; 12/21): a screen of its own, not a form squeezed under the
     // country list (docs/COUNTRY_WAITLIST.md). A missing way keeps the ways
@@ -2639,41 +2825,115 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         ),
       );
     }
-    return ListView(
-      key: const Key('request-form'),
-      controller: _formScroll,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        48,
-      ),
+    // One question per screen (1.0.51): the screen asked for, as far as the
+    // answers reach.
+    final page = _settledPage();
+    _page = page;
+    final Widget shown;
+    switch (page) {
+      case RequestPage.where:
+        _step = RequestStep.where;
+        _progress = _progressOf(RequestStep.where);
+        _trackScreen(page);
+        shown = _wherePage(l10n, countryName);
+      case RequestPage.items:
+        _step = RequestStep.items;
+        _progress = _progressOf(RequestStep.items);
+        _trackScreen(page);
+        shown = _itemsPage(l10n, countryName);
+      case RequestPage.handoff:
+        _step = RequestStep.handoff;
+        _progress = _progressOf(RequestStep.handoff);
+        _trackScreen(page);
+        shown = _handoffPage(l10n);
+      case RequestPage.pickup:
+        _step = RequestStep.handoff;
+        _progress = _progressOf(RequestStep.handoff);
+        _trackScreen(page);
+        shown = _pickupPage(l10n);
+      case RequestPage.rest:
+        shown = _restPage(l10n, countryName);
+    }
+    // A screen of its own: it opens at its top, with its own scroll.
+    return KeyedSubtree(
+      key: ValueKey('request-page:${page.name}'),
+      child: shown,
+    );
+  }
+
+  /// "Where is it going?" and "How should it travel?", with Next once both
+  /// are answered (coming back here keeps them).
+  Widget _wherePage(AppLocalizations l10n, String countryName) {
+    final countryOptions = _countryOptions;
+    return Column(
       children: [
-        if (_offeredDraft case final draft?)
-          RequestDraftBanner(
-            hadPhotos: draft.hadPhotos,
-            onContinue: () => _applyDraft(draft),
-            onStartOver: _startOver,
+        Expanded(
+          child: ListView(
+            key: const Key('request-form'),
+            controller: _formScroll,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              48,
+            ),
+            children: [
+              ..._notes(),
+              RequestSectionTitle(l10n.prqStepCountry),
+              KeyedSubtree(
+                key: _countryKey,
+                child: _countryPart(l10n, countryName),
+              ),
+              if (_countryId.isNotEmpty && countryOptions.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.md),
+                  child: Text(
+                    l10n.prqNoBusinesses,
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
+                ),
+              if (_modeAsked) ..._modeStep(l10n, countryName),
+              if (_countryId.isNotEmpty &&
+                  _mode.isNotEmpty &&
+                  _modeGap == null &&
+                  countryOptions.isNotEmpty &&
+                  _offered.isEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  _mode == 'air'
+                      ? l10n.smcGapAir(countryName)
+                      : l10n.smcGapSea(countryName),
+                  key: const Key('request-no-business-mode'),
+                  style: const TextStyle(color: AppColors.muted),
+                ),
+              ],
+            ],
           ),
-        if (_topNote.isNotEmpty)
-          RequestBanner(
-            key: const Key('request-top-note'),
-            text: _topNote,
-            icon: Icons.info_outline,
-          ),
-        RequestSectionTitle(l10n.prqStepCountry),
-        KeyedSubtree(key: _countryKey, child: _countryPart(l10n, countryName)),
-        if (_countryId.isNotEmpty && countryOptions.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.md),
-            child: Text(
-              l10n.prqNoBusinesses,
-              style: const TextStyle(color: AppColors.muted),
+        ),
+        if (_whereAnswered)
+          Container(
+            decoration: const BoxDecoration(
+              color: AppColors.paper,
+              border: Border(top: BorderSide(color: AppColors.hairline)),
+            ),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.md,
+            ),
+            child: SafeArea(
+              top: false,
+              child: RequestPrimaryButton(
+                key: const Key('request-where-next'),
+                label: l10n.next,
+                onTap: () {
+                  AppHaptics.selection();
+                  _goTo(RequestPage.items);
+                },
+              ),
             ),
           ),
-        if (_modeAsked) ..._modeStep(l10n, countryName),
-        if (_countryId.isNotEmpty && _mode.isNotEmpty && _modeGap == null)
-          ..._afterMode(l10n, countryName),
       ],
     );
   }
@@ -2736,22 +2996,46 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     );
   }
 
-  /// After a tap on "Bring it in" / "Collect from me" (one tap answers, like
-  /// the Sea / Air photo buttons): Bring it in moves on to the prices at
-  /// once; Collect stays on its pickup address until it is in, then asks
-  /// for the pickup prices (which come into view).
-  void _afterHandoffTap() {
+  /// A tap on "I drop it off" / "They pick it up": the answer, and what it
+  /// clears of the other way.
+  void _chooseHandoff(String way) {
+    setState(() {
+      if (way == requestHandoffBringIn) {
+        _pickupAddress.clear();
+        _pickupAddressValue = StructuredAddress.empty;
+        _pickupNote.clear();
+        _pickupDate = '';
+        _pickupWindow = '';
+        _quotes = null;
+        _quotesAddress = '';
+      } else {
+        _plannedDate = '';
+        _plannedWindow = '';
+      }
+      _handoff = way;
+      _clear(const ['handoff_invalid']);
+      _reconcileBusiness();
+    });
+    _afterHandoffTap(way);
+  }
+
+  /// One tap answers (like the Sea / Air photo buttons): "I drop it off"
+  /// moves on to the prices at once; "They pick it up" opens its address
+  /// screen, or, with the address in, asks for the pickup prices.
+  void _afterHandoffTap(String way) {
     AppHaptics.selection();
+    AppAnalytics.capture(AnalyticsEvent.handoffTapped, {'choice': way});
     final tap = handoffTap(
       handoff: _handoff,
       pickupAddressReady: _composedAddress.isNotEmpty,
       hasItems: _basket.pieceCount > 0,
     );
     if (tap == HandoffTap.stay) {
-      if (_handoff == requestHandoffCollect) _scrollTo(_pickupKey);
+      if (_handoff == requestHandoffCollect) _goTo(RequestPage.pickup);
       return;
     }
     if (_handoff == requestHandoffCollect && !_quotesFresh) {
+      _goTo(RequestPage.pickup);
       unawaited(_seePrices());
       return;
     }
@@ -2774,25 +3058,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     ];
   }
 
-  List<Widget> _afterMode(AppLocalizations l10n, String countryName) {
-    final offered = _offered;
-    if (offered.isEmpty) {
-      return [
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          _mode == 'air'
-              ? l10n.smcGapAir(countryName)
-              : l10n.smcGapSea(countryName),
-          key: const Key('request-no-business-mode'),
-          style: const TextStyle(color: AppColors.muted),
-        ),
-      ];
-    }
+  /// The last screen: the companies (or "ask everyone"), the day, the
+  /// people and Send, as one page as before.
+  Widget _restPage(AppLocalizations l10n, String countryName) {
     final locale = dateLocaleOf(context);
-    final rows = _handoff.isEmpty ? const <ComparisonRow>[] : _rows;
-    final shown = _handoff.isEmpty
-        ? const <ComparisonRow>[]
-        : _visibleRows(_shownRows(rows));
+    final rows = _rows;
+    final shown = _visibleRows(_shownRows(rows));
     final asking = _askActive(shown);
     var picked = const <ComparisonRow>[];
     if (asking) {
@@ -2820,41 +3091,39 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       whenAnswered: whenAnswered,
       namesHidden: _namesHidden,
     );
-    _trackScreen();
+    _trackScreen(RequestPage.rest);
     // One total for the whole flow: a skipped day-and-time keeps its number.
-    _progress =
-        requestProgressOf(
-          _step,
-          viaBusiness: _fromBusinessLink,
-          namesHidden: _namesHidden,
-        ) ??
-        requestProgressOf(
-          RequestStep.handoff,
-          viaBusiness: _fromBusinessLink,
-          namesHidden: _namesHidden,
-        ) ??
-        const RequestProgress(3, 6);
-    return [
-      ..._itemsStep(l10n, countryName),
-      ..._handoffStep(l10n, offered),
-      if (_namesHidden)
-        ..._askEveryone(l10n, rows)
-      else if (_handoff.isNotEmpty)
-        ..._compareStep(
-          l10n,
-          rows,
-          chosen,
-          locale,
-          shown,
-          asking,
-          picked,
-          countryName,
-        ),
-      if (chosen != null) ..._whenStep(l10n, chosen, locale),
-      if (chosen != null) ..._peopleAndSend(l10n, chosen),
-      if (asking && picked.length >= askMinBusinesses)
-        ..._peopleAndSend(l10n, picked.first, askRows: picked),
-    ];
+    _progress = _progressOf(_step);
+    return ListView(
+      key: const Key('request-form'),
+      controller: _formScroll,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        48,
+      ),
+      children: [
+        ..._notes(),
+        if (_namesHidden)
+          ..._askEveryone(l10n, rows)
+        else
+          ..._compareStep(
+            l10n,
+            rows,
+            chosen,
+            locale,
+            shown,
+            asking,
+            picked,
+            countryName,
+          ),
+        if (chosen != null) ..._whenStep(l10n, chosen, locale),
+        if (chosen != null) ..._peopleAndSend(l10n, chosen),
+        if (asking && picked.length >= askMinBusinesses)
+          ..._peopleAndSend(l10n, picked.first, askRows: picked),
+      ],
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -2866,88 +3135,305 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   bool get _barrelPriceHidden =>
       _mode == 'sea' && _offered.any((o) => o.barrelPriceHidden);
 
-  List<Widget> _itemsStep(AppLocalizations l10n, String countryName) {
+  /// "What are you sending?": a big picture per kind of thing, two by two;
+  /// a tap adds one, a picked one shows "− count +". What a piece needs
+  /// (a box's size and photo, a weight, a car, what is inside) is asked
+  /// under the pictures as before. Next once something is picked.
+  Widget _itemsPage(AppLocalizations l10n, String countryName) {
     final catalog = _theCatalog;
     final canAdd = _canAddPiece;
-    return [
-      KeyedSubtree(key: _itemsKey, child: RequestSectionTitle(l10n.prqPieces)),
-      Text(
-        _namesHidden
-            ? l10n.hbnItemsIntro
-            : _barrelPriceHidden
-            ? l10n.hbnItemsIntroBarrel
-            : l10n.spkItemsIntro(countryName),
-        key: const Key('request-items-intro'),
-        style: const TextStyle(
-          fontSize: 14,
-          height: 1.4,
-          color: AppColors.muted,
+    final air = _mode == 'air';
+    final language = _language;
+    final tiles = <Widget>[];
+    final picked = <String>[];
+    final names = <String>[];
+    void tile({
+      required Key key,
+      required String label,
+      String? note,
+      required Widget picture,
+      required int count,
+      required ValueChanged<int> onChanged,
+      required Key addKey,
+      required String keyPrefix,
+      required int max,
+    }) {
+      names.add(label);
+      if (count > 0) picked.add('$label × $count');
+      tiles.add(
+        RequestItemTile(
+          key: key,
+          label: label,
+          note: note,
+          picture: picture,
+          quantity: count,
+          max: max,
+          onChanged: onChanged,
+          addKey: addKey,
+          keyPrefix: keyPrefix,
         ),
+      );
+    }
+
+    // At 0 the whole picture is the old row's "+" (its key too).
+    Key plusOrAdd(String prefix, int count) =>
+        Key(count == 0 ? '$prefix:plus' : '$prefix:add');
+
+    if (catalog.barrel) {
+      tile(
+        key: const Key('request-barrels'),
+        label: l10n.prqKindBarrel,
+        note: _namesHidden || _barrelPriceHidden
+            ? l10n.hbnPriceAfterSend
+            : l10n.spkBarrelRowNote,
+        picture: RequestItemPicture(
+          key: const Key('request-picture:barrel'),
+          asset: boxSizeAsset('barrel'),
+          size: 64,
+        ),
+        count: _barrels,
+        max: canAdd ? requestMaxQuantity : _barrels,
+        addKey: plusOrAdd('request-barrels', _barrels),
+        keyPrefix: 'request-barrels',
+        onChanged: (n) => setState(() {
+          _barrels = n;
+          _clear(const ['pieces_required']);
+        }),
+      );
+    }
+    if (!air) {
+      tile(
+        key: const Key('request-box-tile'),
+        label: l10n.boxFormTitle,
+        picture: RequestItemPicture(
+          key: const Key('request-picture:boxes'),
+          asset: boxSizeAsset('medium'),
+          size: 64,
+        ),
+        count: _boxes.length,
+        max: canAdd ? requestMaxPieces : _boxes.length,
+        addKey: const Key('request-add-box'),
+        keyPrefix: 'request-boxes',
+        onChanged: (n) => setState(() {
+          if (n > _boxes.length) {
+            _boxes.add(_BoxLine());
+            _clear(const ['pieces_required']);
+          } else if (n < _boxes.length) {
+            _boxes.removeLast();
+          }
+        }),
+      );
+    }
+    if (_carsOk) {
+      tile(
+        key: const Key('request-car-tile'),
+        // The app has no drawing of a car: its icon, in the same frame.
+        label: l10n.odrCarTitle,
+        picture: const RequestItemPicture(
+          key: Key('request-picture:car'),
+          icon: Icons.directions_car_filled,
+          size: 64,
+        ),
+        count: _cars.length,
+        max: canAdd && !_busy ? maxRequestCars : _cars.length,
+        addKey: const Key('request-add-car'),
+        keyPrefix: 'request-cars',
+        onChanged: (n) => setState(() {
+          if (n > _cars.length) {
+            _cars.add(_CarLine());
+            _clear(const ['pieces_required']);
+          } else if (n < _cars.length) {
+            _cars.removeLast().vin.dispose();
+            _clear([
+              'car_invalid',
+              'car_vin_invalid',
+              'too_many_cars',
+              if (_cars.every((c) => c.photos.isNotEmpty)) 'car_photo_required',
+            ]);
+          }
+          _reconcileBusiness();
+        }),
+      );
+    }
+    for (final item in catalog.items) {
+      final count = _qty[item.key] ?? 0;
+      tile(
+        key: ValueKey('request-item:${item.key}'),
+        label: item.label,
+        note: item.includedLb > 0
+            ? (catalog.weightUnit == 'kg'
+                  ? l10n.spkUpToKgEach(priceLbText(item.includedLb))
+                  : l10n.spkUpToLbEach(priceLbText(item.includedLb)))
+            : null,
+        picture: const RequestItemPicture(
+          icon: Icons.inventory_2_outlined,
+          size: 64,
+        ),
+        count: count,
+        // A listed item is one piece whatever its number.
+        max: count > 0 || canAdd ? requestMaxQuantity : 0,
+        addKey: plusOrAdd('request-item-${item.key}', count),
+        keyPrefix: 'request-item-${item.key}',
+        onChanged: (n) => setState(() {
+          if (n <= 0) {
+            _qty.remove(item.key);
+          } else {
+            _qty[item.key] = n;
+          }
+          _clear(const ['pieces_required', 'quantity_invalid']);
+        }),
+      );
+    }
+    for (final id in catalog.perLbCategoryIds) {
+      final count = _weights.where((w) => w.categoryId == id).length;
+      tile(
+        key: Key('request-weight-tile:$id'),
+        label: priceCategoryOf(id)?.label(language) ?? id,
+        picture: const RequestItemPicture(icon: Icons.scale_outlined, size: 64),
+        count: count,
+        max: canAdd ? requestMaxPieces : count,
+        addKey: Key('request-add-weight:$id'),
+        keyPrefix: 'request-weights:$id',
+        onChanged: (n) => setState(() {
+          if (n > count) {
+            _weights.add(_WeightLine(id, catalog.weightUnit));
+            _clear(const ['pieces_required']);
+          } else if (n < count) {
+            final at = _weights.lastIndexWhere((w) => w.categoryId == id);
+            if (at >= 0) _weights.removeAt(at).controller.dispose();
+          }
+        }),
+      );
+    }
+    tile(
+      key: const Key('request-else-tile'),
+      // By Air these are packages (a box); by Sea anything else (a TV, as
+      // on the website).
+      label: air ? l10n.insPackagesTitle : l10n.spkElseTitle,
+      picture: air
+          ? RequestItemPicture(
+              key: const Key('request-picture:else'),
+              asset: boxSizeAsset('medium'),
+              size: 64,
+            )
+          : const RequestItemPicture(
+              key: Key('request-picture:else'),
+              icon: Icons.tv,
+              size: 64,
+            ),
+      count: _others.length,
+      max: canAdd ? requestMaxPieces : _others.length,
+      addKey: const Key('request-add-else'),
+      keyPrefix: 'request-else',
+      onChanged: (n) => setState(() {
+        if (n > _others.length) {
+          _others.add(_ElsePiece());
+          _clear(const ['pieces_required']);
+        } else if (n < _others.length) {
+          _others.removeLast().dispose();
+        }
+      }),
+    );
+
+    final hasItems = _basket.pieceCount > 0;
+    final title = l10n.prqPieces;
+    return RequestStepPage(
+      progress: _progress,
+      title: title,
+      line: l10n.sqsItemsLine,
+      speech: speechText([title, l10n.sqsItemsSpeech, ...names]),
+      onBack: _goBack,
+      scrollController: _formScroll,
+      speaker: widget.speaker,
+      openLink: widget.openLink,
+      helpStep: 'items',
+      bottom: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '${l10n.sqsSending} '),
+                TextSpan(
+                  text: picked.isEmpty ? l10n.sqsNothingYet : picked.join(', '),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ],
+            ),
+            key: const Key('request-items-summary'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, color: AppColors.muted),
+          ),
+          // A refused Send (or Next) that landed here says why, above Next.
+          if (_banner.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              _banner,
+              key: const Key('request-items-banner'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.errorRed,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          RequestPrimaryButton(
+            key: const Key('request-items-next'),
+            label: l10n.next,
+            busy: _itemsChecking,
+            onTap: hasItems && !_itemsChecking ? _itemsNext : null,
+          ),
+        ],
       ),
-      if (_mode == 'air' &&
-          catalog.items.isEmpty &&
-          !catalog.barrel &&
-          catalog.perLbCategoryIds.isEmpty &&
-          !_carsOk)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            l10n.pfcAirOnlyNote,
-            key: const Key('request-air-only-note'),
-            style: const TextStyle(
-              fontSize: 13,
-              height: 1.4,
-              color: AppColors.ink,
+      children: [
+        SizedBox.shrink(key: _itemsKey),
+        ..._notes(),
+        if (_mode == 'air' &&
+            catalog.items.isEmpty &&
+            !catalog.barrel &&
+            catalog.perLbCategoryIds.isEmpty &&
+            !_carsOk)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Text(
+              l10n.pfcAirOnlyNote,
+              key: const Key('request-air-only-note'),
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: AppColors.ink,
+              ),
             ),
           ),
-        ),
-      const SizedBox(height: AppSpacing.sm),
-      for (final item in catalog.items)
-        RequestCatalogRow(
-          key: ValueKey('request-item:${item.key}'),
-          keyPrefix: 'request-item-${item.key}',
-          title: item.label,
-          note: item.includedLb > 0
-              ? (catalog.weightUnit == 'kg'
-                    ? l10n.spkUpToKgEach(priceLbText(item.includedLb))
-                    : l10n.spkUpToLbEach(priceLbText(item.includedLb)))
-              : null,
-          quantity: _qty[item.key] ?? 0,
-          max: (_qty[item.key] ?? 0) > 0 || canAdd ? requestMaxQuantity : 0,
-          onChanged: (n) => setState(() {
-            if (n <= 0) {
-              _qty.remove(item.key);
-            } else {
-              _qty[item.key] = n;
-            }
-            _clear(const ['pieces_required', 'quantity_invalid']);
-          }),
-        ),
-      if (catalog.barrel)
-        RequestCatalogRow(
-          key: const Key('request-barrels'),
-          keyPrefix: 'request-barrels',
-          title: l10n.prqKindBarrel,
-          note: _namesHidden || _barrelPriceHidden
-              ? l10n.hbnPriceAfterSend
-              : l10n.spkBarrelRowNote,
-          leading: RequestItemPicture(
-            key: const Key('request-picture:barrel'),
-            asset: boxSizeAsset('barrel'),
-            size: 48,
+        RequestItemGrid(tiles: tiles),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          _namesHidden
+              ? l10n.hbnItemsIntro
+              : _barrelPriceHidden
+              ? l10n.hbnItemsIntroBarrel
+              : l10n.spkItemsIntro(countryName),
+          key: const Key('request-items-intro'),
+          style: const TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: AppColors.muted,
           ),
-          quantity: _barrels,
-          max: canAdd ? requestMaxQuantity : _barrels,
-          onChanged: (n) => setState(() {
-            _barrels = n;
-            _clear(const ['pieces_required']);
-          }),
         ),
-      if (_mode != 'air') ..._boxesStep(l10n),
-      if (catalog.perLbCategoryIds.isNotEmpty) ..._byWeight(l10n, catalog),
-      if (_carsOk) ..._carsStep(l10n),
-      ..._elsePieces(l10n),
-    ];
+        if (_boxes.isNotEmpty) ..._boxesStep(l10n),
+        if (_weights.isNotEmpty) ..._byWeight(l10n, catalog),
+        if (_cars.isNotEmpty || _errors.contains('too_many_cars'))
+          ..._carsStep(l10n),
+        if (_others.isNotEmpty) ..._elsePieces(l10n),
+      ],
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -2987,13 +3473,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   List<Widget> _boxesStep(AppLocalizations l10n) {
     final language = _language;
     return [
-      RequestSectionTitle(
-        l10n.boxFormTitle,
-        leading: RequestItemPicture(
-          key: const Key('request-picture:boxes'),
-          asset: boxSizeAsset('medium'),
-        ),
-      ),
+      RequestSectionTitle(l10n.boxFormTitle),
       Text(
         l10n.boxFormHint,
         style: const TextStyle(
@@ -3003,22 +3483,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         ),
       ),
       const SizedBox(height: AppSpacing.sm),
+      // One more box: the + on its picture above.
       for (var i = 0; i < _boxes.length; i++)
         _boxEditor(l10n, i, _boxes[i], language),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          key: const Key('request-add-box'),
-          onPressed: _canAddPiece
-              ? () => setState(() {
-                  _boxes.add(_BoxLine());
-                  _clear(const ['pieces_required']);
-                })
-              : null,
-          icon: const Icon(Icons.add, size: 18),
-          label: Text(l10n.boxFormAdd),
-        ),
-      ),
     ];
   }
 
@@ -3196,27 +3663,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           color: AppColors.muted,
         ),
       ),
-      const SizedBox(height: AppSpacing.sm),
-      Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [
-          for (final id in catalog.perLbCategoryIds)
-            RequestPill(
-              key: Key('request-add-weight:$id'),
-              label: l10n.spkAddWeight(
-                priceCategoryOf(id)?.label(language) ?? id,
-              ),
-              selected: false,
-              onTap: !_canAddPiece
-                  ? () {}
-                  : () => setState(() {
-                      _weights.add(_WeightLine(id, catalog.weightUnit));
-                      _clear(const ['pieces_required']);
-                    }),
-            ),
-        ],
-      ),
+      // One more: the + on its picture above.
       const SizedBox(height: AppSpacing.sm),
       for (var i = 0; i < _weights.length; i++)
         _weightEditor(l10n, i, _weights[i], language),
@@ -3348,14 +3795,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
 
   List<Widget> _carsStep(AppLocalizations l10n) {
     return [
-      // The app has no drawing of a car: its icon, in the same frame.
-      RequestSectionTitle(
-        l10n.odrCarTitle,
-        leading: const RequestItemPicture(
-          key: Key('request-picture:car'),
-          icon: Icons.directions_car_filled,
-        ),
-      ),
+      RequestSectionTitle(l10n.odrCarTitle),
       Text(
         l10n.odrCarHint,
         key: const Key('request-cars-hint'),
@@ -3399,21 +3839,6 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             _reconcileBusiness();
           }),
         ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          key: const Key('request-add-car'),
-          icon: const Icon(Icons.add, size: 18),
-          onPressed: _canAddPiece && _cars.length < maxRequestCars && !_busy
-              ? () => setState(() {
-                  _cars.add(_CarLine());
-                  _clear(const ['pieces_required']);
-                  _reconcileBusiness();
-                })
-              : null,
-          label: Text(_cars.isEmpty ? l10n.odrAddCar : l10n.odrAddAnotherCar),
-        ),
-      ),
       if (_errorFor(l10n, const ['too_many_cars']) case final String e)
         Padding(
           padding: const EdgeInsets.only(top: 5, left: 4),
@@ -3428,20 +3853,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   List<Widget> _elsePieces(AppLocalizations l10n) {
     final air = _mode == 'air';
     return [
-      RequestSectionTitle(
-        air ? l10n.insPackagesTitle : l10n.spkElseTitle,
-        // By Air these are packages (a box); by Sea anything else (a TV, as
-        // on the website).
-        leading: air
-            ? RequestItemPicture(
-                key: const Key('request-picture:else'),
-                asset: boxSizeAsset('medium'),
-              )
-            : const RequestItemPicture(
-                key: Key('request-picture:else'),
-                icon: Icons.tv,
-              ),
-      ),
+      RequestSectionTitle(air ? l10n.insPackagesTitle : l10n.spkElseTitle),
       Text(
         air ? l10n.insPackagesNote : l10n.insSeaNote,
         style: const TextStyle(
@@ -3452,20 +3864,6 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       ),
       const SizedBox(height: AppSpacing.sm),
       for (var i = 0; i < _others.length; i++) _elseEditor(l10n, i, _others[i]),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          key: const Key('request-add-else'),
-          icon: const Icon(Icons.add, size: 18),
-          onPressed: _canAddPiece
-              ? () => setState(() {
-                  _others.add(_ElsePiece());
-                  _clear(const ['pieces_required']);
-                })
-              : null,
-          label: Text(air ? l10n.insAddPackage : l10n.spkElseAdd),
-        ),
-      ),
     ];
   }
 
@@ -3613,64 +4011,127 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   // Step: how it gets to the business.
   // -------------------------------------------------------------------------
 
-  List<Widget> _handoffStep(
-    AppLocalizations l10n,
-    List<RequestOption> offered,
-  ) {
+  /// "How does it get to the company?": a photo button per way somebody
+  /// here offers (a way nobody offers is hidden, never grayed).
+  Widget _handoffPage(AppLocalizations l10n) {
+    final offered = _offered;
     final bringAny = offered.any((o) => o.bringInAvailable);
     final collectAny = offered.any((o) => o.collectAvailable);
-    return [
-      SizedBox.shrink(key: _handoffKey),
-      RequestSectionTitle(l10n.prqStepHandoff),
-      LotChoiceCard(
-        key: const Key('request-bring-in'),
-        title: l10n.prqBringIn,
-        note: bringAny ? l10n.prqBringInNote : l10n.prqUnavailableNote,
-        selected: _handoff == requestHandoffBringIn,
-        enabled: bringAny,
-        onTap: () {
-          setState(() {
-            _handoff = requestHandoffBringIn;
-            _pickupAddress.clear();
-            _pickupAddressValue = StructuredAddress.empty;
-            _pickupNote.clear();
-            _pickupDate = '';
-            _pickupWindow = '';
-            _quotes = null;
-            _quotesAddress = '';
-            _clear(const ['handoff_invalid']);
-            _reconcileBusiness();
-          });
-          _afterHandoffTap();
-        },
+    final ways = handoffChoicesShown(dropOff: bringAny, pickup: collectAny);
+    final title = l10n.sqsHandoffTitle;
+    final line = ways.isEmpty
+        ? ''
+        : ways.length == 1
+        ? l10n.sqsTapThePicture
+        : l10n.sqsTapOnePicture;
+    // The day comes later on this path (not while company names are hidden).
+    final dayLater = requestStepPath(
+      viaBusiness: _fromBusinessLink,
+      namesHidden: _namesHidden,
+    ).contains(RequestStep.when);
+    return RequestStepPage(
+      progress: _progress,
+      title: title,
+      line: line,
+      speech: speechText([
+        title,
+        line,
+        for (final way in ways) ...[
+          way == requestHandoffCollect
+              ? l10n.sqsPickupTitle
+              : l10n.sqsDropOffTitle,
+          way == requestHandoffCollect
+              ? l10n.sqsPickupNote
+              : l10n.sqsDropOffNote,
+        ],
+        if (bringAny && !collectAny) l10n.sqsNoPickupHere,
+        if (ways.isEmpty) l10n.prqUnavailableNote,
+      ]),
+      onBack: _goBack,
+      scrollController: _formScroll,
+      speaker: widget.speaker,
+      openLink: widget.openLink,
+      helpStep: 'handoff',
+      children: [
+        SizedBox.shrink(key: _handoffKey),
+        RequestHandoffQuestion(
+          dropOff: bringAny,
+          pickup: collectAny,
+          chosen: _handoff,
+          onTap: _busy ? (_) {} : _chooseHandoff,
+        ),
+        if (dayLater && ways.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xl),
+            child: Text(
+              l10n.sqsDayAfter,
+              key: const Key('request-day-after'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 1.4,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// "Where do they pick it up?" (only after "They pick it up"): the
+  /// phone's location in one tap, or the address search; Continue once an
+  /// address is in.
+  Widget _pickupPage(AppLocalizations l10n) {
+    final progress = _progress;
+    final title = l10n.sqsPickupScreenTitle;
+    final line = l10n.sqsPickupLine;
+    return RequestStepPage(
+      progress: progress,
+      // Half a step past the handoff.
+      progressFraction: progress.total <= 0
+          ? null
+          : (progress.index + 0.5) / progress.total,
+      title: title,
+      line: line,
+      speech: speechText([title, line, l10n.adrUseWhereIAmNow]),
+      onBack: _goBack,
+      scrollController: _formScroll,
+      speaker: widget.speaker,
+      openLink: widget.openLink,
+      helpStep: 'pickup',
+      bottom: ListenableBuilder(
+        listenable: _pickupAddress,
+        builder: (context, _) => RequestPrimaryButton(
+          key: const Key('request-see-prices'),
+          // Never "See prices": prices come after Send (barrels too), and a
+          // signed-in customer chooses companies next (owner 12/20). As the
+          // website: Continue.
+          label: l10n.continueLabel,
+          busyLabel: l10n.spkSeePricesBusy,
+          busy: _quoting,
+          onTap: _composedAddress.isEmpty ? null : _pickupContinue,
+        ),
       ),
-      LotChoiceCard(
-        key: const Key('request-collect'),
-        title: l10n.spkPickUp,
-        note: collectAny ? l10n.spkPickUpNote : l10n.prqUnavailableNote,
-        selected: _handoff == requestHandoffCollect,
-        enabled: collectAny,
-        onTap: () {
-          setState(() {
-            _handoff = requestHandoffCollect;
-            _plannedDate = '';
-            _plannedWindow = '';
-            _clear(const ['handoff_invalid']);
-            _reconcileBusiness();
-          });
-          _afterHandoffTap();
-        },
-      ),
-      if (_handoff == requestHandoffCollect)
+      children: [
         KeyedSubtree(key: _pickupKey, child: _pickupAddressStep(l10n)),
-    ];
+      ],
+    );
+  }
+
+  /// Continue on the pickup address: its prices (read again for a changed
+  /// address), then the last screen.
+  void _pickupContinue() {
+    if (_quotesFresh) {
+      _showComparison();
+      return;
+    }
+    unawaited(_seePrices());
   }
 
   Widget _pickupAddressStep(AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RequestSectionTitle(l10n.spkPickupAddressTitle),
         // The app's one pickup address form (street, unit, city...) with
         // its suggestions; the composed line is what the request carries.
         StructuredAddressFields(
@@ -3681,6 +4142,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           streetLabel: l10n.prqPickupAddress,
           streetHint: l10n.pfcPickupAddressHint,
           fetchSuggestions: _suggestions,
+          bigLocateButton: true,
           // The fast search + details pair, unless a test injected its own
           // suggestions.
           searchAddresses: widget.addressSuggestions == null
@@ -3743,17 +4205,6 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               style: const TextStyle(fontSize: 14, color: AppColors.errorRed),
             ),
           ),
-        const SizedBox(height: AppSpacing.md),
-        RequestPrimaryButton(
-          key: const Key('request-see-prices'),
-          // Never "See prices": prices come after Send (barrels too), and a
-          // signed-in customer chooses companies next (owner 12/20). As the
-          // website: Continue.
-          label: l10n.continueLabel,
-          busyLabel: l10n.spkSeePricesBusy,
-          busy: _quoting,
-          onTap: _seePrices,
-        ),
       ],
     );
   }

@@ -14,6 +14,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/package_request_widgets.dart' show requestReasonText;
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// Cars-only businesses (docs/ONE_DOOR.md section 9): a business that never
 /// set up "Send a package" but ships cars. Shown only for a basket with a
@@ -358,6 +359,7 @@ void main() {
 
     Future<void> tap(WidgetTester tester, String key) async {
       final finder = find.byKey(Key(key));
+      await reachRequestPart(tester, finder);
       await tester.ensureVisible(finder);
       await tester.pumpAndSettle();
       await tester.tap(finder);
@@ -365,6 +367,7 @@ void main() {
     }
 
     Future<void> type(WidgetTester tester, String key, String text) async {
+      await reachRequestPart(tester, find.byKey(Key(key)));
       final field = find.descendant(
         of: find.byKey(Key(key)),
         matching: find.byType(TextField),
@@ -450,6 +453,7 @@ void main() {
       expect(find.byKey(const ValueKey('request-business:co')), findsNothing);
       await tap(tester, 'request-add-car');
       await pickCar(tester);
+      await tap(tester, 'request-bring-in');
       expect(find.byKey(const ValueKey('request-business:co')), findsOneWidget);
     });
 
@@ -489,8 +493,10 @@ void main() {
       await tap(tester, 'request-remove-other-items');
       expect(find.byKey(const Key('request-packages-blocked')), findsNothing);
       // The car stays, the barrel is gone, nothing says "cars only" now.
-      expect(find.byKey(const Key('request-car:0')), findsOneWidget);
       expect(find.text('Ships cars only'), findsNothing);
+      await reachRequestPart(tester, find.byKey(const Key('request-car:0')));
+      expect(find.byKey(const Key('request-car:0')), findsOneWidget);
+      expect(find.byKey(const Key('request-barrels:qty')), findsNothing);
     });
 
     testWidgets('choosing the business that takes everything is not blocked', (

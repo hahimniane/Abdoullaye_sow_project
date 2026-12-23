@@ -7,6 +7,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// The start of "Send a package" in the app, the twin of the website's
 /// (services/package_form_start.dart): big flag buttons, the chosen country
@@ -106,6 +107,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.scrollUntilVisible(
     finder,
     200,
@@ -123,9 +125,13 @@ Finder _countryButtons() => find.byWidgetPredicate((w) {
       w is InkWell;
 });
 
-int _barrels(WidgetTester tester) => int.parse(
-  tester.widget<Text>(find.byKey(const Key('request-barrels:qty'))).data!,
-);
+/// The barrels picked: a tile shows its count only once picked.
+int _barrels(WidgetTester tester) {
+  expect(find.byKey(const Key('request-barrels')), findsOneWidget);
+  final qty = find.byKey(const Key('request-barrels:qty'));
+  if (qty.evaluate().isEmpty) return 0;
+  return int.parse(tester.widget<Text>(qty).data!);
+}
 
 void main() {
   group('the country buttons', () {
@@ -246,7 +252,8 @@ void main() {
           ),
         slug: 'biz',
       );
-      expect(find.byKey(const Key('request-country-chosen')), findsOneWidget);
+      // Nothing to ask (1.0.51): the link opens on what is sent.
+      expect(find.byKey(const Key('request-item-grid')), findsOneWidget);
       expect(find.byKey(const Key('request-country-change')), findsNothing);
       expect(_countryButtons(), findsNothing);
       expect(find.byKey(const Key('request-country')), findsNothing);

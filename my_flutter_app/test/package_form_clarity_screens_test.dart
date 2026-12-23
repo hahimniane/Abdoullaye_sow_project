@@ -9,6 +9,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/package_form_clarity_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 const _customer = RequestCustomer(
   uid: 'u1',
@@ -92,6 +93,7 @@ Future<void> _form(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   if (finder.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
       finder,

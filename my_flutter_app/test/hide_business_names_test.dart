@@ -16,6 +16,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// Company names hidden from a guest until a company answers with a price
 /// (docs/HIDE_BUSINESS_NAMES.md), shown to a customer with an account, and
@@ -239,6 +240,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -246,6 +248,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),
@@ -586,9 +589,8 @@ void main() {
       final l10n = _l10n(tester, PackageRequestFormScreen);
       expect(find.text(l10n.hbnPickupFee), findsOneWidget);
       expect(_has('ask-send'), isFalse);
-      // No address yet: it says so and stays.
-      await _tap(tester, 'request-see-prices');
-      expect(_has('request-pickup-address-error'), isTrue);
+      // No address yet: Continue waits for one (1.0.51).
+      expect(requestButtonEnabled('request-see-prices'), isFalse);
 
       await _type(tester, 'request-pickup-address', '1 Main St');
       await _tap(tester, 'request-see-prices');
@@ -807,10 +809,10 @@ void main() {
       await _pump(tester, _Host(fake: fake));
       await _tap(tester, 'request-mode:sea');
       await _tap(tester, _tvPlus);
-      await _tap(tester, 'request-bring-in');
       final l10n = _l10n(tester, PackageRequestFormScreen);
       expect(find.text(l10n.spkItemsIntro('Guinea')), findsOneWidget);
       expect(find.text(l10n.spkBarrelRowNote), findsOneWidget);
+      await _tap(tester, 'request-bring-in');
       expect(find.text(l10n.pfcAcceptingMany('Guinea')), findsOneWidget);
       expect(_has('request-today-prices'), isFalse);
       expect(_has('request-sign-in'), isFalse);
