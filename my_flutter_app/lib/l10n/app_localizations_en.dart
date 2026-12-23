@@ -28683,4 +28683,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get abTooLate => 'Too late';
+
+  @override
+  String get sqsListen => 'Listen';
+
+  @override
+  String get sqsStop => 'Stop';
+
+  @override
+  String get sqsHelpWhatsApp => 'Need help? Message us on WhatsApp';
+
+  @override
+  String get sqsItemsLine => 'Tap a picture. Tap + for one more.';
+
+  @override
+  String get sqsItemsSpeech => 'Tap a picture. Tap plus for one more.';
+
+  @override
+  String get sqsSending => 'You are sending:';
+
+  @override
+  String get sqsNothingYet => 'nothing yet';
+
+  @override
+  String get sqsHandoffTitle => 'How does it get to the company?';
+
+  @override
+  String get sqsTapOnePicture => 'Tap one picture.';
+
+  @override
+  String get sqsTapThePicture => 'Tap the picture.';
+
+  @override
+  String get sqsDropOffTitle => 'I drop it off';
+
+  @override
+  String get sqsDropOffNote => 'I bring it to the company\'s office';
+
+  @override
+  String get sqsPickupTitle => 'They pick it up';
+
+  @override
+  String get sqsPickupNote => 'The company comes to my home';
+
+  @override
+  String get sqsNoPickupHere => 'Here, no company picks up yet.';
+
+  @override
+  String get sqsDayAfter => 'You pick the day after this.';
+
+  @override
+  String get sqsPickupScreenTitle => 'Where do they pick it up?';
+
+  @override
+  String get sqsPickupLine => 'Start typing. Then tap your address.';
+
+  @override
+  String get adrUseWhereIAmNow => 'Use where I am now';
+
+  @override
+  String get adrOrTypeIt => 'or type it';
 }

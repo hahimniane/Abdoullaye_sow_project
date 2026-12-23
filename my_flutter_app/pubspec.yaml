@@ -78,6 +78,7 @@ dependencies:
   audioplayers: ^6.7.1
   path_provider: ^2.1.5
   posthog_flutter: ^5.61.3
+  flutter_tts: 4.2.5
 
 dev_dependencies:
   flutter_test:

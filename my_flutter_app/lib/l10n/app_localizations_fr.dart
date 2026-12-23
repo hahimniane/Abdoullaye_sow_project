@@ -29100,4 +29100,66 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get abTooLate => 'Trop tard';
+
+  @override
+  String get sqsListen => 'Écouter';
+
+  @override
+  String get sqsStop => 'Arrêter';
+
+  @override
+  String get sqsHelpWhatsApp => 'Besoin d’aide ? Écrivez-nous sur WhatsApp';
+
+  @override
+  String get sqsItemsLine => 'Touchez une image. Touchez + pour en ajouter un.';
+
+  @override
+  String get sqsItemsSpeech =>
+      'Touchez une image. Touchez plus pour en ajouter un.';
+
+  @override
+  String get sqsSending => 'Vous envoyez :';
+
+  @override
+  String get sqsNothingYet => 'rien pour l’instant';
+
+  @override
+  String get sqsHandoffTitle => 'Comment le colis arrive chez l’entreprise ?';
+
+  @override
+  String get sqsTapOnePicture => 'Touchez une photo.';
+
+  @override
+  String get sqsTapThePicture => 'Touchez la photo.';
+
+  @override
+  String get sqsDropOffTitle => 'Je le dépose';
+
+  @override
+  String get sqsDropOffNote => 'Je l’apporte au bureau de l’entreprise';
+
+  @override
+  String get sqsPickupTitle => 'Ils viennent le chercher';
+
+  @override
+  String get sqsPickupNote => 'L’entreprise vient chez moi';
+
+  @override
+  String get sqsNoPickupHere =>
+      'Ici, aucune entreprise ne vient chercher le colis pour l’instant.';
+
+  @override
+  String get sqsDayAfter => 'Vous choisissez le jour ensuite.';
+
+  @override
+  String get sqsPickupScreenTitle => 'Où viennent-ils le chercher ?';
+
+  @override
+  String get sqsPickupLine => 'Commencez à écrire. Puis touchez votre adresse.';
+
+  @override
+  String get adrUseWhereIAmNow => 'Utiliser l’endroit où je suis';
+
+  @override
+  String get adrOrTypeIt => 'ou écrivez-la';
 }

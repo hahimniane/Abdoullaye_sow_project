@@ -48119,6 +48119,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Too late'**
   String get abTooLate;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Button that reads the screen's question aloud
+  ///
+  /// In en, this message translates to:
+  /// **'Listen'**
+  String get sqsListen;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): The Listen button while it is reading: tap to stop
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get sqsStop;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Help line at the bottom of each question screen; opens Laawol's WhatsApp
+  ///
+  /// In en, this message translates to:
+  /// **'Need help? Message us on WhatsApp'**
+  String get sqsHelpWhatsApp;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): One line under 'What are you sending?'
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a picture. Tap + for one more.'**
+  String get sqsItemsLine;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): What Listen says for the items line (the + read as a word)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a picture. Tap plus for one more.'**
+  String get sqsItemsSpeech;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Bottom bar of the items screen, before the list of picked things
+  ///
+  /// In en, this message translates to:
+  /// **'You are sending:'**
+  String get sqsSending;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Bottom bar of the items screen while nothing is picked
+  ///
+  /// In en, this message translates to:
+  /// **'nothing yet'**
+  String get sqsNothingYet;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Title of the handoff screen
+  ///
+  /// In en, this message translates to:
+  /// **'How does it get to the company?'**
+  String get sqsHandoffTitle;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the handoff title when two photo buttons show
+  ///
+  /// In en, this message translates to:
+  /// **'Tap one picture.'**
+  String get sqsTapOnePicture;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the handoff title when only one photo button shows
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the picture.'**
+  String get sqsTapThePicture;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Handoff photo button: the customer brings it to the company
+  ///
+  /// In en, this message translates to:
+  /// **'I drop it off'**
+  String get sqsDropOffTitle;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Under 'I drop it off'
+  ///
+  /// In en, this message translates to:
+  /// **'I bring it to the company\'s office'**
+  String get sqsDropOffNote;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Handoff photo button: the company comes to get it
+  ///
+  /// In en, this message translates to:
+  /// **'They pick it up'**
+  String get sqsPickupTitle;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Under 'They pick it up'
+  ///
+  /// In en, this message translates to:
+  /// **'The company comes to my home'**
+  String get sqsPickupNote;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Gray note when only drop-off is offered (pickup is hidden)
+  ///
+  /// In en, this message translates to:
+  /// **'Here, no company picks up yet.'**
+  String get sqsNoPickupHere;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Small note at the bottom of the handoff screen
+  ///
+  /// In en, this message translates to:
+  /// **'You pick the day after this.'**
+  String get sqsDayAfter;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Title of the pickup address screen
+  ///
+  /// In en, this message translates to:
+  /// **'Where do they pick it up?'**
+  String get sqsPickupScreenTitle;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the pickup address title
+  ///
+  /// In en, this message translates to:
+  /// **'Start typing. Then tap your address.'**
+  String get sqsPickupLine;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Big button above the address search: fills the address from the phone's location
+  ///
+  /// In en, this message translates to:
+  /// **'Use where I am now'**
+  String get adrUseWhereIAmNow;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Divider between 'Use where I am now' and the address search
+  ///
+  /// In en, this message translates to:
+  /// **'or type it'**
+  String get adrOrTypeIt;
 }
 
 class _AppLocalizationsDelegate
