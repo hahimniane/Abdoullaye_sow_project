@@ -906,9 +906,16 @@ A widget test that proves "wait at most N seconds" (e.g. the 3 s check before Se
 
 ## Lesson: Send a package is one question per screen (1.0.51)
 
-- The form is pages (`RequestPage` where → items → handoff → pickup → rest), one built at a time; every page's list keeps the key `request-form`. A key on another page is simply not in the tree.
-- Form tests reach a part through `test/fixtures/request_steps.dart` `reachRequestPart(tester, finder)`: it first walks the current page's lazy list, then Next forward (`request-where-next`, `request-items-next`, the handoff way already ticked, `request-see-prices`), then Back. It never makes a choice the test did not make. Wire it into each file's `_tap`/`_type` helper.
-- Totals (`request-row-total:*`) are on the rest page: after changing items, tap `request-bring-in` (or the way chosen) again before reading a total.
+- The form is pages (`RequestPage` where → items → handoff → pickup → compare → when → people; 1.0.52 split the old `rest` page in three), one built at a time; every page's list keeps the key `request-form`. A key on another page is simply not in the tree.
+- Form tests reach a part through `test/fixtures/request_steps.dart` `reachRequestPart(tester, finder)`: it first walks the current page's lazy list, then Next forward (`request-where-next`, `request-items-next`, the handoff way already ticked, `request-see-prices`, `request-compare-next`, `request-when-next`), then Back. It never makes a choice the test did not make. Wire it into each file's `_tap`/`_type` helper.
+- Totals (`request-row-total:*`) are on the compare page: after changing items, tap `request-bring-in` (or the way chosen) again before reading a total.
 - `requestButtonEnabled(key)` reads whether a Next/Continue/Send (a `PressableScale` underneath) can be tapped. Empty-items Next and an empty pickup address Continue are disabled, not error-raising.
 - `find.byType(PopScope)` never matches (generic `PopScope<Object?>`): use `find.byWidgetPredicate((w) => w is PopScope)`.
 - Analytics props pass `sanitizeAnalyticsProps`: a new property key needs its allowed values there, or the test sees `{}`.
+
+## Lesson: test what the owner will press, not only the design's scope (1.0.52)
+
+- 1.0.51 passed every test yet the owner hit the old page: tests covered the screens the design named, nobody pressed Send with empty boxes. For any flow change, add one test that drives the error path end to end (Send / Next with fields empty) and asserts which screen it lands on (`send_last_screens_test.dart`).
+- On the simulator check, always try the wrong input too (empty, bad phone), not only the happy path.
+- Measure widget rects (spotlights, overlays) after layout in a post-frame callback, never during build (`visitChildElements` assertion).
+
