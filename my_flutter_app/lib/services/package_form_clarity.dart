@@ -143,43 +143,43 @@ RequestProgress? requestProgressOf(
   return at < 0 ? null : RequestProgress(at + 1, path.length);
 }
 
-/// The furthest step the customer has reached, from what is answered: on
-/// the last screen ([RequestPage.rest]) the part they are on.
-RequestStep currentRequestStep({
-  required bool countryAndModeChosen,
-  required bool hasItems,
-  required bool handoffChosen,
-  required bool pricesShown,
-  required bool businessChosen,
-  required bool skipsWhen,
-  required bool whenAnswered,
-  bool namesHidden = false,
-}) {
-  if (!countryAndModeChosen) return RequestStep.where;
-  if (!hasItems) return RequestStep.items;
-  if (!handoffChosen || !pricesShown) return RequestStep.handoff;
-  // Nobody to choose and no day to pick before a price comes.
-  if (namesHidden) return RequestStep.people;
-  if (!businessChosen) return RequestStep.compare;
-  if (!skipsWhen && !whenAnswered) return RequestStep.when;
-  return RequestStep.people;
-}
-
 // ---------------------------------------------------------------------------
 // One question per screen (app 1.0.51, docs/designs/send-one-question)
 // ---------------------------------------------------------------------------
 
-/// The screens of the form: "Where is it going?" (country and Sea / Air),
-/// then one question each for what is sent, how it gets to the company and,
-/// only for a pickup, where they pick it up; then the rest (the companies,
-/// the day, the people and Send) as before.
-enum RequestPage { where, items, handoff, pickup, rest }
+/// The screens of the form, one question each: "Where is it going?"
+/// (country and Sea / Air), what is sent, how it gets to the company, only
+/// for a pickup where they pick it up, then (app 1.0.52,
+/// docs/designs/send-last-screens) who gets the request, the day, and the
+/// people with Send.
+enum RequestPage { where, items, handoff, pickup, compare, when, people }
+
+/// The step a screen stands for on the "Step N of M" path (the pickup
+/// address is part of the handoff).
+RequestStep requestStepOfPage(RequestPage page) => switch (page) {
+  RequestPage.where => RequestStep.where,
+  RequestPage.items => RequestStep.items,
+  RequestPage.handoff || RequestPage.pickup => RequestStep.handoff,
+  RequestPage.compare => RequestStep.compare,
+  RequestPage.when => RequestStep.when,
+  RequestPage.people => RequestStep.people,
+};
 
 /// The screen the form shows when the customer asked for [wanted]: never a
 /// screen whose question cannot be answered yet. Nothing chosen to send
 /// stays on the items; a pickup with no prices for its address yet stays on
 /// the address; the country screen is passed when it has no question
 /// ([whereHasQuestion]: one country it cannot change and no Sea / Air).
+///
+/// After the prices: while company names are hidden ([namesHidden]) there
+/// is nobody to choose and no day, so only the people screen. Otherwise the
+/// day and the people wait for a company ([companyChosen]: one chosen, or
+/// an ask of several, and nothing on the list blocks it); a business's own
+/// link ([viaBusiness]) has its one company chosen for it and no companies
+/// screen. The day is passed when [skipsWhen] (the company arranges the
+/// hand-over, or the request goes to several), and the people wait for it
+/// otherwise ([whenAnswered]).
+///
 /// Idempotent: settling a settled page changes nothing.
 RequestPage settleRequestPage(
   RequestPage wanted, {
@@ -188,6 +188,11 @@ RequestPage settleRequestPage(
   required bool hasItems,
   required String handoff,
   required bool pricesReady,
+  bool namesHidden = false,
+  bool viaBusiness = false,
+  bool companyChosen = false,
+  bool skipsWhen = false,
+  bool whenAnswered = false,
 }) {
   if (!whereAnswered) return RequestPage.where;
   var page = wanted;
@@ -198,30 +203,56 @@ RequestPage settleRequestPage(
   if (page == RequestPage.pickup && handoff != requestHandoffCollect) {
     page = RequestPage.handoff;
   }
-  if (page == RequestPage.rest) {
-    if (handoff.isEmpty) return RequestPage.handoff;
-    if (!pricesReady) {
-      return handoff == requestHandoffCollect
-          ? RequestPage.pickup
-          : RequestPage.handoff;
-    }
+  if (page.index < RequestPage.compare.index) return page;
+  if (handoff.isEmpty) return RequestPage.handoff;
+  if (!pricesReady) {
+    return handoff == requestHandoffCollect
+        ? RequestPage.pickup
+        : RequestPage.handoff;
+  }
+  if (namesHidden) return RequestPage.people;
+  if (page != RequestPage.compare && !companyChosen) page = RequestPage.compare;
+  if (page == RequestPage.compare && viaBusiness && companyChosen) {
+    page = RequestPage.when;
+  }
+  if (page == RequestPage.when && skipsWhen) page = RequestPage.people;
+  if (page == RequestPage.people && !skipsWhen && !whenAnswered) {
+    page = RequestPage.when;
   }
   return page;
 }
 
-/// Where Back goes from [page]; null leaves the form.
+/// Where Back goes from [page]; null leaves the form. Back never lands on a
+/// screen the forward way passes ([settleRequestPage]): no companies screen
+/// on a business's own link ([viaBusiness]) or while names are hidden, no
+/// day when [skipsWhen].
 RequestPage? previousRequestPage(
   RequestPage page, {
   required String handoff,
   required bool whereHasQuestion,
-}) => switch (page) {
-  RequestPage.where => null,
-  RequestPage.items => whereHasQuestion ? RequestPage.where : null,
-  RequestPage.handoff => RequestPage.items,
-  RequestPage.pickup => RequestPage.handoff,
-  RequestPage.rest =>
-    handoff == requestHandoffCollect ? RequestPage.pickup : RequestPage.handoff,
-};
+  bool namesHidden = false,
+  bool viaBusiness = false,
+  bool skipsWhen = false,
+}) {
+  final afterPrices = handoff == requestHandoffCollect
+      ? RequestPage.pickup
+      : RequestPage.handoff;
+  final beforeWhen = viaBusiness ? afterPrices : RequestPage.compare;
+  return switch (page) {
+    RequestPage.where => null,
+    RequestPage.items => whereHasQuestion ? RequestPage.where : null,
+    RequestPage.handoff => RequestPage.items,
+    RequestPage.pickup => RequestPage.handoff,
+    RequestPage.compare => afterPrices,
+    RequestPage.when => beforeWhen,
+    RequestPage.people =>
+      namesHidden
+          ? afterPrices
+          : skipsWhen
+          ? beforeWhen
+          : RequestPage.when,
+  };
+}
 
 /// The screen a kept draft opens on, from the step it was saved at (the
 /// screen is settled after, so a step the answers no longer reach is not
@@ -237,13 +268,16 @@ RequestPage requestPageOfDraftStep(
   'items' => RequestPage.items,
   'handoff' =>
     handoff == requestHandoffCollect ? RequestPage.pickup : RequestPage.handoff,
-  _ => RequestPage.rest,
+  'when' => RequestPage.when,
+  'people' => RequestPage.people,
+  // 'compare', and any step an older app kept.
+  _ => RequestPage.compare,
 };
 
 /// The analytics name of the screen on show ("Send a package - pickup"):
-/// one per screen, fixed words only. The rest is named by its [step].
-String requestScreenName(RequestPage page, RequestStep step) =>
-    page == RequestPage.pickup ? 'pickup' : step.name;
+/// one per screen, fixed words only.
+String requestScreenName(RequestPage page) =>
+    page == RequestPage.pickup ? 'pickup' : requestStepOfPage(page).name;
 
 /// The handoff photo buttons shown, in order: only the ways somebody here
 /// offers (a way nobody offers is hidden, never grayed).

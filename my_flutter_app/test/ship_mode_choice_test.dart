@@ -412,6 +412,7 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       await _tap(tester, 'request-window:10:00-12:00');
+      await tapRequestNext(tester);
       expect(find.text('Check your request'), findsOneWidget);
       expect(find.text('Travels'), findsOneWidget);
       expect(find.text('By sea'), findsOneWidget);
@@ -518,7 +519,8 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       await press('request-window:10:00-12:00');
-      // No receiver: Send is refused.
+      // No receiver: Send is refused, and the people screen stays with the
+      // names (above the last look since 1.0.52) and its banner in sight.
       await press('request-send');
       expect(f.calls.where((c) => c.$1 == 'submitPackageRequest'), isEmpty);
       expect(
@@ -526,8 +528,8 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.byKey(const Key('request-last-look')).hitTestable(),
-        findsNothing,
+        find.byKey(const Key('request-people-banner')).hitTestable(),
+        findsOneWidget,
       );
     });
   });

@@ -287,7 +287,11 @@ void main() {
               .widget<InkWell>(find.byKey(const Key('request-cars:plus')))
               .onTap !=
           null;
-      expect(plusOn(), isFalse, reason: 'three cars is the most a request holds');
+      expect(
+        plusOn(),
+        isFalse,
+        reason: 'three cars is the most a request holds',
+      );
       // Removing one lets another in.
       await _tap(tester, 'request-remove-car:2');
       expect(find.byKey(const Key('request-car:2')), findsNothing);
@@ -386,6 +390,10 @@ void main() {
             .data,
         'Price on request',
       );
+      // Above Send, after the day.
+      await _pickDay(tester, 'request-planned-day', '24');
+      await _tap(tester, 'request-window:10:00-12:00');
+      await tapRequestNext(tester);
       expect(
         find.text('The business sends you its price for the car first.'),
         findsOneWidget,
@@ -406,9 +414,11 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('request-send')), findsOneWidget);
+      // Blocked: Next waits until the car goes (1.0.52).
+      expect(requestButtonEnabled('request-compare-next'), isFalse);
       await _tap(tester, 'request-remove-cars');
       expect(find.byKey(const Key('request-car-blocked')), findsNothing);
+      expect(requestButtonEnabled('request-compare-next'), isTrue);
       expect(find.byKey(const Key('request-car:0')), findsNothing);
       // The barrel stays and now both businesses price it.
       expect(find.byKey(const ValueKey('request-business:no')), findsOneWidget);
@@ -561,6 +571,8 @@ void main() {
         ask: true,
         options: [_cars, _noCars, second],
       );
+      // Several asked: no day, straight on to the people.
+      await tapRequestNext(tester);
       expect(find.byKey(const Key('ask-send')), findsOneWidget);
       expect(
         find.textContaining(

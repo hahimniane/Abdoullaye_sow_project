@@ -229,7 +229,16 @@ void main() {
       // No count anywhere a customer sees.
       expect(find.byKey(const Key('ask-selected-count')), findsNothing);
       expect(find.byKey(const Key('ask-helper')), findsOneWidget);
-      // Two ticked: the ask flow, no day step.
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('request-compare-summary')))
+            .textSpan!
+            .toPlainText(),
+        'Sending to: Baobab Cargo, Conakry Express',
+      );
+      // Two ticked: the ask flow, no day screen (1.0.52).
+      await tapRequestNext(tester);
+      expect(find.text('Who sends? Who receives?'), findsOneWidget);
       expect(find.byKey(const Key('request-planned-day')), findsNothing);
       expect(find.byKey(const Key('ask-send')), findsOneWidget);
       // Who sees what is said once: the trust line above Send.
@@ -243,13 +252,15 @@ void main() {
       (tester) async {
         await toCompare(tester);
         await _tap(tester, 'ask-select-all');
-        expect(find.byKey(const Key('ask-button-none')), findsOneWidget);
+        // Nobody ticked: Next waits (the one button of the screen).
+        expect(requestButtonEnabled('request-compare-next'), isFalse);
+        expect(find.byKey(const Key('ask-button-none')), findsNothing);
         expect(find.byKey(const Key('ask-send')), findsNothing);
         await _tap(tester, 'request-business:$_atlanticId');
         // One business: today's flow with its day.
+        await tapRequestNext(tester);
         expect(find.byKey(const Key('ask-send')), findsNothing);
         expect(find.byKey(const Key('request-planned-day')), findsOneWidget);
-        expect(find.byKey(const Key('request-send')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -257,6 +268,9 @@ void main() {
     testWidgets('French on a narrow phone', (tester) async {
       await toCompare(tester, locale: const Locale('fr'), width: 320);
       expect(find.byKey(const Key('ask-select-all')), findsOneWidget);
+      expect(find.text('Qui reçoit votre demande ?'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tapRequestNext(tester);
       expect(find.byKey(const Key('ask-send')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

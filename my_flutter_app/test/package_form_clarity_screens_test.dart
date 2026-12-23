@@ -91,6 +91,16 @@ Future<void> _form(
   }
 }
 
+/// The day (Oct [day], 2026) and a window on the day screen.
+Future<void> _pickDayAndWindow(WidgetTester tester, String day) async {
+  await _tap(tester, 'request-planned-day');
+  await tester.tap(find.text(day));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('OK'));
+  await tester.pumpAndSettle();
+  await _tap(tester, 'request-window:10:00-12:00');
+}
+
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
   await reachRequestPart(tester, finder);
@@ -223,7 +233,13 @@ void main() {
       );
       expect(find.text('Bronx, NY'), findsOneWidget);
       expect(find.textContaining(RegExp(r'\d+ businesses')), findsNothing);
+      // Who gets it, its own screen (1.0.52), then the day, then the names.
+      expect(find.text('Step 4 of 6'), findsOneWidget);
+      await tapRequestNext(tester);
       expect(find.text('Step 5 of 6'), findsOneWidget);
+      await _pickDayAndWindow(tester, '24');
+      await tapRequestNext(tester);
+      expect(find.text('Step 6 of 6'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('request-send')),
         300,
@@ -254,7 +270,8 @@ void main() {
       );
       await _tap(tester, 'request-bring-in');
       // Day and window, then people.
-      await tester.pumpAndSettle();
+      await _pickDayAndWindow(tester, '24');
+      await tapRequestNext(tester);
       await tester.scrollUntilVisible(
         find.byKey(const Key('request-send')),
         300,

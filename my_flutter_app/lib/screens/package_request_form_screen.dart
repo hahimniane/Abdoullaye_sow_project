@@ -431,6 +431,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   final _whenKey = GlobalKey();
   final _neededKey = GlobalKey();
   final _peopleKey = GlobalKey();
+
+  /// Each name and number on the people screen, by the refusal it shows: a
+  /// refused Send scrolls to the first one with a problem.
+  final _peopleFieldKeys = {
+    for (final code in _peopleFieldCodes) code: GlobalKey(),
+  };
   bool _busy = false;
 
   // The device-only draft (answers kept for seven days, never photos).
@@ -499,15 +505,91 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             servedCount: _servedCountries.length,
           ));
 
-  RequestPage _settledPage([RequestPage? wanted]) => settleRequestPage(
-    wanted ?? _page,
-    whereAnswered: _whereAnswered,
-    whereHasQuestion: _whereHasQuestion,
-    hasItems: _basket.pieceCount > 0,
+  RequestPage _settledPage([RequestPage? wanted]) {
+    final page = wanted ?? _page;
+    // Who gets it and the day matter only from the companies on.
+    final choice = page.index >= RequestPage.compare.index ? _choice() : null;
+    return settleRequestPage(
+      page,
+      whereAnswered: _whereAnswered,
+      whereHasQuestion: _whereHasQuestion,
+      hasItems: _basket.pieceCount > 0,
+      handoff: _handoff,
+      pricesReady:
+          _handoff == requestHandoffBringIn ||
+          (_handoff == requestHandoffCollect && _quotesFresh),
+      namesHidden: _namesHidden,
+      viaBusiness: _fromBusinessLink,
+      companyChosen: choice?.answered ?? false,
+      skipsWhen: choice?.skipsWhen ?? false,
+      whenAnswered: _whenAnswered,
+    );
+  }
+
+  /// Who gets the request as the answers stand: the one company chosen (one
+  /// ticked in an ask is that one), the ticked ones of an ask, whether the
+  /// day is passed (the company arranges the hand-over, or several are
+  /// asked) and whether the companies question is answered (nothing on the
+  /// list blocks it: a car a company does not take).
+  ({
+    ComparisonRow? chosen,
+    List<ComparisonRow> picked,
+    bool asking,
+    bool several,
+    bool skipsWhen,
+    bool answered,
+  })
+  _choice() {
+    final rows = _rows;
+    final shown = _visibleRows(_shownRows(rows));
+    final asking = _askActive(shown);
+    final picked = asking
+        ? AskPicks.pickedRows(AskPicks.ticked(_askTicks, shown), shown)
+        : const <ComparisonRow>[];
+    final several = asking && picked.length >= askMinBusinesses;
+    final chosen = asking
+        ? (picked.length == 1 ? picked.single : null)
+        : _chosenRow(rows);
+    return (
+      chosen: chosen,
+      picked: picked,
+      asking: asking,
+      several: several,
+      skipsWhen:
+          several ||
+          (chosen != null && arrangesHandover(chosen.option, _handoff)),
+      answered:
+          (chosen != null || several) &&
+          !_carBlocked(rows) &&
+          !_packagesBlocked(rows),
+    );
+  }
+
+  /// One ticked business is today's single request; two or more are an ask
+  /// and choose none yet. Idempotent: a repeat build changes nothing.
+  void _syncAskChoice() {
+    if (_namesHidden) return;
+    final choice = _choice();
+    if (!choice.asking) return;
+    _setBusiness(
+      choice.picked.length == 1 ? choice.picked.single.option.businessId : '',
+    );
+  }
+
+  /// The day and the time are both picked (a day needs its drop-off place
+  /// first, so a day means a place).
+  bool get _whenAnswered => _handoff == requestHandoffCollect
+      ? _pickupDate.isNotEmpty && _pickupWindow.isNotEmpty
+      : _plannedDate.isNotEmpty && _plannedWindow.isNotEmpty;
+
+  /// Where Back goes from [page]; null leaves the form.
+  RequestPage? _previousPage(RequestPage page) => previousRequestPage(
+    page,
     handoff: _handoff,
-    pricesReady:
-        _handoff == requestHandoffBringIn ||
-        (_handoff == requestHandoffCollect && _quotesFresh),
+    whereHasQuestion: _whereHasQuestion,
+    namesHidden: _namesHidden,
+    viaBusiness: _fromBusinessLink,
+    skipsWhen: page == RequestPage.people && _choice().skipsWhen,
   );
 
   /// On to [page] (a new screen opens at its top). Call inside or outside a
@@ -524,11 +606,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
 
   /// Back one screen, answers kept.
   void _goBack() {
-    final previous = previousRequestPage(
-      _settledPage(),
-      handoff: _handoff,
-      whereHasQuestion: _whereHasQuestion,
-    );
+    final previous = _previousPage(_settledPage());
     if (previous == null) {
       Navigator.maybePop(context);
       return;
@@ -542,12 +620,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (key == _countryKey || key == _modeKey) return RequestPage.where;
     if (key == _handoffKey) return RequestPage.handoff;
     if (key == _pickupKey) return RequestPage.pickup;
-    if (key == _compareKey ||
-        key == _whenKey ||
-        key == _neededKey ||
+    if (key == _compareKey) return RequestPage.compare;
+    if (key == _whenKey) return RequestPage.when;
+    // "When do you need it?" is asked with the names, never skipped.
+    if (key == _neededKey ||
         key == _peopleKey ||
-        key == _checkKey) {
-      return RequestPage.rest;
+        key == _checkKey ||
+        _peopleFieldKeys.containsValue(key)) {
+      return RequestPage.people;
     }
     // A piece's own anchor, or the items title.
     return RequestPage.items;
@@ -583,6 +663,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final before = _audience;
     _audience = uid;
     if (before == null || before == uid) return;
+    // Past the prices: the companies may be named now, and they are on a
+    // screen of their own (1.0.52), so the form goes there once they come.
+    if (_page.index >= RequestPage.compare.index) _showCompanies = true;
     _options = null;
     _offeredDraft = null;
     _quotes = null;
@@ -776,7 +859,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// no answers. Called once per build, after the screen is settled (it used
   /// to fire twice a build, "where" then the real step, 12/22).
   void _trackScreen(RequestPage page) {
-    final name = requestScreenName(page, _step);
+    final name = requestScreenName(page);
     if (_trackedScreen == name) return;
     _trackedScreen = name;
     AppAnalytics.screen('Send a package - $name');
@@ -1498,6 +1581,34 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  /// A Send refused for a name or a number, on the people screen: up to its
+  /// top (the banner, then the names), then down only as far as [field]
+  /// needs to be seen.
+  void _showPeopleProblem(GlobalKey field) {
+    if (_settledPage() != RequestPage.people) {
+      _scrollBackTo(field);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_formScroll.hasClients) return;
+      await _formScroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+      final target = field.currentContext;
+      if (!mounted || target == null || !target.mounted) return;
+      await Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+    // A tap alone may not ask for a frame: make sure the callback runs.
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   void _pickMode(String mode) {
     if (mode == _mode) return;
     _topNote = '';
@@ -1714,8 +1825,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     });
   }
 
-  /// The prices are in: on to the last screen, which opens on them.
-  void _showComparison() => _goTo(RequestPage.rest);
+  /// The prices are in: on to the companies screen (passed on a business's
+  /// own link, or while names are hidden).
+  void _showComparison() => _goTo(RequestPage.compare);
 
   Future<void> _seePrices() async {
     if (_quoting) return;
@@ -1993,6 +2105,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     'car_not_offered',
   };
 
+  /// The names and numbers on the people screen, top to bottom, by the
+  /// refusal each shows.
+  static const _peopleFieldCodes = [
+    'sender_name_required',
+    'sender_phone_invalid',
+    'receiver_name_required',
+    'receiver_phone_invalid',
+  ];
+
   /// What the "What is inside?" pictures of a package can refuse.
   static const _insideFieldReasons = {
     'inside_empty',
@@ -2040,6 +2161,18 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         );
         return;
       }
+    }
+    if (section == RequestFormSection.people) {
+      // Every problem is a name or a number: the people screen stays, its
+      // banner on top and the first one in red in sight.
+      _showPeopleProblem(
+        _peopleFieldCodes
+                .where(reasons.contains)
+                .map((code) => _peopleFieldKeys[code]!)
+                .firstOrNull ??
+            _peopleKey,
+      );
+      return;
     }
     final key = switch (section) {
       RequestFormSection.items => _itemsKey,
@@ -2681,22 +2814,14 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _queueDraftSave();
     }
 
-    // The question screens (items, handoff, pickup address) are whole
-    // screens of their own: their own back, step and Listen at the top.
+    // Every question screen after the country is a whole screen of its own
+    // (1.0.51 items to pickup, 1.0.52 companies, day and people): its own
+    // back, step and Listen at the top.
     final page = formShown ? _page : RequestPage.where;
-    final ownScreen =
-        page == RequestPage.items ||
-        page == RequestPage.handoff ||
-        page == RequestPage.pickup;
+    final ownScreen = page != RequestPage.where;
     // Back (the header's arrow, Android's back) goes one screen back with
     // the answers kept; only the first screen leaves the form.
-    final back = formShown
-        ? previousRequestPage(
-            page,
-            handoff: _handoff,
-            whereHasQuestion: _whereHasQuestion,
-          )
-        : null;
+    final back = formShown ? _previousPage(page) : null;
     return PopScope(
       canPop: back == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -2825,35 +2950,25 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         ),
       );
     }
-    // One question per screen (1.0.51): the screen asked for, as far as the
-    // answers reach.
+    // One question per screen (1.0.51, 1.0.52): the screen asked for, as
+    // far as the answers reach. The ticks of an ask choose first, so the
+    // screen is settled on what they chose.
+    if (_page.index >= RequestPage.compare.index) _syncAskChoice();
     final page = _settledPage();
     _page = page;
-    final Widget shown;
-    switch (page) {
-      case RequestPage.where:
-        _step = RequestStep.where;
-        _progress = _progressOf(RequestStep.where);
-        _trackScreen(page);
-        shown = _wherePage(l10n, countryName);
-      case RequestPage.items:
-        _step = RequestStep.items;
-        _progress = _progressOf(RequestStep.items);
-        _trackScreen(page);
-        shown = _itemsPage(l10n, countryName);
-      case RequestPage.handoff:
-        _step = RequestStep.handoff;
-        _progress = _progressOf(RequestStep.handoff);
-        _trackScreen(page);
-        shown = _handoffPage(l10n);
-      case RequestPage.pickup:
-        _step = RequestStep.handoff;
-        _progress = _progressOf(RequestStep.handoff);
-        _trackScreen(page);
-        shown = _pickupPage(l10n);
-      case RequestPage.rest:
-        shown = _restPage(l10n, countryName);
-    }
+    // One total for the whole flow: a skipped screen keeps its number.
+    _step = requestStepOfPage(page);
+    _progress = _progressOf(_step);
+    _trackScreen(page);
+    final shown = switch (page) {
+      RequestPage.where => _wherePage(l10n, countryName),
+      RequestPage.items => _itemsPage(l10n, countryName),
+      RequestPage.handoff => _handoffPage(l10n),
+      RequestPage.pickup => _pickupPage(l10n),
+      RequestPage.compare => _comparePage(l10n, countryName),
+      RequestPage.when => _whenPage(l10n),
+      RequestPage.people => _peoplePage(l10n),
+    };
     // A screen of its own: it opens at its top, with its own scroll.
     return KeyedSubtree(
       key: ValueKey('request-page:${page.name}'),
@@ -3058,72 +3173,233 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     ];
   }
 
-  /// The last screen: the companies (or "ask everyone"), the day, the
-  /// people and Send, as one page as before.
-  Widget _restPage(AppLocalizations l10n, String countryName) {
+  /// A screen's bottom bar: what is answered so far ("Sending to: ...", "You
+  /// bring it: ..."), a refused Next or Send that landed here, and Next.
+  Widget _summaryAndNext({
+    required Key summaryKey,
+    required String label,
+    required String value,
+    required Key nextKey,
+    required VoidCallback? onNext,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: '$label '),
+              TextSpan(
+                text: value,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+            ],
+          ),
+          key: summaryKey,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 15, color: AppColors.muted),
+        ),
+        if (_banner.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            _banner,
+            key: const Key('request-step-banner'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.errorRed,
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        RequestPrimaryButton(key: nextKey, label: l10n.next, onTap: onNext),
+      ],
+    );
+  }
+
+  /// "Who gets your request?": the companies to compare, one to choose or
+  /// several to tick (docs/designs/send-last-screens/Companies.dc.html).
+  /// Next once a company is chosen or the ask has its companies.
+  Widget _comparePage(AppLocalizations l10n, String countryName) {
     final locale = dateLocaleOf(context);
     final rows = _rows;
     final shown = _visibleRows(_shownRows(rows));
-    final asking = _askActive(shown);
-    var picked = const <ComparisonRow>[];
-    if (asking) {
-      picked = AskPicks.pickedRows(AskPicks.ticked(_askTicks, shown), shown);
-      // One ticked business is today's single request; two or more are an
-      // ask and choose none yet. Idempotent: a repeat build changes nothing.
-      _setBusiness(picked.length == 1 ? picked.single.option.businessId : '');
-    }
-    final chosen = _chosenRow(rows);
-    final collecting = _handoff == requestHandoffCollect;
-    final skipsWhen =
-        (chosen != null && arrangesHandover(chosen.option, _handoff)) ||
-        (asking && picked.length >= askMinBusinesses);
-    final whenAnswered = collecting
-        ? _pickupDate.isNotEmpty && _pickupWindow.isNotEmpty
-        : _plannedDate.isNotEmpty && _plannedWindow.isNotEmpty;
-    _step = currentRequestStep(
-      countryAndModeChosen: true,
-      hasItems: _basket.pieceCount > 0,
-      handoffChosen: _handoff.isNotEmpty,
-      pricesShown: _handoff.isNotEmpty && (!collecting || _quotesFresh),
-      businessChosen:
-          chosen != null || (asking && picked.length >= askMinBusinesses),
-      skipsWhen: skipsWhen,
-      whenAnswered: whenAnswered,
-      namesHidden: _namesHidden,
-    );
-    _trackScreen(RequestPage.rest);
-    // One total for the whole flow: a skipped day-and-time keeps its number.
-    _progress = _progressOf(_step);
-    return ListView(
-      key: const Key('request-form'),
-      controller: _formScroll,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        48,
+    final choice = _choice();
+    final title = l10n.sqsCompareTitle;
+    final line = choice.asking ? l10n.sqsCompareLine : l10n.sqsCompareOneLine;
+    final going = choice.several ? choice.picked : [?choice.chosen];
+    return RequestStepPage(
+      progress: _progress,
+      title: title,
+      line: line,
+      speech: speechText([
+        title,
+        line,
+        for (final row in shown) row.option.businessName,
+      ]),
+      onBack: _goBack,
+      scrollController: _formScroll,
+      speaker: widget.speaker,
+      openLink: widget.openLink,
+      helpStep: 'compare',
+      bottom: _summaryAndNext(
+        summaryKey: const Key('request-compare-summary'),
+        label: l10n.sqsSendingTo,
+        value: going.isEmpty
+            ? l10n.sqsNothingYet
+            : [for (final r in going) r.option.businessName].join(', '),
+        nextKey: const Key('request-compare-next'),
+        onNext: choice.answered
+            ? () {
+                AppHaptics.selection();
+                _goTo(RequestPage.when);
+              }
+            : null,
       ),
       children: [
         ..._notes(),
-        if (_namesHidden)
-          ..._askEveryone(l10n, rows)
-        else
-          ..._compareStep(
-            l10n,
-            rows,
-            chosen,
-            locale,
-            shown,
-            asking,
-            picked,
-            countryName,
-          ),
-        if (chosen != null) ..._whenStep(l10n, chosen, locale),
-        if (chosen != null) ..._peopleAndSend(l10n, chosen),
-        if (asking && picked.length >= askMinBusinesses)
-          ..._peopleAndSend(l10n, picked.first, askRows: picked),
+        ..._compareStep(
+          l10n,
+          rows,
+          choice.chosen,
+          locale,
+          shown,
+          choice.asking,
+          choice.picked,
+          countryName,
+        ),
       ],
     );
+  }
+
+  /// "When do you bring it?" / "When do they pick it up?": the day and the
+  /// time of day (docs/designs/send-last-screens/When.dc.html). Never shown
+  /// when the company arranges the hand-over or several are asked. Next once
+  /// both are picked.
+  Widget _whenPage(AppLocalizations l10n) {
+    final locale = dateLocaleOf(context);
+    final collect = _handoff == requestHandoffCollect;
+    final title = collect ? l10n.sqsWhenPickupTitle : l10n.sqsWhenTitle;
+    final line = l10n.sqsWhenLine;
+    final day = collect ? _pickupDate : _plannedDate;
+    final window = collect ? _pickupWindow : _plannedWindow;
+    final dayText = day.isEmpty ? '' : requestDayText(day, locale);
+    final chosen = _choice().chosen;
+    return RequestStepPage(
+      progress: _progress,
+      title: title,
+      line: line,
+      speech: speechText([title, line]),
+      onBack: _goBack,
+      scrollController: _formScroll,
+      speaker: widget.speaker,
+      openLink: widget.openLink,
+      helpStep: 'when',
+      bottom: _summaryAndNext(
+        summaryKey: const Key('request-when-summary'),
+        label: collect ? l10n.sqsTheyPickItUp : l10n.sqsYouBringIt,
+        value: day.isEmpty
+            ? l10n.prqPickDay
+            : window.isEmpty
+            ? dayText
+            : l10n.prqDayWindow(dayText, requestWindowLabel(l10n, window)),
+        nextKey: const Key('request-when-next'),
+        onNext: _whenAnswered
+            ? () {
+                AppHaptics.selection();
+                _goTo(RequestPage.people);
+              }
+            : null,
+      ),
+      children: [
+        ..._notes(),
+        if (chosen != null) ..._whenStep(l10n, chosen, locale),
+      ],
+    );
+  }
+
+  /// "Who sends? Who receives?": the names and numbers, "When do you need
+  /// it?", the last look and Send (docs/designs/send-last-screens/
+  /// People.dc.html). A Send refused for a name or a number stays here: a
+  /// red banner at the top counts the empty boxes.
+  Widget _peoplePage(AppLocalizations l10n) {
+    final title = l10n.sqsPeopleTitle;
+    final line = l10n.sqsPeopleLine;
+    final choice = _namesHidden ? null : _choice();
+    final List<Widget> content;
+    if (choice == null) {
+      content = _askEveryone(l10n, _rows);
+    } else if (choice.several) {
+      content = _peopleAndSend(
+        l10n,
+        choice.picked.first,
+        askRows: choice.picked,
+      );
+    } else if (choice.chosen case final chosen?) {
+      content = _peopleAndSend(l10n, chosen);
+    } else {
+      content = const [];
+    }
+    return RequestStepPage(
+      progress: _progress,
+      title: title,
+      line: line,
+      speech: speechText([title, line]),
+      onBack: _goBack,
+      scrollController: _formScroll,
+      speaker: widget.speaker,
+      openLink: widget.openLink,
+      helpStep: 'people',
+      children: [
+        if (_peopleBanner(l10n) case final text?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: RequestBanner(
+              key: const Key('request-people-banner'),
+              text: text,
+              icon: Icons.error_outline,
+              color: AppColors.errorRed,
+            ),
+          ),
+        ..._notes(),
+        ...content,
+      ],
+    );
+  }
+
+  /// The red banner at the top of the people screen after a refused Send:
+  /// how many boxes are still empty ("2 boxes are empty"), or why a filled
+  /// one is refused (a number that is not a phone). Gone once each is fixed.
+  String? _peopleBanner(AppLocalizations l10n) {
+    final problems = _peopleProblems();
+    if (problems.refused == 0) return null;
+    if (problems.empty > 0) return l10n.sqsEmptyBoxes(problems.empty);
+    return _banner.isEmpty ? l10n.prqFixErrors : _banner;
+  }
+
+  /// The names and numbers still refused, and how many of them are empty.
+  ({int refused, int empty}) _peopleProblems() {
+    final fields = {
+      'sender_name_required': _senderName,
+      'sender_phone_invalid': _senderPhone,
+      'receiver_name_required': _receiverName,
+      'receiver_phone_invalid': _receiverPhone,
+    };
+    var refused = 0;
+    var empty = 0;
+    for (final code in _peopleFieldCodes) {
+      if (!_errors.contains(code)) continue;
+      refused++;
+      if (fields[code]!.text.trim().isEmpty) empty++;
+    }
+    return (refused: refused, empty: empty);
   }
 
   // -------------------------------------------------------------------------
@@ -4243,19 +4519,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           idOf: (r) => r.option.businessId,
           keepIds: [..._askTicks ?? const <String>{}, _businessId],
         ).hasMore;
+    // The screen's title ("Who gets your request?") asks the question.
     return [
-      KeyedSubtree(
-        key: _compareKey,
-        child: RequestSectionTitle(
-          oneRow
-              ? l10n.pfcYourBusiness
-              // With an account the customer chooses who gets the request
-              // (docs/HIDE_BUSINESS_NAMES.md rule 9).
-              : asking && _hasAccount
-              ? l10n.hbnChooseCompanies
-              : l10n.pfcAcceptingMany(countryName),
-        ),
-      ),
+      SizedBox.shrink(key: _compareKey),
       if (_hasAccount &&
           !single &&
           !oneRow &&
@@ -4503,14 +4769,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           color: AppColors.muted,
         ),
       ),
-      if (button.kind == AskButtonKind.none) ...[
-        const SizedBox(height: AppSpacing.md),
-        RequestPrimaryButton(
-          key: const Key('ask-button-none'),
-          label: l10n.askButtonNone,
-          onTap: null,
-        ),
-      ],
+      // Nobody ticked: the screen's Next waits (one button, never two).
     ];
   }
 
@@ -4523,29 +4782,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     ComparisonRow chosen,
     String locale,
   ) {
-    final collect = _handoff == requestHandoffCollect;
-    // A business with no hours of its own: no day or time, it arranges the
-    // hand-over (docs/ONE_DOOR.md section 9).
-    if (arrangesHandover(chosen.option, _handoff)) {
-      return [
-        SizedBox.shrink(key: _whenKey),
-        RequestSectionTitle(l10n.spkStepWhenBring),
-        RequestCard(
-          key: const Key('request-arrange-handover'),
-          color: AppColors.parchment,
-          child: Text(
-            l10n.odrArrangeHandover,
-            style: const TextStyle(fontSize: 13.5, height: 1.4),
-          ),
-        ),
-      ];
-    }
+    // The screen's title ("When do you bring it?") asks the question. A
+    // business that arranges the hand-over itself never gets here: its
+    // note is on the people screen (docs/ONE_DOOR.md section 9).
     return [
       SizedBox.shrink(key: _whenKey),
-      RequestSectionTitle(
-        collect ? l10n.spkStepWhenPickup : l10n.spkStepWhenBring,
-      ),
-      if (collect) _pickupWhen(l10n, locale) else _bringWhen(l10n, locale),
+      if (_handoff == requestHandoffCollect)
+        _pickupWhen(l10n, locale)
+      else
+        _bringWhen(l10n, locale),
     ];
   }
 
@@ -4879,7 +5124,82 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final carsOnly = _basket.carsOnly;
     _preStartCheck();
     final today = dayOnly(shopToday(DateTime.now()));
+    final peopleRefused = _peopleProblems().refused > 0;
     return [
+      // The names first: the screen asks for them (a refused Send comes
+      // back to the first one in red, right under the banner).
+      SizedBox.shrink(key: _peopleKey),
+      RequestSectionTitle(l10n.prqSender),
+      KeyedSubtree(
+        key: _peopleFieldKeys['sender_name_required'],
+        child: TextField(
+          key: const Key('request-sender-name'),
+          controller: _senderName,
+          maxLength: requestMaxName,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (text) => setState(() {
+            if (text.trim().isNotEmpty) _clear(const ['sender_name_required']);
+          }),
+          decoration: InputDecoration(
+            labelText: l10n.prqSenderName,
+            counterText: '',
+            errorText: _errorFor(l10n, const ['sender_name_required']),
+          ),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      KeyedSubtree(
+        key: _peopleFieldKeys['sender_phone_invalid'],
+        child: CountryPhoneField(
+          key: const Key('request-sender-phone'),
+          separateLines: true,
+          controller: _senderPhone,
+          labelText: l10n.prqSenderPhone,
+          // Several businesses answer an ask: prices, not one estimate.
+          helperText: asking
+              ? l10n.askSenderPhoneHint
+              : l10n.prqSenderPhoneHint,
+          errorText: _errorFor(l10n, const ['sender_phone_invalid']),
+          onChanged: (text) => setState(() {
+            if (isRequestPhone(text)) _clear(const ['sender_phone_invalid']);
+          }),
+        ),
+      ),
+      RequestSectionTitle(l10n.prqReceiver),
+      KeyedSubtree(
+        key: _peopleFieldKeys['receiver_name_required'],
+        child: TextField(
+          key: const Key('request-receiver-name'),
+          controller: _receiverName,
+          maxLength: requestMaxName,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (text) => setState(() {
+            if (text.trim().isNotEmpty) {
+              _clear(const ['receiver_name_required']);
+            }
+          }),
+          decoration: InputDecoration(
+            labelText: l10n.prqReceiverName,
+            counterText: '',
+            errorText: _errorFor(l10n, const ['receiver_name_required']),
+          ),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      KeyedSubtree(
+        key: _peopleFieldKeys['receiver_phone_invalid'],
+        child: CountryPhoneField(
+          key: const Key('request-receiver-phone'),
+          separateLines: true,
+          controller: _receiverPhone,
+          labelText: l10n.prqReceiverPhone,
+          initialCountryCode: receiverCountry,
+          errorText: _errorFor(l10n, const ['receiver_phone_invalid']),
+          onChanged: (text) => setState(() {
+            if (isRequestPhone(text)) _clear(const ['receiver_phone_invalid']);
+          }),
+        ),
+      ),
       // "When do you need it?" (docs/ARRIVE_BY.md): optional, never blocks.
       KeyedSubtree(
         key: _neededKey,
@@ -4899,70 +5219,22 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       // The last look before sending (docs/SHIP_MODE_CHOICE.md section 3):
       // each answer with its own way back.
       RequestLastLook(rows: _lastLookRows(l10n, option)),
+      // A business with no hours of its own: no day or time, it arranges
+      // the hand-over (docs/ONE_DOOR.md section 9); the day screen is passed.
+      if (!asking && arrangesHandover(option, _handoff))
+        RequestCard(
+          key: const Key('request-arrange-handover'),
+          color: AppColors.parchment,
+          child: Text(
+            l10n.odrArrangeHandover,
+            style: const TextStyle(fontSize: 13.5, height: 1.4),
+          ),
+        ),
       if (asking) ..._askSummary(l10n, askRows),
       if (!asking && _cars.isNotEmpty) ...[
         RequestSectionTitle(l10n.odrCarsHeading),
         RequestCarsList(lines: carSummaryLines(_basket.cars, carWords(l10n))),
       ],
-      // Where a refused Send comes back to for a name or a number: right
-      // above those fields, never above the last look (the red field would
-      // be off the screen).
-      SizedBox.shrink(key: _peopleKey),
-      RequestSectionTitle(l10n.prqSender),
-      TextField(
-        key: const Key('request-sender-name'),
-        controller: _senderName,
-        maxLength: requestMaxName,
-        textCapitalization: TextCapitalization.words,
-        onChanged: (text) => setState(() {
-          if (text.trim().isNotEmpty) _clear(const ['sender_name_required']);
-        }),
-        decoration: InputDecoration(
-          labelText: l10n.prqSenderName,
-          counterText: '',
-          errorText: _errorFor(l10n, const ['sender_name_required']),
-        ),
-      ),
-      const SizedBox(height: AppSpacing.md),
-      CountryPhoneField(
-        key: const Key('request-sender-phone'),
-        separateLines: true,
-        controller: _senderPhone,
-        labelText: l10n.prqSenderPhone,
-        // Several businesses answer an ask: prices, not one estimate.
-        helperText: asking ? l10n.askSenderPhoneHint : l10n.prqSenderPhoneHint,
-        errorText: _errorFor(l10n, const ['sender_phone_invalid']),
-        onChanged: (text) => setState(() {
-          if (isRequestPhone(text)) _clear(const ['sender_phone_invalid']);
-        }),
-      ),
-      RequestSectionTitle(l10n.prqReceiver),
-      TextField(
-        key: const Key('request-receiver-name'),
-        controller: _receiverName,
-        maxLength: requestMaxName,
-        textCapitalization: TextCapitalization.words,
-        onChanged: (text) => setState(() {
-          if (text.trim().isNotEmpty) _clear(const ['receiver_name_required']);
-        }),
-        decoration: InputDecoration(
-          labelText: l10n.prqReceiverName,
-          counterText: '',
-          errorText: _errorFor(l10n, const ['receiver_name_required']),
-        ),
-      ),
-      const SizedBox(height: AppSpacing.md),
-      CountryPhoneField(
-        key: const Key('request-receiver-phone'),
-        separateLines: true,
-        controller: _receiverPhone,
-        labelText: l10n.prqReceiverPhone,
-        initialCountryCode: receiverCountry,
-        errorText: _errorFor(l10n, const ['receiver_phone_invalid']),
-        onChanged: (text) => setState(() {
-          if (isRequestPhone(text)) _clear(const ['receiver_phone_invalid']);
-        }),
-      ),
       const SizedBox(height: AppSpacing.lg),
       // Asking several: who sees what is said once, in the trust line above
       // Send.
@@ -5053,7 +5325,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       const SizedBox(height: AppSpacing.sm),
       const RequestPaymentNote(),
       const SizedBox(height: AppSpacing.md),
-      if (_banner.isNotEmpty)
+      // A refused name or number is said at the top of the screen instead.
+      if (_banner.isNotEmpty && !peopleRefused)
         RequestBanner(
           key: const Key('request-form-banner'),
           text: _banner,

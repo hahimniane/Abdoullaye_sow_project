@@ -175,7 +175,9 @@ void main() {
       );
       expect(
         canRefundPayNow(
-            isStaff: true, permissions: const ['containers', 'ledger']),
+          isStaff: true,
+          permissions: const ['containers', 'ledger'],
+        ),
         isTrue,
       );
       expect(parseRefundCents('12.50', 2000), 1250);
@@ -433,8 +435,18 @@ void main() {
       final fake = await open(tester);
       await _tap(tester, 'request-add-box');
       await _tap(tester, 'request-bring-in');
+      await _tap(tester, 'request-planned-day');
+      await tester.tap(find.text('24'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'request-window:10:00-12:00');
+      await _type(tester, 'request-receiver-name', 'Mariama Bah');
+      await _type(tester, 'request-receiver-phone', '621234567');
       await _tap(tester, 'request-send');
       expect(fake.of('submitPackageRequest'), isEmpty);
+      // The box is the problem: Send goes back to the items.
+      expect(find.text('What are you sending?'), findsOneWidget);
     });
 
     testWidgets('boxes are Sea only: Air hides them', (tester) async {
@@ -464,7 +476,10 @@ void main() {
       expect(find.text('Moyenne'), findsOneWidget);
       expect(find.text('Grande'), findsOneWidget);
       expect(find.text('Très grande'), findsOneWidget);
-      expect(find.text('Pas sûr de la taille ? Estimez-la en 3D'), findsOneWidget);
+      expect(
+        find.text('Pas sûr de la taille ? Estimez-la en 3D'),
+        findsOneWidget,
+      );
       await _tap(tester, 'request-box-inches:0');
       expect(find.text('Votre boîte'), findsOneWidget);
       expect(find.text('Utiliser ces pouces'), findsOneWidget);

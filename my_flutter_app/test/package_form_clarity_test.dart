@@ -40,10 +40,9 @@ void main() {
     });
 
     test('a box with no listed price and no photo does', () {
-      expect(
-        photoGaps(boxes: [noPhotoBox], others: [], options: [_option()]),
-        [const PhotoGap('box', 0)],
-      );
+      expect(photoGaps(boxes: [noPhotoBox], others: [], options: [_option()]), [
+        const PhotoGap('box', 0),
+      ]);
     });
 
     test('a something-else line without a photo always does', () {
@@ -130,32 +129,17 @@ void main() {
         );
       }
     });
-    test('the current step follows what is answered', () {
-      RequestStep at({
-        bool country = true,
-        bool items = true,
-        bool handoff = true,
-        bool prices = true,
-        bool business = true,
-        bool skip = false,
-        bool when = false,
-      }) => currentRequestStep(
-        countryAndModeChosen: country,
-        hasItems: items,
-        handoffChosen: handoff,
-        pricesShown: prices,
-        businessChosen: business,
-        skipsWhen: skip,
-        whenAnswered: when,
-      );
-      expect(at(country: false), RequestStep.where);
-      expect(at(items: false), RequestStep.items);
-      expect(at(handoff: false), RequestStep.handoff);
-      expect(at(prices: false), RequestStep.handoff);
-      expect(at(business: false), RequestStep.compare);
-      expect(at(), RequestStep.when);
-      expect(at(when: true), RequestStep.people);
-      expect(at(skip: true), RequestStep.people);
+    test('each screen stands for its step', () {
+      expect(requestStepOfPage(RequestPage.where), RequestStep.where);
+      expect(requestStepOfPage(RequestPage.items), RequestStep.items);
+      expect(requestStepOfPage(RequestPage.handoff), RequestStep.handoff);
+      // The pickup address is part of the handoff.
+      expect(requestStepOfPage(RequestPage.pickup), RequestStep.handoff);
+      expect(requestStepOfPage(RequestPage.compare), RequestStep.compare);
+      expect(requestStepOfPage(RequestPage.when), RequestStep.when);
+      expect(requestStepOfPage(RequestPage.people), RequestStep.people);
+      expect(requestScreenName(RequestPage.pickup), 'pickup');
+      expect(requestScreenName(RequestPage.people), 'people');
     });
   });
 
@@ -226,8 +210,10 @@ void main() {
         })!.isCustomerSourced,
         isTrue,
       );
-      expect(RequestPhotoAsk.fromMap({'askedAtMs': 1})!.isCustomerSourced,
-          isFalse);
+      expect(
+        RequestPhotoAsk.fromMap({'askedAtMs': 1})!.isCustomerSourced,
+        isFalse,
+      );
     });
   });
 
@@ -244,8 +230,10 @@ void main() {
         isTrue,
       );
       expect(
-        submitAskPayload([draft, draft], photoBusinessId: 'b1')
-            .containsKey('photoLater'),
+        submitAskPayload([
+          draft,
+          draft,
+        ], photoBusinessId: 'b1').containsKey('photoLater'),
         isFalse,
       );
       expect(
@@ -271,11 +259,7 @@ void main() {
     });
     test('the server gets the typed make and model as free text', () {
       final piece = carPiecePayload(
-        const BasketCar(
-          make: ' Tata ',
-          model: 'Nano  Twist',
-          year: '1999',
-        ),
+        const BasketCar(make: ' Tata ', model: 'Nano  Twist', year: '1999'),
       );
       final car = piece['car']! as Map;
       expect(car['make'], 'Tata');
@@ -361,12 +345,10 @@ void main() {
     test('junk and hand-edited values are dropped', () {
       final nowMs = now.millisecondsSinceEpoch;
       expect(RequestFormDraft.parse('nope', nowMs: nowMs), isNull);
-      final map =
-          jsonDecode(draft.serialize(nowMs)!) as Map<String, dynamic>;
+      final map = jsonDecode(draft.serialize(nowMs)!) as Map<String, dynamic>;
       map['mode'] = 'rocket';
       expect(RequestFormDraft.parse(jsonEncode(map), nowMs: nowMs), isNull);
-      final map2 =
-          jsonDecode(draft.serialize(nowMs)!) as Map<String, dynamic>;
+      final map2 = jsonDecode(draft.serialize(nowMs)!) as Map<String, dynamic>;
       map2['v'] = 99;
       expect(RequestFormDraft.parse(jsonEncode(map2), nowMs: nowMs), isNull);
     });

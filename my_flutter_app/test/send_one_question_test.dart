@@ -175,21 +175,32 @@ void main() {
         pricesReady: prices,
       );
 
-      expect(settle(RequestPage.rest, answered: false), RequestPage.where);
+      expect(settle(RequestPage.compare, answered: false), RequestPage.where);
       expect(settle(RequestPage.where, question: false), RequestPage.items);
       expect(settle(RequestPage.handoff, items: false), RequestPage.items);
       expect(
         settle(RequestPage.pickup, handoff: requestHandoffBringIn),
         RequestPage.handoff,
       );
-      expect(settle(RequestPage.rest), RequestPage.handoff);
+      for (final page in [
+        RequestPage.compare,
+        RequestPage.when,
+        RequestPage.people,
+      ]) {
+        expect(settle(page), RequestPage.handoff, reason: page.name);
+        expect(
+          settle(page, handoff: requestHandoffCollect),
+          RequestPage.pickup,
+          reason: page.name,
+        );
+      }
       expect(
-        settle(RequestPage.rest, handoff: requestHandoffCollect),
-        RequestPage.pickup,
-      );
-      expect(
-        settle(RequestPage.rest, handoff: requestHandoffCollect, prices: true),
-        RequestPage.rest,
+        settle(
+          RequestPage.compare,
+          handoff: requestHandoffCollect,
+          prices: true,
+        ),
+        RequestPage.compare,
       );
       // Settling twice changes nothing.
       for (final page in RequestPage.values) {
@@ -214,10 +225,13 @@ void main() {
       expect(back(RequestPage.handoff), RequestPage.items);
       expect(back(RequestPage.pickup), RequestPage.handoff);
       expect(
-        back(RequestPage.rest, requestHandoffBringIn),
+        back(RequestPage.compare, requestHandoffBringIn),
         RequestPage.handoff,
       );
-      expect(back(RequestPage.rest, requestHandoffCollect), RequestPage.pickup);
+      expect(
+        back(RequestPage.compare, requestHandoffCollect),
+        RequestPage.pickup,
+      );
     });
 
     test('a kept draft opens on its screen', () {
@@ -235,7 +249,14 @@ void main() {
         requestPageOfDraftStep('handoff', handoff: requestHandoffBringIn),
         RequestPage.handoff,
       );
-      expect(requestPageOfDraftStep('people', handoff: ''), RequestPage.rest);
+      expect(
+        requestPageOfDraftStep('compare', handoff: ''),
+        RequestPage.compare,
+      );
+      expect(requestPageOfDraftStep('when', handoff: ''), RequestPage.when);
+      expect(requestPageOfDraftStep('people', handoff: ''), RequestPage.people);
+      // A step an older app kept: the companies, settled after.
+      expect(requestPageOfDraftStep('rest', handoff: ''), RequestPage.compare);
     });
 
     test('the ways shown are the ways offered', () {

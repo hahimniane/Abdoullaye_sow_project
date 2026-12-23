@@ -207,7 +207,7 @@ void main() {
         tester.element(find.byType(PackageRequestFormScreen)),
       )!;
       expect(fake.of('listPackageRequestOptions'), hasLength(early ? 3 : 2));
-      expect(find.text(l10n.hbnChooseCompanies), findsOneWidget);
+      expect(find.text(l10n.sqsCompareTitle), findsOneWidget);
       expect(find.text('Conakry Express'), findsOneWidget);
     });
   }

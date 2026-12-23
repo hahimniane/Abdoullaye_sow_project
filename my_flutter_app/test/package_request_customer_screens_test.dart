@@ -357,12 +357,18 @@ void main() {
       expect(find.byKey(const Key('request-planned-day')), findsNothing);
       expect(find.byKey(const Key('request-send')), findsNothing);
 
+      // Who gets it is its own screen (1.0.52): Next waits for a choice.
+      expect(requestButtonEnabled('request-compare-next'), isFalse);
       await _tap(tester, 'request-business:$_atlanticId');
+      expect(requestButtonEnabled('request-compare-next'), isTrue);
+      await tapRequestNext(tester);
+      // The day, alone: Send waits on the next screen.
       expect(find.byKey(const Key('request-planned-day')), findsOneWidget);
-      expect(find.byKey(const Key('request-send')), findsOneWidget);
-      // The day comes first; its time windows wait for it.
+      expect(find.byKey(const Key('request-send')), findsNothing);
+      // The day comes first; its time windows wait for it, and Next too.
       expect(find.byKey(const Key('request-windows-hint')), findsOneWidget);
       expect(find.byKey(const Key('request-window:09:00-11:00')), findsNothing);
+      expect(requestButtonEnabled('request-when-next'), isFalse);
     });
 
     testWidgets('only one business ships there: it is already chosen', (
@@ -373,9 +379,10 @@ void main() {
       await _tap(tester, 'request-mode:sea');
       await _addPhones(tester, 1);
       await _tap(tester, 'request-bring-in');
-      // No choosing among one: its day and people are there at once.
+      // No choosing among one: it is chosen, Next goes on to its day.
+      expect(requestButtonEnabled('request-compare-next'), isTrue);
+      await tapRequestNext(tester);
       expect(find.byKey(const Key('request-planned-day')), findsOneWidget);
-      expect(find.byKey(const Key('request-sender-name')), findsOneWidget);
     });
 
     testWidgets('a country where nobody ships by air still asks, and tells '
@@ -603,10 +610,15 @@ void main() {
       expect(find.text('Doesn’t take drop-offs'), findsOneWidget);
       // Pickup Only is cheaper but cannot be chosen; Conakry Express is the
       // only one left, so it is chosen already.
-      expect(find.byKey(const Key('request-planned-day')), findsOneWidget);
+      String sendingTo() => tester
+          .widget<Text>(find.byKey(const Key('request-compare-summary')))
+          .textSpan!
+          .toPlainText();
+      expect(requestButtonEnabled('request-compare-next'), isTrue);
+      expect(sendingTo(), 'Sending to: Conakry Express');
       await tester.tap(find.byKey(const ValueKey('request-business:b3')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('request-planned-day')), findsOneWidget);
+      expect(sendingTo(), 'Sending to: Conakry Express');
       expect(_top(tester, _atlanticId), lessThan(_top(tester, 'b3')));
     });
 
@@ -627,8 +639,10 @@ void main() {
       await _tap(tester, 'request-mode:sea');
       await _addPhones(tester, 1);
       await _tap(tester, 'request-bring-in');
-      // "Your price", not a comparison: no sorts, no filters.
-      expect(find.text('Your shipping business'), findsOneWidget);
+      // Its one company is chosen for it: no companies screen, no sorts, no
+      // filters; on to the day (1.0.52).
+      expect(find.text('When do you bring it?'), findsOneWidget);
+      expect(find.byKey(const Key('request-compare-next')), findsNothing);
       expect(find.text('Compare prices'), findsNothing);
       expect(find.byKey(const Key('request-sort:best')), findsNothing);
       expect(find.byKey(const Key('request-filter:picksUp')), findsNothing);
@@ -863,21 +877,25 @@ void main() {
       expect(find.textContaining('Oct 22'), findsWidgets);
     });
 
-    testWidgets('Send needs a window, and says so at the window', (
+    testWidgets('the day screen waits for a window before Send', (
       tester,
     ) async {
       final fake = await _toBusiness(tester);
       await _pickDay(tester, 'request-planned-day', '24');
-      await _fillPeople(tester);
-      await _type(tester, 'request-sender-name', 'Awa Camara');
-      await _type(tester, 'request-sender-phone', '9175550188');
-      await _tap(tester, 'request-send');
-      expect(find.byKey(const Key('request-window-error')), findsOneWidget);
-      expect(find.text('Choose a time window.'), findsOneWidget);
-      expect(fake.of('submitPackageRequest'), isEmpty);
-      // Choosing one clears it.
+      // A day and no time: Next waits on the day screen (1.0.52), so Send
+      // is never reached without one.
+      expect(requestButtonEnabled('request-when-next'), isFalse);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('request-when-summary')))
+            .textSpan!
+            .toPlainText(),
+        'You bring it: Sat, Oct 24',
+      );
+      expect(find.byKey(const Key('request-send')), findsNothing);
       await _tap(tester, 'request-window:10:00-12:00');
-      expect(find.byKey(const Key('request-window-error')), findsNothing);
+      expect(requestButtonEnabled('request-when-next'), isTrue);
+      expect(fake.of('submitPackageRequest'), isEmpty);
     });
 
     testWidgets(
@@ -893,6 +911,7 @@ void main() {
         );
         await _pickDay(tester, 'request-planned-day', '24');
         await _tap(tester, 'request-window:14:00-16:00');
+        await tapRequestNext(tester);
         // The sender comes from the profile.
         expect(find.text('Fatou Diallo'), findsOneWidget);
         await _fillPeople(tester);
@@ -977,13 +996,13 @@ void main() {
     ) async {
       // Conakry Express has no TV price.
       final fake = await _toBusiness(tester, phones: 1, tvs: 1);
+      await _pickDay(tester, 'request-planned-day', '24');
+      await _tap(tester, 'request-window:09:00-11:00');
+      await _fillPeople(tester);
       expect(
         find.text('You get Conakry Express’s price here in the app.'),
         findsOneWidget,
       );
-      await _pickDay(tester, 'request-planned-day', '24');
-      await _tap(tester, 'request-window:09:00-11:00');
-      await _fillPeople(tester);
       await _tap(tester, 'request-send');
       // The TV is not on its list: it goes as a described piece to quote.
       expect(fake.of('submitPackageRequest').single['pieces'], [
@@ -1044,6 +1063,9 @@ void main() {
       // Baobab Cargo does not pick up: shown, but not choosable.
       expect(find.text('Doesn’t pick up there'), findsOneWidget);
       // So the one that does is already chosen: its day and window follow.
+      expect(requestButtonEnabled('request-compare-next'), isTrue);
+      await tapRequestNext(tester);
+      expect(find.text('When do they pick it up?'), findsOneWidget);
       expect(find.byKey(const Key('request-pickup-day')), findsOneWidget);
     });
 
@@ -1146,15 +1168,16 @@ void main() {
       expect(pickup.containsKey('feeCents'), isFalse);
     });
 
-    testWidgets('Send needs a pickup window', (tester) async {
+    testWidgets('a pickup waits for its window before Send', (tester) async {
       final fake = await toAddress(tester);
       await _type(tester, 'request-pickup-address', '9 Elm St');
       await _tap(tester, 'request-see-prices');
       await _pickDay(tester, 'request-pickup-day', '25');
-      await _fillPeople(tester);
-      await _type(tester, 'request-sender-name', 'Fatou Diallo');
-      await _tap(tester, 'request-send');
-      expect(find.text('Choose a time window.'), findsOneWidget);
+      // Next waits on the day screen: Send is never reached without one.
+      expect(requestButtonEnabled('request-when-next'), isFalse);
+      expect(find.byKey(const Key('request-send')), findsNothing);
+      await _tap(tester, 'request-window:09:00-11:00');
+      expect(requestButtonEnabled('request-when-next'), isTrue);
       expect(fake.of('submitPackageRequest'), isEmpty);
     });
 
@@ -1256,16 +1279,15 @@ void main() {
       await _tap(tester, 'request-bring-in');
       await _tap(tester, 'request-business:$_atlanticId');
       await _tap(tester, 'request-add-else');
+      // The day is asked on its own screen, whose Next waits for it.
+      await _pickDay(tester, 'request-planned-day', '24');
+      await _tap(tester, 'request-window:10:00-12:00');
       await _tap(tester, 'request-send');
       expect(fake.of('submitPackageRequest'), isEmpty);
       // The first problem is on the items: Send opens that screen on it.
       expect(find.text('Tell us what it is.'), findsOneWidget);
       // The rest are said on the last screen.
       await reachRequestPart(tester, find.byKey(const Key('request-send')));
-      expect(
-        find.text('Choose a day between today and 60 days from now.'),
-        findsOneWidget,
-      );
       expect(find.text('Enter your name.'), findsOneWidget);
       expect(
         find.text('Enter your WhatsApp number with its country code.'),
@@ -1342,6 +1364,8 @@ void main() {
           findsOneWidget,
         );
         await _tap(tester, 'request-business:$_atlanticId');
+        await _pickDay(tester, 'request-planned-day', '24');
+        await _tap(tester, 'request-window:10:00-12:00');
         await _tap(tester, 'request-send');
         expect(find.text('Dites-nous ce que c’est.'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -1717,9 +1741,13 @@ void main() {
               .text,
           '23',
         );
-        // 23 kg at $7 a kilo, weighed at the counter.
+        // 23 kg at $7 a kilo, weighed at the counter. Its own link has no
+        // companies screen (1.0.52): the total is said above Send.
         await _tap(tester, 'request-bring-in');
-        expect(_totalOf(tester, 'k1'), r'about $161.00');
+        await _pickDay(tester, 'request-planned-day', '24');
+        await _tap(tester, 'request-window:10:00-12:00');
+        await tapRequestNext(tester);
+        expect(find.text(r'Total $161.00.'), findsOneWidget);
       },
     );
 
@@ -1730,7 +1758,10 @@ void main() {
         await _tap(tester, 'request-add-weight:clothing');
         await _type(tester, 'request-weight:0', '10');
         await _tap(tester, 'request-bring-in');
-        expect(_totalOf(tester, 'k1'), r'about $70.00');
+        await _pickDay(tester, 'request-planned-day', '24');
+        await _tap(tester, 'request-window:10:00-12:00');
+        await tapRequestNext(tester);
+        expect(find.text(r'Total $70.00.'), findsOneWidget);
         await _tap(tester, 'request-unit:0:lb');
         expect(find.text('Weight (lb)'), findsOneWidget);
         // 10 kg is 22 lb (22.0462, to a tenth).
@@ -1741,9 +1772,10 @@ void main() {
               .text,
           '22',
         );
-        // 22 lb is 10 kg on the business's list, to a tenth: $70.
-        await _tap(tester, 'request-bring-in');
-        expect(_totalOf(tester, 'k1'), r'about $70.00');
+        // 22 lb is 10 kg on the business's list, to a tenth: $70. The day
+        // is kept, so the walk goes on to Send.
+        await reachRequestPart(tester, find.byKey(const Key('request-send')));
+        expect(find.text(r'Total $70.00.'), findsOneWidget);
       },
     );
 

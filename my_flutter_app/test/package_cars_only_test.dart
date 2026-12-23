@@ -11,7 +11,8 @@ import 'package:my_flutter_app/services/package_cars.dart';
 import 'package:my_flutter_app/services/package_request_compare.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
-import 'package:my_flutter_app/widgets/package_request_widgets.dart' show requestReasonText;
+import 'package:my_flutter_app/widgets/package_request_widgets.dart'
+    show requestReasonText;
 
 import 'fixtures/fake_package_requests.dart';
 import 'fixtures/request_steps.dart';
@@ -66,7 +67,12 @@ RequestOptions _response(
 RequestOption _opt(Map<String, Object?> map) => RequestOption.fromMap(map);
 
 final _takesAll = _option('all', 'Takes All', takesCars: true, barrel: 12000);
-final _packages = _option('pkg', 'Packages Only', takesCars: false, barrel: 9000);
+final _packages = _option(
+  'pkg',
+  'Packages Only',
+  takesCars: false,
+  barrel: 9000,
+);
 final _carsOnly = _option(
   'co',
   'Cars Only Co',
@@ -90,16 +96,14 @@ const _camry = BasketCar(
   photoCount: 1,
 );
 
-List<ComparisonRow> _rows(
-  List<RequestOption> options,
-  RequestBasket basket,
-) => comparisonRows(
-  options: options,
-  mode: 'sea',
-  basket: basket,
-  catalog: const RequestCatalog(barrel: true),
-  handoff: requestHandoffBringIn,
-);
+List<ComparisonRow> _rows(List<RequestOption> options, RequestBasket basket) =>
+    comparisonRows(
+      options: options,
+      mode: 'sea',
+      basket: basket,
+      catalog: const RequestCatalog(barrel: true),
+      handoff: requestHandoffBringIn,
+    );
 
 void main() {
   group('the option', () {
@@ -212,24 +216,26 @@ void main() {
   group('the hand-over', () {
     final arrange = _opt(_arrange);
 
-    RequestDraft draft({bool arrangeHandover = true, String plannedDate = ''}) =>
-        RequestDraft(
-          businessId: 'ar',
-          destinationCountryId: 'guinea',
-          handoff: requestHandoffBringIn,
-          locationId: 'main',
-          plannedDate: plannedDate,
-          arrangeHandover: arrangeHandover,
-          senderName: 'Fatou Diallo',
-          senderPhone: '+19175551234',
-          receiverName: 'Mariama Bah',
-          receiverPhone: '+224621234567',
-          pieces: [RequestPieceDraft.car(_camry)],
-          idempotencyKey: 'app_abcdefghijklmnopqrstuvwx',
-          shipMode: 'sea',
-          channel: 'app',
-          foundVia: 'laawol',
-        );
+    RequestDraft draft({
+      bool arrangeHandover = true,
+      String plannedDate = '',
+    }) => RequestDraft(
+      businessId: 'ar',
+      destinationCountryId: 'guinea',
+      handoff: requestHandoffBringIn,
+      locationId: 'main',
+      plannedDate: plannedDate,
+      arrangeHandover: arrangeHandover,
+      senderName: 'Fatou Diallo',
+      senderPhone: '+19175551234',
+      receiverName: 'Mariama Bah',
+      receiverPhone: '+224621234567',
+      pieces: [RequestPieceDraft.car(_camry)],
+      idempotencyKey: 'app_abcdefghijklmnopqrstuvwx',
+      shipMode: 'sea',
+      channel: 'app',
+      foundVia: 'laawol',
+    );
 
     test('arrangesHandover is for a bring-in to a business with no hours', () {
       expect(arrangesHandover(arrange, requestHandoffBringIn), isTrue);
@@ -408,9 +414,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    double top(WidgetTester tester, String id) => tester
-        .getTopLeft(find.byKey(ValueKey('request-business:$id')))
-        .dy;
+    double top(WidgetTester tester, String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('request-business:$id'))).dy;
 
     PackageRequestFormScreen form(FakePackageRequests fake) =>
         PackageRequestFormScreen(
@@ -449,7 +454,10 @@ void main() {
 
     testWidgets('shown only when the basket has a car', (tester) async {
       await toCompare(tester, [_takesAll, _carsOnly], car: false);
-      expect(find.byKey(const ValueKey('request-business:all')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('request-business:all')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('request-business:co')), findsNothing);
       await tap(tester, 'request-add-car');
       await pickCar(tester);
@@ -462,10 +470,7 @@ void main() {
     ) async {
       await toCompare(tester, [_carsOnly, _takesAll]);
       expect(find.text('Ships cars only'), findsOneWidget);
-      expect(
-        find.byKey(const Key('request-row-cars-only:co')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('request-row-cars-only:co')), findsOneWidget);
       expect(top(tester, 'all'), lessThan(top(tester, 'co')));
     });
 
@@ -510,13 +515,15 @@ void main() {
     testWidgets('an ask sends the cars-only business the car alone', (
       tester,
     ) async {
-      final fake = await toCompare(
-        tester,
-        [_carsOnly, _takesAll, _packages],
-        ask: true,
-      );
-      expect(find.byKey(const Key('ask-send')), findsOneWidget);
+      final fake = await toCompare(tester, [
+        _carsOnly,
+        _takesAll,
+        _packages,
+      ], ask: true);
       expect(find.byKey(const Key('request-packages-blocked')), findsNothing);
+      // Several asked: no day, straight on to the people (1.0.52).
+      await tapRequestNext(tester);
+      expect(find.byKey(const Key('ask-send')), findsOneWidget);
       await type(tester, 'request-receiver-name', 'Mariama Bah');
       await type(tester, 'request-receiver-phone', '621234567');
       await tap(tester, 'ask-send');
@@ -535,11 +542,11 @@ void main() {
     ) async {
       final fake = await toCompare(tester, [_arrange], barrel: false);
       await tap(tester, 'request-business:ar');
+      // No day screen: Next goes straight on to the people (1.0.52).
+      await tapRequestNext(tester);
+      expect(find.text('Who sends? Who receives?'), findsOneWidget);
       expect(find.byKey(const Key('request-planned-day')), findsNothing);
-      expect(
-        find.byKey(const Key('request-arrange-handover')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('request-arrange-handover')), findsOneWidget);
       // Said in its own card, and again in the last look's hand-over row.
       expect(
         find.descendant(
@@ -575,6 +582,8 @@ void main() {
     testWidgets('a business with hours still asks for a day', (tester) async {
       await toCompare(tester, [_takesAll], barrel: false);
       await tap(tester, 'request-business:all');
+      await tapRequestNext(tester);
+      expect(find.text('When do you bring it?'), findsOneWidget);
       expect(find.byKey(const Key('request-planned-day')), findsOneWidget);
       expect(find.byKey(const Key('request-arrange-handover')), findsNothing);
     });

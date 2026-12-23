@@ -3,20 +3,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/theme/app_motion.dart';
 
 /// Send a package has one question per screen (app 1.0.51,
-/// docs/designs/send-one-question/BUILD.md): what is sent, how it gets to
-/// the company and the pickup address each have a screen, then the rest.
-/// A test that taps a part on another screen gets there the way a customer
-/// does: Next forward (on the handoff, the way already chosen tapped again;
-/// on the pickup address, Continue), else Back, answers kept. It never
-/// makes a choice the test did not make.
+/// docs/designs/send-one-question/BUILD.md; 1.0.52,
+/// docs/designs/send-last-screens/BUILD.md): what is sent, how it gets to
+/// the company, the pickup address, who gets the request, the day, and the
+/// people with Send each have a screen. A test that taps a part on another
+/// screen gets there the way a customer does: Next forward (on the handoff,
+/// the way already chosen tapped again; on the pickup address, Continue),
+/// else Back, answers kept. It never makes a choice the test did not make:
+/// a Next that waits for an answer (no company, no day) stops the walk.
 ///
 /// Nothing happens when [finder] is already on the screen.
 Future<void> reachRequestPart(WidgetTester tester, Finder finder) async {
   if (finder.evaluate().isNotEmpty) return;
   // On this screen but not built yet (a long list builds what is near).
   if (await _scrollPageTo(tester, finder)) return;
-  // Forward: Next on the country screen, Next on the items.
-  for (var i = 0; i < 3 && finder.evaluate().isEmpty; i++) {
+  // Forward: Next on the country screen, the items, the companies, the day.
+  for (var i = 0; i < 6 && finder.evaluate().isEmpty; i++) {
     final next = _enabledNext();
     if (next == null) break;
     await tester.tap(next);
@@ -24,7 +26,7 @@ Future<void> reachRequestPart(WidgetTester tester, Finder finder) async {
     if (await _scrollPageTo(tester, finder)) return;
   }
   // Back, while Back stays inside the form.
-  for (var i = 0; i < 4 && finder.evaluate().isEmpty; i++) {
+  for (var i = 0; i < 7 && finder.evaluate().isEmpty; i++) {
     // The form's own PopScope (the innermost one): canPop means Back
     // would leave the form.
     final scopes = find.byWidgetPredicate((w) => w is PopScope);
@@ -90,6 +92,8 @@ Finder? _enabledNext() {
     'request-where-next',
     'request-items-next',
     'request-see-prices',
+    'request-compare-next',
+    'request-when-next',
   ]) {
     final button = find.byKey(Key(key));
     if (button.evaluate().isEmpty) continue;

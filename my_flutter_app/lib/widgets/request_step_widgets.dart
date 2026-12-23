@@ -1,6 +1,8 @@
 /// The one-question screens of "Send a package" (app 1.0.51,
 /// docs/designs/send-one-question/BUILD.md): what is being sent, how it gets
-/// to the company, and where they pick it up. Each is one screen with a back
+/// to the company, and where they pick it up; since 1.0.52
+/// (docs/designs/send-last-screens/BUILD.md) also who gets the request, the
+/// day, and the people with Send. Each is one screen with a back
 /// button, "Step N of M", Listen, a big question, one short line, the
 /// choices, a bottom bar and the WhatsApp help line. Most customers do not
 /// read well: pictures first, few words.

@@ -743,10 +743,12 @@ void main() {
 
       final l10n = _l10n(tester, PackageRequestFormScreen);
       expect(fake.of('listPackageRequestOptions'), hasLength(2));
-      expect(find.text(l10n.hbnChooseCompanies), findsOneWidget);
+      // On the companies screen (1.0.52), then on to the people.
+      expect(find.text(l10n.sqsCompareTitle), findsOneWidget);
       expect(_has('request-today-prices'), isTrue);
       expect(_has('request-sign-in'), isFalse);
       expect(find.text('Conakry Express'), findsOneWidget);
+      await tapRequestNext(tester);
       expect(_has('ask-sending-to'), isTrue);
       expect(find.text('Test Receiver'), findsOneWidget);
 
@@ -813,10 +815,11 @@ void main() {
       expect(find.text(l10n.spkItemsIntro('Guinea')), findsOneWidget);
       expect(find.text(l10n.spkBarrelRowNote), findsOneWidget);
       await _tap(tester, 'request-bring-in');
-      expect(find.text(l10n.pfcAcceptingMany('Guinea')), findsOneWidget);
+      expect(find.text(l10n.sqsCompareTitle), findsOneWidget);
       expect(_has('request-today-prices'), isFalse);
       expect(_has('request-sign-in'), isFalse);
       expect(_has('ask-select-all'), isTrue);
+      await tapRequestNext(tester);
       expect(_has('ask-sending-to'), isTrue);
     });
   });

@@ -469,31 +469,37 @@ void main() {
     });
 
     testWidgets(
-      'a refused Send scrolls to the problem; fixing it clears the banner',
+      'a refused Send stays on the people screen, scrolled to the problem; '
+      'fixing it clears the banner',
       (tester) async {
         final fake = FakePackageRequests()
           ..options = _response([_option('b1', 'Cars Ltd')]);
-        // A short window: the time-window section is far above the button.
+        // A short window: Send is far below the names.
         await _pump(tester, _form(fake), size: const Size(430, 700));
         await _tap(tester, 'request-mode:sea');
         await _tap(tester, 'request-barrels:plus');
         await _tap(tester, 'request-bring-in');
         await _pickDay(tester, 'request-planned-day', '24');
-        await _type(tester, 'request-receiver-name', 'Mariama Bah');
+        await _tap(tester, 'request-window:10:00-12:00');
         await _type(tester, 'request-receiver-phone', '621234567');
-        await tester.ensureVisible(find.byKey(const Key('request-send')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('request-send')));
-        await tester.pumpAndSettle();
+        await _tap(tester, 'request-send');
         expect(fake.of('submitPackageRequest'), isEmpty);
-        final error = find.text('Choose a time window.');
+        // Still the people screen (1.0.52), the banner on top and the red
+        // field in sight.
+        expect(find.text('Who sends? Who receives?'), findsOneWidget);
+        expect(
+          find.text('1 box is empty. Fill it, then Send.').hitTestable(),
+          findsOneWidget,
+        );
+        final error = find.text('Enter the receiver’s name.');
         expect(error, findsOneWidget);
         final rect = tester.getRect(error);
         expect(rect.top, greaterThanOrEqualTo(0));
         expect(rect.bottom, lessThanOrEqualTo(700));
 
-        await _tap(tester, 'request-window:10:00-12:00');
-        expect(find.text('Choose a time window.'), findsNothing);
+        await _type(tester, 'request-receiver-name', 'Mariama Bah');
+        expect(find.text('Enter the receiver’s name.'), findsNothing);
+        expect(find.byKey(const Key('request-people-banner')), findsNothing);
         // The banner above Send is gone too (it was off-screen: go and see).
         await tester.scrollUntilVisible(
           find.byKey(const Key('request-send')),
