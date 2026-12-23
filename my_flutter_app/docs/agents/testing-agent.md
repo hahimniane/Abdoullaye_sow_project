@@ -903,3 +903,12 @@ A screen that clears or saves a device draft (`shared_preferences`) must fire-an
 ## Lesson: test a time cap with plain pumps, never pumpAndSettle
 
 A widget test that proves "wait at most N seconds" (e.g. the 3 s check before Send) must tap with `tester.tap` + `tester.pump()` and then `pump(Duration)` just under and just over the cap. `pumpAndSettle` (or a helper that uses it) advances fake time past the cap before you can assert the wait. Hold the fake service with a `Completer` to make it slow. Simulator note: the iOS simulator's text action cannot type accented letters (é) into Flutter fields; type the ASCII form when the logic folds accents.
+
+## Lesson: Send a package is one question per screen (1.0.51)
+
+- The form is pages (`RequestPage` where → items → handoff → pickup → rest), one built at a time; every page's list keeps the key `request-form`. A key on another page is simply not in the tree.
+- Form tests reach a part through `test/fixtures/request_steps.dart` `reachRequestPart(tester, finder)`: it first walks the current page's lazy list, then Next forward (`request-where-next`, `request-items-next`, the handoff way already ticked, `request-see-prices`), then Back. It never makes a choice the test did not make. Wire it into each file's `_tap`/`_type` helper.
+- Totals (`request-row-total:*`) are on the rest page: after changing items, tap `request-bring-in` (or the way chosen) again before reading a total.
+- `requestButtonEnabled(key)` reads whether a Next/Continue/Send (a `PressableScale` underneath) can be tapped. Empty-items Next and an empty pickup address Continue are disabled, not error-raising.
+- `find.byType(PopScope)` never matches (generic `PopScope<Object?>`): use `find.byWidgetPredicate((w) => w is PopScope)`.
+- Analytics props pass `sanitizeAnalyticsProps`: a new property key needs its allowed values there, or the test sees `{}`.
