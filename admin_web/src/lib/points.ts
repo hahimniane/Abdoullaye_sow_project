@@ -421,15 +421,26 @@ function levelRank(level: PointsLevel) {
  * from old history, except a lone welcome bonus. Otherwise the positive
  * entries newer than the last celebrated one, summed, plus every badge not
  * celebrated yet. Negative entries never celebrate.
+ *
+ * The lone welcome bonus is cheered only in its first two days: the
+ * browser's memory can be lost (new browser, cleared data), and an old
+ * account must never see "Welcome to Laawol" again (owner 2026-12-23).
  */
-export function planCelebration(account: PointsAccount, memory: CelebrationMemory | null): CelebrationPlan {
+export const WELCOME_FRESH_MS = 2 * 24 * 60 * 60 * 1000;
+
+export function planCelebration(
+  account: PointsAccount,
+  memory: CelebrationMemory | null,
+  nowMs: number = Date.now(),
+): CelebrationPlan {
   const unlocked = account.badges.filter((b) => b.unlockedAtMs > 0 && b.id).map((b) => b.id);
   const newest = account.entries.reduce((max, e) => Math.max(max, e.createdAtMs), memory?.lastEntryMs ?? 0);
   const nextMemory: CelebrationMemory = { lastEntryMs: newest, badgeIds: [...new Set(unlocked)] };
 
   if (!memory) {
     const only = account.entries.length === 1 ? account.entries[0] : null;
-    if (only && only.kind === "welcome" && only.points > 0) {
+    const freshWelcome = !!only && only.createdAtMs > 0 && only.createdAtMs >= nowMs - WELCOME_FRESH_MS;
+    if (only && only.kind === "welcome" && only.points > 0 && freshWelcome) {
       return {
         earned: { total: only.points, entries: [only], welcome: true, levelReached: "" },
         badgeIds: [],

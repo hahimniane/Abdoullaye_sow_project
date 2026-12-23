@@ -28,6 +28,7 @@ import {
   levelForLifetime,
   levelReachedText,
   parseCelebrationMemory,
+  WELCOME_FRESH_MS,
   planCelebration,
   ratePackageTarget,
   reviewPointsAwarded,
@@ -113,7 +114,7 @@ test("first visit stores old history without celebrating", () => {
 
 test("a lone welcome bonus is celebrated once", () => {
   const a = account({ entries: [entry({ kind: "welcome", points: 100, createdAtMs: 10 })] });
-  const plan = planCelebration(a, null);
+  const plan = planCelebration(a, null, 10);
   assert.equal(plan.earned?.total, 100);
   assert.equal(plan.earned?.welcome, true);
   assert.equal(earnedReason(plan.earned!, "en"), "Welcome to Laawol");
@@ -273,4 +274,12 @@ test("invite_phone_required is friendly and final", () => {
   assert.equal(inviteErrorText(err), "First confirm your phone number. It is added to this same account, no need to sign out.");
   assert.match(inviteErrorText(err, "fr"), /numéro de téléphone/);
   assert.equal(isDefinitiveInviteRefusal(err), true);
+});
+
+test("an old welcome bonus is never cheered again on a new browser", () => {
+  const a = account({ entries: [entry({ kind: "welcome", points: 100, createdAtMs: 10 })] });
+  assert.equal(planCelebration(a, null, 10 + WELCOME_FRESH_MS + 1).earned, null);
+  assert.equal(planCelebration(a, null, 10 + WELCOME_FRESH_MS).earned?.welcome, true);
+  const undated = account({ entries: [entry({ kind: "welcome", points: 100, createdAtMs: 0 })] });
+  assert.equal(planCelebration(undated, null, 1000).earned, null);
 });
