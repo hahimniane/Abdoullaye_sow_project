@@ -50,10 +50,29 @@ PostHogConfig appAnalyticsConfig() {
     ..personProfiles = PostHogPersonProfiles.identifiedOnly
     ..sessionReplay = true;
   config.sessionReplayConfig
+    // The app's own words show in recordings (owner 12/22: everything was
+    // black, so nobody could see which button people were stuck on). What
+    // people type, every number and every email stay hidden: [replayTextMask].
     ..maskAllTexts = true
+    ..textMaskPolicy = replayTextMask
+    // Photos stay hidden: package photos and driver ID cards are pictures.
     ..maskAllImages = true
     ..maskAllPlatformViews = true;
   return config;
+}
+
+final _hideNumbers = PostHogTextMaskPolicies.digits();
+final _email = RegExp(r'[\w.+-]+@[\w-]+\.[\w.-]+');
+final _digit = RegExp(r'[0-9]');
+
+/// What a recording may show of one piece of text: anything typed into a
+/// field is hidden whole, and so is a label with an email address; elsewhere
+/// numbers (phones, prices, codes) are hidden and the words around them show.
+PostHogTextMask replayTextMask(String text, Widget widget) {
+  if (widget is EditableText) return const PostHogTextMask.all();
+  if (_email.hasMatch(text)) return const PostHogTextMask.all();
+  if (!_digit.hasMatch(text)) return const PostHogTextMask.none();
+  return _hideNumbers(text, widget);
 }
 
 /// The app's own small bridge to the phone (android MainActivity.kt).

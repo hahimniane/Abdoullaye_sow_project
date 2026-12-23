@@ -1,9 +1,12 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/services/app_analytics.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 void main() {
   sanitizerTests();
+  group('recording mask', _replayMask);
   // Owner 12/22: the dashboards split customers from business staff.
   test('a failed label print goes out with fixed keys, log cut to 4000', () {
     final sent = <(String, Map<String, Object>)>[];
@@ -202,13 +205,45 @@ void main() {
     });
   });
 
-  test('recordings hide every text and image, and record sessions', () {
+  test('recordings show the app\'s words but hide typing, numbers, emails '
+      'and photos', () {
     final config = appAnalyticsConfig();
     expect(config.sessionReplay, isTrue);
-    expect(config.sessionReplayConfig.maskAllTexts, isTrue);
+    expect(config.sessionReplayConfig.textMaskPolicy, isNotNull);
     expect(config.sessionReplayConfig.maskAllImages, isTrue);
     expect(config.sessionReplayConfig.maskAllPlatformViews, isTrue);
     expect(config.host, appAnalyticsHost);
+  });
+}
+
+void _replayMask() {
+  final label = RichText(text: const TextSpan(text: 'x'));
+  final field = EditableText(
+    controller: TextEditingController(),
+    focusNode: FocusNode(),
+    style: const TextStyle(),
+    cursorColor: const Color(0xFF000000),
+    backgroundCursorColor: const Color(0xFF000000),
+  );
+  test('a label shows whole', () {
+    expect(
+      replayTextMask('How does the package get there?', label),
+      isA<PostHogTextMaskNone>(),
+    );
+  });
+  test('typing is hidden whole, even plain words', () {
+    expect(replayTextMask('Mamadou Diallo', field), isA<PostHogTextMaskAll>());
+  });
+  test('numbers in a label are hidden, the words around them show', () {
+    final mask = replayTextMask('Call +1 646 555 0123 now', label);
+    expect(mask, isNot(isA<PostHogTextMaskNone>()));
+    expect(mask, isNot(isA<PostHogTextMaskAll>()));
+  });
+  test('an email in a label hides the label', () {
+    expect(
+      replayTextMask('Signed in as fatou@example.com', label),
+      isA<PostHogTextMaskAll>(),
+    );
   });
 }
 
