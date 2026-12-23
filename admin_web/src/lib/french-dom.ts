@@ -6984,6 +6984,27 @@ Object.assign(TEXT_TRANSLATIONS, {
   "You confirmed this estimate. The business will come to collect it.": "Vous avez confirmé cette estimation. L’entreprise viendra le chercher.",
 });
 
+// The one-question screens of "Send a package" (lib/request-step-screens.ts), the app's own words
+// (my_flutter_app/lib/l10n/app_fr.arb sqs*): Listen, the handoff photos, the pickup address screen,
+// the picture tiles and "Need help?".
+Object.assign(TEXT_TRANSLATIONS, {
+  "Listen": "Écouter",
+  "Stop": "Arrêter",
+  "Need help? Message us on WhatsApp": "Besoin d’aide ? Écrivez-nous sur WhatsApp",
+  "How does it get to the company?": "Comment le colis arrive chez l’entreprise ?",
+  "Tap one picture.": "Touchez une photo.",
+  "Tap the picture.": "Touchez la photo.",
+  "I bring it to the company's office": "Je l’apporte au bureau de l’entreprise",
+  "The company comes to my home": "L’entreprise vient chez moi",
+  "Here, no company picks up yet.": "Ici, aucune entreprise ne vient chercher le colis pour l’instant.",
+  "You pick the day after this.": "Vous choisissez le jour ensuite.",
+  "Not offered by this business": "Non proposé par cette entreprise",
+  "Where do they pick it up?": "Où viennent-ils le chercher ?",
+  "Start typing. Then tap your address.": "Commencez à écrire. Puis touchez votre adresse.",
+  "Tap a picture. Tap + for one more.": "Touchez une image. Touchez + pour en ajouter un.",
+  "Check the highlighted fields.": "Vérifiez les champs signalés.",
+});
+
 // Inventory v5: store transfers (docs/INVENTORY.md "Store transfers (v5)"):
 // the Transfers view, the New transfer / Receive / Settle differences /
 // Cancel dialogs, the new stock-history labels, the "Store transfers"

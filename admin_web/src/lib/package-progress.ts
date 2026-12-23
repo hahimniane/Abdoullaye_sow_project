@@ -33,6 +33,16 @@ export function progressOf(step: string, path: ProgressPath): Progress | null {
   return { index: at + 1, total: steps.length, fraction: (at + 1) / steps.length };
 }
 
+/**
+ * The progress of a screen, which may be part of a step: the pickup address ("Where do they pick it up?",
+ * its own screen after "Collect from me", as in the app) is still the handoff step, with the bar half a step on.
+ */
+export function progressOfScreen(screen: string, path: ProgressPath): Progress | null {
+  if (screen !== "pickup") return progressOf(screen, path);
+  const handoff = progressOf("handoff", path);
+  return handoff ? { ...handoff, fraction: (handoff.index + 0.5) / handoff.total } : null;
+}
+
 export function progressText(progress: Progress, lang: Lang): string {
   return lang === "fr" ? `Étape ${progress.index} sur ${progress.total}` : `Step ${progress.index} of ${progress.total}`;
 }

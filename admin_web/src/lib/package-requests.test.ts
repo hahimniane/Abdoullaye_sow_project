@@ -564,7 +564,9 @@ test("every request screen string has a French translation", () => {
   const same = new Set(["Total", "Containers", "History", "Pickup", "Estimate", "Expected", "Received", "Box", "Other", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "PM", "UTC", "your-business", "R-K7M4P", "Reçu", "Saving...", "Sending...", "Loading…", "Kilos (kg)", "GNF", "USD ($)",
     // Written in both languages in code (data-no-translate), chosen by the page language.
     "Boîtes", "Choisissez un créneau de 2 heures pendant les heures d’ouverture.", "Pick a 2-hour window during opening hours.", "Envoyer ma demande", "Rue, ville, État, code postal", "Street, city, state, ZIP",
-    "Indiquez l’adresse de collecte : rue, ville, État et code postal.", "Enter the pickup address: street, city, state and ZIP."]);
+    "Indiquez l’adresse de collecte : rue, ville, État et code postal.", "Enter the pickup address: street, city, state and ZIP.",
+    // Hand-off photo titles: the app's own French (sqsDropOffTitle / sqsPickupTitle).
+    "Je le dépose", "Ils viennent le chercher"]);
   const missing = [...strings].filter((value) => !same.has(value) && translateValue(value, "fr") === value);
   assert.deepEqual(missing, []);
 });

@@ -38,6 +38,34 @@ export function fieldFlags(codes: string[], show: string[], id: string): { "aria
   return show.some((c) => codes.includes(c)) ? { "aria-invalid": true, "aria-describedby": id, className: "pkr-invalid" } : {};
 }
 
+/**
+ * One kind of thing on "What are you sending?", as in the app (RequestItemTile): a big picture with its name; a
+ * tap adds one. Once picked it shows "− count +" (minus to 0 takes it off). Pictures first, few words.
+ */
+export function ItemTile({ label, note, picture, count, max = Infinity, disabled = false, noTranslate = false, onChange }: {
+  label: string;
+  /** The label is already in the page's language (from data, or chosen per language): french-dom leaves it. */
+  noTranslate?: boolean;
+  note?: ReactNode;
+  picture: ReactNode;
+  count: number;
+  max?: number;
+  disabled?: boolean;
+  onChange: (next: number) => void;
+}) {
+  const picked = count > 0;
+  return (
+    <div className={`pkr-item-tile ${picked ? "active" : ""}`}>
+      <button className="pkr-item-tile-add" disabled={disabled || count >= max} onClick={() => onChange(count + 1)} type="button">
+        {picture}
+        <strong data-no-translate={noTranslate || undefined} data-speak="">{label}</strong>
+        {note && <small>{note}</small>}
+      </button>
+      {picked && <QuantityStepper label={label} max={max} onChange={onChange} value={count} />}
+    </div>
+  );
+}
+
 /** The items the businesses list a price for, each with its stepper. */
 export function CatalogItemRows({ items, lines, lang, weightUnit, onLines }: {
   items: readonly ItemEntry[];
@@ -68,20 +96,25 @@ export function CatalogItemRows({ items, lines, lang, weightUnit, onLines }: {
   );
 }
 
-/** "Priced by the pound": the categories some business prices by weight, and each weight line added. */
-export function WeightCategoriesGroup({ categories, lines, lang, weightUnit, onLines, onUpdateLine }: {
+/**
+ * "Priced by the pound": the categories some business prices by weight, and each weight line added. With
+ * `withCategories` false the categories are picture tiles elsewhere (ItemTile) and only the lines show here.
+ */
+export function WeightCategoriesGroup({ categories, lines, lang, weightUnit, onLines, onUpdateLine, withCategories = true }: {
   categories: readonly string[];
   lines: readonly BasketLine[];
   lang: Lang;
   weightUnit: WeightUnit;
   onLines: (next: (lines: BasketLine[]) => BasketLine[]) => void;
   onUpdateLine: (key: string, patch: (line: BasketLine) => BasketLine) => void;
+  withCategories?: boolean;
 }) {
   const weightLines = lines.filter((line): line is WeightLine => line.type === "weight");
+  if (!withCategories && weightLines.length === 0) return null;
   return (
     <div className="pkr-group">
       <h3>{weightUnit === "kg" ? "Priced by the kilo" : "Priced by the pound"}</h3>
-      <div className="pkr-catalog">
+      {withCategories && <div className="pkr-catalog">
         {categories.map((categoryId) => (
           <div className="pkr-item" key={categoryId}>
             <span className="pkr-item-name">
@@ -93,7 +126,7 @@ export function WeightCategoriesGroup({ categories, lines, lang, weightUnit, onL
             </button>
           </div>
         ))}
-      </div>
+      </div>}
       {weightLines.map((line) => (
         <article className="pkr-piece" key={line.key}>
           <header>

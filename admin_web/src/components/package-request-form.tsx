@@ -4,7 +4,7 @@ import { deviceStorage, loadPackageOptions, type PackageAudience, readCachedPack
 import { watchPackageAudience } from "@/lib/request-audience";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, ArrowRight, CalendarCheck, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Plane, Plus, RefreshCw, Ship, Store, Trash2, Truck, Tv, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarCheck, Check, CheckCircle2, ChevronRight, CreditCard, Lock, MapPin, Package, Plane, Plus, RefreshCw, Scale, Ship, Store, Trash2, Truck, Tv, X } from "lucide-react";
 
 import { StructuredAddressFields } from "@/components/address-autocomplete";
 import { CopyValue } from "@/components/copy-value";
@@ -16,10 +16,11 @@ import { CustomerPhoneField } from "@/components/customer-phone-field";
 import { countryChoices, needsWaitlist } from "@/lib/country-waitlist";
 import { cameFromBarrelLink, chosenCountry, handoffTap, linkedStartCountry, quickCountries, startingBarrel } from "@/lib/package-form-start";
 import { BoxLineCard } from "@/components/box-designer/box-line-card";
-import { QuantityStepper } from "@/components/quantity-stepper";
 import { PhotoLaterBlock } from "@/components/photo-later-block";
 import { PhotoReminderDialog } from "@/components/photo-reminder-dialog";
-import { CatalogItemRows, OtherLineCard, WeightCategoriesGroup, fieldFlags } from "@/components/package-items";
+import { ItemTile, OtherLineCard, WeightCategoriesGroup, fieldFlags } from "@/components/package-items";
+import { ListenButton, RequestHelpLine } from "@/components/request-step-help";
+import { draftStepOfScreen, handoffScreenFor, itemsStepProblems, refusalScreen, screenOfDraftStep, sendStopScreen, setKindCount } from "@/lib/request-step-screens";
 import { DirectionChoice, ToUsRequestForm } from "@/components/to-us-request-form";
 import { fromUsStarted, linkedToUs, readToUsAnswer, takeToUsDraft, toUsCacheKey, type ToUsAnswer, type ToUsDraft, type ToUsStep } from "@/lib/to-us-route";
 import { reportAdRequest } from "@/lib/ad-conversion";
@@ -33,6 +34,11 @@ import {
   addBoxLine,
   addCar,
   addOtherLine,
+  addWeightLine,
+  categoryLabel,
+  includedLbText,
+  itemQuantity,
+  setItemQuantity,
   airOffered,
   seaOffered,
   startMode,
@@ -52,7 +58,6 @@ import {
   emptySendDraft,
   handoffProblems,
   hasPhotos,
-  itemsProblems,
   limitedRows,
   modeOptions,
   peopleProblems,
@@ -136,7 +141,7 @@ import { NeededByPicker } from "@/components/needed-by-picker";
 import { neededByPayload, words as arriveWords } from "@/lib/arrive-by";
 import { markerFor, markerOf, moveToStep, popToEntry, startHistory, type StepHistory } from "@/lib/package-step-history";
 import { DRAFT_STEPS } from "@/lib/package-draft-store";
-import { progressOf, progressText } from "@/lib/package-progress";
+import { progressOfScreen, progressPath, progressText } from "@/lib/package-progress";
 import { modeAfterCountry, modeGap, modeTap, modeIsAsked, nearbyLabel, nearbyNote, otherModeLabel, travelWord } from "@/lib/ship-mode-choice";
 import { airOnlyNote, shipModeLine, paymentNote, receiverPhoneHelp, trustLine } from "@/lib/package-form-copy";
 import { photoLaterCopy, photoLaterLines, photoLineTitles, photoReminderCopy, photoReminderFor, type PhotoLine } from "@/lib/package-photo-reminder";
@@ -202,7 +207,8 @@ import {
 
 const LOAD_TIMEOUT_MS = 20_000;
 
-type Step = RequestFieldStep | "compare" | "sent";
+/** "pickup": the pickup address, its own screen after "Collect from me" (part of the handoff step, as in the app). */
+type Step = RequestFieldStep | "pickup" | "compare" | "sent";
 
 type SentRequest = { requestId: string; code: string; token: string; status: string; totalCents: number | null };
 
@@ -346,7 +352,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // The barrel link (`?service=barrel`): one barrel is in the basket when the items step first opens on Sea.
   const [wantBarrel, setWantBarrel] = useState(() => typeof window !== "undefined" && cameFromBarrelLink(window.location.search));
   // After a country button or "Collect from me": the next question is scrolled into view once it has rendered.
-  const revealNext = useRef<"" | "travel" | "pickup">("");
+  const revealNext = useRef<"" | "travel">("");
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [sent, setSent] = useState<SentSnapshot | null>(null);
   // Asking several businesses (docs/ASK_BUSINESSES.md): the gate, the ticks
@@ -613,7 +619,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     () => (handoff ? windowsForDay({ handoff, hours: location?.hours, dateKey, zone }) : []),
     [handoff, location, dateKey, zone],
   );
-  const itemErrors = itemsProblems(draft.lines, draft.shipMode);
+  // Everything "What are you sending?" can fix, so its Continue stops there and Send never comes back to it
+  // (lib/request-step-screens.ts). On a business's own link its car / cars-only rules are known already.
+  const soleLinkOption = viaBusiness ? (modeOpts.find((o) => o.businessId === onlyBusinessId) ?? null) : null;
+  const itemErrors = itemsStepProblems({ lines: draft.lines, mode: draft.shipMode, soleOption: soleLinkOption });
   const handoffErrors = handoffProblems(draft);
   const whenErrors = whenProblems(draft, option);
   const peopleErrors = peopleProblems(draft);
@@ -737,6 +746,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, aiCheck, checkSig]);
 
+  // The pickup address belongs to "Collect from me" only (a browser Back / Forward can land here after a change).
+  useEffect(() => {
+    if (step === "pickup" && draft.handoff !== "collect") setStep("handoff");
+  }, [step, draft.handoff]);
+
   // The switch changed while the form was open: the steps that compare and pick a day are not part of it any more.
   useEffect(() => {
     if (namesHidden && (step === "compare" || step === "when")) setStep("people");
@@ -746,7 +760,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const wasHidden = useRef(false);
   useEffect(() => {
     if (loading) return;
-    if (wasHidden.current && !namesHidden && !viaBusiness && step === "people") setStep(draft.handoff === "collect" ? "handoff" : "compare");
+    if (wasHidden.current && !namesHidden && !viaBusiness && step === "people") setStep(draft.handoff === "collect" ? "pickup" : "compare");
     wasHidden.current = namesHidden;
   }, [namesHidden, loading, viaBusiness, step, draft.handoff]);
 
@@ -767,14 +781,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if (start === "add") setDraft((d) => (d.lines.length === 0 ? { ...d, lines: setBarrelQuantity(d.lines, 1), businessId: viaBusiness ? d.businessId : "" } : d));
   }, [wantBarrel, step, modeOpts.length, catalog.barrel, draft.lines, viaBusiness]);
 
-  // The question a tap just revealed comes into view: Sea / Air after a country button, the address after "Collect from me".
+  // The question a tap just revealed comes into view: Sea / Air after a country button (the pickup address is a screen of its own).
   useEffect(() => {
     const target = revealNext.current;
     if (!target) return;
-    if ((target === "travel" && step !== "where") || (target === "pickup" && (step !== "handoff" || draft.handoff !== "collect"))) return;
+    if (target === "travel" && step !== "where") return;
     revealNext.current = "";
     try {
-      cardRef.current?.querySelector(target === "travel" ? ".pkr-travel" : ".pkr-pickup")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      cardRef.current?.querySelector(".pkr-travel")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     } catch {
       // The customer scrolls.
     }
@@ -808,11 +822,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     const base = resumeBase.current;
     const untouched = resume !== null && base !== null && step === base.step && draft.countryId === base.draft.countryId && draft.shipMode === base.draft.shipMode
       && draft.handoff === base.draft.handoff && draft.businessId === base.draft.businessId && draft.lines.length === base.draft.lines.length;
-    autosave.current = { off: loading || step === "sent" || untouched, draft, step, scope: draftScope };
+    autosave.current = { off: loading || step === "sent" || untouched, draft, step: draftStepOfScreen(step), scope: draftScope };
     if (loading || step === "sent" || untouched) return undefined;
     // The customer started something new while the offer was showing: it replaces the kept draft.
     if (resume) setResume(null);
-    const timer = setTimeout(() => saveDraft(draftStorage(), draft, step, draftScope, Date.now()), 500);
+    const timer = setTimeout(() => saveDraft(draftStorage(), draft, draftStepOfScreen(step), draftScope, Date.now()), 500);
     return () => clearTimeout(timer);
   }, [draft, step, draftScope, loading, resume]);
   useEffect(() => {
@@ -853,7 +867,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setDraft(restored.draft);
     // A form saved past the first screen already answered "Sea or Air?".
     setWanted(restored.step === "where" ? "" : restored.draft.shipMode);
-    setStep(restored.step);
+    setStep(screenOfDraftStep(restored.step, restored.draft.handoff));
     setPhotosAgain(saved.hadPhotos);
     setResume(null);
   }
@@ -1120,7 +1134,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // already there and adds nothing, so nothing loops.
   const stepTrail = useRef<StepHistory>(startHistory("where"));
   useEffect(() => {
-    const valid = [...DRAFT_STEPS, "sent"];
+    const valid = [...DRAFT_STEPS, "pickup", "sent"];
     window.history.replaceState({ ...(window.history.state ?? {}), pkr: markerFor(stepTrail.current) }, "");
     function onPop(event: PopStateEvent) {
       const popped = popToEntry(stepTrail.current, markerOf(event.state, valid));
@@ -1157,15 +1171,33 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     go("items");
   }
 
+  /** What is missing can be far above the button: the first field in red comes into view (after the red is drawn). */
+  function showFirstProblem() {
+    window.setTimeout(() => {
+      const missing = cardRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], .pkr-state.invalid button, .customer-field-error');
+      missing?.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (missing && missing.matches("input, select, textarea, button")) missing.focus({ preventScroll: true });
+    }, 60);
+  }
+
+  /**
+   * Send refused on the page. Names and numbers are fixed here: the screen stays, with the red line on top and the
+   * fields in red. Only what cannot be fixed here goes back to its screen (whose own Continue normally caught it).
+   */
+  function refuseSend(back: "items" | "when" | null) {
+    if (back) {
+      setTried(back);
+      setStep(back);
+      return;
+    }
+    setTried("people");
+    showFirstProblem();
+  }
+
   async function continueFromItems() {
     if (itemErrors.length > 0) {
       setTried("items");
-      // What is missing can be far above Continue: go to the first one.
-      window.setTimeout(() => {
-        const missing = cardRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], .pkr-state.invalid button');
-        missing?.scrollIntoView({ block: "center", behavior: "smooth" });
-        missing?.focus({ preventScroll: true });
-      }, 60);
+      showFirstProblem();
       return;
     }
     if (checkingItems) return;
@@ -1213,7 +1245,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   /**
    * A tap on "Bring it in" or "Collect from me" answers and moves on at once, like the Sea / Air photo buttons.
-   * Collect without its pickup address stays here: the address shows, and Continue moves on once it is filled.
+   * "Collect from me" moves on to its own screen, "Where do they pick it up?" (as in the app), whose Continue
+   * gets the pickup prices.
    */
   function tapHandoff(next: Handoff) {
     if (quoting) return;
@@ -1222,11 +1255,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     setError("");
     const fresh = chooseHandoff(draft, next, onlyBusinessId);
     setDraft(fresh);
-    if (handoffTap(next, fresh.pickupAddress) === "go") {
-      void continueFromHandoff(fresh);
+    if (next === "collect") {
+      go("pickup");
       return;
     }
-    revealNext.current = "pickup";
+    if (handoffTap(next, fresh.pickupAddress) === "go") void continueFromHandoff(fresh);
   }
 
   function changeTicks(next: Ticks) {
@@ -1354,7 +1387,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   async function sendAsk() {
     if (!namesHidden && askRows.length < 2) return;
     if (peopleErrors.length > 0 || itemErrors.length > 0) {
-      setTried("people");
+      // An ask has no day to pick: only the items can send it back.
+      refuseSend(sendStopScreen({ items: itemErrors, when: [] }));
       return;
     }
     if ((await electronicsStops(setSending)) || (await checkStops("ask"))) return;
@@ -1415,7 +1449,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         return;
       }
       const back = askErrorStep(failure.reasons, (reason) => REQUEST_ERROR_STEP[reason]);
-      if (back && back !== "people") setStep(back as Step);
+      // Stays on this screen unless the refused field lives on an earlier one.
+      const screen = refusalScreen(failure.reasons, draft.handoff, (reason) => askErrorStep([reason], (r) => REQUEST_ERROR_STEP[r]));
+      if (screen) setStep(screen);
+      else showFirstProblem();
       // A new key after a refusal: the next try is a new ask, not a replay.
       if (back) idempotencyKey.current = newIdempotencyKey();
     } finally {
@@ -1439,8 +1476,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       return;
     }
     if (peopleErrors.length > 0 || whenErrors.length > 0 || itemErrors.length > 0) {
-      setTried("people");
-      if (whenErrors.length > 0) setStep("when");
+      refuseSend(sendStopScreen({ items: itemErrors, when: whenErrors }));
       return;
     }
     if ((await electronicsStops(setSending)) || (await checkStops("single"))) return;
@@ -1496,8 +1532,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       const failure = requestFailure(err);
       setServerErrors(failure.reasons);
       setError(failure.message);
-      const back = failure.reasons.map((r) => REQUEST_ERROR_STEP[r]).find(Boolean);
-      if (back && back !== "people") setStep(back);
+      // Stays on this screen unless the refused field lives on an earlier one.
+      const back = refusalScreen(failure.reasons, draft.handoff);
+      if (back) setStep(back);
+      else showFirstProblem();
     } finally {
       setUploadingPhotos(false);
       setSending(false);
@@ -1532,13 +1570,18 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const headerOption = option ?? (business ? (options.find((o) => o.businessId === business.businessId) ?? null) : null);
   const headerArea = areaText(headerOption);
   // One total for the whole flow (lib/package-progress.ts): a skipped day-and-time screen keeps its number.
-  const progress = (waiting || gap) && step === "where" ? null : progressOf(step, { viaBusiness, namesHidden });
+  // The pickup address is part of the handoff step, its bar half a step on (lib/package-progress.ts).
+  const progress = (waiting || gap) && step === "where" ? null : progressOfScreen(step, { viaBusiness, namesHidden });
+  // "Step N of M" with Listen beside it, as in the app: the question can be heard.
   const progressBar = progress ? (
-    <div className="pkr-progress" data-no-translate>
-      <span>{progressText(progress, lang)}</span>
-      <div aria-valuemax={progress.total} aria-valuemin={1} aria-valuenow={progress.index} aria-label={progressText(progress, lang)} className="pkr-progress-bar" role="progressbar">
-        <i style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
+    <div className="pkr-step-top">
+      <div className="pkr-progress" data-no-translate>
+        <span>{progressText(progress, lang)}</span>
+        <div aria-valuemax={progress.total} aria-valuemin={1} aria-valuenow={progress.index} aria-label={progressText(progress, lang)} className="pkr-progress-bar" role="progressbar">
+          <i style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
+        </div>
       </div>
+      <ListenButton lang={lang} scope={cardRef} screen={step} />
     </div>
   ) : null;
   // The business card belongs to a business's own link, or to the steps after the customer chose one. A draft
@@ -1770,7 +1813,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           <>
             {countryFolded && pickedCountry && (
               <div className="pkr-field">
-                <span id="pkr-where-q">Where is it going?</span>
+                <span data-speak="" id="pkr-where-q">Where is it going?</span>
                 <div className="pkr-country-chosen">
                   <span aria-hidden="true" className="pkr-country-flag">{pickedCountry.flag || <MapPin size={24} />}</span>
                   <strong data-no-translate>{pickedCountry.name}</strong>
@@ -1781,7 +1824,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             )}
             {!countryFolded && quick.length > 0 && (
               <div className="pkr-field">
-                <span id="pkr-where-q">Where is it going?</span>
+                <span data-speak="" id="pkr-where-q">Where is it going?</span>
                 <div aria-labelledby="pkr-where-q" className="pkr-countries" role="group">
                   {quick.map((country) => {
                     const picked = draft.countryId === country.id;
@@ -1817,13 +1860,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             )}
             {modeAsked && (
               <div aria-labelledby="pkr-travel-q" className="pkr-travel" role="group">
-                <p className="pkr-travel-q" id="pkr-travel-q">How should it travel?</p>
+                <p className="pkr-travel-q" data-speak="" id="pkr-travel-q">How should it travel?</p>
                 {SHIP_MODES.map((mode) => (
                   <button aria-pressed={wanted === mode} className={`pkr-travel-btn ${wanted === mode ? "active" : ""}`} key={mode} onClick={() => tapMode(mode)} type="button">
                     <img alt="" height={400} src={mode === "air" ? "/card-art/travel-air.jpg" : "/card-art/travel-sea.jpg"} width={1000} />
                     {wanted === mode && <span aria-hidden="true" className="pkr-travel-tick"><Check size={22} strokeWidth={3.5} /></span>}
                     <span className="pkr-travel-bar">
-                      <span className="pkr-travel-words">
+                      <span className="pkr-travel-words" data-speak="">
                         {/* French says the thing in the picture: "Bateau", "Avion" (design-agent.md: never "Air" in French). */}
                         <strong data-no-translate>{travelWord(mode, lang)}</strong>
                         <small>{mode === "air" ? "Phones, laptops and small boxes" : "Barrels, big boxes and cars"}</small>
@@ -1875,33 +1918,83 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <button className="text-button pkr-back" onClick={() => go("where")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         <h2>What are you sending?</h2>
+        <p className="pkr-lede">Tap a picture. Tap + for one more.</p>
+        {!sea && !catalog.barrel && catalog.items.length === 0 && <p className="pkr-hint" data-no-translate>{airOnlyNote(lang)}</p>}
+
+        {/* As in the app (RequestItemGrid): a big picture per kind of thing; a tap adds one, then "− count +". */}
+        <div className="pkr-item-grid">
+          {catalog.barrel && (
+            <ItemTile
+              count={barrelQuantity(draft.lines)}
+              disabled={sending}
+              label="Barrel"
+              max={REQUEST_LIMITS.pieces}
+              note={barrelHidden || namesHidden ? "You see the price after you send" : "At each business's barrel price"}
+              onChange={(n) => setLines((lines) => setBarrelQuantity(lines, n))}
+              picture={<ItemPicture src="/box-sizes/barrel.svg" />}
+            />
+          )}
+          {sea && (
+            <ItemTile
+              count={boxLines.length}
+              disabled={sending}
+              label={lang === "fr" ? "Boîtes" : "Boxes"}
+              max={REQUEST_LIMITS.pieces}
+              noTranslate
+              onChange={(n) => setLines((lines) => setKindCount(lines, (line) => line.type === "box", n, addBoxLine))}
+              picture={<ItemPicture src="/box-sizes/medium.svg" />}
+            />
+          )}
+          {carsOk && (
+            <ItemTile
+              count={carLines.length}
+              disabled={sending}
+              label="Car"
+              max={MAX_CARS}
+              onChange={(n) => setLines((lines) => setKindCount(lines, (line) => line.type === "car", n, addCar))}
+              picture={<ItemPicture fit="car" src="/card-art/car.png" />}
+            />
+          )}
+          {catalog.items.map((entry) => (
+            <ItemTile
+              count={itemQuantity(draft.lines, entry.key)}
+              disabled={sending}
+              key={entry.key}
+              label={entry.label}
+              noTranslate
+              note={<span data-no-translate>{[categoryLabel(entry.categoryId, lang), includedLbText(entry, lang, weightUnit)].filter(Boolean).join(" · ")}</span>}
+              onChange={(n) => setLines((lines) => setItemQuantity(lines, entry, n))}
+              picture={<span aria-hidden="true" className="pkr-pic pkr-pic-icon"><Package size={30} strokeWidth={1.75} /></span>}
+            />
+          ))}
+          {catalog.categories.map((categoryId) => (
+            <ItemTile
+              count={draft.lines.filter((line) => line.type === "weight" && line.categoryId === categoryId).length}
+              disabled={sending}
+              key={categoryId}
+              label={categoryLabel(categoryId, lang)}
+              noTranslate
+              note="Weighed at drop-off"
+              onChange={(n) => setLines((lines) => setKindCount(lines, (line) => line.type === "weight" && line.categoryId === categoryId, n, (current) => addWeightLine(current, categoryId, weightUnit)))}
+              picture={<span aria-hidden="true" className="pkr-pic pkr-pic-icon"><Scale size={30} strokeWidth={1.75} /></span>}
+            />
+          ))}
+          <ItemTile
+            count={otherLines.length}
+            disabled={sending}
+            label={sea ? "Something else" : "Packages"}
+            onChange={(n) => setLines((lines) => setKindCount(lines, (line) => line.type === "other", n, (current) => addOtherLine(current, sea ? "other" : "box")))}
+            picture={sea ? <span aria-hidden="true" className="pkr-pic pkr-pic-icon"><Tv size={30} strokeWidth={1.75} /></span> : <ItemPicture src="/box-sizes/medium.svg" />}
+          />
+        </div>
         {namesHidden
-          ? <p className="pkr-lede">Add each thing you will hand over. You see the prices after you send.</p>
+          ? <p className="pkr-hint">Add each thing you will hand over. You see the prices after you send.</p>
           : barrelHidden
-          ? <p className="pkr-lede">Add each thing you will hand over. If a price is not shown, you get it after you send.</p>
-          : <p className="pkr-lede">Add each thing you will hand over. You see every business&apos;s price for them next.</p>}
+          ? <p className="pkr-hint">Add each thing you will hand over. If a price is not shown, you get it after you send.</p>
+          : <p className="pkr-hint">Add each thing you will hand over. You see every business&apos;s price for them next.</p>}
 
-        {(catalog.barrel || catalog.items.length > 0) && (
-          <div className="pkr-catalog">
-            {catalog.barrel && (
-              <div className="pkr-item">
-                <ItemPicture src="/box-sizes/barrel.svg" />
-                <span className="pkr-item-name">
-                  <strong>Barrel</strong>
-                  {barrelHidden || namesHidden ? <small>You see the price after you send</small> : <small>At each business&apos;s barrel price</small>}
-                </span>
-                <QuantityStepper
-                  label="Barrel"
-                  onChange={(n) => setLines((lines) => setBarrelQuantity(lines, n))}
-                  value={barrelQuantity(draft.lines)}
-                />
-              </div>
-            )}
-            <CatalogItemRows items={catalog.items} lang={lang} lines={draft.lines} onLines={setLines} weightUnit={weightUnit} />
-          </div>
-        )}
-
-        {sea && (
+        {/* The details each picked kind needs, under the pictures: a box's size, a weight, a car, what is inside. */}
+        {sea && boxLines.length > 0 && (
           <div className="pkr-group">
             <h3 className="pkr-group-title"><ItemPicture src="/box-sizes/medium.svg" /><span data-no-translate>{lang === "fr" ? "Boîtes" : "Boxes"}</span></h3>
             <p className="pkr-hint">Priced by size, not weight. Staff confirm the size when you drop it off.</p>
@@ -1919,17 +2012,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 prices={boxPrices}
               />
             ))}
-            <button className="secondary-button pkr-add" disabled={sending} onClick={() => setLines((lines) => addBoxLine(lines))} type="button">
-              <Plus size={16} aria-hidden="true" /> Add a box
-            </button>
           </div>
         )}
 
         {catalog.categories.length > 0 && (
-          <WeightCategoriesGroup categories={catalog.categories} lang={lang} lines={draft.lines} onLines={setLines} onUpdateLine={updateLine} weightUnit={weightUnit} />
+          <WeightCategoriesGroup categories={catalog.categories} lang={lang} lines={draft.lines} onLines={setLines} onUpdateLine={updateLine} weightUnit={weightUnit} withCategories={false} />
         )}
 
-        {carsOk && (
+        {carsOk && (carLines.length > 0 || shownItems.includes("too_many_cars")) && (
           <div className="pkr-group">
             <h3 className="pkr-group-title"><ItemPicture fit="car" src="/card-art/car.png" /><span>Car</span></h3>
             <p className="pkr-hint">Price on request. The business sends you its price on WhatsApp. You can add up to 3 cars, with your barrels and boxes.</p>
@@ -1945,45 +2035,40 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
                 onRemovePhoto={(photoKey) => removePhoto(line.key, photoKey)}
               />
             ))}
-            <button className="secondary-button pkr-add" disabled={sending || carLines.length >= MAX_CARS} onClick={() => setLines((lines) => addCar(lines))} type="button">
-              <Plus size={16} aria-hidden="true" /> {carLines.length === 0 ? "Add a car" : "Add another car"}
-            </button>
           </div>
         )}
 
-        {!sea && !catalog.barrel && catalog.items.length === 0 && <p className="pkr-hint" data-no-translate>{airOnlyNote(lang)}</p>}
-        <div className="pkr-group">
-          {/* Air: what is inside, as pictures; Sea: say what it is (docs/PACKAGE_INSIDE.md). */}
-          <h3 className="pkr-group-title">
-            {sea ? <span aria-hidden="true" className="pkr-pic pkr-pic-icon"><Tv size={30} strokeWidth={1.75} /></span> : <ItemPicture src="/box-sizes/medium.svg" />}
-            <span>{sea ? "Something else" : "Packages"}</span>
-          </h3>
-          <p className="pkr-hint">{sea ? "By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp." : "Tap what is inside each package. The business sends you its price on WhatsApp."}</p>
-          {otherLines.map((line) => {
-            const question = electronicsQuestionFor(line);
-            return (
-            <OtherLineCard
-              key={line.key}
-              lang={lang}
-              line={line}
-              onAddPhotos={(files) => addPhotos(line, files)}
-              onRemove={() => setLines((lines) => lines.filter((row) => row.key !== line.key))}
-              onOtherDone={() => void askElectronics()}
-              onRemovePhoto={(photoKey) => removePhoto(line.key, photoKey)}
-              onUpdateLine={updateLine}
-              otherQuestion={question && <ElectronicsQuestion disabled={sending} must={electronicsMust === line.key} onAnswer={answerElectronics} question={question} />}
-              sea={sea}
-              sending={sending}
-              showErrors={tried === "items"}
-              shownItems={shownItems}
-              weightUnit={weightUnit}
-            />
-            );
-          })}
-          <button className="secondary-button pkr-add" disabled={sending} onClick={() => setLines((lines) => addOtherLine(lines, sea ? "other" : "box"))} type="button">
-            <Plus size={16} aria-hidden="true" /> {sea ? "Add something else" : "Add a package"}
-          </button>
-        </div>
+        {otherLines.length > 0 && (
+          <div className="pkr-group">
+            {/* Air: what is inside, as pictures; Sea: say what it is (docs/PACKAGE_INSIDE.md). */}
+            <h3 className="pkr-group-title">
+              {sea ? <span aria-hidden="true" className="pkr-pic pkr-pic-icon"><Tv size={30} strokeWidth={1.75} /></span> : <ItemPicture src="/box-sizes/medium.svg" />}
+              <span>{sea ? "Something else" : "Packages"}</span>
+            </h3>
+            <p className="pkr-hint">{sea ? "By sea, for a thing that is not a barrel, a box or a car. The business sends you its price on WhatsApp." : "Tap what is inside each package. The business sends you its price on WhatsApp."}</p>
+            {otherLines.map((line) => {
+              const question = electronicsQuestionFor(line);
+              return (
+              <OtherLineCard
+                key={line.key}
+                lang={lang}
+                line={line}
+                onAddPhotos={(files) => addPhotos(line, files)}
+                onRemove={() => setLines((lines) => lines.filter((row) => row.key !== line.key))}
+                onOtherDone={() => void askElectronics()}
+                onRemovePhoto={(photoKey) => removePhoto(line.key, photoKey)}
+                onUpdateLine={updateLine}
+                otherQuestion={question && <ElectronicsQuestion disabled={sending} must={electronicsMust === line.key} onAnswer={answerElectronics} question={question} />}
+                sea={sea}
+                sending={sending}
+                showErrors={tried === "items"}
+                shownItems={shownItems}
+                weightUnit={weightUnit}
+              />
+              );
+            })}
+          </div>
+        )}
 
         <FieldError codes={shownItems} show={["pieces_required", "too_many_pieces", "inside_empty", "inside_invalid", "inside_quantity_invalid", "inside_paid_required", "inside_paid_invalid", "inside_condition_required", "inside_condition_invalid", "inside_model_required", "inside_other_required", "weight_invalid", "weight_kg_invalid", "unit_invalid", "quantity_invalid", "too_many_photos", "photo_invalid", "text_too_long", "category_invalid", "box_size_invalid", "dims_invalid", "too_many_cars", "car_not_offered"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
@@ -1997,70 +2082,102 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   }
 
   if (step === "handoff") {
+    // As in the app (RequestHandoffQuestion): a photo button for each way somebody here offers; a way nobody offers
+    // is not shown at all. One tap answers and moves on, like the Sea / Air photo buttons (docs/SHIP_MODE_CHOICE.md).
+    const anyWay = canBring || canCollect;
+    // The day comes later on this path (not while company names are hidden).
+    const dayLater = anyWay && progressPath({ viaBusiness, namesHidden }).includes("when");
     return (
       <section className="pkr-card" ref={cardRef}>
         {progressBar}
         <button className="text-button pkr-back" disabled={quoting} onClick={() => go("items")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
-        {/* One tap answers and moves on, like the Sea / Air photo buttons (docs/SHIP_MODE_CHOICE.md). */}
-        <h2 className="pkr-handoff-q" id="pkr-handoff-q">How will the business get it?</h2>
-        <div aria-labelledby="pkr-handoff-q" className="pkr-handoff" role="group">
-          {canBring && (
-            <button aria-pressed={draft.handoff === "bring_in"} className={`pkr-handoff-card ${draft.handoff === "bring_in" ? "active" : ""}`} disabled={quoting} onClick={() => tapHandoff("bring_in")} type="button">
-              <span aria-hidden="true" className="pkr-handoff-icon"><Store size={30} /></span>
-              <span className="pkr-handoff-words">
-                <strong>Bring it in</strong>
-                <small>I drop it off at the business</small>
-              </span>
-              <span aria-hidden="true" className="pkr-handoff-go">{draft.handoff === "bring_in" ? <Check size={20} strokeWidth={3.5} /> : <ChevronRight size={20} strokeWidth={3} />}</span>
-            </button>
-          )}
-          {canCollect && (
-            <button aria-pressed={draft.handoff === "collect"} className={`pkr-handoff-card ${draft.handoff === "collect" ? "active" : ""}`} disabled={quoting} onClick={() => tapHandoff("collect")} type="button">
-              <span aria-hidden="true" className="pkr-handoff-icon"><Truck size={30} /></span>
-              <span className="pkr-handoff-words">
-                <strong>Collect from me</strong>
-                <small>The business picks it up</small>
-              </span>
-              <span aria-hidden="true" className="pkr-handoff-go">{draft.handoff === "collect" ? <Check size={20} strokeWidth={3.5} /> : <ChevronRight size={20} strokeWidth={3} />}</span>
-            </button>
-          )}
-        </div>
-        <FieldError codes={shownHandoff} show={["handoff_invalid"]} />
-        {draft.handoff === "collect" && (
-          <div className="pkr-group pkr-pickup">
-            {viaBusiness && modeOpts[0]?.collect.areas && (
-              <p className="pkr-hint"><span>Areas covered:</span> <span data-no-translate>{modeOpts[0].collect.areas}</span></p>
+        <h2 id="pkr-handoff-q">How does it get to the company?</h2>
+        {anyWay && <p className="pkr-lede">{canBring && canCollect ? "Tap one picture." : "Tap the picture."}</p>}
+        {anyWay && (
+          <div aria-labelledby="pkr-handoff-q" className="pkr-travel pkr-handoff-photos" role="group">
+            {canBring && (
+              <button aria-pressed={draft.handoff === "bring_in"} className={`pkr-travel-btn ${draft.handoff === "bring_in" ? "active" : ""}`} disabled={quoting} onClick={() => tapHandoff("bring_in")} type="button">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img alt="" className="pkr-handoff-photo-dropoff" height={449} src="/card-art/handoff-dropoff.jpg" width={800} />
+                {draft.handoff === "bring_in" && <span aria-hidden="true" className="pkr-travel-tick"><Check size={22} strokeWidth={3.5} /></span>}
+                <span className="pkr-travel-bar">
+                  <span className="pkr-travel-words" data-speak="">
+                    {/* French: the app's own words (sqsDropOffTitle), never "Je l’apporte" twice with its line. */}
+                    <strong data-no-translate>{lang === "fr" ? "Je le dépose" : "Bring it in"}</strong>
+                    <small>I bring it to the company&apos;s office</small>
+                  </span>
+                  <span aria-hidden="true" className="pkr-travel-go"><ChevronRight size={22} strokeWidth={3} /></span>
+                </span>
+              </button>
             )}
-            <div className="pkr-field">
-              <StructuredAddressFields
-                idPrefix="pkr-pickup"
-                onChange={(parts) => {
-                  setQuoteError("");
-                  setPickupParts(parts);
-                  update({ pickupAddress: composeAddressLine(parts) });
-                }}
-                streetLabel="Pickup address"
-                suggestionsEnabled
-                value={pickupParts}
-              />
-              <FieldError codes={shownHandoff} id="pkr-address-error" show={["pickup_address_required", "text_too_long"]} text={shownHandoff.includes("pickup_address_required") ? (lang === "fr" ? "Indiquez l’adresse de collecte : rue, ville, État et code postal." : "Enter the pickup address: street, city, state and ZIP.") : undefined} />
-            </div>
-            {namesHidden
-              ? <p className="pkr-hint">The pickup fee depends on the address. You see it with your price.</p>
-              : <p className="pkr-hint">The pickup fee depends on the address. You see each business&apos;s fee next.</p>}
+            {canCollect && (
+              <button aria-pressed={draft.handoff === "collect"} className={`pkr-travel-btn ${draft.handoff === "collect" ? "active" : ""}`} disabled={quoting} onClick={() => tapHandoff("collect")} type="button">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img alt="" className="pkr-handoff-photo-pickup" height={449} src="/card-art/handoff-pickup.jpg" width={800} />
+                {draft.handoff === "collect" && <span aria-hidden="true" className="pkr-travel-tick"><Check size={22} strokeWidth={3.5} /></span>}
+                <span className="pkr-travel-bar">
+                  <span className="pkr-travel-words" data-speak="">
+                    <strong data-no-translate>{lang === "fr" ? "Ils viennent le chercher" : "Collect from me"}</strong>
+                    <small>The company comes to my home</small>
+                  </span>
+                  <span aria-hidden="true" className="pkr-travel-go"><ChevronRight size={22} strokeWidth={3} /></span>
+                </span>
+              </button>
+            )}
           </div>
         )}
+        {canBring && !canCollect && <p className="pkr-notice pkr-handoff-note" data-speak="">Here, no company picks up yet.</p>}
+        {!anyWay && <p className="pkr-notice" data-speak="">Not offered by this business</p>}
+        {dayLater && <p className="pkr-hint pkr-handoff-later">You pick the day after this.</p>}
+        <FieldError codes={shownHandoff} show={["handoff_invalid"]} />
         {quoteError && <p className="customer-field-error" role="alert">{quoteError}</p>}
         {!quoteError && errorFor("handoff") && <p className="customer-field-error" role="alert">{errorFor("handoff")}</p>}
-        {/* "Bring it in" moves on by itself; Collect needs its address first, then Continue. */}
-        {(draft.handoff === "collect" || (!canBring && !canCollect)) && (
-          <div className="pkr-actions">
-            <button className="primary-button" data-loading={quoting} disabled={quoting} onClick={() => void continueFromHandoff()} type="button">
-              {quoting ? "Getting pickup prices..." : "Continue"}
-            </button>
+      </section>
+    );
+  }
+
+  if (step === "pickup") {
+    // "Where do they pick it up?": its own screen after "Collect from me", as in the app; Continue gets the
+    // pickup prices for this address (continueFromHandoff) and moves on.
+    return (
+      <section className="pkr-card" ref={cardRef}>
+        {progressBar}
+        <button className="text-button pkr-back" disabled={quoting} onClick={() => go("handoff")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+        {header}
+        <h2>Where do they pick it up?</h2>
+        <p className="pkr-lede">Start typing. Then tap your address.</p>
+        <div className="pkr-group pkr-pickup">
+          {viaBusiness && modeOpts[0]?.collect.areas && (
+            <p className="pkr-hint"><span>Areas covered:</span> <span data-no-translate>{modeOpts[0].collect.areas}</span></p>
+          )}
+          <div className="pkr-field">
+            <StructuredAddressFields
+              disabled={quoting}
+              idPrefix="pkr-pickup"
+              onChange={(parts) => {
+                setQuoteError("");
+                setPickupParts(parts);
+                update({ pickupAddress: composeAddressLine(parts) });
+              }}
+              streetLabel="Pickup address"
+              suggestionsEnabled
+              value={pickupParts}
+            />
+            <FieldError codes={shownHandoff} id="pkr-address-error" show={["pickup_address_required", "text_too_long"]} text={shownHandoff.includes("pickup_address_required") ? (lang === "fr" ? "Indiquez l’adresse de collecte : rue, ville, État et code postal." : "Enter the pickup address: street, city, state and ZIP.") : undefined} />
           </div>
-        )}
+          {namesHidden
+            ? <p className="pkr-hint">The pickup fee depends on the address. You see it with your price.</p>
+            : <p className="pkr-hint">The pickup fee depends on the address. You see each business&apos;s fee next.</p>}
+        </div>
+        <FieldError codes={shownHandoff} show={["handoff_invalid"]} />
+        {quoteError && <p className="customer-field-error" role="alert">{quoteError}</p>}
+        {!quoteError && errorFor("handoff") && <p className="customer-field-error" role="alert">{errorFor("handoff")}</p>}
+        <div className="pkr-actions">
+          <button className="primary-button" data-loading={quoting} disabled={quoting} onClick={() => void continueFromHandoff()} type="button">
+            {quoting ? "Getting pickup prices..." : "Continue"}
+          </button>
+        </div>
       </section>
     );
   }
@@ -2137,7 +2254,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card" ref={cardRef}>
         {progressBar}
-        <button className="text-button pkr-back" onClick={() => go("handoff")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+        <button className="text-button pkr-back" onClick={() => go(handoffScreenFor(draft.handoff))} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {single ? <h2 data-no-translate>{acceptingHeading(compareCountry, lang)}</h2> : <h2>{askMode ? "Choose the companies" : "Compare businesses"}</h2>}
         {none ? (
           <p className="pkr-notice" role="status">No business takes it that way. Go back and change how it gets there.</p>
@@ -2231,6 +2348,11 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     );
   }
 
+  // Send refused for a name or a number: the screen stays, this red line above the fields in red (as in the app).
+  const peopleBanner = tried === "people" && peopleErrors.length > 0 ? (
+    <p className="customer-field-error pkr-fix-banner" role="alert">Check the highlighted fields.</p>
+  ) : null;
+
   const peopleFields = (
     <>
     <div className="pkr-group">
@@ -2276,7 +2398,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card pkr-ask-people" ref={cardRef}>
         {progressBar}
-        <button className="text-button pkr-back" disabled={sending} onClick={() => go(namesHidden ? "handoff" : "compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+        <button className="text-button pkr-back" disabled={sending} onClick={() => go(namesHidden ? handoffScreenFor(draft.handoff) : "compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         <h2 data-no-translate>{namesHidden ? askAllHeading(lang) : askHeading(lang)}</h2>
         {namesHidden ? (
           <>
@@ -2332,6 +2454,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           {...(airOk && draft.shipMode !== "air" ? { onSwitchToAir: switchToAir } : {})}
           value={draft.neededBy}
         />
+        {peopleBanner}
         {peopleFields}
         <FieldError codes={shownPeople} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
@@ -2354,7 +2477,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card pkr-notice" role="alert">
         <p>{CHOOSE_BUSINESS}</p>
-        <button className="secondary-button" onClick={() => go(viaBusiness ? "handoff" : "compare")} type="button">Back</button>
+        <button className="secondary-button" onClick={() => go(viaBusiness ? handoffScreenFor(draft.handoff) : "compare")} type="button">Back</button>
       </section>
     );
   }
@@ -2380,7 +2503,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     return (
       <section className="pkr-card" ref={cardRef}>
         {progressBar}
-        <button className="text-button pkr-back" onClick={() => go(viaBusiness ? "handoff" : "compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+        <button className="text-button pkr-back" onClick={() => go(viaBusiness ? handoffScreenFor(draft.handoff) : "compare")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         {summary}
         <h2>{handoff === "collect" ? "When should they come?" : "When will you bring it?"}</h2>
@@ -2486,7 +2609,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   return (
     <section className="pkr-card" ref={cardRef}>
       {progressBar}
-      <button className="text-button pkr-back" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? (viaBusiness ? "handoff" : "compare") : "when")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+      <button className="text-button pkr-back" disabled={sending} onClick={() => go(arrangesHandover(option, handoff) ? (viaBusiness ? handoffScreenFor(handoff) : "compare") : "when")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
       {header}
       {summary}
       {/* The last look before sending (docs/SHIP_MODE_CHOICE.md §3): each answer with its own way back. */}
@@ -2546,6 +2669,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {...(airOk && draft.shipMode !== "air" ? { onSwitchToAir: switchToAir } : {})}
         value={draft.neededBy}
       />
+      {peopleBanner}
       {peopleFields}
       <FieldError codes={shownPeople} show={["text_too_long"]} />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
@@ -2613,6 +2737,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         </p>
       )}
       {screen()}
+      {/* "Need help?" under every question screen, as in the app (never on the sent screen). */}
+      {step !== "sent" && !loading && <RequestHelpLine />}
       {photoReminder && photoCopy && (
         <PhotoReminderDialog
           copy={photoCopy}
