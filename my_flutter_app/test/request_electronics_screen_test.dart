@@ -257,13 +257,16 @@ void main() {
 
     tester.view.physicalSize = const Size(375, 7000);
     await tester.pumpAndSettle();
-    await _ready(tester);
-    await _tap(tester, 'request-send');
+    // Price and new/second hand are asked on the items screen: Next stays.
+    await tester.tap(find.byKey(const Key('request-items-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('request-bring-in')), findsNothing);
     expect(fake.of('submitPackageRequest'), isEmpty);
     expect(find.text('Write the price you paid.'), findsOneWidget);
     expect(find.text('Tap new or second hand.'), findsOneWidget);
     await _type(tester, 'request-inside:0:paid:phone', '900');
     await _tap(tester, 'request-inside:0:condition:phone:used');
+    await _ready(tester);
     await _sendWithoutPhoto(tester);
     expect(_sentInside(fake)['electronics'], [
       {

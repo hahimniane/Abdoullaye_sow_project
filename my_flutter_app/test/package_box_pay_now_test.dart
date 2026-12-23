@@ -431,22 +431,15 @@ void main() {
       });
     });
 
-    testWidgets('a box with no size and no inches stops Send', (tester) async {
+    testWidgets('a box with no size and no inches stops Next on the items '
+        '(it never reaches Send)', (tester) async {
       final fake = await open(tester);
       await _tap(tester, 'request-add-box');
-      await _tap(tester, 'request-bring-in');
-      await _tap(tester, 'request-planned-day');
-      await tester.tap(find.text('24'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      await _tap(tester, 'request-window:10:00-12:00');
-      await _type(tester, 'request-receiver-name', 'Mariama Bah');
-      await _type(tester, 'request-receiver-phone', '621234567');
-      await _tap(tester, 'request-send');
+      await tapRequestNext(tester);
       expect(fake.of('submitPackageRequest'), isEmpty);
-      // The box is the problem: Send goes back to the items.
-      expect(find.text('What are you sending?'), findsOneWidget);
+      // The box is the problem: Next stays on the items, the reason in red.
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
+      expect(find.text('Choose a box size.'), findsWidgets);
     });
 
     testWidgets('boxes are Sea only: Air hides them', (tester) async {

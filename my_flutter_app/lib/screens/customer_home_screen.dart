@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/app_gate_provider.dart';
 import '../providers/auth_provider.dart';
+import '../services/push_notification_service.dart';
 import '../services/first_open_tour.dart';
 import '../services/staff_invites.dart' show PendingInvitation;
 import '../utils/auth_navigation.dart' show navigateAfterLogin;
@@ -376,8 +377,15 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Future<void> _runTour(String? uid) async {
     if (_tourRunning) return;
     _tourRunning = true;
-    final l10n = AppLocalizations.of(context)!;
     try {
+      // The iPhone's "Allow notifications?" first: the first card is never
+      // under it. A minute at most, then the tour goes on regardless.
+      await PushNotificationService.waitForPermissionAsk().timeout(
+        const Duration(minutes: 1),
+        onTimeout: () {},
+      );
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       await runFirstOpenTour(
         context,
         onCardsClosed: () => _tour.markDone(uid: uid),

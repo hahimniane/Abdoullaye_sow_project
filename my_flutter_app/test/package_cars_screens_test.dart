@@ -495,12 +495,10 @@ void main() {
       final fake = FakePackageRequests()..options = _response([_cars]);
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-add-car');
-      await _tap(tester, 'request-bring-in');
-      await _pickDay(tester, 'request-planned-day', '24');
-      await _tap(tester, 'request-window:10:00-12:00');
-      await _type(tester, 'request-receiver-name', 'Mariama Bah');
-      await _type(tester, 'request-receiver-phone', '621234567');
-      await _tap(tester, 'request-send');
+      // Next stops on the items screen: the car is flagged there, never at
+      // Send (simulator 12/23).
+      await tapRequestNext(tester);
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
       expect(fake.of('submitPackageRequest'), isEmpty);
       expect(find.text('Choose the make.'), findsOneWidget);
     });
@@ -532,12 +530,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      await _tap(tester, 'request-bring-in');
-      await _pickDay(tester, 'request-planned-day', '24');
-      await _tap(tester, 'request-window:10:00-12:00');
-      await _type(tester, 'request-receiver-name', 'Mariama Bah');
-      await _type(tester, 'request-receiver-phone', '621234567');
-      await _tap(tester, 'request-send');
+      // Next stays on the items screen: the photo is asked for there.
+      await tapRequestNext(tester);
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
       expect(fake.of('submitPackageRequest'), isEmpty);
       expect(fake.of('uploadPhoto'), isEmpty);
       expect(
@@ -550,6 +545,11 @@ void main() {
       await tester.tap(find.text('Choose from photos'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('request-car-photo-error:0')), findsNothing);
+      await _tap(tester, 'request-bring-in');
+      await _pickDay(tester, 'request-planned-day', '24');
+      await _tap(tester, 'request-window:10:00-12:00');
+      await _type(tester, 'request-receiver-name', 'Mariama Bah');
+      await _type(tester, 'request-receiver-phone', '621234567');
       await _tap(tester, 'request-send');
       expect(fake.of('uploadPhoto').single, {
         'businessId': 'yes',

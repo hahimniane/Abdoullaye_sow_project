@@ -154,6 +154,46 @@ RequestProgress? requestProgressOf(
 /// people with Send.
 enum RequestPage { where, items, handoff, pickup, compare, when, people }
 
+/// Refusals that the "What are you sending?" screen itself shows, whoever
+/// ships it: a box with no size, no pieces, a bad count. Next there stops on
+/// them, so Send at the end never jumps back to it (seen on the simulator
+/// 12/23: a box with no size went through Next and Send went back to
+/// Step 2). Business-dependent ones (car not offered, air not offered) are
+/// left to the comparison, where the company is chosen.
+const itemsScreenReasons = {
+  'pieces_required',
+  'too_many_pieces',
+  'piece_kind_invalid',
+  'piece_description_required',
+  'quantity_invalid',
+  'category_invalid',
+  'weight_invalid',
+  'weight_kg_invalid',
+  'box_size_invalid',
+  'dims_invalid',
+  'size_invalid',
+  'too_many_photos',
+  'car_invalid',
+  'car_vin_invalid',
+  'car_photo_required',
+  'too_many_cars',
+  'inside_invalid',
+  'inside_empty',
+  'inside_quantity_invalid',
+  'inside_paid_required',
+  'inside_paid_invalid',
+  'inside_condition_required',
+  'inside_condition_invalid',
+  'inside_model_required',
+  'inside_other_required',
+};
+
+/// The problems of [reasons] that keep the customer on the items screen.
+List<String> itemsScreenProblems(Iterable<String> reasons) => [
+  for (final r in reasons)
+    if (itemsScreenReasons.contains(r)) r,
+];
+
 /// The step a screen stands for on the "Step N of M" path (the pickup
 /// address is part of the handoff).
 RequestStep requestStepOfPage(RequestPage page) => switch (page) {

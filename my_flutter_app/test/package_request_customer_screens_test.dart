@@ -720,20 +720,14 @@ void main() {
       expect(_totalOf(tester, _atlanticId), r'about $60.00');
     });
 
-    testWidgets('a weight that is not a number is refused at Send', (
-      tester,
-    ) async {
+    testWidgets('a weight that is not a number is refused on the items '
+        'screen', (tester) async {
       final fake = FakePackageRequests()..options = _response([_conakry()]);
       await _pump(tester, _form(fake));
       await _tap(tester, 'request-mode:sea');
       await _tap(tester, 'request-add-weight:clothing');
-      await _tap(tester, 'request-bring-in');
-      await _pickDay(tester, 'request-planned-day', '24');
-      await _tap(tester, 'request-window:10:00-12:00');
-      await _fillPeople(tester);
-      await _type(tester, 'request-sender-name', 'Awa Camara');
-      await _type(tester, 'request-sender-phone', '9175550188');
-      await _tap(tester, 'request-send');
+      await tapRequestNext(tester);
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
       expect(
         find.text('Enter the weight in pounds (0.1 to 2,000).'),
         findsOneWidget,
@@ -758,17 +752,19 @@ void main() {
       expect(find.text('Photos: 1 of 5'), findsOneWidget);
       // Photos go up into the business folder when it is sent, not before.
       expect(fake.of('uploadPhoto'), isEmpty);
+      // No words: Next stays on the items screen and asks for them.
+      await tapRequestNext(tester);
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
+      expect(find.text('Tell us what it is.'), findsOneWidget);
+      expect(fake.of('submitPackageRequest'), isEmpty);
+
+      await _type(tester, 'request-else-description:0', 'Flat-screen TV');
       await _tap(tester, 'request-bring-in');
       await _pickDay(tester, 'request-planned-day', '24');
       await _tap(tester, 'request-window:10:00-12:00');
       await _fillPeople(tester);
       await _type(tester, 'request-sender-name', 'Awa Camara');
       await _type(tester, 'request-sender-phone', '9175550188');
-      await _tap(tester, 'request-send');
-      expect(find.text('Tell us what it is.'), findsOneWidget);
-      expect(fake.of('submitPackageRequest'), isEmpty);
-
-      await _type(tester, 'request-else-description:0', 'Flat-screen TV');
       await _tap(tester, 'request-send');
       expect(fake.of('uploadPhoto').single, {
         'businessId': 'b1',
@@ -1278,15 +1274,12 @@ void main() {
       await _addPhones(tester, 1);
       await _tap(tester, 'request-bring-in');
       await _tap(tester, 'request-business:$_atlanticId');
-      await _tap(tester, 'request-add-else');
       // The day is asked on its own screen, whose Next waits for it.
       await _pickDay(tester, 'request-planned-day', '24');
       await _tap(tester, 'request-window:10:00-12:00');
       await _tap(tester, 'request-send');
       expect(fake.of('submitPackageRequest'), isEmpty);
-      // The first problem is on the items: Send opens that screen on it.
-      expect(find.text('Tell us what it is.'), findsOneWidget);
-      // The rest are said on the last screen.
+      // Every name and number is said on the last screen.
       await reachRequestPart(tester, find.byKey(const Key('request-send')));
       expect(find.text('Enter your name.'), findsOneWidget);
       expect(
@@ -1294,6 +1287,18 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Enter the receiver’s name.'), findsOneWidget);
+    });
+
+    testWidgets('an empty "something else" line stops Next on the items, '
+        'never at Send', (tester) async {
+      final fake = FakePackageRequests()..options = _bothBusinesses();
+      await _pump(tester, _form(fake));
+      await _tap(tester, 'request-mode:sea');
+      await _tap(tester, 'request-add-else');
+      await tapRequestNext(tester);
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
+      expect(find.text('Tell us what it is.'), findsOneWidget);
+      expect(fake.of('submitPackageRequest'), isEmpty);
     });
 
     testWidgets('the server\'s refusal is said in our words', (tester) async {
@@ -1358,6 +1363,11 @@ void main() {
         await _tap(tester, 'request-add-weight:clothing');
         await _tap(tester, 'request-size:0:suitcase');
         await _tap(tester, 'request-add-else');
+        // The empty line is said on the items screen, in French.
+        await tapRequestNext(tester);
+        expect(find.text('Dites-nous ce que c’est.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await _type(tester, 'request-else-description:0', 'Télévision');
         await _tap(tester, 'request-bring-in');
         expect(
           find.byKey(const ValueKey('request-business:b1')),
@@ -1366,8 +1376,9 @@ void main() {
         await _tap(tester, 'request-business:$_atlanticId');
         await _pickDay(tester, 'request-planned-day', '24');
         await _tap(tester, 'request-window:10:00-12:00');
+        // No name or number: Send stays on the last screen, in French.
         await _tap(tester, 'request-send');
-        expect(find.text('Dites-nous ce que c’est.'), findsOneWidget);
+        expect(find.text('Indiquez votre nom.'), findsWidgets);
         expect(tester.takeException(), isNull);
         // Pickup, French, same width.
         await _tap(tester, 'request-collect');
@@ -1801,11 +1812,9 @@ void main() {
       final fake = await ownLink(tester);
       await _tap(tester, 'request-add-weight:clothing');
       await _type(tester, 'request-weight:0', '901');
-      await _tap(tester, 'request-bring-in');
-      await _pickDay(tester, 'request-planned-day', '24');
-      await _tap(tester, 'request-window:10:00-12:00');
-      await _fillPeople(tester);
-      await _tap(tester, 'request-send');
+      // Said on the items screen: Next stays there.
+      await tapRequestNext(tester);
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
       expect(
         find.text('Enter the weight in kilos (0.1 to 900).'),
         findsOneWidget,

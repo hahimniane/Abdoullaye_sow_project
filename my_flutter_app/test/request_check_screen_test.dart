@@ -287,19 +287,18 @@ void main() {
     expect(fake.of('submitPackageRequest'), hasLength(1));
   });
 
-  testWidgets('a phone with no price: Send goes to the price, its error on '
-      'the screen (owner 12/19)', (tester) async {
+  testWidgets('a phone with no price: Next on the items goes to the price, '
+      'its error on the screen (owner 12/19)', (tester) async {
     final fake = _fake();
     await _pump(tester, fake);
     await _tap(tester, 'request-mode:air');
     await _tap(tester, 'request-add-else');
     await _tap(tester, 'request-inside:0:tile:phone');
-    await _ready(tester);
     tester.view.physicalSize = const Size(390, 700);
     await tester.pumpAndSettle();
     // Twice: the second refusal must come back to the price as well.
     for (var i = 0; i < 2; i++) {
-      await _tap(tester, 'request-send');
+      await tapRequestNext(tester);
       expect(fake.of('submitPackageRequest'), isEmpty);
       final error = find.text('Write the price you paid.');
       expect(error, findsOneWidget);
@@ -316,7 +315,7 @@ void main() {
     }
   });
 
-  testWidgets('nobody said new or second hand: Send goes to the buttons, the '
+  testWidgets('nobody said new or second hand: Next goes to the buttons, the '
       'second package included, and the rest stays said', (tester) async {
     final fake = _fake();
     await _pump(tester, fake);
@@ -325,8 +324,7 @@ void main() {
     await _tap(tester, 'request-inside:0:tile:clothes');
     await _tap(tester, 'request-add-else');
     await _tap(tester, 'request-inside:1:tile:laptop');
-    await _ready(tester);
-    await _tap(tester, 'request-send');
+    await tapRequestNext(tester);
     const price = 'Write the price you paid.';
     const condition = 'Tap new or second hand.';
     expect(find.text(price), findsOneWidget);
@@ -338,7 +336,7 @@ void main() {
     tester.view.physicalSize = const Size(375, 700);
     await tester.pumpAndSettle();
     for (var i = 0; i < 2; i++) {
-      await _tap(tester, 'request-send');
+      await tapRequestNext(tester);
       expect(fake.of('submitPackageRequest'), isEmpty);
       for (final shown in [
         find.text('New or second hand?'),
@@ -357,6 +355,7 @@ void main() {
     expect(find.text(model), findsOneWidget);
     await _type(tester, 'request-inside:1:model:laptop', 'HP 15');
     expect(find.text(model), findsNothing);
+    await _ready(tester);
     await _tap(tester, 'request-send');
     await _withoutPhoto(tester);
     final pieces = fake.of('submitPackageRequest').single['pieces'] as List;

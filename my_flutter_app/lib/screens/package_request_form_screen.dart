@@ -1551,7 +1551,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       down = true;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      for (var step = 0; step < 24; step++) {
+      // On the same screen the part may be above or below what is in sight
+      // (a laptop further down, Next pressed at the bottom): at the end one
+      // way, the walk turns once (simulator test 12/23).
+      var turned = false;
+      for (var step = 0; step < 48; step++) {
         if (!mounted || !_formScroll.hasClients) return;
         final target = key.currentContext;
         if (target != null && target.mounted) {
@@ -1568,7 +1572,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         if (down
             ? position.pixels >= position.maxScrollExtent
             : position.pixels <= 0) {
-          return;
+          if (turned) return;
+          turned = true;
+          down = !down;
+          continue;
         }
         final page = position.viewportDimension * (down ? 0.75 : -0.75);
         _formScroll.jumpTo(
@@ -2405,7 +2412,45 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       }
       if (!mounted || _stopAtElectronics()) return;
     }
+    if (_stopAtItemsProblems()) return;
     _goTo(RequestPage.handoff);
+  }
+
+  /// A box with no size (or any other problem of this screen): shown here,
+  /// red, and Next stays, so Send at the end never goes back to Step 2.
+  /// Only what every company would refuse stops here (a kilo company and a
+  /// pounds company have different weight limits); the rest waits for the
+  /// company to be chosen.
+  bool _stopAtItemsProblems() {
+    final rows = _rows;
+    if (rows.isEmpty) return false;
+    Set<String>? common;
+    for (final row in rows) {
+      final option = row.option;
+      final mine = itemsScreenProblems(
+        validateRequestDraft(
+          _draft(option),
+          option: option,
+          today: _today,
+          skipWhen: true,
+        ),
+      ).toSet();
+      common = common == null ? mine : common.intersection(mine);
+      if (common.isEmpty) break;
+    }
+    final problems = itemsScreenProblems({...?common, ..._insideReasons()});
+    if (problems.isEmpty) return false;
+    final l10n = AppLocalizations.of(context)!;
+    AppHaptics.refuse();
+    setState(() {
+      _errors = problems.toSet();
+      final general = problems.where(_bannerReasons.contains).toList();
+      _banner = general.isEmpty
+          ? l10n.prqFixErrors
+          : requestReasonText(l10n, general.first) ?? l10n.prqFixErrors;
+    });
+    _showFirstProblem(problems);
+    return true;
   }
 
   /// Scrolls to the open "Is this a phone?"; false when there is none.

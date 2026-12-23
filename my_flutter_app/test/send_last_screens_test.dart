@@ -384,6 +384,46 @@ void main() {
     });
   });
 
+  group('Step 2 stops on its own problems', () {
+    testWidgets('a box with no size: Next stays on Step 2, red, and never '
+        'lets Send jump back there (regression, simulator 12/23)', (
+      tester,
+    ) async {
+      final fake = _fake();
+      await _pump(tester, fake, height: 800);
+      await _tap(tester, 'request-mode:sea');
+      await _tap(tester, 'request-add-box');
+      await tapRequestNext(tester);
+
+      // Still Step 2 (scrolled down to the box), the reason in red.
+      expect(find.text('Step 2 of 6'), findsOneWidget);
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
+      expect(find.text('Choose a box size.'), findsWidgets);
+
+      // A size picked: Next goes on.
+      await _tap(tester, 'request-box-size:0:small');
+      expect(find.text('Choose a box size.'), findsNothing);
+      await tapRequestNext(tester);
+      expect(find.byKey(const Key('request-bring-in')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('only the items screen\'s own refusals stop it', () {
+      expect(
+        itemsScreenProblems([
+          'box_size_invalid',
+          'handoff_invalid',
+          'sender_name_required',
+          'car_not_offered',
+          'air_unavailable',
+          'inside_paid_required',
+        ]),
+        ['box_size_invalid', 'inside_paid_required'],
+      );
+      expect(itemsScreenProblems(const []), isEmpty);
+    });
+  });
+
   group('Send with empty boxes', () {
     testWidgets('stays on the people screen with a red banner that counts '
         'the empty boxes (regression, 1.0.51)', (tester) async {
