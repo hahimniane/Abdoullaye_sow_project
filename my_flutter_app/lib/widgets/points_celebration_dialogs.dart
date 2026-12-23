@@ -5,9 +5,11 @@ import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../navigation/app_navigator.dart';
+import '../providers/auth_provider.dart';
 import '../screens/points_screen.dart';
 import '../services/points_celebration.dart';
 import '../services/points_service.dart';
@@ -22,6 +24,9 @@ Future<void> showPointsCelebration(
   PointsCelebration plan, {
   VoidCallback? onSeeBadges,
 }) async {
+  // Points are a customer reward: staff, business owners and Laawol admins
+  // never get the pop-ups (owner 2026-12-23).
+  if (!context.mounted || pointsPopupsMutedFor(context)) return;
   // A short cheer with the confetti (owner 2026-12-20). The phone's silent
   // switch still wins.
   if (!plan.isEmpty && context.mounted) unawaited(playPointsCheer());
@@ -51,6 +56,18 @@ Future<void> showPointsCelebration(
       onSeeBadges?.call();
       return;
     }
+  }
+}
+
+/// True when the signed-in person works for a business or for Laawol.
+bool pointsPopupsMutedFor(BuildContext context) {
+  try {
+    return Provider.of<AuthProvider>(
+      context,
+      listen: false,
+    ).hasBusinessDashboardAccess;
+  } on ProviderNotFoundException {
+    return false;
   }
 }
 

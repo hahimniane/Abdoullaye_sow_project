@@ -238,7 +238,7 @@ void main() {
           ],
         ),
       )!;
-      final plan = planCelebration(s, null)!;
+      final plan = planCelebration(s, null, nowMs: 11)!;
       expect(plan.earned, 150);
     });
 

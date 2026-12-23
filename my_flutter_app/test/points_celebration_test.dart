@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
+import 'package:my_flutter_app/providers/auth_provider.dart';
 import 'package:my_flutter_app/providers/language_provider.dart';
 import 'package:my_flutter_app/screens/my_packages_screen.dart';
 import 'package:my_flutter_app/screens/points_screen.dart';
@@ -73,6 +74,16 @@ class _Service implements PointsService {
   Future<String> useInviteCode(String code) async => '';
 }
 
+/// A signed-in person who works for a business (or for Laawol), or not.
+class _WorkAuth extends ChangeNotifier implements AuthProvider {
+  _WorkAuth({required this.works});
+  final bool works;
+  @override
+  bool get hasBusinessDashboardAccess => works;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Widget _app(Widget child, {String locale = 'en', bool reduceMotion = false}) {
   return MaterialApp(
     locale: Locale(locale),
@@ -110,10 +121,34 @@ void main() {
         lifetime: 100,
         level: 'bronze',
       );
-      final plan = planCelebration(s, null)!;
+      final plan = planCelebration(s, null, nowMs: 100)!;
       expect(plan.earned, 100);
       expect(plan.earnedEntries.single.kind, 'welcome');
       expect(plan.newBadgeIds, isEmpty);
+    });
+
+    test('an old welcome gift is never cheered on a phone that forgot it', () {
+      // Owner 2026-12-23: "+100 Welcome to Laawol" after every update.
+      final s = _summary(
+        entries: [_entry('w', 100, 100, kind: 'welcome', reason: '')],
+        lifetime: 100,
+        level: 'bronze',
+      );
+      final later = 100 + welcomeFreshFor.inMilliseconds + 1;
+      expect(planCelebration(s, null, nowMs: later), isNull);
+      expect(
+        planCelebration(s, null, nowMs: 100 + welcomeFreshFor.inMilliseconds),
+        isNotNull,
+      );
+    });
+
+    test('a welcome gift with no date is never cheered', () {
+      final s = _summary(
+        entries: [_entry('w', 100, 0, kind: 'welcome', reason: '')],
+        lifetime: 100,
+        level: 'bronze',
+      );
+      expect(planCelebration(s, null, nowMs: 1000), isNull);
     });
 
     test('new positive entries are summed; older ones are ignored', () {
@@ -369,6 +404,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('points-badge-popup')), findsNothing);
       expect(find.byKey(const Key('points-home-card')), findsOneWidget);
+    });
+
+    testWidgets('staff never get the points pop-ups; customers do', (
+      tester,
+    ) async {
+      // Owner 2026-12-23: the welcome pop-up showed on staff phones.
+      for (final works in [true, false]) {
+        SharedPreferences.setMockInitialValues({
+          'points_celebrated_entry_ms_u1': 100,
+          'points_celebrated_badges_u1': <String>[],
+        });
+        final s = _summary(entries: [_entry('n', 240, 500)]);
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AuthProvider>.value(
+            value: _WorkAuth(works: works),
+            child: _app(
+              PointsHomeCard(
+                key: ValueKey('card-$works'),
+                service: _Service(s),
+                celebrator: PointsCelebrator(uid: () => 'u1'),
+              ),
+              reduceMotion: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('points-earned-popup')),
+          works ? findsNothing : findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('a points push makes the page read again and celebrate', (
