@@ -29258,7 +29258,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tourSpotSendLine =>
-      'Fûts, cartons ou une voiture. Les prix vous reviennent.';
+      'Barils, cartons ou une voiture. Les prix vous reviennent.';
 
   @override
   String get tourSpotActivityTitle => 'Vos colis sont ici';

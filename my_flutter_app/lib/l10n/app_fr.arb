@@ -16712,7 +16712,7 @@
   "@tour4Line": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 4 line"},
   "tourSpotSendTitle": "Touchez ici pour envoyer un colis",
   "@tourSpotSendTitle": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 1 title (Send hero)"},
-  "tourSpotSendLine": "Fûts, cartons ou une voiture. Les prix vous reviennent.",
+  "tourSpotSendLine": "Barils, cartons ou une voiture. Les prix vous reviennent.",
   "@tourSpotSendLine": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 1 line"},
   "tourSpotActivityTitle": "Vos colis sont ici",
   "@tourSpotActivityTitle": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 title (Activity tab)"},

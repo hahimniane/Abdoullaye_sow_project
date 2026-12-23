@@ -9,6 +9,7 @@ import '../services/package_cars.dart' show kOneDoorCars;
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../widgets/customer_notification_bell.dart';
+import '../widgets/first_open_tour.dart' show FirstOpenTourTargets;
 import 'fleet_driver_shell.dart';
 import 'points_screen.dart';
 
@@ -79,7 +80,11 @@ class HomeTab extends StatelessWidget {
               index: 1,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-                child: _ShipHero(onTap: onShip),
+                // The first-open tour's first spotlight points here.
+                child: KeyedSubtree(
+                  key: FirstOpenTourTargets.maybeOf(context)?.sendHero,
+                  child: _ShipHero(onTap: onShip),
+                ),
               ),
             ),
             RiseIn(index: 2, child: _SectionHeader(l10n.hubQuickActions)),
