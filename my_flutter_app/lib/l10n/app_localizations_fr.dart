@@ -29162,4 +29162,111 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get adrOrTypeIt => 'ou écrivez-la';
+
+  @override
+  String get sqsCompareTitle => 'Qui reçoit votre demande ?';
+
+  @override
+  String get sqsCompareLine =>
+      'Touchez les compagnies. Chacune vous envoie son prix.';
+
+  @override
+  String get sqsCompareOneLine => 'Touchez une compagnie.';
+
+  @override
+  String get sqsSendingTo => 'Envoyé à :';
+
+  @override
+  String get sqsWhenTitle => 'Quand l\'apportez-vous ?';
+
+  @override
+  String get sqsWhenPickupTitle => 'Quand passent-ils le prendre ?';
+
+  @override
+  String get sqsWhenLine => 'Touchez un jour. Puis touchez une heure.';
+
+  @override
+  String get sqsYouBringIt => 'Vous l\'apportez :';
+
+  @override
+  String get sqsTheyPickItUp => 'Ils passent le prendre :';
+
+  @override
+  String get sqsPeopleTitle => 'Qui envoie ? Qui reçoit ?';
+
+  @override
+  String get sqsPeopleLine => 'Écrivez les noms et les numéros de téléphone.';
+
+  @override
+  String sqsEmptyBoxes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count cases sont vides. Remplissez-les, puis touchez Envoyer.',
+      one: '1 case est vide. Remplissez-la, puis touchez Envoyer.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get tourSkip => 'Passer';
+
+  @override
+  String get tourNext => 'Suivant';
+
+  @override
+  String get tourStart => 'Commencer';
+
+  @override
+  String get tourDone => 'Terminé';
+
+  @override
+  String tourStepOf(int index, int total) {
+    return '$index sur $total';
+  }
+
+  @override
+  String get tour1Title => 'Une demande. Plusieurs compagnies répondent.';
+
+  @override
+  String get tour1Line =>
+      'Dites une seule fois ce que vous envoyez. Plusieurs compagnies d\'envoi vous donnent leur prix.';
+
+  @override
+  String get tour2Title => 'Vous choisissez le meilleur prix.';
+
+  @override
+  String get tour2Line =>
+      'Voyez les prix côte à côte. Vous pouvez demander un prix plus bas.';
+
+  @override
+  String get tour3Title => 'Tous vos colis au même endroit.';
+
+  @override
+  String get tour3Line =>
+      'Chaque compagnie, chaque colis, ici dans l\'appli. Les nouvelles arrivent aussi sur WhatsApp.';
+
+  @override
+  String get tour4Title => 'Des points et de l\'aide, à chaque fois.';
+
+  @override
+  String get tour4Line =>
+      'Chaque colis vous donne des points. Si quelque chose ne va pas, Laawol vous aide. Envoyez toujours par Laawol pour garder les deux.';
+
+  @override
+  String get tourSpotSendTitle => 'Touchez ici pour envoyer un colis';
+
+  @override
+  String get tourSpotSendLine =>
+      'Fûts, cartons ou une voiture. Les prix vous reviennent.';
+
+  @override
+  String get tourSpotActivityTitle => 'Vos colis sont ici';
+
+  @override
+  String get tourSpotActivityLine =>
+      'Prix, nouvelles et photos de chaque colis. Touchez Activité.';
+
+  @override
+  String get tourShowAgain => 'Me montrer comment marche l\'appli';
 }

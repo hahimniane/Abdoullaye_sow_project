@@ -28743,4 +28743,111 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adrOrTypeIt => 'or type it';
+
+  @override
+  String get sqsCompareTitle => 'Who gets your request?';
+
+  @override
+  String get sqsCompareLine =>
+      'Tap the companies. Each one sends you its price.';
+
+  @override
+  String get sqsCompareOneLine => 'Tap a company.';
+
+  @override
+  String get sqsSendingTo => 'Sending to:';
+
+  @override
+  String get sqsWhenTitle => 'When do you bring it?';
+
+  @override
+  String get sqsWhenPickupTitle => 'When do they pick it up?';
+
+  @override
+  String get sqsWhenLine => 'Tap a day. Then tap a time.';
+
+  @override
+  String get sqsYouBringIt => 'You bring it:';
+
+  @override
+  String get sqsTheyPickItUp => 'They pick it up:';
+
+  @override
+  String get sqsPeopleTitle => 'Who sends? Who receives?';
+
+  @override
+  String get sqsPeopleLine => 'Write the names and phone numbers.';
+
+  @override
+  String sqsEmptyBoxes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count boxes are empty. Fill them, then Send.',
+      one: '1 box is empty. Fill it, then Send.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get tourSkip => 'Skip';
+
+  @override
+  String get tourNext => 'Next';
+
+  @override
+  String get tourStart => 'Start';
+
+  @override
+  String get tourDone => 'Done';
+
+  @override
+  String tourStepOf(int index, int total) {
+    return '$index of $total';
+  }
+
+  @override
+  String get tour1Title => 'One request. Several companies answer.';
+
+  @override
+  String get tour1Line =>
+      'Say one time what you send. Several shipping companies send you their price.';
+
+  @override
+  String get tour2Title => 'You pick the best price.';
+
+  @override
+  String get tour2Line =>
+      'See the prices side by side. You can ask for a lower price.';
+
+  @override
+  String get tour3Title => 'All your packages in one place.';
+
+  @override
+  String get tour3Line =>
+      'Every company, every package, here in the app. News comes on WhatsApp too.';
+
+  @override
+  String get tour4Title => 'Points and help, every time.';
+
+  @override
+  String get tour4Line =>
+      'Each package gives you points. If something goes wrong, Laawol helps you. Always send through Laawol to keep both.';
+
+  @override
+  String get tourSpotSendTitle => 'Tap here to send a package';
+
+  @override
+  String get tourSpotSendLine =>
+      'Barrels, boxes or a car. Prices come back to you.';
+
+  @override
+  String get tourSpotActivityTitle => 'Your packages are here';
+
+  @override
+  String get tourSpotActivityLine =>
+      'Prices, news and photos of every package. Tap Activity.';
+
+  @override
+  String get tourShowAgain => 'Show me how the app works';
 }

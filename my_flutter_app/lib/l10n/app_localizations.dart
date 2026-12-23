@@ -48239,6 +48239,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'or type it'**
   String get adrOrTypeIt;
+
+  /// 1.0.52 (docs/designs/send-one-question): Title of the companies screen
+  ///
+  /// In en, this message translates to:
+  /// **'Who gets your request?'**
+  String get sqsCompareTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): Line under the companies title when several can be asked
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the companies. Each one sends you its price.'**
+  String get sqsCompareLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Line under the companies title when only one can be picked
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a company.'**
+  String get sqsCompareOneLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Summary above Next on the companies screen
+  ///
+  /// In en, this message translates to:
+  /// **'Sending to:'**
+  String get sqsSendingTo;
+
+  /// 1.0.52 (docs/designs/send-one-question): Title of the day screen for a drop-off
+  ///
+  /// In en, this message translates to:
+  /// **'When do you bring it?'**
+  String get sqsWhenTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): Title of the day screen for a pickup
+  ///
+  /// In en, this message translates to:
+  /// **'When do they pick it up?'**
+  String get sqsWhenPickupTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): Line under the day screen title
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a day. Then tap a time.'**
+  String get sqsWhenLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Summary above Next on the day screen, drop-off
+  ///
+  /// In en, this message translates to:
+  /// **'You bring it:'**
+  String get sqsYouBringIt;
+
+  /// 1.0.52 (docs/designs/send-one-question): Summary above Next on the day screen, pickup
+  ///
+  /// In en, this message translates to:
+  /// **'They pick it up:'**
+  String get sqsTheyPickItUp;
+
+  /// 1.0.52 (docs/designs/send-one-question): Title of the names screen (last screen, with Send)
+  ///
+  /// In en, this message translates to:
+  /// **'Who sends? Who receives?'**
+  String get sqsPeopleTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): Line under the names screen title
+  ///
+  /// In en, this message translates to:
+  /// **'Write the names and phone numbers.'**
+  String get sqsPeopleLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Red banner on the names screen when Send is pressed with empty fields
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 box is empty. Fill it, then Send.} other{{count} boxes are empty. Fill them, then Send.}}'**
+  String sqsEmptyBoxes(int count);
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: skip the tour
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get tourSkip;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: next card
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get tourNext;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: last card button
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get tourStart;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: last spotlight button
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get tourDone;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: spotlight counter
+  ///
+  /// In en, this message translates to:
+  /// **'{index} of {total}'**
+  String tourStepOf(int index, int total);
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 1 title
+  ///
+  /// In en, this message translates to:
+  /// **'One request. Several companies answer.'**
+  String get tour1Title;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 1 line
+  ///
+  /// In en, this message translates to:
+  /// **'Say one time what you send. Several shipping companies send you their price.'**
+  String get tour1Line;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 2 title
+  ///
+  /// In en, this message translates to:
+  /// **'You pick the best price.'**
+  String get tour2Title;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 2 line
+  ///
+  /// In en, this message translates to:
+  /// **'See the prices side by side. You can ask for a lower price.'**
+  String get tour2Line;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 3 title
+  ///
+  /// In en, this message translates to:
+  /// **'All your packages in one place.'**
+  String get tour3Title;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 3 line
+  ///
+  /// In en, this message translates to:
+  /// **'Every company, every package, here in the app. News comes on WhatsApp too.'**
+  String get tour3Line;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 4 title
+  ///
+  /// In en, this message translates to:
+  /// **'Points and help, every time.'**
+  String get tour4Title;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 4 line
+  ///
+  /// In en, this message translates to:
+  /// **'Each package gives you points. If something goes wrong, Laawol helps you. Always send through Laawol to keep both.'**
+  String get tour4Line;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour spotlight 1 title (Send hero)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap here to send a package'**
+  String get tourSpotSendTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour spotlight 1 line
+  ///
+  /// In en, this message translates to:
+  /// **'Barrels, boxes or a car. Prices come back to you.'**
+  String get tourSpotSendLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 title (Activity tab)
+  ///
+  /// In en, this message translates to:
+  /// **'Your packages are here'**
+  String get tourSpotActivityTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 line
+  ///
+  /// In en, this message translates to:
+  /// **'Prices, news and photos of every package. Tap Activity.'**
+  String get tourSpotActivityLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Settings row that plays the first-open tour again
+  ///
+  /// In en, this message translates to:
+  /// **'Show me how the app works'**
+  String get tourShowAgain;
 }
 
 class _AppLocalizationsDelegate
