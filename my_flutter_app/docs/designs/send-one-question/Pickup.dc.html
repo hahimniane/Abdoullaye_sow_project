@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pickup address</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032346}a:hover{color:#021A35}
+button,input{font-family:inherit}
+button,input{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; font-family: Inter, -apple-system, system-ui, sans-serif; color: #222222; display: flex; flex-direction: column">
+  <div style="padding: 12px 20px 0; display: flex; align-items: center; gap: 12px">
+    <a href="Handoff.dc.html" aria-label="Back" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 22px; border: 1px solid #DDDDDD; color: #222222">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </a>
+    <div style="flex: 1">
+      <div style="font-size: 14px; font-weight: 600; color: #6A6A6A">Step 3 of 6</div>
+      <div style="height: 6px; background: #EBEBEB; border-radius: 3px; margin-top: 6px"><div style="width: 58%; height: 6px; background: #032346; border-radius: 3px"></div></div>
+    </div>
+    <button type="button" onClick="{{speak}}" aria-label="{{listenAria}}" style="{{listenStyle}}">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"></path><path d="M15.5 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"></path></svg>
+      <span>{{listenLabel}}</span>
+    </button>
+  </div>
+
+  <div style="padding: 24px 20px 0">
+    <h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.4px">Where do they pick it up?</h1>
+    <p style="margin: 8px 0 0; font-size: 16px; line-height: 22px; color: #6A6A6A">Start typing. Then tap your address.</p>
+  </div>
+
+  <div style="padding: 20px 20px 0">
+    <button type="button" onClick="{{useHere}}" style="box-sizing: border-box; width: 100%; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 14px; border: 0; background: #E8EDF4; color: #032346; font-size: 18px; font-weight: 800; cursor: pointer">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L3 10.5l7.5 3 3 7.5z"></path></svg>
+      Use where I am now
+    </button>
+    <div style="display: flex; align-items: center; gap: 12px; margin: 14px 0; color: #6A6A6A; font-size: 14px; font-weight: 600"><span style="flex: 1; height: 1px; background: #EBEBEB"></span>or type it<span style="flex: 1; height: 1px; background: #EBEBEB"></span></div>
+    <label for="addr" style="display: block; font-size: 15px; font-weight: 700; margin-bottom: 6px">Your address</label>
+    <div style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px; border: 2px solid #032346; border-radius: 14px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6A6A6A" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+      <input id="addr" value="{{query}}" onChange="{{type}}" placeholder="Street and number" style="flex: 1; min-width: 0; border: 0; outline: none; font-size: 18px; color: #222222; background: transparent">
+    </div>
+
+    <sc-if value="{{showList}}" hint-placeholder-val="{{true}}">
+      <div style="margin-top: 8px; border: 1px solid #EBEBEB; border-radius: 14px; overflow: hidden">
+        <sc-for list="{{suggestions}}" as="s" hint-placeholder-count="3">
+          <button type="button" onClick="{{s.pick}}" style="box-sizing: border-box; width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; border-bottom: 1px solid #EBEBEB; background: #FFFFFF; text-align: left; cursor: pointer">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#032346" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg>
+            <span style="display: flex; flex-direction: column">
+              <span style="font-size: 17px; font-weight: 700; color: #222222">{{s.line1}}</span>
+              <span style="font-size: 14px; color: #6A6A6A">{{s.line2}}</span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{chosen}}" hint-placeholder-val="{{false}}">
+      <div style="margin-top: 10px; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #EAF6EA; color: #0B5A0E; font-size: 16px; font-weight: 700">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#008A05" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+        {{chosenText}}
+      </div>
+    </sc-if>
+
+    <label for="apt" style="display: block; font-size: 15px; font-weight: 700; margin: 20px 0 6px">Apartment (if you have one)</label>
+    <input id="apt" placeholder="Example: 4B" style="box-sizing: border-box; width: 100%; height: 56px; padding: 0 14px; border: 1px solid #DDDDDD; border-radius: 14px; font-size: 18px; color: #222222">
+  </div>
+
+  <div style="flex: 1"></div>
+
+  <div style="border-top: 1px solid #EBEBEB; padding: 14px 20px 4px">
+    <a href="#" style="{{nextStyle}}">See prices</a>
+  </div>
+  <a href="#" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px 0; font-size: 15px; font-weight: 700; color: #0B5A0E; text-decoration: none">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#008A05" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1112 20a8 8 0 01-4-1.1z"></path></svg>
+    {{helpText}}
+  </a>
+  <div style="height: 20px"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  speakVals(text, lang, label, playing) {
+    const on = this.state.talking;
+    return { 
+      speak: () => {
+        const s = typeof window !== 'undefined' && window.speechSynthesis;
+        if (!s) return;
+        s.cancel();
+        if (on) { this.setState({ talking: false }); return; }
+        const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = 0.9;
+        u.onend = () => this.setState({ talking: false });
+        this.setState({ talking: true }); s.speak(u);
+      },
+      listenLabel: on ? playing : label,
+      listenAria: label,
+      listenStyle: 'flex: none; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 22px; font-size: 15px; font-weight: 700; cursor: pointer; ' +
+        (on ? 'border: 2px solid #F59E0B; background: #FFF4E0; color: #7A4B00' : 'border: 1px solid #DDDDDD; background: #FFFFFF; color: #222222'),
+    };
+  }
+  constructor(p) { super(p); this.state = { query: '1250 Grand', chosen: null }; }
+  renderVals() {
+    const all = [
+      ['1250 Grand Concourse', 'Bronx, NY 10456'],
+      ['1250 Grand Street', 'Brooklyn, NY 11211'],
+      ['1250 Grand Avenue', 'Ridgefield, NJ 07657'],
+    ];
+    const s = this.state;
+    const suggestions = all.map(([line1, line2]) => ({
+      line1, line2,
+      pick: () => this.setState({ chosen: line1 + ', ' + line2, query: line1 }),
+    }));
+    const ready = !!s.chosen;
+    return { ...this.speakVals('Where do they pick it up? Tap Use where I am now, or type your street.', 'en-US', 'Listen', 'Stop'), helpText: 'Need help? Message us on WhatsApp', 
+      query: s.query,
+      type: (e) => this.setState({ query: e.target.value, chosen: null }),
+      showList: !ready && s.query.trim().length >= 3,
+      suggestions,
+      useHere: () => this.setState({ chosen: '1250 Grand Concourse, Bronx, NY 10456', query: '1250 Grand Concourse' }),
+      chosen: ready,
+      chosenText: s.chosen || '',
+      nextStyle: 'height: 56px; border-radius: 14px; font-size: 18px; font-weight: 800; display: flex; align-items: center; justify-content: center; text-decoration: none; ' +
+        (ready ? 'background: #032346; color: #FFFFFF' : 'background: #EBEBEB; color: #6A6A6A'),
+    };
+  }
+}
+</script>
+</body>
+</html>
