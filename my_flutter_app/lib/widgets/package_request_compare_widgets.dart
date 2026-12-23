@@ -99,6 +99,7 @@ class RequestQuantityStepper extends StatelessWidget {
     required this.keyPrefix,
     this.max = requestMaxQuantity,
     this.enabled = true,
+    this.large = false,
   });
 
   final int quantity;
@@ -107,9 +108,14 @@ class RequestQuantityStepper extends StatelessWidget {
   final int max;
   final bool enabled;
 
+  /// The big "− 2 +" under a picked picture tile (one question per screen):
+  /// a white minus, the count, a filled plus, spread across the tile.
+  final bool large;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    if (large) return _large(l10n);
     Widget button(IconData icon, String tip, String name, VoidCallback? tap) =>
         IconButton(
           key: Key('$keyPrefix:$name'),
@@ -147,6 +153,71 @@ class RequestQuantityStepper extends StatelessWidget {
           Icons.add_circle_outline,
           l10n.spkOneMore,
           'plus',
+          enabled && quantity < max ? () => onChanged(quantity + 1) : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _large(AppLocalizations l10n) {
+    Widget button(String name, String tip, bool filled, VoidCallback? tap) {
+      final on = tap != null;
+      return Tooltip(
+        message: tip,
+        child: Material(
+          color: filled
+              ? (on ? AppColors.cobalt : AppColors.rule)
+              : AppColors.paper,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+            side: filled
+                ? BorderSide.none
+                : BorderSide(color: on ? AppColors.cobalt : AppColors.rule),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: Key('$keyPrefix:$name'),
+            onTap: tap,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                filled ? Icons.add : Icons.remove,
+                size: 24,
+                color: filled
+                    ? Colors.white
+                    : (on ? AppColors.cobalt : AppColors.rule),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        button(
+          'minus',
+          l10n.spkOneLess,
+          false,
+          enabled && quantity > 0 ? () => onChanged(quantity - 1) : null,
+        ),
+        Expanded(
+          child: Text(
+            '$quantity',
+            key: Key('$keyPrefix:qty'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.cobalt,
+            ),
+          ),
+        ),
+        button(
+          'plus',
+          l10n.spkOneMore,
+          true,
           enabled && quantity < max ? () => onChanged(quantity + 1) : null,
         ),
       ],

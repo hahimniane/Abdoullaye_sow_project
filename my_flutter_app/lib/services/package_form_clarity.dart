@@ -9,6 +9,7 @@
 library;
 
 import 'box_sizes.dart';
+import 'package_codes.dart';
 import 'package_request_compare.dart';
 import 'package_requests.dart';
 
@@ -142,9 +143,8 @@ RequestProgress? requestProgressOf(
   return at < 0 ? null : RequestProgress(at + 1, path.length);
 }
 
-/// The furthest step the customer has reached, from what is answered. The
-/// form is one scrolling page that reveals a section as the one before it is
-/// answered, so "where they are" is the last section revealed.
+/// The furthest step the customer has reached, from what is answered: on
+/// the last screen ([RequestPage.rest]) the part they are on.
 RequestStep currentRequestStep({
   required bool countryAndModeChosen,
   required bool hasItems,
@@ -164,6 +164,100 @@ RequestStep currentRequestStep({
   if (!skipsWhen && !whenAnswered) return RequestStep.when;
   return RequestStep.people;
 }
+
+// ---------------------------------------------------------------------------
+// One question per screen (app 1.0.51, docs/designs/send-one-question)
+// ---------------------------------------------------------------------------
+
+/// The screens of the form: "Where is it going?" (country and Sea / Air),
+/// then one question each for what is sent, how it gets to the company and,
+/// only for a pickup, where they pick it up; then the rest (the companies,
+/// the day, the people and Send) as before.
+enum RequestPage { where, items, handoff, pickup, rest }
+
+/// The screen the form shows when the customer asked for [wanted]: never a
+/// screen whose question cannot be answered yet. Nothing chosen to send
+/// stays on the items; a pickup with no prices for its address yet stays on
+/// the address; the country screen is passed when it has no question
+/// ([whereHasQuestion]: one country it cannot change and no Sea / Air).
+/// Idempotent: settling a settled page changes nothing.
+RequestPage settleRequestPage(
+  RequestPage wanted, {
+  required bool whereAnswered,
+  required bool whereHasQuestion,
+  required bool hasItems,
+  required String handoff,
+  required bool pricesReady,
+}) {
+  if (!whereAnswered) return RequestPage.where;
+  var page = wanted;
+  if (page == RequestPage.where && !whereHasQuestion) page = RequestPage.items;
+  if (page.index > RequestPage.items.index && !hasItems) {
+    return RequestPage.items;
+  }
+  if (page == RequestPage.pickup && handoff != requestHandoffCollect) {
+    page = RequestPage.handoff;
+  }
+  if (page == RequestPage.rest) {
+    if (handoff.isEmpty) return RequestPage.handoff;
+    if (!pricesReady) {
+      return handoff == requestHandoffCollect
+          ? RequestPage.pickup
+          : RequestPage.handoff;
+    }
+  }
+  return page;
+}
+
+/// Where Back goes from [page]; null leaves the form.
+RequestPage? previousRequestPage(
+  RequestPage page, {
+  required String handoff,
+  required bool whereHasQuestion,
+}) => switch (page) {
+  RequestPage.where => null,
+  RequestPage.items => whereHasQuestion ? RequestPage.where : null,
+  RequestPage.handoff => RequestPage.items,
+  RequestPage.pickup => RequestPage.handoff,
+  RequestPage.rest =>
+    handoff == requestHandoffCollect ? RequestPage.pickup : RequestPage.handoff,
+};
+
+/// The screen a kept draft opens on, from the step it was saved at (the
+/// screen is settled after, so a step the answers no longer reach is not
+/// opened).
+RequestPage requestPageOfDraftStep(
+  String step, {
+  required String handoff,
+  bool whereAnswered = false,
+}) => switch (step) {
+  // Past the country and the way when both were kept (a tap on the way
+  // moves on: a draft kept on that screen with both is an old one).
+  'where' || '' => whereAnswered ? RequestPage.items : RequestPage.where,
+  'items' => RequestPage.items,
+  'handoff' =>
+    handoff == requestHandoffCollect ? RequestPage.pickup : RequestPage.handoff,
+  _ => RequestPage.rest,
+};
+
+/// The analytics name of the screen on show ("Send a package - pickup"):
+/// one per screen, fixed words only. The rest is named by its [step].
+String requestScreenName(RequestPage page, RequestStep step) =>
+    page == RequestPage.pickup ? 'pickup' : step.name;
+
+/// The handoff photo buttons shown, in order: only the ways somebody here
+/// offers (a way nobody offers is hidden, never grayed).
+List<String> handoffChoicesShown({
+  required bool dropOff,
+  required bool pickup,
+}) => [if (dropOff) requestHandoffBringIn, if (pickup) requestHandoffCollect];
+
+/// Laawol's own WhatsApp, where "Need help?" goes (the website's
+/// `LAAWOL_WHATSAPP_DIGITS`, admin_web/src/lib/package-photo-ask.ts).
+const laawolHelpWhatsApp = '+13475596214';
+
+/// The chat with Laawol on WhatsApp.
+final Uri requestHelpUri = packageWhatsAppUri(laawolHelpWhatsApp)!;
 
 // ---------------------------------------------------------------------------
 // The list: five rows, then "Show more"

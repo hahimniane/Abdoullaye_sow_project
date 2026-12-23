@@ -37,8 +37,12 @@ class TravelModeQuestion extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final mode in const ['sea', 'air']) ...[
-          _TravelButton(
-            mode: mode,
+          RequestPhotoButton(
+            inkKey: Key('request-mode:$mode'),
+            tickKey: Key('request-mode-tick:$mode'),
+            asset: mode == 'air'
+                ? 'assets/images/travel-air.jpg'
+                : 'assets/images/travel-sea.jpg',
             chosen: wanted == mode,
             word: travelWord(l10n, mode),
             hint: mode == 'air' ? l10n.smcAirHint : l10n.smcSeaHint,
@@ -51,20 +55,39 @@ class TravelModeQuestion extends StatelessWidget {
   }
 }
 
-class _TravelButton extends StatelessWidget {
-  const _TravelButton({
-    required this.mode,
+/// A photo that is a button (owner, 12/16: "the photos should show as a
+/// button so that it's not confusing"): a raised block with the photo on
+/// top, a dark bar with one big word, a short hint and an arrow, and a
+/// green ring and tick on the chosen one. Sea / Air and, since 1.0.51,
+/// "I drop it off" / "They pick it up".
+class RequestPhotoButton extends StatelessWidget {
+  const RequestPhotoButton({
+    super.key,
+    required this.inkKey,
+    required this.tickKey,
+    required this.asset,
     required this.chosen,
     required this.word,
     required this.hint,
     required this.onTap,
+    this.aspectRatio = 1000 / 400,
+    this.alignment = Alignment.center,
   });
 
-  final String mode;
+  /// The key of the tap surface (tests and the walkthrough tap it).
+  final Key inkKey;
+  final Key tickKey;
+  final String asset;
   final bool chosen;
   final String word;
   final String hint;
   final VoidCallback onTap;
+
+  /// The photo's frame, width over height.
+  final double aspectRatio;
+
+  /// Which part of the photo stays in the frame.
+  final Alignment alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +104,7 @@ class _TravelButton extends StatelessWidget {
           borderRadius: radius,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            key: Key('request-mode:$mode'),
+            key: inkKey,
             onTap: onTap,
             child: DecoratedBox(
               position: DecorationPosition.foreground,
@@ -97,12 +120,11 @@ class _TravelButton extends StatelessWidget {
                   Stack(
                     children: [
                       AspectRatio(
-                        aspectRatio: 1000 / 400,
+                        aspectRatio: aspectRatio,
                         child: Image.asset(
-                          mode == 'air'
-                              ? 'assets/images/travel-air.jpg'
-                              : 'assets/images/travel-sea.jpg',
+                          asset,
                           fit: BoxFit.cover,
+                          alignment: alignment,
                           excludeFromSemantics: true,
                         ),
                       ),
@@ -111,7 +133,7 @@ class _TravelButton extends StatelessWidget {
                           top: 8,
                           right: 8,
                           child: Container(
-                            key: Key('request-mode-tick:$mode'),
+                            key: tickKey,
                             width: 36,
                             height: 36,
                             decoration: const BoxDecoration(

@@ -15,18 +15,23 @@ import 'lot_sheets.dart';
 
 /// "Step 2 of 6" with a thin bar under it, at the top of the form.
 class RequestProgressBar extends StatelessWidget {
-  const RequestProgressBar({super.key, required this.progress});
+  const RequestProgressBar({super.key, required this.progress, this.fraction});
 
   final RequestProgress progress;
+
+  /// How full the bar is when it is not [progress]'s own (a screen half a
+  /// step past it); [RequestProgress.fraction] when null.
+  final double? fraction;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final label = l10n.pfcStepOf(progress.index, progress.total);
+    final filled = (fraction ?? progress.fraction).clamp(0.0, 1.0);
     return Semantics(
       container: true,
       label: label,
-      value: '${(progress.fraction * 100).round()}%',
+      value: '${(filled * 100).round()}%',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -47,7 +52,7 @@ class RequestProgressBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(2),
               child: LinearProgressIndicator(
                 key: const Key('request-progress-bar'),
-                value: progress.fraction,
+                value: filled,
                 minHeight: 4,
                 backgroundColor: AppColors.rule,
                 color: AppColors.cobalt,

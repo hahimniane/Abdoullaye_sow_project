@@ -103,6 +103,12 @@ abstract final class AnalyticsEvent {
   static const signedIn = 'Signed in';
   static const packageRequestSent = 'Package request sent';
   static const labelPrintFailed = 'label_print_failed';
+
+  /// Send a package: the way chosen on the handoff screen (`choice`).
+  static const handoffTapped = 'handoff_tapped';
+
+  /// Send a package: the WhatsApp help line tapped (`step`).
+  static const requestHelpTapped = 'request_help_tapped';
 }
 
 const _allowedChannels = {'sms', 'whatsapp'};
@@ -119,6 +125,8 @@ const _allowedReasons = {
   'not_allowed',
   'other',
 };
+const _allowedChoices = {'bring_in', 'collect'};
+const _allowedSteps = {'where', 'items', 'handoff', 'pickup'};
 
 /// Keeps only the known property keys with known values; anything else
 /// (a number, a name, free text) is dropped before it can leave the phone.
@@ -132,6 +140,8 @@ Map<String, Object> sanitizeAnalyticsProps(Map<String, Object?> props) {
   keep('channel', _allowedChannels);
   keep('mode', _allowedModes);
   keep('reason', _allowedReasons);
+  keep('choice', _allowedChoices);
+  keep('step', _allowedSteps);
   return out;
 }
 

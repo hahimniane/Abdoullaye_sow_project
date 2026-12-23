@@ -47,6 +47,7 @@ class StructuredAddressFields extends StatefulWidget {
     this.enabled = true,
     this.showLocateMe = true,
     this.allowOtherCountry = false,
+    this.bigLocateButton = false,
   });
 
   /// Controller for the street line only (the search box and the manual
@@ -101,6 +102,12 @@ class StructuredAddressFields extends StatefulWidget {
   /// Pickups are in the United States, so Country is not asked. A caller that
   /// needs a non-US address sets this and gets the country picker back.
   final bool allowOtherCountry;
+
+  /// "Use where I am now" as one big button above the search, then "or type
+  /// it" (the Send-a-package pickup screen, 1.0.51), instead of the row in
+  /// the suggestions. The phone asks for its location only on that tap; a
+  /// failure says so and leaves the search to type in.
+  final bool bigLocateButton;
 
   @override
   State<StructuredAddressFields> createState() =>
@@ -677,7 +684,7 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
 
   Widget _panel(AppLocalizations l10n) {
     final rows = <Widget>[
-      if (widget.showLocateMe)
+      if (widget.showLocateMe && !widget.bigLocateButton)
         _AddressRow(
           key: const Key('address-use-location'),
           icon: Icons.my_location,
@@ -723,6 +730,63 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
         ),
       ),
     );
+  }
+
+  List<Widget> _bigLocate(AppLocalizations l10n) {
+    return [
+      SizedBox(
+        height: 56,
+        child: FilledButton.icon(
+          key: const Key('address-locate-big'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.mist,
+            foregroundColor: AppColors.cobalt,
+            disabledBackgroundColor: AppColors.mist,
+            disabledForegroundColor: AppColors.cobalt,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          onPressed: widget.enabled && !_isLocating ? _locateMe : null,
+          icon: _isLocating
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.my_location, size: 22),
+          label: Text(
+            _isLocating ? l10n.adrLocating : l10n.adrUseWhereIAmNow,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          children: [
+            const Expanded(child: Divider(color: AppColors.hairline)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                l10n.adrOrTypeIt,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.muted,
+                ),
+              ),
+            ),
+            const Expanded(child: Divider(color: AppColors.hairline)),
+          ],
+        ),
+      ),
+    ];
   }
 
   Widget _quietLine(String text, Key key, {Color color = AppColors.muted}) {
@@ -860,6 +924,7 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
     final children = <Widget>[];
     switch (_mode) {
       case _Mode.search:
+        if (widget.bigLocateButton) children.addAll(_bigLocate(l10n));
         children.add(_searchField(l10n));
         if (_focusNode.hasFocus || _rows.isNotEmpty) {
           children.add(_panel(l10n));
