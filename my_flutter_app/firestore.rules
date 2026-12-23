@@ -412,6 +412,16 @@ service cloud.firestore {
         data.get('notificationPreferences', {}) is map;
     }
 
+    // users/{uid}.app_tour: the customer saw the first-open tour, so a new
+    // phone or a reinstall does not show it again (docs/designs/first-open-tour).
+    function validAppTour(tour) {
+      return tour is map &&
+        tour.keys().hasOnly(['done', 'version', 'at']) &&
+        tour.get('done', true) is bool &&
+        tour.get('version', 1) is int &&
+        tour.get('at', request.time) is timestamp;
+    }
+
     function supportCaseData(caseId) {
       return get(/databases/$(database)/documents/supportCases/$(caseId)).data;
     }
@@ -527,8 +537,12 @@ service cloud.firestore {
                           'profileImageUrl',
                           'profileImagePath',
                           'notificationPreferences',
-                          'updatedAt'
-                        ]);
+                          'updatedAt',
+                          'app_tour'
+                        ]) &&
+                      // First-open tour seen (app 1.0.52): only {done, version, at}.
+                      (!('app_tour' in request.resource.data) ||
+                        validAppTour(request.resource.data.app_tour));
 
       match /favoriteCars/{carId} {
         allow read, create, update, delete: if request.auth != null &&

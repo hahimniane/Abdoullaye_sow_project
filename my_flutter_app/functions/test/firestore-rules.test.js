@@ -4870,6 +4870,25 @@ describe("phone account rules", () => {
             "accessInvitations"), where("phoneE164", "==", "+12025550123"))));
       });
 
+  it("lets a customer mark the first-open tour seen, nothing more",
+      async () => {
+        await seedPhoneAccounts();
+        const {doc, updateDoc, serverTimestamp} =
+            require("firebase/firestore");
+        const customer = firestoreFor("phone-customer");
+        await assertSucceeds(updateDoc(doc(customer, "users/phone-customer"),
+            {app_tour: {done: true, version: 1, at: serverTimestamp()}}));
+        await assertFails(updateDoc(doc(customer, "users/phone-customer"),
+            {app_tour: {done: true, version: 1, at: serverTimestamp(),
+              role: "admin"}}));
+        await assertFails(updateDoc(doc(customer, "users/phone-customer"),
+            {app_tour: "done"}));
+        await assertFails(updateDoc(doc(customer, "users/phone-customer"),
+            {app_tour: {done: true}, role: "admin"}));
+        await assertFails(updateDoc(doc(firestoreFor("someone-else"),
+            "users/phone-customer"), {app_tour: {done: true}}));
+      });
+
   it("lets the owner read, never write, what they hid", async () => {
     await seedPhoneAccounts();
     const {doc, getDoc, setDoc, deleteDoc} = require("firebase/firestore");
