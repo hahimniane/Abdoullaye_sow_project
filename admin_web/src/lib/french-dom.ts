@@ -7001,7 +7001,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Not offered by this business": "Non proposé par cette entreprise",
   "Where do they pick it up?": "Où viennent-ils le chercher ?",
   "Start typing. Then tap your address.": "Commencez à écrire. Puis touchez votre adresse.",
-  "Tap the blue button, or type your address.": "Touchez le bouton bleu, ou écrivez votre adresse.",
+  "Use where you are now, or type your address.": "Utilisez l’endroit où vous êtes, ou écrivez votre adresse.",
   "Use where I am now": "Utiliser l’endroit où je suis",
   "Finding where you are...": "Recherche de l’endroit où vous êtes...",
   "or type it": "ou écrivez-la",

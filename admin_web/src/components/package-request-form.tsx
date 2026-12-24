@@ -2146,7 +2146,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <button className="text-button pkr-back" disabled={quoting} onClick={() => go("handoff")} type="button"><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         {header}
         <h2>Where do they pick it up?</h2>
-        <p className="pkr-lede">Tap the blue button, or type your address.</p>
+        <p className="pkr-lede">Use where you are now, or type your address.</p>
         <div className="pkr-group pkr-pickup">
           {viaBusiness && modeOpts[0]?.collect.areas && (
             <p className="pkr-hint"><span>Areas covered:</span> <span data-no-translate>{modeOpts[0].collect.areas}</span></p>
