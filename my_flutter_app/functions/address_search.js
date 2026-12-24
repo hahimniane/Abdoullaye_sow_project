@@ -12,6 +12,7 @@ const PLACE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const ADDRESS_ERROR_MESSAGES = {
   address_not_found: "We could not find that address.",
   address_needs_number: "Add the building number.",
+  location_invalid: "We could not read your location.",
 };
 
 // Returns the cleaned token, "" when absent, or null when present but invalid.
@@ -42,6 +43,33 @@ function validateDetailsRequest(data) {
   return {ok: true, placeId, sessionToken};
 }
 
+// "Use where I am now" on the website: {latitude, longitude} from the
+// browser. {ok: true, latlng} (rounded to ~10 cm, as Google needs no more)
+// or {ok: false, error}.
+function validateLocationRequest(data) {
+  const latitude = data?.latitude;
+  const longitude = data?.longitude;
+  if (typeof latitude !== "number" || typeof longitude !== "number" ||
+      !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 ||
+      longitude < -180 || longitude > 180) {
+    return {ok: false, error: "location_invalid"};
+  }
+  return {ok: true, latlng: `${latitude.toFixed(6)},${longitude.toFixed(6)}`};
+}
+
+// The reverse-geocode result to use: the first one that is a building
+// (street address or premise), so "Use where I am now" never lands on a
+// whole neighborhood or ZIP. null when Google found no building.
+const BUILDING_TYPES = ["street_address", "premise", "subpremise"];
+function pickReverseGeocodeResult(results) {
+  for (const result of Array.isArray(results) ? results : []) {
+    const types = Array.isArray(result?.types) ? result.types : [];
+    if (types.some((type) => BUILDING_TYPES.includes(type))) return result;
+  }
+  return null;
+}
+
 function mapFastPredictions(predictions) {
   const out = [];
   const seen = new Set();
@@ -69,5 +97,7 @@ module.exports = {
   cleanSearchInput,
   cleanSessionToken,
   mapFastPredictions,
+  pickReverseGeocodeResult,
   validateDetailsRequest,
+  validateLocationRequest,
 };

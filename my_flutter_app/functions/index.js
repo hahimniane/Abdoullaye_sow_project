@@ -34,7 +34,9 @@ const {
   cleanSearchInput,
   cleanSessionToken,
   mapFastPredictions,
+  pickReverseGeocodeResult,
   validateDetailsRequest,
+  validateLocationRequest,
 } = require("./address_search");
 const {
   guestRateLimitKeys,
@@ -37055,6 +37057,9 @@ exports.suggestPickupAddresses = onCall(
       if (request.data?.placeId !== undefined) {
         return pickupAddressDetailsFor(request.data);
       }
+      if (request.data?.latitude !== undefined) {
+        return pickupAddressFromLocation(request.data);
+      }
       const input = cleanSearchInput(request.data?.input);
       if (input === null) {
         throw new HttpsError("invalid-argument", "Address is too long");
@@ -37161,6 +37166,48 @@ async function pickupAddressDetailsFor(data) {
         "failed-precondition",
         ADDRESS_ERROR_MESSAGES.address_needs_number,
         {code: "address_needs_number"},
+    );
+  }
+  return suggestion;
+}
+
+// "Use where I am now" on the website (suggestPickupAddresses with
+// {latitude, longitude}): one Geocoding call turns the browser's location
+// into the same answer as a picked suggestion. The phone app uses the
+// phone's own geocoder instead. Folded into the existing callable for the
+// same reserved-CPU reason as Details.
+async function pickupAddressFromLocation(data) {
+  const parsed = validateLocationRequest(data);
+  if (!parsed.ok) {
+    throw new HttpsError(
+        "invalid-argument",
+        ADDRESS_ERROR_MESSAGES[parsed.error],
+        {code: parsed.error},
+    );
+  }
+  const params = new URLSearchParams({
+    latlng: parsed.latlng,
+    key: googleMapsApiKey.value(),
+    language: "en",
+  });
+  const response = await fetch(
+      `https://maps.googleapis.com/maps/api/geocode/json?${params}`,
+  );
+  const geo = await response.json();
+  if (geo.status !== "OK" && geo.status !== "ZERO_RESULTS") {
+    logger.warn("Reverse geocode failed", {status: geo.status});
+    throw new HttpsError(
+        "internal",
+        geo.error_message || "Address lookup is unavailable",
+    );
+  }
+  const place = pickReverseGeocodeResult(geo.results);
+  const suggestion = place ? pickupSuggestionFromPlace(place) : null;
+  if (!suggestion) {
+    throw new HttpsError(
+        "not-found",
+        ADDRESS_ERROR_MESSAGES.address_not_found,
+        {code: "address_not_found"},
     );
   }
   return suggestion;

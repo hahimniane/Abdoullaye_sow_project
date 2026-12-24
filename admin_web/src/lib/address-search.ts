@@ -159,6 +159,32 @@ export function detailsFailureKind(error: unknown): DetailsFailure {
   return "other";
 }
 
+export type LocateFailure = "denied" | "no_position" | "not_found" | "other";
+
+/**
+ * Why "Use where I am now" failed: the browser said no (GeolocationPositionError
+ * code 1), it could not get a position (code 2 / 3, or no geolocation at all),
+ * or the server found no building there.
+ */
+export function locateFailureKind(error: unknown): LocateFailure {
+  const source = (error ?? {}) as { code?: unknown; message?: unknown; details?: unknown };
+  if (source.code === 1) return "denied";
+  if (source.code === 2 || source.code === 3 || source.code === "unsupported") return "no_position";
+  const text = [source.code, source.message, JSON.stringify(source.details ?? "")]
+    .map((part) => String(part ?? ""))
+    .join(" ");
+  if (text.includes("address_not_found") || text.includes("address_needs_number")) return "not_found";
+  return "other";
+}
+
+/** Plain words for each failure; French lives in french-dom.ts. */
+export const LOCATE_FAILURE_TEXT: Record<LocateFailure, string> = {
+  denied: "Your browser did not share where you are. Type the address below.",
+  no_position: "We could not find where you are. Type the address below.",
+  not_found: "We could not find a street address here. Type it below.",
+  other: "Something went wrong. Type the address below.",
+};
+
 /**
  * Forces the country the screen shows. US-only entry always carries
  * "United States" so the composed line the pricing callables read is complete.

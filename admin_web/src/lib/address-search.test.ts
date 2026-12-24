@@ -6,6 +6,8 @@ import {
   confirmedCardLines,
   detailsFailureKind,
   isConfirmed,
+  LOCATE_FAILURE_TEXT,
+  locateFailureKind,
   moveActive,
   newSessionToken,
   normalizePredictions,
@@ -115,4 +117,20 @@ test("US-only entry always carries the United States", () => {
   assert.equal(withCountry(base, false).country, "United States");
   assert.equal(withCountry({ ...base, country: "Guinea" }, true).country, "Guinea");
   assert.equal(withCountry(EMPTY_STRUCTURED_ADDRESS, false).country, "");
+});
+
+test("use where I am now: each failure gets its own words", () => {
+  assert.equal(locateFailureKind({ code: 1, message: "User denied Geolocation" }), "denied");
+  assert.equal(locateFailureKind({ code: 2 }), "no_position");
+  assert.equal(locateFailureKind({ code: 3 }), "no_position");
+  assert.equal(locateFailureKind({ code: "unsupported" }), "no_position");
+  assert.equal(
+    locateFailureKind({ code: "functions/not-found", message: "We could not find that address.", details: { code: "address_not_found" } }),
+    "not_found",
+  );
+  assert.equal(locateFailureKind({ code: "functions/internal" }), "other");
+  assert.equal(locateFailureKind(null), "other");
+  for (const kind of ["denied", "no_position", "not_found", "other"] as const) {
+    assert.ok(LOCATE_FAILURE_TEXT[kind].length > 0);
+  }
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { MapPin, Search } from "lucide-react";
+import { LocateFixed, MapPin, Search } from "lucide-react";
 
 import { COUNTRY_NAMES } from "@/lib/country-catalog";
 import { functions } from "@/lib/firebase";
@@ -21,6 +21,8 @@ import {
   confirmedCardLines,
   detailsFailureKind,
   isConfirmed,
+  LOCATE_FAILURE_TEXT,
+  locateFailureKind,
   moveActive,
   newSessionToken,
   normalizePredictions,
@@ -105,6 +107,45 @@ async function fetchDetails(
     placeId: prediction.placeId,
     description: found.description || prediction.description,
     streetLine: found.streetLine || prediction.mainText,
+  };
+}
+
+// "Use where I am now": the browser's position, then one server lookup
+// (suggestPickupAddresses with {latitude, longitude}) that answers like a
+// picked suggestion. The phone app uses the phone's own geocoder.
+const LOCATE_TIMEOUT_MS = 20_000;
+
+function currentPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      reject({ code: "unsupported" });
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      maximumAge: 60_000,
+      timeout: LOCATE_TIMEOUT_MS,
+    });
+  });
+}
+
+async function fetchAddressFromLocation(): Promise<AddressSuggestion> {
+  const position = await currentPosition();
+  const callable = httpsCallable<
+    { latitude: number; longitude: number },
+    Partial<AddressSuggestion>
+  >(functions, "suggestPickupAddresses");
+  const response = await callWithTimeout(
+    callable({
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+    }),
+  );
+  const found = response.data ?? {};
+  return {
+    ...found,
+    placeId: found.placeId || "",
+    description: found.description || found.formattedAddress || "",
   };
 }
 
@@ -467,6 +508,7 @@ export function StructuredAddressFields({
   allowOtherCountries = false,
   disabled = false,
   idPrefix,
+  locateEnabled = false,
   onBlur,
   onChange,
   required = true,
@@ -477,6 +519,9 @@ export function StructuredAddressFields({
   allowOtherCountries?: boolean;
   disabled?: boolean;
   idPrefix: string;
+  // Shows the big "Use where I am now" button above the search (the pickup
+  // screen), as in the phone app.
+  locateEnabled?: boolean;
   onBlur?: () => void;
   // The chosen suggestion travels with the change so a caller can apply
   // server-derived extras (the pickup borough) in the same state update
@@ -490,6 +535,8 @@ export function StructuredAddressFields({
   const [manual, setManual] = useState(false);
   const [changing, setChanging] = useState(false);
   const [searchKey, setSearchKey] = useState(0);
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState("");
   const groupId = useId();
   const confirmed = !manual && !changing && isConfirmed(value);
   const isUnitedStates =
@@ -502,6 +549,50 @@ export function StructuredAddressFields({
   function emit(next: StructuredAddress, suggestion?: AddressSuggestion) {
     onChange(withCountry(next, allowOtherCountries), suggestion);
   }
+
+  async function locate() {
+    if (locating) return;
+    setLocating(true);
+    setLocateError("");
+    try {
+      const suggestion = await fetchAddressFromLocation();
+      const next = structuredAddressFromSuggestion(suggestion, value);
+      // A located address with a city is a confirmed one; anything thinner
+      // opens the fields so the customer can finish it (as in the app).
+      setChanging(false);
+      setManual(!isConfirmed(next));
+      emit(next, suggestion);
+    } catch (error) {
+      setLocateError(LOCATE_FAILURE_TEXT[locateFailureKind(error)]);
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  const locateBlock = locateEnabled && !confirmed ? (
+    <div className="addr-locate-wrap">
+      <button
+        className="addr-locate"
+        data-loading={locating}
+        disabled={disabled || locating}
+        onClick={() => void locate()}
+        type="button"
+      >
+        <LocateFixed aria-hidden="true" size={24} strokeWidth={2.5} />
+        <span data-speak="">
+          {locating ? "Finding where you are..." : "Use where I am now"}
+        </span>
+      </button>
+      {locateError && (
+        <p className="addr-note error" role="alert">
+          {locateError}
+        </p>
+      )}
+      <p aria-hidden="true" className="addr-or">
+        <span>or type it</span>
+      </p>
+    </div>
+  ) : null;
 
   const apartmentField = (
     <ApartmentField
@@ -522,6 +613,7 @@ export function StructuredAddressFields({
       <span className="addr-group-label" hidden id={`${groupId}-label`}>
         {streetLabel}
       </span>
+      {locateBlock}
       {manual ? (
         <>
           <div className="addr-field">

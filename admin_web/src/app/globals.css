@@ -20200,6 +20200,46 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .addr-link {
   justify-self: start;
 }
+/* "Use where I am now" on the pickup screen (as in the phone app). */
+.addr-locate-wrap {
+  display: grid;
+  gap: 12px;
+}
+.addr-locate {
+  align-items: center;
+  background: var(--brand);
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  font-size: 17px;
+  font-weight: 700;
+  gap: 12px;
+  justify-content: center;
+  min-height: 60px;
+  padding: 12px 20px;
+  width: 100%;
+}
+.addr-locate:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+.addr-or {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 14px;
+  font-weight: 700;
+  gap: 12px;
+  margin: 0;
+}
+.addr-or::before,
+.addr-or::after {
+  border-top: 1px solid var(--rule);
+  content: "";
+  flex: 1 1 auto;
+}
 .addr-country {
   color: var(--ink);
   font-size: 14px;

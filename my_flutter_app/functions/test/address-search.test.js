@@ -8,6 +8,8 @@ const {
   cleanSessionToken,
   mapFastPredictions,
   validateDetailsRequest,
+  validateLocationRequest,
+  pickReverseGeocodeResult,
 } = require("../address_search");
 
 describe("mapFastPredictions", () => {
@@ -80,5 +82,39 @@ describe("validateDetailsRequest", () => {
   it("refuses a bad session token", () => {
     assert.equal(
         validateDetailsRequest({placeId: "ok", sessionToken: "a b"}).ok, false);
+  });
+});
+
+describe("validateLocationRequest", () => {
+  it("accepts a browser location and rounds it", () => {
+    assert.deepEqual(
+        validateLocationRequest({latitude: 40.8448123456, longitude: -73.8648}),
+        {ok: true, latlng: "40.844812,-73.864800"});
+  });
+  it("refuses anything that is not a real location", () => {
+    for (const data of [
+      {}, null, {latitude: "40", longitude: -73}, {latitude: 91, longitude: 0},
+      {latitude: 0, longitude: 181}, {latitude: NaN, longitude: 0},
+      {latitude: Infinity, longitude: 0}, {latitude: 40},
+    ]) {
+      assert.deepEqual(validateLocationRequest(data),
+          {ok: false, error: "location_invalid"});
+    }
+  });
+});
+
+describe("pickReverseGeocodeResult", () => {
+  it("takes the first building, never a neighborhood or ZIP", () => {
+    const zip = {types: ["postal_code"], place_id: "zip"};
+    const hood = {types: ["neighborhood", "political"], place_id: "hood"};
+    const house = {types: ["street_address"], place_id: "house"};
+    const premise = {types: ["premise"], place_id: "premise"};
+    assert.equal(pickReverseGeocodeResult([zip, hood, house, premise]), house);
+    assert.equal(pickReverseGeocodeResult([premise, house]), premise);
+  });
+  it("returns null when there is no building", () => {
+    assert.equal(pickReverseGeocodeResult([{types: ["route"]}]), null);
+    assert.equal(pickReverseGeocodeResult(undefined), null);
+    assert.equal(pickReverseGeocodeResult([null, {}]), null);
   });
 });
