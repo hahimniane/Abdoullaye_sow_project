@@ -7,14 +7,16 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Ringing alerts for new package requests (functions/request_ring.js).
 ///
-/// The server sends a ringing push (own sound, own Android channel) to
-/// everyone at the business who can answer requests, a second one 30 seconds
-/// later if nobody opened it, and a data-only `ring_stop` push once somebody
-/// opens it. This class is the phone's side:
+/// The server sends one ringing push (own short, soft sound of about 7
+/// seconds, own Android channel) to everyone at the business who can answer
+/// requests, and a data-only `ring_stop` push once somebody opens it. Since
+/// 12/26/2026 there is no second ring and no loop (the owner found the old
+/// 28-second ring, twice, too loud and too long). This class is the phone's
+/// side:
 /// - the Android channel with the ringtone,
-/// - ringing inside the app while it is open (Android: the in-app loop; on
-///   iPhone the system already plays the push sound),
-/// - stopping: on `ring_stop`, on a tap, after one minute.
+/// - ringing inside the app while it is open (Android: the sound once per new
+///   request; on iPhone the system already plays the push sound),
+/// - the bar goes away on `ring_stop`, on a tap, or after one minute.
 
 /// Must match ANDROID_CHANNEL / ANDROID_SOUND in request_ring.js.
 const requestRingChannel = AndroidNotificationChannel(
@@ -27,8 +29,11 @@ const requestRingChannel = AndroidNotificationChannel(
   enableVibration: true,
 );
 
-/// How long a request rings inside the open app at most.
+/// How long the ringing bar stays inside the open app at most.
 const requestRingInAppLimit = Duration(seconds: 60);
+
+/// The in-app ringtone plays once, never on a loop.
+const requestRingReleaseMode = ReleaseMode.stop;
 
 /// A ringing request, as the push carried it.
 @immutable
@@ -106,9 +111,10 @@ class RequestRinger {
   final Map<String, Timer> _limits = {};
 
   /// A ringing push arrived while the app is open. Several can ring at once:
-  /// each stays until it is opened, stopped elsewhere, or rang a minute.
+  /// each bar stays until it is opened, stopped elsewhere, or a minute passed.
+  /// The sound plays once for each new request.
   Future<void> start(RingingRequest ring) async {
-    final wasQuiet = ringing.value.isEmpty;
+    final isNew = ringing.value.every((r) => r.requestId != ring.requestId);
     ringing.value = [
       ...ringing.value.where((r) => r.requestId != ring.requestId),
       ring,
@@ -120,10 +126,10 @@ class RequestRinger {
     );
     // On iPhone the push itself already rings (the app lets it play its
     // sound in the foreground); a second sound would play over it.
-    if (!wasQuiet || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!isNew || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       _player ??= _playerFactory();
-      await _player!.setReleaseMode(ReleaseMode.loop);
+      await _player!.setReleaseMode(requestRingReleaseMode);
       await _player!.play(AssetSource('sounds/new_request.mp3'));
     } catch (error) {
       debugPrint('In-app ring failed: $error');
@@ -176,7 +182,8 @@ class RequestRinger {
           .httpsCallable('stopPackageRequestRing')
           .call({'businessId': businessId, 'requestId': requestId});
     } catch (error) {
-      // Best-effort: the other phones stop on their own after a minute.
+      // Best-effort: the other phones' bars go away on their own after a
+      // minute (the sound already played once).
       debugPrint('Ring stop not sent: $error');
     }
   }

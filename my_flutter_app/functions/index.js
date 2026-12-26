@@ -52684,11 +52684,13 @@ exports.stopPackageRequestRing = onCall(
 );
 
 // The second ring, 30 seconds after the first, when nobody opened the
-// request and nobody moved it on.
+// request and nobody moved it on. Off since 12/26/2026 (MAX_RINGS = 1: one
+// short ring only); kept deployed so turning it back on is one number.
 exports.ringPackageRequestAgain = onDocumentCreated(
     {document: `${requestRing.RINGS}/{requestId}`, timeoutSeconds: 90,
       maxInstances: 2, concurrency: 20},
     async (event) => {
+      if (requestRing.MAX_RINGS < 2) return;
       const db = admin.firestore();
       const requestId = event.params.requestId;
       await new Promise((resolve) =>

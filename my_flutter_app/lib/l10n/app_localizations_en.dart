@@ -25341,7 +25341,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get requestRingSettingHelp =>
-      'A new customer request rings on this phone for about a minute.';
+      'A new customer request rings once on this phone, a short soft sound.';
 
   @override
   String requestRingTitleMany(int count) {

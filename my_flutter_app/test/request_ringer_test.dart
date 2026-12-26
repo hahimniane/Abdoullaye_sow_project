@@ -1,3 +1,4 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
@@ -22,6 +23,11 @@ void main() {
 
     test('the channel matches the server', () {
       expect(requestRingChannel.id, 'new_request_ring');
+    });
+
+    test('the in-app ring plays once, never on a loop', () {
+      expect(requestRingReleaseMode, ReleaseMode.stop);
+      expect(requestRingInAppLimit, const Duration(seconds: 60));
     });
   });
 

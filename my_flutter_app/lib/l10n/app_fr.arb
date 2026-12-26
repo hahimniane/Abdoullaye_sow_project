@@ -14744,7 +14744,7 @@
   "requestRingOpen": "Ouvrir la demande",
   "requestRingSilence": "Silence",
   "requestRingSetting": "Sonner pour les nouvelles demandes",
-  "requestRingSettingHelp": "Une nouvelle demande de client sonne sur ce téléphone pendant environ une minute.",
+  "requestRingSettingHelp": "Une nouvelle demande client sonne une fois sur ce téléphone, un son court et doux.",
   "requestRingTitleMany": "{count} nouvelles demandes d'envoi",
   "@requestRingTitleMany": {
     "placeholders": {

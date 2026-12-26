@@ -42651,7 +42651,7 @@ abstract class AppLocalizations {
   /// No description provided for @requestRingSettingHelp.
   ///
   /// In en, this message translates to:
-  /// **'A new customer request rings on this phone for about a minute.'**
+  /// **'A new customer request rings once on this phone, a short soft sound.'**
   String get requestRingSettingHelp;
 
   /// No description provided for @requestRingTitleMany.

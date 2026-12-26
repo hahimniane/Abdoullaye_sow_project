@@ -4,9 +4,10 @@
  * Ringing alerts for new package requests (DoorDash-style).
  *
  * A new request rings on the phones of everyone at the business who can
- * answer requests: a ringtone of about 30 seconds, then a second ring 30
- * seconds later if nobody has opened the request. Opening it on any phone
- * stops the ringing on every phone.
+ * answer requests: one short, soft ringtone (about 7 seconds), once.
+ * (Until 12/26/2026 a 28-second ringtone rang twice, 30 seconds apart; the
+ * owner found it too loud and too long.) Opening it on any phone stops the
+ * ringing on every phone; the 1-hour and 4-hour reminders still follow.
  *
  * Pure helpers only: index.js does the Firestore and FCM work.
  */
@@ -20,10 +21,10 @@ const ANDROID_CHANNEL = "new_request_ring";
 const ANDROID_SOUND = "new_request";
 /** iOS sound in the app bundle. Apple plays at most 30 seconds. */
 const IOS_SOUND = "new_request.caf";
-/** Seconds between the first ring and the second. */
+/** Seconds between the first ring and the second (only if MAX_RINGS > 1). */
 const SECOND_RING_DELAY_S = 30;
-/** How many rings in all. */
-const MAX_RINGS = 2;
+/** How many rings in all: one (owner 12/26/2026). */
+const MAX_RINGS = 1;
 
 /** Collection holding one ring state per request. */
 const RINGS = "packageRequestRings";

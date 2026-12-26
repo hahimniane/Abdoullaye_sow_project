@@ -1,8 +1,9 @@
 /**
  * Ringing for new package requests in the business console
  * (functions/request_ring.js). While the console is open, a request that
- * arrives rings for up to a minute; opening it anywhere (a phone, the app,
- * this console) stops it: the server writes `ringStoppedAt` on the request.
+ * arrives plays the short ringtone (about 7 seconds) once and shows the bar
+ * for up to a minute; opening it anywhere (a phone, the app, this console)
+ * stops it: the server writes `ringStoppedAt` on the request.
  *
  * Pure: no Firebase, no React.
  */
@@ -23,8 +24,17 @@ function millis(value: unknown): number {
 /** Window event: the waiting-requests pop-up was answered, stop ringing. */
 export const RING_SILENCE_EVENT = "laawol:ring-silence";
 
-/** How long a request rings in the console at most. */
+/** How long the ringing bar stays up at most (the sound itself plays once). */
 export const RING_LIMIT_MS = 60 * 1000;
+
+/**
+ * Whether the ringtone plays now: once each time a new request starts
+ * ringing, never on a loop (owner 12/26/2026: the old minute-long loop was too
+ * loud and too long).
+ */
+export function ringSoundShouldPlay(previousCount: number, count: number): boolean {
+  return count > previousCount;
+}
 /** A request older than this when it first shows up does not ring (a reload, a late sync). */
 export const RING_FRESH_MS = 3 * 60 * 1000;
 

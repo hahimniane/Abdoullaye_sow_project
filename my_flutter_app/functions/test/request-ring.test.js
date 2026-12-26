@@ -48,16 +48,22 @@ describe("request ring", () => {
     assert.equal(m.apns.payload.aps["content-available"], 1);
   });
 
-  it("rings a second time only if nobody stopped or moved it", () => {
-    const r = {rings: 1, statusAtRing: "new"};
+  it("rings once only (owner 12/26/2026)", () => {
+    assert.equal(ring.MAX_RINGS, 1);
+    assert.equal(ring.secondRingDue({rings: 1, statusAtRing: "new"},
+        {status: "new"}), false);
+  });
+
+  it("a second ring (if turned back on) needs it untouched", () => {
+    const r = {rings: 0, statusAtRing: "new"};
     assert.equal(ring.secondRingDue(r, {status: "new"}), true);
     assert.equal(ring.secondRingDue({...r, stoppedAt: 1}, {status: "new"}),
         false);
-    assert.equal(ring.secondRingDue({...r, rings: 2}, {status: "new"}),
+    assert.equal(ring.secondRingDue({...r, rings: 1}, {status: "new"}),
         false);
     assert.equal(ring.secondRingDue(r, {status: "estimate_sent"}), false);
     assert.equal(ring.secondRingDue(r, {status: "cancelled"}), false);
-    assert.equal(ring.secondRingDue({rings: 1, statusAtRing: "confirmed"},
+    assert.equal(ring.secondRingDue({rings: 0, statusAtRing: "confirmed"},
         {status: "confirmed"}), true);
     assert.equal(ring.secondRingDue(null, {status: "new"}), false);
     assert.equal(ring.secondRingDue(r, null), false);

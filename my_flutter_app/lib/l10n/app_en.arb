@@ -14754,7 +14754,7 @@
   "requestRingOpen": "Open request",
   "requestRingSilence": "Silence",
   "requestRingSetting": "Ring for new requests",
-  "requestRingSettingHelp": "A new customer request rings on this phone for about a minute.",
+  "requestRingSettingHelp": "A new customer request rings once on this phone, a short soft sound.",
   "requestRingTitleMany": "{count} new package requests",
   "@requestRingTitleMany": {
     "placeholders": {
