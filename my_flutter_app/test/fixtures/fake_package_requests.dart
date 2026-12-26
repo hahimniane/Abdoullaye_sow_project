@@ -3,8 +3,11 @@ import 'dart:typed_data';
 
 import 'package:my_flutter_app/services/business_price_list.dart';
 import 'package:my_flutter_app/services/package_asks.dart';
+import 'package:my_flutter_app/services/package_bargain.dart';
 import 'package:my_flutter_app/services/package_request_service.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
+import 'package:my_flutter_app/services/request_messages.dart';
+import 'package:my_flutter_app/services/to_us_route.dart';
 
 /// A [PackageRequestService] for widget tests: records every call, answers
 /// from what the test set, and refuses with [refuse] when it names a call.
@@ -80,6 +83,27 @@ class FakePackageRequests implements PackageRequestService {
     return options;
   }
 
+  /// The Guinea -> USA businesses; none by default, so no test sees the
+  /// choice of the way unless it asks for it.
+  ToUsAnswer toUsAnswer = const ToUsAnswer();
+
+  @override
+  Future<ToUsAnswer> listToUsOptions({String slug = ''}) async {
+    await _record('listToUsOptions', {'slug': slug});
+    return toUsAnswer;
+  }
+
+  /// What `checkPackageRequestDraft` answers (the raw data); [onCheck],
+  /// when set, answers from the input instead.
+  Object? checkAnswer = const {'questions': [], 'source': 'none'};
+  Object? Function(Map<String, Object?> input)? onCheck;
+
+  @override
+  Future<Object?> checkDraft(Map<String, Object?> input) async {
+    await _record('checkPackageRequestDraft', input);
+    return onCheck?.call(input) ?? checkAnswer;
+  }
+
   @override
   Future<RequestSubmitted> submit(Map<String, Object?> payload) async {
     await _record('submitPackageRequest', payload);
@@ -101,9 +125,28 @@ class FakePackageRequests implements PackageRequestService {
     required String token,
     required int version,
   }) async {
-    await _record('confirmPackageEstimate', {'token': token, 'version': version});
+    await _record('confirmPackageEstimate', {
+      'token': token,
+      'version': version,
+    });
     return confirmed;
   }
+
+  @override
+  Future<void> sendLess({
+    required String token,
+    required int version,
+    required List<({String id, int quantity})> pieces,
+    required int expectTotalCents,
+  }) => _record('confirmPackageEstimate', {
+    'token': token,
+    'action': 'send_less',
+    'version': version,
+    'pieces': [
+      for (final p in pieces) {'id': p.id, 'quantity': p.quantity},
+    ],
+    'expectTotalCents': expectTotalCents,
+  });
 
   @override
   Future<void> declineEstimate({required String token, String reason = ''}) =>
@@ -165,12 +208,81 @@ class FakePackageRequests implements PackageRequestService {
     required Uint8List bytes,
     required String contentType,
   }) async {
-    await _record('uploadPhoto', {'businessId': businessId, 'type': contentType});
+    await _record('uploadPhoto', {
+      'businessId': businessId,
+      'type': contentType,
+    });
     return 'packageRequestPhotos/$businessId/me/photo${calls.length}.jpg';
   }
 
   @override
   Future<String> photoUrl(String path) async => '';
+
+  @override
+  Future<void> addAskPhoto({
+    required String askToken,
+    required Uint8List bytes,
+    String requestId = '',
+    String pieceId = '',
+  }) => _record('addPackageRequestPhotoByToken', {
+    'askToken': askToken,
+    'bytes': bytes.length,
+    if (requestId.isNotEmpty) 'requestId': requestId,
+    if (pieceId.isNotEmpty) 'pieceId': pieceId,
+  });
+
+  /// What `addPackageRequestPhoto` answers.
+  RequestPhotoAdded photoAdded = const RequestPhotoAdded(
+    pieceId: '',
+    done: false,
+    photoCount: 1,
+  );
+
+  @override
+  Future<RequestPhotoAdded> addRequestPhoto({
+    required String requestId,
+    required String pieceId,
+    required Uint8List bytes,
+    String token = '',
+  }) async {
+    await _record(
+      token.isNotEmpty
+          ? 'addPackageRequestPhotoByToken'
+          : 'addPackageRequestPhoto',
+      {
+        if (token.isNotEmpty) 'token': token else 'requestId': requestId,
+        'pieceId': pieceId,
+        'bytes': bytes.length,
+      },
+    );
+    return RequestPhotoAdded(
+      pieceId: pieceId,
+      done: photoAdded.done,
+      photoCount: photoAdded.photoCount,
+    );
+  }
+
+  /// What `askPackageRequestPhoto` answers.
+  RequestPhotoAsked photoAsked = const RequestPhotoAsked(
+    whatsappSent: true,
+    pieceIds: ['p1'],
+    askedAtMs: 1767225600000,
+    retryAtMs: 1767229200000,
+  );
+
+  @override
+  Future<RequestPhotoAsked> askForPhoto({
+    required String businessId,
+    required String requestId,
+    String note = '',
+  }) async {
+    await _record('askPackageRequestPhoto', {
+      'businessId': businessId,
+      'requestId': requestId,
+      'note': note,
+    });
+    return photoAsked;
+  }
 
   // Ask several businesses.
 
@@ -232,6 +344,51 @@ class FakePackageRequests implements PackageRequestService {
   @override
   Future<void> askQuestion(Map<String, Object?> payload) =>
       _record('sendPackageEstimate', payload);
+
+  /// What `askBetterPrice` / `answerBetterPrice` answer.
+  Bargain? bargainAsked;
+  BargainAnswered bargainAnswered = const BargainAnswered();
+
+  @override
+  Future<Bargain?> askBetterPrice(Map<String, Object?> payload) async {
+    await _record('askBetterPrice', payload);
+    return bargainAsked;
+  }
+
+  @override
+  Future<BargainAnswered> answerBetterPrice(
+    Map<String, Object?> payload,
+  ) async {
+    await _record('answerBetterPrice', payload);
+    return bargainAnswered;
+  }
+
+  /// What `requestMessages` answers: the list, and the refusal a send gets.
+  RequestMessagesList messagesList = const RequestMessagesList();
+  RequestFailure? messageRefusal;
+
+  @override
+  Future<RequestMessagesList> listRequestMessages(
+    Map<String, Object?> payload,
+  ) async {
+    await _record('requestMessages', payload);
+    return messagesList;
+  }
+
+  @override
+  Future<RequestMessage?> sendRequestMessage(
+    Map<String, Object?> payload,
+  ) async {
+    await _record('requestMessages', payload);
+    final refusal = messageRefusal;
+    if (refusal != null) throw refusal;
+    return RequestMessage(
+      id: 'm${calls.length}',
+      fromCustomer: true,
+      isVoice: payload['kind'] == 'voice',
+      text: '${payload['text'] ?? ''}',
+    );
+  }
 
   final myAsks = StreamController<List<AskSummary>>.broadcast();
   List<AskSummary>? initialMyAsks;
@@ -360,7 +517,9 @@ class FakePackageRequests implements PackageRequestService {
       Stream.value(settings);
 
   @override
-  Future<RequestSettingsSaved> saveSettings(Map<String, Object?> payload) async {
+  Future<RequestSettingsSaved> saveSettings(
+    Map<String, Object?> payload,
+  ) async {
     await _record('setPackageRequestSettings', payload);
     return const RequestSettingsSaved(
       requestSlug: 'conakry',

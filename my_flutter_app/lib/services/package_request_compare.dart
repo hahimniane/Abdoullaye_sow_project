@@ -13,6 +13,7 @@ library;
 import 'dart:math';
 
 import 'business_price_list.dart' show priceLbText;
+import 'package_cars.dart';
 import 'package_price_list.dart';
 import 'package_requests.dart';
 
@@ -151,8 +152,11 @@ RequestCatalog buildRequestCatalog(
         if (cents is num && cents > 0) rates.add(e.key.toString());
       }
     }
-    final price = option.barrelPriceCents;
-    if (mode != 'air' && price != null && price > 0) barrel = true;
+    // Names hidden: what is weighed, with no rate in it.
+    for (final id in route?['weightCategories'] as List? ?? const []) {
+      rates.add(id.toString());
+    }
+    if (mode != 'air' && option.takesBarrels) barrel = true;
   }
   final items = [
     for (final key in labels.keys)
@@ -173,6 +177,53 @@ RequestCatalog buildRequestCatalog(
     ],
     barrel: barrel,
     weightUnit: unit,
+  );
+}
+
+/// Every row of a hidden list as one company nobody names (docs/
+/// HIDE_BUSINESS_NAMES.md): what any of them can take by [mode]. The request
+/// to everyone is built from it like any other ([basketDrafts]); the server
+/// then gives each company the pieces it takes. Null for an empty list.
+/// Mirrors `anyCompany` on the website.
+RequestOption? anyCompany(Iterable<RequestOption> options, String mode) {
+  final rows = options.toList();
+  if (rows.isEmpty) return null;
+  final base = rows.firstWhere((o) => !o.carsOnly, orElse: () => rows.first);
+  final items = <String, Map<String, dynamic>>{};
+  final weighed = <String>{};
+  for (final row in rows) {
+    final route = row.routeFor(mode);
+    for (final raw in route?['items'] as List? ?? const []) {
+      if (raw is! Map) continue;
+      items.putIfAbsent(
+        (raw['id'] ?? '').toString(),
+        () => {for (final e in raw.entries) e.key.toString(): e.value},
+      );
+    }
+    for (final id in route?['weightCategories'] as List? ?? const []) {
+      weighed.add(id.toString());
+    }
+  }
+  return RequestOption(
+    businessId: base.businessId,
+    businessName: base.businessName,
+    countryId: base.countryId,
+    countryName: base.countryName,
+    takesBarrels: rows.any((o) => o.takesBarrels),
+    bringInAvailable: rows.any((o) => o.bringInAvailable),
+    collectAvailable: rows.any((o) => o.collectAvailable),
+    shipsByAir: rows.any((o) => o.shipsByAir),
+    shipsBySea: rows.any((o) => o.shipsBySea),
+    takesCars: carsOffered(rows, (o) => o.takesCars, mode: mode),
+    carsOnly: rows.every((o) => o.carsOnly),
+    routes: {
+      mode: {
+        'items': [...items.values],
+        'perLbCents': const <String, dynamic>{},
+        'boxPricesCents': const <String, dynamic>{},
+        'weightCategories': [...weighed],
+      },
+    },
   );
 }
 
@@ -207,14 +258,28 @@ class BasketWeight {
           (weightUnit == 'kg' ? PriceLimit.weightKg : PriceLimit.weightLb);
 }
 
-/// "Something else": described in words, priced by staff.
+/// "Something else": described in words, priced by staff. On air it says
+/// what is inside as pictures instead (docs/PACKAGE_INSIDE.md): [inside] is
+/// the server's shape and [insideNames] what a row calls it ("Phone,
+/// Clothes").
 class BasketOther {
-  const BasketOther({this.description = '', this.photoPaths = const []});
+  const BasketOther({
+    this.description = '',
+    this.photoPaths = const [],
+    this.inside,
+    this.insideNames = '',
+  });
 
   final String description;
   final List<String> photoPaths;
+  final Map<String, Object?>? inside;
+  final String insideNames;
 
-  bool get valid => description.trim().isNotEmpty;
+  bool get valid => inside != null || description.trim().isNotEmpty;
+
+  /// The words a row shows for it.
+  String get name =>
+      description.trim().isNotEmpty ? description.trim() : insideNames;
 }
 
 /// A line of boxes: [quantity] of one size, picked from the size pictures or
@@ -264,6 +329,7 @@ class RequestBasket {
     this.barrels = 0,
     this.others = const [],
     this.boxes = const [],
+    this.cars = const [],
   });
 
   /// Quantity by catalog key (only those above 0).
@@ -275,10 +341,56 @@ class RequestBasket {
   /// Box lines (Sea only).
   final List<BasketBox> boxes;
 
+  /// Cars (up to 3): never priced here, always "price on request" (docs/
+  /// ONE_DOOR.md §4).
+  final List<BasketCar> cars;
+
+  /// The same basket without its cars: what a business that does not take
+  /// cars is shown and priced on.
+  RequestBasket withoutCars() => cars.isEmpty
+      ? this
+      : RequestBasket(
+          items: items,
+          weights: weights,
+          barrels: barrels,
+          others: others,
+          boxes: boxes,
+        );
+
+  /// The basket as a business that does (or does not) take cars sees it.
+  RequestBasket forBusiness({required bool takesCars}) =>
+      takesCars ? this : withoutCars();
+
+  /// The same basket with only its cars: what a business that ships cars
+  /// only is shown, priced and sent (docs/ONE_DOOR.md section 9).
+  RequestBasket onlyCars() => carsOnly ? this : RequestBasket(cars: cars);
+
+  /// The basket as [option] sees it: a cars-only business keeps just the
+  /// cars, one that does not take cars loses them, any other sees it all.
+  RequestBasket forOption(RequestOption option) =>
+      option.carsOnly ? onlyCars() : forBusiness(takesCars: option.takesCars);
+
+  /// Pieces that are not cars (what a cars-only business would leave behind).
+  int get nonCarPieceCount => pieceCount - cars.length;
+
+  /// Every piece is a car (a cars-only request); false for an empty basket.
+  bool get carsOnly =>
+      cars.isNotEmpty &&
+      items.isEmpty &&
+      weights.isEmpty &&
+      barrels == 0 &&
+      others.isEmpty &&
+      boxes.isEmpty;
+
   /// The pieces the server will count: an item row is one piece whatever
   /// its quantity, a box line likewise, a barrel is one each.
   int get pieceCount =>
-      items.length + weights.length + barrels + others.length + boxes.length;
+      items.length +
+      weights.length +
+      barrels +
+      others.length +
+      boxes.length +
+      cars.length;
 
   bool get isEmpty => pieceCount == 0;
 
@@ -288,7 +400,8 @@ class RequestBasket {
       barrels > 0 ||
       weights.any((w) => w.valid) ||
       boxes.any((b) => b.valid) ||
-      others.any((o) => o.valid);
+      others.any((o) => o.valid) ||
+      cars.any((c) => c.complete());
 }
 
 /// The row of [route] that is [item], or null.
@@ -352,7 +465,11 @@ List<Map<String, Object?>> basketPricingPieces(
     if (b.valid) out.add(b.toPricingPiece());
   }
   for (final o in basket.others) {
-    if (o.valid) out.add({'kind': 'other', 'description': o.description});
+    if (o.valid) out.add({'kind': 'other', 'description': o.name});
+  }
+  // A car has no list price: it waits for the business's own.
+  for (final c in basket.cars) {
+    if (c.complete()) out.add({'kind': requestPieceCar});
   }
   return out;
 }
@@ -366,10 +483,12 @@ class PieceNames {
     this.other = 'Other',
     this.pickup = 'Pickup',
     this.language = 'en',
+    this.car = 'Car',
   });
 
   final String barrel;
   final String box;
+  final String car;
   final String other;
   final String pickup;
   final String language;
@@ -411,8 +530,14 @@ List<PieceTag> basketPieceTags(
   }
   for (final o in basket.others) {
     if (o.valid) {
-      final text = o.description.trim();
+      final text = o.name;
       out.add(PieceTag(text.isEmpty ? names.other : text));
+    }
+  }
+  for (final c in basket.cars) {
+    if (c.complete()) {
+      final name = c.description;
+      out.add(PieceTag(name.isEmpty ? names.car : name));
     }
   }
   return out;
@@ -483,8 +608,15 @@ List<RequestPieceDraft> basketDrafts(
   RequestBasket basket,
   RequestCatalog catalog,
   RequestOption option,
-  String mode,
-) {
+  String mode, {
+  bool omitCarsForNonTakers = false,
+}) {
+  // A business that ships cars only is sent the cars alone, in a single
+  // request too: the form blocks that pick while packages are in the basket,
+  // and a multi-business ask leaves them out (piecesByBusiness).
+  if (option.carsOnly) {
+    return [for (final c in basket.cars) RequestPieceDraft.car(c)];
+  }
   final route = option.routeFor(mode);
   final out = <RequestPieceDraft>[];
   for (final entry in basket.items.entries) {
@@ -536,10 +668,21 @@ List<RequestPieceDraft> basketDrafts(
     out.add(
       RequestPieceDraft(
         kind: requestPieceOther,
-        description: o.description,
+        // Air: the server writes the words from what is inside.
+        description: o.inside != null ? '' : o.description,
         photoPaths: o.photoPaths,
+        inside: o.inside,
       ),
     );
+  }
+  // The car goes only to a business that takes cars: a multi-business ask
+  // never puts it in the list of one that does not (the server refuses the
+  // whole ask, `car_not_offered`). A single request keeps it so the server
+  // (and the form's own check) can refuse it; the form blocks that first.
+  if (option.takesCars || !omitCarsForNonTakers) {
+    for (final c in basket.cars) {
+      out.add(RequestPieceDraft.car(c));
+    }
   }
   return out;
 }
@@ -632,7 +775,32 @@ class ComparisonRow {
     this.unavailableReason = '',
     this.tags = const [],
     this.names = const PieceNames(),
+    this.carsLeftOut = 0,
+    this.packagesLeftOut = 0,
+    this.hasCar = false,
   });
+
+  /// Pieces that are not cars in the basket a cars-only business would leave
+  /// behind: it is priced and sent the cars alone ("Ships cars only").
+  final int packagesLeftOut;
+
+  /// This business ships cars only (the server's `carsOnly`).
+  bool get carsOnlyBusiness => option.carsOnly;
+
+  /// Something of the basket stays behind with this business: cars it does
+  /// not take, or packages it does not ship.
+  bool get leavesSomethingBehind => carsLeftOut > 0 || packagesLeftOut > 0;
+
+  /// Cars in the basket this business does not take: its price covers the
+  /// rest only ("Doesn't ship cars — packages only").
+  final int carsLeftOut;
+
+  /// The basket this row prices holds a car the business will price on
+  /// request.
+  final bool hasCar;
+
+  /// This business takes cars (the server's `takesCars`).
+  bool get takesCars => option.takesCars;
 
   /// The names of [basket]'s pieces, in order.
   final List<PieceTag> tags;
@@ -697,10 +865,18 @@ List<ComparisonRow> comparisonRows({
   Map<String, PickupQuote> quotes = const {},
   PieceNames names = const PieceNames(),
 }) {
-  final tags = basketPieceTags(basket, catalog, names);
   final collect = handoff == requestHandoffCollect;
   final rows = <ComparisonRow>[];
   for (final option in options) {
+    // A cars-only request lists only the businesses that take cars: the
+    // others would have nothing to price.
+    if (basket.carsOnly && !option.takesCars) continue;
+    // A business that ships cars only is listed only for a basket with a car.
+    if (option.carsOnly && basket.cars.isEmpty) continue;
+    // A business that does not take cars is priced on the rest; one that
+    // ships cars only, on the cars alone.
+    final seen = basket.forOption(option);
+    final tags = basketPieceTags(seen, catalog, names);
     PickupQuote? quote;
     var reason = '';
     if (collect) {
@@ -721,9 +897,12 @@ List<ComparisonRow> comparisonRows({
         unavailableReason: reason,
         tags: tags,
         names: names,
+        carsLeftOut: basket.cars.length - seen.cars.length,
+        packagesLeftOut: basket.nonCarPieceCount - seen.nonCarPieceCount,
+        hasCar: seen.cars.isNotEmpty,
         basket: priceBasket(
           option.routeFor(mode),
-          basketPricingPieces(basket, catalog, option, mode),
+          basketPricingPieces(seen, catalog, option, mode),
           barrelPriceCents: option.barrelPriceCents,
           pickupFeeCents: reason.isEmpty ? quote?.shownFeeCents : null,
         ),
@@ -744,11 +923,17 @@ List<ComparisonRow> arrangeRows(
     for (final r in rows)
       if (filters.allows(r.option)) r,
   ];
-  final choosable = rankBy<ComparisonRow>(
+  final ranked = rankBy<ComparisonRow>(
     kept.where((r) => r.available),
     (r) => r.rankKey,
     sort: sort,
   );
+  // A business that would leave the car behind comes after those that take
+  // everything.
+  final choosable = [
+    ...ranked.where((r) => !r.leavesSomethingBehind),
+    ...ranked.where((r) => r.leavesSomethingBehind),
+  ];
   final others = rankBy<ComparisonRow>(
     kept.where((r) => !r.available),
     (r) => r.rankKey,

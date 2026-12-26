@@ -9,6 +9,7 @@ import '../services/support_service.dart';
 import '../services/whatsapp_conversations.dart';
 import '../theme/app_colors.dart';
 import '../utils/business_permissions.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/support_entry_button.dart';
 import '../widgets/whatsapp_widgets.dart';
@@ -26,25 +27,33 @@ class SupportInboxScreen extends StatefulWidget {
     this.supportRepository,
     this.businessIdOverride,
     this.canManageSupportOverride,
+    this.initialList,
+    this.initialWhatsAppFilter = WhatsAppFilter.all,
   });
   const SupportInboxScreen.customer({
     super.key,
     this.supportRepository,
     this.businessIdOverride,
     this.canManageSupportOverride,
-  }) : scope = SupportInboxScope.customer;
+  }) : scope = SupportInboxScope.customer,
+       initialList = null,
+       initialWhatsAppFilter = WhatsAppFilter.all;
   const SupportInboxScreen.business({
     super.key,
     this.supportRepository,
     this.businessIdOverride,
     this.canManageSupportOverride,
-  }) : scope = SupportInboxScope.business;
+  }) : scope = SupportInboxScope.business,
+       initialList = null,
+       initialWhatsAppFilter = WhatsAppFilter.all;
   const SupportInboxScreen.admin({
     super.key,
     this.supportRepository,
     this.businessIdOverride,
     this.canManageSupportOverride,
-  }) : scope = SupportInboxScope.admin;
+  }) : scope = SupportInboxScope.admin,
+       initialList = null,
+       initialWhatsAppFilter = WhatsAppFilter.all;
 
   final SupportInboxScope scope;
   final SupportRepository? supportRepository;
@@ -53,6 +62,13 @@ class SupportInboxScreen extends StatefulWidget {
   /// Whether the person has the business Support permission; read from
   /// the signed-in profile when null (tests without one: yes).
   final bool? canManageSupportOverride;
+
+  /// Which list opens first (the "customers waiting" card opens WhatsApp),
+  /// when the person has it; the first list otherwise.
+  final SupportInboxList? initialList;
+
+  /// The WhatsApp filter that opens selected (Needs reply from the card).
+  final WhatsAppFilter initialWhatsAppFilter;
 
   @override
   State<SupportInboxScreen> createState() => _SupportInboxScreenState();
@@ -70,6 +86,8 @@ class _SupportInboxScreenState extends State<SupportInboxScreen> {
   void initState() {
     super.initState();
     _supportService = widget.supportRepository ?? SupportService();
+    _list = widget.initialList;
+    _whatsAppFilter = widget.initialWhatsAppFilter;
   }
 
   @override
@@ -297,6 +315,7 @@ class _SupportInboxScreenState extends State<SupportInboxScreen> {
                       itemBuilder: (context, index) {
                         final supportCase = cases[index];
                         return _SupportCaseCard(
+                          forStaff: widget.scope != SupportInboxScope.customer,
                           supportCase: supportCase,
                           onTap: () => Navigator.pushNamed(
                             context,
@@ -447,9 +466,17 @@ class _SupportFilters extends StatelessWidget {
 }
 
 class _SupportCaseCard extends StatelessWidget {
-  const _SupportCaseCard({required this.supportCase, required this.onTap});
+  const _SupportCaseCard({
+    required this.supportCase,
+    required this.forStaff,
+    required this.onTap,
+  });
 
   final SupportCase supportCase;
+
+  /// Staff also read the language the customer writes in; the customer's own
+  /// list never says it.
+  final bool forStaff;
   final VoidCallback onTap;
 
   @override
@@ -535,6 +562,11 @@ class _SupportCaseCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (forStaff)
+                      CustomerLanguageTag(
+                        language: supportCase.customerLanguage,
+                        padding: const EdgeInsets.only(top: 8),
+                      ),
                   ],
                 ),
               ),

@@ -12,6 +12,7 @@ class CountryPhoneField extends StatefulWidget {
     required this.controller,
     required this.labelText,
     this.fieldKey,
+    this.focusNode,
     this.hintText,
     this.helperText,
     this.errorText,
@@ -23,10 +24,15 @@ class CountryPhoneField extends StatefulWidget {
     this.autofillHints = const [AutofillHints.telephoneNumber],
     this.initialCountryCode = 'US',
     this.showClearButton = false,
+    this.separateLines = false,
+    this.onCallingCodeChanged,
   });
 
   final TextEditingController controller;
   final Key? fieldKey;
+
+  /// To send the customer to the number when it is wrong.
+  final FocusNode? focusNode;
   final String labelText;
   final String? hintText;
   final String? helperText;
@@ -40,6 +46,14 @@ class CountryPhoneField extends StatefulWidget {
   final String initialCountryCode;
   final bool showClearButton;
 
+  /// The helper and the "International number: +…" line sit under the field
+  /// as their own lines, so the error never replaces them.
+  final bool separateLines;
+
+  /// Told the selected country's calling code (digits, e.g. "1") once the
+  /// field is shown and whenever it changes.
+  final ValueChanged<String>? onCallingCodeChanged;
+
   @override
   State<CountryPhoneField> createState() => _CountryPhoneFieldState();
 }
@@ -48,6 +62,7 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
   final _visibleController = TextEditingController();
   late PhoneCountryOption _selected;
   bool _syncing = false;
+  String? _reportedCode;
 
   @override
   void initState() {
@@ -221,6 +236,12 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
 
   @override
   Widget build(BuildContext context) {
+    if (_reportedCode != _selected.callingCode) {
+      final code = _reportedCode = _selected.callingCode;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onCallingCodeChanged?.call(code);
+      });
+    }
     final baseDecoration = widget.decoration ?? const InputDecoration();
     final suffixIcon =
         widget.showClearButton &&
@@ -232,9 +253,10 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
             tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
           )
         : baseDecoration.suffixIcon;
-    return TextFormField(
+    final field = TextFormField(
       key: widget.fieldKey,
       controller: _visibleController,
+      focusNode: widget.focusNode,
       enabled: widget.enabled,
       keyboardType: TextInputType.phone,
       textInputAction: widget.textInputAction,
@@ -245,8 +267,14 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
       decoration: baseDecoration.copyWith(
         labelText: baseDecoration.labelText ?? widget.labelText,
         hintText: baseDecoration.hintText ?? widget.hintText,
-        helperText: baseDecoration.helperText ?? widget.helperText,
+        helperText: widget.separateLines
+            ? null
+            : baseDecoration.helperText ?? widget.helperText,
+        // The help line too: "then enter the mobile num..." was cut (12/22).
+        helperMaxLines: baseDecoration.helperMaxLines ?? 3,
         errorText: widget.errorText ?? baseDecoration.errorText,
+        // A whole sentence, never cut with "..." (the French ones are long).
+        errorMaxLines: baseDecoration.errorMaxLines ?? 3,
         suffixIcon: suffixIcon,
         prefixIcon: _CountryCodeButton(
           option: _selected,
@@ -258,6 +286,31 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
           maxWidth: 132,
         ),
       ),
+    );
+    if (!widget.separateLines) return field;
+    final l10n = AppLocalizations.of(context)!;
+    const style = TextStyle(fontSize: 14, height: 1.4, color: AppColors.muted);
+    final international = widget.controller.text.trim();
+    final helper = widget.helperText ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        field,
+        if (helper.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Text(helper, style: style),
+          ),
+        if (international.startsWith('+'))
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 4),
+            child: Text(
+              l10n.pfcPhoneInternational(international),
+              key: const Key('phone-international-line'),
+              style: style,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -281,8 +334,12 @@ class _CountryCodeButton extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         onTap: enabled ? onPressed : null,
+        // 32 px drawn, 48 px to tap: at 40 it covered the bottom of the
+        // field's floating label ("Your WhatsApp number").
         child: Container(
-          height: 40,
+          key: const Key('phone-country-pill'),
+          height: 32,
+          margin: const EdgeInsets.symmetric(vertical: 8),
           padding: const EdgeInsetsDirectional.only(start: 8, end: 6),
           decoration: BoxDecoration(
             color: enabled

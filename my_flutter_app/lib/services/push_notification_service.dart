@@ -260,13 +260,29 @@ class PushNotificationService {
   @visibleForTesting
   bool get hasPendingTap => _pendingRouteData != null;
 
+  /// The system "Allow notifications?" question while it is open (iOS shows
+  /// it over everything): the first-open tour waits for it, so its first card
+  /// is not under the question (seen on the simulator 12/23).
+  static Future<void>? _askInFlight;
+
+  /// Resolves once no notification question is open; at once when none is.
+  static Future<void> waitForPermissionAsk() => _askInFlight ?? Future.value();
+
   Future<NotificationSettings> requestPermissionAndRegister() async {
-    final settings = await _messaging.requestPermission(
+    final ask = _messaging.requestPermission(
       alert: true,
       badge: true,
       sound: true,
       provisional: false,
     );
+    final open = ask.then<void>((_) {}, onError: (_) {});
+    _askInFlight = open;
+    unawaited(
+      open.whenComplete(() {
+        if (identical(_askInFlight, open)) _askInFlight = null;
+      }),
+    );
+    final settings = await ask;
     if (settings.authorizationStatus == AuthorizationStatus.authorized ||
         settings.authorizationStatus == AuthorizationStatus.provisional) {
       await registerCurrentToken();

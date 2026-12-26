@@ -72,14 +72,14 @@ void main() {
     expect(find.text('Expédition'), findsOneWidget);
     // Send a barrel folded into Send a package: barrels are one of its items.
     expect(find.text('Envoyer un baril'), findsNothing);
-    expect(find.text('Barils, cartons, valises et plus'), findsOneWidget);
+    expect(find.text('Barils, boîtes, valises, voitures et plus'), findsOneWidget);
     // Shared barrels is paused platform-wide (default off); it should not
     // render until the remote flag is turned back on.
     expect(find.text('Barils partagés'), findsNothing);
     // Freight folded into Send a package: no Freight tile, one Send a package.
     expect(find.text('Fret'), findsNothing);
     expect(find.text('Envoyer un colis'), findsOneWidget);
-    expect(find.text('Transporter une voiture'), findsOneWidget);
+    expect(find.text('Envoyer une voiture'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

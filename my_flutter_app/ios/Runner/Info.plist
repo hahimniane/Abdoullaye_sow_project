@@ -38,6 +38,10 @@
 			</array>
 		</dict>
 	</array>
+	<!-- PostHog starts from Dart (lib/services/app_analytics.dart), release
+	     builds only. -->
+	<key>com.posthog.posthog.AUTO_INIT</key>
+	<false/>
 	<!-- Sign in with Google (google_sign_in): the iOS OAuth client, and the
 	     web client whose audience Firebase Auth accepts for the ID token. -->
 	<key>GIDClientID</key>

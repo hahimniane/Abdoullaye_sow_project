@@ -110,8 +110,9 @@ Future<void> _pump(
   WidgetTester tester,
   Widget child, {
   String locale = 'en',
+  Size size = const Size(900, 3200),
 }) async {
-  tester.view.physicalSize = const Size(900, 3200);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -273,7 +274,7 @@ void main() {
         PointsScreen(service: _FakeService(_json())),
         locale: 'fr',
       );
-      expect(find.text('points Laawol'), findsOneWidget);
+      expect(find.text('Points Laawol'), findsOneWidget);
       expect(find.text('Argent'), findsWidgets);
       expect(find.textContaining('points avant Or'), findsOneWidget);
       expect(
@@ -307,6 +308,59 @@ void main() {
       expect(find.text('1 of 8'), findsOneWidget);
       expect(find.text('3 of 5'), findsOneWidget);
     });
+
+    // Regression (12/20 simulator): a fixed-ratio badge grid cut off the
+    // "Not yet" line under two-line names ("Invited a friend") on a phone.
+    for (final locale in ['en', 'fr']) {
+      testWidgets('badges fit on a narrow phone ($locale)', (tester) async {
+        await _pump(
+          tester,
+          PointsScreen(service: _FakeService(_json())),
+          locale: locale,
+          size: const Size(360, 3200),
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('points-badge-invited_friend-locked')),
+          findsOneWidget,
+        );
+      });
+    }
+
+    // Owner 2026-12-20: "How it works" is pictures first; the long text
+    // waits behind More. Must fit a small phone in both languages.
+    for (final locale in ['en', 'fr']) {
+      testWidgets('How it works: pictures, More shows the details ($locale)', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          PointsScreen(service: _FakeService(_json())),
+          locale: locale,
+          size: const Size(360, 4200),
+        );
+        expect(tester.takeException(), isNull);
+        final en = locale == 'en';
+        expect(
+          find.text(en ? 'Send with Laawol' : 'Envoyez avec Laawol'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(en ? '1 point for every \$1' : '1 point pour chaque 1 \$'),
+          findsOneWidget,
+        );
+        expect(find.text(en ? 'Diamond' : 'Diamant'), findsWidgets);
+        expect(find.text('+200'), findsWidgets);
+        expect(find.byKey(const Key('points-disclaimer')), findsOneWidget);
+        expect(find.byKey(const Key('points-how-fine-print')), findsNothing);
+        await tester.ensureVisible(find.byKey(const Key('points-how-more')));
+        await tester.tap(find.byKey(const Key('points-how-more')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('points-how-fine-print')), findsOneWidget);
+        expect(find.text(en ? 'Less' : 'Moins'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('invite field is hidden unless the server allows it', (
       tester,
@@ -344,6 +398,187 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('points-code-error')), findsOneWidget);
       expect(find.text("That's your own code."), findsOneWidget);
+    });
+
+    // Owner 2026-12-20: an email account must not be told to sign out; it
+    // confirms its phone right here, then the code is tried again.
+    testWidgets('no confirmed phone: Confirm my phone number, then retry', (
+      tester,
+    ) async {
+      final service = _FakeService(
+        _json(canUseInviteCode: true),
+        inviteError: PointsInviteFailureReason.phoneRequired,
+      );
+      var opened = 0;
+      await _pump(
+        tester,
+        PointsScreen(service: service, verifyPhone: (_) async => opened++),
+      );
+      await tester.enterText(
+        find.byKey(const Key('points-code-field')),
+        'AMINATA7',
+      );
+      await tester.tap(find.byKey(const Key('points-code-apply')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'First confirm your phone number. It is added to this same '
+          'account, no need to sign out.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('points-code-verify-phone')));
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+      expect(service.codes, ['AMINATA7', 'AMINATA7']);
+    });
+
+    // Points opens inside a tab. The tab does not know /verify-phone, so
+    // asking it threw the person back to Home (seen 2026-12-21).
+    testWidgets('inside a tab, Confirm my phone number opens the phone step', (
+      tester,
+    ) async {
+      final service = _FakeService(
+        _json(canUseInviteCode: true),
+        inviteError: PointsInviteFailureReason.phoneRequired,
+      );
+      tester.view.physicalSize = const Size(430, 6000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          routes: {
+            '/verify-phone': (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('the phone step'),
+              ),
+            ),
+          },
+          home: Navigator(
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => settings.name == '/'
+                  ? PointsScreen(service: service)
+                  : const Text('the tab home'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('points-code-field')),
+        'AMINATA7',
+      );
+      await tester.tap(find.byKey(const Key('points-code-apply')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('points-code-verify-phone')));
+      await tester.pumpAndSettle();
+      expect(find.text('the tab home'), findsNothing);
+      await tester.tap(find.text('the phone step'));
+      await tester.pumpAndSettle();
+      expect(service.codes, ['AMINATA7', 'AMINATA7']);
+    });
+
+    // Owner 2026-12-22: the Ways to earn rows did nothing when tapped.
+    testWidgets('Ways to earn: a row opens where that is done', (tester) async {
+      final opened = <String>[];
+      await _pump(
+        tester,
+        PointsScreen(
+          service: _FakeService(_json()),
+          openRoute: (_, route) async => opened.add(route),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('points-way-profile')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('points-way-send')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('points-way-first')));
+      await tester.pumpAndSettle();
+      expect(opened, [
+        '/account-profile',
+        '/package-request',
+        '/package-request',
+      ]);
+      // Join (already done) and Rate (after a delivery) go nowhere.
+      InkWell row(String id) =>
+          tester.widget<InkWell>(find.byKey(Key('points-way-$id')));
+      expect(row('join').onTap, isNull);
+      expect(row('review').onTap, isNull);
+      expect(row('invite').onTap, isNotNull);
+    });
+
+    testWidgets('Ways to earn: a done profile is not a link', (tester) async {
+      final opened = <String>[];
+      await _pump(
+        tester,
+        PointsScreen(
+          service: _FakeService({
+            ..._json(),
+            'bonuses': {'welcome': true, 'firstPackage': true, 'profile': true},
+          }),
+          openRoute: (_, route) async => opened.add(route),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('points-way-profile')));
+      await tester.tap(find.byKey(const Key('points-way-first')));
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+    });
+
+    testWidgets('Ways to earn: Invite a friend brings the invite card up', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        PointsScreen(service: _FakeService(_json())),
+        size: const Size(430, 800),
+      );
+      final row = find.byKey(const Key('points-way-invite'));
+      await tester.scrollUntilVisible(row, 200);
+      await tester.pumpAndSettle();
+      final card = find.byKey(const Key('points-invite-card'));
+      final before = tester.getTopLeft(card).dy;
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(card).dy;
+      expect(top, lessThan(before));
+      expect(top, inInclusiveRange(0, 800));
+    });
+
+    // Points opens inside a tab: the profile is a root route.
+    testWidgets('inside a tab, Complete your profile opens the profile', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(430, 6000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          routes: {
+            '/account-profile': (context) =>
+                const Scaffold(body: Text('the profile')),
+          },
+          home: Navigator(
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => settings.name == '/'
+                  ? PointsScreen(service: _FakeService(_json()))
+                  : const Text('the tab home'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('points-way-profile')));
+      await tester.pumpAndSettle();
+      expect(find.text('the profile'), findsOneWidget);
+      expect(find.text('the tab home'), findsNothing);
     });
 
     testWidgets('Share on WhatsApp opens wa.me with the invite link', (

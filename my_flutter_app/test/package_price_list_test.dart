@@ -130,7 +130,7 @@ void main() {
       expect(boxDimMaxIn, 120);
       expect(boxSizes.last.maxIn, isNull);
       expect(boxSizes.first.label('fr'), 'Petite');
-      expect(boxSizes[1].example('fr'), 'Environ un carton de micro-ondes');
+      expect(boxSizes[1].example('fr'), 'Environ une boîte de micro-ondes');
     });
 
     for (final c in boxCases('sizeFor')) {

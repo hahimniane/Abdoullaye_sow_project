@@ -119,6 +119,50 @@ void main() {
         expect(find.text(l10n.pclInTheTotal), findsNothing);
       });
 
+      testWidgets('an air package reads as the customer, not as the orders '
+          'given to the business', (tester) async {
+        final l10n = await l10nOf(tester);
+        await _pump(
+          tester,
+          RequestPriceTable(
+            explain: true,
+            request: PackageRequest.fromMap('r1', {
+              'businessId': 'b1',
+              'businessName': 'Conakry Express',
+              'code': 'R-AAAA',
+              'handoff': 'bring_in',
+              'shipMode': 'air',
+              'destinationCountryName': 'Guinea',
+              'pieces': [
+                {
+                  'id': 'p1',
+                  'kind': 'other',
+                  'description': 'Phone, Clothes',
+                  'inside': {
+                    'electronics': [
+                      {
+                        'id': 'phone',
+                        'quantity': 1,
+                        'paidCents': 40000,
+                        'condition': 'used',
+                      },
+                    ],
+                    'goods': ['clothes'],
+                  },
+                },
+              ],
+              'status': 'requested',
+            }),
+          ),
+          locale: locale,
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining(l10n.insElecNote), findsOneWidget);
+        expect(find.textContaining(l10n.insGoodsNote), findsOneWidget);
+        expect(find.textContaining(l10n.insPriceOnValue), findsNothing);
+        expect(find.textContaining(l10n.insWeighAtDropoff), findsNothing);
+      });
+
       testWidgets('free line says Free, never the price', (tester) async {
         final l10n = await l10nOf(tester);
         final request = _request(

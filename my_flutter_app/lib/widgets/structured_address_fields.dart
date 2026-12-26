@@ -1,135 +1,201 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 
-import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart';
 import '../data/us_locations.dart';
+import '../l10n/app_localizations.dart';
 import '../models/structured_address.dart';
 import '../services/barrel_shipment_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/nyc_borough.dart';
 
-/// The customer's pickup address as separate, editable fields
-/// (docs/PLAN-2026-08-backlog.md item 1).
+/// The customer's address, search first (docs/ADDRESS_ENTRY.md section 2).
+///
+/// Three looks, one value:
+///   * search - one field with a search icon and a spinner; below it the rows
+///     "Use my current location", the suggestions (bold main text, grey
+///     secondary text) and "Enter the address yourself";
+///   * picked - a confirmed card with "Change", then "Apt, suite, floor";
+///   * manual - Street, City, State (every US state), ZIP; no Country box
+///     unless the caller sets [allowOtherCountry].
+///
+/// The value callers receive is unchanged: a [StructuredAddress] plus the
+/// chosen [BarrelAddressSuggestion] (null when the customer typed the change).
+/// The apartment is the customer's own field: a suggestion never overwrites it.
+/// Typing still works when every network call fails.
 ///
 /// Web twin: `StructuredAddressFields` in
-/// admin_web/src/components/address-autocomplete.tsx. Both surfaces compose the
-/// parts with the same rules ([StructuredAddress.composeLine]) because the
-/// composed line is what the pricing and checkout callables receive — a client
-/// that composes differently prices differently.
-///
-/// Two rules this widget exists to enforce:
-///   * The apartment/unit is the customer's own field. A suggestion never
-///     overwrites it: Google autocompletes buildings, not units, so its
-///     `subpremise` is nearly always empty and letting it win is what silently
-///     dropped unit numbers.
-///   * Nobody is forced to accept a suggestion. The street box is a plain text
-///     field, and every other part stays editable after a suggestion lands.
-///
-/// Unlike the web twin, the state and country boxes are free text rather than
-/// pickers: the app carries no US-state or country catalog, and inventing one
-/// here would be a second source of truth for names the server already
-/// normalises when it geocodes.
+/// admin_web/src/components/address-autocomplete.tsx.
 class StructuredAddressFields extends StatefulWidget {
   const StructuredAddressFields({
     super.key,
     required this.controller,
     required this.value,
     required this.onChanged,
-    required this.fetchSuggestions,
+    this.fetchSuggestions,
+    this.searchAddresses,
+    this.addressDetails,
     this.streetValidator,
     this.streetLabel,
     this.streetHint,
     this.enabled = true,
-    this.showLocateMe = false,
+    this.showLocateMe = true,
+    this.allowOtherCountry = false,
+    this.bigLocateButton = false,
   });
 
-  /// Controller for the street line only. It stays with the caller so an
-  /// existing screen keeps its `clear()`-on-submit and initial-value wiring.
+  /// Controller for the street line only (the search box and the manual
+  /// street box share it). It stays with the caller so an existing screen
+  /// keeps its `clear()`-on-submit and initial-value wiring.
   final TextEditingController controller;
 
-  /// The whole address. [StructuredAddress.streetLine] is expected to track
-  /// [controller]; the other parts are owned by this widget's own boxes.
+  /// The whole address.
   final StructuredAddress value;
 
   /// The chosen suggestion travels with the change so a caller can apply its
-  /// extras (the pickup borough) in the same state update rather than in a
-  /// second, racing one. It is null when the customer typed the change.
+  /// extras (the pickup borough) in the same state update.
   final void Function(
     StructuredAddress value,
     BarrelAddressSuggestion? suggestion,
   )
   onChanged;
 
-  /// Address suggestions for a query. Errors are swallowed by the caller's
-  /// service or here — a failing suggestion service must never block typing.
-  final Future<List<BarrelAddressSuggestion>> Function(String query)
+  /// Legacy full-suggestion lookup (one call, rows carry every part). Used
+  /// only when [searchAddresses] is null; tests and older callers inject it.
+  final Future<List<BarrelAddressSuggestion>> Function(String query)?
   fetchSuggestions;
 
-  /// Validates the street box. The other parts are deliberately unvalidated:
-  /// only the street line is required, matching the web twin, so a customer
-  /// who types a whole address into one box still checks out.
+  /// Fast search: predictions only, tied to a session token.
+  final Future<List<AddressPrediction>> Function(
+    String query,
+    String sessionToken,
+  )?
+  searchAddresses;
+
+  /// The parts of a picked prediction (same session token as the search).
+  final Future<BarrelAddressSuggestion> Function(
+    String placeId,
+    String sessionToken,
+  )?
+  addressDetails;
+
+  /// Validates the street line (search box or manual street box).
   final String? Function(String?)? streetValidator;
 
+  /// The field's label; defaults to "Pickup address".
   final String? streetLabel;
+
+  /// Kept so callers compile; the placeholder is always "Start typing your
+  /// address" (docs/ADDRESS_ENTRY.md).
   final String? streetHint;
   final bool enabled;
 
-  /// Shows the "use my current location" button under the fields.
+  /// Shows the "Use my current location" row.
   final bool showLocateMe;
+
+  /// Pickups are in the United States, so Country is not asked. A caller that
+  /// needs a non-US address sets this and gets the country picker back.
+  final bool allowOtherCountry;
+
+  /// "Use where I am now" as one big button above the search, then "or type
+  /// it" (the Send-a-package pickup screen, 1.0.51), instead of the row in
+  /// the suggestions. The phone asks for its location only on that tap; a
+  /// failure says so and leaves the search to type in.
+  final bool bigLocateButton;
 
   @override
   State<StructuredAddressFields> createState() =>
       _StructuredAddressFieldsState();
 }
 
+enum _Mode { search, picked, manual }
+
+/// One row of the suggestion list. [full] is set when the row already carries
+/// every part (legacy lookup, OpenStreetMap), so no details call is needed.
+class _Row {
+  const _Row({
+    required this.placeId,
+    required this.main,
+    required this.secondary,
+    this.full,
+  });
+
+  final String placeId;
+  final String main;
+  final String secondary;
+  final BarrelAddressSuggestion? full;
+}
+
+const _countryUs = 'United States';
+
 class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
   late final FocusNode _focusNode;
   late final TextEditingController _apartmentController;
   late final TextEditingController _cityController;
-  late final TextEditingController _stateController;
   late final TextEditingController _postalCodeController;
-  late final TextEditingController _countryController;
 
-  // Version counter for stale-request detection inside _buildOptions.
-  // NOT tied to setState — mutations here never trigger a rebuild, which is
-  // intentional: we pass _buildOptions as a method tearoff so that
-  // RawAutocomplete.didUpdateWidget sees oldWidget.optionsBuilder ==
-  // widget.optionsBuilder and skips _updateOptions(), breaking the loop where
-  // every setState call re-triggered a new suggestion fetch.
-  var _optionsVersion = 0;
+  _Mode _mode = _Mode.search;
+  List<_Row> _rows = const [];
+  Timer? _debounce;
+  var _version = 0;
+  bool _searching = false;
+  bool _picking = false;
+  bool _failed = false;
+  bool _needsNumber = false;
   bool _isLocating = false;
+  String _sessionToken = _newToken();
+
+  static String _newToken() {
+    final random = Random.secure();
+    return List.generate(
+      24,
+      (_) => random.nextInt(16).toRadixString(16),
+    ).join();
+  }
 
   @override
   void initState() {
     super.initState();
-    _focusNode = FocusNode();
+    _focusNode = FocusNode()..addListener(_onFocus);
     _apartmentController = TextEditingController(text: widget.value.apartment);
     _cityController = TextEditingController(text: widget.value.city);
-    _stateController = TextEditingController(text: widget.value.state);
     _postalCodeController = TextEditingController(
       text: widget.value.postalCode,
     );
-    _countryController = TextEditingController(text: widget.value.country);
+    final v = widget.value;
+    final hasParts =
+        StructuredAddress.cleanPart(v.city).isNotEmpty ||
+        StructuredAddress.cleanPart(v.state).isNotEmpty ||
+        StructuredAddress.cleanPart(v.postalCode).isNotEmpty;
+    if (StructuredAddress.cleanPart(v.streetLine).isNotEmpty && hasParts) {
+      _mode = _Mode.picked;
+    }
+  }
+
+  void _onFocus() {
+    if (mounted) setState(() {});
   }
 
   @override
   void didUpdateWidget(StructuredAddressFields oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Pull the parts back in when the owner changed them (a suggestion landed,
-    // or the form was reset after checkout). Skipping equal values is what
-    // keeps the caret still while the customer types: the parent echoes the
-    // same text straight back on every keystroke.
     _syncField(_apartmentController, widget.value.apartment);
     _syncField(_cityController, widget.value.city);
-    _syncField(_stateController, widget.value.state);
     _syncField(_postalCodeController, widget.value.postalCode);
-    _syncField(_countryController, widget.value.country);
+    // The owner reset the form (after checkout): start from search again.
+    if (_mode != _Mode.search &&
+        !oldWidget.value.isEmpty &&
+        widget.value.isEmpty &&
+        widget.controller.text.trim().isEmpty) {
+      _mode = _Mode.search;
+      _rows = const [];
+    }
   }
 
   static void _syncField(TextEditingController controller, String value) {
@@ -142,12 +208,12 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _focusNode.removeListener(_onFocus);
     _focusNode.dispose();
     _apartmentController.dispose();
     _cityController.dispose();
-    _stateController.dispose();
     _postalCodeController.dispose();
-    _countryController.dispose();
     super.dispose();
   }
 
@@ -155,37 +221,190 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
     widget.onChanged(value, suggestion);
   }
 
-  // ─── Suggestions (FutureOr — no setState, no infinite loop) ──────────────
+  // --- Search ---------------------------------------------------------------
 
-  Future<Iterable<BarrelAddressSuggestion>> _buildOptions(
-    TextEditingValue value,
-  ) async {
-    final query = value.text.trim();
-    if (query.isEmpty) return const [];
-
-    final version = ++_optionsVersion;
-    // Debounce: wait for the user to pause typing.
-    await Future.delayed(const Duration(milliseconds: 380));
-    if (version != _optionsVersion) return const [];
-
-    // 1. Firebase Function (Google Places) — works when user is signed in.
-    try {
-      final remote = await widget.fetchSuggestions(query);
-      if (version != _optionsVersion) return const [];
-      if (remote.isNotEmpty) {
-        return remote;
+  void _onQueryChanged(String text) {
+    _debounce?.cancel();
+    _version++;
+    // Typing replaces a picked address: stale city/ZIP must not ride along.
+    _emit(
+      StructuredAddress(streetLine: text, apartment: widget.value.apartment),
+    );
+    final query = text.trim();
+    setState(() {
+      _needsNumber = false;
+      _failed = false;
+      if (query.length < 3) {
+        _rows = const [];
+        _searching = false;
+      } else {
+        _searching = true;
       }
-    } catch (_) {}
+    });
+    if (query.length < 3) return;
+    _debounce = Timer(
+      const Duration(milliseconds: 250),
+      () => _runSearch(query),
+    );
+  }
 
-    // 2. Nominatim (OpenStreetMap) — free, real addresses, no key needed.
+  Future<void> _runSearch(String query) async {
+    final version = ++_version;
+    List<_Row> rows = const [];
+    var failed = false;
     try {
-      final results = await _nominatimSuggestions(query);
-      if (version != _optionsVersion) return const [];
-      return results;
+      if (widget.searchAddresses != null) {
+        final found = await widget.searchAddresses!(query, _sessionToken);
+        rows = [
+          for (final p in found)
+            _Row(
+              placeId: p.placeId,
+              main: p.mainText.isNotEmpty ? p.mainText : p.description,
+              secondary: p.secondaryText,
+            ),
+        ];
+      } else if (widget.fetchSuggestions != null) {
+        rows = _legacyRows(await widget.fetchSuggestions!(query));
+      }
     } catch (_) {
-      return const [];
+      failed = true;
+    }
+    if (!mounted || version != _version) return;
+    if (failed && !_inTest) {
+      // Only when the fast search failed: free OpenStreetMap results.
+      try {
+        rows = _legacyRows(await _nominatimSuggestions(query));
+        failed = rows.isEmpty;
+      } catch (_) {}
+      if (!mounted || version != _version) return;
+    }
+    setState(() {
+      _rows = rows;
+      _failed = failed;
+      _searching = false;
+    });
+  }
+
+  static bool get _inTest => Platform.environment.containsKey('FLUTTER_TEST');
+
+  List<_Row> _legacyRows(List<BarrelAddressSuggestion> list) {
+    return [
+      for (final s in list.take(6))
+        _Row(
+          placeId: s.placeId,
+          main: (s.streetLine ?? '').isNotEmpty ? s.streetLine! : s.description,
+          secondary: (s.streetLine ?? '').isNotEmpty
+              ? _partsLine(s.city, s.stateCode ?? s.state, s.postalCode)
+              : '',
+          full: s,
+        ),
+    ];
+  }
+
+  static String _partsLine(String? city, String? state, String? zip) {
+    final region = [
+      StructuredAddress.cleanPart(state),
+      StructuredAddress.cleanPart(zip),
+    ].where((p) => p.isNotEmpty).join(' ');
+    return [
+      StructuredAddress.cleanPart(city),
+      region,
+    ].where((p) => p.isNotEmpty).join(', ');
+  }
+
+  Future<void> _pick(_Row row) async {
+    if (_picking) return;
+    if (row.full != null) {
+      _applyPicked(row.full!);
+      return;
+    }
+    final details = widget.addressDetails;
+    if (details == null) {
+      // No details service: keep what the customer sees as the street line.
+      widget.controller.text = row.main;
+      _emit(
+        StructuredAddress(
+          streetLine: row.main,
+          apartment: widget.value.apartment,
+        ),
+      );
+      setState(() => _mode = _Mode.manual);
+      return;
+    }
+    setState(() {
+      _picking = true;
+      _failed = false;
+      _needsNumber = false;
+    });
+    try {
+      final result = await details(row.placeId, _sessionToken);
+      if (!mounted) return;
+      setState(() => _picking = false);
+      _applyPicked(result);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _picking = false;
+        if (e.toString().contains('address_needs_number')) {
+          _needsNumber = true;
+        } else {
+          _failed = true;
+        }
+      });
     }
   }
+
+  void _applyPicked(BarrelAddressSuggestion picked) {
+    _debounce?.cancel();
+    _version++;
+    // `current:` protects the apartment the customer already typed.
+    final next = picked.toStructuredAddress(current: widget.value);
+    widget.controller.text = next.streetLine;
+    _emit(next, picked);
+    _focusNode.unfocus();
+    setState(() {
+      _mode = _Mode.picked;
+      _rows = const [];
+      _searching = false;
+      _failed = false;
+      _needsNumber = false;
+      // A new search session starts after every pick.
+      _sessionToken = _newToken();
+    });
+  }
+
+  void _change() {
+    setState(() {
+      _mode = _Mode.search;
+      _rows = const [];
+    });
+    _focusNode.requestFocus();
+  }
+
+  void _goManual() {
+    _debounce?.cancel();
+    _version++;
+    setState(() {
+      _mode = _Mode.manual;
+      _rows = const [];
+      _searching = false;
+      _failed = false;
+      _needsNumber = false;
+    });
+    _emit(_manual(widget.value));
+  }
+
+  void _goSearch() {
+    setState(() => _mode = _Mode.search);
+    _focusNode.requestFocus();
+  }
+
+  StructuredAddress _manual(StructuredAddress v) {
+    if (widget.allowOtherCountry || v.country.isNotEmpty) return v;
+    return v.copyWith(country: _countryUs);
+  }
+
+  // --- OpenStreetMap fallback (only when the fast search fails) -------------
 
   Future<List<BarrelAddressSuggestion>> _nominatimSuggestions(
     String query,
@@ -264,6 +483,7 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
   // ─── GPS locate ──────────────────────────────────────────────────────────
 
   Future<void> _locateMe() async {
+    if (_isLocating) return;
     setState(() => _isLocating = true);
     try {
       var permission = await Geolocator.checkPermission();
@@ -315,7 +535,17 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
 
       widget.controller.text = located.streetLine;
       _emit(located);
-      _focusNode.requestFocus();
+      _focusNode.unfocus();
+      setState(() {
+        _rows = const [];
+        _failed = false;
+        _needsNumber = false;
+        // A located address with a city is a confirmed one; anything thinner
+        // opens the fields so the customer can finish it.
+        _mode = located.streetLine.isNotEmpty && located.city.isNotEmpty
+            ? _Mode.picked
+            : _Mode.manual;
+      });
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -328,64 +558,61 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
     }
   }
 
-  // ─── Build ────────────────────────────────────────────────────────────────
+  // --- Build ----------------------------------------------------------------
 
-  InputDecoration _decoration({
-    required String label,
-    String? hint,
-    String? helper,
-    Widget? prefixIcon,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      helperText: helper,
-      helperMaxLines: 2,
-      prefixIcon: prefixIcon,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.rule),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.brandRed, width: 2),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.errorRed),
-      ),
-      filled: true,
-      fillColor: AppColors.lightSurfaceVariant,
+  static const _stateNames = usStateNames;
+
+  Widget _stateField(AppLocalizations l10n) {
+    final normalized = normalizeUsState(widget.value.state);
+    final options = usStateOptions(widget.value.state);
+    final current = normalized ?? widget.value.state.trim();
+    return DropdownButtonFormField<String>(
+      key: ValueKey('adr-state-$current'),
+      isExpanded: true,
+      initialValue: current.isEmpty ? null : current,
+      decoration: InputDecoration(labelText: l10n.adrStateLabel),
+      items: [
+        for (final option in options)
+          DropdownMenuItem(
+            value: option,
+            child: Text(_stateNames[option] ?? option),
+          ),
+      ],
+      onChanged: widget.enabled
+          ? (selected) =>
+                _emit(_manual(widget.value.copyWith(state: selected ?? '')))
+          : null,
     );
   }
 
-  /// A dropdown over a known catalog that still honours whatever is already
-  /// stored: a legacy or geocoded value outside the catalog is offered as its
-  /// own option rather than silently blanked.
-  Widget _catalogField({
-    required String label,
-    required String value,
-    required List<String> options,
-    required StructuredAddress Function(String) apply,
-  }) {
-    final trimmed = value.trim();
-    final all = <String>[
-      if (trimmed.isNotEmpty && !options.contains(trimmed)) trimmed,
-      ...options,
+  Widget _countryField(AppLocalizations l10n) {
+    if (!widget.allowOtherCountry) {
+      return InputDecorator(
+        decoration: InputDecoration(labelText: l10n.adrCountryLabel),
+        child: Text(
+          l10n.adrUnitedStates,
+          key: const Key('address-country-us'),
+          style: const TextStyle(fontSize: 16),
+        ),
+      );
+    }
+    final current = widget.value.country.trim();
+    final names = [for (final c in CountryCatalog.all) c.name];
+    final all = [
+      if (current.isNotEmpty && !names.contains(current)) current,
+      ...names,
     ];
     return DropdownButtonFormField<String>(
-      // Long names ("United States Minor Outlying Islands") overflow without
-      // this and paint a debug stripe over the field.
+      key: ValueKey('adr-country-$current'),
       isExpanded: true,
-      initialValue: trimmed.isEmpty ? null : trimmed,
-      decoration: InputDecoration(labelText: label),
+      initialValue: current.isEmpty ? null : current,
+      decoration: InputDecoration(labelText: l10n.adrCountryLabel),
       items: [
-        for (final option in all)
-          DropdownMenuItem(value: option, child: Text(option)),
+        for (final name in all)
+          DropdownMenuItem(value: name, child: Text(name)),
       ],
       onChanged: widget.enabled
-          ? (selected) => widget.onChanged(apply(selected ?? ''), null)
+          ? (selected) => _emit(widget.value.copyWith(country: selected ?? ''))
           : null,
     );
   }
@@ -394,216 +621,409 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
     required TextEditingController controller,
     required String label,
     required StructuredAddress Function(String) apply,
-    String? hint,
-    String? helper,
+    required String autofill,
     TextInputType? keyboardType,
     TextCapitalization capitalization = TextCapitalization.words,
+    Key? fieldKey,
   }) {
     return TextFormField(
+      key: fieldKey,
       controller: controller,
       enabled: widget.enabled,
       keyboardType: keyboardType,
       textCapitalization: capitalization,
+      autofillHints: [autofill],
+      style: const TextStyle(fontSize: 16),
       onChanged: (value) => _emit(apply(value)),
-      decoration: _decoration(label: label, hint: hint, helper: helper),
+      decoration: InputDecoration(labelText: label),
     );
+  }
+
+  Widget _aptField(AppLocalizations l10n) {
+    return _partField(
+      fieldKey: const Key('address-apartment'),
+      controller: _apartmentController,
+      label: l10n.adrAptLabel,
+      autofill: AutofillHints.streetAddressLine2,
+      capitalization: TextCapitalization.characters,
+      apply: (value) => widget.value.copyWith(apartment: value),
+    );
+  }
+
+  Widget _searchField(AppLocalizations l10n) {
+    final busy = _searching || _picking || _isLocating;
+    return TextFormField(
+      key: const Key('address-search'),
+      controller: widget.controller,
+      focusNode: _focusNode,
+      enabled: widget.enabled,
+      validator: widget.streetValidator,
+      keyboardType: TextInputType.streetAddress,
+      textInputAction: TextInputAction.search,
+      autofillHints: const [AutofillHints.streetAddressLine1],
+      style: const TextStyle(fontSize: 16),
+      onChanged: _onQueryChanged,
+      decoration: InputDecoration(
+        labelText: widget.streetLabel ?? l10n.adrPickupLabel,
+        hintText: l10n.adrSearchHint,
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: busy
+            ? const Padding(
+                padding: EdgeInsets.all(14),
+                child: SizedBox(
+                  key: Key('address-spinner'),
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : null,
+      ),
+    );
+  }
+
+  Widget _panel(AppLocalizations l10n) {
+    final rows = <Widget>[
+      if (widget.showLocateMe && !widget.bigLocateButton)
+        _AddressRow(
+          key: const Key('address-use-location'),
+          icon: Icons.my_location,
+          title: _isLocating ? l10n.adrLocating : l10n.adrUseCurrentLocation,
+          onTap: widget.enabled && !_isLocating ? _locateMe : null,
+          accent: true,
+        ),
+      for (var i = 0; i < _rows.length; i++)
+        _AddressRow(
+          key: Key('address-suggestion-$i'),
+          icon: Icons.place_outlined,
+          title: _rows[i].main,
+          subtitle: _rows[i].secondary,
+          boldTitle: true,
+          onTap: widget.enabled && !_picking ? () => _pick(_rows[i]) : null,
+        ),
+      _AddressRow(
+        key: const Key('address-enter-yourself'),
+        icon: Icons.edit_outlined,
+        title: l10n.adrEnterYourself,
+        onTap: widget.enabled ? _goManual : null,
+      ),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.rule),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        label: l10n.adrSuggestionsLabel,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) const Divider(height: 1, color: AppColors.rule),
+              rows[i],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _bigLocate(AppLocalizations l10n) {
+    return [
+      SizedBox(
+        height: 56,
+        child: FilledButton.icon(
+          key: const Key('address-locate-big'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.mist,
+            foregroundColor: AppColors.cobalt,
+            disabledBackgroundColor: AppColors.mist,
+            disabledForegroundColor: AppColors.cobalt,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          onPressed: widget.enabled && !_isLocating ? _locateMe : null,
+          icon: _isLocating
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.my_location, size: 22),
+          label: Text(
+            _isLocating ? l10n.adrLocating : l10n.adrUseWhereIAmNow,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          children: [
+            const Expanded(child: Divider(color: AppColors.hairline)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                l10n.adrOrTypeIt,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.muted,
+                ),
+              ),
+            ),
+            const Expanded(child: Divider(color: AppColors.hairline)),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  Widget _quietLine(String text, Key key, {Color color = AppColors.muted}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+      child: Text(
+        text,
+        key: key,
+        style: TextStyle(fontSize: 14, color: color),
+      ),
+    );
+  }
+
+  Widget _pickedCard(AppLocalizations l10n) {
+    final v = widget.value;
+    final sub = _partsLine(v.city, v.state, v.postalCode);
+    return Container(
+      key: const Key('address-card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.lightSurfaceVariant,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.place, color: AppColors.cobaltDeep),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  v.streetLine,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                if (sub.isNotEmpty)
+                  Text(
+                    sub,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.muted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            key: const Key('address-change'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+            onPressed: widget.enabled ? _change : null,
+            child: Text(
+              l10n.adrChange,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _manualFields(AppLocalizations l10n) {
+    return [
+      TextFormField(
+        key: const Key('address-street'),
+        controller: widget.controller,
+        enabled: widget.enabled,
+        validator: widget.streetValidator,
+        keyboardType: TextInputType.streetAddress,
+        textCapitalization: TextCapitalization.words,
+        autofillHints: const [AutofillHints.streetAddressLine1],
+        style: const TextStyle(fontSize: 16),
+        onChanged: (value) =>
+            _emit(_manual(widget.value.withStreetLine(value))),
+        decoration: InputDecoration(labelText: l10n.adrStreetLabel),
+      ),
+      const SizedBox(height: 12),
+      _aptField(l10n),
+      const SizedBox(height: 12),
+      _partField(
+        fieldKey: const Key('address-city'),
+        controller: _cityController,
+        label: l10n.adrCityLabel,
+        autofill: AutofillHints.addressCity,
+        apply: (value) => _manual(widget.value.copyWith(city: value)),
+      ),
+      const SizedBox(height: 12),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: 3, child: _stateField(l10n)),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: _partField(
+              fieldKey: const Key('address-zip'),
+              controller: _postalCodeController,
+              label: l10n.adrZipLabel,
+              autofill: AutofillHints.postalCode,
+              keyboardType: TextInputType.number,
+              capitalization: TextCapitalization.none,
+              apply: (value) =>
+                  _manual(widget.value.copyWith(postalCode: value)),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _countryField(l10n),
+      const SizedBox(height: 4),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          key: const Key('address-search-instead'),
+          style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+          onPressed: widget.enabled ? _goSearch : null,
+          icon: const Icon(Icons.search, size: 18),
+          label: Text(
+            l10n.adrSearchInstead,
+            style: const TextStyle(fontSize: 14),
+          ),
+        ),
+      ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        RawAutocomplete<BarrelAddressSuggestion>(
-          textEditingController: widget.controller,
-          focusNode: _focusNode,
-          displayStringForOption: (option) => option.description,
-          // Method tearoff — equal across rebuilds so didUpdateWidget never
-          // spuriously re-triggers _updateOptions and restarts the fetch.
-          optionsBuilder: _buildOptions,
-          onSelected: (selection) {
-            // `current:` is what protects the apartment the customer already
-            // typed from the suggestion's (almost always empty) subpremise.
-            final next = selection.toStructuredAddress(current: widget.value);
-            // RawAutocomplete has already written displayStringForOption into
-            // the box; the street box holds the street line only, so overwrite
-            // it after.
-            widget.controller.text = next.streetLine;
-            _emit(next, selection);
-            _focusNode.requestFocus();
-          },
-          fieldViewBuilder:
-              (context, textEditingController, focusNode, onFieldSubmitted) {
-                return TextFormField(
-                  controller: textEditingController,
-                  focusNode: focusNode,
-                  enabled: widget.enabled,
-                  validator: widget.streetValidator,
-                  onChanged: (value) =>
-                      _emit(widget.value.withStreetLine(value)),
-                  keyboardType: TextInputType.streetAddress,
-                  decoration: _decoration(
-                    label: widget.streetLabel ?? l10n.pickupAddressInNyc,
-                    hint: widget.streetHint ?? l10n.pickupAddressNycHint,
-                    prefixIcon: const Icon(Icons.location_on_outlined),
-                  ),
-                );
-              },
-          optionsViewBuilder: (context, onSelected, options) {
-            return Align(
-              alignment: Alignment.topLeft,
-              child: Material(
-                elevation: 4,
-                borderRadius: BorderRadius.circular(12),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxHeight: 240,
-                    maxWidth: 420,
-                  ),
-                  child: ListView.builder(
-                    padding: EdgeInsets.zero,
-                    shrinkWrap: true,
-                    itemCount: options.length,
-                    itemBuilder: (context, index) {
-                      final option = options.elementAt(index);
-                      return ListTile(
-                        dense: true,
-                        leading: const Icon(
-                          Icons.place_outlined,
-                          size: 20,
-                          color: AppColors.cobaltDeep,
-                        ),
-                        title: Text(option.description),
-                        subtitle: option.borough == null
-                            ? null
-                            : Text(
-                                AppLocalizations.of(
-                                  context,
-                                )!.boroughPickupAddress(option.borough!),
-                              ),
-                        onTap: () => onSelected(option),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-        _partField(
-          controller: _apartmentController,
-          label: l10n.addressApartmentLabel,
-          hint: l10n.addressApartmentHint,
-          helper: l10n.addressApartmentHelper,
-          capitalization: TextCapitalization.characters,
-          apply: (value) => widget.value.copyWith(apartment: value),
-        ),
-        const SizedBox(height: 12),
-        _partField(
-          controller: _cityController,
-          label: l10n.addressCityLabel,
-          apply: (value) => widget.value.copyWith(city: value),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              // A picker, not free text: the web console uses catalogs for
-              // these, and "NY" typed on one device against "New York" picked
-              // on the other is the same customer with two addresses.
-              child: _catalogField(
-                label: l10n.addressStateLabel,
-                value: widget.value.state,
-                options: usStateOptions(widget.value.state),
-                apply: (value) => widget.value.copyWith(state: value),
-              ),
+    final children = <Widget>[];
+    switch (_mode) {
+      case _Mode.search:
+        if (widget.bigLocateButton) children.addAll(_bigLocate(l10n));
+        children.add(_searchField(l10n));
+        if (_focusNode.hasFocus || _rows.isNotEmpty) {
+          children.add(_panel(l10n));
+        }
+        if (_failed) {
+          children.add(
+            _quietLine(
+              l10n.adrNoSuggestions,
+              const Key('address-no-suggestions'),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _partField(
-                controller: _postalCodeController,
-                label: l10n.addressPostalCodeLabel,
-                // Not a number pad: postal codes outside the US are
-                // alphanumeric ("M5V 3L9", "SW1A 1AA").
-                capitalization: TextCapitalization.characters,
-                apply: (value) => widget.value.copyWith(postalCode: value),
-              ),
+          );
+        }
+        if (_needsNumber) {
+          children.add(
+            _quietLine(
+              l10n.adrNeedsNumber,
+              const Key('address-needs-number'),
+              color: AppColors.errorRed,
             ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _catalogField(
-          label: l10n.addressCountryLabel,
-          value: widget.value.country,
-          options: [for (final country in CountryCatalog.all) country.name],
-          apply: (value) => widget.value.copyWith(country: value),
-        ),
-        if (widget.showLocateMe) ...[
-          const SizedBox(height: 8),
-          _LocateMeButton(
-            isLocating: _isLocating,
-            onTap: widget.enabled ? _locateMe : null,
-          ),
-        ],
-      ],
+          );
+        }
+      case _Mode.picked:
+        children
+          ..add(_pickedCard(l10n))
+          ..add(const SizedBox(height: 12))
+          ..add(_aptField(l10n));
+      case _Mode.manual:
+        children.addAll(_manualFields(l10n));
+    }
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     );
   }
 }
 
-class _LocateMeButton extends StatelessWidget {
-  const _LocateMeButton({required this.isLocating, required this.onTap});
+/// A tappable list row, at least 48 px high: icon, title (bold for a
+/// suggestion), grey secondary text under it.
+class _AddressRow extends StatelessWidget {
+  const _AddressRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.subtitle = '',
+    this.boldTitle = false,
+    this.accent = false,
+  });
 
-  final bool isLocating;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool boldTitle;
+  final bool accent;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: isLocating ? null : onTap,
-        borderRadius: BorderRadius.circular(12),
-        splashColor: AppColors.cobaltDeep.withValues(alpha: 0.08),
-        highlightColor: AppColors.cobaltDeep.withValues(alpha: 0.05),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: AppColors.cobaltDeep.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: AppColors.cobaltDeep.withValues(alpha: 0.18),
-            ),
-          ),
+    return InkWell(
+      onTap: onTap,
+      canRequestFocus: false,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              if (isLocating)
-                const SizedBox(
-                  width: 17,
-                  height: 17,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation(AppColors.cobaltDeep),
-                  ),
-                )
-              else
-                const Icon(
-                  Icons.my_location,
-                  size: 17,
-                  color: AppColors.cobaltDeep,
-                ),
-              const SizedBox(width: 10),
-              Text(
-                isLocating
-                    ? AppLocalizations.of(context)!.gettingYourLocation
-                    : AppLocalizations.of(context)!.useMyCurrentLocation,
-                style: const TextStyle(
-                  color: AppColors.cobaltDeep,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
+              Icon(
+                icon,
+                size: 22,
+                color: accent ? AppColors.cobaltDeep : AppColors.muted,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: boldTitle || accent
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: accent ? AppColors.cobaltDeep : AppColors.ink,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty)
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],

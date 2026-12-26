@@ -1,12 +1,20 @@
 import 'dart:async';
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
-import '../services/business_price_list.dart' show priceSnapshotWeighs;
-import '../services/eastern_clock.dart' show easternWall;
+import '../data/country_catalog.dart' show localizedCountryNameById;
+import '../services/arrive_by.dart';
+import '../services/eastern_clock.dart' show easternWall, shopToday;
+import '../services/estimate_display.dart' show sendLessOf;
+import '../services/package_bargain.dart';
 import '../services/package_request_compare.dart';
+import '../services/guest_tracking_service.dart'
+    show GuestTrackingLookupService;
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
@@ -17,18 +25,34 @@ import '../widgets/app_snackbars.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/guest_tracking_lookup.dart';
 import '../widgets/lot_sheets.dart';
+import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
+import '../widgets/package_photo_ask_widgets.dart';
+import '../widgets/arrive_by_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
+import '../widgets/send_less_block.dart';
+import '../widgets/to_us_request_block.dart';
+import 'request_messages_screen.dart';
+import 'package_request_form_screen.dart'
+    show PickedRequestPhoto, RequestPhotoPicker, pickRequestPhoto;
 
 /// What `/package-request-detail` carries: the request by id (a signed-in
 /// sender's own, from My requests or a notification) and/or by its link
 /// token (the WhatsApp button, `/e/<token>`).
 class PackageRequestDetailArguments {
-  const PackageRequestDetailArguments({this.requestId = '', this.token = ''});
+  const PackageRequestDetailArguments({
+    this.requestId = '',
+    this.token = '',
+    this.focusPhoto = false,
+  });
 
   final String requestId;
   final String token;
+
+  /// Opened from the "asked for a photo" notification: the photo block is
+  /// brought into view and drawn to be seen.
+  final bool focusPhoto;
 }
 
 /// The customer's estimate page (§8.5 "Page states"): the pieces with their
@@ -47,16 +71,28 @@ class PackageRequestDetailScreen extends StatefulWidget {
     this.onTrack,
     this.onCall,
     this.onOpenLink,
+    this.tracking,
     this.clock = DateTime.now,
+    this.focusPhoto = false,
+    this.photoPicker = pickRequestPhoto,
   });
 
   final String requestId;
   final String token;
   final PackageRequestService? service;
 
+  /// See [PackageRequestDetailArguments.focusPhoto].
+  final bool focusPhoto;
+
+  /// The camera or the library, compressed; tests set it.
+  final RequestPhotoPicker photoPicker;
+
   /// Opens the card page of Pay now; the browser when null. Answers whether
   /// it opened.
   final Future<bool> Function(String url)? onOpenLink;
+
+  /// Where a received Guinea -> USA package is; the public lookup when null.
+  final GuestTrackingLookupService? tracking;
 
   /// Now; tests set it.
   final DateTime Function() clock;
@@ -91,6 +127,16 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
   bool _changed = false;
   String _busy = '';
   int _fetchTicket = 0;
+
+  // "Ask for a photo": what this phone sent, what is on its way or failed,
+  // and the last message, all by piece id.
+  final Map<String, List<Uint8List>> _sentPhotos = {};
+  final Map<String, Uint8List> _pendingPhotos = {};
+  final Map<String, String> _photoErrors = {};
+  String _photoBusy = '';
+  bool _photoDone = false;
+  final GlobalKey _photoBlockKey = GlobalKey();
+  bool _focused = false;
 
   /// Back from the card page: read the request again, so "Paid online" shows
   /// without a pull to refresh.
@@ -261,6 +307,99 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     }
   }
 
+  /// "Ask for a better price" (docs/ASK_DISCOUNT.md).
+  Future<void> _askBetter(PackageRequest request) async {
+    final l10n = AppLocalizations.of(context)!;
+    final total = request.totalCents;
+    if (_busy.isNotEmpty || _token.isEmpty || total == null) return;
+    // The sheet sends the price itself and stays open on a refusal.
+    final sent = await showBargainAskSheet(
+      context,
+      totalCents: total,
+      businessName: _businessOf(request),
+      submit: (cents) async {
+        try {
+          await _service.askBetterPrice(
+            askBetterPricePayload(
+              requestId: request.id,
+              cents: cents,
+              token: _token,
+            ),
+          );
+        } on RequestFailure {
+          AppHaptics.refuse();
+          rethrow;
+        }
+      },
+    );
+    if (!mounted) return;
+    if (sent == true) {
+      AppHaptics.commit();
+      showSuccessSnackBar(context, l10n.brgSentDone);
+    }
+    await _fetch();
+  }
+
+  Future<void> _talk(PackageRequest request) async {
+    await openRequestMessages(
+      context,
+      requestId: request.id,
+      asCustomer: true,
+      businessName: _businessOf(request),
+      token: _token,
+      // Before the customer accepts, the business has no number.
+      phoneHidden:
+          request.status == requestStatusNew ||
+          request.status == requestStatusEstimateSent,
+      service: _service,
+    );
+    if (mounted) await _fetch();
+  }
+
+  /// "I will send less": the price shown before the tap is the one the
+  /// server writes (`expectTotalCents`); when something moved meanwhile the
+  /// page is read again and says so.
+  Future<void> _sendLess(
+    PackageRequest request,
+    List<({String id, int quantity})> pieces,
+    int totalCents,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy.isNotEmpty || _token.isEmpty) return;
+    setState(() => _busy = 'less');
+    try {
+      await _service.sendLess(
+        token: _token,
+        version: request.version,
+        pieces: pieces,
+        expectTotalCents: totalCents,
+      );
+      if (!mounted) return;
+      AppHaptics.commit();
+      setState(() => _changed = false);
+      await _fetch();
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      const moved = [
+        'estimate_changed',
+        'price_changed',
+        'send_less_unavailable',
+        'request_closed',
+      ];
+      if (moved.any(failure.refusal.has)) {
+        if (!failure.refusal.has('request_closed')) {
+          showErrorSnackBar(context, l10n.dfeErrPriceChanged);
+        }
+      } else {
+        showErrorSnackBar(context, requestRefusalText(l10n, failure.refusal));
+      }
+      await _fetch();
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
   Future<void> _decline() async {
     final l10n = AppLocalizations.of(context)!;
     if (_busy.isNotEmpty || _token.isEmpty) return;
@@ -349,6 +488,135 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
     if (!opened && mounted) showErrorSnackBar(context, l10n.payNowOpenFailed);
   }
 
+  /// The business's name, or "A company" while the customer may not read it.
+  String _businessOf(PackageRequest request) =>
+      request.toUsView?.companyHidden ?? false
+      ? AppLocalizations.of(context)!.toUsFormACompany
+      : request.businessName;
+
+  /// The id the photo callable needs: the signed-in sender's own request.
+  String _requestIdFor(PackageRequest request) => widget.requestId.isNotEmpty
+      ? widget.requestId
+      : (_doc?.id.isNotEmpty ?? false)
+      ? _doc!.id
+      : request.id;
+
+  /// "Add a photo": the camera first, or the library, then straight up.
+  Future<void> _addPhoto(PackageRequest request, String pieceId) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_photoBusy.isNotEmpty) return;
+    final source = await pickLotOption<ImageSource>(
+      context,
+      title: l10n.prqPhotoAddButton,
+      options: [
+        LotOption(ImageSource.camera, l10n.prqTakePhoto),
+        LotOption(ImageSource.gallery, l10n.prqChoosePhoto),
+      ],
+    );
+    if (source == null || !mounted) return;
+    PickedRequestPhoto? picked;
+    try {
+      picked = await widget.photoPicker(source);
+    } catch (_) {
+      picked = null;
+    }
+    if (picked == null || !mounted) return;
+    final problem = requestPhotoProblem(picked.bytes);
+    if (problem != null) {
+      AppHaptics.refuse();
+      showErrorSnackBar(
+        context,
+        problem == 'photo_too_large'
+            ? l10n.prqPhotoTooLarge
+            : l10n.prqPhotoNotImage,
+      );
+      return;
+    }
+    await _sendPhoto(request, pieceId, picked.bytes);
+  }
+
+  /// Sends [bytes]; never leaves a spinner behind (a timeout is a failure
+  /// with a Try again that keeps the photo).
+  Future<void> _sendPhoto(
+    PackageRequest request,
+    String pieceId,
+    Uint8List bytes,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_photoBusy.isNotEmpty) return;
+    setState(() {
+      _photoBusy = pieceId;
+      _pendingPhotos[pieceId] = bytes;
+      _photoErrors.remove(pieceId);
+    });
+    try {
+      final result = await _service
+          .addRequestPhoto(
+            requestId: _requestIdFor(request),
+            pieceId: pieceId,
+            bytes: bytes,
+            // Opened from the WhatsApp button: the link's own code, which
+            // needs no account (2026-12-16: a signed-out phone was refused).
+            // The sender's own request, opened from their list, keeps the
+            // signed-in call.
+            token: widget.token,
+          )
+          .timeout(
+            const Duration(seconds: 75),
+            onTimeout: () => throw const RequestFailure(
+              RequestRefusal(code: 'deadline-exceeded'),
+            ),
+          );
+      if (!mounted) return;
+      AppHaptics.commit();
+      setState(() {
+        (_sentPhotos[pieceId] ??= []).add(bytes);
+        _pendingPhotos.remove(pieceId);
+        if (result.done) _photoDone = true;
+      });
+      if (_token.isNotEmpty) unawaited(_fetch());
+    } on RequestFailure catch (failure) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      final text = requestRefusalText(l10n, failure.refusal);
+      final permanent =
+          failure.refusal.has('photo_not_asked') ||
+          failure.refusal.has('photo_limit') ||
+          failure.refusal.has('request_closed') ||
+          failure.refusal.has('photo_bytes_invalid');
+      setState(() {
+        _photoErrors[pieceId] = text;
+        // A photo that can never be accepted is not kept for a retry.
+        if (permanent) _pendingPhotos.remove(pieceId);
+      });
+      if (_token.isNotEmpty) unawaited(_fetch());
+    } catch (_) {
+      if (!mounted) return;
+      AppHaptics.refuse();
+      setState(() => _photoErrors[pieceId] = l10n.prqErrGeneric);
+    } finally {
+      if (mounted) setState(() => _photoBusy = '');
+    }
+  }
+
+  void _retryPhoto(PackageRequest request, String pieceId) {
+    final bytes = _pendingPhotos[pieceId];
+    if (bytes != null) unawaited(_sendPhoto(request, pieceId, bytes));
+  }
+
+  /// Notification tap: bring the photo block into view once it is drawn.
+  void _focusPhotoBlock() {
+    if (_focused || !widget.focusPhoto) return;
+    final context = _photoBlockKey.currentContext;
+    if (context == null) return;
+    _focused = true;
+    Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 250),
+      alignment: 0.05,
+    );
+  }
+
   Future<void> _call(String phone) async {
     final call = widget.onCall;
     if (call != null) return call(phone);
@@ -383,7 +651,7 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
             title: request == null || request.code.isEmpty
                 ? l10n.prqMyRequests
                 : l10n.prqDetailTitle(request.code),
-            subtitle: request?.businessName,
+            subtitle: request == null ? null : _businessOf(request),
           ),
           Expanded(child: body),
         ],
@@ -394,8 +662,30 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
   Widget _content(AppLocalizations l10n, PackageRequest request) {
     final locale = dateLocaleOf(context);
     final state = customerStateOf(request);
-    final business = request.businessName;
+    // Guinea -> USA (docs/GUINEA_TO_USA.md §9.5): its own block says where,
+    // who pays and how far it is; there is no Pay now, day or place to pick.
+    final toUs = request.toUsView;
+    final business = _businessOf(request);
     final answering = customerCanAnswer(request);
+    // "I will send less": offered by the server only when the price is for
+    // everything and the list can change (`estimate.sendLess`).
+    final sendLessOptions =
+        (request.status == requestStatusEstimateSent ||
+                request.status == requestStatusConfirmed) &&
+            !request.isCardOrder &&
+            _token.isNotEmpty
+        ? sendLessOf(request.estimate?.raw['sendLess'])
+        : null;
+    final waitingForPhoto = isWaitingForPhoto(request) && !_photoDone;
+    final photoDone =
+        request.photoAsk != null &&
+        request.status == requestStatusNew &&
+        (request.photoAsk!.done || _photoDone);
+    if (waitingForPhoto && widget.focusPhoto && !_focused) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusPhotoBlock();
+      });
+    }
     return ListView(
       key: const Key('request-detail'),
       physics: const AlwaysScrollableScrollPhysics(),
@@ -406,6 +696,26 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
         48,
       ),
       children: [
+        if (waitingForPhoto)
+          KeyedSubtree(
+            key: _photoBlockKey,
+            child: PhotoAskBlock(
+              request: request,
+              service: _service,
+              sentBytes: _sentPhotos,
+              pendingBytes: _pendingPhotos,
+              errors: _photoErrors,
+              busyPieceId: _photoBusy,
+              highlight: widget.focusPhoto,
+              onAdd: (pieceId) => _addPhoto(request, pieceId),
+              onRetry: (pieceId) => _retryPhoto(request, pieceId),
+            ),
+          )
+        else if (photoDone)
+          PhotoAskDoneLine(
+            business: business,
+            sent: [for (final l in _sentPhotos.values) ...l],
+          ),
         if (_changed && answering)
           RequestBanner(
             key: const Key('request-changed-banner'),
@@ -420,13 +730,76 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
           locale: locale,
           onTrack: _track,
         ),
+        if (toUs != null)
+          ToUsRequestBlock(
+            request: request,
+            view: toUs,
+            tracking: widget.tracking,
+            onOpenLink: widget.onOpenLink,
+          ),
         RequestSectionTitle(l10n.prqPieces),
         RequestCard(child: RequestPriceTable(request: request, explain: true)),
-        CustomerPayNowCard(
-          request: request,
-          busy: _busy == 'pay',
-          onPay: () => _pay(request),
-        ),
+        // "Arrives about 12/28 – 01/02" (docs/ARRIVE_BY.md); nothing when the
+        // price came without transit (an older business app).
+        if (request.transit != null)
+          RequestCard(
+            child: ArrivesAboutLines(
+              transit: request.transit,
+              today: dayOnly(shopToday(DateTime.now())),
+              plannedDate: request.plannedDate,
+              arrival: request.arrival,
+              neededBy: request.neededBy,
+              canMeetValue: request.canMeet,
+            ),
+          ),
+        // The customer took things off a list whose discount was for
+        // everything: this is the normal price (docs/DISCOUNT_FOR_EVERYTHING.md).
+        if (request.isOpen && requestListChange(request) != null)
+          RequestBanner(
+            key: const Key('request-list-changed'),
+            text: l10n.dfeListChanged,
+            icon: Icons.update,
+            color: AppColors.warn,
+          ),
+        if (sendLessOptions != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            // A new estimate version is a new block, back at everything kept.
+            child: SendLessBlock(
+              key: ValueKey('send-less:${request.version}'),
+              options: sendLessOptions,
+              names: {
+                for (final p in request.pieces)
+                  p.id: requestPieceTitle(l10n, p),
+              },
+              busy: _busy == 'less',
+              onSend: (pieces, total) => _sendLess(request, pieces, total),
+            ),
+          ),
+        // "Ask for a better price" (docs/ASK_DISCOUNT.md): under a price the
+        // customer has not agreed to; the server says when it may show.
+        if (answering && _token.isNotEmpty && request.estimate != null)
+          BargainCustomerBlock(
+            key: ValueKey('bargain:${request.version}'),
+            view: request.bargain,
+            businessName: _businessOf(request),
+            totalCents: request.totalCents,
+            busy: _busy.isNotEmpty,
+            onAsk: () => _askBetter(request),
+          ),
+        // Voice and typed messages (docs/REQUEST_VOICE.md).
+        if (_token.isNotEmpty && request.messages.showsTalk)
+          RequestTalkButton(
+            businessName: _businessOf(request),
+            unread: request.messages.unreadForCustomer,
+            onTap: () => _talk(request),
+          ),
+        if (toUs == null)
+          CustomerPayNowCard(
+            request: request,
+            busy: _busy == 'pay',
+            onPay: () => _pay(request),
+          ),
         if ((request.estimate?.note ?? '').isNotEmpty)
           RequestCard(
             color: AppColors.parchment,
@@ -446,21 +819,21 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
               ],
             ),
           ),
-        if (request.isOpen)
+        if (request.isOpen && toUs == null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
+            // One sentence: it already says the final price is set at the
+            // weighing. Two more used to follow and said it again
+            // (2026-12-16, seen on the simulator).
             child: Text(
-              [
-                request.isCollect ? l10n.prqPayAtPickup : l10n.prqPayAtDropOff,
-                // A price the customer agreed to in the form is not an
-                // estimate; what is weighed at the counter still moves it.
-                if (request.confirmedVia != 'form')
-                  l10n.prqNotBinding
-                else if (request.pieces.any(
-                  (p) => priceSnapshotWeighs(p.price),
-                ))
-                  l10n.spkSendWeighed,
-              ].join(' '),
+              request.isCollect
+                  ? l10n.prqPayAtPickup
+                  // No day was planned: the business arranges the
+                  // hand-over, so there is no drop-off to pay at.
+                  : request.handoffToArrange
+                  ? l10n.prqPayAtHandover
+                  : l10n.prqPayAtDropOff,
+              key: const Key('request-pay-note'),
               style: const TextStyle(
                 fontSize: 12.5,
                 height: 1.35,
@@ -468,30 +841,36 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
               ),
             ),
           ),
-        RequestSectionTitle(l10n.prqWhereWhen),
-        _WhereWhen(
-          request: request,
-          locale: locale,
-          onReschedule:
-              request.isOpen &&
-                  request.isBringIn &&
-                  request.location?.hours != null &&
-                  _token.isNotEmpty
-              ? () => _reschedule(request)
-              : null,
-        ),
+        if (toUs == null) RequestSectionTitle(l10n.prqWhereWhen),
+        if (toUs == null)
+          _WhereWhen(
+            request: request,
+            locale: locale,
+            onReschedule:
+                request.isOpen &&
+                    request.isBringIn &&
+                    request.location?.hours != null &&
+                    _token.isNotEmpty
+                ? () => _reschedule(request)
+                : null,
+          ),
         if (request.receiverName.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               l10n.prqToReceiver(
                 request.receiverName,
-                request.destinationCountryName,
+                localizedCountryNameById(
+                  request.destinationCountryId,
+                  request.destinationCountryName,
+                  Localizations.localeOf(context),
+                ),
               ),
               style: const TextStyle(fontSize: 13, color: AppColors.muted),
             ),
           ),
-        if (request.businessPhone.isNotEmpty) ...[
+        if (request.businessPhone.isNotEmpty &&
+            !(toUs?.companyHidden ?? false)) ...[
           const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(
             key: const Key('request-call-business'),
@@ -581,9 +960,11 @@ class _StateCard extends StatelessWidget {
       ),
       CustomerRequestState.received => (
         l10n.prqStateReceived(business),
-        request.trackingCode.isEmpty
+        request.trackingCodes.isEmpty
             ? null
-            : l10n.prqTrackingCode(request.trackingCode),
+            : request.trackingCodes.length > 1
+            ? l10n.prqTrackingCodes(request.trackingCodes.join(', '))
+            : l10n.prqTrackingCode(request.trackingCodes.single),
         AppColors.cobaltDeep,
         Icons.inventory_2_outlined,
       ),
@@ -666,14 +1047,30 @@ class _StateCard extends StatelessWidget {
                   ),
                 ],
                 if (state == CustomerRequestState.received &&
-                    request.trackingCode.isNotEmpty) ...[
+                    request.trackingCodes.length == 1) ...[
                   const SizedBox(height: AppSpacing.sm),
                   OutlinedButton(
                     key: const Key('request-track'),
-                    onPressed: () => onTrack(request.trackingCode),
+                    onPressed: () => onTrack(request.trackingCodes.single),
                     child: Text(l10n.prqTrack),
                   ),
                 ],
+                // Received made several lines (a package and each car): one
+                // code, one Track button each.
+                if (state == CustomerRequestState.received &&
+                    request.trackingCodes.length > 1)
+                  for (final line in request.lines) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    OutlinedButton(
+                      key: Key('request-track:${line.trackingCode}'),
+                      onPressed: () => onTrack(line.trackingCode),
+                      child: Text(
+                        line.label.isEmpty
+                            ? l10n.prqTrackCode(line.trackingCode)
+                            : l10n.prqTrackLine(line.label, line.trackingCode),
+                      ),
+                    ),
+                  ],
               ],
             ),
           ),
@@ -733,6 +1130,10 @@ class _WhereWhen extends StatelessWidget {
         lines.addAll(
           [location.label, location.address].where((s) => s.isNotEmpty),
         );
+      }
+      if (request.plannedDate.isEmpty && request.handoffToArrange) {
+        // No hours: the business arranges the hand-over.
+        lines.add(l10n.odrArrangeHandover);
       }
       if (request.plannedDate.isNotEmpty) {
         final window = request.plannedWindow;

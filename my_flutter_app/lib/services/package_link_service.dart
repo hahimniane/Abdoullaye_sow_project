@@ -70,6 +70,7 @@ class PackageLinkService {
   PackageRequestLink? _pendingRequestLink;
   String? _pendingStaffInvite;
   bool _pendingInvalidTracking = false;
+  bool _pendingInvalidRequest = false;
   bool _appReady = false;
   bool _routing = false;
   Uri? _lastLink;
@@ -143,6 +144,11 @@ class PackageLinkService {
       _routeRequestLink(request);
       return;
     }
+    // A request or ask link whose code cannot be read: say so.
+    if (isRequestLinkAttempt(uri)) {
+      _reportInvalidRequest();
+      return;
+    }
     // `/i/<invite code>`: a friend's invite. Kept until a signed-in customer
     // is loaded; the Home points card uses it once, quietly.
     final inviteCode = inviteCodeFromLink(uri);
@@ -183,6 +189,10 @@ class PackageLinkService {
     if (_pendingInvalidTracking) {
       _pendingInvalidTracking = false;
       _reportInvalidTracking();
+    }
+    if (_pendingInvalidRequest) {
+      _pendingInvalidRequest = false;
+      _reportInvalidRequest();
     }
     final invite = _pendingStaffInvite;
     _pendingStaffInvite = null;
@@ -226,6 +236,20 @@ class PackageLinkService {
     );
   }
 
+  /// "This link doesn't work." - a request or ask link with no readable
+  /// code; shown like [_reportInvalidTracking].
+  void _reportInvalidRequest() {
+    final context = rootNavigatorKey.currentContext;
+    if (!_appReady || context == null || !context.mounted) {
+      _pendingInvalidRequest = true;
+      return;
+    }
+    showErrorSnackBar(
+      context,
+      AppLocalizations.of(context)!.requestLinkInvalid,
+    );
+  }
+
   void _routeStaffInvite(String token) {
     final navigator = rootNavigatorKey.currentState;
     if (navigator == null) {
@@ -250,6 +274,9 @@ class PackageLinkService {
   bool get pendingInvalidTracking => _pendingInvalidTracking;
 
   @visibleForTesting
+  bool get pendingInvalidRequest => _pendingInvalidRequest;
+
+  @visibleForTesting
   String? get pendingInventoryCode => _pendingInventoryCode;
 
   @visibleForTesting
@@ -261,6 +288,7 @@ class PackageLinkService {
     _pendingRequestLink = null;
     _pendingStaffInvite = null;
     _pendingInvalidTracking = false;
+    _pendingInvalidRequest = false;
     lookupServiceOverride = null;
     _appReady = false;
     _routing = false;

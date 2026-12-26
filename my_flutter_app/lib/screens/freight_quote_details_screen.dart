@@ -151,7 +151,7 @@ class _FreightQuoteDetailsScreenState extends State<FreightQuoteDetailsScreen> {
             if (asked > 0) ...[
               const SizedBox(height: 4),
               Text(
-                l10n.freightQuoteRequestSentSubtitle(asked),
+                l10n.freightQuoteRequestSentSubtitle,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.hintColor,
                 ),

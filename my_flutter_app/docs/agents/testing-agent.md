@@ -887,3 +887,35 @@ Add recurring failure modes, project-specific fake patterns, and useful commands
 - **French: never put a date right before a full stop.** (Ask several businesses, 2026-12-03.) French short dates end with a point ("sam. 5 déc."), so "…jusqu'au {when}. Vous…" prints "déc..". Write the sentence with the date first or followed by a comma, and look at every new `{when}` string on a real screen in French. The same run showed two words for one thing ("prix de grille" in the app, "prix de liste" on the server and website): when a term exists on the server or the website, grep for it before writing the app string.
 - **A simulator check without a rebuild.** When the Mac is too full for a debug build (it needs 8 to 11 GB), keep the app that is already installed and send it the new Dart code: from `my_flutter_app`, `flutter attach -d <UDID> --dart-define=USE_FIREBASE_EMULATORS=true --pid-file <file>` in the background, then `kill -USR2 $(cat <file>)` for a hot restart or `-USR1` for a hot reload. A cold relaunch goes back to the installed build, so attach and restart again. Native or plugin changes still need a real build.
 - **Looking at "Send a package" locally without touching live data.** Run the console dev server with `NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true` (no emulators needed), then put a fake answer in the browser's `localStorage["laawol.packageOptions.v1.all"]` (`{atMs, data: {business: null, options: [...]}}`; a business link uses the key ending in its slug, with `data.business` set). The form shows the kept answer at once and ignores the failed refresh, so every step up to Compare can be clicked at 375x812 in English and French; clear the `laawol.pkr*` keys for a fresh start. Pickup quotes and Send still need the emulators.
+
+## One door: cars in Send a package (2026-12)
+
+- A widget test that shows the car pickers must load the catalog first with `await tester.runAsync(() => CarCatalog.instance.load())`; the card then reads `CarCatalog.instance` (never fork the car data).
+- Cars are never priced by the client: assert the comparison row shows "Price on request" / "Waiting for a price", never a number for the car, and that a multi-business ask puts the car only in the `piecesByBusiness` lists of businesses with `takesCars: true` (`basketDrafts(omitCarsForNonTakers: true)`).
+- `kOneDoorCars` (`lib/services/package_cars.dart`) switches the entry points; tests that list routes must read it rather than hardcode `/request-transport`.
+- **Received makes car lines; cars-only businesses.** (docs/ONE_DOOR.md sections 5 and 9.) The Received sheet sends cars as `{id, kind: 'car', vin, priceCents}` after the package pieces; a cars-only request has no pieces editor and `checkReceive` takes no drafts (`cars:` only). Test a car with no VIN, two with one VIN, and the server's `vin_already_loaded` (names `details.vin`). A `carsOnly` option is listed only for a basket with a car, is priced and sent the car alone (also in an ask), ranks after rows that take everything, and `handoffToArrange` skips the day and time (`locationId` = its main address, no `plannedDate`). The country waitlist counts a cars-only row as serving the country, exactly like the website.
+- **Never run `dart format` on a folder here.** The installed formatter reflows 100+ untouched files; format only the files you wrote, or not at all.
+
+## Lesson: a form that saves to disk must never block navigation
+
+A screen that clears or saves a device draft (`shared_preferences`) must fire-and-forget it (`unawaited`). Awaiting a plugin call that has no test mock hangs the widget test and the sent page never shows. Widget tests pass a `RequestDraftStore` with a fake in-memory `RequestDraftStorage`. Long forms in a short test window: use `scrollUntilVisible`, not `ensureVisible`, for a button far below (the list builds lazily).
+
+## Lesson: test a time cap with plain pumps, never pumpAndSettle
+
+A widget test that proves "wait at most N seconds" (e.g. the 3 s check before Send) must tap with `tester.tap` + `tester.pump()` and then `pump(Duration)` just under and just over the cap. `pumpAndSettle` (or a helper that uses it) advances fake time past the cap before you can assert the wait. Hold the fake service with a `Completer` to make it slow. Simulator note: the iOS simulator's text action cannot type accented letters (é) into Flutter fields; type the ASCII form when the logic folds accents.
+
+## Lesson: Send a package is one question per screen (1.0.51)
+
+- The form is pages (`RequestPage` where → items → handoff → pickup → compare → when → people; 1.0.52 split the old `rest` page in three), one built at a time; every page's list keeps the key `request-form`. A key on another page is simply not in the tree.
+- Form tests reach a part through `test/fixtures/request_steps.dart` `reachRequestPart(tester, finder)`: it first walks the current page's lazy list, then Next forward (`request-where-next`, `request-items-next`, the handoff way already ticked, `request-see-prices`, `request-compare-next`, `request-when-next`), then Back. It never makes a choice the test did not make. Wire it into each file's `_tap`/`_type` helper.
+- Totals (`request-row-total:*`) are on the compare page: after changing items, tap `request-bring-in` (or the way chosen) again before reading a total.
+- `requestButtonEnabled(key)` reads whether a Next/Continue/Send (a `PressableScale` underneath) can be tapped. Empty-items Next and an empty pickup address Continue are disabled, not error-raising.
+- `find.byType(PopScope)` never matches (generic `PopScope<Object?>`): use `find.byWidgetPredicate((w) => w is PopScope)`.
+- Analytics props pass `sanitizeAnalyticsProps`: a new property key needs its allowed values there, or the test sees `{}`.
+
+## Lesson: test what the owner will press, not only the design's scope (1.0.52)
+
+- 1.0.51 passed every test yet the owner hit the old page: tests covered the screens the design named, nobody pressed Send with empty boxes. For any flow change, add one test that drives the error path end to end (Send / Next with fields empty) and asserts which screen it lands on (`send_last_screens_test.dart`).
+- On the simulator check, always try the wrong input too (empty, bad phone), not only the happy path.
+- Measure widget rects (spotlights, overlays) after layout in a post-frame callback, never during build (`visitChildElements` assertion).
+

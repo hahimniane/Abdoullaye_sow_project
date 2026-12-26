@@ -10,6 +10,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
+import '../data/country_catalog.dart' show foldForSearch;
 import '../l10n/app_localizations.dart';
 import '../services/audit_summaries.dart';
 import '../services/lot_ledger.dart';
@@ -344,6 +345,7 @@ class LotPickerField extends StatelessWidget {
     required this.placeholder,
     required this.onTap,
     this.error,
+    this.maxLines = 1,
   });
 
   final String label;
@@ -352,6 +354,9 @@ class LotPickerField extends StatelessWidget {
   final VoidCallback onTap;
   final String? error;
 
+  /// Above 1, a long answer wraps instead of ending in "...".
+  final int maxLines;
+
   @override
   Widget build(BuildContext context) {
     final filled = value != null && value!.isNotEmpty;
@@ -359,7 +364,12 @@ class LotPickerField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PressableScale(
-          onTap: onTap,
+          // Leave the text field first: closing the list would otherwise give
+          // it back the focus, the keyboard comes up and the page jumps.
+          onTap: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            onTap();
+          },
           scale: 0.99,
           child: Container(
             padding: const EdgeInsets.symmetric(
@@ -391,7 +401,7 @@ class LotPickerField extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         filled ? value! : placeholder,
-                        maxLines: 1,
+                        maxLines: maxLines,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
@@ -423,14 +433,27 @@ class LotPickerField extends StatelessWidget {
 }
 
 class LotOption<T> {
-  const LotOption(this.value, this.label, {this.detail});
+  const LotOption(
+    this.value,
+    this.label, {
+    this.detail,
+    this.searchText,
+    this.alwaysShown = false,
+  });
 
   final T value;
   final String label;
   final String? detail;
+
+  /// Extra words the search also matches (a country's other-language name).
+  final String? searchText;
+
+  /// Stays in [pickLotSearchableOption] whatever is searched: the way out when
+  /// nothing matches ("Not in the list").
+  final bool alwaysShown;
 }
 
-/// A titled run of options in [pickLotSearchableOption].
+/// A titled run of options in [pickLotSearchableOption] ('' = no title).
 class LotOptionSection<T> {
   const LotOptionSection(this.title, this.options);
 
@@ -454,11 +477,13 @@ Future<T?> pickLotSearchableOption<T>(
     context,
     StatefulBuilder(
       builder: (context, setSheetState) {
-        final q = query.trim().toLowerCase();
+        final q = foldForSearch(query.trim());
         bool matches(LotOption<T> o) =>
             q.isEmpty ||
-            o.label.toLowerCase().contains(q) ||
-            (o.detail ?? '').toLowerCase().contains(q);
+            o.alwaysShown ||
+            foldForSearch(o.label).contains(q) ||
+            foldForSearch(o.detail ?? '').contains(q) ||
+            foldForSearch(o.searchText ?? '').contains(q);
         return LotSheetShell(
           title: title,
           body: Column(
@@ -476,26 +501,28 @@ Future<T?> pickLotSearchableOption<T>(
               const SizedBox(height: AppSpacing.md),
               for (final section in sections)
                 if (section.options.any(matches)) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      top: AppSpacing.sm,
-                      bottom: AppSpacing.sm,
-                    ),
-                    child: Text(
-                      section.title,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: AppColors.muted,
+                  if (section.title.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: AppSpacing.sm,
+                        bottom: AppSpacing.sm,
+                      ),
+                      child: Text(
+                        section.title,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ),
-                  ),
                   for (final option in section.options.where(matches))
                     PressableScale(
                       onTap: () => Navigator.of(context).pop(option.value),
                       child: Container(
                         margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        constraints: const BoxConstraints(minHeight: 44),
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppSpacing.lg,
                           vertical: AppSpacing.md,
@@ -564,6 +591,7 @@ Future<T?> pickLotOption<T>(
               onTap: () => Navigator.of(context).pop(option.value),
               child: Container(
                 margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.lg,
                   vertical: AppSpacing.md,

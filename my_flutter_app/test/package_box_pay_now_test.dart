@@ -12,6 +12,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// Box sizes and Pay now in the app (docs/PACKAGE_BOX_SIZES_PAY_NOW.md): the
 /// customer's box line, the card link on a request, what staff see of a box
@@ -45,6 +46,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -52,6 +54,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),
@@ -172,7 +175,9 @@ void main() {
       );
       expect(
         canRefundPayNow(
-            isStaff: true, permissions: const ['containers', 'ledger']),
+          isStaff: true,
+          permissions: const ['containers', 'ledger'],
+        ),
         isTrue,
       );
       expect(parseRefundCents('12.50', 2000), 1250);
@@ -322,11 +327,8 @@ void main() {
           'options': [option(air: air)],
         });
       await _pump(tester, form(fake), locale: locale, width: width);
-      if (air == null) {
-        // Sea is the only mode: already chosen.
-      } else {
-        await _tap(tester, 'request-mode:sea');
-      }
+      // Sea or Air is always asked (docs/SHIP_MODE_CHOICE.md): one tap answers.
+      await _tap(tester, 'request-mode:sea');
       return fake;
     }
 
@@ -355,6 +357,7 @@ void main() {
       expect(total(tester), r'$70.00');
       // Large instead: $100.
       await _tap(tester, 'request-box-size:0:large');
+      await _tap(tester, 'request-bring-in');
       expect(total(tester), r'$100.00');
       // The quantity never goes below one.
       await _tap(tester, 'request-box-qty:0:minus');
@@ -403,6 +406,7 @@ void main() {
       // Choosing a picture replaces the inches.
       await _tap(tester, 'request-box-size:0:small');
       expect(find.byKey(const Key('request-box-summary:0')), findsNothing);
+      await _tap(tester, 'request-bring-in');
       expect(total(tester), r'$25.00');
       // Inches again, then send with them.
       await _tap(tester, 'request-box-inches:0');
@@ -427,12 +431,15 @@ void main() {
       });
     });
 
-    testWidgets('a box with no size and no inches stops Send', (tester) async {
+    testWidgets('a box with no size and no inches stops Next on the items '
+        '(it never reaches Send)', (tester) async {
       final fake = await open(tester);
       await _tap(tester, 'request-add-box');
-      await _tap(tester, 'request-bring-in');
-      await _tap(tester, 'request-send');
+      await tapRequestNext(tester);
       expect(fake.of('submitPackageRequest'), isEmpty);
+      // The box is the problem: Next stays on the items, the reason in red.
+      expect(find.byKey(const Key('request-bring-in')), findsNothing);
+      expect(find.text('Choose a box size.'), findsWidgets);
     });
 
     testWidgets('boxes are Sea only: Air hides them', (tester) async {
@@ -457,14 +464,17 @@ void main() {
     testWidgets('French on a narrow phone', (tester) async {
       await open(tester, locale: const Locale('fr'), width: 320);
       await _tap(tester, 'request-add-box');
-      expect(find.text('Cartons'), findsWidgets);
+      expect(find.text('Boîtes'), findsWidgets);
       expect(find.text('Petite'), findsOneWidget);
       expect(find.text('Moyenne'), findsOneWidget);
       expect(find.text('Grande'), findsOneWidget);
       expect(find.text('Très grande'), findsOneWidget);
-      expect(find.text('Pas sûr de la taille ? Estimez-la en 3D'), findsOneWidget);
+      expect(
+        find.text('Pas sûr de la taille ? Estimez-la en 3D'),
+        findsOneWidget,
+      );
       await _tap(tester, 'request-box-inches:0');
-      expect(find.text('Votre carton'), findsOneWidget);
+      expect(find.text('Votre boîte'), findsOneWidget);
       expect(find.text('Utiliser ces pouces'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -1027,7 +1037,7 @@ void main() {
 
     testWidgets('French on a narrow phone', (tester) async {
       await open(tester, locale: const Locale('fr'), width: 320);
-      expect(find.text('Tailles de cartons'), findsOneWidget);
+      expect(find.text('Tailles de boîtes'), findsOneWidget);
       expect(find.text('Très grande : vous donnez le prix'), findsOneWidget);
       expect(find.text('Moyenne'), findsOneWidget);
       expect(tester.takeException(), isNull);

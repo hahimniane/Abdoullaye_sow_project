@@ -82,6 +82,7 @@ import 'screens/package_request_form_screen.dart';
 import 'services/notification_routing.dart';
 import 'utils/business_permissions.dart';
 import 'services/stripe_config_service.dart';
+import 'services/app_analytics.dart';
 import 'widgets/profile_language_sync_host.dart';
 import 'widgets/system_nav_bar_safe_area.dart';
 
@@ -105,6 +106,12 @@ void main() async {
   // device that cannot attest starts the app instead of hanging it.
   await _startupStep('Crashlytics', initializeFirebaseCrashlytics);
   await _startupStep('App Check', initializeFirebaseAppCheck);
+  // Before runApp so the recording wraps the first screen; bounded like the
+  // rest, so PostHog can never hold the splash screen.
+  await _startupStep(
+    'PostHog',
+    () => AppAnalytics.start(usesEmulators: useFirebaseEmulators),
+  );
 
   // Neither of these is read before a screen asks for it, so they finish in
   // the background rather than standing between the customer and the app.
@@ -243,8 +250,9 @@ class MyApp extends StatelessWidget {
         builder: (context, languageProvider, child) {
           // Money on French screens reads "190,00 $" (formatLotCents).
           setMoneyDisplayLanguage(languageProvider.currentLocale.languageCode);
-          return MaterialApp(
+          return AppAnalytics.wrap(MaterialApp(
             title: 'Laawol Digital',
+            navigatorObservers: AppAnalytics.navigatorObservers,
             navigatorKey: rootNavigatorKey,
             scaffoldMessengerKey: rootScaffoldMessengerKey,
             locale: languageProvider.currentLocale,
@@ -285,13 +293,17 @@ class MyApp extends StatelessWidget {
               '/customer_home': (context) => const CustomerHomeScreen(),
               '/park': (context) => const ParkCarScreen(),
               // Send a barrel folded into Send a package: an old link opens the form.
-              '/barrel': (context) => const PackageRequestFormScreen(),
+              '/barrel': (context) =>
+                  const PackageRequestFormScreen(startWithBarrel: true),
               '/open-barrels': (context) => const OpenBarrelsScreen(),
               // Freight folded into Send a package: an old deep link opens the form.
               '/send-freight': (context) => const PackageRequestFormScreen(),
               '/customize-navbar': (context) => const CustomizeNavbarScreen(),
               '/transport': (context) => const TransportCarScreen(),
               '/request-transport': (context) => const RequestTransportScreen(),
+              // One door: Send a package with a car already added.
+              '/package-request-car': (context) =>
+                  const PackageRequestFormScreen(startWithCar: true),
               '/sell': (context) => const SellCarsScreen(showBackButton: true),
               '/tracking': (context) {
                 final rawArgs = ModalRoute.of(context)!.settings.arguments;
@@ -536,6 +548,8 @@ class MyApp extends StatelessWidget {
                       ? args.requestId
                       : '',
                   token: args is PackageRequestDetailArguments ? args.token : '',
+                  focusPhoto:
+                      args is PackageRequestDetailArguments && args.focusPhoto,
                 );
               },
               // An ask sent to several businesses (docs/ASK_BUSINESSES.md).
@@ -565,7 +579,7 @@ class MyApp extends StatelessWidget {
                 return SupportThreadScreen(caseId: caseId);
               },
             },
-          );
+          ));
         },
       ),
     );

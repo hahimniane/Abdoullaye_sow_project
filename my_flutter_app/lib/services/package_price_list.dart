@@ -153,7 +153,7 @@ const boxSizes = <BoxSize>[
     'Medium',
     'Moyenne',
     'About a microwave box',
-    'Environ un carton de micro-ondes',
+    'Environ une boîte de micro-ondes',
   ),
   BoxSize(
     'large',
@@ -161,7 +161,7 @@ const boxSizes = <BoxSize>[
     'Large',
     'Grande',
     'About a TV box',
-    'Environ un carton de télé',
+    'Environ une boîte de télé',
   ),
   BoxSize(
     'xl',

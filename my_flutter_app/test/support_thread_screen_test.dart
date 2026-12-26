@@ -25,6 +25,7 @@ class _FakeSupportRepository implements SupportRepository {
   int markReadCount = 0;
   int setTypingCount = 0;
   String? sentContent;
+  String? sentLanguage;
   SupportReplyReference? sentReplyTo;
   String? editedMessageId;
   String? editedContent;
@@ -94,9 +95,11 @@ class _FakeSupportRepository implements SupportRepository {
   Future<String?> sendMessage({
     required String caseId,
     required String content,
+    required String language,
     SupportReplyReference? replyTo,
   }) async {
     sentContent = content;
+    sentLanguage = language;
     sentReplyTo = replyTo;
     return delivery;
   }
@@ -439,6 +442,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.sentContent, 'Thanks for checking.');
+      expect(repository.sentLanguage, 'en');
       expect(repository.sentReplyTo?.messageId, 'business-message');
       expect(repository.sentReplyTo?.senderName, 'Keren Shipping');
 

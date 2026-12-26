@@ -24,7 +24,11 @@ void showSuccessSnackBar(
   if (messenger == null && !context.mounted) return;
 
   final hasAction = actionLabel != null && onAction != null;
-  (messenger ?? ScaffoldMessenger.of(context)).showSnackBar(
+  final target = messenger ?? ScaffoldMessenger.of(context);
+  // A success replaces an error still on screen: once the mistake is fixed
+  // and sent, the old red message must not linger in front of "Sent".
+  target.hideCurrentSnackBar();
+  target.showSnackBar(
     SnackBar(
       content: Text(message),
       backgroundColor: const Color(0xFF16A34A),

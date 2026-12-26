@@ -16,7 +16,16 @@ import 'async_action_button.dart';
 
 /// One "more tools" button: the console section it stands in for.
 class HomeTool {
-  const HomeTool(this.key, this.icon, this.label, this.onPressed);
+  const HomeTool(
+    this.key,
+    this.icon,
+    this.label,
+    this.onPressed, {
+    this.trailing,
+  });
+
+  /// A live count after the label (red number), if any.
+  final Widget? trailing;
 
   final String key;
   final IconData icon;
@@ -419,7 +428,16 @@ class BusinessHomeTail extends StatelessWidget {
                 OutlinedButton.icon(
                   key: Key('business-tool-${tool.key}'),
                   icon: Icon(tool.icon, size: 18),
-                  label: Text(tool.label),
+                  label: tool.trailing == null
+                      ? Text(tool.label)
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(tool.label),
+                            const SizedBox(width: 6),
+                            tool.trailing!,
+                          ],
+                        ),
                   onPressed: tool.onPressed,
                 ),
             ],

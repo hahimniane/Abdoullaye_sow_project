@@ -5,9 +5,11 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/app_gate_provider.dart';
 import '../providers/auth_provider.dart';
+import '../services/package_cars.dart' show kOneDoorCars;
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../widgets/customer_notification_bell.dart';
+import '../widgets/first_open_tour.dart' show FirstOpenTourTargets;
 import 'fleet_driver_shell.dart';
 import 'points_screen.dart';
 
@@ -78,7 +80,11 @@ class HomeTab extends StatelessWidget {
               index: 1,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-                child: _ShipHero(onTap: onShip),
+                // The first-open tour's first spotlight points here.
+                child: KeyedSubtree(
+                  key: FirstOpenTourTargets.maybeOf(context)?.sendHero,
+                  child: _ShipHero(onTap: onShip),
+                ),
               ),
             ),
             RiseIn(index: 2, child: _SectionHeader(l10n.hubQuickActions)),
@@ -363,7 +369,9 @@ class ShippingTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final sharedBarrelsEnabled = context.watch<AppGateProvider>().sharedBarrelsEnabled;
+    final sharedBarrelsEnabled = context
+        .watch<AppGateProvider>()
+        .sharedBarrelsEnabled;
     return _CategoryTab(
       title: l10n.hubShipping,
       subtitle: l10n.hubShippingSubtitle,
@@ -381,15 +389,17 @@ class ShippingTab extends StatelessWidget {
         // (docs/PACKAGE_PRICE_LIST.md decision 12): barrels, boxes and
         // suitcases are one request, so there is one tile.
         _HubItem(
-          l10n.hubTransportCar,
+          kOneDoorCars ? l10n.odrSendCar : l10n.hubTransportCar,
           l10n.hubShipCarHome,
           Icons.car_rental_outlined,
           AppColors.cobaltMid,
-          '/request-transport',
+          kOneDoorCars ? '/package-request-car' : '/request-transport',
         ),
         _HubItem(
           l10n.prqSendPackage,
-          l10n.prqSendPackageSubtitle,
+          kOneDoorCars
+              ? l10n.odrSendPackageSubtitle
+              : l10n.prqSendPackageSubtitle,
           Icons.markunread_mailbox_outlined,
           AppColors.saffron,
           '/package-request',
@@ -746,7 +756,10 @@ class _ServicesSection extends StatelessWidget {
               ),
             // The rows arrive in reading order, one just behind the next, so
             // the card assembles itself instead of being stamped down whole.
-            RiseIn(index: startIndex + i, child: _ServiceRow(item: items[i])),
+            RiseIn(
+              index: startIndex + i,
+              child: _ServiceRow(item: items[i]),
+            ),
           ],
         ],
       ),

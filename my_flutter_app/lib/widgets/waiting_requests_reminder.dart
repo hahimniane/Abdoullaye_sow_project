@@ -211,13 +211,53 @@ class _WaitingRequestsReminderState extends State<WaitingRequestsReminder>
 
 /// The pop-up: up to 6 waiting requests, oldest first. Pops with the id to
 /// open, or null for Later. Live: it follows the feed while it is open.
-class _WaitingDialog extends StatelessWidget {
+class _WaitingDialog extends StatefulWidget {
   const _WaitingDialog({required this.feed, required this.now});
 
   final PackageRequestFeed feed;
   final DateTime Function() now;
 
+  @override
+  State<_WaitingDialog> createState() => _WaitingDialogState();
+}
+
+class _WaitingDialogState extends State<_WaitingDialog> {
   static const _shown = 6;
+
+  PackageRequestFeed get feed => widget.feed;
+  DateTime Function() get now => widget.now;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    feed.addListener(_closeWhenNothingWaits);
+  }
+
+  @override
+  void dispose() {
+    feed.removeListener(_closeWhenNothingWaits);
+    super.dispose();
+  }
+
+  /// Nothing waits any more (answered on another phone, or it became the
+  /// customer's turn): the pop-up closes instead of saying "0 customers are
+  /// waiting for your price" (seen on the simulator, 2026-12-16).
+  void _closeWhenNothingWaits() {
+    if (_closing || !mounted) return;
+    if (waitingForBusiness(feed.requests).isNotEmpty) return;
+    _closing = true;
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route == null) return;
+      if (route.isCurrent) {
+        Navigator.of(context).pop();
+      } else {
+        Navigator.of(context).removeRoute(route);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +345,7 @@ class _WaitingRow extends StatelessWidget {
     final who = request.senderName.trim().isEmpty
         ? l10n.wrqCustomer
         : request.senderName.trim();
-    final what = containerPiecesSummary(l10n, requestLinePieces(request));
+    final what = containerPiecesSummary(l10n, requestSummaryPieces(request));
     final label = [
       who,
       what,
@@ -354,6 +394,16 @@ class _WaitingRow extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                             color: AppColors.cobalt,
                           ),
+                        ),
+                      ),
+                    if (requestHasUnreadMessage(request))
+                      Text(
+                        l10n.rvmNewFromCustomer,
+                        key: Key('waiting-requests-message-${request.id}'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.errorRed,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     if (waited != null)

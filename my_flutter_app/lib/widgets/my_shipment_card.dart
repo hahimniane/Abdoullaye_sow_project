@@ -9,6 +9,7 @@ import '../utils/date_display.dart';
 import 'guest_tracking_lookup.dart'
     show guestTrackingServiceLabel, guestTrackingStageLabel;
 import 'package_request_widgets.dart' show requestStatusLabel;
+import 'to_us_request_block.dart' show ToUsRouteBadge;
 
 /// A tracking stage in the tracking page's own words; a package request in
 /// the request's.
@@ -25,6 +26,7 @@ String myShipmentStageText(AppLocalizations l10n, MyShipmentItem item) {
     l10n,
     item.serviceType ?? GuestTrackingServiceType.barrel,
     stage,
+    air: item.air,
   );
 }
 
@@ -46,7 +48,7 @@ String myShipmentServiceText(AppLocalizations l10n, MyShipmentItem item) {
   final service = item.serviceType;
   return service == null
       ? l10n.guestTrackingServiceLabel
-      : guestTrackingServiceLabel(l10n, service);
+      : guestTrackingServiceLabel(l10n, service, air: item.air);
 }
 
 /// One phone-account record (a package, a request, a parked car) as a card:
@@ -163,6 +165,10 @@ class MyShipmentCard extends StatelessWidget {
                     style: muted,
                   ),
                 ],
+                if (item.toUsOriginId.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  ToUsRouteBadge(originId: item.toUsOriginId),
+                ],
                 if (showComing && item.isReceiver) ...[
                   const SizedBox(height: 4),
                   Text(
@@ -216,6 +222,7 @@ class MyShipmentCard extends StatelessWidget {
                               item.serviceType ??
                                   GuestTrackingServiceType.container,
                               part.stage!,
+                              air: item.air,
                             ),
                           if (part.pieceCount > 0)
                             l10n.pcsPieceCount(part.pieceCount),

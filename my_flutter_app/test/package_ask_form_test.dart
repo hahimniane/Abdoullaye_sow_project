@@ -6,6 +6,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/request_steps.dart';
 
 /// Ask several businesses, the customer form: the customer's package-request screens as a signed-in customer meets
 /// them: the form step by step, its checks and refusals, the sent page,
@@ -181,6 +182,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await reachRequestPart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -188,6 +190,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
+  await reachRequestPart(tester, find.byKey(Key(key)));
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),
@@ -223,12 +226,24 @@ void main() {
       );
       expect(find.byKey(const Key('request-tick:$_baobabId')), findsOneWidget);
       expect(find.byKey(const Key('ask-select-all')), findsOneWidget);
-      expect(find.byKey(const Key('ask-selected-count')), findsOneWidget);
+      // No count anywhere a customer sees.
+      expect(find.byKey(const Key('ask-selected-count')), findsNothing);
       expect(find.byKey(const Key('ask-helper')), findsOneWidget);
-      // Two ticked: the ask flow, no day step.
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('request-compare-summary')))
+            .textSpan!
+            .toPlainText(),
+        'Sending to: Baobab Cargo, Conakry Express',
+      );
+      // Two ticked: the ask flow, no day screen (1.0.52).
+      await tapRequestNext(tester);
+      expect(find.text('Who sends? Who receives?'), findsOneWidget);
       expect(find.byKey(const Key('request-planned-day')), findsNothing);
       expect(find.byKey(const Key('ask-send')), findsOneWidget);
-      expect(find.byKey(const Key('ask-hidden-note')), findsOneWidget);
+      // Who sees what is said once: the trust line above Send.
+      expect(find.byKey(const Key('ask-hidden-note')), findsNothing);
+      expect(find.byKey(const Key('request-trust-line')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -237,13 +252,15 @@ void main() {
       (tester) async {
         await toCompare(tester);
         await _tap(tester, 'ask-select-all');
-        expect(find.byKey(const Key('ask-button-none')), findsOneWidget);
+        // Nobody ticked: Next waits (the one button of the screen).
+        expect(requestButtonEnabled('request-compare-next'), isFalse);
+        expect(find.byKey(const Key('ask-button-none')), findsNothing);
         expect(find.byKey(const Key('ask-send')), findsNothing);
         await _tap(tester, 'request-business:$_atlanticId');
         // One business: today's flow with its day.
+        await tapRequestNext(tester);
         expect(find.byKey(const Key('ask-send')), findsNothing);
         expect(find.byKey(const Key('request-planned-day')), findsOneWidget);
-        expect(find.byKey(const Key('request-send')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -251,6 +268,9 @@ void main() {
     testWidgets('French on a narrow phone', (tester) async {
       await toCompare(tester, locale: const Locale('fr'), width: 320);
       expect(find.byKey(const Key('ask-select-all')), findsOneWidget);
+      expect(find.text('Qui reçoit votre demande ?'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tapRequestNext(tester);
       expect(find.byKey(const Key('ask-send')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

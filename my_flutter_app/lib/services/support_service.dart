@@ -40,6 +40,20 @@ class SupportMessageWindow {
   final bool reachedLimit;
 }
 
+/// What `sendSupportMessage` is asked for a typed message.
+Map<String, Object?> supportMessagePayload({
+  required String caseId,
+  required String content,
+  required String language,
+  SupportReplyReference? replyTo,
+}) => {
+  'caseId': caseId,
+  'content': content,
+  'messageType': 'text',
+  'language': language,
+  if (replyTo != null) 'replyTo': replyTo.toJson(),
+};
+
 abstract interface class SupportRepository {
   Stream<List<SupportCase>> watchInbox({
     required SupportInboxScope scope,
@@ -72,11 +86,15 @@ abstract interface class SupportRepository {
     String priority = 'normal',
   });
 
+  /// [language] is the app's, 'en' or 'fr': a customer's tells staff how to
+  /// answer, the server ignores staff's.
+  ///
   /// Returns the server's `delivery` for a WhatsApp conversation (`sent` |
   /// `waiting` | `stopped` | `failed`), null for any other case.
   Future<String?> sendMessage({
     required String caseId,
     required String content,
+    required String language,
     SupportReplyReference? replyTo,
   });
 
@@ -322,14 +340,19 @@ class SupportService implements SupportRepository {
   Future<String?> sendMessage({
     required String caseId,
     required String content,
+    required String language,
     SupportReplyReference? replyTo,
   }) async {
-    final result = await _functions.httpsCallable('sendSupportMessage').call({
-      'caseId': caseId,
-      'content': content,
-      'messageType': 'text',
-      if (replyTo != null) 'replyTo': replyTo.toJson(),
-    });
+    final result = await _functions
+        .httpsCallable('sendSupportMessage')
+        .call(
+          supportMessagePayload(
+            caseId: caseId,
+            content: content,
+            language: language,
+            replyTo: replyTo,
+          ),
+        );
     return _delivery(result.data);
   }
 

@@ -11,7 +11,9 @@ import '../services/points_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
+import '../utils/root_navigation.dart';
 import '../widgets/points_celebration_dialogs.dart';
+import 'phone_verification_screen.dart' show PhoneVerificationArguments;
 
 export '../services/points_service.dart' show pointsLevelMins;
 
@@ -408,9 +410,19 @@ class PointsScreen extends StatefulWidget {
     this.service = const CallablePointsService(),
     this.launcher,
     this.celebrator,
+    this.verifyPhone,
+    this.openRoute,
   });
 
   final PointsService service;
+
+  /// Opens a "Ways to earn" row's page (Send a package, the profile) from
+  /// the root navigator; tests hand in their own.
+  final Future<void> Function(BuildContext context, String route)? openRoute;
+
+  /// Opens the phone check on this same account; tests hand in their own.
+  /// Defaults to the /verify-phone route.
+  final Future<void> Function(BuildContext context)? verifyPhone;
 
   /// Decides which pop-ups to show; tests hand in their own.
   final PointsCelebrator? celebrator;
@@ -432,6 +444,9 @@ class _PointsScreenState extends State<PointsScreen> {
   String? _codeError;
   String? _codeDone;
   bool _copied = false;
+  bool _howMore = false;
+  bool _needsPhone = false;
+  final _inviteKey = GlobalKey();
 
   @override
   void initState() {
@@ -479,6 +494,48 @@ class _PointsScreenState extends State<PointsScreen> {
     if (summary != null) await _celebrate(summary);
   }
 
+  /// Invite codes need a confirmed phone: confirm it on this same account
+  /// (no sign-out, owner 2026-12-20), then try the code again.
+  Future<void> _confirmPhone() async {
+    // From the root: this page is inside a tab, whose own navigator does not
+    // know /verify-phone and would land on the tab's first page instead.
+    final open =
+        widget.verifyPhone ??
+        (BuildContext c) => pushRootNamed<bool>(
+          c,
+          '/verify-phone',
+          arguments: const PhoneVerificationArguments(),
+        );
+    await open(context);
+    if (!mounted) return;
+    setState(() => _needsPhone = false);
+    await _applyCode();
+  }
+
+  /// A "Ways to earn" row: open where that is done, then read the points
+  /// again (a saved profile earns +50 at once).
+  Future<void> _openWay(String route) async {
+    // From the root: this page is inside a tab, whose own navigator would
+    // land on the tab's first page for a route it does not know.
+    final open =
+        widget.openRoute ??
+        (BuildContext c, String r) => pushRootNamed<void>(c, r);
+    await open(context, route);
+    if (mounted) unawaited(_refreshQuietly());
+  }
+
+  void _showInvite() {
+    final target = _inviteKey.currentContext;
+    if (target == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
   Future<void> _applyCode() async {
     final code = _codeController.text.trim();
     if (code.isEmpty || _applying) return;
@@ -498,7 +555,10 @@ class _PointsScreenState extends State<PointsScreen> {
       unawaited(_refreshQuietly());
     } on PointsInviteFailure catch (e) {
       if (!mounted) return;
-      setState(() => _codeError = pointsInviteErrorText(l10n, e.reason));
+      setState(() {
+        _codeError = pointsInviteErrorText(l10n, e.reason);
+        _needsPhone = e.reason == PointsInviteFailureReason.phoneRequired;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _codeError = l10n.pointsInviteErrOther);
@@ -601,7 +661,10 @@ class _PointsScreenState extends State<PointsScreen> {
         _badges(l10n, s, locale),
         const SizedBox(height: 18),
         _ways(l10n, s),
-        if (s.hasInviteCode) ...[const SizedBox(height: 18), _invite(l10n, s)],
+        if (s.hasInviteCode) ...[
+          const SizedBox(height: 18),
+          KeyedSubtree(key: _inviteKey, child: _invite(l10n, s)),
+        ],
         if (s.canUseInviteCode || (_codeDone != null && !s.invitedBy)) ...[
           const SizedBox(height: 18),
           _whoInvited(l10n),
@@ -816,15 +879,27 @@ class _PointsScreenState extends State<PointsScreen> {
           l10n.pointsBadgesTitle,
           trailing: l10n.pointsBadgesCount(s.unlockedBadges, s.badges.length),
         ),
-        GridView.count(
-          crossAxisCount: 4,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.72,
-          children: [for (final b in s.badges) _badgeTile(l10n, s, b, locale)],
-        ),
+        // Rows of four that grow to their tallest tile: a two-line badge
+        // name (or large text) must never cut off the line under it, which
+        // a fixed-ratio grid did.
+        for (var i = 0; i < s.badges.length; i += 4) ...[
+          if (i > 0) const SizedBox(height: 8),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = i; j < i + 4; j++) ...[
+                  if (j > i) const SizedBox(width: 8),
+                  Expanded(
+                    child: j < s.badges.length
+                        ? _badgeTile(l10n, s, s.badges[j], locale)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -906,33 +981,49 @@ class _PointsScreenState extends State<PointsScreen> {
   }
 
   Widget _ways(AppLocalizations l10n, PointsSummary s) {
+    // A row with somewhere to go opens it (owner 12/22); one already done,
+    // Join and Rate (after a delivery) have nowhere to go.
     final rows = <_Way>[
       _Way(
         l10n.pointsWaySend,
         l10n.pointsWaySendSub,
         l10n.pointsWaySendPts,
         false,
+        id: 'send',
+        onTap: () => _openWay('/package-request'),
       ),
       _Way(
         l10n.pointsWayJoin,
         s.welcomeDone ? l10n.pointsWayDone : '',
         '+100',
         s.welcomeDone,
+        id: 'join',
       ),
       _Way(
         l10n.pointsWayFirst,
         s.firstPackageDone ? l10n.pointsWayDone : '',
         '+100',
         s.firstPackageDone,
+        id: 'first',
+        onTap: s.firstPackageDone ? null : () => _openWay('/package-request'),
       ),
       _Way(
         l10n.pointsWayProfile,
         s.profileDone ? l10n.pointsWayDone : '',
         '+50',
         s.profileDone,
+        id: 'profile',
+        onTap: s.profileDone ? null : () => _openWay('/account-profile'),
       ),
-      _Way(l10n.pointsWayInvite, l10n.pointsWayInviteSub, '+200', false),
-      _Way(l10n.pointsWayReview, '', '+25', false),
+      _Way(
+        l10n.pointsWayInvite,
+        l10n.pointsWayInviteSub,
+        '+200',
+        false,
+        id: 'invite',
+        onTap: s.hasInviteCode ? _showInvite : null,
+      ),
+      _Way(l10n.pointsWayReview, '', '+25', false, id: 'review'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -940,58 +1031,76 @@ class _PointsScreenState extends State<PointsScreen> {
         _sectionTitle(l10n.pointsWaysTitle),
         Container(
           decoration: _cardDecoration,
-          child: Column(
-            children: [
-              for (var i = 0; i < rows.length; i++)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    border: i == 0
-                        ? null
-                        : const Border(
-                            top: BorderSide(color: AppColors.hairline),
-                          ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              rows[i].name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+          // The rows' tap ripple shows on the card, inside its corners.
+          child: Material(
+            type: MaterialType.transparency,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  InkWell(
+                    key: Key('points-way-${rows[i].id}'),
+                    onTap: rows[i].onTap,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        border: i == 0
+                            ? null
+                            : const Border(
+                                top: BorderSide(color: AppColors.hairline),
                               ),
-                            ),
-                            if (rows[i].sub.isNotEmpty)
-                              Text(
-                                rows[i].sub,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.muted,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  rows[i].name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
+                                if (rows[i].sub.isNotEmpty)
+                                  Text(
+                                    rows[i].sub,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.muted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            rows[i].pts,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: rows[i].done
+                                  ? AppColors.muted
+                                  : AppColors.cobalt,
+                            ),
+                          ),
+                          if (rows[i].onTap != null) ...[
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.chevron_right,
+                              size: 20,
+                              color: AppColors.muted,
+                            ),
                           ],
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        rows[i].pts,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: rows[i].done
-                              ? AppColors.muted
-                              : AppColors.cobalt,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -1130,6 +1239,19 @@ class _PointsScreenState extends State<PointsScreen> {
                 key: const Key('points-code-error'),
                 style: const TextStyle(color: AppColors.errorRed),
               ),
+              if (_needsPhone) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    key: const Key('points-code-verify-phone'),
+                    onPressed: _applying ? null : _confirmPhone,
+                    icon: const Icon(Icons.verified_user_outlined),
+                    label: Text(l10n.pointsInviteVerifyPhone),
+                  ),
+                ),
+              ],
             ],
             const SizedBox(height: 12),
             SizedBox(
@@ -1233,106 +1355,402 @@ class _PointsScreenState extends State<PointsScreen> {
     );
   }
 
+  /// Pictures first, few words (owner 2026-12-20, Claude Design canvas
+  /// "Laawol points page redesign"). The long explanations sit behind More.
   Widget _howItWorks(AppLocalizations l10n, String locale) {
-    Widget block(String title, String body) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+    Widget panel({required Key key, required List<Widget> children}) =>
+        Container(
+          key: key,
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+          decoration: _cardDecoration,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          ),
+        );
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: AppColors.muted,
+        ),
+      ),
+    );
+    Widget step(
+      IconData icon,
+      Color ground,
+      Color ink,
+      String label, {
+      bool strong = false,
+    }) => Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 2),
-          Text(body, style: const TextStyle(color: AppColors.muted)),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(color: ground, shape: BoxShape.circle),
+            child: Icon(icon, size: 32, color: ink),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.25,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w700,
+              color: strong ? AppColors.cobalt : AppColors.ink,
+            ),
+          ),
         ],
       ),
     );
-    Widget line(String left, String right) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Expanded(child: Text(left)),
-          Text(right, style: const TextStyle(fontWeight: FontWeight.w700)),
-        ],
-      ),
-    );
-    return Container(
-      key: const Key('points-how-it-works'),
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration,
+    Widget medal(PointsLevel level) => Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.pointsHowTitle,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          block(l10n.pointsHowEarnTitle, l10n.pointsHowEarnBody),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              l10n.pointsHowChangeBody,
-              style: const TextStyle(color: AppColors.muted),
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppColors.paper,
+              shape: BoxShape.circle,
+              border: Border.all(color: _levelColor(level), width: 4),
             ),
-          ),
-          Text(
-            l10n.pointsHowLevelsTitle,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          for (final level in PointsLevel.values)
-            line(
-              pointsLevelName(l10n, level),
-              l10n.pointsLevelFrom(pointsLevelMins[level]!),
+            child: Icon(
+              Icons.star_rounded,
+              size: 26,
+              color: _levelColor(level),
             ),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              l10n.pointsHowLevelsNote,
-              style: const TextStyle(color: AppColors.muted),
-            ),
-          ),
-          Text(
-            l10n.pointsHowBonusTitle,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          line(l10n.pointsWayJoin, '+100'),
-          line(l10n.pointsWayFirst, '+100'),
-          line(l10n.pointsWayProfile, '+50'),
-          line(l10n.pointsWayInvite, '+200'),
-          line(l10n.pointsWayReview, '+25'),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              l10n.pointsHowBonusFriendNote,
-              style: const TextStyle(color: AppColors.muted),
-            ),
-          ),
-          block(l10n.pointsHowBadgesTitle, l10n.pointsHowBadgesBody),
-          Text(l10n.pointsComingSoon),
-          const SizedBox(height: 12),
-          Text(
-            l10n.pointsDisclaimer,
-            key: const Key('points-disclaimer'),
-            style: const TextStyle(color: AppColors.muted),
           ),
           const SizedBox(height: 6),
           Text(
-            l10n.pointsHowNoCredit,
-            style: const TextStyle(color: AppColors.muted),
+            pointsLevelName(l10n, level),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+          ),
+          Text(
+            pointsNumber(pointsLevelMins[level]!, locale),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.muted,
+            ),
           ),
         ],
       ),
+    );
+    final bonuses = <(IconData, String, String)>[
+      (Icons.person_outline, '+100', l10n.pointsWayJoin),
+      (Icons.inventory_2_outlined, '+100', l10n.pointsWayFirst),
+      (Icons.badge_outlined, '+50', l10n.pointsHowBonusProfile),
+      (Icons.group_outlined, '+200', l10n.pointsWayInvite),
+      (Icons.star_outline_rounded, '+25', l10n.pointsHowBonusReview),
+      (Icons.workspace_premium_outlined, '8', l10n.pointsHowBadgesToUnlock),
+    ];
+    Widget bonusCard((IconData, String, String) b) => Container(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.hairline),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  color: AppColors.mist,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(b.$1, size: 22, color: AppColors.cobalt),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      b.$2,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.sage,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            b.$3,
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+    final fine = <String>[
+      l10n.pointsHowEarnBody,
+      l10n.pointsHowChangeBody,
+      l10n.pointsHowLevelsNote,
+      l10n.pointsHowBonusFriendNote,
+      l10n.pointsHowBadgesBody,
+      l10n.pointsComingSoon,
+      l10n.pointsHowNoCredit,
+    ];
+    return Column(
+      key: const Key('points-how-it-works'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(l10n.pointsHowTitle),
+        panel(
+          key: const Key('points-how-earn'),
+          children: [
+            heading(l10n.pointsHowEarnShort),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                step(
+                  Icons.inventory_2_outlined,
+                  AppColors.mist,
+                  AppColors.cobalt,
+                  l10n.pointsHowStepSend,
+                ),
+                const SizedBox(width: 8),
+                step(
+                  Icons.check_circle_outline,
+                  const Color(0xFFE6F4E6),
+                  AppColors.sage,
+                  l10n.pointsHowStepDelivered,
+                ),
+                const SizedBox(width: 8),
+                step(
+                  Icons.star_rounded,
+                  AppColors.cobalt,
+                  AppColors.saffron,
+                  l10n.pointsHowStepEarn,
+                  strong: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.cobalt,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.pointsHowExample,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    l10n.pointsHowExamplePts,
+                    style: const TextStyle(
+                      color: AppColors.saffron,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        panel(
+          key: const Key('points-how-levels'),
+          children: [
+            heading(l10n.pointsHowLevelsTitle),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final level in PointsLevel.values) ...[
+                  if (level.index > 0) const SizedBox(width: 6),
+                  medal(level),
+                ],
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.parchment,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.arrow_upward_rounded,
+                    size: 20,
+                    color: AppColors.sage,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      l10n.pointsHowNeverDown,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        panel(
+          key: const Key('points-how-bonus'),
+          children: [
+            heading(l10n.pointsHowBonusTitle),
+            for (var i = 0; i < bonuses.length; i += 2) ...[
+              if (i > 0) const SizedBox(height: 10),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: bonusCard(bonuses[i])),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: i + 1 < bonuses.length
+                          ? bonusCard(bonuses[i + 1])
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 16),
+        Container(
+          width: double.infinity,
+          decoration: _cardDecoration,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                key: const Key('points-how-more'),
+                onTap: () => setState(() => _howMore = !_howMore),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _howMore ? l10n.pointsHowLess : l10n.pointsHowMore,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.cobalt,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        _howMore
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        color: AppColors.cobalt,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_howMore)
+                Padding(
+                  key: const Key('points-how-fine-print'),
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in fine)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 7, right: 8),
+                                child: Icon(
+                                  Icons.circle,
+                                  size: 5,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  line,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    height: 1.45,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          l10n.pointsDisclaimer,
+          key: const Key('points-disclaimer'),
+          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+      ],
     );
   }
 }
 
 class _Way {
-  const _Way(this.name, this.sub, this.pts, this.done);
+  const _Way(
+    this.name,
+    this.sub,
+    this.pts,
+    this.done, {
+    required this.id,
+    this.onTap,
+  });
   final String name;
   final String sub;
   final String pts;
   final bool done;
+  final String id;
+
+  /// Null: the row has nowhere to go and is not tappable.
+  final VoidCallback? onTap;
 }

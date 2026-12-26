@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/screens/business_requests_screen.dart';
@@ -143,7 +144,13 @@ void main() {
       await open(tester);
       expect(find.text('Needs estimate · 2'), findsOneWidget);
       expect(find.text('Waiting for customer · 1'), findsOneWidget);
-      expect(find.text('Bring it in · Brings it Sat, Oct 24'), findsWidgets);
+      // Staff read how it comes about the customer (owner 12/22), not in
+      // the customer's own words ("Bring it in").
+      expect(
+        find.text('Customer drops it off · Brings it Sat, Oct 24'),
+        findsWidgets,
+      );
+      expect(find.textContaining('Bring it in'), findsNothing);
       expect(find.text('Mariama is writing the estimate'), findsOneWidget);
       expect(find.text('Customer not reachable on WhatsApp'), findsOneWidget);
       // Said the way a line's pieces are (phase 1's containerPiecesSummary).
@@ -186,7 +193,32 @@ void main() {
       expect(find.text('À estimer · 2'), findsOneWidget);
       expect(find.text('En attente du client · 1'), findsOneWidget);
       expect(find.text('Mariama rédige l’estimation'), findsOneWidget);
+      expect(
+        find.textContaining('Le client le dépose sur place'),
+        findsWidgets,
+      );
+      expect(find.textContaining('Je le dépose'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a collection reads as a pickup from the customer', (
+      tester,
+    ) async {
+      final collect = _req('a', 'new', {
+        'handoff': 'collect',
+        'pickup': {
+          'address': '9 Elm St, Bronx',
+          'date': '2026-10-25',
+          'window': 'evening',
+          'note': '',
+        },
+      });
+      await open(tester, list: [collect]);
+      expect(find.textContaining('Pickup from the customer'), findsOneWidget);
+      expect(find.textContaining('Collect from me'), findsNothing);
+      await open(tester, list: [collect], locale: const Locale('fr'));
+      expect(find.textContaining('Collecte chez le client'), findsOneWidget);
+      expect(find.textContaining('Venez le chercher'), findsNothing);
     });
   });
 
@@ -215,6 +247,147 @@ void main() {
       );
       return fake;
     }
+
+    testWidgets('three boxes are priced each or all together', (tester) async {
+      final boxes = _req('a', 'new', {
+        'pieces': [
+          {'id': 'p1', 'kind': 'barrel', 'estimateCents': 12000},
+          {
+            'id': 'p2',
+            'kind': 'box',
+            'boxSize': 'large',
+            'description': '3 × Large box',
+          },
+        ],
+      });
+      final fake = await open(tester, boxes);
+      // The choice names the count, and a business thinks per box first.
+      expect(find.text('Each'), findsOneWidget);
+      expect(find.text('All 3 together'), findsOneWidget);
+      expect(find.text('Price for 1 (\$)'), findsOneWidget);
+      expect(find.byKey(const Key('estimate-row-mode:p1')), findsNothing);
+      await _type(tester, 'estimate-price:p2', '40');
+      expect(
+        tester.widget<Text>(find.byKey(const Key('estimate-row-sum:p2'))).data,
+        '3 × \$40.00 = \$120.00',
+      );
+      // The same number for the whole line: nothing is multiplied.
+      await tester.tap(find.text('All 3 together'));
+      await tester.pumpAndSettle();
+      expect(find.text('Price for all 3 (\$)'), findsOneWidget);
+      expect(find.byKey(const Key('estimate-row-sum:p2')), findsNothing);
+      await tester.tap(find.text('Each'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'estimate-send');
+      expect(fake.of('sendPackageEstimate').single['pieces'], [
+        {'id': 'p1', 'cents': 12000},
+        {'id': 'p2', 'cents': 12000},
+      ]);
+    });
+
+    testWidgets('a saved line total reopens per box when it divides', (
+      tester,
+    ) async {
+      final boxes = _req('a', 'estimate_sent', {
+        'pieces': [
+          {'id': 'p1', 'kind': 'barrel', 'estimateCents': 12000},
+          {
+            'id': 'p2',
+            'kind': 'box',
+            'boxSize': 'large',
+            'description': '3 × Large box',
+            'estimateCents': 12000,
+          },
+        ],
+        'estimate': _estimate(1, 24000),
+        'version': 1,
+      });
+      await open(tester, boxes);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('estimate-price:p2')))
+            .controller!
+            .text,
+        '40',
+      );
+      expect(find.text('Price for 1 (\$)'), findsOneWidget);
+    });
+
+    for (final (locale, phone, value, goods) in const [
+      (
+        Locale('en'),
+        'Phone (iPhone 13) · second hand · bought for \$600',
+        'Price it on the value.',
+        'Clothes',
+      ),
+      (
+        Locale('fr'),
+        'Téléphone (iPhone 13) · d’occasion · acheté \$600',
+        'Fixez le prix selon la valeur.',
+        'Vêtements',
+      ),
+    ]) {
+      testWidgets('an air package is read line by line, in the reader\'s '
+          'language (${locale.languageCode})', (tester) async {
+        await open(
+          tester,
+          _req('a', 'new', {
+            'pieces': [
+              {
+                'id': 'p1',
+                'kind': 'box',
+                'description': 'the words of the customer',
+                'inside': {
+                  'electronics': [
+                    {
+                      'id': 'phone',
+                      'quantity': 1,
+                      'paidCents': 60000,
+                      'model': 'iPhone 13',
+                      'condition': 'used',
+                    },
+                  ],
+                  'goods': ['clothes'],
+                },
+              },
+            ],
+          }),
+          locale: locale,
+          width: 375,
+        );
+        expect(find.text(phone), findsOneWidget);
+        expect(find.text(value), findsOneWidget);
+        expect(find.text(goods), findsOneWidget);
+        expect(
+          find.text(
+            locale.languageCode == 'fr'
+                ? 'Voir le prix d’aujourd’hui'
+                : 'See today’s price',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('the words of the customer'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the choice reads in French on a narrow phone', (tester) async {
+      final boxes = _req('a', 'new', {
+        'pieces': [
+          {
+            'id': 'p1',
+            'kind': 'box',
+            'boxSize': 'large',
+            'description': '3 × Grande boîte',
+          },
+        ],
+      });
+      await open(tester, boxes, locale: const Locale('fr'), width: 320);
+      expect(find.text('Chacun'), findsOneWidget);
+      expect(find.text('Les 3 ensemble'), findsOneWidget);
+      expect(find.text('Prix pour 1 (\$)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('takes the lock, prefills the barrel, sends every price',
         (tester) async {
@@ -265,8 +438,17 @@ void main() {
         service: fake,
       );
       await _type(tester, 'estimate-price:p2', '80');
+      // Every higher price says why (docs/REQUEST_FIXES.md §2), as on the
+      // website; nothing goes out without it.
       await _tap(tester, 'estimate-send');
-      expect(fake.of('sendPackageEstimate').single['baseVersion'], 1);
+      expect(fake.of('sendPackageEstimate'), isEmpty);
+      await _tap(tester, 'estimate-raise-reason');
+      await tester.tap(find.text('Bigger or heavier than I thought').last);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'estimate-send');
+      final sent = fake.of('sendPackageEstimate').single;
+      expect(sent['baseVersion'], 1);
+      expect(sent['raise'], {'reason': 'bigger'});
       expect(
         find.text(
           'Estimate sent. The total went up, so the customer must confirm again.',
@@ -392,7 +574,7 @@ void main() {
         width: 320,
       );
       expect(find.text('Envoyer l’estimation sur WhatsApp'), findsOneWidget);
-      expect(find.text('Frais de ramassage (\$, facultatif)'), findsOneWidget);
+      expect(find.text('Frais de collecte (\$, facultatif)'), findsOneWidget);
       await _tap(tester, 'estimate-send');
       expect(find.text('Indiquez un prix.'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -401,6 +583,39 @@ void main() {
     // docs/PRICE_CLARITY.md: list price vs quoted, Free, a quoted line's
     // normal price, one price for everything.
     group('price clarity', () {
+      testWidgets('the normal price label is not cut on a phone (owner 12/19)',
+          (tester) async {
+        for (final locale in const [Locale('en'), Locale('fr')]) {
+          await open(tester, _req('a', 'new'), locale: locale, width: 375);
+          final field = find.byKey(const Key('estimate-normal:p2'));
+          expect(field, findsOneWidget);
+          expect(tester.getSize(field).width, greaterThan(280));
+          expect(tester.takeException(), isNull);
+        }
+      });
+
+      // Owner 12/22: still cut on a small phone. The label wraps, never "...".
+      testWidgets('the normal price label wraps whole on a 320 px phone', (
+        tester,
+      ) async {
+        for (final (locale, label) in const [
+          (Locale('en'), r'Normal price ($, optional)'),
+          (Locale('fr'), r'Prix normal ($, facultatif)'),
+        ]) {
+          await open(tester, _req('a', 'new'), locale: locale, width: 320);
+          final text = find.descendant(
+            of: find.byKey(const Key('estimate-normal:p2')),
+            matching: find.text(label),
+          );
+          expect(text, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: text, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse);
+          expect(tester.takeException(), isNull);
+        }
+      });
+
       testWidgets('tags each line; a normal price shows the discount',
           (tester) async {
         final fake = await open(tester, _req('a', 'new'));

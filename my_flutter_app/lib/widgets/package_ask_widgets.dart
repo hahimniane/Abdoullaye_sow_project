@@ -7,6 +7,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../l10n/app_localizations.dart';
 import '../services/eastern_clock.dart' show easternWallAsLocal;
 import '../services/package_asks.dart';
@@ -16,6 +17,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
+import 'customer_language_tag.dart';
 import 'package_request_widgets.dart';
 
 // ---------------------------------------------------------------------------
@@ -29,6 +31,31 @@ String askMomentText(DateTime instant, String locale) {
   final wall = easternWallAsLocal(instant);
   return '${displayWeekdayMonthDay(wall, locale)}, ${displayTime(wall, locale)}';
 }
+
+/// What a company is called on the customer's page: "A company" while it only
+/// asked something and its name is kept back (docs/HIDE_BUSINESS_NAMES.md).
+String askOfferName(AppLocalizations l10n, AskOffer offer) =>
+    offer.anonymous ? l10n.hbnCompany : offer.businessName;
+
+/// "You can choose until Wed, Nov 4." A short French month ends in a period
+/// of its own ("4 nov."), so the sentence never shows two.
+String askChooseUntilText(
+  AppLocalizations l10n,
+  DateTime endsAt,
+  String locale,
+) {
+  final text = l10n.hbnChooseUntil(askDayText(endsAt, locale));
+  return text.endsWith('..') ? text.substring(0, text.length - 1) : text;
+}
+
+/// "This price is for the packages only, not the car.", '' when the company
+/// was asked for everything.
+String askLeftOutText(AppLocalizations l10n, AskOffer offer) =>
+    switch (offer.leftOut) {
+      'cars' => l10n.hbnLeftCars,
+      'packages' => l10n.hbnLeftPackages,
+      _ => '',
+    };
 
 /// "Fri, Dec 4" in the shop's clock.
 String askDayText(DateTime instant, String locale) =>
@@ -102,7 +129,11 @@ class AskOpenBlock extends StatelessWidget {
             RequestBadge(
               key: const Key('ask-open-to'),
               icon: Icons.groups_outlined,
-              label: l10n.askOpenTo(ask.count),
+              // One company alone is asked: never "1 businesses", and it is
+              // not told that it is alone (docs/HIDE_BUSINESS_NAMES.md).
+              label: ask.count == 1
+                  ? l10n.hbnPriceRequest
+                  : l10n.askOpenTo(ask.count),
             ),
             if (askListPriceSent(request))
               RequestBadge(
@@ -111,6 +142,8 @@ class AskOpenBlock extends StatelessWidget {
                 label: l10n.askListPriceSent,
                 color: AppColors.sage,
               ),
+            if (request.customerLanguage.isNotEmpty)
+              CustomerLanguageTag(language: request.customerLanguage),
           ],
         ),
         if (showArea && ask.areaLabel.isNotEmpty)
@@ -253,9 +286,14 @@ class AskChosenPill extends StatelessWidget {
 
 /// The questions asked of the customer and what they answered.
 class AskQuestionsBlock extends StatelessWidget {
-  const AskQuestionsBlock({super.key, required this.questions});
+  const AskQuestionsBlock({
+    super.key,
+    required this.questions,
+    this.languageCode = 'en',
+  });
 
   final List<RequestAskQuestion> questions;
+  final String languageCode;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +312,7 @@ class AskQuestionsBlock extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    q.text,
+                    q.textFor(languageCode),
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -283,8 +321,10 @@ class AskQuestionsBlock extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    q.answered
+                    q.answer.isNotEmpty
                         ? l10n.askQuestionAnswer(q.answer)
+                        : q.answered
+                        ? l10n.rfxCustomerSentPhoto
                         : l10n.askQuestionWaiting,
                     key: Key('ask-question-state:${q.id}'),
                     style: TextStyle(
@@ -298,6 +338,215 @@ class AskQuestionsBlock extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// The questions asked about one item, on its line of the price form
+/// (docs/REQUEST_FIXES.md §1): what was asked, the answer, the photo.
+class ItemQuestionLines extends StatelessWidget {
+  const ItemQuestionLines({
+    super.key,
+    required this.questions,
+    this.languageCode = 'en',
+  });
+
+  final List<RequestAskQuestion> questions;
+  final String languageCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    const small = TextStyle(fontSize: 13, height: 1.3, color: AppColors.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final q in questions)
+          Container(
+            key: Key('item-question:${q.id}'),
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: AppSpacing.sm),
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.paper,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+              border: Border.all(color: AppColors.rule),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.rfxYouAsked(q.textFor(languageCode)),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.3,
+                    color: AppColors.ink,
+                  ),
+                ),
+                if (q.answer.isNotEmpty)
+                  Text(l10n.rfxCustomerAnswered(q.answer), style: small),
+                if (q.photoAtMs != null)
+                  Text(l10n.rfxCustomerSentPhoto, style: small),
+                if (!q.answered) Text(l10n.rfxNoAnswerYet, style: small),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// What "Ask about this item" sends: the ready questions ticked and the
+/// business's own words.
+class ItemQuestionDraft {
+  const ItemQuestionDraft({required this.asks, this.text = ''});
+
+  final Set<String> asks;
+  final String text;
+}
+
+/// Null when the draft can be sent; else the server's code.
+String? itemQuestionProblem(ItemQuestionDraft draft) {
+  final words = draft.text.trim();
+  if (draft.asks.isEmpty && words.isEmpty) return 'question_required';
+  if (words.length > askQuestionMax) return 'text_too_long';
+  if (askTextHasContact(words)) return 'ask_no_contact';
+  return null;
+}
+
+/// "Ask about this item": ready questions to tap, optional words. Answers
+/// the draft, or null when dismissed.
+Future<ItemQuestionDraft?> askAboutRequestItem(
+  BuildContext context, {
+  required String itemName,
+}) => showDialog<ItemQuestionDraft>(
+  context: context,
+  builder: (_) => _ItemQuestionDialog(itemName: itemName),
+);
+
+class _ItemQuestionDialog extends StatefulWidget {
+  const _ItemQuestionDialog({required this.itemName});
+
+  final String itemName;
+
+  @override
+  State<_ItemQuestionDialog> createState() => _ItemQuestionDialogState();
+}
+
+class _ItemQuestionDialogState extends State<_ItemQuestionDialog> {
+  final _controller = TextEditingController();
+  Set<String> _asks = {};
+  String _error = '';
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final l10n = AppLocalizations.of(context)!;
+    final draft = ItemQuestionDraft(asks: _asks, text: _controller.text);
+    final problem = itemQuestionProblem(draft);
+    if (problem != null) {
+      setState(
+        () => _error = problem == 'question_required'
+            ? l10n.rfxErrChooseQuestion
+            : requestReasonText(l10n, problem) ?? l10n.prqErrGeneric,
+      );
+      return;
+    }
+    Navigator.of(context).pop(draft);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    String label(String code) => switch (code) {
+      'what' => l10n.rfxAskWhat,
+      'photo' => l10n.rfxAskPhoto,
+      'count' => l10n.rfxAskCount,
+      _ => l10n.rfxAskSize,
+    };
+    return AlertDialog(
+      title: Text(l10n.rfxAskAboutItem),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.itemName,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.rfxQuestionLede,
+              style: const TextStyle(fontSize: 14, color: AppColors.ink),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final code in requestQuestionAsks)
+                  FilterChip(
+                    key: Key('item-question-ask:$code'),
+                    label: Text(label(code)),
+                    selected: _asks.contains(code),
+                    onSelected: (on) => setState(() {
+                      _asks = {..._asks};
+                      on ? _asks.add(code) : _asks.remove(code);
+                      _error = '';
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              key: const Key('item-question-field'),
+              controller: _controller,
+              maxLength: askQuestionMax,
+              minLines: 1,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) {
+                if (_error.isNotEmpty) setState(() => _error = '');
+              },
+              decoration: InputDecoration(
+                labelText: l10n.rfxOwnWords,
+                counterText: '',
+                errorText: _error.isEmpty ? null : _error,
+                errorMaxLines: 3,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.rfxQuestionHint,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.3,
+                color: AppColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const Key('item-question-send'),
+          onPressed: _send,
+          child: Text(l10n.rfxSendQuestion),
+        ),
       ],
     );
   }
@@ -416,7 +665,11 @@ class AskOutcomeCard extends StatelessWidget {
             [
               requestPiecesSummary(l10n, countRequestPieces(request)),
               if (request.destinationCountryName.isNotEmpty)
-                request.destinationCountryName,
+                localizedCountryNameById(
+                  request.destinationCountryId,
+                  request.destinationCountryName,
+                  Localizations.localeOf(context),
+                ),
               request.code,
             ].where((s) => s.isNotEmpty).join(' · '),
             style: const TextStyle(fontSize: 12.5, color: AppColors.muted),

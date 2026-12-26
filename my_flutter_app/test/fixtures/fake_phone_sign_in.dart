@@ -21,6 +21,17 @@ class FakePhoneSignIn implements PhoneSignInClient {
     lastTwo: '00',
   );
 
+  /// What codeStatus answers (the next ones, then the last repeats).
+  final statuses = <WhatsAppDelivery>[];
+  int statusPolls = 0;
+
+  @override
+  Future<WhatsAppDelivery> codeStatus(String challengeId) async {
+    statusPolls += 1;
+    if (statuses.isEmpty) return WhatsAppDelivery.pending;
+    return statuses.length > 1 ? statuses.removeAt(0) : statuses.first;
+  }
+
   Object? verifyError;
   PhoneCodeVerified verifyAnswer = const PhoneCodeVerified(
     customToken: 'token',
@@ -31,6 +42,13 @@ class FakePhoneSignIn implements PhoneSignInClient {
   String? smsPhone;
   ValueChanged<PhoneVerificationSession>? smsCodeSent;
   final smsCodes = <String>[];
+  bool Function()? smsShouldComplete;
+  Future<void> Function()? smsOnSignedIn;
+  ValueChanged<Object>? smsOnFailed;
+
+  /// When set, completeSmsSignIn waits for it (then throws [smsCompleteError]).
+  Completer<void>? smsCompleteGate;
+  Object? smsCompleteError;
 
   @override
   Future<PhoneLoginChallenge> requestCode(PhoneCodeRequest request) async {
@@ -70,6 +88,9 @@ class FakePhoneSignIn implements PhoneSignInClient {
     smsStarts += 1;
     smsPhone = phoneNumber;
     smsCodeSent = onCodeSent;
+    smsShouldComplete = shouldCompleteAutomaticSignIn;
+    smsOnSignedIn = onSignedIn;
+    smsOnFailed = onFailed;
   }
 
   @override
@@ -78,5 +99,9 @@ class FakePhoneSignIn implements PhoneSignInClient {
     required String smsCode,
   }) async {
     smsCodes.add('$verificationId:$smsCode');
+    final gate = smsCompleteGate;
+    if (gate != null) await gate.future;
+    final error = smsCompleteError;
+    if (error != null) throw error;
   }
 }

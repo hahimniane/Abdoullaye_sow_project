@@ -9,11 +9,15 @@ import '../l10n/app_localizations.dart';
 import '../screens/containers_screen.dart' show containerErrorText;
 import '../services/container_manifest.dart' show containerRefusalCodes;
 import '../services/business_price_list.dart' show priceLbText;
+import '../services/package_cars.dart';
 import '../services/package_price_list.dart' show unitOf;
 import '../services/package_coming_today.dart' show requestWindowTextOf;
 import '../services/package_price_list.dart' show priceCategoryOf;
 import '../services/estimate_display.dart';
+import '../services/package_asks.dart' show AskPriceRaise;
 import '../services/package_request_service.dart';
+import '../services/package_inside.dart' show InsideView;
+import '../services/package_per_kg.dart' show PerKgOffer;
 import '../services/package_requests.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -21,6 +25,8 @@ import '../utils/date_display.dart';
 import 'app_back_button.dart';
 import 'box_size_widgets.dart' show boxPieceLabel;
 import 'lot_sheets.dart';
+import 'package_inside_picker.dart' show insideName;
+import 'per_kg_widgets.dart';
 import 'price_clarity.dart';
 import 'proof_refusal_text.dart';
 
@@ -32,14 +38,26 @@ String requestPieceKindLabel(AppLocalizations l10n, String kind) =>
     switch (kind) {
       requestPieceBarrel => l10n.prqKindBarrel,
       requestPieceBox => l10n.prqKindBox,
+      requestPieceCar => l10n.odrCarTitle,
       _ => l10n.prqKindOther,
     };
 
 IconData requestPieceKindIcon(String kind) => switch (kind) {
   requestPieceBarrel => Icons.propane_tank_outlined,
   requestPieceBox => Icons.inventory_2_outlined,
+  requestPieceCar => Icons.directions_car_outlined,
   _ => Icons.category_outlined,
 };
+
+/// The fixed words of a car summary, in the reader's language.
+CarWords carWords(AppLocalizations l10n) => CarWords(
+  car: l10n.odrCarTitle,
+  runsYes: l10n.odrRunsYesShort,
+  runsNo: l10n.odrRunsNoShort,
+  vin: l10n.odrVinLine('{vin}'),
+  open: l10n.odrTransportOpen,
+  enclosed: l10n.odrTransportEnclosed,
+);
 
 /// What a piece is, in a word or the customer's own.
 String requestPieceTitle(AppLocalizations l10n, RequestPiece piece) =>
@@ -95,13 +113,64 @@ String requestPieceListTitle(
   return requestPieceTitle(l10n, piece);
 }
 
+/// A piece the customer is about to send, in the customer's language: "2 ×
+/// Phone", "Clothes · 50 lb", "Medium box", "Barrel". The sent screen lists
+/// them; a car is listed by its own summary line, not here.
+String requestDraftPieceTitle(
+  AppLocalizations l10n,
+  RequestPieceDraft piece,
+  String languageCode,
+) {
+  final count = piece.quantity ?? 1;
+  if (piece.isItem) {
+    return count > 1 ? '$count × ${piece.label}' : piece.label;
+  }
+  if (piece.isByWeight) {
+    final category = priceCategoryOf(piece.categoryId);
+    final weight = piece.weightLb;
+    if (category != null && weight != null) {
+      return '${category.label(languageCode)} · ${priceLbText(weight)} '
+          '${piece.weightUnit == 'kg' ? 'kg' : 'lb'}';
+    }
+  }
+  if (piece.isBox) {
+    final label = boxPieceLabel(l10n, piece.boxSize);
+    return count > 1 ? l10n.boxQuantityLine(count, label) : label;
+  }
+  // Air: what is inside ("Phone, Clothes"), never only "Other".
+  final inside = InsideView.from(piece.inside);
+  final label = piece.description.trim().isNotEmpty
+      ? piece.description.trim()
+      : inside != null
+      ? inside.names((id) => insideName(l10n, id))
+      : requestPieceKindLabel(l10n, piece.kind);
+  return count > 1 ? '$count × $label' : label;
+}
+
 /// How a piece was priced, in a line: "Up to 2 lb each · Extra pounds are
 /// $4.50 per lb, weighed at drop-off." Null when there is nothing to add.
 String? requestPieceNote(AppLocalizations l10n, RequestPiece piece) {
   // A box says its inches too (the size is in its title).
   final inches = piece.isSizedBox ? piece.dimsIn?.text : null;
   final note = _pricingNote(l10n, piece);
-  final parts = [?inches, if (note != null && note.isNotEmpty) note];
+  final car = piece.car == null
+      ? null
+      : carDetailLines(piece.car!, carWords(l10n)).join(' · ');
+  // Air: how each part of the package is priced (docs/PACKAGE_INSIDE.md), in
+  // the form's words: this line is the customer's, the business has its own.
+  final inside = InsideView.from(piece.inside);
+  final insideNote = inside == null
+      ? null
+      : [
+          if (inside.electronics.isNotEmpty) l10n.insElecNote,
+          if (inside.goods.isNotEmpty) l10n.insGoodsNote,
+        ].join(' ');
+  final parts = [
+    ?car,
+    ?inches,
+    if (note != null && note.isNotEmpty) note,
+    if (insideNote != null && insideNote.isNotEmpty) insideNote,
+  ];
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
@@ -153,11 +222,25 @@ String? _pricingNote(AppLocalizations l10n, RequestPiece piece) {
 }
 
 /// "2 barrels · 1 box" - only the kinds there are.
-String requestPiecesSummary(AppLocalizations l10n, PieceCounts counts) {
+///
+/// [insides] (air) names what is inside each package ("Phone, Clothes"):
+/// those are said by name, not counted among the others.
+String requestPiecesSummary(
+  AppLocalizations l10n,
+  PieceCounts counts, {
+  List<String> insides = const [],
+}) {
+  final named = [
+    for (final names in insides)
+      if (names.trim().isNotEmpty) names.trim(),
+  ];
+  final others = counts.others - named.length;
   final parts = [
+    if (counts.cars > 0) l10n.odrCarsCount(counts.cars),
     if (counts.barrels > 0) l10n.prqBarrelsCount(counts.barrels),
     if (counts.boxes > 0) l10n.prqBoxesCount(counts.boxes),
-    if (counts.others > 0) l10n.prqOthersCount(counts.others),
+    if (others > 0) l10n.prqOthersCount(others),
+    ...named,
   ];
   return parts.isEmpty ? l10n.prqPiecesCount(0) : parts.join(' · ');
 }
@@ -231,6 +314,8 @@ String requestHistoryText(AppLocalizations l10n, RequestHistoryEntry entry) =>
       'received' => l10n.prqActReceived,
       'lock_taken_over' => l10n.prqActLockTakenOver,
       'reminder_sent' => l10n.prqActReminderSent,
+      // Guinea -> USA: how the package reaches its receiver.
+      'to_us_handover' => l10n.toUsBizActHandover,
       _ => l10n.prqActOther,
     };
 
@@ -260,13 +345,65 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'receiver_phone_invalid' => l10n.prqErrReceiverPhone,
       'pieces_required' => l10n.prqErrPiecesRequired,
       'too_many_pieces' => l10n.prqErrTooManyPieces,
+      'car_invalid' => l10n.odrCarInvalid,
+      'car_vin_invalid' => l10n.odrVinBad,
+      'car_photo_required' => l10n.odrCarPhotoEach,
+      'car_not_offered' => l10n.odrNotOffered,
+      'packages_not_offered' => l10n.odrCarsOnlyNotice,
+      'vin_required' => l10n.prqErrVinRequired,
+      'vin_duplicate' => l10n.prqErrVinDuplicate,
+      'vin_already_loaded' => l10n.prqErrVinAlreadyLoaded,
+      'request_changed' => l10n.prqErrRequestChanged,
+      'contact_hidden' => l10n.rctErrContactHidden,
+      'send_less_unavailable' => l10n.dfeErrSendLessUnavailable,
+      'nothing_changed' => l10n.dfeErrNothingChanged,
+      'price_changed' => l10n.dfeErrPriceChanged,
+      'too_many_cars' => l10n.odrTooManyCars,
       'piece_kind_invalid' => l10n.prqErrPieceKind,
       'piece_description_required' => l10n.prqErrPieceDescription,
+      'message_closed' => l10n.rvmErrClosed,
+      'message_empty' => l10n.rvmErrEmpty,
+      'message_too_long' => l10n.rvmErrTooLong,
+      'voice_too_short' => l10n.rvmErrVoiceShort,
+      'voice_too_long' => l10n.rvmErrVoiceLong,
+      'message_not_allowed' => l10n.rvmErrNotAllowed,
+      'bargain_used' => l10n.brgErrUsed,
+      'bargain_not_lower' => l10n.brgErrNotLower,
+      'bargain_too_low' => l10n.brgErrTooLow,
+      'bargain_no_tries' => l10n.brgErrTooLow,
+      'bargain_off' => l10n.brgErrOff,
+      'bargain_late' => l10n.brgErrLate,
+      'bargain_no_price' => l10n.brgErrNoPrice,
+      'bargain_agreed' => l10n.brgErrAgreed,
+      'bargain_none' => l10n.brgErrNone,
+      'bargain_answered' => l10n.brgErrAnswered,
+      'bargain_counter_invalid' => l10n.brgErrCounterInvalid,
+      'bargain_setting_invalid' => l10n.brgErrSettingInvalid,
+      'bargain_amount_required' => l10n.brgErrAmount,
+      'inside_invalid' => l10n.insErrInvalid,
+      'inside_empty' => l10n.insErrEmptyAll,
+      'inside_quantity_invalid' => l10n.insErrQuantity,
+      'inside_paid_required' => l10n.insErrPaidAll,
+      'inside_paid_invalid' => l10n.insErrPaidBad,
+      'inside_condition_required' ||
+      'inside_condition_invalid' => l10n.insErrConditionAll,
+      'inside_model_required' => l10n.insErrModelAll,
+      'inside_other_required' => l10n.insErrOther,
       'text_too_long' => l10n.prqErrTextTooLong,
       'size_invalid' => l10n.wpkErrSizeInvalid,
       'too_many_photos' => l10n.prqErrTooManyPhotos,
       'photo_invalid' => l10n.prqErrPhotoInvalid,
       'photo_too_large' => l10n.prqPhotoTooLarge,
+      // Ask for a photo.
+      'photo_bytes_invalid' => l10n.prqErrPhotoBytesInvalid,
+      'photo_not_asked' => l10n.prqErrPhotoNotAsked,
+      'photo_limit' => l10n.prqErrPhotoLimit,
+      'photo_ask_too_soon' => l10n.prqErrPhotoAskTooSoon,
+      'photo_ask_no_piece' ||
+      'photo_ask_nothing_missing' ||
+      'photo_ask_piece_unknown' => l10n.prqErrPhotoAskNoPiece,
+      'photo_ask_not_new' => l10n.prqErrPhotoAskNotNew,
+      'photo_ask_note_too_long' => l10n.prqErrPhotoAskNoteLong,
       'ship_mode_invalid' => l10n.spkErrShipMode,
       'air_unavailable' => l10n.spkErrAirUnavailable,
       'window_invalid' => l10n.spkErrWindow,
@@ -317,6 +454,7 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'ask_unavailable' => l10n.askErrUnavailable,
       'ask_too_few' => l10n.askErrTooFew,
       'ask_too_many' => l10n.askErrTooMany,
+      'ask_nobody' => l10n.hbnErrNobody,
       'ask_open' => l10n.askErrOpen,
       'ask_not_found' => l10n.askErrNotFound,
       'ask_closed' => l10n.askErrClosed,
@@ -324,12 +462,31 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
       'ask_switch_closed' => l10n.askErrSwitchClosed,
       'ask_paid' => l10n.askErrPaid,
       'ask_answer_late' => l10n.askErrAnswerLate,
-      'ask_price_higher' => l10n.askErrPriceHigher,
+      // docs/REQUEST_FIXES.md.
+      'ask_question_open' => l10n.rfxErrQuestionOpen,
+      'question_piece_unknown' => l10n.rfxErrPieceUnknown,
+      'answer_required' => l10n.rfxErrAnswerRequired,
+      'estimate_all_declined' => l10n.rfxNoneTaken,
+      'decline_after_agreed' => l10n.rfxDeclineAfterAgreed,
+      'raise_reason_required' => l10n.rfxRaiseErrRequired,
+      'raise_reason_invalid' => l10n.rfxRaiseErrInvalid,
       'ask_no_contact' => l10n.askErrNoContact,
       'ask_question_limit' => l10n.askErrQuestionLimit,
       'question_required' => l10n.askErrQuestionRequired,
       'ask_not_chosen' => l10n.askErrNotChosen,
       'package_price_required' => l10n.pcsErrPackagePriceRequired,
+      // Guinea -> USA (docs/GUINEA_TO_USA.md §8).
+      'started_by_invalid' => l10n.toUsFormErrStartedBy,
+      'origin_invalid' => l10n.toUsFormErrOrigin,
+      'payer_invalid' => l10n.toUsFormErrPayer,
+      'weight_required' => l10n.toUsFormErrWeight,
+      'receiver_city_required' => l10n.toUsFormErrCity,
+      'receiver_state_invalid' => l10n.toUsFormErrState,
+      'receiver_zip_invalid' => l10n.toUsFormErrZip,
+      'handover_wish_invalid' => l10n.toUsFormErrWish,
+      'to_us_route_unavailable' => l10n.toUsFormErrRoute,
+      'to_us_ask_unavailable' => l10n.toUsFormErrAsk,
+      'update_required' => l10n.toUsFormErrUpdate,
       // The payment taken at Received follows addWaitingPackage's rules
       // and reasons: those already have words.
       _ when containerRefusalCodes.contains(reason) => containerErrorText(
@@ -344,6 +501,9 @@ String? requestReasonText(AppLocalizations l10n, String reason) =>
 String requestRefusalText(AppLocalizations l10n, RequestRefusal refusal) {
   if (refusal.has('estimate_locked') && refusal.lockedByName.isNotEmpty) {
     return l10n.prqLockedBy(refusal.lockedByName);
+  }
+  if (refusal.has('vin_already_loaded') && refusal.vin.isNotEmpty) {
+    return l10n.prqErrVinAlreadyLoadedNamed(refusal.vin);
   }
   for (final reason in refusal.reasons) {
     final text =
@@ -369,6 +529,68 @@ String requestErrorText(AppLocalizations l10n, Object error) =>
 // ---------------------------------------------------------------------------
 // Small pieces of UI.
 // ---------------------------------------------------------------------------
+
+/// In place of the customer's number while it is hidden
+/// (docs/REQUEST_CONTACT.md; the web's `ContactLockLine`).
+class RequestContactLockLine extends StatelessWidget {
+  const RequestContactLockLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(Icons.lock_outline, size: 13, color: AppColors.muted),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              l10n.rctLockLine,
+              key: const Key('request-contact-lock'),
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.3,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "The customer is sending less. The price is back to normal. You can still
+/// send a discount." (docs/DISCOUNT_FOR_EVERYTHING.md): on a request whose
+/// customer took items off a list whose discount was for everything.
+class RequestListChangeLine extends StatelessWidget {
+  const RequestListChangeLine({super.key, required this.request});
+
+  final PackageRequest request;
+
+  @override
+  Widget build(BuildContext context) {
+    if (requestListChange(request) == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        AppLocalizations.of(context)!.dfeBizSendingLess,
+        key: const Key('request-list-change'),
+        style: const TextStyle(
+          fontSize: 12.5,
+          height: 1.3,
+          fontWeight: FontWeight.w600,
+          color: AppColors.warn,
+        ),
+      ),
+    );
+  }
+}
 
 class RequestStatusPill extends StatelessWidget {
   const RequestStatusPill({
@@ -508,22 +730,35 @@ class RequestBanner extends StatelessWidget {
 
 /// A section title inside a request screen.
 class RequestSectionTitle extends StatelessWidget {
-  const RequestSectionTitle(this.text, {super.key});
+  const RequestSectionTitle(this.text, {super.key, this.leading});
 
   final String text;
 
+  /// A small picture before the words (the items part of Send a package:
+  /// most customers read the picture, not the title).
+  final Widget? leading;
+
   @override
   Widget build(BuildContext context) {
+    final title = Text(
+      text,
+      style: const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        color: AppColors.ink,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.sm),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          color: AppColors.ink,
-        ),
-      ),
+      child: leading == null
+          ? title
+          : Row(
+              children: [
+                leading!,
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: title),
+              ],
+            ),
     );
   }
 }
@@ -548,7 +783,7 @@ class RequestCard extends StatelessWidget {
           side: const BorderSide(color: AppColors.rule),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: SizedBox(width: double.infinity, child: child),
         ),
       ),
@@ -628,6 +863,16 @@ class RequestPriceTable extends StatelessWidget {
     );
     final clarity = estimate == null ? null : estimateSavings(estimate.raw);
     final language = Localizations.localeOf(context).languageCode;
+    // docs/PRICE_PER_KG.md: the scale prices some pieces; each device has
+    // its own price; while nobody knows the weight the total is only an
+    // example, so the price per kg stands in its place.
+    final perKg = estimate == null
+        ? null
+        : PerKgOffer.read(
+            estimate.raw['perKg'],
+            totalCents: estimate.totalCents,
+          );
+    final weightUnknown = perKg != null && !perKg.weightKnown;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -636,15 +881,20 @@ class RequestPriceTable extends StatelessWidget {
             explain
                 ? requestPieceListTitle(l10n, piece, language)
                 : requestPieceTitle(l10n, piece),
-            '',
-            valueWidget: LinePriceText(
-              clarity: clarity,
-              id: piece.id,
-              cents:
-                  estimate?.pieceCents[piece.id] ??
-                  (explain ? piece.estimateCents : null),
-              style: style(),
-            ),
+            perKg != null && perKg.weighedIds.contains(piece.id)
+                ? l10n.kgByWeight
+                : '',
+            key: Key('request-line:${piece.id}'),
+            valueWidget: perKg != null && perKg.weighedIds.contains(piece.id)
+                ? null
+                : LinePriceText(
+                    clarity: clarity,
+                    id: piece.id,
+                    cents:
+                        estimate?.pieceCents[piece.id] ??
+                        (explain ? requestPieceKnownCents(piece) : null),
+                    style: style(),
+                  ),
             note: explain ? requestPieceNote(l10n, piece) : null,
           ),
         if (clarity != null && clarity.oneTotal)
@@ -652,15 +902,32 @@ class RequestPriceTable extends StatelessWidget {
         if (estimate?.pickupFeeCents case final int fee when fee > 0)
           row(l10n.prqPickupFee, formatRequestCents(fee)),
         const Divider(height: AppSpacing.lg, color: AppColors.rule),
-        row(
-          l10n.prqTotal,
-          estimate == null
-              ? l10n.prqPriceToCome
-              : formatRequestCents(estimate.totalCents),
-          strong: true,
-          key: const Key('request-total'),
-        ),
-        YouSaveRow(clarity: clarity),
+        if (weightUnknown)
+          row(
+            l10n.kgPriceLabel,
+            '',
+            strong: true,
+            key: const Key('request-total'),
+            valueWidget: Text(
+              perKgShortText(l10n, perKg, language == 'fr' ? 'fr' : 'en'),
+              textAlign: TextAlign.end,
+              style: style(strong: true),
+            ),
+          )
+        else
+          row(
+            l10n.prqTotal,
+            estimate == null
+                ? l10n.prqPriceToCome
+                : formatRequestCents(estimate.totalCents),
+            strong: true,
+            key: const Key('request-total'),
+          ),
+        if (perKg == null) YouSaveRow(clarity: clarity),
+        if (perKg != null) ...[
+          PerKgOfferBlock(price: perKg),
+          PerKgWeighNote(known: perKg.weightKnown),
+        ],
       ],
     );
   }
@@ -679,6 +946,8 @@ Future<String?> askRequestReason(
   required String confirmLabel,
   bool required = true,
   bool destructive = true,
+  int maxLength = requestMaxReason,
+  String? label,
 }) {
   return showDialog<String>(
     context: context,
@@ -688,6 +957,8 @@ Future<String?> askRequestReason(
       confirmLabel: confirmLabel,
       required: required,
       destructive: destructive,
+      maxLength: maxLength,
+      label: label,
     ),
   );
 }
@@ -699,8 +970,12 @@ class _ReasonDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.required,
     required this.destructive,
+    this.maxLength = requestMaxReason,
+    this.label,
   });
 
+  final int maxLength;
+  final String? label;
   final String title;
   final String message;
   final String confirmLabel;
@@ -724,8 +999,11 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   void _submit() {
     final l10n = AppLocalizations.of(context)!;
     final problem = reasonProblem(_reason.text, required: widget.required);
-    if (problem != null) {
-      setState(() => _error = requestReasonText(l10n, problem));
+    final tooLong = _reason.text.trim().length > widget.maxLength;
+    if (problem != null || tooLong) {
+      setState(
+        () => _error = requestReasonText(l10n, problem ?? 'text_too_long'),
+      );
       return;
     }
     Navigator.of(context).pop(_reason.text.trim());
@@ -748,15 +1026,17 @@ class _ReasonDialogState extends State<_ReasonDialog> {
               controller: _reason,
               maxLines: 3,
               minLines: 1,
-              maxLength: requestMaxReason,
+              maxLength: widget.maxLength,
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) {
                 if (_error != null) setState(() => _error = null);
               },
               decoration: InputDecoration(
-                labelText: widget.required
-                    ? l10n.prqReasonLabel
-                    : l10n.prqReasonOptional,
+                labelText:
+                    widget.label ??
+                    (widget.required
+                        ? l10n.prqReasonLabel
+                        : l10n.prqReasonOptional),
                 errorText: _error,
               ),
             ),
@@ -1137,6 +1417,73 @@ class RequestLoadFailed extends StatelessWidget {
             onPressed: onRetry,
             child: Text(l10n.prqRetry),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Price corrected: was $75.00, now $1,015.00." and why
+/// (docs/REQUEST_FIXES.md §2), beside a price that went up.
+class PriceRaiseNote extends StatelessWidget {
+  const PriceRaiseNote({
+    super.key,
+    required this.raise,
+    required this.totalCents,
+  });
+
+  final AskPriceRaise raise;
+  final int totalCents;
+
+  /// The ready reason in the customer's words, then the business's own.
+  static String reasonText(AppLocalizations l10n, AskPriceRaise raise) {
+    final ready = switch (raise.reason) {
+      'more_items' => l10n.rfxSeenMoreItems,
+      'bigger' => l10n.rfxSeenBigger,
+      'typo' => l10n.rfxSeenTypo,
+      _ => '',
+    };
+    if (ready.isEmpty) return raise.text;
+    return raise.text.isEmpty ? ready : '$ready. ${raise.text}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final why = reasonText(l10n, raise);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.warn.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        border: Border.all(color: AppColors.warn),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.rfxPriceCorrected(
+              formatRequestCents(raise.fromCents),
+              formatRequestCents(totalCents),
+            ),
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          if (why.isNotEmpty)
+            Text(
+              l10n.rfxWhy(why),
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.3,
+                color: AppColors.ink,
+              ),
+            ),
         ],
       ),
     );

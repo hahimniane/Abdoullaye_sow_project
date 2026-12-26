@@ -1353,6 +1353,10 @@
   "@trackingLinkInvalid": {
     "description": "Shown when a tapped tracking link opens the app but its tracking code cannot be read."
   },
+  "requestLinkInvalid": "This link doesn't work. Open the newest message we sent you on WhatsApp.",
+  "@requestLinkInvalid": {
+    "description": "Shown when a tapped request or price link opens the app but its code cannot be read."
+  },
   "guestTrackingSubmit": "Track",
   "guestTrackingLoading": "Checking status…",
   "guestTrackingSuccessTitle": "Tracking found",
@@ -3354,14 +3358,6 @@
       }
     }
   },
-  "freightQuoteAskedBusinesses": "{count, plural, =1{1 business can answer} other{{count} businesses can answer}}",
-  "@freightQuoteAskedBusinesses": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "waitingForFreightQuotes": "Waiting for prices",
   "waitingForFreightQuotesSubtitle": "The businesses on this route can see your parcel now. Prices appear here as they answer.",
   "freightQuoteCoversLoss": "{business} pays you back if this parcel is lost",
@@ -3429,15 +3425,8 @@
   "guestCheckoutNote": "Your tracking number arrives by email. Keep it to follow this booking.",
   "guestCheckoutChoiceTitle": "How would you like to continue?",
   "freightQuoteRequestSent": "Request sent",
-  "freightQuoteRequestSentSubtitle": "{count, plural, =1{1 business on this route has it and can answer with a price.} other{{count} businesses on this route have it and can answer with a price.}}",
+  "freightQuoteRequestSentSubtitle": "Businesses on this route have it and can answer with a price.",
   "couldNotLoadFreightQuotesSubtitle": "Your request was sent and is safe. Prices will appear here as soon as the connection is back.",
-  "@freightQuoteRequestSentSubtitle": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "continueToBooking": "Continue to booking",
   "freightQuoteChosenNext": "Add the receiver, the address and how the parcel reaches the business. You pay at the end, at the price you accepted.",
   "freightQuoteMovedNext": "Freight is now part of Send a package, so this price can no longer be booked here. Send your parcel as a package instead: you see each business's prices, pick one, and pay at drop-off or pickup.",
@@ -5261,6 +5250,12 @@
   "dstMainSaved": "Main destination saved.",
   "dstMainCleared": "Main destination cleared.",
   "guestTrackingStageReadyForPickup": "Ready for pickup",
+  "guestTrackingStageInContainer": "In the container",
+  "guestTrackingStageAtSea": "At sea",
+  "guestTrackingStageWaitingFlight": "Received, waiting for a flight",
+  "guestTrackingStageBookedFlight": "Booked on a flight",
+  "guestTrackingStageInAir": "In the air",
+  "guestTrackingServiceAir": "Air shipment",
   "dstPickupTitle": "Pickup in this country",
   "dstPickupHelp": "Where customers collect their goods. The ready-for-pickup WhatsApp message gives these. Leave them blank to use your business address and phone.",
   "dstPickupCity": "Pickup city (optional)",
@@ -8758,8 +8753,8 @@
   "prqSendPackageSubtitle": "Barrels, boxes, suitcases and more",
   "prqMyRequests": "My requests",
   "prqMyRequestsSubtitle": "Estimates and answers from businesses",
-  "prqSignInTitle": "Sign in to send a request",
-  "prqSignInHint": "Your requests and estimates are kept in your account.",
+  "prqSignInTitle": "Sign in to see your requests",
+  "prqSignInHint": "Requests sent with your account are kept here. For a request sent without signing in, use the link we sent you on WhatsApp.",
   "prqSignIn": "Sign in",
   "prqRetry": "Try again",
   "prqCouldNotLoad": "Couldn't load. Check your connection and try again.",
@@ -8791,6 +8786,10 @@
   "prqBringInNote": "I drop it off at the business",
   "prqCollect": "Collect from me",
   "prqCollectNote": "The business picks it up",
+  "prqBizBringIn": "Customer drops it off",
+  "@prqBizBringIn": {"description": "Staff side: the customer brings the package to the shop (the customer's own words are prqBringIn)."},
+  "prqBizCollect": "Pickup from the customer",
+  "@prqBizCollect": {"description": "Staff side: the business picks the package up (the customer's own words are prqCollect)."},
   "prqUnavailableNote": "Not offered by this business",
   "prqDropOffAt": "Drop-off location",
   "prqPlannedDay": "Day you plan to come",
@@ -8827,11 +8826,12 @@
   "prqSender": "You (sender)",
   "prqSenderName": "Your name",
   "prqSenderPhone": "Your WhatsApp number",
-  "prqSenderPhoneHint": "The estimate comes on WhatsApp.",
+  "prqSenderPhoneHint": "You get the estimate here in the app.",
   "prqReceiver": "Receiver",
   "prqReceiverName": "Receiver’s name",
   "prqReceiverPhone": "Receiver’s phone",
   "prqPieces": "What are you sending?",
+  "prqPiecesFromCustomer": "What the customer is sending",
   "prqPieceN": "Piece {n}",
   "@prqPieceN": {
     "placeholders": {
@@ -8866,8 +8866,8 @@
   "prqRemovePhoto": "Remove photo",
   "prqRemovePiece": "Remove piece",
   "prqAddPiece": "+ Add another piece",
-  "prqEstimateNoteBring": "The business sends you an estimate on WhatsApp before anything is decided. You pay when you drop it off.",
-  "prqEstimateNoteCollect": "The business sends you an estimate on WhatsApp before anything is decided. You pay when it is collected.",
+  "prqEstimateNoteBring": "The business sends you an estimate on WhatsApp before anything is decided.",
+  "prqEstimateNoteCollect": "The business sends you an estimate on WhatsApp before anything is decided.",
   "prqSendRequest": "Send request",
   "prqSending": "Sending…",
   "prqWaitPhotos": "Wait for the photos to finish uploading.",
@@ -8883,7 +8883,7 @@
     }
   },
   "prqNextSteps": "What happens next",
-  "prqNext1": "{business} looks at your pieces and sends an estimate on WhatsApp.",
+  "prqNext1": "{business} looks at your pieces and sends an estimate here in the app.",
   "@prqNext1": {
     "placeholders": {
       "business": {
@@ -8893,8 +8893,39 @@
   },
   "prqNext1Ready": "Your estimate is ready already: open it to see the prices.",
   "prqNext2": "Open the estimate and tap Confirm if it suits you.",
-  "prqNext3Bring": "Bring your pieces on the day you planned and pay there.",
-  "prqNext3Collect": "The business collects your pieces and you pay then.",
+  "prqNext3Bring": "Bring your items on the day you planned.",
+  "prqNext3Collect": "The business collects your items.",
+  "prqPayAtHandover": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
+  "prqNext3Arrange": "The business contacts you to arrange the hand-over.",
+  "prqSentPlanArrange": "The business will contact you to arrange the hand-over.",
+  "prqSentPiecesHeading": "Your packages",
+  "prqSentPlanBring": "You bring it {when} to {where}.",
+  "@prqSentPlanBring": {
+    "description": "What the sent page says about a drop-off that is not confirmed yet.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "prqSentPlanPickup": "{business} picks it up {when} at {where}.",
+  "@prqSentPlanPickup": {
+    "description": "What the sent page says about a pickup that is not confirmed yet.",
+    "placeholders": {
+      "business": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
   "prqSeeRequest": "See my request",
   "prqMineEmptyTitle": "No requests yet",
   "prqMineEmptyHint": "Send a package to get an estimate from a business.",
@@ -8924,7 +8955,7 @@
       }
     }
   },
-  "prqStateWaitingHint": "You will get it on WhatsApp and here.",
+  "prqStateWaitingHint": "You get it here in the app.",
   "prqStateAwaiting": "Your estimate is ready",
   "prqStateAwaitingHint": "Confirm it if it suits you. Nothing is paid now.",
   "prqStateConfirmed": "You confirmed this estimate",
@@ -9032,8 +9063,8 @@
     }
   },
   "prqBusinessNote": "Note from the business",
-  "prqPayAtDropOff": "You pay at drop-off.",
-  "prqPayAtPickup": "You pay when it is collected.",
+  "prqPayAtDropOff": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
+  "prqPayAtPickup": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
   "prqNotBinding": "The final price is set when the business sees your pieces.",
   "prqToReceiver": "To {name} · {country}",
   "@prqToReceiver": {
@@ -9386,7 +9417,7 @@
   "prqErrPiecesRequired": "Add at least one piece.",
   "prqErrTooManyPieces": "20 pieces at most per request.",
   "prqErrPieceKind": "Choose barrel, box or other for each piece.",
-  "prqErrPieceDescription": "Say what it is.",
+  "prqErrPieceDescription": "Tell us what it is.",
   "prqErrTextTooLong": "Some text is too long. Shorten it.",
   "prqErrTooManyPhotos": "5 photos at most per piece.",
   "prqErrPhotoInvalid": "A photo couldn’t be used. Remove it and add it again.",
@@ -10893,6 +10924,10 @@
   "waStateWaiting": "Waiting for customer",
   "waStateChoosing": "Asked which business",
   "waStateDone": "Done",
+  "writesInFrench": "Writes in French",
+  "@writesInFrench": {"description": "Staff: the language a customer writes in"},
+  "writesInEnglish": "Writes in English",
+  "@writesInEnglish": {"description": "Staff: the language a customer writes in"},
   "waStoppedUpdates": "Stopped updates",
   "waSuggestedFor": "For {business}",
   "@waSuggestedFor": {
@@ -11233,7 +11268,7 @@
   "proofSettingPhotosRequired": "Photos required at drop-off",
   "proofSettingPhotosRequiredNote": "Staff must add at least one photo before a counter package is saved.",
   "proofSettingSenderConfirm": "Ask the sender to confirm by WhatsApp",
-  "proofSettingSenderConfirmNote": "Right after drop-off, the sender gets the first photo and the item list with OK / Something’s wrong.",
+  "proofSettingSenderConfirmNote": "Right after drop-off, the sender gets the first photo and the item list on WhatsApp, with two buttons: OK and Something’s wrong.",
   "proofSettingPickupCode": "Pickup code at delivery",
   "proofSettingPickupCodeNote": "Each package gets a 4-digit code sent to the receiver; your agent asks for it at handover.",
   "lookupTitle": "Enter the customer’s code",
@@ -12635,7 +12670,7 @@
   "@spkElseAdd": {
     "description": "Button that adds a free-text piece."
   },
-  "spkPickUp": "Pick it up",
+  "spkPickUp": "Collect from me",
   "@spkPickUp": {
     "description": "Choice: the business comes and gets the package."
   },
@@ -12679,7 +12714,7 @@
   "@spkSortSoonest": {
     "description": "Sort: soonest departure."
   },
-  "spkFilterPicksUp": "Picks up",
+  "spkFilterPicksUp": "Offers pickup",
   "@spkFilterPicksUp": {
     "description": "Filter and badge: the business picks up."
   },
@@ -12709,7 +12744,7 @@
       }
     }
   },
-  "spkRowWaiting": "Waiting for a price: {items}",
+  "spkRowWaiting": "The business will send a price for: {items}",
   "@spkRowWaiting": {
     "description": "A row's pieces the business still has to price.",
     "placeholders": {
@@ -12781,7 +12816,7 @@
   "@spkNoDropOff": {
     "description": "A business with no drop-off location."
   },
-  "spkPickupIncluded": "Includes {fee} pickup",
+  "spkPickupIncluded": "Pickup fee: {fee}",
   "@spkPickupIncluded": {
     "description": "Under a total: the pickup fee it contains.",
     "placeholders": {
@@ -12790,7 +12825,7 @@
       }
     }
   },
-  "spkPickupFeePending": "Pickup fee set by the business",
+  "spkPickupFeePending": "Pickup fee: the business will confirm it",
   "@spkPickupFeePending": {
     "description": "A business that picks up but sets the fee itself."
   },
@@ -12848,7 +12883,7 @@
   "@spkNoWindowsLeft": {
     "description": "Shown when every window of the chosen day has started."
   },
-  "spkSendReadyBring": "Total {total}. You pay at drop-off, no card now.",
+  "spkSendReadyBring": "Total {total}.",
   "@spkSendReadyBring": {
     "description": "Under Send when every piece is priced and the package is brought in.",
     "placeholders": {
@@ -12857,7 +12892,16 @@
       }
     }
   },
-  "spkSendReadyPickup": "Total {total}. You pay when it is picked up, no card now.",
+  "spkSendReadyHandover": "Total {total}.",
+  "@spkSendReadyHandover": {
+    "description": "Under Send when every piece is priced and the business arranges the hand-over (no day planned).",
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "spkSendReadyPickup": "Total {total}.",
   "@spkSendReadyPickup": {
     "description": "Under Send when every piece is priced and the package is picked up.",
     "placeholders": {
@@ -12870,7 +12914,7 @@
   "@spkSendWeighed": {
     "description": "Under Send and on the sent page when something is priced by weight."
   },
-  "spkSendQuote": "{business} will send you the price of the items to quote on WhatsApp.",
+  "spkSendQuote": "You get {business}’s price here in the app.",
   "@spkSendQuote": {
     "description": "Under Send when some pieces have no price yet.",
     "placeholders": {
@@ -12912,7 +12956,7 @@
       }
     }
   },
-  "spkSentToQuote": "{business} will send the price for the items to quote.",
+  "spkSentToQuote": "You get {business}’s price here in the app.",
   "@spkSentToQuote": {
     "description": "Sent page when some pieces have no price yet.",
     "placeholders": {
@@ -14296,13 +14340,6 @@
   "fdrProofWhatsApp": "Send it on WhatsApp instead",
   "fdrProofDone": "Done",
   "askSelectAll": "Select all",
-  "askSelectedCount": "{selected} of {total} selected",
-  "@askSelectedCount": {
-    "placeholders": {
-      "selected": {"type": "int"},
-      "total": {"type": "int"}
-    }
-  },
   "askTickLabel": "Select {business}",
   "@askTickLabel": {
     "placeholders": {
@@ -14311,26 +14348,9 @@
   },
   "askSlowTag": "Often slow to answer",
   "askButtonNone": "Select a business first",
-  "askButtonAll": "Ask all {count} for their price",
-  "@askButtonAll": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
-  "askButtonSome": "Ask {count} businesses for their price",
-  "@askButtonSome": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
   "askHelperNone": "Tick the businesses you want a price from, or select all.",
   "askHelperAll": "Each business you select gets your request and sends you its price. You pick the one you like.",
-  "askHelperSome": "Only the {count} businesses you selected get your request.",
-  "@askHelperSome": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askHelperSome": "Only the businesses you selected get your request.",
   "askHelperOnePriced": "{business} already has a price for this: {price}. You can book it now.",
   "@askHelperOnePriced": {
     "placeholders": {
@@ -14365,30 +14385,14 @@
   "askSeePickup": "Pickup at your address (the street stays hidden)",
   "askSeeBringIn": "You bring it in",
   "askHiddenNote": "Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.",
-  "askSentTitle": "Sent to {count} businesses",
-  "@askSentTitle": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
-  "askSentSub": "We message you on WhatsApp when a new price arrives.",
+  "askSentTitle": "Request sent",
+  "askSentSub": "Each new price arrives here in the app.",
   "askSentPricesSoFar": "Prices so far",
-  "askSentOfCount": "{priced} of {count}",
-  "@askSentOfCount": {
-    "placeholders": {
-      "priced": {"type": "int"},
-      "count": {"type": "int"}
-    }
-  },
   "askSentFromList": "From its price list",
   "askSentAskedNow": "Asked just now",
   "askSentWaiting": "Waiting",
-  "askSentLeftOut": "{count, plural, =1{1 business could not take this and was left out.} other{{count} businesses could not take this and were left out.}}",
-  "@askSentLeftOut": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askSentPriceIn": "Price in",
+  "askSentLeftOut": "Some businesses could not take this and were left out.",
   "askSentUntil": "Businesses have until {when} to answer. You can choose now or wait.",
   "@askSentUntil": {
     "placeholders": {
@@ -14396,15 +14400,8 @@
     }
   },
   "askSeePrices": "See your prices",
-  "askSentClose": "You can close this page. The link is in your WhatsApp.",
+  "askSentClose": "You can close this page. Your prices stay in My activity.",
   "askPageTitle": "Your prices",
-  "askAnswered": "{answered} of {total} businesses answered",
-  "@askAnswered": {
-    "placeholders": {
-      "answered": {"type": "int"},
-      "total": {"type": "int"}
-    }
-  },
   "askPageSummary": "{pieces} to {country}",
   "@askPageSummary": {
     "placeholders": {
@@ -14559,12 +14556,7 @@
   },
   "askSwitched": "Changed. The first business is told.",
   "askChosenDone": "Chosen. The other businesses are told.",
-  "askMineTitle": "Asked {count} businesses",
-  "@askMineTitle": {
-    "placeholders": {
-      "count": {"type": "int"}
-    }
-  },
+  "askMineTitle": "Prices asked from businesses",
   "askMineChooseBy": "Choose before {when}",
   "@askMineChooseBy": {
     "placeholders": {
@@ -14575,16 +14567,15 @@
   "askErrUnavailable": "Asking several businesses isn’t available right now. Choose one business.",
   "askErrTooFew": "Fewer than two businesses can take this. Choose one business instead.",
   "askErrTooMany": "You can ask up to 20 businesses at once.",
-  "askErrOpen": "You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.",
+  "askErrOpen": "You already asked businesses for a price to this country. Your prices arrive here in the app, in My activity.",
   "askErrNotFound": "We can’t find this request.",
   "askErrClosed": "This request is closed.",
   "askErrOfferUnavailable": "This price is no longer available.",
   "askErrSwitchClosed": "It’s too late to change: the package was picked up or dropped off, or the prices ended.",
   "askErrPaid": "This request was paid by card, so it can’t be changed here.",
   "askErrAnswerLate": "The time to answer this request is over.",
-  "askErrPriceHigher": "A new price can’t be higher than the last one you sent.",
   "askErrNoContact": "Leave out phone numbers, links and emails. The customer’s details are shared when they choose you.",
-  "askErrQuestionLimit": "You can ask the customer two questions for each request.",
+  "askErrQuestionLimit": "You already asked this customer six questions.",
   "askErrQuestionRequired": "Type something first.",
   "askErrNotChosen": "The customer hasn’t chosen you yet.",
   "askOpenTo": "Open to {count} businesses",
@@ -14631,7 +14622,7 @@
       "when": {"type": "String"}
     }
   },
-  "askSenderPhoneHint": "Your prices come on WhatsApp.",
+  "askSenderPhoneHint": "Your prices come here in the app.",
   "askActChosen": "The customer chose you",
   "askChangeMyPrice": "Change my price",
   "askTotalSent": "Total sent",
@@ -14646,12 +14637,6 @@
   "askUsualNote": "From prices customers chose in the last 90 days. Not from this request.",
   "askNeverSee": "Other businesses never see your price.",
   "askHeld48": "Your price is held for 48 hours.",
-  "askLowerOnly": "You can only send a price at or below your last one: {total}.",
-  "@askLowerOnly": {
-    "placeholders": {
-      "total": {"type": "String"}
-    }
-  },
   "askChosenPill": "The customer chose you",
   "askClosedTitle": "Closed · {count}",
   "@askClosedTitle": {
@@ -15095,7 +15080,7 @@
       }
     }
   },
-  "pointsInviteErrPhoneRequired": "Sign in with your phone number to use an invite code.",
+  "pointsInviteErrPhoneRequired": "First confirm your phone number. It is added to this same account, no need to sign out.",
   "parkMilesAway": "{miles} mi away",
   "@parkMilesAway": {
     "placeholders": {
@@ -15139,6 +15124,15 @@
   "@pclFromList": {"placeholders": {"price": {"type": "String"}}},
   "pclNeedsPrice": "Needs your price",
   "pclFree": "Free",
+  "pclRowEach": "Each",
+  "pclRowAll": "All {count} together",
+  "@pclRowAll": {"placeholders": {"count": {"type": "int"}}},
+  "pclPriceForOne": "Price for 1 ($)",
+  "pclPriceForAll": "Price for all {count} ($)",
+  "@pclPriceForAll": {"placeholders": {"count": {"type": "int"}}},
+  "pclNormalForOne": "Normal price for 1 ($, optional)",
+  "pclNormalForAll": "Normal price for all {count} ($, optional)",
+  "@pclNormalForAll": {"placeholders": {"count": {"type": "int"}}},
   "pclNormalPrice": "Normal price ($, optional)",
   "pclOneTotal": "One price for everything",
   "pclOneTotalHelp": "The customer sees one total instead of a price per item.",
@@ -15151,9 +15145,9 @@
   "pclErrTotalRequired": "Enter the price for everything.",
   "pclInTheTotal": "In the total",
   "pclYouSave": "You save",
-  "pclKnownSoFar": "Known so far",
+  "pclKnownSoFar": "Price so far",
   "pclBusinessWillPrice": "The business will price this",
-  "pclNotFullPrice": "This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.",
+  "pclNotFullPrice": "This is not the full price yet. The business will price the rest, and you get the full price here in the app before you bring anything.",
   "stayBoxesStayed": "Boxes stayed",
   "stayIntro": "Tick the boxes that are still at the shop, by the number on their label.",
   "stayBoxOf": "{number} of {of}",
@@ -15175,5 +15169,1604 @@
   "stayScannedOf": "{scanned} of {total} scanned",
   "@stayScannedOf": {"placeholders": {"scanned": {"type": "int"}, "total": {"type": "int"}}},
   "stayContainerArrived": "This container has arrived. Boxes can only be marked as stayed while it is loading or shipped.",
-  "stayCarRefused": "A car cannot be split."
+  "stayCarRefused": "A car cannot be split.",
+  "cwlOtherCountries": "Other countries",
+  "cwlUsa": "USA",
+  "cwlTitle": "We’re working on it",
+  "cwlSorry": "Sorry, shipping isn’t available yet.",
+  "cwlCounts": "Your request counts.",
+  "cwlCountsWhy": "We focus on the countries people ask for most.",
+  "cwlDone": "Done!",
+  "cwlDoneBody": "We’ll message you on WhatsApp as soon as shipping to {country} opens.",
+  "@cwlDoneBody": {"placeholders": {"country": {"type": "String"}}},
+  "cwlSorryAir": "Sorry, sending by plane isn’t available there yet.",
+  "cwlSorrySea": "Sorry, sending by boat isn’t available there yet.",
+  "cwlCountsWhyWay": "We focus on what people ask for most.",
+  "cwlDoneBodyAir": "We’ll message you on WhatsApp as soon as sending by plane to {country} opens.",
+  "@cwlDoneBodyAir": {"placeholders": {"country": {"type": "String"}}},
+  "cwlDoneBodySea": "We’ll message you on WhatsApp as soon as sending by boat to {country} opens.",
+  "@cwlDoneBodySea": {"placeholders": {"country": {"type": "String"}}},
+  "cwlPhone": "WhatsApp number",
+  "cwlSubmit": "Notify me when it opens",
+  "cwlServed": "Good news, companies already ship there.",
+  "cwlContinue": "Continue",
+  "cwlErrCountry": "Choose a country.",
+  "cwlErrPhone": "Enter your WhatsApp number with its country code.",
+  "cwlErrConsent": "Tick the box so we can message you on WhatsApp.",
+  "cwlErrTooLong": "One of the answers is too long.",
+  "cwlErrRate": "Too many tries. Please try again later.",
+  "cwlErrGeneric": "We couldn't send this. Please try again.",
+  "odrSendPackageOrCar": "Send a package or a car",
+  "odrSendCar": "Send a car",
+  "odrSendPackageSubtitle": "Barrels, boxes, suitcases, cars and more",
+  "odrCarTitle": "Car",
+  "odrCarHint": "Price on request. You get the business’s price here in the app. You can add up to 3 cars, with your barrels and boxes.",
+  "odrAddCar": "Add a car",
+  "odrAddAnotherCar": "Add another car",
+  "odrRemoveThisCar": "Remove this car",
+  "odrRemoveTheCar": "Remove the car",
+  "odrPriceOnRequest": "Price on request",
+  "odrRunsQuestion": "Does it run and drive?",
+  "odrRunsYes": "Yes, it drives",
+  "odrRunsNo": "No, it does not drive",
+  "odrRunsYesShort": "Runs: Yes",
+  "odrRunsNoShort": "Runs: No",
+  "odrVinBad": "A VIN has 17 letters and digits (no I, O or Q).",
+  "odrTransportLabel": "Transport (optional)",
+  "odrTransportNone": "No preference",
+  "odrTransportOpen": "Open transport",
+  "odrTransportEnclosed": "Enclosed transport",
+  "odrCarPhotoTitle": "Photo of the car",
+  "odrCarPhotoHint": "One photo is needed, up to 5. A picture from the seller works too. Only the business sees them.",
+  "odrCarPhotoMissing": "Add a photo of the car.",
+  "odrCarPhotoEach": "Add a photo of each car.",
+  "odrCarInvalid": "Choose the make, model and year of each car.",
+  "odrTooManyCars": "A request can hold at most 3 cars.",
+  "odrNotOffered": "This business does not ship cars. Remove the car or choose another business.",
+  "odrPackagesOnly": "Doesn't ship cars — packages only",
+  "odrCarsOnlyNote": "The business sends you its price for the car first.",
+  "odrCarListLoading": "Loading the car list...",
+  "odrCarListFailed": "The car list could not load.",
+  "odrCarsHeading": "Cars",
+  "odrVinLine": "VIN {vin}",
+  "@odrVinLine": {
+    "placeholders": {
+      "vin": {
+        "type": "String"
+      }
+    }
+  },
+  "odrCarsCount": "{count, plural, =1{1 car} other{{count} cars}}",
+  "@odrCarsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odrCarsGoOnlyTo": "{count, plural, =1{The car goes only to {names}.} other{The cars go only to {names}.}}",
+  "@odrCarsGoOnlyTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "odrAnd": "and",
+  "odrCarsOnlyNotice": "This business ships cars only. Remove the other items or choose another business.",
+  "odrRemoveOtherItems": "Remove the other items",
+  "odrShipsCarsOnly": "Ships cars only",
+  "odrArrangeHandover": "The business will contact you to arrange the hand-over",
+  "prqErrVinRequired": "Enter the VIN of each car.",
+  "prqErrVinDuplicate": "Two of the cars have the same VIN.",
+  "prqErrVinAlreadyLoaded": "This VIN is already waiting or on a container. Check the VIN, or leave the car out if it did not come.",
+  "prqErrVinAlreadyLoadedNamed": "The VIN {vin} is already waiting or on a container. Check the VIN, or leave the car out if it did not come.",
+  "@prqErrVinAlreadyLoadedNamed": {
+    "placeholders": {
+      "vin": {
+        "type": "String"
+      }
+    }
+  },
+  "prqErrRequestChanged": "The request changed while you were receiving it. Open it again.",
+  "prqReceiveCarsHint": "Each car becomes its own line with its own tracking code. Type the VIN (at least 6 characters) and the price.",
+  "prqReceiveCarVin": "VIN",
+  "prqReceiveCarPrice": "Price ($)",
+  "prqTrackingCodes": "Tracking codes {codes}",
+  "@prqTrackingCodes": {
+    "placeholders": {
+      "codes": {
+        "type": "String"
+      }
+    }
+  },
+  "prqTrackCode": "Track {code}",
+  "@prqTrackCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "prqTrackLine": "Track {label} · {code}",
+  "@prqTrackLine": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "prqReceivedDoneMany": "Received. Tracking codes {codes}.",
+  "@prqReceivedDoneMany": {
+    "placeholders": {
+      "codes": {
+        "type": "String"
+      }
+    }
+  },
+  "prqAlreadyReceivedMany": "Already received as {codes}.",
+  "@prqAlreadyReceivedMany": {
+    "placeholders": {
+      "codes": {
+        "type": "String"
+      }
+    }
+  },
+  "prqPhotoAskTitle": "{business} asked for a photo",
+  "@prqPhotoAskTitle": {"placeholders": {"business": {"type": "String"}}},
+  "prqPhotoAskLead": "A photo helps them give you the right price.",
+  "prqPhotoAddButton": "Add a photo",
+  "prqPhotoAddAnother": "Add another photo",
+  "prqPhotoSending": "Sending your photo…",
+  "prqPhotoSentLine": "Sent. The business will send your price.",
+  "prqPhotoDoneLine": "Photo sent. {business} will send your price.",
+  "@prqPhotoDoneLine": {"placeholders": {"business": {"type": "String"}}},
+  "prqPhotoRetry": "Try again",
+  "prqPhotoNeededChip": "Photo needed",
+  "prqPhotoFor": "Photo for: {piece}",
+  "@prqPhotoFor": {"placeholders": {"piece": {"type": "String"}}},
+  "prqErrPhotoBytesInvalid": "That photo could not be read. Try another one.",
+  "prqErrPhotoNotAsked": "The business is not asking for a photo of this item.",
+  "prqErrPhotoLimit": "You already sent 5 photos for this item.",
+  "prqAskPhotoButton": "Ask for a photo",
+  "prqAskPhotoAgain": "Ask again",
+  "prqAskPhotoTitle": "Ask the customer for a photo",
+  "prqAskPhotoLead": "We ask for the items that have no photo. You can still send your price without it.",
+  "prqAskPhotoNoteField": "Note to the customer (optional)",
+  "prqAskPhotoSend": "Send the request",
+  "prqAskPhotoAsked": "Asked {when}",
+  "@prqAskPhotoAsked": {"placeholders": {"when": {"type": "String"}}},
+  "prqAskPhotoWaitingChip": "Waiting for photo",
+  "prqAskPhotoDoneChip": "Photo received",
+  "prqAskPhotoSentWhatsapp": "The customer was asked on WhatsApp and in the app.",
+  "prqAskPhotoNotSent": "WhatsApp did not go through. The customer sees the request only if they use the app. You can call them yourself.",
+  "prqAskPhotoAgainAt": "You can ask again at {when}.",
+  "@prqAskPhotoAgainAt": {"placeholders": {"when": {"type": "String"}}},
+  "prqErrPhotoAskTooSoon": "It is too soon to ask again.",
+  "prqErrPhotoAskNoPiece": "Every item already has a photo.",
+  "prqErrPhotoAskNotNew": "A photo can only be asked for on a new request.",
+  "prqErrPhotoAskNoteLong": "That note is too long (200 characters at most).",
+  "pfcPaymentNote": "Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.",
+  "pfcAcceptingOne": "{name} is accepting requests for {country} right now.",
+  "@pfcAcceptingOne": {"placeholders": {"name": {"type": "String"}, "country": {"type": "String"}}},
+  "pfcAcceptingMany": "Businesses accepting requests for {country}",
+  "@pfcAcceptingMany": {"placeholders": {"country": {"type": "String"}}},
+  "pfcAskThese": "Ask these businesses",
+  "pfcSendMyRequest": "Send my request",
+  "pfcRequestSent": "Request sent",
+  "pfcShowMore": "Show more",
+  "pfcTrustOne": "Only the business you chose sees your number. It answers here in the app.",
+  "pfcTrustMany": "Businesses see what you’re sending, not your name or number, until you choose one. They answer here in the app.",
+  "pfcStepOf": "Step {step} of {total}",
+  "@pfcStepOf": {"placeholders": {"step": {"type": "int"}, "total": {"type": "int"}}},
+  "pfcDraftTitle": "Continue where you left off?",
+  "pfcDraftBody": "Your answers were kept on this phone.",
+  "pfcDraftPhotos": "Your photos were not kept. Add them again.",
+  "pfcDraftContinue": "Continue",
+  "pfcDraftStartOver": "Start over",
+  "pfcPhotoFirstTitle": "Add a photo first?",
+  "pfcPhotoFirstBody": "A photo lets the business send your price right away.",
+  "pfcPhotoFirstAdd": "Add a photo",
+  "pfcPhotoFirstWithout": "Send without a photo",
+  "pfcPhotoFirstLater": "Send now, add the photo later",
+  "pfcPhotoLaterTitle": "Add the photo when you have it",
+  "pfcPhotoLaterBody": "{business} can send your price as soon as it sees it.",
+  "@pfcPhotoLaterBody": {"placeholders": {"business": {"type": "String"}}},
+  "pfcPhotoLaterButton": "Add your photo",
+  "pfcAskPhotoLaterBody": "Add it here: it reaches every business you asked.",
+  "pfcAskPhotoSent": "Photo sent to every business you asked.",
+  "pfcPhotoCustomerTitle": "Add your photo",
+  "pfcOffersPickup": "Offers pickup",
+  "pfcCarOther": "Other (type it)",
+  "pfcCarTypeMake": "Type the make",
+  "pfcCarTypeModel": "Type the model",
+  "pfcChooseMakeFirst": "Choose the make first",
+  "pfcChooseModelFirst": "Choose the model first",
+  "pfcErrCarMake": "Choose the make.",
+  "pfcErrCarModel": "Choose the model.",
+  "pfcErrCarYear": "Choose the year.",
+  "pfcPickupAddressHint": "Street, city, state, ZIP",
+  "pfcAirOnlyNote": "By air, businesses take boxes and small items. Barrels and cars go by sea.",
+  "pfcBoxUpTo": "Up to {inches} in ({cm} cm)",
+  "@pfcBoxUpTo": {"placeholders": {"inches": {"type": "String"}, "cm": {"type": "String"}}},
+  "pfcAskPriced": "{priced, plural, =0{No price yet} =1{1 has a price} other{{priced} have a price}}",
+  "@pfcAskPriced": {"placeholders": {"priced": {"type": "int"}}},
+  "askAnswered": "{answered, plural, =0{No answer yet} =1{1 business has answered} other{{answered} businesses have answered}}",
+  "@askAnswered": {"placeholders": {"answered": {"type": "int"}}},
+  "pfcClosedDay": "Closed that day. Pick another day.",
+  "pfcFieldRequired": "Required",
+  "pfcYourBusiness": "Your shipping business",
+  "spkSentRest": "You get the rest of {business}’s price here in the app.",
+  "@spkSentRest": {"placeholders": {"business": {"type": "String"}}},
+  "pfcErrCarMakeTyped": "Type the make.",
+  "pfcErrCarModelTyped": "Type the model.",
+  "cwlConsentNote": "By tapping, you agree to get a WhatsApp message when shipping opens.",
+  "cwlChooseAnother": "Choose another destination",
+  "pfcWindowHint": "Pick a 2-hour window during opening hours.",
+  "pfcPhoneInternational": "International number: {number}",
+  "@pfcPhoneInternational": {"placeholders": {"number": {"type": "String"}}},
+  "rctLockLine": "The number appears when the customer accepts the price",
+  "rctNotReachableYet": "Customer not reachable on WhatsApp yet",
+  "rctErrContactHidden": "Only the customer can accept this price. Their number appears when they do.",
+  "dfeOnlyIfAll": "Only if they send everything",
+  "dfeOnlyIfAllHint": "If they bring less, the price goes back to normal. You can still keep the discount.",
+  "dfeBizSendingLess": "The customer is sending less. The price is back to normal. You can still send a discount.",
+  "dfeReceivedTitle": "The discount was only for everything on the list.",
+  "dfeReceivedKept": "Some items did not come. You kept the discount.",
+  "dfeReceivedNormal": "Some items did not come, so the price is back to normal.",
+  "dfeUseNormalPrice": "Use the normal price",
+  "dfeKeepDiscount": "Keep the discount",
+  "dfeForAllLine": "This price is for everything on your list.",
+  "dfeSendingLess": "Sending less? The price can change.",
+  "dfeIWillSendLess": "I will send less",
+  "dfeWhatWillYouSend": "What will you send?",
+  "dfeNotSending": "Not sending",
+  "dfeOneLess": "One less",
+  "dfeOneMore": "One more",
+  "dfeNewPrice": "New price",
+  "dfeDiscountWasForAll": "The discount was for everything on your list.",
+  "dfeKeepOne": "Keep at least one thing, or tap No thanks below.",
+  "dfeSendOnlyThese": "Send only these",
+  "dfeListChanged": "You changed your list. The discount was for everything, so this is the normal price.",
+  "dfeErrSendLessUnavailable": "This list cannot be changed here. Message the business.",
+  "dfeErrNothingChanged": "Nothing was taken off the list.",
+  "dfeErrPriceChanged": "The price changed. Look at the new price first.",
+  "smcWordSea": "Sea",
+  "smcWordAir": "Air",
+  "smcSeaHint": "Barrels, big boxes and cars",
+  "smcAirHint": "Phones, laptops and small boxes",
+  "smcGapAir": "We are still vetting businesses that fly to {country}.",
+  "@smcGapAir": {"placeholders": {"country": {"type": "String"}}},
+  "smcGapSea": "We are still vetting businesses that ship by sea to {country}.",
+  "@smcGapSea": {"placeholders": {"country": {"type": "String"}}},
+  "smcOtherWay": "You can still send it another way:",
+  "smcOtherWayToday": "You can send it another way today:",
+  "smcNearbyAir": "Fly it to {country} instead",
+  "@smcNearbyAir": {"placeholders": {"country": {"type": "String"}}},
+  "smcNearbySea": "Ship it by sea to {country} instead",
+  "@smcNearbySea": {"placeholders": {"country": {"type": "String"}}},
+  "smcNearbyNote": "It arrives in {country}. Your receiver collects it there.",
+  "@smcNearbyNote": {"placeholders": {"country": {"type": "String"}}},
+  "smcOtherModeAir": "Send it by air to {country}",
+  "@smcOtherModeAir": {"placeholders": {"country": {"type": "String"}}},
+  "smcOtherModeSea": "Send it by sea to {country}",
+  "@smcOtherModeSea": {"placeholders": {"country": {"type": "String"}}},
+  "smcReviewTitle": "Check your request",
+  "smcTravels": "Travels",
+  "smcByAir": "By air",
+  "smcBySea": "By sea",
+  "smcGoingTo": "Going to",
+  "smcWhatYouSend": "What you are sending",
+  "smcBringIn": "You bring it in",
+  "smcPickupBy": "The business picks it up",
+  "smcChange": "Change",
+  "rfxAskAboutItem": "Ask about this item",
+  "rfxCannotTake": "We cannot take this",
+  "rfxUndo": "Undo",
+  "rfxNotTakenByYou": "You do not take this item",
+  "rfxCustomerSays": "The customer says: {words}",
+  "@rfxCustomerSays": {
+    "placeholders": {
+      "words": {"type": "String"}
+    }
+  },
+  "rfxYouAsked": "You asked: {question}",
+  "@rfxYouAsked": {
+    "placeholders": {
+      "question": {"type": "String"}
+    }
+  },
+  "rfxNoAnswerYet": "No answer yet",
+  "rfxCustomerAnswered": "The customer answered: {answer}",
+  "@rfxCustomerAnswered": {
+    "placeholders": {
+      "answer": {"type": "String"}
+    }
+  },
+  "rfxCustomerSentPhoto": "The customer sent the photo",
+  "rfxTakenOf": "For {count} of {of} items. The customer is told which items you do not take.",
+  "@rfxTakenOf": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "of": {"type": "int"}
+    }
+  },
+  "rfxNoneTaken": "You cannot take any item. Use Not for us instead.",
+  "rfxDeclineAfterAgreed": "The customer already agreed. Take the item off when you receive the package, or cancel the request.",
+  "rfxRaiseTitle": "This price is higher than the one you sent ({total})",
+  "@rfxRaiseTitle": {
+    "placeholders": {
+      "total": {"type": "String"}
+    }
+  },
+  "rfxRaiseLede": "The customer sees the old price, the new price and your reason.",
+  "rfxRaiseWhy": "Why is it higher?",
+  "rfxRaiseChoose": "Choose a reason",
+  "rfxRaiseMoreItems": "More items than I counted",
+  "rfxRaiseBigger": "Bigger or heavier than I thought",
+  "rfxRaiseTypo": "I typed the wrong number",
+  "rfxRaiseOther": "Another reason",
+  "rfxRaiseSayWhy": "Say why",
+  "rfxRaiseDetails": "More details (optional)",
+  "rfxRaiseErrRequired": "The price is higher than the one you sent. Choose why.",
+  "rfxRaiseErrInvalid": "Say why the price is higher, in a few words.",
+  "rfxCorrectNote": "You can correct your price until the customer chooses. A higher price needs a reason.",
+  "rfxQuestionLede": "What do you need to know?",
+  "rfxAskWhat": "What is it?",
+  "rfxAskPhoto": "Send a photo",
+  "rfxAskCount": "How many?",
+  "rfxAskSize": "What size?",
+  "rfxOwnWords": "Your own words (optional)",
+  "rfxQuestionHint": "Goes through Laawol’s WhatsApp, in the customer’s language. Do not write a phone number, link or email.",
+  "rfxSendQuestion": "Send question",
+  "rfxQuestionSent": "Question sent. The answer shows on this item.",
+  "rfxErrChooseQuestion": "Choose a question or write one.",
+  "rfxErrQuestionOpen": "You already asked about this item. Wait for the answer.",
+  "rfxErrPieceUnknown": "That item is not on the request any more. Close this and open it again.",
+  "rfxErrAnswerRequired": "Write your answer.",
+  "rfxTakes": "Takes {count} of {of} items. Not: {names}.",
+  "@rfxTakes": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "of": {"type": "int"},
+      "names": {"type": "String"}
+    }
+  },
+  "rfxLeavesOut": "{business} does not take: {names}. This price is for the rest only.",
+  "@rfxLeavesOut": {
+    "placeholders": {
+      "business": {"type": "String"},
+      "names": {"type": "String"}
+    }
+  },
+  "rfxNotTaken": "The business cannot take: {names}. This price is for the rest only.",
+  "@rfxNotTaken": {
+    "placeholders": {
+      "names": {"type": "String"}
+    }
+  },
+  "rfxNotTakenTag": "Not taken",
+  "rfxPriceCorrected": "Price corrected: was {from}, now {to}.",
+  "@rfxPriceCorrected": {
+    "placeholders": {
+      "from": {"type": "String"},
+      "to": {"type": "String"}
+    }
+  },
+  "rfxWhy": "Why: {reason}",
+  "@rfxWhy": {
+    "placeholders": {
+      "reason": {"type": "String"}
+    }
+  },
+  "rfxSeenMoreItems": "More items than first counted",
+  "rfxSeenBigger": "Bigger or heavier than first thought",
+  "rfxSeenTypo": "The first price was typed wrong",
+  "rfxPhotoSentThanks": "Photo sent. Thank you.",
+  "rfxAddPhoto": "Add a photo",
+  "insPhone": "Phone",
+  "@insPhone": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insLaptop": "Laptop",
+  "@insLaptop": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insTablet": "Tablet",
+  "@insTablet": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insElectronics": "Other electronics",
+  "@insElectronics": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insClothes": "Clothes",
+  "@insClothes": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insShoes": "Shoes",
+  "@insShoes": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insFood": "Food",
+  "@insFood": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insBeauty": "Beauty products",
+  "@insBeauty": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insMedicine": "Medicine",
+  "@insMedicine": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insOther": "Other",
+  "@insOther": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insTitle": "What is inside?",
+  "@insTitle": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insTapHint": "Tap every picture that fits.",
+  "@insTapHint": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insElecTitle": "Phones and electronics",
+  "@insElecTitle": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insElecNote": "Priced on the price you bought it for.",
+  "@insElecNote": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insHowMany": "How many?",
+  "@insHowMany": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insPaidOne": "What price did you buy it for?",
+  "@insPaidOne": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insPaidEach": "What price did you buy one for?",
+  "@insPaidEach": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insPaidReal": "Write the real price you paid. The business can check it.",
+  "@insPaidReal": {"description": "Air package contents, under the price paid (docs/PACKAGE_INSIDE.md, The real price)"},
+  "insPaidLimit": "If it gets lost, you cannot get back more than this price.",
+  "@insPaidLimit": {"description": "Air package contents: a limit, never a promise to pay (docs/PACKAGE_INSIDE.md, The real price)"},
+  "insSeePrice": "See today’s price",
+  "@insSeePrice": {"description": "Business price screen: opens a search on the model (docs/PACKAGE_INSIDE.md, The real price)"},
+  "insModelLabel": "Which one?",
+  "@insModelLabel": {"description": "Air package contents, \"Which one?\" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneBrand": "Which phone?",
+  "@insPhoneBrand": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneBrandChoose": "Choose the brand",
+  "@insPhoneBrandChoose": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneBrandOther": "Another brand",
+  "@insPhoneBrandOther": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneModel": "Which model?",
+  "@insPhoneModel": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneModelChoose": "Choose the model",
+  "@insPhoneModelChoose": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneModelUnknown": "I don’t know the model",
+  "@insPhoneModelUnknown": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneModelUnlisted": "Not in the list",
+  "@insPhoneModelUnlisted": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneTyped": "Write which phone it is",
+  "@insPhoneTyped": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insPhoneSearch": "Search",
+  "@insPhoneSearch": {"description": "Air package contents, which phone (docs/PACKAGE_INSIDE.md)"},
+  "insModelHintLaptop": "e.g. HP 15",
+  "@insModelHintLaptop": {"description": "Air package contents, \"Which one?\" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)"},
+  "insModelHintTablet": "e.g. iPad 9",
+  "@insModelHintTablet": {"description": "Air package contents, \"Which one?\" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)"},
+  "insModelHintElectronics": "e.g. PlayStation 5",
+  "@insModelHintElectronics": {"description": "Air package contents, \"Which one?\" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)"},
+  "insErrPaid": "Write the price you paid.",
+  "@insErrPaid": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insErrPaidBad": "Write the price you paid, in dollars.",
+  "@insErrPaidBad": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insCondition": "New or second hand?",
+  "@insCondition": {"description": "Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)"},
+  "insConditionNew": "Brand new",
+  "@insConditionNew": {"description": "Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)"},
+  "insConditionUsed": "Second hand",
+  "@insConditionUsed": {"description": "Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)"},
+  "insErrCondition": "Tap new or second hand.",
+  "@insErrCondition": {"description": "Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)"},
+  "insErrConditionAll": "Say if each phone or electronic item is new or second hand.",
+  "@insErrConditionAll": {"description": "Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)"},
+  "insStateNew": "new",
+  "@insStateNew": {"description": "Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)"},
+  "insStateUsed": "second hand",
+  "@insStateUsed": {"description": "Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)"},
+  "insGoodsTitle": "Everything else",
+  "@insGoodsTitle": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insGoodsNote": "Weighed when you bring it.",
+  "@insGoodsNote": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insOtherLabel": "What is the other thing?",
+  "@insOtherLabel": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insOtherHint": "e.g. a rice cooker",
+  "@insOtherHint": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insErrOther": "Say what the other thing is.",
+  "@insErrOther": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insWeightLabel": "Do you know the weight? (optional)",
+  "@insWeightLabel": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insWeightHelp": "If you write it, the business can tell you the price before you come.",
+  "@insWeightHelp": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insErrEmpty": "Tap what is inside.",
+  "@insErrEmpty": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insErrEmptyAll": "Tap what is inside each package.",
+  "@insErrEmptyAll": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insErrInvalid": "Tap what is inside again.",
+  "@insErrInvalid": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insErrQuantity": "Say how many, from 1 to 50.",
+  "@insErrQuantity": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insErrPaidAll": "Write the price you paid for each phone or electronic item.",
+  "@insErrPaidAll": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insPackagesTitle": "Packages",
+  "@insPackagesTitle": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insPackagesNote": "Tap what is inside each package. You get the business’s price here in the app.",
+  "@insPackagesNote": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insPackage": "Package",
+  "@insPackage": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insAddPackage": "Add a package",
+  "@insAddPackage": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insInside": "Inside",
+  "@insInside": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insBought": "{name} · bought for {price}",
+  "@insBought": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)", "placeholders": {"name": {"type": "String"}, "price": {"type": "String"}}},
+  "insBoughtEach": "{name} · bought for {price} each",
+  "@insBoughtEach": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)", "placeholders": {"name": {"type": "String"}, "price": {"type": "String"}}},
+  "insPriceOnValue": "Price it on the value.",
+  "@insPriceOnValue": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insCustomerSays": "Customer says about {weight} {unit}",
+  "@insCustomerSays": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)", "placeholders": {"weight": {"type": "String"}, "unit": {"type": "String"}}},
+  "insWeighAtDropoff": "Weigh it at drop-off.",
+  "@insWeighAtDropoff": {"description": "Air package contents (docs/PACKAGE_INSIDE.md)"},
+  "insSeaNote": "By sea, for a thing that is not a barrel, a box or a car. You get the business’s price here in the app.",
+  "@insSeaNote": {"description": "Sea \"something else\" wording (docs/PACKAGE_INSIDE.md, board 22)"},
+  "insSeaWriteName": "Write the name of the thing.",
+  "@insSeaWriteName": {"description": "Sea \"something else\" wording (docs/PACKAGE_INSIDE.md, board 22)"},
+  "insSeaHint": "e.g. a TV, a generator, a mattress",
+  "@insSeaHint": {"description": "Sea \"something else\" wording (docs/PACKAGE_INSIDE.md, board 22)"},
+  "insPhotoHint": "A photo, if you can. With a photo the business can give its price faster.",
+  "@insPhotoHint": {"description": "Sea \"something else\" wording (docs/PACKAGE_INSIDE.md, board 22)"},
+  "brgAskButton": "Ask for a better price",
+  "@brgAskButton": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgSheetTitle": "Ask for a better price",
+  "@brgSheetTitle": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgFieldLabel": "What price would work for you?",
+  "@brgFieldLabel": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgSend": "Send",
+  "@brgSend": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgSentDone": "Sent. The business will answer.",
+  "@brgSentDone": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgWaiting": "You asked for {amount}. Waiting for the business.",
+  "@brgWaiting": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"amount": {"type": "String"}}},
+  "brgWas": "Was {was}, now {now}",
+  "@brgWas": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"was": {"type": "String"}, "now": {"type": "String"}}},
+  "brgBest": "This is their best price.",
+  "@brgBest": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgTooLate": "Too late to bargain. You can still choose this price.",
+  "@brgTooLate": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrUsed": "You already asked this business for a better price.",
+  "@brgErrUsed": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrNotLower": "Type a price lower than the one shown.",
+  "@brgErrNotLower": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrTooLow": "That is too low. Try a higher price.",
+  "@brgErrTooLow": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrOff": "This business does not take price requests.",
+  "@brgErrOff": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrLate": "Too late to bargain. You can still choose this price.",
+  "@brgErrLate": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrNoPrice": "There is no price to bargain on yet.",
+  "@brgErrNoPrice": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrAgreed": "You already chose this price.",
+  "@brgErrAgreed": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrAnswered": "This request was already answered.",
+  "@brgErrAnswered": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrCounterInvalid": "Your price must be between the customer’s price and yours.",
+  "@brgErrCounterInvalid": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrSettingInvalid": "That bargaining setting is not allowed. Pick 5% to 50%.",
+  "@brgErrSettingInvalid": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrAmount": "Type a price.",
+  "@brgErrAmount": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgCardTitle": "The customer asks for {asked} (your price {from})",
+  "@brgCardTitle": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"asked": {"type": "String"}, "from": {"type": "String"}}},
+  "brgYes": "Yes, {amount}",
+  "@brgYes": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"amount": {"type": "String"}}},
+  "brgCounterButton": "I can do …",
+  "@brgCounterButton": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgCounterTitle": "I can do",
+  "@brgCounterTitle": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgCounterField": "Your price",
+  "@brgCounterField": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgCounterRange": "Between {low} and {high}",
+  "@brgCounterRange": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"low": {"type": "String"}, "high": {"type": "String"}}},
+  "brgBestButton": "This is my best price",
+  "@brgBestButton": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgAnswerSent": "Answer sent.",
+  "@brgAnswerSent": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgYouSaidYes": "You said yes: {amount}",
+  "@brgYouSaidYes": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"amount": {"type": "String"}}},
+  "brgYouOffered": "You offered {amount}",
+  "@brgYouOffered": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"amount": {"type": "String"}}},
+  "brgYouSaidBest": "You said this is your best price.",
+  "@brgYouSaidBest": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgSettingTitle": "Bargaining",
+  "@brgSettingTitle": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgSettingNote": "Customers can ask you for a lower price.",
+  "@brgSettingNote": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgPercentLabel": "Customers may ask for up to",
+  "@brgPercentLabel": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgPercentItem": "{percent}% off",
+  "@brgPercentItem": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"percent": {"type": "int"}}},
+  "brgNotice": "Customers can now ask you for up to 10% off. Change it or switch it off here.",
+  "@brgNotice": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgNoticeDismiss": "Got it",
+  "@brgNoticeDismiss": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgErrNone": "Nothing was asked on this request.",
+  "@brgErrNone": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgTooLowTry": "That is too low for {business}. Try a higher price.",
+  "@brgTooLowTry": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"business": {"type": "String"}}},
+  "brgTriesLeft": "{n} tries left",
+  "@brgTriesLeft": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"n": {"type": "int"}}},
+  "brgTryLeftOne": "1 try left",
+  "@brgTryLeftOne": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)"},
+  "brgTooLowClosed": "That is too low for {business}. You can still choose their price of {price}.",
+  "@brgTooLowClosed": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"business": {"type": "String"}, "price": {"type": "String"}}},
+  "brgAskNote": "You can ask {business} once. If they do not answer, their price stays and you can still choose it.",
+  "@brgAskNote": {"description": "Ask for a better price (docs/ASK_DISCOUNT.md)", "placeholders": {"business": {"type": "String"}}},
+  "adrPickupLabel": "Pickup address",
+  "@adrPickupLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrSearchHint": "Start typing your address",
+  "@adrSearchHint": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrUseCurrentLocation": "Use my current location",
+  "@adrUseCurrentLocation": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrEnterYourself": "Enter the address yourself",
+  "@adrEnterYourself": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrChange": "Change",
+  "@adrChange": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrAptLabel": "Apt, suite, floor (optional)",
+  "@adrAptLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrUnitedStates": "United States",
+  "@adrUnitedStates": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrNoSuggestions": "No suggestions right now. You can type the address.",
+  "@adrNoSuggestions": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrNeedsNumber": "Add the building number.",
+  "@adrNeedsNumber": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrStreetLabel": "Street address",
+  "@adrStreetLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrCityLabel": "City",
+  "@adrCityLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrStateLabel": "State",
+  "@adrStateLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrZipLabel": "ZIP code",
+  "@adrZipLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrCountryLabel": "Country",
+  "@adrCountryLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrLocating": "Getting your location...",
+  "@adrLocating": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrSearchInstead": "Search for your address instead",
+  "@adrSearchInstead": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "adrSuggestionsLabel": "Address suggestions",
+  "@adrSuggestionsLabel": {"description": "Address entry (docs/ADDRESS_ENTRY.md)"},
+  "rvmTheCompany": "the company",
+  "@rvmTheCompany": {"description": "Inside \"Talk with …\" while the customer may not know the company name yet"},
+  "rvmTalkWith": "Talk with {business}",
+  "@rvmTalkWith": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)", "placeholders": {"business": {"type": "String"}}},
+  "rvmBusinessTitle": "Messages with the customer",
+  "@rvmBusinessTitle": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmTypeHint": "Type a message",
+  "@rvmTypeHint": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmHoldToTalk": "Hold to talk",
+  "@rvmHoldToTalk": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmSlideCancel": "Slide to cancel",
+  "@rvmSlideCancel": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmLetGoSend": "Let go to send · up to 5:00",
+  "@rvmLetGoSend": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmVoiceExpired": "Voice message (expired)",
+  "@rvmVoiceExpired": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmOnlyYouAnd": "Only you and {business} see this.",
+  "@rvmOnlyYouAnd": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)", "placeholders": {"business": {"type": "String"}}},
+  "rvmPhoneHidden": "Your phone number stays hidden until you choose a business.",
+  "@rvmPhoneHidden": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmChoseClosed": "You chose {business}. This conversation is closed. You can still read it.",
+  "@rvmChoseClosed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)", "placeholders": {"business": {"type": "String"}}},
+  "rvmClosedSupport": "This conversation is closed. A problem? Contact Laawol Support",
+  "@rvmClosedSupport": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmContactSupport": "Contact Laawol Support",
+  "@rvmContactSupport": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmClosedBusiness": "This conversation is closed. You can still read it.",
+  "@rvmClosedBusiness": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmMicBlocked": "Allow the microphone to send a voice message.",
+  "@rvmMicBlocked": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmSentBy": "Sent by {name}",
+  "@rvmSentBy": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)", "placeholders": {"name": {"type": "String"}}},
+  "rvmNewFromCustomer": "New message from the customer",
+  "@rvmNewFromCustomer": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmSend": "Send",
+  "@rvmSend": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmEmpty": "No messages yet. Say hello.",
+  "@rvmEmpty": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmErrClosed": "This conversation is closed.",
+  "@rvmErrClosed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmErrEmpty": "Type a message first.",
+  "@rvmErrEmpty": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmErrTooLong": "That message is too long. Keep it under 1,000 characters.",
+  "@rvmErrTooLong": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmErrVoiceShort": "That voice message is too short. Hold the microphone a little longer.",
+  "@rvmErrVoiceShort": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmErrVoiceLong": "That voice message is too long. The limit is 5:00.",
+  "@rvmErrVoiceLong": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "rvmErrNotAllowed": "You cannot send messages on this request.",
+  "@rvmErrNotAllowed": {"description": "Voice and typed messages on a request (docs/REQUEST_VOICE.md)"},
+  "phaSignInIntroText": "We'll send a 6-digit code to this number by text message.",
+  "phaSendByWhatsApp": "Send it on WhatsApp instead",
+  "phaSlowError": "This is taking too long. Try the other way.",
+  "phaUseNewestCode": "Use the newest code.",
+  "phaWhatsAppFailedNote": "The WhatsApp message did not arrive, so we'll send it by text.",
+  "waWaitingCount": "{count, plural, =1{1 customer waiting} other{{count} customers waiting}}",
+  "@waWaitingCount": {
+    "description": "WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "waWaitingCard": "{count, plural, =1{1 customer waiting for your reply} other{{count} customers waiting for your reply}}",
+  "@waWaitingCard": {
+    "description": "WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pfsAnotherCountry": "Another country",
+  "@pfsAnotherCountry": {
+    "description": "Send a package: the smaller row under the big country buttons; opens the list of every country."
+  },
+  "pfsChangeCountry": "Change the country",
+  "@pfsChangeCountry": {
+    "description": "Send a package: what a screen reader says for Change beside the chosen country."
+  },
+  "rqcTitle": "Quick check",
+  "@rqcTitle": {
+    "description": "Send a package: title of the check card above Send that asks at most 2 short questions (docs/AI_REQUEST_CHECK.md)."
+  },
+  "rqcSendAnyway": "Send anyway",
+  "@rqcSendAnyway": {
+    "description": "Send a package check card: sends the request as it is, without answering the questions."
+  },
+  "rqcMustAnswer": "Answer the question to send.",
+  "@rqcMustAnswer": {
+    "description": "Quick check: shown instead of Send anyway when it asks if an item is a phone/laptop/tablet (owner 12/19)."
+  },
+  "rqcNo": "No",
+  "@rqcNo": {
+    "description": "Send a package check card: leaves the item as it is."
+  },
+  "rqcAskPhone": "Is this a phone?",
+  "@rqcAskPhone": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesPhone": "Yes, a phone",
+  "@rqcYesPhone": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskLaptop": "Is this a laptop?",
+  "@rqcAskLaptop": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesLaptop": "Yes, a laptop",
+  "@rqcYesLaptop": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskTablet": "Is this a tablet?",
+  "@rqcAskTablet": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesTablet": "Yes, a tablet",
+  "@rqcYesTablet": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskTv": "Is this a TV?",
+  "@rqcAskTv": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesTv": "Yes, a TV",
+  "@rqcYesTv": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskElectronic": "Is this electronic?",
+  "@rqcAskElectronic": {
+    "description": "Air package, under the Other field: the words typed look like a device (docs/AI_REQUEST_CHECK.md section 9)"
+  },
+  "rqcYes": "Yes",
+  "@rqcYes": {
+    "description": "Answer to 'Is this electronic?'"
+  },
+  "rqcYesAnotherDevice": "Yes, another device",
+  "@rqcYesAnotherDevice": {
+    "description": "Second answer to 'Is this a phone?': it is another electronic device"
+  },
+  "rqcAskClothes": "Are these clothes?",
+  "@rqcAskClothes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesClothes": "Yes, clothes",
+  "@rqcYesClothes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskShoes": "Are these shoes?",
+  "@rqcAskShoes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesShoes": "Yes, shoes",
+  "@rqcYesShoes": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskFood": "Is this food?",
+  "@rqcAskFood": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesFood": "Yes, food",
+  "@rqcYesFood": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskMedicine": "Is this medicine?",
+  "@rqcAskMedicine": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesMedicine": "Yes, medicine",
+  "@rqcYesMedicine": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBeauty": "Are these beauty products?",
+  "@rqcAskBeauty": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBeauty": "Yes, beauty products",
+  "@rqcYesBeauty": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBarrel": "Is this a barrel?",
+  "@rqcAskBarrel": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBarrel": "Yes, a barrel",
+  "@rqcYesBarrel": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskBox": "Is this a box?",
+  "@rqcAskBox": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesBox": "Yes, a box",
+  "@rqcYesBox": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcAskCar": "Is this a car?",
+  "@rqcAskCar": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "rqcYesCar": "Yes, a car",
+  "@rqcYesCar": {
+    "description": "Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer."
+  },
+  "hbnAskTitle": "Get your prices",
+  "@hbnAskTitle": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnAskText": "Laawol sends your request to approved shipping companies. They answer with a price. You see their name with their price.",
+  "@hbnAskText": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnSignInLine": "Have an account? Sign in to choose the companies.",
+  "@hbnSignInLine": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnAsking": "We are asking for your prices. You will get a notification as soon as one arrives.",
+  "@hbnAsking": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnChoosePrice": "Choose the price you want.",
+  "@hbnChoosePrice": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnFirstPrice": "A first price is in: {price}",
+  "@hbnFirstPrice": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "hbnNoPriceYet": "No price yet",
+  "@hbnNoPriceYet": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnCompany": "A company",
+  "@hbnCompany": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnLeftCars": "This price is for the packages only, not the car.",
+  "@hbnLeftCars": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnLeftPackages": "This price is for the car only, not the packages.",
+  "@hbnLeftPackages": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnChooseUntil": "You can choose until {day}.",
+  "@hbnChooseUntil": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "hbnChooseCompanies": "Choose the companies",
+  "@hbnChooseCompanies": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnTodayPrices": "These are today’s prices. Items that are weighed get their final price at the counter.",
+  "@hbnTodayPrices": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnPriceAfterSend": "You see the price after you send",
+  "@hbnPriceAfterSend": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnItemsIntro": "Add each thing you will hand over. You see the prices after you send.",
+  "@hbnItemsIntro": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnItemsIntroBarrel": "Add each thing you will hand over. If a price is not shown, you get it after you send.",
+  "@hbnItemsIntroBarrel": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnPickupFee": "The pickup fee depends on the address. You see it with your price.",
+  "@hbnPickupFee": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnNobodyThatWay": "No company takes it that way. Choose the other way, or go back and change the items.",
+  "@hbnNobodyThatWay": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnNobodyPicksUp": "No company picks up at that address. Try another address, or bring it in.",
+  "@hbnNobodyPicksUp": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnErrNobody": "We are working on it. No company can take this yet. Try another way to send it, or another country.",
+  "@hbnErrNobody": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnNoPricesBody": "No price came this time. Ask again, or start a new request.",
+  "@hbnNoPricesBody": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnAgainHint": "Sends the same request again. Nothing to retype.",
+  "@hbnAgainHint": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnPriceRequest": "Price request",
+  "@hbnPriceRequest": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnOpenToAccept": "Open your request to accept this price.",
+  "@hbnOpenToAccept": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnYourPrice": "Your price: {price}",
+  "@hbnYourPrice": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "hbnStepAccept": "You accept the price. Open your request and say yes. Nothing is agreed before that.",
+  "@hbnStepAccept": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "hbnSeeYourPrice": "See your price",
+  "@hbnSeeYourPrice": {
+    "description": "Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)"
+  },
+  "pointsHowEarnShort": "Earn points",
+  "pointsHowStepSend": "Send with Laawol",
+  "pointsHowStepDelivered": "Delivered and paid",
+  "pointsHowStepEarn": "1 point for every $1",
+  "pointsHowExample": "You pay $240",
+  "pointsHowExamplePts": "+240 points",
+  "pointsHowNeverDown": "Your level never goes down",
+  "pointsHowBonusProfile": "Finish your profile",
+  "pointsHowBonusReview": "Rate the company",
+  "pointsHowBadgesToUnlock": "Badges to unlock",
+  "pointsHowMore": "More",
+  "pointsHowLess": "Less",
+  "pointsInviteVerifyPhone": "Confirm my phone number",
+  "toUsBizRoute": "{country} → USA",
+  "@toUsBizRoute": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)", "placeholders": {"country": {"type": "String"}}},
+  "toUsBizStartedBySender": "Started by: sender",
+  "@toUsBizStartedBySender": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizStartedByReceiver": "Started by: receiver",
+  "@toUsBizStartedByReceiver": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizPaysSender": "Pays: sender",
+  "@toUsBizPaysSender": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizPaysReceiver": "Pays: receiver",
+  "@toUsBizPaysReceiver": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizLivesIn": "Lives in {place}",
+  "@toUsBizLivesIn": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)", "placeholders": {"place": {"type": "String"}}},
+  "toUsBizLivesFar": "Lives far from {city}",
+  "@toUsBizLivesFar": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsBizAskedMail": "Asked: mail it on",
+  "@toUsBizAskedMail": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizAskedPickup": "Asked: pick up in {city}",
+  "@toUsBizAskedPickup": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsBizPickUpIn": "Pick up in {city}",
+  "@toUsBizPickUpIn": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsBizMailItOn": "Mail it on",
+  "@toUsBizMailItOn": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizReceiver": "Receiver",
+  "@toUsBizReceiver": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizWhoPays": "Who pays?",
+  "@toUsBizWhoPays": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizReceiverUsa": "Receiver in the USA",
+  "@toUsBizReceiverUsa": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizSenderGuinea": "Sender in Guinea",
+  "@toUsBizSenderGuinea": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizAirPrice": "Air price",
+  "@toUsBizAirPrice": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizPriceComing": "Price coming",
+  "@toUsBizPriceComing": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizReceiverPaysMailing": "The receiver pays the mailing.",
+  "@toUsBizReceiverPaysMailing": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizAfterArrival": "After arrival in {city}",
+  "@toUsBizAfterArrival": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsBizMailPrice": "Mailing price (USD)",
+  "@toUsBizMailPrice": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizMailPriceNote": "Mailing price (receiver pays)",
+  "@toUsBizMailPriceNote": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizTellWhere": "Tell {name} where to bring it",
+  "@toUsBizTellWhere": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)", "placeholders": {"name": {"type": "String"}}},
+  "toUsBizTheSender": "the sender",
+  "@toUsBizTheSender": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizShare": "Share on WhatsApp",
+  "@toUsBizShare": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizActHandover": "Pickup or mailing chosen",
+  "@toUsBizActHandover": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizSettings": "Route settings",
+  "@toUsBizSettings": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizRouteOn": "Route on",
+  "@toUsBizRouteOn": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizWeShip": "We ship from Guinea to the USA by air",
+  "@toUsBizWeShip": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizOffice": "Office in Conakry",
+  "@toUsBizOffice": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizOfficeName": "Office name",
+  "@toUsBizOfficeName": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizAddress": "Address",
+  "@toUsBizAddress": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizPhone": "Phone",
+  "@toUsBizPhone": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizArrival": "Arrival city",
+  "@toUsBizArrival": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizState": "State",
+  "@toUsBizState": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizCity": "City",
+  "@toUsBizCity": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizChooseState": "Choose the state",
+  "@toUsBizChooseState": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizChooseCity": "Choose the city",
+  "@toUsBizChooseCity": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizOtherCity": "Other city",
+  "@toUsBizOtherCity": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizTypeCity": "Type the city",
+  "@toUsBizTypeCity": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizAirPrices": "Air prices",
+  "@toUsBizAirPrices": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizOfficeHours": "Office hours",
+  "@toUsBizOfficeHours": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizOptional": "Optional",
+  "@toUsBizOptional": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizByLaawol": "Set up by Laawol",
+  "@toUsBizByLaawol": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizSaved": "Saved.",
+  "@toUsBizSaved": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizErrAddress": "Enter your office address in Conakry.",
+  "@toUsBizErrAddress": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizErrPhone": "Enter the office phone with its country code.",
+  "@toUsBizErrPhone": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizErrCity": "Enter the US city where packages arrive.",
+  "@toUsBizErrCity": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizErrState": "Choose the US state where packages arrive.",
+  "@toUsBizErrState": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizErrHandover": "Choose pickup or mail it on.",
+  "@toUsBizErrHandover": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizErrMailPrice": "Enter a mailing price between $0 and $10,000.",
+  "@toUsBizErrMailPrice": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsBizErrNotToUs": "This request is not a Guinea to USA request.",
+  "@toUsBizErrNotToUs": {"description": "Guinea to USA, business side (docs/GUINEA_TO_USA.md)"},
+  "toUsFormFromUsa": "From the USA to Africa",
+  "@toUsFormFromUsa": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormFromUsaLine": "By sea or plane",
+  "@toUsFormFromUsaLine": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormFromOrigin": "{id, select, guinea{From Guinea to the USA} other{From {origin} to the USA}}",
+  "@toUsFormFromOrigin": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"id": {"type": "String"}, "origin": {"type": "String"}}},
+  "toUsFormPlaneOnly": "By plane only",
+  "@toUsFormPlaneOnly": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormNothingNow": "Nothing to pay now.",
+  "@toUsFormNothingNow": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWho": "Who are you?",
+  "@toUsFormWho": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormIamIn": "I am in {origin}",
+  "@toUsFormIamIn": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"origin": {"type": "String"}}},
+  "toUsFormIamUsa": "I am in the USA",
+  "@toUsFormIamUsa": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormISend": "I send the package",
+  "@toUsFormISend": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormIReceive": "I receive the package",
+  "@toUsFormIReceive": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormYouSendFrom": "You send from {origin}",
+  "@toUsFormYouSendFrom": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"origin": {"type": "String"}}},
+  "toUsFormPersonIn": "The person in {origin}",
+  "@toUsFormPersonIn": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"origin": {"type": "String"}}},
+  "toUsFormYouSend": "You send",
+  "@toUsFormYouSend": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPersonSends": "This person sends",
+  "@toUsFormPersonSends": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormYourName": "Your name",
+  "@toUsFormYourName": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTheirName": "Their name",
+  "@toUsFormTheirName": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormYourWhatsApp": "Your WhatsApp number",
+  "@toUsFormYourWhatsApp": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTheirWhatsApp": "Their WhatsApp number",
+  "@toUsFormTheirWhatsApp": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormYouReceiveUsa": "You receive in the USA",
+  "@toUsFormYouReceiveUsa": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPersonUsa": "The person in the USA",
+  "@toUsFormPersonUsa": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormYourPhone": "Your phone",
+  "@toUsFormYourPhone": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTheirPhone": "Their phone",
+  "@toUsFormTheirPhone": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormArrives": "It arrives in {city}.",
+  "@toUsFormArrives": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormState": "State",
+  "@toUsFormState": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormCity": "City",
+  "@toUsFormCity": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormChoose": "Choose",
+  "@toUsFormChoose": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormSearch": "Search",
+  "@toUsFormSearch": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormOtherCity": "Other city",
+  "@toUsFormOtherCity": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTypeCity": "Type the city",
+  "@toUsFormTypeCity": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormStreet": "Street (optional)",
+  "@toUsFormStreet": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormApartment": "Apt, suite, floor (optional)",
+  "@toUsFormApartment": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormZip": "ZIP code (optional)",
+  "@toUsFormZip": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormFarMe": "You live far from {city}. How do you get it?",
+  "@toUsFormFarMe": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormFarThem": "They live far from {city}. How do they get it?",
+  "@toUsFormFarThem": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormWishPickupMe": "I pick it up in {city}",
+  "@toUsFormWishPickupMe": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormWishPickupThem": "Picked up in {city}",
+  "@toUsFormWishPickupThem": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormWishPickupLine": "At the business’s office",
+  "@toUsFormWishPickupLine": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWishMailMe": "Mail it to me",
+  "@toUsFormWishMailMe": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWishMailThem": "Mailed to their home",
+  "@toUsFormWishMailThem": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWishMailPayMe": "You pay the mailing",
+  "@toUsFormWishMailPayMe": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWishMailPayThem": "The receiver pays the mailing",
+  "@toUsFormWishMailPayThem": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWhoPays": "Who pays?",
+  "@toUsFormWhoPays": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormIPay": "I pay",
+  "@toUsFormIPay": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormOtherPays": "The other person pays",
+  "@toUsFormOtherPays": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPayBusiness": "You pay the business, not Laawol.",
+  "@toUsFormPayBusiness": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormMailingPayer": "The receiver pays the mailing.",
+  "@toUsFormMailingPayer": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormInside": "What’s inside?",
+  "@toUsFormInside": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormBox": "Box",
+  "@toUsFormBox": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormBag": "Bag",
+  "@toUsFormBag": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormFood": "Food",
+  "@toUsFormFood": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormDocuments": "Documents",
+  "@toUsFormDocuments": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWhatIsIt": "What is it?",
+  "@toUsFormWhatIsIt": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWeight": "How heavy is it all together?",
+  "@toUsFormWeight": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormSetPrices": "Items with a set price",
+  "@toUsFormSetPrices": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPhotosHint": "Optional, up to 5 photos. Only the business sees them.",
+  "@toUsFormPhotosHint": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPaidTitle": "What did you pay for it?",
+  "@toUsFormPaidTitle": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPaidWhy": "The business prices electronics on what they cost.",
+  "@toUsFormPaidWhy": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPaidOne": "Purchase price",
+  "@toUsFormPaidOne": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPaidEach": "Price for one",
+  "@toUsFormPaidEach": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormCurrency": "Currency",
+  "@toUsFormCurrency": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPaidBad": "Write the price with numbers only.",
+  "@toUsFormPaidBad": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWhichOne": "Which one?",
+  "@toUsFormWhichOne": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPickBusiness": "Pick a business",
+  "@toUsFormPickBusiness": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPriceComing": "Price coming",
+  "@toUsFormPriceComing": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormACompany": "A company",
+  "@toUsFormACompany": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormLastLook": "Last look",
+  "@toUsFormLastLook": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormByPlane": "By plane",
+  "@toUsFormByPlane": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormRole": "Your role",
+  "@toUsFormRole": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormSender": "Sender",
+  "@toUsFormSender": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormReceiver": "Receiver",
+  "@toUsFormReceiver": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTheSender": "The sender",
+  "@toUsFormTheSender": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTheReceiver": "The receiver",
+  "@toUsFormTheReceiver": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormContents": "Contents",
+  "@toUsFormContents": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormEdit": "Edit",
+  "@toUsFormEdit": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormPhotoCount": "{count, plural, one{{count} photo} other{{count} photos}}",
+  "@toUsFormPhotoCount": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"count": {"type": "int"}}},
+  "toUsFormNothingPayBusiness": "Nothing to pay now. You pay the business, not Laawol.",
+  "@toUsFormNothingPayBusiness": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormUploading": "Uploading photos...",
+  "@toUsFormUploading": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormSending": "Sending request...",
+  "@toUsFormSending": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormSend": "Send",
+  "@toUsFormSend": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormNext": "What happens next",
+  "@toUsFormNext": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormNext1": "The company sends you its price.",
+  "@toUsFormNext1": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormNext2": "You say yes.",
+  "@toUsFormNext2": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormNext3": "We show you where to bring the package.",
+  "@toUsFormNext3": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormMaps": "Open in Maps",
+  "@toUsFormMaps": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormCallOffice": "Call the office",
+  "@toUsFormCallOffice": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormShare": "Send the address on WhatsApp",
+  "@toUsFormShare": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTellSender": "Tell {sender} to bring the package to {place}.",
+  "@toUsFormTellSender": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"sender": {"type": "String"}, "place": {"type": "String"}}},
+  "toUsFormBringIt": "Bring the package to {place}. They will call you.",
+  "@toUsFormBringIt": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"place": {"type": "String"}}},
+  "toUsFormWhereToBring": "Where to bring the package",
+  "@toUsFormWhereToBring": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormShareText": "Bring the package to {place}.",
+  "@toUsFormShareText": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"place": {"type": "String"}}},
+  "toUsFormShareTextCode": "Bring the package to {place}. Request {code}.",
+  "@toUsFormShareTextCode": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"place": {"type": "String"}, "code": {"type": "String"}}},
+  "toUsFormCopyCode": "Copy code",
+  "@toUsFormCopyCode": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormCopied": "Copied",
+  "@toUsFormCopied": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormAboutKg": "About {kg} kg",
+  "@toUsFormAboutKg": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"kg": {"type": "String"}}},
+  "toUsFormAboutKgSmall": "about {kg} kg",
+  "@toUsFormAboutKgSmall": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"kg": {"type": "String"}}},
+  "toUsFormWishPickup": "Pick up in {city}",
+  "@toUsFormWishPickup": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormWishMail": "Mailed to {place}",
+  "@toUsFormWishMail": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"place": {"type": "String"}}},
+  "toUsFormRoute": "{origin} → USA",
+  "@toUsFormRoute": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"origin": {"type": "String"}}},
+  "toUsFormMarkOffice": "Brought to the office in {city}",
+  "@toUsFormMarkOffice": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormMarkPlane": "On the plane",
+  "@toUsFormMarkPlane": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormMarkArrived": "Arrived in {city}",
+  "@toUsFormMarkArrived": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormMarkPickedUp": "Picked up in {city}",
+  "@toUsFormMarkPickedUp": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)", "placeholders": {"city": {"type": "String"}}},
+  "toUsFormMarkMailedYou": "Mailed to you",
+  "@toUsFormMarkMailedYou": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormMarkMailedThem": "Mailed to the receiver",
+  "@toUsFormMarkMailedThem": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormMailing": "Mailing",
+  "@toUsFormMailing": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormAirPrice": "Air price",
+  "@toUsFormAirPrice": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormDropoffPhoto": "Photo of the drop-off",
+  "@toUsFormDropoffPhoto": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrStartedBy": "Say who you are.",
+  "@toUsFormErrStartedBy": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrPayer": "Say who pays.",
+  "@toUsFormErrPayer": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrCity": "Enter the city.",
+  "@toUsFormErrCity": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrState": "Choose the state.",
+  "@toUsFormErrState": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrZip": "Enter 5 numbers.",
+  "@toUsFormErrZip": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrWish": "Choose how it reaches the receiver.",
+  "@toUsFormErrWish": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrRoute": "This business does not fly from Guinea now.",
+  "@toUsFormErrRoute": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrAsk": "Choose one business.",
+  "@toUsFormErrAsk": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrUpdate": "Update the app to see this.",
+  "@toUsFormErrUpdate": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrOrigin": "Go back and send again.",
+  "@toUsFormErrOrigin": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWeightType": "Or type the kilos",
+  "@toUsFormWeightType": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWeightDontKnow": "I don’t know",
+  "@toUsFormWeightDontKnow": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWeightWillWeigh": "The business will weigh it.",
+  "@toUsFormWeightWillWeigh": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormWeightUnknown": "Weight not known",
+  "@toUsFormWeightUnknown": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrWeight": "Say how heavy it is, or tap I don’t know.",
+  "@toUsFormErrWeight": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormTapContents": "Now tap what is in it too: clothes, food, a phone…",
+  "@toUsFormTapContents": {"description": "Guinea to USA: under a box or bag picked with nothing in it (docs/GUINEA_TO_USA.md)"},
+  "toUsFormSendPackage": "Send a package",
+  "@toUsFormSendPackage": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrName": "Enter the name.",
+  "@toUsFormErrName": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsFormErrPhone": "Enter the number.",
+  "@toUsFormErrPhone": {"description": "Guinea to USA by air (docs/GUINEA_TO_USA.md)"},
+  "toUsBizNoWeight": "The customer did not give the weight.",
+  "@toUsBizNoWeight": {"description": "Staff, what is inside an air package: weighed goods with no weight"},
+  "kgModePerKg": "Price per kg",
+  "@kgModePerKg": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgModeOne": "One price",
+  "@kgModeOne": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgModeQuestion": "How do you price it?",
+  "@kgModeQuestion": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgPricedByWeight": "Priced by weight",
+  "@kgPricedByWeight": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgPricedBelow": "Priced below",
+  "@kgPricedBelow": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgWeightGiven": "Weight the customer gave",
+  "@kgWeightGiven": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgWeightUnknown": "Weight not known",
+  "@kgWeightUnknown": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgYourPrice": "Your price per kg",
+  "@kgYourPrice": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgPerKg": "per kg",
+  "@kgPerKg": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgPriceFor": "Price for: {item}",
+  "@kgPriceFor": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"item": {"type": "String"}}},
+  "kgLowerSwitch": "Lower price for more kilos",
+  "@kgLowerSwitch": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgFrom": "From",
+  "@kgFrom": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgCustomerReads": "The customer reads",
+  "@kgCustomerReads": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgEach": "{money} per kg",
+  "@kgEach": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"money": {"type": "String"}}},
+  "kgLowerLine": "From {weight}: {money} per kg",
+  "@kgLowerLine": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"weight": {"type": "String"}, "money": {"type": "String"}}},
+  "kgExample": "Example: {first}, {second}",
+  "@kgExample": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}},
+  "kgWeightAt": "{weight} at {money}",
+  "@kgWeightAt": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"weight": {"type": "String"}, "money": {"type": "String"}}},
+  "kgRemember": "Remember my price for next time",
+  "@kgRemember": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgTotalIf": "Total if it is {weight}",
+  "@kgTotalIf": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"weight": {"type": "String"}}},
+  "kgEstimatedTotal": "Estimated total",
+  "@kgEstimatedTotal": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgErrUnavailable": "A price per kg works only for things sent by plane that go on the scale.",
+  "@kgErrUnavailable": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgErrPrice": "Enter your price per kg: numbers only, up to $1,000.",
+  "@kgErrPrice": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgErrLower": "Enter from how many kilos, and the lower price per kg.",
+  "@kgErrLower": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgErrLowerNotLower": "The price for more kilos must be lower than your price per kg.",
+  "@kgErrLowerNotLower": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgErrDevices": "Enter the price for each phone or device.",
+  "@kgErrDevices": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgWeighUnknown": "The company weighs your bag, then you know the total.",
+  "@kgWeighUnknown": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgWeighKnown": "The company weighs your bag. The final price comes after.",
+  "@kgWeighKnown": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgSameAnyWeight": "Same price for any weight",
+  "@kgSameAnyWeight": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgIfItIs": "If it is {weight}",
+  "@kgIfItIs": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"weight": {"type": "String"}}},
+  "kgTotalForYourWeight": "Total for your weight",
+  "@kgTotalForYourWeight": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgOtherItems": "Other items and pickup",
+  "@kgOtherItems": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgIncludeDevices": "These totals include {money} for the devices",
+  "@kgIncludeDevices": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"money": {"type": "String"}}},
+  "kgIncludeDevice": "These totals include {money} for the phone or device",
+  "@kgIncludeDevice": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"money": {"type": "String"}}},
+  "kgIncludeFixed": "These totals include {money} that does not change with the weight",
+  "@kgIncludeFixed": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)", "placeholders": {"money": {"type": "String"}}},
+  "kgOlderDevices": "Phone or device",
+  "@kgOlderDevices": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgByWeight": "By weight",
+  "@kgByWeight": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "kgPriceLabel": "Price",
+  "@kgPriceLabel": {"description": "Price per kg and one price per device (docs/PRICE_PER_KG.md)"},
+  "insErrModel": "Choose or write the brand and model.",
+  "@insErrModel": {"description": "Air package contents: red words under the model of a phone, tablet or laptop when it is missing (required since R-XNVZF)"},
+  "insErrModelAll": "Write the brand and model of each phone, tablet or laptop.",
+  "@insErrModelAll": {"description": "Air package contents: whole-form message, inside_model_required"},
+  "toUsFormWhere": "Where are you now?",
+  "@toUsFormWhere": {"description": "Guinea to USA: Where are you now? (website bfa17001)"},
+  "toUsFormIHaveIt": "I have the package",
+  "@toUsFormIHaveIt": {"description": "Guinea to USA: Where are you now? (website bfa17001)"},
+  "toUsFormSomeoneSends": "Someone is sending it to me",
+  "@toUsFormSomeoneSends": {"description": "Guinea to USA: Where are you now? (website bfa17001)"},
+  "abWhenTitle": "When do you need it?",
+  "@abWhenTitle": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abNoRush": "No rush",
+  "@abNoRush": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abByDate": "By a date",
+  "@abByDate": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abPickDate": "Choose the date",
+  "@abPickDate": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abNewYear": "Before New Year",
+  "@abNewYear": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abKorite": "Before Korité",
+  "@abKorite": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abTabaski": "Before Tabaski",
+  "@abTabaski": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abAboutDate": "about {date}",
+  "@abAboutDate": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}}},
+  "abSeaSoon": "Sea usually takes 4 to 8 weeks. Air is faster.",
+  "@abSeaSoon": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abSwitchAir": "Switch to Air",
+  "@abSwitchAir": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abAirSoon": "This is very soon. The companies will tell you if they can.",
+  "@abAirSoon": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abNeededByLabel": "Needed by",
+  "@abNeededByLabel": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abArrivesAbout": "Arrives about {range}",
+  "@abArrivesAbout": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"range": {"type": "String"}}},
+  "abEstimate": "Estimate, not a promise",
+  "@abEstimate": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abCanYes": "Can arrive by {date}",
+  "@abCanYes": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}}},
+  "abCanMaybe": "Maybe by {date}",
+  "@abCanMaybe": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}}},
+  "abCanNo": "Too late for {date}",
+  "@abCanNo": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}}},
+  "abNeedsByDays": "Needs it by {date} ({days} days)",
+  "@abNeedsByDays": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}, "days": {"type": "String"}}},
+  "abNeedsByOne": "Needs it by {date} (1 day)",
+  "@abNeedsByOne": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}}},
+  "abNeedsByToday": "Needs it by {date} (today)",
+  "@abNeedsByToday": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}}},
+  "abNeedsByLate": "Needs it by {date} (late)",
+  "@abNeedsByLate": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}}},
+  "abArrivesIn": "Arrives in about",
+  "@abArrivesIn": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abFromDropoff": "counting from drop-off",
+  "@abFromDropoff": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abChoose": "Choose",
+  "@abChoose": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abDaysRange": "{from}–{to} days",
+  "@abDaysRange": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
+  "abWeeksRange": "{from}–{to} weeks",
+  "@abWeeksRange": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
+  "abArrivesRequired": "Choose when it arrives",
+  "@abArrivesRequired": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abCanItTitle": "Can it arrive by {date}?",
+  "@abCanItTitle": {"description": "Arrive by (docs/ARRIVE_BY.md)", "placeholders": {"date": {"type": "String"}}},
+  "abYes": "Yes",
+  "@abYes": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abMaybe": "Maybe",
+  "@abMaybe": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "abTooLate": "Too late",
+  "@abTooLate": {"description": "Arrive by (docs/ARRIVE_BY.md)"},
+  "sqsListen": "Listen",
+  "@sqsListen": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Button that reads the screen's question aloud"},
+  "sqsStop": "Stop",
+  "@sqsStop": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): The Listen button while it is reading: tap to stop"},
+  "sqsHelpWhatsApp": "Need help? Message us on WhatsApp",
+  "@sqsHelpWhatsApp": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Help line at the bottom of each question screen; opens Laawol's WhatsApp"},
+  "sqsItemsLine": "Tap a picture. Tap + for one more.",
+  "@sqsItemsLine": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): One line under 'What are you sending?'"},
+  "sqsItemsSpeech": "Tap a picture. Tap plus for one more.",
+  "@sqsItemsSpeech": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): What Listen says for the items line (the + read as a word)"},
+  "sqsSending": "You are sending:",
+  "@sqsSending": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Bottom bar of the items screen, before the list of picked things"},
+  "sqsNothingYet": "nothing yet",
+  "@sqsNothingYet": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Bottom bar of the items screen while nothing is picked"},
+  "sqsHandoffTitle": "How does it get to the company?",
+  "@sqsHandoffTitle": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Title of the handoff screen"},
+  "sqsTapOnePicture": "Tap one picture.",
+  "@sqsTapOnePicture": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the handoff title when two photo buttons show"},
+  "sqsTapThePicture": "Tap the picture.",
+  "@sqsTapThePicture": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the handoff title when only one photo button shows"},
+  "sqsDropOffTitle": "I drop it off",
+  "@sqsDropOffTitle": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Handoff photo button: the customer brings it to the company"},
+  "sqsDropOffNote": "I bring it to the company's office",
+  "@sqsDropOffNote": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Under 'I drop it off'"},
+  "sqsPickupTitle": "They pick it up",
+  "@sqsPickupTitle": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Handoff photo button: the company comes to get it"},
+  "sqsPickupNote": "The company comes to my home",
+  "@sqsPickupNote": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Under 'They pick it up'"},
+  "sqsNoPickupHere": "Here, no company picks up yet.",
+  "@sqsNoPickupHere": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Gray note when only drop-off is offered (pickup is hidden)"},
+  "sqsDayAfter": "You pick the day after this.",
+  "@sqsDayAfter": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Small note at the bottom of the handoff screen"},
+  "sqsPickupScreenTitle": "Where do they pick it up?",
+  "@sqsPickupScreenTitle": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Title of the pickup address screen"},
+  "sqsPickupLine": "Start typing. Then tap your address.",
+  "@sqsPickupLine": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the pickup address title"},
+  "adrUseWhereIAmNow": "Use where I am now",
+  "@adrUseWhereIAmNow": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Big button above the address search: fills the address from the phone's location"},
+  "adrOrTypeIt": "or type it",
+  "@adrOrTypeIt": {"description": "Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Divider between 'Use where I am now' and the address search"},
+  "sqsCompareTitle": "Who gets your request?",
+  "@sqsCompareTitle": {"description": "1.0.52 (docs/designs/send-one-question): Title of the companies screen"},
+  "sqsCompareLine": "Tap the companies. Each one sends you its price.",
+  "@sqsCompareLine": {"description": "1.0.52 (docs/designs/send-one-question): Line under the companies title when several can be asked"},
+  "sqsCompareOneLine": "Tap a company.",
+  "@sqsCompareOneLine": {"description": "1.0.52 (docs/designs/send-one-question): Line under the companies title when only one can be picked"},
+  "sqsSendingTo": "Sending to:",
+  "@sqsSendingTo": {"description": "1.0.52 (docs/designs/send-one-question): Summary above Next on the companies screen"},
+  "sqsWhenTitle": "When do you bring it?",
+  "@sqsWhenTitle": {"description": "1.0.52 (docs/designs/send-one-question): Title of the day screen for a drop-off"},
+  "sqsWhenPickupTitle": "When do they pick it up?",
+  "@sqsWhenPickupTitle": {"description": "1.0.52 (docs/designs/send-one-question): Title of the day screen for a pickup"},
+  "sqsWhenLine": "Tap a day. Then tap a time.",
+  "@sqsWhenLine": {"description": "1.0.52 (docs/designs/send-one-question): Line under the day screen title"},
+  "sqsYouBringIt": "You bring it:",
+  "@sqsYouBringIt": {"description": "1.0.52 (docs/designs/send-one-question): Summary above Next on the day screen, drop-off"},
+  "sqsTheyPickItUp": "They pick it up:",
+  "@sqsTheyPickItUp": {"description": "1.0.52 (docs/designs/send-one-question): Summary above Next on the day screen, pickup"},
+  "sqsPeopleTitle": "Who sends? Who receives?",
+  "@sqsPeopleTitle": {"description": "1.0.52 (docs/designs/send-one-question): Title of the names screen (last screen, with Send)"},
+  "sqsPeopleLine": "Write the names and phone numbers.",
+  "@sqsPeopleLine": {"description": "1.0.52 (docs/designs/send-one-question): Line under the names screen title"},
+  "sqsEmptyBoxes": "{count, plural, =1{1 box is empty. Fill it, then Send.} other{{count} boxes are empty. Fill them, then Send.}}",
+  "@sqsEmptyBoxes": {"description": "1.0.52 (docs/designs/send-one-question): Red banner on the names screen when Send is pressed with empty fields", "placeholders": {"count": {"type": "int"}}},
+  "tourSkip": "Skip",
+  "@tourSkip": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour: skip the tour"},
+  "tourNext": "Next",
+  "@tourNext": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour: next card"},
+  "tourStart": "Start",
+  "@tourStart": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour: last card button"},
+  "tourDone": "Done",
+  "@tourDone": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour: last spotlight button"},
+  "tourStepOf": "{index} of {total}",
+  "@tourStepOf": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour: spotlight counter", "placeholders": {"index": {"type": "int"}, "total": {"type": "int"}}},
+  "tour1Title": "One request. Several companies answer.",
+  "@tour1Title": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 1 title"},
+  "tour1Line": "Say one time what you send. Several shipping companies send you their price.",
+  "@tour1Line": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 1 line"},
+  "tour2Title": "You pick the best price.",
+  "@tour2Title": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 2 title"},
+  "tour2Line": "See the prices side by side. You can ask for a lower price.",
+  "@tour2Line": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 2 line"},
+  "tour3Title": "All your packages in one place.",
+  "@tour3Title": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 3 title"},
+  "tour3Line": "Every company, every package, here in the app. News comes on WhatsApp too.",
+  "@tour3Line": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 3 line"},
+  "tour4Title": "Points and help, every time.",
+  "@tour4Title": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 4 title"},
+  "tour4Line": "Each package gives you points. If something goes wrong, Laawol helps you. Always send through Laawol to keep both.",
+  "@tour4Line": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour card 4 line"},
+  "tourSpotSendTitle": "Tap here to send a package",
+  "@tourSpotSendTitle": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 1 title (Send hero)"},
+  "tourSpotSendLine": "Barrels, boxes or a car. Prices come back to you.",
+  "@tourSpotSendLine": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 1 line"},
+  "tourSpotActivityTitle": "Your packages are here",
+  "@tourSpotActivityTitle": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 title (Activity tab)"},
+  "tourSpotActivityLine": "Prices, news and photos of every package. Tap Activity.",
+  "@tourSpotActivityLine": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 line"},
+  "tourShowAgain": "Show me how the app works",
+  "@tourShowAgain": {"description": "1.0.52 (docs/designs/send-one-question): Settings row that plays the first-open tour again"}
 }

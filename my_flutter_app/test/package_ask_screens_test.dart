@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
@@ -8,7 +10,7 @@ import 'package:my_flutter_app/services/package_request_service.dart'
     show RequestLockGrant;
 import 'package:my_flutter_app/screens/package_ask_screen.dart';
 import 'package:my_flutter_app/screens/package_request_form_screen.dart'
-    show RequestCustomer;
+    show PickedRequestPhoto, RequestCustomer;
 import 'package:my_flutter_app/services/package_asks.dart';
 import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
@@ -257,6 +259,86 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a business that leaves an item out, a corrected price, and '
+        'a photo for a question, in French on a narrow phone', (tester) async {
+      final fake = FakePackageRequests()
+        ..askByToken = _ask(
+          offers: [
+            {
+              ..._offer(
+                'a',
+                'priced',
+                total: 101500,
+                choosable: true,
+                questions: [
+                  {
+                    'id': 'q1',
+                    'text': '"Glove": Please send a photo.',
+                    'textFr': '« Glove » : Merci d’envoyer une photo.',
+                    'pieceId': 'p2',
+                    'asks': ['photo'],
+                  },
+                ],
+              ),
+              'declined': [
+                {'id': 'p3', 'kind': 'other', 'description': 'Price'},
+              ],
+              'takes': {'count': 2, 'of': 3},
+              'raises': [
+                {
+                  'fromCents': 7500,
+                  'toCents': 101500,
+                  'reason': 'more_items',
+                  'text': '50 boxes',
+                },
+              ],
+            },
+            _offer('b', 'priced', total: 120000, choosable: true),
+          ],
+        );
+      await _pump(
+        tester,
+        PackageAskScreen(
+          token: 'ask_tok',
+          service: fake,
+          clock: () => _server,
+          photoPicker: (_) async => PickedRequestPhoto(
+            base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+            ),
+          ),
+        ),
+        locale: const Locale('fr'),
+        width: 340,
+      );
+      // The whole price first, though the partial one is lower.
+      final whole = tester.getTopLeft(find.byKey(const ValueKey('ask-offer:r-b')));
+      final part = tester.getTopLeft(find.byKey(const ValueKey('ask-offer:r-a')));
+      expect(whole.dy, lessThan(part.dy));
+      expect(
+        find.text('Prend 2 sur 3 articles. Ne prend pas : Price.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('ask-offer-raise:r-a')), findsOneWidget);
+      expect(
+        find.textContaining('Plus d’articles que compté au départ. 50 boxes'),
+        findsOneWidget,
+      );
+      expect(find.text('« Glove » : Merci d’envoyer une photo.'), findsOneWidget);
+      // A photo-only question has no answer box.
+      expect(find.byKey(const Key('ask-answer-field:q1')), findsNothing);
+      await _tap(tester, 'ask-question-photo:q1');
+      await tester.tap(find.text('Prendre une photo'));
+      await tester.pumpAndSettle();
+      final photo = fake.of('addPackageRequestPhotoByToken').single;
+      expect(photo['requestId'], 'r-a');
+      expect(photo['pieceId'], 'p2');
+      // Choosing it says what stays behind, before confirming.
+      await _tap(tester, 'ask-choose:r-a');
+      expect(find.byKey(const Key('ask-choose-leaves-out')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('an unknown link says so, in French on a narrow phone', (
       tester,
     ) async {
@@ -482,7 +564,7 @@ void main() {
   });
 
   group('the estimate screen of an open ask', () {
-    testWidgets('no name or number, a usual range, and a price only lower', (
+    testWidgets('no name or number, a usual range, a higher price says why', (
       tester,
     ) async {
       final fake = FakePackageRequests()
@@ -523,9 +605,112 @@ void main() {
       expect(find.byKey(const Key('estimate-agreed-by-phone')), findsNothing);
       expect(find.byKey(const Key('ask-usual-range')), findsOneWidget);
       expect(find.byKey(const Key('ask-private-note')), findsOneWidget);
+      // docs/REQUEST_FIXES.md §2: no reason box at or under the last price.
+      expect(find.byKey(const Key('estimate-raise')), findsNothing);
       await tester.enterText(find.byKey(const Key('estimate-price:p1')), '60');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('estimate-raise')), findsOneWidget);
+      expect(find.textContaining(r'$50.00'), findsWidgets);
       await _tap(tester, 'estimate-send');
       expect(fake.of('sendPackageEstimate'), isEmpty);
+      expect(
+        find.text('The price is higher than the one you sent. Choose why.'),
+        findsWidgets,
+      );
+      await _tap(tester, 'estimate-raise-reason');
+      await tester.tap(find.text('I typed the wrong number').last);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'estimate-send');
+      final sent = fake.of('sendPackageEstimate').single;
+      expect(sent['raise'], {'reason': 'typo'});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('ask about one item, refuse one item, in French too', (
+      tester,
+    ) async {
+      final fake = FakePackageRequests()
+        ..grant = RequestLockGrant(
+          lock: RequestLock(uid: 'me', name: 'Me', untilMs: 1 << 50),
+          version: 0,
+        );
+      final request = _child(
+        'c5',
+        'new',
+        ask: {
+          'state': 'open',
+          'count': 2,
+          'questions': [
+            {
+              'id': 'q1',
+              'text': '"Glove": What is it?',
+              'textFr': '« Glove » : C’est quoi ?',
+              'pieceId': 'p2',
+              'asks': ['what'],
+              'answer': 'Work gloves',
+              'answeredAtMs': _nowMs,
+            },
+          ],
+        },
+        extra: {
+          'pieces': [
+            {'id': 'p1', 'kind': 'box', 'description': 'Large box'},
+            {
+              'id': 'p2',
+              'kind': 'other',
+              'description': 'Glove',
+              'said': 'Work gloves',
+            },
+          ],
+        },
+      );
+      await _pump(
+        tester,
+        PackageEstimateScreen(
+          businessId: 'b1',
+          requestId: 'c5',
+          initial: request,
+          service: fake,
+          myUid: 'me',
+          nowMs: () => _nowMs,
+        ),
+        locale: const Locale('fr'),
+        width: 340,
+      );
+      fake.doc('c5').add(request);
+      await tester.pumpAndSettle();
+      // The answer shows on the item's own line, not in a list above.
+      expect(find.byKey(const Key('ask-questions')), findsNothing);
+      expect(find.byKey(const Key('estimate-said:p2')), findsOneWidget);
+      expect(find.text('Le client dit : Work gloves'), findsOneWidget);
+      expect(
+        find.text('Vous avez demandé : « Glove » : C’est quoi ?'),
+        findsOneWidget,
+      );
+      // Ask about the box: one ready question, no typing.
+      await _tap(tester, 'estimate-ask-item:p1');
+      await _tap(tester, 'item-question-send');
+      expect(
+        find.text('Choisissez une question ou écrivez-en une.'),
+        findsOneWidget,
+      );
+      await _tap(tester, 'item-question-ask:photo');
+      await _tap(tester, 'item-question-send');
+      final asked = fake.of('sendPackageEstimate').single;
+      expect(asked['action'], 'question');
+      expect(asked['pieceId'], 'p1');
+      expect(asked['asks'], ['photo']);
+      // Refuse the glove; price the box; the glove goes as refused.
+      await _tap(tester, 'estimate-decline-item:p2');
+      expect(find.byKey(const Key('estimate-declined:p2')), findsOneWidget);
+      expect(find.byKey(const Key('estimate-taken')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('estimate-price:p1')), '35');
+      await _tap(tester, 'estimate-send');
+      final sent = fake.of('sendPackageEstimate').last;
+      expect(sent['pieces'], [
+        {'id': 'p1', 'cents': 3500},
+        {'id': 'p2', 'declined': true},
+      ]);
       expect(tester.takeException(), isNull);
     });
 

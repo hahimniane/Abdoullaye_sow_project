@@ -201,7 +201,11 @@ FirestoreQuerySpec openContainersSpec(String businessId) => FirestoreQuerySpec(
   collection: 'containers',
   filters: [
     _business(businessId),
-    const QueryFilterSpec('status', QueryFilterOp.whereIn, containerOpenStatuses),
+    const QueryFilterSpec(
+      'status',
+      QueryFilterOp.whereIn,
+      containerOpenStatuses,
+    ),
   ],
 );
 
@@ -210,11 +214,10 @@ FirestoreQuerySpec openContainersSpec(String businessId) => FirestoreQuerySpec(
 /// reads index entries, not documents, so it costs one read per thousand
 /// containers; it is never listened to or listed. Equality on the business
 /// only, so no composite index.
-FirestoreQuerySpec containersCountSpec(String businessId) =>
-    FirestoreQuerySpec(
-      collection: 'containers',
-      filters: [_business(businessId)],
-    );
+FirestoreQuerySpec containersCountSpec(String businessId) => FirestoreQuerySpec(
+  collection: 'containers',
+  filters: [_business(businessId)],
+);
 
 /// The business's air shipments, for a `count()` only. Two equalities, so
 /// merged single-field indexes serve it (no composite index).
@@ -280,7 +283,11 @@ FirestoreQuerySpec arrivedContainersPageSpec(
   collection: 'containers',
   filters: [
     _business(businessId),
-    const QueryFilterSpec('status', QueryFilterOp.equal, containerStatusArrived),
+    const QueryFilterSpec(
+      'status',
+      QueryFilterOp.equal,
+      containerStatusArrived,
+    ),
   ],
   orderBy: 'arrivedAt',
   descending: true,
@@ -370,6 +377,14 @@ FirestoreQuerySpec packageRequestsMineSpec(String uid) => FirestoreQuerySpec(
   filters: [QueryFilterSpec('sender.uid', QueryFilterOp.equal, uid.trim())],
 );
 
+/// The requests this account started for somebody else: a receiver in the USA
+/// who asked for a package from Guinea is not its sender (docs/
+/// GUINEA_TO_USA.md). The rule lets the starter read them by `ownerUid`.
+FirestoreQuerySpec packageRequestsStartedSpec(String uid) => FirestoreQuerySpec(
+  collection: 'packageRequests',
+  filters: [QueryFilterSpec('ownerUid', QueryFilterOp.equal, uid.trim())],
+);
+
 /// How many closed asks the business's "Closed" section reads.
 const int askOutcomesLimit = 20;
 
@@ -429,7 +444,11 @@ List<FirestoreQuerySpec> knownCarVinSpecs(String businessId, String vin) => [
       collection: collection,
       filters: [
         _business(businessId),
-        QueryFilterSpec('vinNumber', QueryFilterOp.equal, vin.trim().toUpperCase()),
+        QueryFilterSpec(
+          'vinNumber',
+          QueryFilterOp.equal,
+          vin.trim().toUpperCase(),
+        ),
       ],
     ),
 ];
@@ -445,7 +464,11 @@ FirestoreQuerySpec parkedCarsEndingFromSpec(String businessId, int startMs) =>
       collection: 'parkedCars',
       filters: [
         _business(businessId),
-        QueryFilterSpec('occupancyEndMs', QueryFilterOp.greaterOrEqual, startMs),
+        QueryFilterSpec(
+          'occupancyEndMs',
+          QueryFilterOp.greaterOrEqual,
+          startMs,
+        ),
       ],
     );
 
@@ -562,11 +585,10 @@ FirestoreQuerySpec staffExpenseRepaymentsSpec(String businessId) =>
 /// The business's expense lines (`lotExpenseLines`, a short list): their
 /// names label each expense on a staff member's bill. Equality only, no
 /// index.
-FirestoreQuerySpec lotExpenseLinesSpec(String businessId) =>
-    FirestoreQuerySpec(
-      collection: 'lotExpenseLines',
-      filters: [_business(businessId)],
-    );
+FirestoreQuerySpec lotExpenseLinesSpec(String businessId) => FirestoreQuerySpec(
+  collection: 'lotExpenseLines',
+  filters: [_business(businessId)],
+);
 
 /// The month's payments on customers' bills (`parkingBillPayments`,
 /// docs/PARKING_BILL_PAYMENTS.md): shown on each customer's Month end card.
@@ -680,7 +702,8 @@ FirestoreQuerySpec carListingsCountSpec({String? status}) {
   return FirestoreQuerySpec(
     collection: 'cars',
     filters: [
-      if (state.isNotEmpty) QueryFilterSpec('status', QueryFilterOp.equal, state),
+      if (state.isNotEmpty)
+        QueryFilterSpec('status', QueryFilterOp.equal, state),
     ],
   );
 }

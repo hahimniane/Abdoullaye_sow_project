@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_flutter_app/services/package_cars.dart' show kOneDoorCars;
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/screens/business_requests_screen.dart';
 import 'package:my_flutter_app/screens/customer_home_screen.dart';
@@ -446,7 +447,12 @@ void main() {
         hub.indexOf('class CarsTab'),
       );
       final hubRoutes = [
-        for (final m in RegExp(r"'(/[a-z-]+)'").allMatches(tab)) m.group(1),
+        for (final m in RegExp(r"'(/[a-z-]+)'").allMatches(tab))
+          // One door: the hub writes both the new and the old car route
+          // in one line (kOneDoorCars ? ... : ...); only one is live.
+          if (m.group(1) !=
+              (kOneDoorCars ? '/request-transport' : '/package-request-car'))
+            m.group(1),
       ];
       expect(routes, hubRoutes);
       expect([
@@ -660,11 +666,11 @@ void main() {
       );
     });
 
-    test('baril, carton, autre; a piece is a colis', () {
+    test('baril, boîte, autre; a piece is a colis', () {
       final fr = lookupAppLocalizations(const Locale('fr'));
       expect(
         [fr.pcsKindBarrel, fr.pcsKindBox, fr.pcsKindOther],
-        ['Baril', 'Carton', 'Autre'],
+        ['Baril', 'Boîte', 'Autre'],
       );
       expect(
         [fr.prqKindBarrel, fr.prqKindBox],
@@ -672,7 +678,7 @@ void main() {
       );
       expect(fr.pcsAddPiece, 'Ajouter un autre colis');
       expect(fr.pcsPieceCount(3), '3 colis');
-      expect(fr.pcsBoxesCount(2), '2 cartons');
+      expect(fr.pcsBoxesCount(2), '2 boîtes');
       expect(fr.volumePiecesReceived(1), '1 colis reçu');
       final arb = File('lib/l10n/app_fr.arb').readAsStringSync();
       expect(RegExp(r'fûts?\b', caseSensitive: false).hasMatch(arb), isFalse);

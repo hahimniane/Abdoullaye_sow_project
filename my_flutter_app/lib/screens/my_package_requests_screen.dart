@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/package_asks.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
@@ -12,7 +13,9 @@ import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
+import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/to_us_request_block.dart' show ToUsRouteBadge;
 import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
 import 'package_request_form_screen.dart';
@@ -93,15 +96,10 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
             setState(() => _error = error);
           },
         );
-    _asksSub = _service
-        .watchMyAsks(_uid)
-        .listen(
-          (list) {
-            if (!mounted) return;
-            setState(() => _asks = liveAsks(list));
-          },
-          onError: (Object _) {},
-        );
+    _asksSub = _service.watchMyAsks(_uid).listen((list) {
+      if (!mounted) return;
+      setState(() => _asks = liveAsks(list));
+    }, onError: (Object _) {});
   }
 
   @override
@@ -115,8 +113,7 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
   void _openAsk(AskSummary ask) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            PackageAskScreen(token: ask.token, service: _service),
+        builder: (_) => PackageAskScreen(token: ask.token, service: _service),
       ),
     );
   }
@@ -209,10 +206,7 @@ class _MyPackageRequestsScreenState extends State<MyPackageRequestsScreen> {
           return RiseIn(
             key: ValueKey(request.id),
             index: i,
-            child: MyRequestCard(
-              request: request,
-              onTap: () => _open(request),
-            ),
+            child: MyRequestCard(request: request, onTap: () => _open(request)),
           );
         },
       );
@@ -275,7 +269,7 @@ class MyAskCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    l10n.askMineTitle(ask.count),
+                    l10n.askMineTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -299,7 +293,11 @@ class MyAskCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  ask.destinationName,
+                  localizedCountryNameById(
+                    ask.destinationId,
+                    ask.destinationName,
+                    Localizations.localeOf(context),
+                  ),
                   style: const TextStyle(fontSize: 13, color: AppColors.muted),
                 ),
               ),
@@ -351,7 +349,9 @@ class MyRequestCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    request.businessName,
+                    request.toUsView?.companyHidden ?? false
+                        ? l10n.toUsFormACompany
+                        : request.businessName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -375,11 +375,30 @@ class MyRequestCard extends StatelessWidget {
               [
                 request.code,
                 requestPiecesSummary(l10n, countRequestPieces(request)),
-                if (request.destinationCountryName.isNotEmpty)
-                  request.destinationCountryName,
+                // The route's badge says where it goes.
+                if (request.toUsView == null &&
+                    request.destinationCountryName.isNotEmpty)
+                  localizedCountryNameById(
+                    request.destinationCountryId,
+                    request.destinationCountryName,
+                    Localizations.localeOf(context),
+                  ),
               ].where((s) => s.isNotEmpty).join(' · '),
               style: const TextStyle(fontSize: 13, color: AppColors.muted),
             ),
+            if (request.toUsView != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: ToUsRouteBadge(view: request.toUsView),
+              ),
+            if (isWaitingForPhoto(request))
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.sm),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: PhotoNeededChip(),
+                ),
+              ),
             if (total != null || created != null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),

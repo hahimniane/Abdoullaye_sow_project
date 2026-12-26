@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../services/customer_language.dart';
+
 class SupportCase {
   const SupportCase({
     required this.id,
@@ -40,6 +42,7 @@ class SupportCase {
     this.whatsappPhone = '',
     this.whatsappState = '',
     this.whatsappLang = '',
+    this.customerLanguage = '',
     this.updatesStopped = false,
     this.unreadCount = 0,
     this.handedTo = '',
@@ -97,6 +100,10 @@ class SupportCase {
 
   /// `fr` | `en`: the language the customer's automatic replies use.
   final String whatsappLang;
+
+  /// `fr` | `en`: what staff are told the customer writes in; '' when we do
+  /// not know (services/customer_language.dart).
+  final String customerLanguage;
 
   /// The customer sent STOP: no package updates go to the number.
   final bool updatesStopped;
@@ -173,6 +180,7 @@ class SupportCase {
       whatsappPhone: _string(data['whatsappPhone']),
       whatsappState: _string(data['whatsappState']),
       whatsappLang: _string(data['whatsappLang']),
+      customerLanguage: conversationLanguage(data),
       updatesStopped: data['updatesStopped'] == true,
       unreadCount: _int(data['unreadCount']),
       handedTo: _string(data['handedTo']),
@@ -198,6 +206,7 @@ class SupportCaseOpenRequest {
     required this.relatedCollection,
     required this.relatedId,
     required this.subject,
+    required this.language,
     this.message,
     this.priority = 'normal',
   });
@@ -205,6 +214,10 @@ class SupportCaseOpenRequest {
   final String relatedCollection;
   final String relatedId;
   final String subject;
+
+  /// The app's language on the customer's screen, 'en' or 'fr': tells staff
+  /// how to answer.
+  final String language;
   final String? message;
   final String priority;
 
@@ -213,6 +226,7 @@ class SupportCaseOpenRequest {
       'relatedCollection': relatedCollection,
       'relatedId': relatedId,
       'subject': subject,
+      'language': language,
       if (message != null && message!.trim().isNotEmpty)
         'message': message!.trim(),
       'priority': priority,

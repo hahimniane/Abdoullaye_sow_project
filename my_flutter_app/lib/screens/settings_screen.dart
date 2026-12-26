@@ -76,7 +76,12 @@ class SettingsScreen extends StatefulWidget {
     this.showBackButton = false,
     this.onBack,
     this.fleetDriverOnly = false,
+    this.onShowTour,
   });
+
+  /// Replays the first-open tour ("Show me how the app works"); the row is
+  /// shown to customers only, and only where this is given.
+  final VoidCallback? onShowTour;
 
   /// A Fleet driver whose business shows its drivers Fleet and nothing else
   /// of Laawol (docs/FLEET.md section 11): no marketplace rows, no customer
@@ -351,6 +356,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ],
                   ),
+
+                  if (widget.onShowTour != null &&
+                      !authProvider.hasBusinessDashboardAccess &&
+                      !widget.fleetDriverOnly) ...[
+                    const SizedBox(height: 14),
+                    _SettingsGroup(
+                      children: [
+                        _SettingRow(
+                          key: const Key('settings-show-tour'),
+                          icon: Icons.slideshow_outlined,
+                          title: l10n.tourShowAgain,
+                          onTap: widget.onShowTour,
+                        ),
+                      ],
+                    ),
+                  ],
 
                   if (authProvider.hasBusinessDashboardAccess) ...[
                     const SizedBox(height: 14),

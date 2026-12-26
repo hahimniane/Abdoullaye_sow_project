@@ -18,15 +18,25 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
+import 'arrive_by.dart' show ArrivalRange, CanMeet, NeededBy, Transit;
+import 'package_bargain.dart';
+import 'request_messages.dart';
+
 import '../utils/callable_data.dart' show callableMap;
 import '../utils/money_input.dart' show parseMoneyCents;
+import 'customer_language.dart';
 import 'eastern_clock.dart';
+import 'estimate_display.dart'
+    show discountIsForAll, estimateSavings, normalPriceOfRow;
 import 'line_pieces.dart' as lp;
 import 'lot_ledger.dart' show formatLotCents;
+import 'package_cars.dart';
 import 'package_codes.dart' show packageLinkHost;
 import 'package_price_mode.dart' show packagePriceModeOf, packagePriceModePiece;
 import 'package_price_list.dart'
     show DepartureResult, boxSizeIds, priceCategoryOf, priceModes;
+import 'to_us_business.dart' show ToUsBizRequest;
+import 'to_us_route.dart' show ToUsView;
 
 // ---------------------------------------------------------------------------
 // Vocabulary (§8.2 / §8.3).
@@ -68,6 +78,7 @@ const requestPieceKinds = <String>[
   requestPieceBarrel,
   requestPieceBox,
   requestPieceOther,
+  requestPieceCar,
 ];
 
 /// Server limits (§8.5 `submitPackageRequest`).
@@ -476,6 +487,9 @@ class RequestPiece {
     this.sizePreset = '',
     this.boxSize = '',
     this.dimsIn,
+    this.car,
+    this.said = '',
+    this.inside,
   });
 
   factory RequestPiece.fromMap(Object? value) {
@@ -505,8 +519,19 @@ class RequestPiece {
           ? _text(m['boxSize'])
           : _text(_map(m['price'])['boxSize']),
       dimsIn: RequestSize.fromMap(m['dimsIn']),
+      car: _text(m['kind']) == requestPieceCar ? readCarDetails(m) : null,
+      said: _text(m['said']),
+      inside: m['inside'] is Map ? _map(m['inside']) : null,
     );
   }
+
+  /// Air: what is inside (docs/PACKAGE_INSIDE.md), the server's map; read
+  /// it with `InsideView.from`.
+  final Map<String, dynamic>? inside;
+
+  /// What the customer answered when a business asked about this item
+  /// (docs/REQUEST_FIXES.md §1): shared with every business asked.
+  final String said;
 
   final String id;
   final String kind;
@@ -540,11 +565,189 @@ class RequestPiece {
   final String boxSize;
   final RequestSize? dimsIn;
 
+  /// The car's details (`kind: "car"` pieces only).
+  final CarDetails? car;
+
   bool get isBarrel => kind == requestPieceBarrel;
+
+  /// A car (one door, docs/ONE_DOOR.md): always priced on request.
+  bool get isCar => kind == requestPieceCar;
 
   /// A box with a size: shown as a picture, a size and its inches.
   bool get isSizedBox => kind == requestPieceBox && boxSize.isNotEmpty;
 }
+
+/// "Ask for a photo": a business asked the customer for a photo of some
+/// pieces to price them. The request document carries
+/// `photoAsk: {askedAtMs, askedByName, note, pieceIds, doneAtMs}`; the
+/// customer's public view carries `{askedAt, note, pieceIds, done}`. Both
+/// shapes are read.
+class RequestPhotoAsk {
+  const RequestPhotoAsk({
+    required this.askedAtMs,
+    this.askedByName = '',
+    this.note = '',
+    this.pieceIds = const [],
+    this.done = false,
+    this.doneAtMs = 0,
+    this.retryAtMs = 0,
+    this.source = '',
+  });
+
+  /// Null when [value] is not a map (no ask).
+  static RequestPhotoAsk? fromMap(Object? value) {
+    if (value is! Map) return null;
+    final m = _map(value);
+    final asked = requestTime(m['askedAtMs'] ?? m['askedAt']);
+    final doneMs = requestTime(m['doneAtMs']);
+    final ids = <String>[];
+    for (final id in _list(m['pieceIds'])) {
+      final text = _text(id);
+      if (text.isNotEmpty && !ids.contains(text)) ids.add(text);
+    }
+    return RequestPhotoAsk(
+      askedAtMs: asked?.millisecondsSinceEpoch ?? 0,
+      askedByName: _text(m['askedByName']),
+      note: _text(m['note']),
+      pieceIds: ids,
+      done: doneMs != null || m['done'] == true,
+      doneAtMs: doneMs?.millisecondsSinceEpoch ?? 0,
+      retryAtMs: _int(m['retryAtMs']),
+      // An older server sends none: the business asked.
+      source: _text(m['source']),
+    );
+  }
+
+  /// Who made the ask: `customer` ("Send now, add the photo later": the
+  /// customer sent without a photo), anything else / '' = the business.
+  final String source;
+
+  /// The customer's own "add the photo later", never the business asking.
+  bool get isCustomerSourced => source == 'customer';
+
+  /// When the business may ask again, when the document says (0 = unknown).
+  final int retryAtMs;
+  final int askedAtMs;
+  final String askedByName;
+  final String note;
+  final List<String> pieceIds;
+  final bool done;
+
+  /// When every asked photo had come (0: not yet, or not told).
+  final int doneAtMs;
+
+  DateTime? get askedAt =>
+      askedAtMs > 0 ? DateTime.fromMillisecondsSinceEpoch(askedAtMs) : null;
+}
+
+/// The pieces the business asked a photo for that still have none.
+List<RequestPiece> piecesNeedingPhoto(PackageRequest request) {
+  final ask = request.photoAsk;
+  if (ask == null) return const [];
+  return [
+    for (final piece in request.pieces)
+      if (ask.pieceIds.contains(piece.id) &&
+          piece.photoPaths.isEmpty &&
+          piece.photoCount == 0)
+        piece,
+  ];
+}
+
+/// The pieces a photo was asked for, whether or not they have one yet.
+List<RequestPiece> piecesAskedForPhoto(PackageRequest request) {
+  final ask = request.photoAsk;
+  if (ask == null) return const [];
+  return [
+    for (final piece in request.pieces)
+      if (ask.pieceIds.contains(piece.id)) piece,
+  ];
+}
+
+/// A business asked, the customer has not finished sending, and the request
+/// is still one a photo can help (new, or an estimate already sent).
+bool isWaitingForPhoto(PackageRequest request) {
+  final ask = request.photoAsk;
+  return ask != null &&
+      !ask.done &&
+      (request.status == requestStatusNew ||
+          request.status == requestStatusEstimateSent);
+}
+
+/// A photo may be added to [piece] while the ask is open and it has fewer
+/// than [requestMaxPhotosPerPiece].
+bool canAddPhotoTo(PackageRequest request, RequestPiece piece) =>
+    isWaitingForPhoto(request) &&
+    request.photoAsk!.pieceIds.contains(piece.id) &&
+    (piece.photoPaths.length > piece.photoCount
+            ? piece.photoPaths.length
+            : piece.photoCount) <
+        requestMaxPhotosPerPiece;
+
+/// What `addPackageRequestPhoto` answered.
+class RequestPhotoAdded {
+  const RequestPhotoAdded({
+    required this.pieceId,
+    this.done = false,
+    this.photoCount = 0,
+  });
+
+  factory RequestPhotoAdded.fromResponse(Object? data, String pieceId) {
+    final m = _map(data);
+    return RequestPhotoAdded(
+      pieceId: _text(m['pieceId']).isNotEmpty ? _text(m['pieceId']) : pieceId,
+      done: m['done'] == true,
+      photoCount: _int(m['photoCount']),
+    );
+  }
+
+  final String pieceId;
+  final bool done;
+  final int photoCount;
+}
+
+/// What `askPackageRequestPhoto` answered: `{success, whatsapp: "sent" |
+/// "not_sent", reason, pieceIds, askedAtMs, retryAtMs}`.
+class RequestPhotoAsked {
+  const RequestPhotoAsked({
+    this.whatsappSent = false,
+    this.reason = '',
+    this.pieceIds = const [],
+    this.askedAtMs = 0,
+    this.retryAtMs = 0,
+  });
+
+  factory RequestPhotoAsked.fromResponse(Object? data) {
+    final m = _map(data);
+    return RequestPhotoAsked(
+      whatsappSent: _text(m['whatsapp']) == 'sent',
+      reason: _text(m['reason']),
+      pieceIds: [
+        for (final id in _list(m['pieceIds']))
+          if (_text(id).isNotEmpty) _text(id),
+      ],
+      askedAtMs: _int(m['askedAtMs']),
+      retryAtMs: _int(m['retryAtMs']),
+    );
+  }
+
+  final bool whatsappSent;
+  final String reason;
+  final List<String> pieceIds;
+  final int askedAtMs;
+  final int retryAtMs;
+}
+
+/// Staff may ask for a photo while the request is new and some piece has
+/// none.
+bool canAskForPhoto(PackageRequest request) =>
+    request.status == requestStatusNew &&
+    !request.isCardOrder &&
+    request.pieces.any((p) => p.photoPaths.isEmpty && p.photoCount == 0);
+
+/// "Ask again" opens at [RequestPhotoAsk]'s `retryAtMs` (the server's);
+/// true while that moment is still ahead of [nowMs].
+bool photoAskTooSoon(int retryAtMs, int nowMs) =>
+    retryAtMs > 0 && nowMs < retryAtMs;
 
 /// The card link of a request (docs/PACKAGE_BOX_SIZES_PAY_NOW.md §3
 /// `packageRequests/{id}.payNow`, server writes only). The customer's token
@@ -692,6 +895,7 @@ class RequestEstimate {
     this.freeIds = const {},
     this.normalCentsById = const {},
     this.listCentsById = const {},
+    this.declinedIds = const {},
     this.raw = const {},
   });
 
@@ -728,6 +932,10 @@ class RequestEstimate {
           if (_intOrNull(_map(p)['listCents']) case final int c)
             _text(_map(p)['id']): c,
       },
+      declinedIds: {
+        for (final p in _list(m['pieces']))
+          if (_map(p)['declined'] == true) _text(_map(p)['id']),
+      },
       raw: m,
     );
   }
@@ -759,6 +967,10 @@ class RequestEstimate {
 
   /// A line's list price, by piece id.
   final Map<String, int> listCentsById;
+
+  /// Lines the business cannot take (docs/REQUEST_FIXES.md §3): out of the
+  /// total, and off the request once the customer accepts.
+  final Set<String> declinedIds;
 
   /// The stored map, for estimateSavings (lib/services/estimate_display.dart).
   final Map<String, dynamic> raw;
@@ -864,6 +1076,7 @@ class PackageRequest {
     this.paidCents = 0,
     this.isCardOrder = false,
     this.language = '',
+    this.customerLanguage = '',
     this.declineReason = '',
     this.whatsappUnreachable = false,
     this.history = const [],
@@ -877,6 +1090,18 @@ class PackageRequest {
     this.payNow,
     this.askId = '',
     this.ask,
+    this.lines = const [],
+    this.handoffToArrange = false,
+    this.photoAsk,
+    this.contactSealed = false,
+    this.bargain = BargainView.none,
+    this.messages = RequestMessagesView.none,
+    this.toUsBiz,
+    this.toUsView,
+    this.neededBy,
+    this.transit,
+    this.canMeet,
+    this.arrival,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -949,6 +1174,7 @@ class PackageRequest {
           _text(payment['timing']) == 'card' ||
           _text(d['confirmedVia']) == 'card',
       language: _text(d['language']),
+      customerLanguage: requestLanguage(d),
       declineReason: _text(d['declineReason']),
       whatsappUnreachable: _bool(d['whatsappUnreachable']),
       history: [
@@ -964,8 +1190,58 @@ class PackageRequest {
       payNow: RequestPayNow.fromMap(d['payNow']),
       askId: _text(d['askId']),
       ask: RequestAskInfo.fromMap(d['ask'], closedAtMs: d['closedAtMs']),
+      // The customer's page sends `lines`; the business's request holds
+      // `receivedLines`.
+      lines: receivedLinesFrom(d['lines'] ?? d['receivedLines']),
+      handoffToArrange: _bool(d['handoffToArrange']),
+      photoAsk: RequestPhotoAsk.fromMap(d['photoAsk']),
+      contactSealed: d['contactSealed'] == true,
+      bargain: BargainView.fromMap(d),
+      messages: RequestMessagesView.fromMap(d),
+      toUsBiz: ToUsBizRequest.from(d),
+      toUsView: ToUsView.fromMap(d),
+      neededBy: NeededBy.read(d['neededBy']),
+      transit: Transit.read(d['transit']),
+      canMeet: CanMeet.read(d['canMeet']),
+      arrival: ArrivalRange.read(d['arrival'] ?? _map(d['estimate'])['arrival']),
     );
   }
+
+  /// "When do you need it?" (docs/ARRIVE_BY.md): what the customer needs.
+  final NeededBy? neededBy;
+
+  /// "Arrives in about" of the last price, null without one.
+  final Transit? transit;
+
+  /// Yes / maybe / no to [neededBy]; null when no date was given.
+  final CanMeet? canMeet;
+
+  /// The two days the server counted (the customer's page only).
+  final ArrivalRange? arrival;
+
+  /// Guinea -> USA by air (docs/GUINEA_TO_USA.md) as staff read it; null on
+  /// every other request.
+  final ToUsBizRequest? toUsBiz;
+
+  /// The same request as its customer reads it; null on every other one.
+  final ToUsView? toUsView;
+
+  /// Voice and typed messages (docs/REQUEST_VOICE.md): the summary and
+  /// whether the conversation is open.
+  final RequestMessagesView messages;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md): the customer's ask and
+  /// the business's answer, and whether the customer may ask now.
+  final BargainView bargain;
+
+  /// The customer's number is hidden until they accept the price
+  /// (docs/REQUEST_CONTACT.md): `sender.phoneE164` and `receiver.phoneE164`
+  /// are empty while this is true. Names stay.
+  final bool contactSealed;
+
+  /// A business asked the customer for a photo of some pieces; null when
+  /// none did.
+  final RequestPhotoAsk? photoAsk;
 
   final String id;
   final String status;
@@ -999,11 +1275,26 @@ class PackageRequest {
   final DateTime? expiresAt;
   final String lineId;
   final String trackingCode;
+
+  /// Each line Received made (a package and every car), with its own
+  /// tracking code. Empty before Received and from an older server.
+  final List<ReceivedLine> lines;
+
+  /// A bring-in with no day or time: the business contacts the customer to
+  /// arrange the hand-over (docs/ONE_DOOR.md section 9).
+  final bool handoffToArrange;
+
+  /// Every tracking code (the single code when `lines` is missing).
+  List<String> get trackingCodes => receivedCodes(lines, trackingCode);
   final DateTime? receivedAt;
   final String paymentTiming;
   final int paidCents;
   final bool isCardOrder;
   final String language;
+
+  /// What staff are told the customer writes in; '' shows nothing
+  /// (services/customer_language.dart).
+  final String customerLanguage;
   final String declineReason;
   final bool whatsappUnreachable;
   final List<RequestHistoryEntry> history;
@@ -1096,6 +1387,10 @@ class RequestAskQuestion {
     this.askedAtMs,
     this.answer = '',
     this.answeredAtMs,
+    this.textFr = '',
+    this.pieceId = '',
+    this.asks = const [],
+    this.photoAtMs,
   });
 
   static RequestAskQuestion? fromMap(Object? value) {
@@ -1103,6 +1398,7 @@ class RequestAskQuestion {
     final m = _map(value);
     final id = _text(m['id']);
     if (id.isEmpty) return null;
+    final photoAt = _intOrNull(m['photoAtMs']);
     return RequestAskQuestion(
       id: id,
       text: _text(m['text']),
@@ -1110,8 +1406,32 @@ class RequestAskQuestion {
       askedAtMs: _intOrNull(m['askedAtMs']),
       answer: _text(m['answer']),
       answeredAtMs: _intOrNull(m['answeredAtMs']),
+      textFr: _text(m['textFr']),
+      pieceId: _text(m['pieceId']),
+      asks: [
+        for (final a in _list(m['asks']))
+          if (requestQuestionAsks.contains(_text(a))) _text(a),
+      ],
+      photoAtMs: photoAt != null && photoAt > 0 ? photoAt : null,
     );
   }
+
+  /// The question in French (a question about one item is written in both
+  /// languages by the server); empty for words a person typed.
+  final String textFr;
+
+  /// The item it is about (docs/REQUEST_FIXES.md §1), or ''.
+  final String pieceId;
+
+  /// The ready questions ticked: [requestQuestionAsks].
+  final List<String> asks;
+
+  /// When the customer sent the photo it asked for.
+  final int? photoAtMs;
+
+  /// The words for a reader in [languageCode].
+  String textFor(String languageCode) =>
+      languageCode == 'fr' && textFr.isNotEmpty ? textFr : text;
 
   final String id;
   final String text;
@@ -1120,7 +1440,8 @@ class RequestAskQuestion {
   final String answer;
   final int? answeredAtMs;
 
-  bool get answered => answer.isNotEmpty;
+  /// Answered by words, or by the photo it asked for.
+  bool get answered => answer.isNotEmpty || photoAtMs != null;
 }
 
 /// "2nd lowest of 3".
@@ -1235,6 +1556,27 @@ class RequestBusiness {
   final bool acceptRequests;
 }
 
+/// Where a business is: its city and 2-letter state (`area: {city, state}`
+/// on an option). An older server sends none.
+class RequestArea {
+  const RequestArea({this.city = '', this.state = ''});
+
+  /// Null-safe: anything that is not a `{city, state}` map reads as none.
+  factory RequestArea.fromMap(Object? value) {
+    if (value is! Map) return const RequestArea();
+    final m = _map(value);
+    return RequestArea(city: _text(m['city']), state: _text(m['state']));
+  }
+
+  final String city;
+  final String state;
+
+  bool get isEmpty => city.isEmpty && state.isEmpty;
+
+  /// "Bronx, NY", "NY" or "" (never a street).
+  String get text => [city, state].where((p) => p.isNotEmpty).join(', ');
+}
+
 /// One business × destination a customer may send to.
 class RequestOption {
   const RequestOption({
@@ -1246,6 +1588,7 @@ class RequestOption {
     this.profileImageUrl = '',
     this.slug = '',
     this.barrelPriceCents,
+    bool? takesBarrels,
     this.cardBarrelBooking = false,
     this.bringInAvailable = false,
     this.locations = const [],
@@ -1261,9 +1604,16 @@ class RequestOption {
     this.shipsBySea = true,
     this.askAnswerRate,
     this.askSlow = false,
-  });
+    this.takesCars = false,
+    this.carsOnly = false,
+    this.handoffToArrange = false,
+    this.area = const RequestArea(),
+  }) : _saysBarrels = takesBarrels;
 
-  factory RequestOption.fromMap(Object? value) {
+  /// [namesHidden]: the rows the server sends while company names are hidden
+  /// (docs/HIDE_BUSINESS_NAMES.md). They name no drop-off place: the address
+  /// comes after the customer accepts a price.
+  factory RequestOption.fromMap(Object? value, {bool namesHidden = false}) {
     final m = _map(value);
     final country = _map(m['country']);
     final bring = _map(m['bringIn']);
@@ -1272,6 +1622,14 @@ class RequestOption {
     final locations = [
       for (final l in _list(bring['locations'])) RequestLocation.fromMap(l),
     ].where((l) => l.id.isNotEmpty).toList();
+    // A business with no hours of its own: the hand-over is arranged, at its
+    // main address (docs/ONE_DOOR.md section 9). That address is the one
+    // place to bring it to.
+    final arrange = _bool(m['handoffToArrange']);
+    final main = RequestLocation.fromMap(bring['mainLocation']);
+    if (arrange && locations.isEmpty && main.id.isNotEmpty) {
+      locations.add(main);
+    }
     return RequestOption(
       businessId: _text(m['businessId']),
       businessName: _text(m['businessName']),
@@ -1281,8 +1639,12 @@ class RequestOption {
       countryId: _text(country['id']),
       countryName: _text(country['name']),
       barrelPriceCents: _intOrNull(m['barrelPriceCents']),
+      takesBarrels: m['takesBarrels'] is bool
+          ? m['takesBarrels'] as bool
+          : null,
       cardBarrelBooking: _bool(m['cardBarrelBooking']),
-      bringInAvailable: _bool(bring['available']) && locations.isNotEmpty,
+      bringInAvailable:
+          _bool(bring['available']) && (namesHidden || locations.isNotEmpty),
       locations: locations,
       collectAvailable: _bool(collect['available']),
       collectAreas: _text(collect['areas']),
@@ -1309,8 +1671,18 @@ class RequestOption {
           ? (_map(m['ask'])['answerRate'] as num).toDouble()
           : null,
       askSlow: _bool(_map(m['ask'])['slow']),
+      // Missing reads as no: an older server never offers a car.
+      takesCars: m['takesCars'] == true,
+      // A business that never set up "Send a package" but ships cars
+      // (docs/ONE_DOOR.md section 9). Missing reads as no.
+      carsOnly: m['carsOnly'] == true,
+      handoffToArrange: arrange,
+      area: RequestArea.fromMap(m['area']),
     );
   }
+
+  /// Where the business is ("Bronx, NY"); empty from an older server.
+  final RequestArea area;
 
   final String businessId;
   final String businessName;
@@ -1320,8 +1692,21 @@ class RequestOption {
   final String countryId;
   final String countryName;
 
-  /// Null: barrels need an estimate for this destination.
+  /// Null: barrels need an estimate for this destination, or Laawol hides
+  /// the price until the request is sent ([barrelPriceHidden]).
   final int? barrelPriceCents;
+
+  /// What the server said about barrels (`takesBarrels`); null from an older
+  /// one, where a barrel price is what says it.
+  final bool? _saysBarrels;
+
+  /// The business takes barrels to this country, whether or not it shows
+  /// what they cost (docs/HIDE_BARREL_PRICES.md).
+  bool get takesBarrels => _saysBarrels ?? (barrelPriceCents ?? 0) > 0;
+
+  /// It sells barrels but their price is not shown before Send: the customer
+  /// gets it with the request and accepts it there.
+  bool get barrelPriceHidden => takesBarrels && (barrelPriceCents ?? 0) <= 0;
   final bool cardBarrelBooking;
   final bool bringInAvailable;
   final List<RequestLocation> locations;
@@ -1357,6 +1742,21 @@ class RequestOption {
   /// last.
   final bool askSlow;
 
+  /// This business takes cars to this country (`takesCars`, docs/
+  /// ONE_DOOR.md §2). A multi-business ask sends the car only to those.
+  final bool takesCars;
+
+  /// This business ships cars only (`carsOnly`, docs/ONE_DOOR.md section 9):
+  /// it is shown only when the basket holds a car, priced and sent the cars
+  /// alone, never ranked ahead of one that takes everything, and never
+  /// counted as shipping packages.
+  final bool carsOnly;
+
+  /// No opening hours of its own: a bring-in has no day or time, the
+  /// business contacts the customer to arrange the hand-over
+  /// (`locations` then holds its main address).
+  final bool handoffToArrange;
+
   bool get anyHandoff => bringInAvailable || collectAvailable;
 
   /// The route priced for [mode], or null.
@@ -1374,21 +1774,31 @@ class RequestOptions {
     this.business,
     this.options = const [],
     this.askEnabled = false,
+    this.aiCheck = false,
+    this.namesHidden = false,
   });
 
   factory RequestOptions.fromResponse(Object? data) {
     final m = _map(data);
+    final business = RequestBusiness.fromMap(m['business']);
+    final hidden = business == null && m['namesHidden'] == true;
     return RequestOptions(
       askEnabled: _bool(m['askEnabled']),
-      business: RequestBusiness.fromMap(m['business']),
-      options: [for (final o in _list(m['options'])) RequestOption.fromMap(o)]
-          .where(
-            (o) =>
-                o.businessId.isNotEmpty &&
-                o.countryId.isNotEmpty &&
-                o.anyHandoff,
-          )
-          .toList(),
+      aiCheck: m['aiCheck'] == true,
+      namesHidden: hidden,
+      business: business,
+      options:
+          [
+                for (final o in _list(m['options']))
+                  RequestOption.fromMap(o, namesHidden: hidden),
+              ]
+              .where(
+                (o) =>
+                    (hidden || o.businessId.isNotEmpty) &&
+                    o.countryId.isNotEmpty &&
+                    o.anyHandoff,
+              )
+              .toList(),
     );
   }
 
@@ -1399,6 +1809,18 @@ class RequestOptions {
   /// The server's `appConfig/packageAsks` gate: false (or missing) never
   /// shows tick boxes.
   final bool askEnabled;
+
+  /// The check before Send (docs/AI_REQUEST_CHECK.md §2): only `true`
+  /// switches it on; the form never calls `checkPackageRequestDraft`
+  /// otherwise.
+  final bool aiCheck;
+
+  /// The server hides the companies from this customer until they answer
+  /// with a price (docs/HIDE_BUSINESS_NAMES.md): [options] then says what can
+  /// be sent and how, with no company behind it, and Send asks everyone who
+  /// can take it. Never with a business's own link, and only the server
+  /// decides.
+  final bool namesHidden;
 
   /// Every destination on offer, each once, by name.
   List<({String id, String name})> get countries {
@@ -1517,7 +1939,26 @@ class RequestPieceDraft {
     this.sizePreset = '',
     this.boxSize = '',
     this.dimsIn,
+    this.car,
+    this.inside,
   });
+
+  /// A car: `{kind: "car", car: {year, make, model, runs, vin?, transport?}}`
+  /// (docs/ONE_DOOR.md §1). Always priced on request.
+  const RequestPieceDraft.car(BasketCar this.car)
+    : kind = requestPieceCar,
+      description = '',
+      photoPaths = const [],
+      priceItemId = '',
+      label = '',
+      quantity = null,
+      categoryId = '',
+      weightLb = null,
+      weightUnit = 'lb',
+      sizePreset = '',
+      boxSize = '',
+      dimsIn = null,
+      inside = null;
 
   /// A box of a size (or typed inches, which decide the size), [quantity]
   /// of it: `{kind: "box", boxSize, dimsIn?, quantity, photoPaths?}`
@@ -1534,7 +1975,9 @@ class RequestPieceDraft {
        categoryId = '',
        weightLb = null,
        weightUnit = 'lb',
-       sizePreset = '';
+       sizePreset = '',
+       car = null,
+       inside = null;
 
   /// An item from the business's price list, [quantity] of it.
   const RequestPieceDraft.item({
@@ -1551,7 +1994,9 @@ class RequestPieceDraft {
        weightUnit = 'lb',
        sizePreset = '',
        boxSize = '',
-       dimsIn = null;
+       dimsIn = null,
+       car = null,
+       inside = null;
 
   /// A category priced by the weight: [weightLb] is the number typed, in
   /// [weightUnit] ("lb" or "kg"; the name is legacy), which always travels
@@ -1568,7 +2013,9 @@ class RequestPieceDraft {
        label = '',
        quantity = null,
        boxSize = '',
-       dimsIn = null;
+       dimsIn = null,
+       car = null,
+       inside = null;
 
   final String kind;
   final String description;
@@ -1592,6 +2039,14 @@ class RequestPieceDraft {
   /// A box piece: its size id and/or the inches typed.
   final String boxSize;
   final RequestSize? dimsIn;
+
+  /// The car, for a `kind: "car"` piece.
+  final BasketCar? car;
+
+  /// Air: what is inside (docs/PACKAGE_INSIDE.md), the server's shape.
+  final Map<String, Object?>? inside;
+
+  bool get isCar => kind == requestPieceCar && car != null;
 
   /// A sized box line (the old described box has no quantity).
   bool get isBox => kind == requestPieceBox && quantity != null;
@@ -1618,6 +2073,8 @@ class RequestPieceDraft {
     sizePreset: sizePreset,
     boxSize: boxSize,
     dimsIn: dimsIn,
+    car: car,
+    inside: inside,
   );
 }
 
@@ -1643,7 +2100,13 @@ class RequestDraft {
     this.foundVia = '',
     this.channel = '',
     this.plannedWindow,
+    this.arrangeHandover = false,
+    this.neededBy,
   });
+
+  /// "When do you need it?" (docs/ARRIVE_BY.md); null = No rush, nothing is
+  /// sent.
+  final NeededBy? neededBy;
 
   final String businessId;
   final String destinationCountryId;
@@ -1674,9 +2137,20 @@ class RequestDraft {
   /// request on the estimate flow instead of pricing it from the list.
   final String channel;
 
+  /// A bring-in to a business with no hours: no day or time is sent, the
+  /// business arranges the hand-over (docs/ONE_DOOR.md section 9).
+  final bool arrangeHandover;
+
   /// A bring-in's 2-hour window on [plannedDate].
   final RequestTimeWindow? plannedWindow;
 }
+
+/// Whether a bring-in to [option] is arranged by the business: no day or
+/// time to pick. Mirrors `arrangesHandover` on the website.
+bool arrangesHandover(RequestOption? option, String handoff) =>
+    option != null &&
+    option.handoffToArrange &&
+    handoff == requestHandoffBringIn;
 
 final _e164 = RegExp(r'^\+[1-9]\d{7,14}$');
 bool isRequestPhone(String value) => _e164.hasMatch(value.trim());
@@ -1723,6 +2197,11 @@ List<String> validateRequestDraft(
       }
     } else {
       add('handoff_invalid');
+    }
+  } else if (arrangesHandover(option, draft.handoff)) {
+    // No day or time: the business arranges it (a location is all it needs).
+    if (option.locations.where((l) => l.id == draft.locationId).isEmpty) {
+      add('location_invalid');
     }
   } else if (draft.handoff == requestHandoffBringIn) {
     final location = option.locations
@@ -1781,9 +2260,23 @@ List<String> validateRequestDraft(
   if (draft.channel.isNotEmpty && !requestChannels.contains(draft.channel)) {
     add('channel_invalid');
   }
+  final cars = [
+    for (final piece in draft.pieces)
+      if (piece.kind == requestPieceCar) piece.car ?? const BasketCar(),
+  ];
+  if (cars.isNotEmpty) {
+    // A car to a business that does not take cars is refused, never dropped.
+    if (!option.takesCars) add('car_not_offered');
+    carsProblems(cars).forEach(add);
+  }
   for (final piece in draft.pieces) {
     if (!requestPieceKinds.contains(piece.kind)) add('piece_kind_invalid');
     final description = piece.description.trim();
+    if (piece.kind == requestPieceCar) {
+      // Checked above (carsProblems): a car has no description or weight,
+      // and its photo is its own rule.
+      continue;
+    }
     if (piece.isBox) {
       final quantity = piece.quantity ?? 0;
       if (quantity < 1 || quantity > requestMaxQuantity) {
@@ -1813,6 +2306,9 @@ List<String> validateRequestDraft(
               weight <= (kilos ? requestMaxWeightKg : requestMaxWeightLb))) {
         add(kilos ? 'weight_kg_invalid' : 'weight_invalid');
       }
+    } else if (piece.inside != null) {
+      // Air: the pictures say what it is; the server checks them
+      // (docs/PACKAGE_INSIDE.md) and writes the words.
     } else if (piece.kind != requestPieceBarrel && description.isEmpty) {
       add('piece_description_required');
     }
@@ -1835,12 +2331,17 @@ bool _inchesOk(double side) => side.isFinite && side >= 1 && side <= 120;
 /// Which piece fields a reason code points at, for the form to flag them.
 bool pieceNeedsDescription(RequestPieceDraft piece) =>
     !piece.fromList &&
+    piece.inside == null &&
     piece.kind != requestPieceBarrel &&
     piece.description.trim().isEmpty;
 
 /// The `submitPackageRequest` body (§8.5). Only the handoff's own fields are
 /// sent: a pickup address never rides along with a drop-off.
-Map<String, Object?> submitRequestPayload(RequestDraft draft) {
+Map<String, Object?> submitRequestPayload(
+  RequestDraft draft, {
+  bool photoLater = false,
+  bool barrelPriceUnseen = false,
+}) {
   final bring = draft.handoff == requestHandoffBringIn;
   final note = draft.pickupNote.trim();
   final window = draft.plannedWindow;
@@ -1851,9 +2352,10 @@ Map<String, Object?> submitRequestPayload(RequestDraft draft) {
     if (draft.shipMode.isNotEmpty) 'shipMode': draft.shipMode,
     if (draft.channel.isNotEmpty) 'channel': draft.channel,
     if (draft.channel.isNotEmpty) 'foundVia': draft.foundVia,
+    if (draft.neededBy != null) 'neededBy': draft.neededBy!.toJson(),
     if (bring) 'locationId': draft.locationId,
-    if (bring) 'plannedDate': draft.plannedDate,
-    if (bring && window != null)
+    if (bring && !draft.arrangeHandover) 'plannedDate': draft.plannedDate,
+    if (bring && !draft.arrangeHandover && window != null)
       'plannedWindow': {'from': window.from, 'to': window.to},
     if (!bring)
       'pickup': {
@@ -1873,8 +2375,24 @@ Map<String, Object?> submitRequestPayload(RequestDraft draft) {
     'pieces': [for (final p in draft.pieces) requestPiecePayload(p)],
     'language': draft.language,
     'idempotencyKey': draft.idempotencyKey,
+    // "Send now, add the photo later": the server stores a customer-sourced
+    // photoAsk for the pieces that need one.
+    if (photoLater) 'photoLater': true,
+    // This app can show a barrel price after Send and have it accepted
+    // (docs/HIDE_BARREL_PRICES.md); and, when this form never showed it, the
+    // server sends it as a price to accept instead of booking it.
+    'hidesBarrelPrice': true,
+    if (barrelPriceUnseen) 'barrelPriceUnseen': true,
   };
 }
+
+/// What the form tells `listPackageRequestOptions` it can do: show a hidden
+/// barrel price after Send, and ask every company without naming one. The
+/// server alone decides whether anything is hidden.
+const requestOptionsAbilities = <String, Object?>{
+  'hidesBarrelPrice': true,
+  'hidesBusinessNames': true,
+};
 
 /// One piece as `submitPackageRequest` takes it (docs/PACKAGE_PRICE_LIST.md
 /// §4): `{priceItemId, quantity}`, `{categoryId, weightLb, weightUnit,
@@ -1882,6 +2400,9 @@ Map<String, Object?> submitRequestPayload(RequestDraft draft) {
 /// `{kind: "barrel"}`, `{kind: "box", boxSize, dimsIn?, quantity,
 /// photoPaths?}`, or `{kind, description, photoPaths}`.
 Map<String, Object?> requestPiecePayload(RequestPieceDraft p) {
+  if (p.kind == requestPieceCar) {
+    return carPiecePayload(p.car ?? const BasketCar());
+  }
   if (p.isBox) {
     return {
       'kind': requestPieceBox,
@@ -1910,6 +2431,7 @@ Map<String, Object?> requestPiecePayload(RequestPieceDraft p) {
     'kind': p.kind,
     if (p.description.trim().isNotEmpty) 'description': p.description.trim(),
     if (p.photoPaths.isNotEmpty) 'photoPaths': p.photoPaths,
+    if (p.inside != null) 'inside': p.inside,
   };
 }
 
@@ -1948,28 +2470,41 @@ class RequestSubmitted {
 // ---------------------------------------------------------------------------
 
 class PieceCounts {
-  const PieceCounts({this.barrels = 0, this.boxes = 0, this.others = 0});
+  const PieceCounts({
+    this.barrels = 0,
+    this.boxes = 0,
+    this.others = 0,
+    this.cars = 0,
+  });
 
   final int barrels;
   final int boxes;
   final int others;
+  final int cars;
 
-  int get total => barrels + boxes + others;
+  int get total => barrels + boxes + others + cars;
 }
 
 PieceCounts countPieceKinds(Iterable<String> kinds) {
-  var barrels = 0, boxes = 0, others = 0;
+  var barrels = 0, boxes = 0, others = 0, cars = 0;
   for (final kind in kinds) {
     switch (kind) {
       case requestPieceBarrel:
         barrels++;
       case requestPieceBox:
         boxes++;
+      case requestPieceCar:
+        cars++;
       default:
         others++;
     }
   }
-  return PieceCounts(barrels: barrels, boxes: boxes, others: others);
+  return PieceCounts(
+    barrels: barrels,
+    boxes: boxes,
+    others: others,
+    cars: cars,
+  );
 }
 
 PieceCounts countRequestPieces(PackageRequest request) =>
@@ -2024,9 +2559,17 @@ enum BusinessRequestStage {
   closed,
 }
 
+/// A price is out but the customer asked for a better one and the business
+/// has not answered (docs/ASK_DISCOUNT.md): it needs the business again.
+bool requestHasWaitingBargain(PackageRequest request) =>
+    request.status == requestStatusEstimateSent &&
+    bargainNeedsAnswer(request.bargain.bargain);
+
 BusinessRequestStage businessStageOf(PackageRequest request) =>
     switch (request.status) {
       requestStatusNew => BusinessRequestStage.needsEstimate,
+      requestStatusEstimateSent when requestHasWaitingBargain(request) =>
+        BusinessRequestStage.needsEstimate,
       requestStatusEstimateSent => BusinessRequestStage.waitingForCustomer,
       requestStatusConfirmed => BusinessRequestStage.expected,
       _ => BusinessRequestStage.closed,
@@ -2098,6 +2641,10 @@ LockHolder lockHolderOf(
 // The estimate editor.
 // ---------------------------------------------------------------------------
 
+/// A typed price in cents ("45", "45.5", "45,50"), or null when it cannot
+/// be read: the reader every price field of the editor uses.
+int? readRequestCents(String text) => _readCents(text);
+
 /// "120" or "120.50" for a price field, from cents.
 String requestCentsToInput(int cents) =>
     cents % 100 == 0 ? '${cents ~/ 100}' : (cents / 100).toStringAsFixed(2);
@@ -2111,6 +2658,99 @@ Map<String, String> estimatePrefill(PackageRequest request) => {
       null => '',
     },
 };
+
+/// The parts of the request form, top to bottom.
+enum RequestFormSection { items, handoff, when, people }
+
+const _sectionOfReason = <String, RequestFormSection>{
+  'pieces_required': RequestFormSection.items,
+  'too_many_pieces': RequestFormSection.items,
+  'piece_kind_invalid': RequestFormSection.items,
+  'piece_description_required': RequestFormSection.items,
+  'inside_invalid': RequestFormSection.items,
+  'inside_empty': RequestFormSection.items,
+  'inside_quantity_invalid': RequestFormSection.items,
+  'inside_paid_required': RequestFormSection.items,
+  'inside_paid_invalid': RequestFormSection.items,
+  'inside_condition_required': RequestFormSection.items,
+  'inside_condition_invalid': RequestFormSection.items,
+  'inside_model_required': RequestFormSection.items,
+  'inside_other_required': RequestFormSection.items,
+  'quantity_invalid': RequestFormSection.items,
+  'category_invalid': RequestFormSection.items,
+  'weight_invalid': RequestFormSection.items,
+  'weight_kg_invalid': RequestFormSection.items,
+  'box_size_invalid': RequestFormSection.items,
+  'dims_invalid': RequestFormSection.items,
+  'size_invalid': RequestFormSection.items,
+  'car_invalid': RequestFormSection.items,
+  'car_vin_invalid': RequestFormSection.items,
+  'car_photo_required': RequestFormSection.items,
+  'car_not_offered': RequestFormSection.items,
+  'too_many_cars': RequestFormSection.items,
+  'ship_mode_invalid': RequestFormSection.items,
+  'air_unavailable': RequestFormSection.items,
+  'handoff_invalid': RequestFormSection.handoff,
+  'pickup_address_required': RequestFormSection.handoff,
+  'location_invalid': RequestFormSection.when,
+  'planned_date_invalid': RequestFormSection.when,
+  'planned_day_closed': RequestFormSection.when,
+  'window_invalid': RequestFormSection.when,
+  'pickup_date_invalid': RequestFormSection.when,
+  'pickup_window_invalid': RequestFormSection.when,
+  'sender_name_required': RequestFormSection.people,
+  'sender_phone_invalid': RequestFormSection.people,
+  'receiver_name_required': RequestFormSection.people,
+  'receiver_phone_invalid': RequestFormSection.people,
+  'text_too_long': RequestFormSection.people,
+};
+
+/// The highest part of the form that holds one of [reasons], or null when
+/// none of them belongs to a part (a general refusal): where a refused Send
+/// scrolls to.
+RequestFormSection? firstProblemSection(Iterable<String> reasons) {
+  RequestFormSection? first;
+  for (final reason in reasons) {
+    final section = _sectionOfReason[reason];
+    if (section != null && (first == null || section.index < first.index)) {
+      first = section;
+    }
+  }
+  return first;
+}
+
+/// What a piece costs as far as the customer's page knows, from the price
+/// snapshot the server sends (the website's `listPriceCents`): an item or
+/// box is its unit price times the quantity, a per-pound piece its rate
+/// times the weight, a barrel its price. The public view carries no
+/// `estimateCents`, so this is how a piece priced from the list shows its
+/// price while the request waits for the business to price the rest. Null
+/// for a piece nobody priced (a car, a piece to quote).
+int? requestPieceKnownCents(RequestPiece piece) {
+  final price = piece.price;
+  if (price != null) {
+    int? whole(Object? v) =>
+        v is num && v.isFinite && v >= 0 ? v.round() : null;
+    final unit = whole(price['unitCents']);
+    final quantity = price['quantity'] is num && (price['quantity'] as num) > 0
+        ? (price['quantity'] as num).round()
+        : 1;
+    switch (price['source']) {
+      case 'item' || 'box_size':
+        if (unit != null) return unit * quantity;
+      case 'per_lb':
+        final rate = whole(price['perLbCents']);
+        final weight = price['weightLb'];
+        if (rate != null && weight is num && weight > 0) {
+          return (rate * weight).round();
+        }
+      case 'barrel':
+        if (unit != null) return unit;
+    }
+  }
+  final kept = piece.listCents ?? piece.estimateCents;
+  return kept != null && kept >= 0 ? kept : null;
+}
 
 /// A piece's list price (the server's `listCentsOf`,
 /// functions/estimate_display.js): the kept `listCents`, else the first
@@ -2170,6 +2810,100 @@ int? requestListCents(PackageRequest request, RequestPiece piece) {
 int? _readCents(String text) => parseMoneyCents(text);
 
 /// The estimate as typed: every piece's cents, the fee, and what is wrong.
+// ---------------------------------------------------------------------------
+// docs/REQUEST_FIXES.md: a question about one item, a refused line, a raise.
+// ---------------------------------------------------------------------------
+
+/// The ready questions of "Ask about this item", in the server's order.
+const requestQuestionAsks = <String>['what', 'photo', 'count', 'size'];
+
+/// Why a price went up, in the server's words.
+const requestRaiseReasons = <String>['more_items', 'bigger', 'typo', 'other'];
+
+/// The longest "say why".
+const requestRaiseTextMax = 120;
+
+/// The reason sent with a higher price.
+class EstimateRaise {
+  const EstimateRaise({required this.reason, this.text = ''});
+
+  final String reason;
+  final String text;
+}
+
+/// Whether sending [newTotalCents] is a raise that needs a reason: above
+/// the last total a person sent, unless it is higher only because a line
+/// refused before is taken now. Mirrors the server's `raiseDecision`.
+bool estimateIsRaise({
+  required PackageRequest request,
+  required int newTotalCents,
+  Set<String> declinedIds = const {},
+}) {
+  final last = request.estimate;
+  if (last == null || last.totalCents <= 0) return false;
+  if (newTotalCents <= last.totalCents) return false;
+  final takenBack = last.declinedIds.any((id) => !declinedIds.contains(id));
+  return !takenBack;
+}
+
+/// Null when the reason can be sent; else the server's code.
+String? estimateRaiseProblem(EstimateRaise? raise) {
+  if (raise == null || raise.reason.isEmpty) return 'raise_reason_required';
+  if (!requestRaiseReasons.contains(raise.reason)) {
+    return 'raise_reason_invalid';
+  }
+  final words = raise.text.trim();
+  if (words.length > requestRaiseTextMax) return 'raise_reason_invalid';
+  if (raise.reason == 'other' && words.isEmpty) return 'raise_reason_required';
+  return null;
+}
+
+/// A line may be refused when the request has several lines and the
+/// customer has not agreed yet (`decline_after_agreed`).
+bool requestMayDeclineLines(PackageRequest request) =>
+    request.pieces.length > 1 && request.status != requestStatusConfirmed;
+
+/// The questions asked about [pieceId], oldest first.
+List<RequestAskQuestion> requestQuestionsAbout(
+  PackageRequest request,
+  String pieceId,
+) => [
+  for (final q in request.ask?.questions ?? const <RequestAskQuestion>[])
+    if (q.pieceId == pieceId) q,
+];
+
+/// "Ask about this item" shows on an open ask, under the limit, while no
+/// question about that item waits for its answer (`ask_question_open`).
+bool requestMayAskAbout(
+  PackageRequest request,
+  String pieceId, {
+  required int limit,
+}) {
+  final ask = request.ask;
+  if (ask == null || !ask.isOpen) return false;
+  if (ask.questions.length >= limit) return false;
+  return !requestQuestionsAbout(request, pieceId).any((q) => !q.answered);
+}
+
+/// The `sendPackageEstimate` body of a question about one item.
+Map<String, Object?> itemQuestionPayload({
+  required String businessId,
+  required String requestId,
+  required String pieceId,
+  required Iterable<String> asks,
+  String text = '',
+}) => {
+  'businessId': businessId,
+  'requestId': requestId,
+  'action': 'question',
+  'pieceId': pieceId,
+  'asks': [
+    for (final a in requestQuestionAsks)
+      if (asks.contains(a)) a,
+  ],
+  if (text.trim().isNotEmpty) 'text': text.trim(),
+};
+
 class EstimateCheck {
   const EstimateCheck({
     required this.pieceCents,
@@ -2186,11 +2920,26 @@ class EstimateCheck {
     this.oneTotal = false,
     this.itemsCents,
     this.totalMissing = false,
+    this.declinedIds = const {},
+    this.allDeclined = false,
+    this.perKgIds = const {},
   });
 
   final Map<String, int> pieceCents;
+
+  /// The pieces a price per kg covers (docs/PRICE_PER_KG.md): no price of
+  /// their own here, and left out of `pieces` when sending.
+  final Set<String> perKgIds;
   final Set<String> missing;
   final Set<String> invalid;
+
+  /// Lines the business cannot take (docs/REQUEST_FIXES.md §3): no price,
+  /// sent as `{id, declined: true}`.
+  final Set<String> declinedIds;
+
+  /// Every line is refused: the server's `estimate_all_declined` ("Not for
+  /// us" is the way to refuse a whole request).
+  final bool allDeclined;
 
   /// docs/PRICE_CLARITY.md: lines given away ("Free", sent as $0).
   final Set<String> freeIds;
@@ -2227,6 +2976,7 @@ class EstimateCheck {
 
   /// The server's codes for what is wrong, in its order.
   List<String> get reasons => [
+    if (allDeclined) 'estimate_all_declined',
     if (missing.isNotEmpty) 'estimate_piece_missing',
     if (invalid.isNotEmpty) 'amount_invalid',
     if (zero.isNotEmpty) 'piece_price_required',
@@ -2272,9 +3022,19 @@ EstimateCheck checkEstimate({
   Map<String, String> normalInputs = const {},
   bool oneTotal = false,
   String totalInput = '',
+  Set<String> declinedIds = const {},
+  Set<String> perKgIds = const {},
 }) {
   // The server's cleanEstimateInput rules (docs/PRICE_CLARITY.md), checked
-  // before sending.
+  // before sending. A price per kg is one price for its pieces: one price
+  // for everything does not go with it.
+  final one = oneTotal && perKgIds.isEmpty;
+  final declined = {
+    for (final piece in request.pieces)
+      if (declinedIds.contains(piece.id)) piece.id,
+  };
+  final allDeclined =
+      request.pieces.isNotEmpty && declined.length == request.pieces.length;
   final cents = <String, int>{};
   final missing = <String>{};
   final invalid = <String>{};
@@ -2283,6 +3043,9 @@ EstimateCheck checkEstimate({
   final normals = <String, int>{};
   final normalBelow = <String>{};
   for (final piece in request.pieces) {
+    // A refused line has no price to check; the price per kg prices its own.
+    if (declined.contains(piece.id)) continue;
+    if (perKgIds.contains(piece.id)) continue;
     final normalText = (normalInputs[piece.id] ?? '').trim();
     if (normalText.isNotEmpty) {
       final normal = _readCents(normalText);
@@ -2293,7 +3056,7 @@ EstimateCheck checkEstimate({
       }
       normals[piece.id] = normal;
     }
-    if (oneTotal) continue;
+    if (one) continue;
     if (freeIds.contains(piece.id)) {
       free.add(piece.id);
       cents[piece.id] = 0;
@@ -2323,7 +3086,7 @@ EstimateCheck checkEstimate({
   }
   int? items;
   var totalMissing = false;
-  if (oneTotal) {
+  if (one && !allDeclined) {
     final text = totalInput.trim();
     final value = text.isEmpty ? null : _readCents(text);
     if (text.isNotEmpty && value == null) {
@@ -2351,9 +3114,15 @@ EstimateCheck checkEstimate({
     zero: zero,
     normalCents: normals,
     normalBelow: normalBelow,
-    oneTotal: oneTotal,
+    oneTotal: one,
     itemsCents: items,
     totalMissing: totalMissing,
+    declinedIds: declined,
+    allDeclined: allDeclined,
+    perKgIds: {
+      for (final id in perKgIds)
+        if (!declined.contains(id)) id,
+    },
     pickupFeeCents: fee,
     pickupFeeInvalid: feeInvalid,
     noteTooLong: note.trim().length > requestMaxNote,
@@ -2376,22 +3145,48 @@ Map<String, Object?> sendEstimatePayload({
   required EstimateCheck check,
   String note = '',
   RequestSchedule? pickupSchedule,
+  bool forAll = false,
+  EstimateRaise? raise,
+  Map<String, Object?>? perKg,
+  Transit? transit,
+  CanMeet? canMeet,
 }) => {
   'businessId': businessId,
   'requestId': request.id,
   'baseVersion': baseVersion,
   'pieces': [
+    // Pieces priced by `perKg` are left out (the server skips them; the
+    // website leaves them out too).
     for (final piece in request.pieces)
-      {
-        'id': piece.id,
-        'cents': check.oneTotal ? 0 : (check.pieceCents[piece.id] ?? 0),
-        if (!check.oneTotal && check.freeIds.contains(piece.id)) 'free': true,
-        if (check.normalCents[piece.id] case final int normal)
-          'normalCents': normal,
-      },
+      if (perKg == null || !check.perKgIds.contains(piece.id))
+        if (check.declinedIds.contains(piece.id))
+          {'id': piece.id, 'declined': true}
+        else
+          {
+            'id': piece.id,
+            'cents': check.oneTotal ? 0 : (check.pieceCents[piece.id] ?? 0),
+            if (!check.oneTotal && check.freeIds.contains(piece.id))
+              'free': true,
+            if (check.normalCents[piece.id] case final int normal)
+              'normalCents': normal,
+          },
   ],
+  // docs/REQUEST_FIXES.md §2: a higher price says why.
+  if (raise != null)
+    'raise': {
+      'reason': raise.reason,
+      if (raise.text.trim().isNotEmpty) 'text': raise.text.trim(),
+    },
+  // docs/ARRIVE_BY.md: "Arrives in about" and, when the customer gave a
+  // day, whether it can arrive by then. Old servers read neither.
+  if (transit != null) 'transit': transit.toJson(),
+  if (transit != null && canMeet != null) 'canMeet': canMeet.wire,
   if (check.oneTotal) 'oneTotal': true,
   if (check.oneTotal) 'itemsCents': check.itemsCents,
+  // docs/PRICE_PER_KG.md: the price per kg and each device's price.
+  'perKg': ?perKg,
+  // The server keeps it only when the customer is shown a saving.
+  if (forAll) 'forAll': true,
   if (request.isCollect && check.pickupFeeCents != null)
     'pickupFeeCents': check.pickupFeeCents,
   if (request.isCollect && pickupSchedule != null)
@@ -2437,9 +3232,64 @@ class EstimateSent {
 /// reads "Barrel $90 · Box $40 · Pickup fee $20 · Total $150". Mirrors
 /// `receivePrefillCents` in functions/request_receive.js and the console's
 /// package-requests.ts.
-Map<String, int?> receivePrefillCents(PackageRequest request) => {
-  for (final piece in request.pieces) piece.id: request.priceOf(piece),
-};
+///
+/// With [partial] (a requested piece did not come) and a discount "only if
+/// they send everything" (docs/DISCOUNT_FOR_EVERYTHING.md), what came opens
+/// at the normal price. A price staff typed is never touched by this.
+Map<String, int?> receivePrefillCents(
+  PackageRequest request, {
+  bool partial = false,
+}) {
+  final stored = request.estimate?.raw;
+  final normals = <String, int>{};
+  if (partial && discountIsForAll(stored)) {
+    final oneTotal = stored?['oneTotal'] == true;
+    for (final raw in _list(stored?['pieces'])) {
+      final row = _map(raw);
+      normals[_text(row['id'])] = normalPriceOfRow(row, oneTotal);
+    }
+  }
+  return {
+    for (final piece in request.pieces)
+      piece.id: normals[piece.id] ?? request.priceOf(piece),
+  };
+}
+
+/// What the discount "only if they send everything" is worth, in cents; 0
+/// when the price is not for everything.
+int requestForAllSavedCents(PackageRequest request) {
+  final stored = request.estimate?.raw;
+  return discountIsForAll(stored) ? estimateSavings(stored).savedCents : 0;
+}
+
+/// Whether the business's estimate form opens with "Only if they send
+/// everything" ticked: on, unless the last price was a discount sent without
+/// it (the web's `estimateDraftExtras`).
+bool estimateForAllDefault(PackageRequest request) {
+  final estimate = request.estimate;
+  if (estimate == null) return true;
+  final sent = estimate.version > 0 && !estimate.auto;
+  return !(sent &&
+      estimate.raw['forAll'] != true &&
+      estimateSavings(estimate.raw).savedCents > 0);
+}
+
+/// The customer took items off a list whose discount was for everything
+/// (`estimate.listChange`): what the business is shown until it sends a new
+/// price. Null when the current price is not that automatic one.
+({int savedCents, int fromTotalCents, int totalCents})? requestListChange(
+  PackageRequest request,
+) {
+  final estimate = request.estimate;
+  final change = estimate?.raw['listChange'];
+  if (estimate == null || change is! Map) return null;
+  final m = _map(change);
+  return (
+    savedCents: _int(m['savedCents']),
+    fromTotalCents: _int(m['fromTotalCents']),
+    totalCents: estimate.totalCents,
+  );
+}
 
 /// The pickup fee the Received sheet opens on: the estimate's, for a
 /// collected request; a request brought in has none (and no field). Mirrors
@@ -2466,10 +3316,149 @@ List<lp.LinePiece> requestLinePieces(
     ),
 ];
 
+final _boxCountInWords = RegExp(r'^(\d{1,2}) ×');
+
+/// How many boxes a sized box line of a request stands for ("50 × Large
+/// box" is one line): its price block's quantity, else the count its words
+/// open with, else 1. Any other piece is 1.
+int requestBoxQuantity(RequestPiece piece) {
+  if (!piece.isSizedBox) return 1;
+  final fromPrice = piece.price?['quantity'];
+  if (fromPrice is int && fromPrice >= 1) return fromPrice;
+  final match = _boxCountInWords.firstMatch(piece.description);
+  final fromWords = match == null ? 1 : int.tryParse(match.group(1)!) ?? 1;
+  return fromWords < 1 ? 1 : fromWords;
+}
+
+/// What a request holds, for its card and its lists ("50 boxes, Glove"):
+/// [requestLinePieces] with each box line counted for the boxes it holds. A
+/// card that counted lines said "1 box" for 50 (R-WB2SJ, 2026-12-18: a
+/// business priced 50 boxes as one). Only for the summary line: Received
+/// and labels keep [requestLinePieces].
+List<lp.LinePiece> requestSummaryPieces(PackageRequest request) {
+  final byId = {for (final piece in request.pieces) piece.id: piece};
+  return [
+    for (final line in requestLinePieces(request))
+      for (
+        var i = 0;
+        i < (byId[line.id] == null ? 1 : requestBoxQuantity(byId[line.id]!));
+        i++
+      )
+        line,
+  ];
+}
+
 /// Where the Received sheet starts, as phase 1's pieces editor takes it: the
 /// request's pieces, ids kept, priced by [receivePrefillCents].
-List<lp.LinePiece> receivePrefillPieces(PackageRequest request) =>
-    requestLinePieces(request, receivePrefillCents(request));
+///
+/// A car is not here: it becomes its own car line, with its own VIN and price
+/// ([receiveCarDraftsFrom]).
+List<lp.LinePiece> receivePrefillPieces(PackageRequest request) {
+  final cars = {
+    for (final piece in request.pieces)
+      if (piece.isCar) piece.id,
+  };
+  return [
+    for (final piece in requestLinePieces(
+      request,
+      receivePrefillCents(request),
+    ))
+      if (!cars.contains(piece.id)) piece,
+  ];
+}
+
+/// One car of the request at Received: it becomes its own car line, with the
+/// VIN and the price staff confirm (docs/ONE_DOOR.md section 5).
+class ReceiveCarDraft {
+  const ReceiveCarDraft({
+    required this.id,
+    required this.name,
+    this.vin = '',
+    this.price = '',
+  });
+
+  /// The request piece's id.
+  final String id;
+
+  /// "2015 Toyota Camry".
+  final String name;
+
+  /// As typed (the customer's VIN prefills).
+  final String vin;
+
+  /// Dollars as typed; blank until the car is priced.
+  final String price;
+
+  ReceiveCarDraft copyWith({String? vin, String? price}) => ReceiveCarDraft(
+    id: id,
+    name: name,
+    vin: vin ?? this.vin,
+    price: price ?? this.price,
+  );
+
+  /// The VIN as sent: letters and digits, capitals.
+  String get cleanVinText => cleanVin(vin);
+
+  /// The price in cents, null when blank or not money.
+  int? get priceCents => _readCents(price);
+}
+
+/// The cars of a request as the Received sheet opens on them: the customer's
+/// VIN (blank when none) and the car's estimate (blank when none).
+List<ReceiveCarDraft> receiveCarDraftsFrom(PackageRequest request) {
+  final prices = receivePrefillCents(request);
+  return [
+    for (final piece in request.pieces)
+      if (piece.isCar)
+        ReceiveCarDraft(
+          id: piece.id,
+          name: _carName(piece),
+          vin: piece.car?.vin ?? '',
+          price: switch (prices[piece.id]) {
+            final int cents => requestCentsToInput(cents),
+            null => '',
+          },
+        ),
+  ];
+}
+
+String _carName(RequestPiece piece) {
+  final car = piece.car;
+  if (car == null) return piece.description;
+  final name = carDescription(
+    year: car.year > 0 ? car.year : '',
+    make: car.make,
+    model: car.model,
+  );
+  return name.isEmpty ? piece.description : name;
+}
+
+/// The shortest and longest VIN a car line takes (the counter's own rule).
+const receiveMinVin = 6;
+const receiveMaxVin = 17;
+
+/// Each car needs a VIN of 6 to 17 characters (`vin_required`), not shared
+/// with another car of the request (`vin_duplicate`), and a price over $0
+/// (`price_required`). Each code once, in the order a person meets them.
+List<String> receiveCarProblems(List<ReceiveCarDraft> cars) {
+  final codes = <String>[];
+  void add(String code) {
+    if (!codes.contains(code)) codes.add(code);
+  }
+
+  final seen = <String>{};
+  for (final car in cars) {
+    final vin = car.cleanVinText;
+    if (vin.length < receiveMinVin || vin.length > receiveMaxVin) {
+      add('vin_required');
+    } else if (!seen.add(vin)) {
+      add('vin_duplicate');
+    }
+    final cents = car.priceCents;
+    if (cents == null || cents <= 0) add('price_required');
+  }
+  return codes;
+}
 
 class ReceiveCheck {
   const ReceiveCheck({
@@ -2477,12 +3466,21 @@ class ReceiveCheck {
     required this.reasons,
     required this.totalCents,
     this.pickupFeeCents,
+    this.cars = const [],
   });
 
   /// The pieces as `receivePackageRequest` takes them: a request piece by
   /// its id with what it turned out to be, a piece brought on top without
-  /// an id (the server numbers it).
+  /// an id (the server numbers it). Cars are not here: see [cars].
   final List<Map<String, Object?>> pieces;
+
+  /// Each car as the server takes it: `{id, kind: 'car', vin, priceCents}`.
+  /// Every car becomes its own line (docs/ONE_DOOR.md section 5).
+  final List<Map<String, Object?>> cars;
+
+  /// Everything the payload's `pieces` holds: the package's pieces, then the
+  /// cars.
+  List<Map<String, Object?>> get payloadPieces => [...pieces, ...cars];
 
   /// Every problem, as the server names it: phase 1's piece codes, then
   /// `too_many_pieces` (a request holds 20), `price_required` (a piece has no
@@ -2508,9 +3506,18 @@ ReceiveCheck checkReceive(
   List<Map<String, Object?>> drafts, {
   int? pickupFeeCents,
   bool pickupFeeInvalid = false,
+  List<ReceiveCarDraft> cars = const [],
 }) {
-  final reasons = <String>[...lp.pieceErrors(drafts, requestMaxPieces)];
+  // A cars-only request has no package line: nothing to check in the editor.
+  final carsOnly = drafts.isEmpty && cars.isNotEmpty;
+  final reasons = <String>[
+    if (!carsOnly) ...lp.pieceErrors(drafts, requestMaxPieces),
+  ];
   if (reasons.remove('pieces_too_many')) reasons.add('too_many_pieces');
+  if (drafts.length + cars.length > requestMaxPieces &&
+      !reasons.contains('too_many_pieces')) {
+    reasons.add('too_many_pieces');
+  }
   final pieces = <Map<String, Object?>>[];
   for (final draft in drafts) {
     final clean = lp.normalizePieces([draft]).first;
@@ -2526,16 +3533,44 @@ ReceiveCheck checkReceive(
   // (docs/PACKAGE_PRICE_REQUIRED.md): a request is always a customer's. A
   // price typed wrong already has its own reason. Mirrors the server, which
   // names a piece with no price `price_required`.
-  if (!reasons.contains('piece_price_invalid')) {
+  if (!carsOnly && !reasons.contains('piece_price_invalid')) {
     for (final code in lp.piecePriceRequiredErrors(pieces)) {
       reasons.add(code == 'piece_price_required' ? 'price_required' : code);
     }
   }
+  for (final code in receiveCarProblems(cars)) {
+    if (!reasons.contains(code)) reasons.add(code);
+  }
   if (pickupFeeInvalid) reasons.add('pickup_fee_invalid');
+  final carMaps = [
+    for (final car in cars)
+      {
+        'id': car.id,
+        'kind': requestPieceCar,
+        'vin': car.cleanVinText,
+        'priceCents': car.priceCents,
+      },
+  ];
+  // The total is the package line's plus every car's own price; a collect
+  // fee on a cars-only request goes to the first car (the server's rule),
+  // inside the same total.
+  final carsTotal = [
+    for (final car in cars)
+      if (car.priceCents != null) car.priceCents!,
+  ].fold<int>(0, (a, b) => a + b);
+  final packageTotal = carsOnly
+      ? null
+      : lp.lineTotalCents(pieces, pickupFeeCents ?? 0);
+  final total = packageTotal == null && carsTotal == 0
+      ? null
+      : (packageTotal ?? 0) +
+            carsTotal +
+            (carsOnly ? lp.pickupFeeOf(pickupFeeCents ?? 0) : 0);
   return ReceiveCheck(
     pieces: pieces,
+    cars: carMaps,
     reasons: reasons,
-    totalCents: lp.lineTotalCents(pieces, pickupFeeCents ?? 0),
+    totalCents: total,
     pickupFeeCents: pickupFeeCents,
   );
 }
@@ -2552,7 +3587,9 @@ Map<String, Object?> receivePayload({
 }) => {
   'businessId': businessId,
   'requestId': requestId,
-  'pieces': check.pieces,
+  // The package line's pieces by id, then each car as
+  // {id, kind: 'car', vin, priceCents}: every car becomes its own line.
+  'pieces': check.payloadPieces,
   'pickupFeeCents': ?check.pickupFeeCents,
   if (payOnArrival) 'payOnArrival': true,
   'payment': ?payment,
@@ -2574,6 +3611,7 @@ class RequestReceived {
     this.alreadyReceived = false,
     this.pieces = const [],
     this.pickupFeeCents,
+    this.lines = const [],
   });
 
   factory RequestReceived.fromResponse(Object? data) {
@@ -2583,8 +3621,18 @@ class RequestReceived {
       trackingCode: _text(m['trackingCode']),
       paidCents: _int(m['paidCents']),
       alreadyReceived: _bool(m['alreadyReceived']),
+      lines: receivedLinesFrom(m['lines']),
     );
   }
+
+  /// Every line Received made (a package line and one per car), each with
+  /// its own code. Empty from an older server: the one [lineId] /
+  /// [trackingCode] then stands for all.
+  final List<ReceivedLine> lines;
+
+  /// Every tracking code, in line order (the single code from an older
+  /// server).
+  List<String> get trackingCodes => receivedCodes(lines, trackingCode);
 
   final String lineId;
   final String trackingCode;
@@ -2609,7 +3657,131 @@ class RequestReceived {
     alreadyReceived: alreadyReceived,
     pieces: sent,
     pickupFeeCents: pickupFeeCents,
+    lines: lines,
   );
+}
+
+/// One line Received made: a package line or a car line.
+class ReceivedLine {
+  const ReceivedLine({
+    required this.trackingCode,
+    this.lineId = '',
+    this.kind = 'package',
+    this.label = '',
+    this.pieceIds = const [],
+  });
+
+  factory ReceivedLine.fromMap(Object? value) {
+    final m = _map(value);
+    return ReceivedLine(
+      lineId: _text(m['lineId']),
+      trackingCode: _text(m['trackingCode']),
+      kind: _text(m['kind']) == requestPieceCar ? requestPieceCar : 'package',
+      label: _text(m['label']),
+      pieceIds: [for (final id in _list(m['pieceIds'])) _text(id)],
+    );
+  }
+
+  final String lineId;
+  final String trackingCode;
+
+  /// `package` or `car`.
+  final String kind;
+
+  /// What the line holds ("2015 Toyota Camry", "2 barrels").
+  final String label;
+  final List<String> pieceIds;
+
+  bool get isCar => kind == requestPieceCar;
+}
+
+/// A line Received just made, as the labels sheet reads it until the waiting
+/// list has the real one: its id and code, waiting, and (for a package) the
+/// pieces as they arrived or (for a car) the car's name.
+class ReceivedLineStub {
+  const ReceivedLineStub({
+    required this.lineId,
+    required this.trackingCode,
+    this.isCar = false,
+    this.label = '',
+    this.pieces = const [],
+    this.pickupFeeCents,
+  });
+
+  final String lineId;
+  final String trackingCode;
+  final bool isCar;
+  final String label;
+  final List<Map<String, Object?>> pieces;
+  final int? pickupFeeCents;
+
+  /// The fields of a waiting line (the caller adds the customer, receiver
+  /// and destination).
+  Map<String, Object?> get fields => {
+    'containerId': '',
+    'containerStatus': 'waiting',
+    'trackingCode': trackingCode,
+    if (isCar) ...{
+      'kind': requestPieceCar,
+      'carMake': '',
+      'carModel': label,
+      'carYear': '',
+      'pieceCount': 1,
+    } else
+      ...lp.piecesLineFields(pieces, pickupFeeCents),
+  };
+}
+
+/// The lines Received made, one stub each, in the answer's order: the package
+/// line (the pieces as they arrived) and one per car. An older server
+/// answers one line only (`lines` empty): the single stub as before.
+List<ReceivedLineStub> receivedLineStubs(
+  RequestReceived result, {
+  required List<Map<String, Object?>> packagePieces,
+  int? pickupFeeCents,
+}) {
+  final lines = result.lines;
+  if (lines.length <= 1 && !lines.any((line) => line.isCar)) {
+    return [
+      ReceivedLineStub(
+        lineId: result.lineId,
+        trackingCode: result.trackingCode,
+        pieces: packagePieces,
+        pickupFeeCents: pickupFeeCents,
+      ),
+    ];
+  }
+  return [
+    for (final line in lines)
+      ReceivedLineStub(
+        lineId: line.lineId,
+        trackingCode: line.trackingCode,
+        isCar: line.isCar,
+        label: line.label,
+        pieces: line.isCar ? const [] : packagePieces,
+        pickupFeeCents: line.isCar ? null : pickupFeeCents,
+      ),
+  ];
+}
+
+/// The lines of a server answer (`lines`, or a request's `receivedLines`),
+/// those with a tracking code, at most 25.
+List<ReceivedLine> receivedLinesFrom(Object? raw) => [
+  for (final entry in _list(raw).take(25))
+    if (ReceivedLine.fromMap(entry) case final line
+        when line.trackingCode.isNotEmpty)
+      line,
+];
+
+/// Every tracking code of a received request: each line's own, else the
+/// request's single [fallback] code (an older server), else none.
+List<String> receivedCodes(List<ReceivedLine> lines, String fallback) {
+  final codes = [
+    for (final line in lines)
+      if (line.trackingCode.isNotEmpty) line.trackingCode,
+  ];
+  if (codes.isNotEmpty) return codes;
+  return fallback.isEmpty ? const [] : [fallback];
 }
 
 // ---------------------------------------------------------------------------
@@ -2637,7 +3809,19 @@ class RequestRefusal {
     this.lockedByName = '',
     this.untilMs,
     this.status = '',
+    this.vin = '',
+    this.retryAtMs,
+    this.triesLeft,
   });
+
+  /// `bargain_too_low`: `details.triesLeft`, too-low tries left (0 = closed).
+  final int? triesLeft;
+
+  /// `details.retryAtMs`: when "Ask again" for a photo opens.
+  final int? retryAtMs;
+
+  /// The VIN a Received refusal names (`vin_already_loaded`), else ''.
+  final String vin;
 
   /// The Functions code: `failed-precondition`, `invalid-argument`,
   /// `unauthenticated`, `unavailable`...
@@ -2654,7 +3838,11 @@ class RequestRefusal {
   bool has(String reason) => reasons.contains(reason);
 }
 
-RequestRefusal parseRequestRefusal(String code, Object? details) {
+RequestRefusal parseRequestRefusal(
+  String code,
+  Object? details, {
+  String message = '',
+}) {
   final d = _map(details);
   final reasons = <String>[];
   for (final r in _list(d['reasons'])) {
@@ -2663,15 +3851,27 @@ RequestRefusal parseRequestRefusal(String code, Object? details) {
   }
   final single = _text(d['reason']);
   if (single.isNotEmpty && !reasons.contains(single)) reasons.insert(0, single);
+  // The photo callables name their refusal in `details.code`, or only in the
+  // message (`photo_not_asked`): read either as a reason.
+  for (final named in [_text(d['code']), message.trim()]) {
+    if (_reasonLike.hasMatch(named) && !reasons.contains(named)) {
+      reasons.add(named);
+    }
+  }
   return RequestRefusal(
+    retryAtMs: _intOrNull(d['retryAtMs']),
+    triesLeft: _intOrNull(d['triesLeft']),
     code: code.trim().toLowerCase(),
     reasons: reasons,
     currentVersion: _intOrNull(d['currentVersion']),
     lockedByName: _text(d['lockedByName']),
     untilMs: _intOrNull(d['untilMs']),
     status: _text(d['status']),
+    vin: _text(d['vin']),
   );
 }
+
+final RegExp _reasonLike = RegExp(r'^photo_[a-z_]+$|^request_closed$');
 
 /// How a refusal reads when its reason is not one this app knows.
 enum RequestFailureKind {
@@ -2789,6 +3989,24 @@ PackageRequestLink? packageRequestLinkFromUri(Uri? uri) {
     }
   }
   return null;
+}
+
+/// Whether [uri] is shaped like a link to a request or an ask (`/e/...`,
+/// `/a/...` on the customer site, or their `?service=` forms) even when its
+/// code cannot be read: the app then says so instead of opening on nothing
+/// (2026-12-16: a link with a short code opened the app and showed nothing).
+bool isRequestLinkAttempt(Uri? uri) {
+  if (uri == null) return false;
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme != 'https' && scheme != 'http') return false;
+  if (uri.host.toLowerCase() != packageLinkHost) return false;
+  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segments.isNotEmpty) {
+    final head = segments.first.toLowerCase();
+    return head == 'e' || head == 'a';
+  }
+  final service = (uri.queryParameters['service'] ?? '').toLowerCase();
+  return service == 'package-estimate' || service == 'package-ask';
 }
 
 // ---------------------------------------------------------------------------
@@ -3007,6 +4225,7 @@ class PackageRequestSettings {
     this.requestSlug = '',
     this.requestSlugEdits = 0,
     this.proof = const PackageProofSettings(),
+    this.bargain = const BargainSettings(),
   });
 
   /// From the `businesses/{id}` document.
@@ -3031,8 +4250,13 @@ class PackageRequestSettings {
       requestSlug: _text(business['requestSlug']),
       requestSlugEdits: _int(business['requestSlugEdits']),
       proof: PackageProofSettings.fromBusiness(business),
+      bargain: BargainSettings.fromBusiness(business),
     );
   }
+
+  /// "Bargaining" (docs/ASK_DISCOUNT.md): on and up to N% off; a business
+  /// that never set it reads as on, 10%.
+  final BargainSettings bargain;
 
   final bool acceptRequests;
   final Map<String, RequestWeekHours> openingHours;
@@ -3099,6 +4323,7 @@ Map<String, Object?> requestSettingsPayload({
   String slug = '',
   String currentSlug = '',
   PackageProofSettings? proof,
+  BargainSettings? bargain,
 }) {
   final s = slug.trim().toLowerCase();
   return {
@@ -3114,5 +4339,6 @@ Map<String, Object?> requestSettingsPayload({
     if (s.isNotEmpty && s != currentSlug) 'requestSlug': s,
     // Left out, the server keeps the switches as they are.
     if (proof != null) 'proof': proof.toMap(),
+    if (bargain != null) 'bargain': bargain.toMap(),
   };
 }

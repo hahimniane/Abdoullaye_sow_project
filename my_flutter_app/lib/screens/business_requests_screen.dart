@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../models/destination_country.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
+import '../services/arrive_by.dart';
+import '../services/arrive_by_source.dart';
+import '../services/eastern_clock.dart' show shopToday;
 import '../services/package_asks.dart';
 import '../services/package_coming_today.dart';
 import '../services/package_price_mode_source.dart';
@@ -14,15 +18,20 @@ import '../services/package_request_feed.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
 import '../services/request_ringer.dart';
+import '../services/to_us_business_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../utils/action_confirmation.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/arrive_by_widgets.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
+import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/to_us_business_widgets.dart';
 import 'containers_screen.dart' show containerPiecesSummary;
 import 'package_estimate_screen.dart';
 import 'package_price_list_screen.dart';
@@ -247,17 +256,18 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
       ),
     );
     return Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PackageEstimateScreen(
-            businessId: widget.businessId,
-            requestId: id,
-            initial: request,
-            service: _service,
-            priceModes: const FirebasePackagePriceModeSource(),
-            myUid: widget.myUid,
-          ),
+      MaterialPageRoute<void>(
+        builder: (_) => PackageEstimateScreen(
+          businessId: widget.businessId,
+          requestId: id,
+          initial: request,
+          service: _service,
+          priceModes: const FirebasePackagePriceModeSource(),
+          arriveSource: const FirebaseArriveSource(),
+          myUid: widget.myUid,
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _agreedByPhone(PackageRequest request) async {
@@ -358,6 +368,7 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
           canEdit: _canManage,
           receiptModes: const FirebasePackageReceiptModeSource(),
           priceModes: const FirebasePackagePriceModeSource(),
+          toUsService: const FirebaseToUsBusinessService(),
         ),
       ),
     );
@@ -617,7 +628,8 @@ class BusinessRequestCard extends StatelessWidget {
                   requestWindowLabel(l10n, request.handoffWindow),
                 ))
         : (request.plannedDate.isEmpty
-              ? l10n.prqNoDay
+              // Guinea -> USA asks for no day: nothing is missing.
+              ? (request.toUsBiz != null ? '' : l10n.prqNoDay)
               : [
                   l10n.prqBringsItOn(
                     requestDayText(request.plannedDate, locale),
@@ -666,7 +678,7 @@ class BusinessRequestCard extends StatelessWidget {
                         Text(
                           containerPiecesSummary(
                             l10n,
-                            requestLinePieces(request),
+                            requestSummaryPieces(request),
                           ),
                           key: const Key('request-card-pieces'),
                           maxLines: 1,
@@ -690,10 +702,12 @@ class BusinessRequestCard extends StatelessWidget {
                         ),
                         Text(
                           [
+                            // Staff read it about the customer, not in
+                            // the customer's own words (owner 12/22).
                             request.isCollect
-                                ? l10n.prqCollect
-                                : l10n.prqBringIn,
-                            when,
+                                ? l10n.prqBizCollect
+                                : l10n.prqBizBringIn,
+                            if (when.isNotEmpty) when,
                           ].join(' · '),
                           key: const Key('request-card-when'),
                           style: const TextStyle(
@@ -703,21 +717,37 @@ class BusinessRequestCard extends StatelessWidget {
                           ),
                         ),
                         RequestPickupNote(request: request),
+                        ToUsBizCardLines(request: request),
+                        CustomerLanguageTag(
+                          language: request.customerLanguage,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                        ),
+                        if (request.contactSealed)
+                          const RequestContactLockLine(),
+                        RequestListChangeLine(request: request),
                       ],
                       if (asking)
                         Padding(
                           padding: const EdgeInsets.only(top: 2, bottom: 2),
                           child: AskOpenBlock(request: request),
                         ),
+                      NeedsByLine(
+                        neededBy: request.neededBy,
+                        today: dayOnly(shopToday(DateTime.now())),
+                      ),
                       Text(
                         [
                           if (!asking)
                             containerPiecesSummary(
                               l10n,
-                              requestLinePieces(request),
+                              requestSummaryPieces(request),
                             ),
                           if (request.destinationCountryName.isNotEmpty)
-                            request.destinationCountryName,
+                            localizedCountryNameById(
+                              request.destinationCountryId,
+                              request.destinationCountryName,
+                              Localizations.localeOf(context),
+                            ),
                           request.code,
                         ].where((s) => s.isNotEmpty).join(' · '),
                         style: const TextStyle(
@@ -745,7 +775,8 @@ class BusinessRequestCard extends StatelessWidget {
               ],
             ),
             if ((lock != null && lock.isLive(now)) ||
-                request.whatsappUnreachable)
+                request.whatsappUnreachable ||
+                isWaitingForPhoto(request))
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Wrap(
@@ -759,11 +790,14 @@ class BusinessRequestCard extends StatelessWidget {
                         label: l10n.prqLockedBy(lock.name),
                         color: AppColors.warn,
                       ),
+                    if (isWaitingForPhoto(request)) const PhotoWaitingChip(),
                     if (request.whatsappUnreachable)
                       RequestBadge(
                         key: const Key('request-card-unreachable'),
                         icon: Icons.phone_disabled_outlined,
-                        label: l10n.prqNotReachable,
+                        label: request.contactSealed
+                            ? l10n.rctNotReachableYet
+                            : l10n.prqNotReachable,
                         color: AppColors.errorRed,
                       ),
                   ],
@@ -821,7 +855,8 @@ class BusinessRequestCard extends StatelessWidget {
             if (!asking &&
                 request.status == requestStatusEstimateSent &&
                 request.estimate != null &&
-                !request.isCardOrder)
+                !request.isCardOrder &&
+                !request.contactSealed)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(

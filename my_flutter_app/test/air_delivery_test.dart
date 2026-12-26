@@ -1099,6 +1099,13 @@ void main() {
 
     testWidgets('reads in French', (tester) async {
       await open(tester, locale: const Locale('fr'));
+      // The list builds lazily; the bargaining block sits above Proof.
+      await tester.scrollUntilVisible(
+        find.text('Preuve'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Preuve'), findsOneWidget);
       expect(find.text('Photos obligatoires au dépôt'), findsOneWidget);
       expect(find.text('Code de retrait à la livraison'), findsOneWidget);

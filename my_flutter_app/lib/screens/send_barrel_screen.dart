@@ -344,7 +344,10 @@ class _SendBarrelScreenState extends State<SendBarrelScreen>
       final lines = _usesDifferentPickupDetails
           ? List.of(_orderLines)
           : _orderLines
-                .map((line) => line.copyWith(officeLocationId: _sharedOfficeLocationId))
+                .map(
+                  (line) =>
+                      line.copyWith(officeLocationId: _sharedOfficeLocationId),
+                )
                 .toList();
       final order = await _shipmentService.payForOrder(
         senderName: _senderNameController.text.trim(),
@@ -656,7 +659,9 @@ class _SendBarrelScreenState extends State<SendBarrelScreen>
                         children: [
                           _BarrelHero(animation: _heroController),
                           const SizedBox(height: 18),
-                          if (context.watch<AppGateProvider>().sharedBarrelsEnabled) ...[
+                          if (context
+                              .watch<AppGateProvider>()
+                              .sharedBarrelsEnabled) ...[
                             _SharedBarrelCard(
                               onTap: () =>
                                   Navigator.pushNamed(context, '/open-barrels'),
@@ -798,6 +803,12 @@ class _SendBarrelScreenState extends State<SendBarrelScreen>
                                                       fetchSuggestions:
                                                           _shipmentService
                                                               .addressSuggestions,
+                                                      searchAddresses:
+                                                          _shipmentService
+                                                              .searchAddresses,
+                                                      addressDetails:
+                                                          _shipmentService
+                                                              .addressDetails,
                                                       onChanged:
                                                           _handlePickupAddressChanged,
                                                       showLocateMe: true,
@@ -820,9 +831,7 @@ class _SendBarrelScreenState extends State<SendBarrelScreen>
                                                       },
                                                     ),
                                                     if (_sharedPickupQuoting) ...[
-                                                      const SizedBox(
-                                                        height: 8,
-                                                      ),
+                                                      const SizedBox(height: 8),
                                                       Row(
                                                         children: [
                                                           const SizedBox(
@@ -844,9 +853,7 @@ class _SendBarrelScreenState extends State<SendBarrelScreen>
                                                       ),
                                                     ] else if (_sharedPickupQuoteError !=
                                                         null) ...[
-                                                      const SizedBox(
-                                                        height: 8,
-                                                      ),
+                                                      const SizedBox(height: 8),
                                                       Text(
                                                         _sharedPickupQuoteError!,
                                                         style: const TextStyle(
@@ -888,8 +895,8 @@ class _SendBarrelScreenState extends State<SendBarrelScreen>
                                                   key: const ValueKey(
                                                     'shared-dropoff',
                                                   ),
-                                                  businessId: _orderLines
-                                                          .isNotEmpty
+                                                  businessId:
+                                                      _orderLines.isNotEmpty
                                                       ? _orderLines
                                                             .first
                                                             .business
@@ -1222,8 +1229,8 @@ class _BusinessOptionSelectorState extends State<_BusinessOptionSelector> {
   /// Held here and replaced only when the country changes. Built in `build`
   /// it re-subscribed - and re-ran the catalog's Cloud Function - on every
   /// keystroke anywhere in the form.
-  late Stream<List<BusinessDestinationOption>> _options =
-      BusinessService().optionsForCountry(widget.countryId);
+  late Stream<List<BusinessDestinationOption>> _options = BusinessService()
+      .optionsForCountry(widget.countryId);
 
   @override
   void didUpdateWidget(covariant _BusinessOptionSelector oldWidget) {
@@ -1312,8 +1319,7 @@ class _BusinessOptionSelectorState extends State<_BusinessOptionSelector> {
                               child: ChoiceChip(
                                 label: Text(_sortLabel(l10n, sort)),
                                 selected: _sort == sort,
-                                onSelected: (_) =>
-                                    setState(() => _sort = sort),
+                                onSelected: (_) => setState(() => _sort = sort),
                               ),
                             ),
                         ],
@@ -2287,7 +2293,9 @@ class _AddDestinationButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14),
           foregroundColor: AppColors.cobaltDeep,
           side: const BorderSide(color: AppColors.cobalt),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       ),
     );
@@ -2443,8 +2451,7 @@ class _DestinationEditorSheetState extends State<_DestinationEditorSheet> {
   /// with a pay button that could never enable.
   DestinationCountry? get _pricedCountry => _business?.country ?? _country;
 
-  double get _lineFee =>
-      (_pricedCountry?.barrelShippingPrice ?? 0) * _quantity;
+  double get _lineFee => (_pricedCountry?.barrelShippingPrice ?? 0) * _quantity;
   double get _pickupFee => widget.collectPickupDetails && _pickupRequested
       ? (_quotedPickupFee ?? 0)
       : 0;
@@ -2614,10 +2621,9 @@ class _DestinationEditorSheetState extends State<_DestinationEditorSheet> {
         pickupFee: _pickupFee,
         pickupDateTime: _pickupRequested ? _pickupDateTime : null,
         hasPickupOverride: widget.collectPickupDetails,
-        officeLocationId:
-            widget.collectPickupDetails && !_pickupRequested
-                ? _officeLocationId
-                : '',
+        officeLocationId: widget.collectPickupDetails && !_pickupRequested
+            ? _officeLocationId
+            : '',
       ),
     );
   }
@@ -2819,6 +2825,12 @@ class _DestinationEditorSheetState extends State<_DestinationEditorSheet> {
                                       fetchSuggestions: widget
                                           .shipmentService
                                           .addressSuggestions,
+                                      searchAddresses: widget
+                                          .shipmentService
+                                          .searchAddresses,
+                                      addressDetails: widget
+                                          .shipmentService
+                                          .addressDetails,
                                       onChanged: _handlePickupAddressChanged,
                                       streetValidator: (value) {
                                         if (!_pickupRequested) return null;

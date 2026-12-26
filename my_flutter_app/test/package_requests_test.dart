@@ -495,6 +495,177 @@ void main() {
       expect(estimatePrefill(sent), {'p1': '120', 'p2': '10.50'});
     });
 
+    // docs/REQUEST_FIXES.md.
+    test('a refused line is sent as refused and left out of the total', () {
+      final check = checkEstimate(
+        request: request,
+        inputs: {'p1': '120', 'p2': ''},
+        declinedIds: {'p2'},
+      );
+      expect(check.ok, isTrue);
+      expect(check.totalCents, 12000);
+      final body = sendEstimatePayload(
+        businessId: 'b1',
+        request: request,
+        baseVersion: 0,
+        check: check,
+      );
+      expect(body['pieces'], [
+        {'id': 'p1', 'cents': 12000},
+        {'id': 'p2', 'declined': true},
+      ]);
+      expect(body.containsKey('raise'), isFalse);
+      // Every line refused is "Not for us".
+      final none = checkEstimate(
+        request: request,
+        inputs: const {},
+        declinedIds: {'p1', 'p2'},
+      );
+      expect(none.reasons, ['estimate_all_declined']);
+    });
+
+    test('a higher price needs a reason; lower and first prices do not', () {
+      Map<String, dynamic> sentDoc(
+        List<Map<String, Object?>> pieces,
+        int total,
+      ) => _doc({
+        'status': 'estimate_sent',
+        'estimate': {'version': 1, 'totalCents': total, 'pieces': pieces},
+      });
+      final sent = PackageRequest.fromMap(
+        'r1',
+        sentDoc([
+          {'id': 'p1', 'cents': 12000},
+          {'id': 'p2', 'cents': 1000},
+        ], 13000),
+      );
+      expect(estimateIsRaise(request: request, newTotalCents: 99999), isFalse);
+      expect(estimateIsRaise(request: sent, newTotalCents: 13000), isFalse);
+      expect(estimateIsRaise(request: sent, newTotalCents: 12000), isFalse);
+      expect(estimateIsRaise(request: sent, newTotalCents: 13001), isTrue);
+      // Higher only because a line refused before is taken now: no raise.
+      final partial = PackageRequest.fromMap(
+        'r1',
+        sentDoc([
+          {'id': 'p1', 'cents': 12000},
+          {'id': 'p2', 'cents': 0, 'declined': true},
+        ], 12000),
+      );
+      expect(partial.estimate!.declinedIds, {'p2'});
+      expect(estimateIsRaise(request: partial, newTotalCents: 13000), isFalse);
+      expect(
+        estimateIsRaise(
+          request: partial,
+          newTotalCents: 13000,
+          declinedIds: {'p2'},
+        ),
+        isTrue,
+      );
+      expect(estimateRaiseProblem(null), 'raise_reason_required');
+      expect(
+        estimateRaiseProblem(const EstimateRaise(reason: '')),
+        'raise_reason_required',
+      );
+      expect(
+        estimateRaiseProblem(const EstimateRaise(reason: 'other')),
+        'raise_reason_required',
+      );
+      expect(
+        estimateRaiseProblem(const EstimateRaise(reason: 'cheaper')),
+        'raise_reason_invalid',
+      );
+      expect(
+        estimateRaiseProblem(EstimateRaise(reason: 'typo', text: 'x' * 121)),
+        'raise_reason_invalid',
+      );
+      expect(estimateRaiseProblem(const EstimateRaise(reason: 'typo')), isNull);
+      final check = checkEstimate(
+        request: sent,
+        inputs: {'p1': '975', 'p2': '40'},
+      );
+      final body = sendEstimatePayload(
+        businessId: 'b1',
+        request: sent,
+        baseVersion: 1,
+        check: check,
+        raise: const EstimateRaise(reason: 'more_items', text: ' 50 boxes '),
+      );
+      expect(body['raise'], {'reason': 'more_items', 'text': '50 boxes'});
+    });
+
+    test('a question about one item: payload, limit and one open at a time', () {
+      expect(
+        itemQuestionPayload(
+          businessId: 'b1',
+          requestId: 'r1',
+          pieceId: 'p2',
+          asks: {'photo', 'what', 'nonsense'},
+          text: ' the brand? ',
+        ),
+        {
+          'businessId': 'b1',
+          'requestId': 'r1',
+          'action': 'question',
+          'pieceId': 'p2',
+          'asks': ['what', 'photo'],
+          'text': 'the brand?',
+        },
+      );
+      PackageRequest asked(List<Map<String, Object?>> questions) =>
+          PackageRequest.fromMap(
+            'r1',
+            _doc({
+              'ask': {'state': 'open', 'count': 2, 'questions': questions},
+              'pieces': [
+                {'id': 'p1', 'kind': 'barrel'},
+                {
+                  'id': 'p2',
+                  'kind': 'other',
+                  'description': 'Glove',
+                  'said': 'Work gloves',
+                },
+              ],
+            }),
+          );
+      final none = asked(const []);
+      expect(none.pieces.last.said, 'Work gloves');
+      expect(requestMayAskAbout(none, 'p2', limit: 6), isTrue);
+      final open = asked([
+        {
+          'id': 'q1',
+          'text': 'x',
+          'pieceId': 'p2',
+          'asks': ['what'],
+        },
+      ]);
+      expect(requestQuestionsAbout(open, 'p2').single.id, 'q1');
+      expect(requestMayAskAbout(open, 'p2', limit: 6), isFalse);
+      expect(requestMayAskAbout(open, 'p1', limit: 6), isTrue);
+      expect(requestMayAskAbout(open, 'p1', limit: 1), isFalse);
+      // Answered by the photo it asked for: the item can be asked again.
+      final photo = asked([
+        {
+          'id': 'q1',
+          'text': 'x',
+          'pieceId': 'p2',
+          'asks': ['photo'],
+          'photoAtMs': 1760000000000,
+        },
+      ]);
+      expect(photo.ask!.questions.single.answered, isTrue);
+      expect(requestMayAskAbout(photo, 'p2', limit: 6), isTrue);
+      // Not on an ask at all: no item questions.
+      expect(requestMayAskAbout(request, 'p1', limit: 6), isFalse);
+      // A refused line only before the customer agreed, and never the only one.
+      expect(requestMayDeclineLines(request), isTrue);
+      expect(
+        requestMayDeclineLines(
+          PackageRequest.fromMap('r1', _doc({'status': 'confirmed'})),
+        ),
+        isFalse,
+      );
+    });
+
     test('every piece needs a real price', () {
       final missing = checkEstimate(
         request: request,
@@ -770,6 +941,29 @@ void main() {
 
   group('links', () {
     const token = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
+    // 2026-12-16: a request link with a short code opened the app on nothing.
+    test('a request or ask link whose code cannot be read is still one', () {
+      Uri at(String rest) =>
+          Uri.parse('https://customer.laawoldigital.com$rest');
+      expect(packageRequestLinkFromUri(at('/e/test-photo-ask')), isNull);
+      for (final rest in [
+        '/e/test-photo-ask',
+        '/a/short',
+        '/e/',
+        '/?service=package-estimate&t=x',
+        '/?service=package-ask',
+      ]) {
+        expect(isRequestLinkAttempt(at(rest)), isTrue, reason: rest);
+      }
+      for (final rest in ['/t/CL-ABC234', '/r/conakry', '/', '/i/IT-ABC234']) {
+        expect(isRequestLinkAttempt(at(rest)), isFalse, reason: rest);
+      }
+      expect(
+        isRequestLinkAttempt(Uri.parse('https://example.com/e/whatever')),
+        isFalse,
+      );
+      expect(isRequestLinkAttempt(null), isFalse);
+    });
     test('the estimate page and the request form', () {
       expect(
         packageRequestLinkFromUri(

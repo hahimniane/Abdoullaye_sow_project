@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Comment le colis arrive</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#032346}a:hover{color:#021A35}
+button,input{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; font-family: Inter, -apple-system, system-ui, sans-serif; color: #222222; display: flex; flex-direction: column">
+  <div style="padding: 12px 20px 0; display: flex; align-items: center; gap: 12px">
+    <a href="Main.dc.html" aria-label="Retour" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 22px; border: 1px solid #DDDDDD; color: #222222">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </a>
+    <div style="flex: 1">
+      <div style="font-size: 14px; font-weight: 600; color: #6A6A6A">Étape 3 sur 6</div>
+      <div style="height: 6px; background: #EBEBEB; border-radius: 3px; margin-top: 6px"><div style="width: 50%; height: 6px; background: #032346; border-radius: 3px"></div></div>
+    </div>
+    <button type="button" onClick="{{speak}}" aria-label="{{listenAria}}" style="{{listenStyle}}">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"></path><path d="M15.5 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"></path></svg>
+      <span>{{listenLabel}}</span>
+    </button>
+  </div>
+
+  <div style="padding: 24px 20px 0">
+    <h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.4px">Comment le colis arrive chez l’entreprise ?</h1>
+    <p style="margin: 8px 0 0; font-size: 16px; line-height: 22px; color: #6A6A6A">Touchez la photo.</p>
+  </div>
+
+  <div style="padding: 20px 20px 0; display: flex; flex-direction: column; gap: 16px">
+    <a href="#" style="display: block; border: 1px solid #DDDDDD; border-radius: 18px; overflow: hidden; text-decoration: none; color: #222222; background: #FFFFFF">
+      <img src="/_blob/1e5b1c5936405f33a0d92d5fdfd77193" alt="" style="display: block; width: 100%; height: 170px; object-fit: cover; object-position: 50% 45%">
+      <div style="padding: 14px 18px 16px; display: flex; align-items: center; gap: 12px"><div style="flex: 1">
+        <div style="font-size: 22px; font-weight: 800">Je le dépose</div>
+        <div style="font-size: 16px; color: #6A6A6A; margin-top: 2px">Je l’apporte au bureau de l’entreprise</div>
+      </div><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#032346" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></div>
+    </a>
+
+    <div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; background: #F7F7F7">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6A6A6A" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.5"></path></svg>
+      <span style="font-size: 16px; line-height: 22px; color: #222222">Ici, aucune entreprise ne vient chercher le colis pour l’instant.</span>
+    </div>
+  </div>
+
+  <div style="flex: 1"></div>
+  <p style="margin: 0; padding: 0 20px 32px; font-size: 15px; line-height: 21px; color: #6A6A6A; text-align: center">Vous choisissez le jour à l’écran suivant.</p>
+  <a href="#" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px 0; font-size: 15px; font-weight: 700; color: #0B5A0E; text-decoration: none">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#008A05" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1112 20a8 8 0 01-4-1.1z"></path></svg>
+    {{helpText}}
+  </a>
+  <div style="height: 20px"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { talking: false }; }
+  speakVals(text, lang, label, playing) {
+    const on = this.state.talking;
+    return { 
+      speak: () => {
+        const s = typeof window !== 'undefined' && window.speechSynthesis;
+        if (!s) return;
+        s.cancel();
+        if (on) { this.setState({ talking: false }); return; }
+        const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = 0.9;
+        u.onend = () => this.setState({ talking: false });
+        this.setState({ talking: true }); s.speak(u);
+      },
+      listenLabel: on ? playing : label,
+      listenAria: label,
+      listenStyle: 'flex: none; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 22px; font-size: 15px; font-weight: 700; cursor: pointer; ' +
+        (on ? 'border: 2px solid #F59E0B; background: #FFF4E0; color: #7A4B00' : 'border: 1px solid #DDDDDD; background: #FFFFFF; color: #222222'),
+    };
+  }
+  renderVals() { return { ...this.speakVals("Comment le colis arrive chez l'entreprise ? Touchez Je le dépose.", 'fr-FR', 'Écouter', 'Arrêter'), helpText: 'Besoin d’aide ? Écrivez-nous sur WhatsApp', }; }
+}
+</script>
+</body>
+</html>

@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/destination_country.dart';
+import '../services/arrive_by_source.dart';
 import '../services/container_manifest.dart';
 import '../services/container_packages.dart';
-import '../services/line_pieces.dart' show LineGroupSummary, piecesLineFields;
+import '../services/line_pieces.dart' show LineGroupSummary;
 import '../services/lot_customers.dart';
 import '../services/lot_ledger.dart' show LotKnownCar, LotStaff;
 import '../services/package_coming_today.dart';
@@ -30,10 +31,12 @@ import '../utils/date_display.dart';
 import '../widgets/line_resend_widgets.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/customer_language_tag.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_money.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/to_us_business_widgets.dart';
 import '../widgets/phone_account_widgets.dart' show RecordPhoneFlagNotes;
 import 'containers_screen.dart';
 import 'package_estimate_screen.dart';
@@ -277,38 +280,46 @@ class _WaitingPackagesScreenState extends State<WaitingPackagesScreen> {
       priceMode: widget.proofSettings.packagePriceMode,
     );
     if (received == null || !mounted) return;
+    // Every line Received made has its own code (a package and each car).
+    final codes = received.trackingCodes.join(', ');
     showSuccessSnackBar(
       context,
-      received.alreadyReceived
-          ? l10n.prqAlreadyReceived(received.trackingCode)
-          : l10n.prqReceivedDone(received.trackingCode),
+      received.trackingCodes.length > 1
+          ? (received.alreadyReceived
+                ? l10n.prqAlreadyReceivedMany(codes)
+                : l10n.prqReceivedDoneMany(codes))
+          : (received.alreadyReceived
+                ? l10n.prqAlreadyReceived(received.trackingCode)
+                : l10n.prqReceivedDone(received.trackingCode)),
     );
     if (received.lineId.isEmpty) return;
     // Labels, one per piece ("CODE · 1 of N"), from the server's own label
-    // set for the new line - the same sheet as any waiting package.
-    final line =
-        widget.feed.lines.where((l) => l.id == received.lineId).firstOrNull ??
-        ContainerLine.fromMap(received.lineId, {
-          'businessId': widget.businessId,
-          'containerId': '',
-          'containerStatus': containerLineStatusWaiting,
-          // The pieces as they arrived (some may have been added or left
-          // out at Received), the way the server stored them.
-          ...piecesLineFields(
-            received.pieces.isNotEmpty
-                ? received.pieces
-                : [for (final p in requestLinePieces(request)) p.toMap()],
-            received.pickupFeeCents,
-          ),
-          'customerName': request.senderName,
-          'customerPhone': request.senderPhone,
-          'receiverName': request.receiverName,
-          'receiverPhone': request.receiverPhone,
-          'trackingCode': received.trackingCode,
-          'destinationCountryId': request.destinationCountryId,
-          'destinationCountryName': request.destinationCountryName,
-        });
-    await _printLabel(line);
+    // set for each new line - the same sheet as any waiting package.
+    final stubs = receivedLineStubs(
+      received,
+      packagePieces: received.pieces.isNotEmpty
+          ? received.pieces
+          : [for (final p in requestLinePieces(request)) p.toMap()],
+      pickupFeeCents: received.pickupFeeCents,
+    );
+    for (final stub in stubs) {
+      if (!mounted) return;
+      final line =
+          widget.feed.lines.where((l) => l.id == stub.lineId).firstOrNull ??
+          ContainerLine.fromMap(stub.lineId, {
+            'businessId': widget.businessId,
+            // The pieces as they arrived (some may have been added or left
+            // out at Received), the way the server stored them.
+            ...stub.fields,
+            'customerName': request.senderName,
+            'customerPhone': request.senderPhone,
+            'receiverName': request.receiverName,
+            'receiverPhone': request.receiverPhone,
+            'destinationCountryId': request.destinationCountryId,
+            'destinationCountryName': request.destinationCountryName,
+          });
+      await _printLabel(line);
+    }
   }
 
   Future<void> _cancelRequest(PackageRequest request) async {
@@ -352,6 +363,7 @@ class _WaitingPackagesScreenState extends State<WaitingPackagesScreen> {
           initial: request,
           service: service,
           priceModes: const FirebasePackagePriceModeSource(),
+          arriveSource: const FirebaseArriveSource(),
         ),
       ),
     );
@@ -1045,7 +1057,8 @@ class ExpectedRequestCard extends StatelessWidget {
                   requestWindowLabel(l10n, request.handoffWindow),
                 ))
         : (request.plannedDate.isEmpty
-              ? l10n.prqNoDay
+              // Guinea -> USA asks for no day: nothing is missing.
+              ? (request.toUsBiz != null ? '' : l10n.prqNoDay)
               : [
                   l10n.prqPlannedDayShort(
                     requestDayText(request.plannedDate, locale),
@@ -1101,7 +1114,7 @@ class ExpectedRequestCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        [when, if (where.isNotEmpty) where].join(' · '),
+                        [when, where].where((s) => s.isNotEmpty).join(' · '),
                         key: const Key('expected-when'),
                         style: const TextStyle(
                           fontSize: 13,
@@ -1110,11 +1123,16 @@ class ExpectedRequestCard extends StatelessWidget {
                         ),
                       ),
                       RequestPickupNote(request: request),
+                      ToUsBizCardLines(request: request),
+                      CustomerLanguageTag(
+                        language: request.customerLanguage,
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                      ),
                       Text(
                         [
                           containerPiecesSummary(
                             l10n,
-                            requestLinePieces(request),
+                            requestSummaryPieces(request),
                           ),
                           if (request.destinationCountryName.isNotEmpty)
                             request.destinationCountryName,

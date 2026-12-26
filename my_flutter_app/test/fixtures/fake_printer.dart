@@ -276,10 +276,12 @@ LabelPrinterController fakeController(
     deviceName: 'Q2A1',
   ),
   LabelPrinterStore? store,
+  PrintFailureReporter? onFailure,
 }) {
   final c = LabelPrinterController(
     transport: transport,
     store: store ?? MemoryPrinterStore(settings),
+    onFailure: onFailure,
     pause: (_) async {},
     doneTimeout: doneTimeout,
     pm241DoneWait: doneTimeout,

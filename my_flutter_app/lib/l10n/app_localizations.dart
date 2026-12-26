@@ -5816,6 +5816,12 @@ abstract class AppLocalizations {
   /// **'This tracking link isn\'t valid.'**
   String get trackingLinkInvalid;
 
+  /// Shown when a tapped request or price link opens the app but its code cannot be read.
+  ///
+  /// In en, this message translates to:
+  /// **'This link doesn\'t work. Open the newest message we sent you on WhatsApp.'**
+  String get requestLinkInvalid;
+
   /// No description provided for @guestTrackingSubmit.
   ///
   /// In en, this message translates to:
@@ -13884,12 +13890,6 @@ abstract class AppLocalizations {
   /// **'Request {code}'**
   String freightQuoteRequestReference(String code);
 
-  /// No description provided for @freightQuoteAskedBusinesses.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 business can answer} other{{count} businesses can answer}}'**
-  String freightQuoteAskedBusinesses(int count);
-
   /// No description provided for @waitingForFreightQuotes.
   ///
   /// In en, this message translates to:
@@ -14049,8 +14049,8 @@ abstract class AppLocalizations {
   /// No description provided for @freightQuoteRequestSentSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 business on this route has it and can answer with a price.} other{{count} businesses on this route have it and can answer with a price.}}'**
-  String freightQuoteRequestSentSubtitle(int count);
+  /// **'Businesses on this route have it and can answer with a price.'**
+  String get freightQuoteRequestSentSubtitle;
 
   /// No description provided for @couldNotLoadFreightQuotesSubtitle.
   ///
@@ -19907,6 +19907,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ready for pickup'**
   String get guestTrackingStageReadyForPickup;
+
+  /// No description provided for @guestTrackingStageInContainer.
+  ///
+  /// In en, this message translates to:
+  /// **'In the container'**
+  String get guestTrackingStageInContainer;
+
+  /// No description provided for @guestTrackingStageAtSea.
+  ///
+  /// In en, this message translates to:
+  /// **'At sea'**
+  String get guestTrackingStageAtSea;
+
+  /// No description provided for @guestTrackingStageWaitingFlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Received, waiting for a flight'**
+  String get guestTrackingStageWaitingFlight;
+
+  /// No description provided for @guestTrackingStageBookedFlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked on a flight'**
+  String get guestTrackingStageBookedFlight;
+
+  /// No description provided for @guestTrackingStageInAir.
+  ///
+  /// In en, this message translates to:
+  /// **'In the air'**
+  String get guestTrackingStageInAir;
+
+  /// No description provided for @guestTrackingServiceAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Air shipment'**
+  String get guestTrackingServiceAir;
 
   /// No description provided for @dstPickupTitle.
   ///
@@ -30528,13 +30564,13 @@ abstract class AppLocalizations {
   /// No description provided for @prqSignInTitle.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to send a request'**
+  /// **'Sign in to see your requests'**
   String get prqSignInTitle;
 
   /// No description provided for @prqSignInHint.
   ///
   /// In en, this message translates to:
-  /// **'Your requests and estimates are kept in your account.'**
+  /// **'Requests sent with your account are kept here. For a request sent without signing in, use the link we sent you on WhatsApp.'**
   String get prqSignInHint;
 
   /// No description provided for @prqSignIn.
@@ -30638,6 +30674,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The business picks it up'**
   String get prqCollectNote;
+
+  /// Staff side: the customer brings the package to the shop (the customer's own words are prqBringIn).
+  ///
+  /// In en, this message translates to:
+  /// **'Customer drops it off'**
+  String get prqBizBringIn;
+
+  /// Staff side: the business picks the package up (the customer's own words are prqCollect).
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup from the customer'**
+  String get prqBizCollect;
 
   /// No description provided for @prqUnavailableNote.
   ///
@@ -30756,7 +30804,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqSenderPhoneHint.
   ///
   /// In en, this message translates to:
-  /// **'The estimate comes on WhatsApp.'**
+  /// **'You get the estimate here in the app.'**
   String get prqSenderPhoneHint;
 
   /// No description provided for @prqReceiver.
@@ -30782,6 +30830,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'What are you sending?'**
   String get prqPieces;
+
+  /// No description provided for @prqPiecesFromCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'What the customer is sending'**
+  String get prqPiecesFromCustomer;
 
   /// No description provided for @prqPieceN.
   ///
@@ -30888,13 +30942,13 @@ abstract class AppLocalizations {
   /// No description provided for @prqEstimateNoteBring.
   ///
   /// In en, this message translates to:
-  /// **'The business sends you an estimate on WhatsApp before anything is decided. You pay when you drop it off.'**
+  /// **'The business sends you an estimate on WhatsApp before anything is decided.'**
   String get prqEstimateNoteBring;
 
   /// No description provided for @prqEstimateNoteCollect.
   ///
   /// In en, this message translates to:
-  /// **'The business sends you an estimate on WhatsApp before anything is decided. You pay when it is collected.'**
+  /// **'The business sends you an estimate on WhatsApp before anything is decided.'**
   String get prqEstimateNoteCollect;
 
   /// No description provided for @prqSendRequest.
@@ -30948,7 +31002,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqNext1.
   ///
   /// In en, this message translates to:
-  /// **'{business} looks at your pieces and sends an estimate on WhatsApp.'**
+  /// **'{business} looks at your pieces and sends an estimate here in the app.'**
   String prqNext1(String business);
 
   /// No description provided for @prqNext1Ready.
@@ -30966,14 +31020,50 @@ abstract class AppLocalizations {
   /// No description provided for @prqNext3Bring.
   ///
   /// In en, this message translates to:
-  /// **'Bring your pieces on the day you planned and pay there.'**
+  /// **'Bring your items on the day you planned.'**
   String get prqNext3Bring;
 
   /// No description provided for @prqNext3Collect.
   ///
   /// In en, this message translates to:
-  /// **'The business collects your pieces and you pay then.'**
+  /// **'The business collects your items.'**
   String get prqNext3Collect;
+
+  /// No description provided for @prqPayAtHandover.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.'**
+  String get prqPayAtHandover;
+
+  /// No description provided for @prqNext3Arrange.
+  ///
+  /// In en, this message translates to:
+  /// **'The business contacts you to arrange the hand-over.'**
+  String get prqNext3Arrange;
+
+  /// No description provided for @prqSentPlanArrange.
+  ///
+  /// In en, this message translates to:
+  /// **'The business will contact you to arrange the hand-over.'**
+  String get prqSentPlanArrange;
+
+  /// No description provided for @prqSentPiecesHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Your packages'**
+  String get prqSentPiecesHeading;
+
+  /// What the sent page says about a drop-off that is not confirmed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'You bring it {when} to {where}.'**
+  String prqSentPlanBring(String when, String where);
+
+  /// What the sent page says about a pickup that is not confirmed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} picks it up {when} at {where}.'**
+  String prqSentPlanPickup(String business, String when, String where);
 
   /// No description provided for @prqSeeRequest.
   ///
@@ -31068,7 +31158,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqStateWaitingHint.
   ///
   /// In en, this message translates to:
-  /// **'You will get it on WhatsApp and here.'**
+  /// **'You get it here in the app.'**
   String get prqStateWaitingHint;
 
   /// No description provided for @prqStateAwaiting.
@@ -31278,13 +31368,13 @@ abstract class AppLocalizations {
   /// No description provided for @prqPayAtDropOff.
   ///
   /// In en, this message translates to:
-  /// **'You pay at drop-off.'**
+  /// **'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.'**
   String get prqPayAtDropOff;
 
   /// No description provided for @prqPayAtPickup.
   ///
   /// In en, this message translates to:
-  /// **'You pay when it is collected.'**
+  /// **'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.'**
   String get prqPayAtPickup;
 
   /// No description provided for @prqNotBinding.
@@ -32082,7 +32172,7 @@ abstract class AppLocalizations {
   /// No description provided for @prqErrPieceDescription.
   ///
   /// In en, this message translates to:
-  /// **'Say what it is.'**
+  /// **'Tell us what it is.'**
   String get prqErrPieceDescription;
 
   /// No description provided for @prqErrTextTooLong.
@@ -35340,6 +35430,18 @@ abstract class AppLocalizations {
   /// **'Done'**
   String get waStateDone;
 
+  /// Staff: the language a customer writes in
+  ///
+  /// In en, this message translates to:
+  /// **'Writes in French'**
+  String get writesInFrench;
+
+  /// Staff: the language a customer writes in
+  ///
+  /// In en, this message translates to:
+  /// **'Writes in English'**
+  String get writesInEnglish;
+
   /// No description provided for @waStoppedUpdates.
   ///
   /// In en, this message translates to:
@@ -36579,7 +36681,7 @@ abstract class AppLocalizations {
   /// No description provided for @proofSettingSenderConfirmNote.
   ///
   /// In en, this message translates to:
-  /// **'Right after drop-off, the sender gets the first photo and the item list with OK / Something’s wrong.'**
+  /// **'Right after drop-off, the sender gets the first photo and the item list on WhatsApp, with two buttons: OK and Something’s wrong.'**
   String get proofSettingSenderConfirmNote;
 
   /// No description provided for @proofSettingPickupCode.
@@ -38529,7 +38631,7 @@ abstract class AppLocalizations {
   /// Choice: the business comes and gets the package.
   ///
   /// In en, this message translates to:
-  /// **'Pick it up'**
+  /// **'Collect from me'**
   String get spkPickUp;
 
   /// Note under the Pick it up choice.
@@ -38595,7 +38697,7 @@ abstract class AppLocalizations {
   /// Filter and badge: the business picks up.
   ///
   /// In en, this message translates to:
-  /// **'Picks up'**
+  /// **'Offers pickup'**
   String get spkFilterPicksUp;
 
   /// Filter and badge: the business pays back a lost package.
@@ -38625,7 +38727,7 @@ abstract class AppLocalizations {
   /// A row's pieces the business still has to price.
   ///
   /// In en, this message translates to:
-  /// **'Waiting for a price: {items}'**
+  /// **'The business will send a price for: {items}'**
   String spkRowWaiting(String items);
 
   /// The pickup fee the business sets itself, named among the pieces waiting for a price.
@@ -38691,13 +38793,13 @@ abstract class AppLocalizations {
   /// Under a total: the pickup fee it contains.
   ///
   /// In en, this message translates to:
-  /// **'Includes {fee} pickup'**
+  /// **'Pickup fee: {fee}'**
   String spkPickupIncluded(String fee);
 
   /// A business that picks up but sets the fee itself.
   ///
   /// In en, this message translates to:
-  /// **'Pickup fee set by the business'**
+  /// **'Pickup fee: the business will confirm it'**
   String get spkPickupFeePending;
 
   /// Empty comparison by sea.
@@ -38769,13 +38871,19 @@ abstract class AppLocalizations {
   /// Under Send when every piece is priced and the package is brought in.
   ///
   /// In en, this message translates to:
-  /// **'Total {total}. You pay at drop-off, no card now.'**
+  /// **'Total {total}.'**
   String spkSendReadyBring(String total);
+
+  /// Under Send when every piece is priced and the business arranges the hand-over (no day planned).
+  ///
+  /// In en, this message translates to:
+  /// **'Total {total}.'**
+  String spkSendReadyHandover(String total);
 
   /// Under Send when every piece is priced and the package is picked up.
   ///
   /// In en, this message translates to:
-  /// **'Total {total}. You pay when it is picked up, no card now.'**
+  /// **'Total {total}.'**
   String spkSendReadyPickup(String total);
 
   /// Under Send and on the sent page when something is priced by weight.
@@ -38787,7 +38895,7 @@ abstract class AppLocalizations {
   /// Under Send when some pieces have no price yet.
   ///
   /// In en, this message translates to:
-  /// **'{business} will send you the price of the items to quote on WhatsApp.'**
+  /// **'You get {business}’s price here in the app.'**
   String spkSendQuote(String business);
 
   /// Headline of the sent page for a priced drop-off.
@@ -38811,7 +38919,7 @@ abstract class AppLocalizations {
   /// Sent page when some pieces have no price yet.
   ///
   /// In en, this message translates to:
-  /// **'{business} will send the price for the items to quote.'**
+  /// **'You get {business}’s price here in the app.'**
   String spkSentToQuote(String business);
 
   /// State card of a request confirmed in the form.
@@ -41256,12 +41364,6 @@ abstract class AppLocalizations {
   /// **'Select all'**
   String get askSelectAll;
 
-  /// No description provided for @askSelectedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{selected} of {total} selected'**
-  String askSelectedCount(int selected, int total);
-
   /// No description provided for @askTickLabel.
   ///
   /// In en, this message translates to:
@@ -41280,18 +41382,6 @@ abstract class AppLocalizations {
   /// **'Select a business first'**
   String get askButtonNone;
 
-  /// No description provided for @askButtonAll.
-  ///
-  /// In en, this message translates to:
-  /// **'Ask all {count} for their price'**
-  String askButtonAll(int count);
-
-  /// No description provided for @askButtonSome.
-  ///
-  /// In en, this message translates to:
-  /// **'Ask {count} businesses for their price'**
-  String askButtonSome(int count);
-
   /// No description provided for @askHelperNone.
   ///
   /// In en, this message translates to:
@@ -41307,8 +41397,8 @@ abstract class AppLocalizations {
   /// No description provided for @askHelperSome.
   ///
   /// In en, this message translates to:
-  /// **'Only the {count} businesses you selected get your request.'**
-  String askHelperSome(int count);
+  /// **'Only the businesses you selected get your request.'**
+  String get askHelperSome;
 
   /// No description provided for @askHelperOnePriced.
   ///
@@ -41385,13 +41475,13 @@ abstract class AppLocalizations {
   /// No description provided for @askSentTitle.
   ///
   /// In en, this message translates to:
-  /// **'Sent to {count} businesses'**
-  String askSentTitle(int count);
+  /// **'Request sent'**
+  String get askSentTitle;
 
   /// No description provided for @askSentSub.
   ///
   /// In en, this message translates to:
-  /// **'We message you on WhatsApp when a new price arrives.'**
+  /// **'Each new price arrives here in the app.'**
   String get askSentSub;
 
   /// No description provided for @askSentPricesSoFar.
@@ -41399,12 +41489,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Prices so far'**
   String get askSentPricesSoFar;
-
-  /// No description provided for @askSentOfCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{priced} of {count}'**
-  String askSentOfCount(int priced, int count);
 
   /// No description provided for @askSentFromList.
   ///
@@ -41424,11 +41508,17 @@ abstract class AppLocalizations {
   /// **'Waiting'**
   String get askSentWaiting;
 
+  /// No description provided for @askSentPriceIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Price in'**
+  String get askSentPriceIn;
+
   /// No description provided for @askSentLeftOut.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 business could not take this and was left out.} other{{count} businesses could not take this and were left out.}}'**
-  String askSentLeftOut(int count);
+  /// **'Some businesses could not take this and were left out.'**
+  String get askSentLeftOut;
 
   /// No description provided for @askSentUntil.
   ///
@@ -41445,7 +41535,7 @@ abstract class AppLocalizations {
   /// No description provided for @askSentClose.
   ///
   /// In en, this message translates to:
-  /// **'You can close this page. The link is in your WhatsApp.'**
+  /// **'You can close this page. Your prices stay in My activity.'**
   String get askSentClose;
 
   /// No description provided for @askPageTitle.
@@ -41453,12 +41543,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your prices'**
   String get askPageTitle;
-
-  /// No description provided for @askAnswered.
-  ///
-  /// In en, this message translates to:
-  /// **'{answered} of {total} businesses answered'**
-  String askAnswered(int answered, int total);
 
   /// No description provided for @askPageSummary.
   ///
@@ -41823,8 +41907,8 @@ abstract class AppLocalizations {
   /// No description provided for @askMineTitle.
   ///
   /// In en, this message translates to:
-  /// **'Asked {count} businesses'**
-  String askMineTitle(int count);
+  /// **'Prices asked from businesses'**
+  String get askMineTitle;
 
   /// No description provided for @askMineChooseBy.
   ///
@@ -41859,7 +41943,7 @@ abstract class AppLocalizations {
   /// No description provided for @askErrOpen.
   ///
   /// In en, this message translates to:
-  /// **'You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.'**
+  /// **'You already asked businesses for a price to this country. Your prices arrive here in the app, in My activity.'**
   String get askErrOpen;
 
   /// No description provided for @askErrNotFound.
@@ -41898,12 +41982,6 @@ abstract class AppLocalizations {
   /// **'The time to answer this request is over.'**
   String get askErrAnswerLate;
 
-  /// No description provided for @askErrPriceHigher.
-  ///
-  /// In en, this message translates to:
-  /// **'A new price can’t be higher than the last one you sent.'**
-  String get askErrPriceHigher;
-
   /// No description provided for @askErrNoContact.
   ///
   /// In en, this message translates to:
@@ -41913,7 +41991,7 @@ abstract class AppLocalizations {
   /// No description provided for @askErrQuestionLimit.
   ///
   /// In en, this message translates to:
-  /// **'You can ask the customer two questions for each request.'**
+  /// **'You already asked this customer six questions.'**
   String get askErrQuestionLimit;
 
   /// No description provided for @askErrQuestionRequired.
@@ -42045,7 +42123,7 @@ abstract class AppLocalizations {
   /// No description provided for @askSenderPhoneHint.
   ///
   /// In en, this message translates to:
-  /// **'Your prices come on WhatsApp.'**
+  /// **'Your prices come here in the app.'**
   String get askSenderPhoneHint;
 
   /// No description provided for @askActChosen.
@@ -42095,12 +42173,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your price is held for 48 hours.'**
   String get askHeld48;
-
-  /// No description provided for @askLowerOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'You can only send a price at or below your last one: {total}.'**
-  String askLowerOnly(String total);
 
   /// No description provided for @askChosenPill.
   ///
@@ -43269,7 +43341,7 @@ abstract class AppLocalizations {
   /// No description provided for @pointsInviteErrPhoneRequired.
   ///
   /// In en, this message translates to:
-  /// **'Sign in with your phone number to use an invite code.'**
+  /// **'First confirm your phone number. It is added to this same account, no need to sign out.'**
   String get pointsInviteErrPhoneRequired;
 
   /// No description provided for @parkMilesAway.
@@ -43416,6 +43488,42 @@ abstract class AppLocalizations {
   /// **'Free'**
   String get pclFree;
 
+  /// No description provided for @pclRowEach.
+  ///
+  /// In en, this message translates to:
+  /// **'Each'**
+  String get pclRowEach;
+
+  /// No description provided for @pclRowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All {count} together'**
+  String pclRowAll(int count);
+
+  /// No description provided for @pclPriceForOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Price for 1 (\$)'**
+  String get pclPriceForOne;
+
+  /// No description provided for @pclPriceForAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Price for all {count} (\$)'**
+  String pclPriceForAll(int count);
+
+  /// No description provided for @pclNormalForOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal price for 1 (\$, optional)'**
+  String get pclNormalForOne;
+
+  /// No description provided for @pclNormalForAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal price for all {count} (\$, optional)'**
+  String pclNormalForAll(int count);
+
   /// No description provided for @pclNormalPrice.
   ///
   /// In en, this message translates to:
@@ -43485,7 +43593,7 @@ abstract class AppLocalizations {
   /// No description provided for @pclKnownSoFar.
   ///
   /// In en, this message translates to:
-  /// **'Known so far'**
+  /// **'Price so far'**
   String get pclKnownSoFar;
 
   /// No description provided for @pclBusinessWillPrice.
@@ -43497,7 +43605,7 @@ abstract class AppLocalizations {
   /// No description provided for @pclNotFullPrice.
   ///
   /// In en, this message translates to:
-  /// **'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.'**
+  /// **'This is not the full price yet. The business will price the rest, and you get the full price here in the app before you bring anything.'**
   String get pclNotFullPrice;
 
   /// No description provided for @stayBoxesStayed.
@@ -43595,6 +43703,4722 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A car cannot be split.'**
   String get stayCarRefused;
+
+  /// No description provided for @cwlOtherCountries.
+  ///
+  /// In en, this message translates to:
+  /// **'Other countries'**
+  String get cwlOtherCountries;
+
+  /// No description provided for @cwlUsa.
+  ///
+  /// In en, this message translates to:
+  /// **'USA'**
+  String get cwlUsa;
+
+  /// No description provided for @cwlTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We’re working on it'**
+  String get cwlTitle;
+
+  /// No description provided for @cwlSorry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorry, shipping isn’t available yet.'**
+  String get cwlSorry;
+
+  /// No description provided for @cwlCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request counts.'**
+  String get cwlCounts;
+
+  /// No description provided for @cwlCountsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'We focus on the countries people ask for most.'**
+  String get cwlCountsWhy;
+
+  /// No description provided for @cwlDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done!'**
+  String get cwlDone;
+
+  /// No description provided for @cwlDoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We’ll message you on WhatsApp as soon as shipping to {country} opens.'**
+  String cwlDoneBody(String country);
+
+  /// No description provided for @cwlSorryAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorry, sending by plane isn’t available there yet.'**
+  String get cwlSorryAir;
+
+  /// No description provided for @cwlSorrySea.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorry, sending by boat isn’t available there yet.'**
+  String get cwlSorrySea;
+
+  /// No description provided for @cwlCountsWhyWay.
+  ///
+  /// In en, this message translates to:
+  /// **'We focus on what people ask for most.'**
+  String get cwlCountsWhyWay;
+
+  /// No description provided for @cwlDoneBodyAir.
+  ///
+  /// In en, this message translates to:
+  /// **'We’ll message you on WhatsApp as soon as sending by plane to {country} opens.'**
+  String cwlDoneBodyAir(String country);
+
+  /// No description provided for @cwlDoneBodySea.
+  ///
+  /// In en, this message translates to:
+  /// **'We’ll message you on WhatsApp as soon as sending by boat to {country} opens.'**
+  String cwlDoneBodySea(String country);
+
+  /// No description provided for @cwlPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp number'**
+  String get cwlPhone;
+
+  /// No description provided for @cwlSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify me when it opens'**
+  String get cwlSubmit;
+
+  /// No description provided for @cwlServed.
+  ///
+  /// In en, this message translates to:
+  /// **'Good news, companies already ship there.'**
+  String get cwlServed;
+
+  /// No description provided for @cwlContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get cwlContinue;
+
+  /// No description provided for @cwlErrCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a country.'**
+  String get cwlErrCountry;
+
+  /// No description provided for @cwlErrPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your WhatsApp number with its country code.'**
+  String get cwlErrPhone;
+
+  /// No description provided for @cwlErrConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the box so we can message you on WhatsApp.'**
+  String get cwlErrConsent;
+
+  /// No description provided for @cwlErrTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'One of the answers is too long.'**
+  String get cwlErrTooLong;
+
+  /// No description provided for @cwlErrRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Please try again later.'**
+  String get cwlErrRate;
+
+  /// No description provided for @cwlErrGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send this. Please try again.'**
+  String get cwlErrGeneric;
+
+  /// No description provided for @odrSendPackageOrCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a package or a car'**
+  String get odrSendPackageOrCar;
+
+  /// No description provided for @odrSendCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a car'**
+  String get odrSendCar;
+
+  /// No description provided for @odrSendPackageSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Barrels, boxes, suitcases, cars and more'**
+  String get odrSendPackageSubtitle;
+
+  /// No description provided for @odrCarTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Car'**
+  String get odrCarTitle;
+
+  /// No description provided for @odrCarHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Price on request. You get the business’s price here in the app. You can add up to 3 cars, with your barrels and boxes.'**
+  String get odrCarHint;
+
+  /// No description provided for @odrAddCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a car'**
+  String get odrAddCar;
+
+  /// No description provided for @odrAddAnotherCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another car'**
+  String get odrAddAnotherCar;
+
+  /// No description provided for @odrRemoveThisCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this car'**
+  String get odrRemoveThisCar;
+
+  /// No description provided for @odrRemoveTheCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the car'**
+  String get odrRemoveTheCar;
+
+  /// No description provided for @odrPriceOnRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Price on request'**
+  String get odrPriceOnRequest;
+
+  /// No description provided for @odrRunsQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Does it run and drive?'**
+  String get odrRunsQuestion;
+
+  /// No description provided for @odrRunsYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, it drives'**
+  String get odrRunsYes;
+
+  /// No description provided for @odrRunsNo.
+  ///
+  /// In en, this message translates to:
+  /// **'No, it does not drive'**
+  String get odrRunsNo;
+
+  /// No description provided for @odrRunsYesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs: Yes'**
+  String get odrRunsYesShort;
+
+  /// No description provided for @odrRunsNoShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs: No'**
+  String get odrRunsNoShort;
+
+  /// No description provided for @odrVinBad.
+  ///
+  /// In en, this message translates to:
+  /// **'A VIN has 17 letters and digits (no I, O or Q).'**
+  String get odrVinBad;
+
+  /// No description provided for @odrTransportLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport (optional)'**
+  String get odrTransportLabel;
+
+  /// No description provided for @odrTransportNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No preference'**
+  String get odrTransportNone;
+
+  /// No description provided for @odrTransportOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open transport'**
+  String get odrTransportOpen;
+
+  /// No description provided for @odrTransportEnclosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Enclosed transport'**
+  String get odrTransportEnclosed;
+
+  /// No description provided for @odrCarPhotoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo of the car'**
+  String get odrCarPhotoTitle;
+
+  /// No description provided for @odrCarPhotoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One photo is needed, up to 5. A picture from the seller works too. Only the business sees them.'**
+  String get odrCarPhotoHint;
+
+  /// No description provided for @odrCarPhotoMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo of the car.'**
+  String get odrCarPhotoMissing;
+
+  /// No description provided for @odrCarPhotoEach.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo of each car.'**
+  String get odrCarPhotoEach;
+
+  /// No description provided for @odrCarInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the make, model and year of each car.'**
+  String get odrCarInvalid;
+
+  /// No description provided for @odrTooManyCars.
+  ///
+  /// In en, this message translates to:
+  /// **'A request can hold at most 3 cars.'**
+  String get odrTooManyCars;
+
+  /// No description provided for @odrNotOffered.
+  ///
+  /// In en, this message translates to:
+  /// **'This business does not ship cars. Remove the car or choose another business.'**
+  String get odrNotOffered;
+
+  /// No description provided for @odrPackagesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Doesn\'t ship cars — packages only'**
+  String get odrPackagesOnly;
+
+  /// No description provided for @odrCarsOnlyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The business sends you its price for the car first.'**
+  String get odrCarsOnlyNote;
+
+  /// No description provided for @odrCarListLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the car list...'**
+  String get odrCarListLoading;
+
+  /// No description provided for @odrCarListFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The car list could not load.'**
+  String get odrCarListFailed;
+
+  /// No description provided for @odrCarsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Cars'**
+  String get odrCarsHeading;
+
+  /// No description provided for @odrVinLine.
+  ///
+  /// In en, this message translates to:
+  /// **'VIN {vin}'**
+  String odrVinLine(String vin);
+
+  /// No description provided for @odrCarsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 car} other{{count} cars}}'**
+  String odrCarsCount(int count);
+
+  /// No description provided for @odrCarsGoOnlyTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{The car goes only to {names}.} other{The cars go only to {names}.}}'**
+  String odrCarsGoOnlyTo(int count, String names);
+
+  /// No description provided for @odrAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'and'**
+  String get odrAnd;
+
+  /// No description provided for @odrCarsOnlyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This business ships cars only. Remove the other items or choose another business.'**
+  String get odrCarsOnlyNotice;
+
+  /// No description provided for @odrRemoveOtherItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the other items'**
+  String get odrRemoveOtherItems;
+
+  /// No description provided for @odrShipsCarsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Ships cars only'**
+  String get odrShipsCarsOnly;
+
+  /// No description provided for @odrArrangeHandover.
+  ///
+  /// In en, this message translates to:
+  /// **'The business will contact you to arrange the hand-over'**
+  String get odrArrangeHandover;
+
+  /// No description provided for @prqErrVinRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the VIN of each car.'**
+  String get prqErrVinRequired;
+
+  /// No description provided for @prqErrVinDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Two of the cars have the same VIN.'**
+  String get prqErrVinDuplicate;
+
+  /// No description provided for @prqErrVinAlreadyLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'This VIN is already waiting or on a container. Check the VIN, or leave the car out if it did not come.'**
+  String get prqErrVinAlreadyLoaded;
+
+  /// No description provided for @prqErrVinAlreadyLoadedNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'The VIN {vin} is already waiting or on a container. Check the VIN, or leave the car out if it did not come.'**
+  String prqErrVinAlreadyLoadedNamed(String vin);
+
+  /// No description provided for @prqErrRequestChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The request changed while you were receiving it. Open it again.'**
+  String get prqErrRequestChanged;
+
+  /// No description provided for @prqReceiveCarsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each car becomes its own line with its own tracking code. Type the VIN (at least 6 characters) and the price.'**
+  String get prqReceiveCarsHint;
+
+  /// No description provided for @prqReceiveCarVin.
+  ///
+  /// In en, this message translates to:
+  /// **'VIN'**
+  String get prqReceiveCarVin;
+
+  /// No description provided for @prqReceiveCarPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Price (\$)'**
+  String get prqReceiveCarPrice;
+
+  /// No description provided for @prqTrackingCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracking codes {codes}'**
+  String prqTrackingCodes(String codes);
+
+  /// No description provided for @prqTrackCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Track {code}'**
+  String prqTrackCode(String code);
+
+  /// No description provided for @prqTrackLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Track {label} · {code}'**
+  String prqTrackLine(String label, String code);
+
+  /// No description provided for @prqReceivedDoneMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Received. Tracking codes {codes}.'**
+  String prqReceivedDoneMany(String codes);
+
+  /// No description provided for @prqAlreadyReceivedMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Already received as {codes}.'**
+  String prqAlreadyReceivedMany(String codes);
+
+  /// No description provided for @prqPhotoAskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} asked for a photo'**
+  String prqPhotoAskTitle(String business);
+
+  /// No description provided for @prqPhotoAskLead.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo helps them give you the right price.'**
+  String get prqPhotoAskLead;
+
+  /// No description provided for @prqPhotoAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get prqPhotoAddButton;
+
+  /// No description provided for @prqPhotoAddAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another photo'**
+  String get prqPhotoAddAnother;
+
+  /// No description provided for @prqPhotoSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending your photo…'**
+  String get prqPhotoSending;
+
+  /// No description provided for @prqPhotoSentLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. The business will send your price.'**
+  String get prqPhotoSentLine;
+
+  /// No description provided for @prqPhotoDoneLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo sent. {business} will send your price.'**
+  String prqPhotoDoneLine(String business);
+
+  /// No description provided for @prqPhotoRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get prqPhotoRetry;
+
+  /// No description provided for @prqPhotoNeededChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo needed'**
+  String get prqPhotoNeededChip;
+
+  /// No description provided for @prqPhotoFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo for: {piece}'**
+  String prqPhotoFor(String piece);
+
+  /// No description provided for @prqErrPhotoBytesInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That photo could not be read. Try another one.'**
+  String get prqErrPhotoBytesInvalid;
+
+  /// No description provided for @prqErrPhotoNotAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'The business is not asking for a photo of this item.'**
+  String get prqErrPhotoNotAsked;
+
+  /// No description provided for @prqErrPhotoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You already sent 5 photos for this item.'**
+  String get prqErrPhotoLimit;
+
+  /// No description provided for @prqAskPhotoButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a photo'**
+  String get prqAskPhotoButton;
+
+  /// No description provided for @prqAskPhotoAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask again'**
+  String get prqAskPhotoAgain;
+
+  /// No description provided for @prqAskPhotoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the customer for a photo'**
+  String get prqAskPhotoTitle;
+
+  /// No description provided for @prqAskPhotoLead.
+  ///
+  /// In en, this message translates to:
+  /// **'We ask for the items that have no photo. You can still send your price without it.'**
+  String get prqAskPhotoLead;
+
+  /// No description provided for @prqAskPhotoNoteField.
+  ///
+  /// In en, this message translates to:
+  /// **'Note to the customer (optional)'**
+  String get prqAskPhotoNoteField;
+
+  /// No description provided for @prqAskPhotoSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send the request'**
+  String get prqAskPhotoSend;
+
+  /// No description provided for @prqAskPhotoAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked {when}'**
+  String prqAskPhotoAsked(String when);
+
+  /// No description provided for @prqAskPhotoWaitingChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for photo'**
+  String get prqAskPhotoWaitingChip;
+
+  /// No description provided for @prqAskPhotoDoneChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo received'**
+  String get prqAskPhotoDoneChip;
+
+  /// No description provided for @prqAskPhotoSentWhatsapp.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer was asked on WhatsApp and in the app.'**
+  String get prqAskPhotoSentWhatsapp;
+
+  /// No description provided for @prqAskPhotoNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp did not go through. The customer sees the request only if they use the app. You can call them yourself.'**
+  String get prqAskPhotoNotSent;
+
+  /// No description provided for @prqAskPhotoAgainAt.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask again at {when}.'**
+  String prqAskPhotoAgainAt(String when);
+
+  /// No description provided for @prqErrPhotoAskTooSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'It is too soon to ask again.'**
+  String get prqErrPhotoAskTooSoon;
+
+  /// No description provided for @prqErrPhotoAskNoPiece.
+  ///
+  /// In en, this message translates to:
+  /// **'Every item already has a photo.'**
+  String get prqErrPhotoAskNoPiece;
+
+  /// No description provided for @prqErrPhotoAskNotNew.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo can only be asked for on a new request.'**
+  String get prqErrPhotoAskNotNew;
+
+  /// No description provided for @prqErrPhotoAskNoteLong.
+  ///
+  /// In en, this message translates to:
+  /// **'That note is too long (200 characters at most).'**
+  String get prqErrPhotoAskNoteLong;
+
+  /// No description provided for @pfcPaymentNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.'**
+  String get pfcPaymentNote;
+
+  /// No description provided for @pfcAcceptingOne.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is accepting requests for {country} right now.'**
+  String pfcAcceptingOne(String name, String country);
+
+  /// No description provided for @pfcAcceptingMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Businesses accepting requests for {country}'**
+  String pfcAcceptingMany(String country);
+
+  /// No description provided for @pfcAskThese.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask these businesses'**
+  String get pfcAskThese;
+
+  /// No description provided for @pfcSendMyRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Send my request'**
+  String get pfcSendMyRequest;
+
+  /// No description provided for @pfcRequestSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Request sent'**
+  String get pfcRequestSent;
+
+  /// No description provided for @pfcShowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get pfcShowMore;
+
+  /// No description provided for @pfcTrustOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the business you chose sees your number. It answers here in the app.'**
+  String get pfcTrustOne;
+
+  /// No description provided for @pfcTrustMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Businesses see what you’re sending, not your name or number, until you choose one. They answer here in the app.'**
+  String get pfcTrustMany;
+
+  /// No description provided for @pfcStepOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {total}'**
+  String pfcStepOf(int step, int total);
+
+  /// No description provided for @pfcDraftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue where you left off?'**
+  String get pfcDraftTitle;
+
+  /// No description provided for @pfcDraftBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answers were kept on this phone.'**
+  String get pfcDraftBody;
+
+  /// No description provided for @pfcDraftPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Your photos were not kept. Add them again.'**
+  String get pfcDraftPhotos;
+
+  /// No description provided for @pfcDraftContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get pfcDraftContinue;
+
+  /// No description provided for @pfcDraftStartOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Start over'**
+  String get pfcDraftStartOver;
+
+  /// No description provided for @pfcPhotoFirstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo first?'**
+  String get pfcPhotoFirstTitle;
+
+  /// No description provided for @pfcPhotoFirstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo lets the business send your price right away.'**
+  String get pfcPhotoFirstBody;
+
+  /// No description provided for @pfcPhotoFirstAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get pfcPhotoFirstAdd;
+
+  /// No description provided for @pfcPhotoFirstWithout.
+  ///
+  /// In en, this message translates to:
+  /// **'Send without a photo'**
+  String get pfcPhotoFirstWithout;
+
+  /// No description provided for @pfcPhotoFirstLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Send now, add the photo later'**
+  String get pfcPhotoFirstLater;
+
+  /// No description provided for @pfcPhotoLaterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the photo when you have it'**
+  String get pfcPhotoLaterTitle;
+
+  /// No description provided for @pfcPhotoLaterBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} can send your price as soon as it sees it.'**
+  String pfcPhotoLaterBody(String business);
+
+  /// No description provided for @pfcPhotoLaterButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your photo'**
+  String get pfcPhotoLaterButton;
+
+  /// No description provided for @pfcAskPhotoLaterBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add it here: it reaches every business you asked.'**
+  String get pfcAskPhotoLaterBody;
+
+  /// No description provided for @pfcAskPhotoSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo sent to every business you asked.'**
+  String get pfcAskPhotoSent;
+
+  /// No description provided for @pfcPhotoCustomerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your photo'**
+  String get pfcPhotoCustomerTitle;
+
+  /// No description provided for @pfcOffersPickup.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers pickup'**
+  String get pfcOffersPickup;
+
+  /// No description provided for @pfcCarOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other (type it)'**
+  String get pfcCarOther;
+
+  /// No description provided for @pfcCarTypeMake.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the make'**
+  String get pfcCarTypeMake;
+
+  /// No description provided for @pfcCarTypeModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the model'**
+  String get pfcCarTypeModel;
+
+  /// No description provided for @pfcChooseMakeFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the make first'**
+  String get pfcChooseMakeFirst;
+
+  /// No description provided for @pfcChooseModelFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model first'**
+  String get pfcChooseModelFirst;
+
+  /// No description provided for @pfcErrCarMake.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the make.'**
+  String get pfcErrCarMake;
+
+  /// No description provided for @pfcErrCarModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model.'**
+  String get pfcErrCarModel;
+
+  /// No description provided for @pfcErrCarYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the year.'**
+  String get pfcErrCarYear;
+
+  /// No description provided for @pfcPickupAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Street, city, state, ZIP'**
+  String get pfcPickupAddressHint;
+
+  /// No description provided for @pfcAirOnlyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'By air, businesses take boxes and small items. Barrels and cars go by sea.'**
+  String get pfcAirOnlyNote;
+
+  /// No description provided for @pfcBoxUpTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {inches} in ({cm} cm)'**
+  String pfcBoxUpTo(String inches, String cm);
+
+  /// No description provided for @pfcAskPriced.
+  ///
+  /// In en, this message translates to:
+  /// **'{priced, plural, =0{No price yet} =1{1 has a price} other{{priced} have a price}}'**
+  String pfcAskPriced(int priced);
+
+  /// No description provided for @askAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'{answered, plural, =0{No answer yet} =1{1 business has answered} other{{answered} businesses have answered}}'**
+  String askAnswered(int answered);
+
+  /// No description provided for @pfcClosedDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed that day. Pick another day.'**
+  String get pfcClosedDay;
+
+  /// No description provided for @pfcFieldRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get pfcFieldRequired;
+
+  /// No description provided for @pfcYourBusiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Your shipping business'**
+  String get pfcYourBusiness;
+
+  /// No description provided for @spkSentRest.
+  ///
+  /// In en, this message translates to:
+  /// **'You get the rest of {business}’s price here in the app.'**
+  String spkSentRest(String business);
+
+  /// No description provided for @pfcErrCarMakeTyped.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the make.'**
+  String get pfcErrCarMakeTyped;
+
+  /// No description provided for @pfcErrCarModelTyped.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the model.'**
+  String get pfcErrCarModelTyped;
+
+  /// No description provided for @cwlConsentNote.
+  ///
+  /// In en, this message translates to:
+  /// **'By tapping, you agree to get a WhatsApp message when shipping opens.'**
+  String get cwlConsentNote;
+
+  /// No description provided for @cwlChooseAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another destination'**
+  String get cwlChooseAnother;
+
+  /// No description provided for @pfcWindowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a 2-hour window during opening hours.'**
+  String get pfcWindowHint;
+
+  /// No description provided for @pfcPhoneInternational.
+  ///
+  /// In en, this message translates to:
+  /// **'International number: {number}'**
+  String pfcPhoneInternational(String number);
+
+  /// No description provided for @rctLockLine.
+  ///
+  /// In en, this message translates to:
+  /// **'The number appears when the customer accepts the price'**
+  String get rctLockLine;
+
+  /// No description provided for @rctNotReachableYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer not reachable on WhatsApp yet'**
+  String get rctNotReachableYet;
+
+  /// No description provided for @rctErrContactHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the customer can accept this price. Their number appears when they do.'**
+  String get rctErrContactHidden;
+
+  /// No description provided for @dfeOnlyIfAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Only if they send everything'**
+  String get dfeOnlyIfAll;
+
+  /// No description provided for @dfeOnlyIfAllHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If they bring less, the price goes back to normal. You can still keep the discount.'**
+  String get dfeOnlyIfAllHint;
+
+  /// No description provided for @dfeBizSendingLess.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer is sending less. The price is back to normal. You can still send a discount.'**
+  String get dfeBizSendingLess;
+
+  /// No description provided for @dfeReceivedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The discount was only for everything on the list.'**
+  String get dfeReceivedTitle;
+
+  /// No description provided for @dfeReceivedKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Some items did not come. You kept the discount.'**
+  String get dfeReceivedKept;
+
+  /// No description provided for @dfeReceivedNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Some items did not come, so the price is back to normal.'**
+  String get dfeReceivedNormal;
+
+  /// No description provided for @dfeUseNormalPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the normal price'**
+  String get dfeUseNormalPrice;
+
+  /// No description provided for @dfeKeepDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the discount'**
+  String get dfeKeepDiscount;
+
+  /// No description provided for @dfeForAllLine.
+  ///
+  /// In en, this message translates to:
+  /// **'This price is for everything on your list.'**
+  String get dfeForAllLine;
+
+  /// No description provided for @dfeSendingLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending less? The price can change.'**
+  String get dfeSendingLess;
+
+  /// No description provided for @dfeIWillSendLess.
+  ///
+  /// In en, this message translates to:
+  /// **'I will send less'**
+  String get dfeIWillSendLess;
+
+  /// No description provided for @dfeWhatWillYouSend.
+  ///
+  /// In en, this message translates to:
+  /// **'What will you send?'**
+  String get dfeWhatWillYouSend;
+
+  /// No description provided for @dfeNotSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sending'**
+  String get dfeNotSending;
+
+  /// No description provided for @dfeOneLess.
+  ///
+  /// In en, this message translates to:
+  /// **'One less'**
+  String get dfeOneLess;
+
+  /// No description provided for @dfeOneMore.
+  ///
+  /// In en, this message translates to:
+  /// **'One more'**
+  String get dfeOneMore;
+
+  /// No description provided for @dfeNewPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'New price'**
+  String get dfeNewPrice;
+
+  /// No description provided for @dfeDiscountWasForAll.
+  ///
+  /// In en, this message translates to:
+  /// **'The discount was for everything on your list.'**
+  String get dfeDiscountWasForAll;
+
+  /// No description provided for @dfeKeepOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one thing, or tap No thanks below.'**
+  String get dfeKeepOne;
+
+  /// No description provided for @dfeSendOnlyThese.
+  ///
+  /// In en, this message translates to:
+  /// **'Send only these'**
+  String get dfeSendOnlyThese;
+
+  /// No description provided for @dfeListChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'You changed your list. The discount was for everything, so this is the normal price.'**
+  String get dfeListChanged;
+
+  /// No description provided for @dfeErrSendLessUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This list cannot be changed here. Message the business.'**
+  String get dfeErrSendLessUnavailable;
+
+  /// No description provided for @dfeErrNothingChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was taken off the list.'**
+  String get dfeErrNothingChanged;
+
+  /// No description provided for @dfeErrPriceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The price changed. Look at the new price first.'**
+  String get dfeErrPriceChanged;
+
+  /// No description provided for @smcWordSea.
+  ///
+  /// In en, this message translates to:
+  /// **'Sea'**
+  String get smcWordSea;
+
+  /// No description provided for @smcWordAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Air'**
+  String get smcWordAir;
+
+  /// No description provided for @smcSeaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Barrels, big boxes and cars'**
+  String get smcSeaHint;
+
+  /// No description provided for @smcAirHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Phones, laptops and small boxes'**
+  String get smcAirHint;
+
+  /// No description provided for @smcGapAir.
+  ///
+  /// In en, this message translates to:
+  /// **'We are still vetting businesses that fly to {country}.'**
+  String smcGapAir(String country);
+
+  /// No description provided for @smcGapSea.
+  ///
+  /// In en, this message translates to:
+  /// **'We are still vetting businesses that ship by sea to {country}.'**
+  String smcGapSea(String country);
+
+  /// No description provided for @smcOtherWay.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still send it another way:'**
+  String get smcOtherWay;
+
+  /// No description provided for @smcOtherWayToday.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send it another way today:'**
+  String get smcOtherWayToday;
+
+  /// No description provided for @smcNearbyAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Fly it to {country} instead'**
+  String smcNearbyAir(String country);
+
+  /// No description provided for @smcNearbySea.
+  ///
+  /// In en, this message translates to:
+  /// **'Ship it by sea to {country} instead'**
+  String smcNearbySea(String country);
+
+  /// No description provided for @smcNearbyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'It arrives in {country}. Your receiver collects it there.'**
+  String smcNearbyNote(String country);
+
+  /// No description provided for @smcOtherModeAir.
+  ///
+  /// In en, this message translates to:
+  /// **'Send it by air to {country}'**
+  String smcOtherModeAir(String country);
+
+  /// No description provided for @smcOtherModeSea.
+  ///
+  /// In en, this message translates to:
+  /// **'Send it by sea to {country}'**
+  String smcOtherModeSea(String country);
+
+  /// No description provided for @smcReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your request'**
+  String get smcReviewTitle;
+
+  /// No description provided for @smcTravels.
+  ///
+  /// In en, this message translates to:
+  /// **'Travels'**
+  String get smcTravels;
+
+  /// No description provided for @smcByAir.
+  ///
+  /// In en, this message translates to:
+  /// **'By air'**
+  String get smcByAir;
+
+  /// No description provided for @smcBySea.
+  ///
+  /// In en, this message translates to:
+  /// **'By sea'**
+  String get smcBySea;
+
+  /// No description provided for @smcGoingTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Going to'**
+  String get smcGoingTo;
+
+  /// No description provided for @smcWhatYouSend.
+  ///
+  /// In en, this message translates to:
+  /// **'What you are sending'**
+  String get smcWhatYouSend;
+
+  /// No description provided for @smcBringIn.
+  ///
+  /// In en, this message translates to:
+  /// **'You bring it in'**
+  String get smcBringIn;
+
+  /// No description provided for @smcPickupBy.
+  ///
+  /// In en, this message translates to:
+  /// **'The business picks it up'**
+  String get smcPickupBy;
+
+  /// No description provided for @smcChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get smcChange;
+
+  /// No description provided for @rfxAskAboutItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about this item'**
+  String get rfxAskAboutItem;
+
+  /// No description provided for @rfxCannotTake.
+  ///
+  /// In en, this message translates to:
+  /// **'We cannot take this'**
+  String get rfxCannotTake;
+
+  /// No description provided for @rfxUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get rfxUndo;
+
+  /// No description provided for @rfxNotTakenByYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You do not take this item'**
+  String get rfxNotTakenByYou;
+
+  /// No description provided for @rfxCustomerSays.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer says: {words}'**
+  String rfxCustomerSays(String words);
+
+  /// No description provided for @rfxYouAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked: {question}'**
+  String rfxYouAsked(String question);
+
+  /// No description provided for @rfxNoAnswerYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer yet'**
+  String get rfxNoAnswerYet;
+
+  /// No description provided for @rfxCustomerAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer answered: {answer}'**
+  String rfxCustomerAnswered(String answer);
+
+  /// No description provided for @rfxCustomerSentPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer sent the photo'**
+  String get rfxCustomerSentPhoto;
+
+  /// No description provided for @rfxTakenOf.
+  ///
+  /// In en, this message translates to:
+  /// **'For {count} of {of} items. The customer is told which items you do not take.'**
+  String rfxTakenOf(int count, int of);
+
+  /// No description provided for @rfxNoneTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'You cannot take any item. Use Not for us instead.'**
+  String get rfxNoneTaken;
+
+  /// No description provided for @rfxDeclineAfterAgreed.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer already agreed. Take the item off when you receive the package, or cancel the request.'**
+  String get rfxDeclineAfterAgreed;
+
+  /// No description provided for @rfxRaiseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This price is higher than the one you sent ({total})'**
+  String rfxRaiseTitle(String total);
+
+  /// No description provided for @rfxRaiseLede.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer sees the old price, the new price and your reason.'**
+  String get rfxRaiseLede;
+
+  /// No description provided for @rfxRaiseWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Why is it higher?'**
+  String get rfxRaiseWhy;
+
+  /// No description provided for @rfxRaiseChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a reason'**
+  String get rfxRaiseChoose;
+
+  /// No description provided for @rfxRaiseMoreItems.
+  ///
+  /// In en, this message translates to:
+  /// **'More items than I counted'**
+  String get rfxRaiseMoreItems;
+
+  /// No description provided for @rfxRaiseBigger.
+  ///
+  /// In en, this message translates to:
+  /// **'Bigger or heavier than I thought'**
+  String get rfxRaiseBigger;
+
+  /// No description provided for @rfxRaiseTypo.
+  ///
+  /// In en, this message translates to:
+  /// **'I typed the wrong number'**
+  String get rfxRaiseTypo;
+
+  /// No description provided for @rfxRaiseOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Another reason'**
+  String get rfxRaiseOther;
+
+  /// No description provided for @rfxRaiseSayWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Say why'**
+  String get rfxRaiseSayWhy;
+
+  /// No description provided for @rfxRaiseDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'More details (optional)'**
+  String get rfxRaiseDetails;
+
+  /// No description provided for @rfxRaiseErrRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'The price is higher than the one you sent. Choose why.'**
+  String get rfxRaiseErrRequired;
+
+  /// No description provided for @rfxRaiseErrInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Say why the price is higher, in a few words.'**
+  String get rfxRaiseErrInvalid;
+
+  /// No description provided for @rfxCorrectNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You can correct your price until the customer chooses. A higher price needs a reason.'**
+  String get rfxCorrectNote;
+
+  /// No description provided for @rfxQuestionLede.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you need to know?'**
+  String get rfxQuestionLede;
+
+  /// No description provided for @rfxAskWhat.
+  ///
+  /// In en, this message translates to:
+  /// **'What is it?'**
+  String get rfxAskWhat;
+
+  /// No description provided for @rfxAskPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a photo'**
+  String get rfxAskPhoto;
+
+  /// No description provided for @rfxAskCount.
+  ///
+  /// In en, this message translates to:
+  /// **'How many?'**
+  String get rfxAskCount;
+
+  /// No description provided for @rfxAskSize.
+  ///
+  /// In en, this message translates to:
+  /// **'What size?'**
+  String get rfxAskSize;
+
+  /// No description provided for @rfxOwnWords.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own words (optional)'**
+  String get rfxOwnWords;
+
+  /// No description provided for @rfxQuestionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Goes through Laawol’s WhatsApp, in the customer’s language. Do not write a phone number, link or email.'**
+  String get rfxQuestionHint;
+
+  /// No description provided for @rfxSendQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Send question'**
+  String get rfxSendQuestion;
+
+  /// No description provided for @rfxQuestionSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Question sent. The answer shows on this item.'**
+  String get rfxQuestionSent;
+
+  /// No description provided for @rfxErrChooseQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a question or write one.'**
+  String get rfxErrChooseQuestion;
+
+  /// No description provided for @rfxErrQuestionOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'You already asked about this item. Wait for the answer.'**
+  String get rfxErrQuestionOpen;
+
+  /// No description provided for @rfxErrPieceUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'That item is not on the request any more. Close this and open it again.'**
+  String get rfxErrPieceUnknown;
+
+  /// No description provided for @rfxErrAnswerRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Write your answer.'**
+  String get rfxErrAnswerRequired;
+
+  /// No description provided for @rfxTakes.
+  ///
+  /// In en, this message translates to:
+  /// **'Takes {count} of {of} items. Not: {names}.'**
+  String rfxTakes(int count, int of, String names);
+
+  /// No description provided for @rfxLeavesOut.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} does not take: {names}. This price is for the rest only.'**
+  String rfxLeavesOut(String business, String names);
+
+  /// No description provided for @rfxNotTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'The business cannot take: {names}. This price is for the rest only.'**
+  String rfxNotTaken(String names);
+
+  /// No description provided for @rfxNotTakenTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Not taken'**
+  String get rfxNotTakenTag;
+
+  /// No description provided for @rfxPriceCorrected.
+  ///
+  /// In en, this message translates to:
+  /// **'Price corrected: was {from}, now {to}.'**
+  String rfxPriceCorrected(String from, String to);
+
+  /// No description provided for @rfxWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Why: {reason}'**
+  String rfxWhy(String reason);
+
+  /// No description provided for @rfxSeenMoreItems.
+  ///
+  /// In en, this message translates to:
+  /// **'More items than first counted'**
+  String get rfxSeenMoreItems;
+
+  /// No description provided for @rfxSeenBigger.
+  ///
+  /// In en, this message translates to:
+  /// **'Bigger or heavier than first thought'**
+  String get rfxSeenBigger;
+
+  /// No description provided for @rfxSeenTypo.
+  ///
+  /// In en, this message translates to:
+  /// **'The first price was typed wrong'**
+  String get rfxSeenTypo;
+
+  /// No description provided for @rfxPhotoSentThanks.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo sent. Thank you.'**
+  String get rfxPhotoSentThanks;
+
+  /// No description provided for @rfxAddPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get rfxAddPhoto;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get insPhone;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laptop'**
+  String get insLaptop;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tablet'**
+  String get insTablet;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other electronics'**
+  String get insElectronics;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Clothes'**
+  String get insClothes;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Shoes'**
+  String get insShoes;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Food'**
+  String get insFood;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Beauty products'**
+  String get insBeauty;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Medicine'**
+  String get insMedicine;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get insOther;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What is inside?'**
+  String get insTitle;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap every picture that fits.'**
+  String get insTapHint;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Phones and electronics'**
+  String get insElecTitle;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Priced on the price you bought it for.'**
+  String get insElecNote;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'How many?'**
+  String get insHowMany;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What price did you buy it for?'**
+  String get insPaidOne;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What price did you buy one for?'**
+  String get insPaidEach;
+
+  /// Air package contents, under the price paid (docs/PACKAGE_INSIDE.md, The real price)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the real price you paid. The business can check it.'**
+  String get insPaidReal;
+
+  /// Air package contents: a limit, never a promise to pay (docs/PACKAGE_INSIDE.md, The real price)
+  ///
+  /// In en, this message translates to:
+  /// **'If it gets lost, you cannot get back more than this price.'**
+  String get insPaidLimit;
+
+  /// Business price screen: opens a search on the model (docs/PACKAGE_INSIDE.md, The real price)
+  ///
+  /// In en, this message translates to:
+  /// **'See today’s price'**
+  String get insSeePrice;
+
+  /// Air package contents, "Which one?" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Which one?'**
+  String get insModelLabel;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Which phone?'**
+  String get insPhoneBrand;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the brand'**
+  String get insPhoneBrandChoose;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Another brand'**
+  String get insPhoneBrandOther;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Which model?'**
+  String get insPhoneModel;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model'**
+  String get insPhoneModelChoose;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I don’t know the model'**
+  String get insPhoneModelUnknown;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Not in the list'**
+  String get insPhoneModelUnlisted;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write which phone it is'**
+  String get insPhoneTyped;
+
+  /// Air package contents, which phone (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get insPhoneSearch;
+
+  /// Air package contents, "Which one?" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. HP 15'**
+  String get insModelHintLaptop;
+
+  /// Air package contents, "Which one?" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. iPad 9'**
+  String get insModelHintTablet;
+
+  /// Air package contents, "Which one?" under a picked electronic (required for a phone, tablet or laptop) (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. PlayStation 5'**
+  String get insModelHintElectronics;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price you paid.'**
+  String get insErrPaid;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price you paid, in dollars.'**
+  String get insErrPaidBad;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'New or second hand?'**
+  String get insCondition;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Brand new'**
+  String get insConditionNew;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Second hand'**
+  String get insConditionUsed;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap new or second hand.'**
+  String get insErrCondition;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say if each phone or electronic item is new or second hand.'**
+  String get insErrConditionAll;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'new'**
+  String get insStateNew;
+
+  /// Air package contents, new or second hand (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'second hand'**
+  String get insStateUsed;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Everything else'**
+  String get insGoodsTitle;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weighed when you bring it.'**
+  String get insGoodsNote;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What is the other thing?'**
+  String get insOtherLabel;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. a rice cooker'**
+  String get insOtherHint;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say what the other thing is.'**
+  String get insErrOther;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Do you know the weight? (optional)'**
+  String get insWeightLabel;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'If you write it, the business can tell you the price before you come.'**
+  String get insWeightHelp;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap what is inside.'**
+  String get insErrEmpty;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap what is inside each package.'**
+  String get insErrEmptyAll;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap what is inside again.'**
+  String get insErrInvalid;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say how many, from 1 to 50.'**
+  String get insErrQuantity;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price you paid for each phone or electronic item.'**
+  String get insErrPaidAll;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Packages'**
+  String get insPackagesTitle;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap what is inside each package. You get the business’s price here in the app.'**
+  String get insPackagesNote;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Package'**
+  String get insPackage;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Add a package'**
+  String get insAddPackage;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Inside'**
+  String get insInside;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · bought for {price}'**
+  String insBought(String name, String price);
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · bought for {price} each'**
+  String insBoughtEach(String name, String price);
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price it on the value.'**
+  String get insPriceOnValue;
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customer says about {weight} {unit}'**
+  String insCustomerSays(String weight, String unit);
+
+  /// Air package contents (docs/PACKAGE_INSIDE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weigh it at drop-off.'**
+  String get insWeighAtDropoff;
+
+  /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
+  ///
+  /// In en, this message translates to:
+  /// **'By sea, for a thing that is not a barrel, a box or a car. You get the business’s price here in the app.'**
+  String get insSeaNote;
+
+  /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the name of the thing.'**
+  String get insSeaWriteName;
+
+  /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. a TV, a generator, a mattress'**
+  String get insSeaHint;
+
+  /// Sea "something else" wording (docs/PACKAGE_INSIDE.md, board 22)
+  ///
+  /// In en, this message translates to:
+  /// **'A photo, if you can. With a photo the business can give its price faster.'**
+  String get insPhotoHint;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a better price'**
+  String get brgAskButton;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a better price'**
+  String get brgSheetTitle;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What price would work for you?'**
+  String get brgFieldLabel;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get brgSend;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. The business will answer.'**
+  String get brgSentDone;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You asked for {amount}. Waiting for the business.'**
+  String brgWaiting(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Was {was}, now {now}'**
+  String brgWas(String was, String now);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This is their best price.'**
+  String get brgBest;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Too late to bargain. You can still choose this price.'**
+  String get brgTooLate;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You already asked this business for a better price.'**
+  String get brgErrUsed;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type a price lower than the one shown.'**
+  String get brgErrNotLower;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That is too low. Try a higher price.'**
+  String get brgErrTooLow;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This business does not take price requests.'**
+  String get brgErrOff;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Too late to bargain. You can still choose this price.'**
+  String get brgErrLate;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'There is no price to bargain on yet.'**
+  String get brgErrNoPrice;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You already chose this price.'**
+  String get brgErrAgreed;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This request was already answered.'**
+  String get brgErrAnswered;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price must be between the customer’s price and yours.'**
+  String get brgErrCounterInvalid;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That bargaining setting is not allowed. Pick 5% to 50%.'**
+  String get brgErrSettingInvalid;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type a price.'**
+  String get brgErrAmount;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The customer asks for {asked} (your price {from})'**
+  String brgCardTitle(String asked, String from);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, {amount}'**
+  String brgYes(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I can do …'**
+  String get brgCounterButton;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I can do'**
+  String get brgCounterTitle;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price'**
+  String get brgCounterField;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Between {low} and {high}'**
+  String brgCounterRange(String low, String high);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This is my best price'**
+  String get brgBestButton;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Answer sent.'**
+  String get brgAnswerSent;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You said yes: {amount}'**
+  String brgYouSaidYes(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You offered {amount}'**
+  String brgYouOffered(String amount);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You said this is your best price.'**
+  String get brgYouSaidBest;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bargaining'**
+  String get brgSettingTitle;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customers can ask you for a lower price.'**
+  String get brgSettingNote;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customers may ask for up to'**
+  String get brgPercentLabel;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off'**
+  String brgPercentItem(int percent);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customers can now ask you for up to 10% off. Change it or switch it off here.'**
+  String get brgNotice;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get brgNoticeDismiss;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was asked on this request.'**
+  String get brgErrNone;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That is too low for {business}. Try a higher price.'**
+  String brgTooLowTry(String business);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{n} tries left'**
+  String brgTriesLeft(int n);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'1 try left'**
+  String get brgTryLeftOne;
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That is too low for {business}. You can still choose their price of {price}.'**
+  String brgTooLowClosed(String business, String price);
+
+  /// Ask for a better price (docs/ASK_DISCOUNT.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask {business} once. If they do not answer, their price stays and you can still choose it.'**
+  String brgAskNote(String business);
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup address'**
+  String get adrPickupLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Start typing your address'**
+  String get adrSearchHint;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Use my current location'**
+  String get adrUseCurrentLocation;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the address yourself'**
+  String get adrEnterYourself;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get adrChange;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Apt, suite, floor (optional)'**
+  String get adrAptLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'United States'**
+  String get adrUnitedStates;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No suggestions right now. You can type the address.'**
+  String get adrNoSuggestions;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Add the building number.'**
+  String get adrNeedsNumber;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Street address'**
+  String get adrStreetLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get adrCityLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get adrStateLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'ZIP code'**
+  String get adrZipLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Country'**
+  String get adrCountryLabel;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Getting your location...'**
+  String get adrLocating;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Search for your address instead'**
+  String get adrSearchInstead;
+
+  /// Address entry (docs/ADDRESS_ENTRY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Address suggestions'**
+  String get adrSuggestionsLabel;
+
+  /// Inside "Talk with …" while the customer may not know the company name yet
+  ///
+  /// In en, this message translates to:
+  /// **'the company'**
+  String get rvmTheCompany;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Talk with {business}'**
+  String rvmTalkWith(String business);
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Messages with the customer'**
+  String get rvmBusinessTitle;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type a message'**
+  String get rvmTypeHint;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to talk'**
+  String get rvmHoldToTalk;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Slide to cancel'**
+  String get rvmSlideCancel;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Let go to send · up to 5:00'**
+  String get rvmLetGoSend;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Voice message (expired)'**
+  String get rvmVoiceExpired;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Only you and {business} see this.'**
+  String rvmOnlyYouAnd(String business);
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone number stays hidden until you choose a business.'**
+  String get rvmPhoneHidden;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You chose {business}. This conversation is closed. You can still read it.'**
+  String rvmChoseClosed(String business);
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is closed. A problem? Contact Laawol Support'**
+  String get rvmClosedSupport;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Contact Laawol Support'**
+  String get rvmContactSupport;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is closed. You can still read it.'**
+  String get rvmClosedBusiness;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the microphone to send a voice message.'**
+  String get rvmMicBlocked;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sent by {name}'**
+  String rvmSentBy(String name);
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'New message from the customer'**
+  String get rvmNewFromCustomer;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get rvmSend;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet. Say hello.'**
+  String get rvmEmpty;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is closed.'**
+  String get rvmErrClosed;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type a message first.'**
+  String get rvmErrEmpty;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That message is too long. Keep it under 1,000 characters.'**
+  String get rvmErrTooLong;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That voice message is too short. Hold the microphone a little longer.'**
+  String get rvmErrVoiceShort;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That voice message is too long. The limit is 5:00.'**
+  String get rvmErrVoiceLong;
+
+  /// Voice and typed messages on a request (docs/REQUEST_VOICE.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You cannot send messages on this request.'**
+  String get rvmErrNotAllowed;
+
+  /// No description provided for @phaSignInIntroText.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send a 6-digit code to this number by text message.'**
+  String get phaSignInIntroText;
+
+  /// No description provided for @phaSendByWhatsApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Send it on WhatsApp instead'**
+  String get phaSendByWhatsApp;
+
+  /// No description provided for @phaSlowError.
+  ///
+  /// In en, this message translates to:
+  /// **'This is taking too long. Try the other way.'**
+  String get phaSlowError;
+
+  /// No description provided for @phaUseNewestCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the newest code.'**
+  String get phaUseNewestCode;
+
+  /// No description provided for @phaWhatsAppFailedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The WhatsApp message did not arrive, so we\'ll send it by text.'**
+  String get phaWhatsAppFailedNote;
+
+  /// WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 customer waiting} other{{count} customers waiting}}'**
+  String waWaitingCount(int count);
+
+  /// WhatsApp customers waiting for a reply (docs/WHATSAPP_WAITING.md).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 customer waiting for your reply} other{{count} customers waiting for your reply}}'**
+  String waWaitingCard(int count);
+
+  /// Send a package: the smaller row under the big country buttons; opens the list of every country.
+  ///
+  /// In en, this message translates to:
+  /// **'Another country'**
+  String get pfsAnotherCountry;
+
+  /// Send a package: what a screen reader says for Change beside the chosen country.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the country'**
+  String get pfsChangeCountry;
+
+  /// Send a package: title of the check card above Send that asks at most 2 short questions (docs/AI_REQUEST_CHECK.md).
+  ///
+  /// In en, this message translates to:
+  /// **'Quick check'**
+  String get rqcTitle;
+
+  /// Send a package check card: sends the request as it is, without answering the questions.
+  ///
+  /// In en, this message translates to:
+  /// **'Send anyway'**
+  String get rqcSendAnyway;
+
+  /// Quick check: shown instead of Send anyway when it asks if an item is a phone/laptop/tablet (owner 12/19).
+  ///
+  /// In en, this message translates to:
+  /// **'Answer the question to send.'**
+  String get rqcMustAnswer;
+
+  /// Send a package check card: leaves the item as it is.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get rqcNo;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a phone?'**
+  String get rqcAskPhone;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a phone'**
+  String get rqcYesPhone;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a laptop?'**
+  String get rqcAskLaptop;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a laptop'**
+  String get rqcYesLaptop;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a tablet?'**
+  String get rqcAskTablet;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a tablet'**
+  String get rqcYesTablet;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a TV?'**
+  String get rqcAskTv;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a TV'**
+  String get rqcYesTv;
+
+  /// Air package, under the Other field: the words typed look like a device (docs/AI_REQUEST_CHECK.md section 9)
+  ///
+  /// In en, this message translates to:
+  /// **'Is this electronic?'**
+  String get rqcAskElectronic;
+
+  /// Answer to 'Is this electronic?'
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get rqcYes;
+
+  /// Second answer to 'Is this a phone?': it is another electronic device
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, another device'**
+  String get rqcYesAnotherDevice;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Are these clothes?'**
+  String get rqcAskClothes;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, clothes'**
+  String get rqcYesClothes;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Are these shoes?'**
+  String get rqcAskShoes;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, shoes'**
+  String get rqcYesShoes;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this food?'**
+  String get rqcAskFood;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, food'**
+  String get rqcYesFood;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this medicine?'**
+  String get rqcAskMedicine;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, medicine'**
+  String get rqcYesMedicine;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Are these beauty products?'**
+  String get rqcAskBeauty;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, beauty products'**
+  String get rqcYesBeauty;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a barrel?'**
+  String get rqcAskBarrel;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a barrel'**
+  String get rqcYesBarrel;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a box?'**
+  String get rqcAskBox;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a box'**
+  String get rqcYesBox;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a car?'**
+  String get rqcAskCar;
+
+  /// Send a package check card (word list, pinned to the server's functions/test/fixtures/request-ai-check-cases.json): a question or its Yes answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, a car'**
+  String get rqcYesCar;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Get your prices'**
+  String get hbnAskTitle;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol sends your request to approved shipping companies. They answer with a price. You see their name with their price.'**
+  String get hbnAskText;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Have an account? Sign in to choose the companies.'**
+  String get hbnSignInLine;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'We are asking for your prices. You will get a notification as soon as one arrives.'**
+  String get hbnAsking;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the price you want.'**
+  String get hbnChoosePrice;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A first price is in: {price}'**
+  String hbnFirstPrice(String price);
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No price yet'**
+  String get hbnNoPriceYet;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A company'**
+  String get hbnCompany;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This price is for the packages only, not the car.'**
+  String get hbnLeftCars;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This price is for the car only, not the packages.'**
+  String get hbnLeftPackages;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You can choose until {day}.'**
+  String hbnChooseUntil(String day);
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the companies'**
+  String get hbnChooseCompanies;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'These are today’s prices. Items that are weighed get their final price at the counter.'**
+  String get hbnTodayPrices;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You see the price after you send'**
+  String get hbnPriceAfterSend;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Add each thing you will hand over. You see the prices after you send.'**
+  String get hbnItemsIntro;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Add each thing you will hand over. If a price is not shown, you get it after you send.'**
+  String get hbnItemsIntroBarrel;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The pickup fee depends on the address. You see it with your price.'**
+  String get hbnPickupFee;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No company takes it that way. Choose the other way, or go back and change the items.'**
+  String get hbnNobodyThatWay;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No company picks up at that address. Try another address, or bring it in.'**
+  String get hbnNobodyPicksUp;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'We are working on it. No company can take this yet. Try another way to send it, or another country.'**
+  String get hbnErrNobody;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No price came this time. Ask again, or start a new request.'**
+  String get hbnNoPricesBody;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sends the same request again. Nothing to retype.'**
+  String get hbnAgainHint;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price request'**
+  String get hbnPriceRequest;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Open your request to accept this price.'**
+  String get hbnOpenToAccept;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price: {price}'**
+  String hbnYourPrice(String price);
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You accept the price. Open your request and say yes. Nothing is agreed before that.'**
+  String get hbnStepAccept;
+
+  /// Company names or barrel prices hidden until a company answers (docs/HIDE_BUSINESS_NAMES.md, docs/HIDE_BARREL_PRICES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'See your price'**
+  String get hbnSeeYourPrice;
+
+  /// No description provided for @pointsHowEarnShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Earn points'**
+  String get pointsHowEarnShort;
+
+  /// No description provided for @pointsHowStepSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send with Laawol'**
+  String get pointsHowStepSend;
+
+  /// No description provided for @pointsHowStepDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered and paid'**
+  String get pointsHowStepDelivered;
+
+  /// No description provided for @pointsHowStepEarn.
+  ///
+  /// In en, this message translates to:
+  /// **'1 point for every \$1'**
+  String get pointsHowStepEarn;
+
+  /// No description provided for @pointsHowExample.
+  ///
+  /// In en, this message translates to:
+  /// **'You pay \$240'**
+  String get pointsHowExample;
+
+  /// No description provided for @pointsHowExamplePts.
+  ///
+  /// In en, this message translates to:
+  /// **'+240 points'**
+  String get pointsHowExamplePts;
+
+  /// No description provided for @pointsHowNeverDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Your level never goes down'**
+  String get pointsHowNeverDown;
+
+  /// No description provided for @pointsHowBonusProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish your profile'**
+  String get pointsHowBonusProfile;
+
+  /// No description provided for @pointsHowBonusReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate the company'**
+  String get pointsHowBonusReview;
+
+  /// No description provided for @pointsHowBadgesToUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Badges to unlock'**
+  String get pointsHowBadgesToUnlock;
+
+  /// No description provided for @pointsHowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get pointsHowMore;
+
+  /// No description provided for @pointsHowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Less'**
+  String get pointsHowLess;
+
+  /// No description provided for @pointsInviteVerifyPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm my phone number'**
+  String get pointsInviteVerifyPhone;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{country} → USA'**
+  String toUsBizRoute(String country);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Started by: sender'**
+  String get toUsBizStartedBySender;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Started by: receiver'**
+  String get toUsBizStartedByReceiver;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pays: sender'**
+  String get toUsBizPaysSender;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pays: receiver'**
+  String get toUsBizPaysReceiver;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lives in {place}'**
+  String toUsBizLivesIn(String place);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lives far from {city}'**
+  String toUsBizLivesFar(String city);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Asked: mail it on'**
+  String get toUsBizAskedMail;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Asked: pick up in {city}'**
+  String toUsBizAskedPickup(String city);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pick up in {city}'**
+  String toUsBizPickUpIn(String city);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mail it on'**
+  String get toUsBizMailItOn;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver'**
+  String get toUsBizReceiver;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Who pays?'**
+  String get toUsBizWhoPays;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver in the USA'**
+  String get toUsBizReceiverUsa;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sender in Guinea'**
+  String get toUsBizSenderGuinea;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Air price'**
+  String get toUsBizAirPrice;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price coming'**
+  String get toUsBizPriceComing;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver pays the mailing.'**
+  String get toUsBizReceiverPaysMailing;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'After arrival in {city}'**
+  String toUsBizAfterArrival(String city);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailing price (USD)'**
+  String get toUsBizMailPrice;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailing price (receiver pays)'**
+  String get toUsBizMailPriceNote;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tell {name} where to bring it'**
+  String toUsBizTellWhere(String name);
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'the sender'**
+  String get toUsBizTheSender;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Share on WhatsApp'**
+  String get toUsBizShare;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup or mailing chosen'**
+  String get toUsBizActHandover;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Route settings'**
+  String get toUsBizSettings;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Route on'**
+  String get toUsBizRouteOn;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'We ship from Guinea to the USA by air'**
+  String get toUsBizWeShip;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Office in Conakry'**
+  String get toUsBizOffice;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Office name'**
+  String get toUsBizOfficeName;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get toUsBizAddress;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get toUsBizPhone;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrival city'**
+  String get toUsBizArrival;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get toUsBizState;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get toUsBizCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the state'**
+  String get toUsBizChooseState;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the city'**
+  String get toUsBizChooseCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other city'**
+  String get toUsBizOtherCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type the city'**
+  String get toUsBizTypeCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Air prices'**
+  String get toUsBizAirPrices;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Office hours'**
+  String get toUsBizOfficeHours;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get toUsBizOptional;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Set up by Laawol'**
+  String get toUsBizByLaawol;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Saved.'**
+  String get toUsBizSaved;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your office address in Conakry.'**
+  String get toUsBizErrAddress;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the office phone with its country code.'**
+  String get toUsBizErrPhone;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the US city where packages arrive.'**
+  String get toUsBizErrCity;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the US state where packages arrive.'**
+  String get toUsBizErrState;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose pickup or mail it on.'**
+  String get toUsBizErrHandover;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a mailing price between \$0 and \$10,000.'**
+  String get toUsBizErrMailPrice;
+
+  /// Guinea to USA, business side (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This request is not a Guinea to USA request.'**
+  String get toUsBizErrNotToUs;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'From the USA to Africa'**
+  String get toUsFormFromUsa;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By sea or plane'**
+  String get toUsFormFromUsaLine;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{id, select, guinea{From Guinea to the USA} other{From {origin} to the USA}}'**
+  String toUsFormFromOrigin(String id, String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By plane only'**
+  String get toUsFormPlaneOnly;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to pay now.'**
+  String get toUsFormNothingNow;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Who are you?'**
+  String get toUsFormWho;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I am in {origin}'**
+  String toUsFormIamIn(String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I am in the USA'**
+  String get toUsFormIamUsa;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I send the package'**
+  String get toUsFormISend;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I receive the package'**
+  String get toUsFormIReceive;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You send from {origin}'**
+  String toUsFormYouSendFrom(String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The person in {origin}'**
+  String toUsFormPersonIn(String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You send'**
+  String get toUsFormYouSend;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This person sends'**
+  String get toUsFormPersonSends;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your name'**
+  String get toUsFormYourName;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Their name'**
+  String get toUsFormTheirName;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your WhatsApp number'**
+  String get toUsFormYourWhatsApp;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Their WhatsApp number'**
+  String get toUsFormTheirWhatsApp;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You receive in the USA'**
+  String get toUsFormYouReceiveUsa;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The person in the USA'**
+  String get toUsFormPersonUsa;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone'**
+  String get toUsFormYourPhone;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Their phone'**
+  String get toUsFormTheirPhone;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'It arrives in {city}.'**
+  String toUsFormArrives(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get toUsFormState;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get toUsFormCity;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get toUsFormChoose;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get toUsFormSearch;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other city'**
+  String get toUsFormOtherCity;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Type the city'**
+  String get toUsFormTypeCity;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Street (optional)'**
+  String get toUsFormStreet;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Apt, suite, floor (optional)'**
+  String get toUsFormApartment;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'ZIP code (optional)'**
+  String get toUsFormZip;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You live far from {city}. How do you get it?'**
+  String toUsFormFarMe(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'They live far from {city}. How do they get it?'**
+  String toUsFormFarThem(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I pick it up in {city}'**
+  String toUsFormWishPickupMe(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Picked up in {city}'**
+  String toUsFormWishPickupThem(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'At the business’s office'**
+  String get toUsFormWishPickupLine;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mail it to me'**
+  String get toUsFormWishMailMe;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailed to their home'**
+  String get toUsFormWishMailThem;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You pay the mailing'**
+  String get toUsFormWishMailPayMe;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver pays the mailing'**
+  String get toUsFormWishMailPayThem;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Who pays?'**
+  String get toUsFormWhoPays;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I pay'**
+  String get toUsFormIPay;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The other person pays'**
+  String get toUsFormOtherPays;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You pay the business, not Laawol.'**
+  String get toUsFormPayBusiness;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver pays the mailing.'**
+  String get toUsFormMailingPayer;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What’s inside?'**
+  String get toUsFormInside;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Box'**
+  String get toUsFormBox;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bag'**
+  String get toUsFormBag;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Food'**
+  String get toUsFormFood;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get toUsFormDocuments;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What is it?'**
+  String get toUsFormWhatIsIt;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'How heavy is it all together?'**
+  String get toUsFormWeight;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Items with a set price'**
+  String get toUsFormSetPrices;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Optional, up to 5 photos. Only the business sees them.'**
+  String get toUsFormPhotosHint;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What did you pay for it?'**
+  String get toUsFormPaidTitle;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The business prices electronics on what they cost.'**
+  String get toUsFormPaidWhy;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase price'**
+  String get toUsFormPaidOne;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price for one'**
+  String get toUsFormPaidEach;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get toUsFormCurrency;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price with numbers only.'**
+  String get toUsFormPaidBad;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Which one?'**
+  String get toUsFormWhichOne;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a business'**
+  String get toUsFormPickBusiness;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price coming'**
+  String get toUsFormPriceComing;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A company'**
+  String get toUsFormACompany;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Last look'**
+  String get toUsFormLastLook;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By plane'**
+  String get toUsFormByPlane;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your role'**
+  String get toUsFormRole;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sender'**
+  String get toUsFormSender;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver'**
+  String get toUsFormReceiver;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The sender'**
+  String get toUsFormTheSender;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver'**
+  String get toUsFormTheReceiver;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Contents'**
+  String get toUsFormContents;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get toUsFormEdit;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} photo} other{{count} photos}}'**
+  String toUsFormPhotoCount(int count);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to pay now. You pay the business, not Laawol.'**
+  String get toUsFormNothingPayBusiness;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading photos...'**
+  String get toUsFormUploading;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sending request...'**
+  String get toUsFormSending;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get toUsFormSend;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What happens next'**
+  String get toUsFormNext;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The company sends you its price.'**
+  String get toUsFormNext1;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You say yes.'**
+  String get toUsFormNext2;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'We show you where to bring the package.'**
+  String get toUsFormNext3;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Maps'**
+  String get toUsFormMaps;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Call the office'**
+  String get toUsFormCallOffice;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send the address on WhatsApp'**
+  String get toUsFormShare;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tell {sender} to bring the package to {place}.'**
+  String toUsFormTellSender(String sender, String place);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bring the package to {place}. They will call you.'**
+  String toUsFormBringIt(String place);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Where to bring the package'**
+  String get toUsFormWhereToBring;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bring the package to {place}.'**
+  String toUsFormShareText(String place);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Bring the package to {place}. Request {code}.'**
+  String toUsFormShareTextCode(String place, String code);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get toUsFormCopyCode;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get toUsFormCopied;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'About {kg} kg'**
+  String toUsFormAboutKg(String kg);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'about {kg} kg'**
+  String toUsFormAboutKgSmall(String kg);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Pick up in {city}'**
+  String toUsFormWishPickup(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailed to {place}'**
+  String toUsFormWishMail(String place);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{origin} → USA'**
+  String toUsFormRoute(String origin);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Brought to the office in {city}'**
+  String toUsFormMarkOffice(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'On the plane'**
+  String get toUsFormMarkPlane;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrived in {city}'**
+  String toUsFormMarkArrived(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Picked up in {city}'**
+  String toUsFormMarkPickedUp(String city);
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailed to you'**
+  String get toUsFormMarkMailedYou;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailed to the receiver'**
+  String get toUsFormMarkMailedThem;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mailing'**
+  String get toUsFormMailing;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Air price'**
+  String get toUsFormAirPrice;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Photo of the drop-off'**
+  String get toUsFormDropoffPhoto;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say who you are.'**
+  String get toUsFormErrStartedBy;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say who pays.'**
+  String get toUsFormErrPayer;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the city.'**
+  String get toUsFormErrCity;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the state.'**
+  String get toUsFormErrState;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 5 numbers.'**
+  String get toUsFormErrZip;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how it reaches the receiver.'**
+  String get toUsFormErrWish;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This business does not fly from Guinea now.'**
+  String get toUsFormErrRoute;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one business.'**
+  String get toUsFormErrAsk;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Update the app to see this.'**
+  String get toUsFormErrUpdate;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Go back and send again.'**
+  String get toUsFormErrOrigin;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Or type the kilos'**
+  String get toUsFormWeightType;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I don’t know'**
+  String get toUsFormWeightDontKnow;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The business will weigh it.'**
+  String get toUsFormWeightWillWeigh;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weight not known'**
+  String get toUsFormWeightUnknown;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Say how heavy it is, or tap I don’t know.'**
+  String get toUsFormErrWeight;
+
+  /// Guinea to USA: under a box or bag picked with nothing in it (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Now tap what is in it too: clothes, food, a phone…'**
+  String get toUsFormTapContents;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send a package'**
+  String get toUsFormSendPackage;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the name.'**
+  String get toUsFormErrName;
+
+  /// Guinea to USA by air (docs/GUINEA_TO_USA.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the number.'**
+  String get toUsFormErrPhone;
+
+  /// Staff, what is inside an air package: weighed goods with no weight
+  ///
+  /// In en, this message translates to:
+  /// **'The customer did not give the weight.'**
+  String get toUsBizNoWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price per kg'**
+  String get kgModePerKg;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'One price'**
+  String get kgModeOne;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'How do you price it?'**
+  String get kgModeQuestion;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Priced by weight'**
+  String get kgPricedByWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Priced below'**
+  String get kgPricedBelow;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weight the customer gave'**
+  String get kgWeightGiven;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weight not known'**
+  String get kgWeightUnknown;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price per kg'**
+  String get kgYourPrice;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'per kg'**
+  String get kgPerKg;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price for: {item}'**
+  String kgPriceFor(String item);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lower price for more kilos'**
+  String get kgLowerSwitch;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get kgFrom;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The customer reads'**
+  String get kgCustomerReads;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{money} per kg'**
+  String kgEach(String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'From {weight}: {money} per kg'**
+  String kgLowerLine(String weight, String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Example: {first}, {second}'**
+  String kgExample(String first, String second);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{weight} at {money}'**
+  String kgWeightAt(String weight, String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Remember my price for next time'**
+  String get kgRemember;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Total if it is {weight}'**
+  String kgTotalIf(String weight);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated total'**
+  String get kgEstimatedTotal;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A price per kg works only for things sent by plane that go on the scale.'**
+  String get kgErrUnavailable;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your price per kg: numbers only, up to \$1,000.'**
+  String get kgErrPrice;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter from how many kilos, and the lower price per kg.'**
+  String get kgErrLower;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The price for more kilos must be lower than your price per kg.'**
+  String get kgErrLowerNotLower;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the price for each phone or device.'**
+  String get kgErrDevices;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The company weighs your bag, then you know the total.'**
+  String get kgWeighUnknown;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The company weighs your bag. The final price comes after.'**
+  String get kgWeighKnown;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Same price for any weight'**
+  String get kgSameAnyWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'If it is {weight}'**
+  String kgIfItIs(String weight);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Total for your weight'**
+  String get kgTotalForYourWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Other items and pickup'**
+  String get kgOtherItems;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'These totals include {money} for the devices'**
+  String kgIncludeDevices(String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'These totals include {money} for the phone or device'**
+  String kgIncludeDevice(String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'These totals include {money} that does not change with the weight'**
+  String kgIncludeFixed(String money);
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Phone or device'**
+  String get kgOlderDevices;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By weight'**
+  String get kgByWeight;
+
+  /// Price per kg and one price per device (docs/PRICE_PER_KG.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Price'**
+  String get kgPriceLabel;
+
+  /// Air package contents: red words under the model of a phone, tablet or laptop when it is missing (required since R-XNVZF)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose or write the brand and model.'**
+  String get insErrModel;
+
+  /// Air package contents: whole-form message, inside_model_required
+  ///
+  /// In en, this message translates to:
+  /// **'Write the brand and model of each phone, tablet or laptop.'**
+  String get insErrModelAll;
+
+  /// Guinea to USA: Where are you now? (website bfa17001)
+  ///
+  /// In en, this message translates to:
+  /// **'Where are you now?'**
+  String get toUsFormWhere;
+
+  /// Guinea to USA: Where are you now? (website bfa17001)
+  ///
+  /// In en, this message translates to:
+  /// **'I have the package'**
+  String get toUsFormIHaveIt;
+
+  /// Guinea to USA: Where are you now? (website bfa17001)
+  ///
+  /// In en, this message translates to:
+  /// **'Someone is sending it to me'**
+  String get toUsFormSomeoneSends;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'When do you need it?'**
+  String get abWhenTitle;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No rush'**
+  String get abNoRush;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By a date'**
+  String get abByDate;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the date'**
+  String get abPickDate;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Before New Year'**
+  String get abNewYear;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Before Korité'**
+  String get abKorite;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Before Tabaski'**
+  String get abTabaski;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'about {date}'**
+  String abAboutDate(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sea usually takes 4 to 8 weeks. Air is faster.'**
+  String get abSeaSoon;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to Air'**
+  String get abSwitchAir;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This is very soon. The companies will tell you if they can.'**
+  String get abAirSoon;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needed by'**
+  String get abNeededByLabel;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrives about {range}'**
+  String abArrivesAbout(String range);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Estimate, not a promise'**
+  String get abEstimate;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Can arrive by {date}'**
+  String abCanYes(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Maybe by {date}'**
+  String abCanMaybe(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Too late for {date}'**
+  String abCanNo(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs it by {date} ({days} days)'**
+  String abNeedsByDays(String date, String days);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs it by {date} (1 day)'**
+  String abNeedsByOne(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs it by {date} (today)'**
+  String abNeedsByToday(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs it by {date} (late)'**
+  String abNeedsByLate(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrives in about'**
+  String get abArrivesIn;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'counting from drop-off'**
+  String get abFromDropoff;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get abChoose;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{from}–{to} days'**
+  String abDaysRange(String from, String to);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{from}–{to} weeks'**
+  String abWeeksRange(String from, String to);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when it arrives'**
+  String get abArrivesRequired;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Can it arrive by {date}?'**
+  String abCanItTitle(String date);
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get abYes;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Maybe'**
+  String get abMaybe;
+
+  /// Arrive by (docs/ARRIVE_BY.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Too late'**
+  String get abTooLate;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Button that reads the screen's question aloud
+  ///
+  /// In en, this message translates to:
+  /// **'Listen'**
+  String get sqsListen;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): The Listen button while it is reading: tap to stop
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get sqsStop;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Help line at the bottom of each question screen; opens Laawol's WhatsApp
+  ///
+  /// In en, this message translates to:
+  /// **'Need help? Message us on WhatsApp'**
+  String get sqsHelpWhatsApp;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): One line under 'What are you sending?'
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a picture. Tap + for one more.'**
+  String get sqsItemsLine;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): What Listen says for the items line (the + read as a word)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a picture. Tap plus for one more.'**
+  String get sqsItemsSpeech;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Bottom bar of the items screen, before the list of picked things
+  ///
+  /// In en, this message translates to:
+  /// **'You are sending:'**
+  String get sqsSending;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Bottom bar of the items screen while nothing is picked
+  ///
+  /// In en, this message translates to:
+  /// **'nothing yet'**
+  String get sqsNothingYet;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Title of the handoff screen
+  ///
+  /// In en, this message translates to:
+  /// **'How does it get to the company?'**
+  String get sqsHandoffTitle;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the handoff title when two photo buttons show
+  ///
+  /// In en, this message translates to:
+  /// **'Tap one picture.'**
+  String get sqsTapOnePicture;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the handoff title when only one photo button shows
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the picture.'**
+  String get sqsTapThePicture;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Handoff photo button: the customer brings it to the company
+  ///
+  /// In en, this message translates to:
+  /// **'I drop it off'**
+  String get sqsDropOffTitle;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Under 'I drop it off'
+  ///
+  /// In en, this message translates to:
+  /// **'I bring it to the company\'s office'**
+  String get sqsDropOffNote;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Handoff photo button: the company comes to get it
+  ///
+  /// In en, this message translates to:
+  /// **'They pick it up'**
+  String get sqsPickupTitle;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Under 'They pick it up'
+  ///
+  /// In en, this message translates to:
+  /// **'The company comes to my home'**
+  String get sqsPickupNote;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Gray note when only drop-off is offered (pickup is hidden)
+  ///
+  /// In en, this message translates to:
+  /// **'Here, no company picks up yet.'**
+  String get sqsNoPickupHere;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Small note at the bottom of the handoff screen
+  ///
+  /// In en, this message translates to:
+  /// **'You pick the day after this.'**
+  String get sqsDayAfter;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Title of the pickup address screen
+  ///
+  /// In en, this message translates to:
+  /// **'Where do they pick it up?'**
+  String get sqsPickupScreenTitle;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Line under the pickup address title
+  ///
+  /// In en, this message translates to:
+  /// **'Start typing. Then tap your address.'**
+  String get sqsPickupLine;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Big button above the address search: fills the address from the phone's location
+  ///
+  /// In en, this message translates to:
+  /// **'Use where I am now'**
+  String get adrUseWhereIAmNow;
+
+  /// Send a package, one question per screen (docs/designs/send-one-question/BUILD.md): Divider between 'Use where I am now' and the address search
+  ///
+  /// In en, this message translates to:
+  /// **'or type it'**
+  String get adrOrTypeIt;
+
+  /// 1.0.52 (docs/designs/send-one-question): Title of the companies screen
+  ///
+  /// In en, this message translates to:
+  /// **'Who gets your request?'**
+  String get sqsCompareTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): Line under the companies title when several can be asked
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the companies. Each one sends you its price.'**
+  String get sqsCompareLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Line under the companies title when only one can be picked
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a company.'**
+  String get sqsCompareOneLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Summary above Next on the companies screen
+  ///
+  /// In en, this message translates to:
+  /// **'Sending to:'**
+  String get sqsSendingTo;
+
+  /// 1.0.52 (docs/designs/send-one-question): Title of the day screen for a drop-off
+  ///
+  /// In en, this message translates to:
+  /// **'When do you bring it?'**
+  String get sqsWhenTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): Title of the day screen for a pickup
+  ///
+  /// In en, this message translates to:
+  /// **'When do they pick it up?'**
+  String get sqsWhenPickupTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): Line under the day screen title
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a day. Then tap a time.'**
+  String get sqsWhenLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Summary above Next on the day screen, drop-off
+  ///
+  /// In en, this message translates to:
+  /// **'You bring it:'**
+  String get sqsYouBringIt;
+
+  /// 1.0.52 (docs/designs/send-one-question): Summary above Next on the day screen, pickup
+  ///
+  /// In en, this message translates to:
+  /// **'They pick it up:'**
+  String get sqsTheyPickItUp;
+
+  /// 1.0.52 (docs/designs/send-one-question): Title of the names screen (last screen, with Send)
+  ///
+  /// In en, this message translates to:
+  /// **'Who sends? Who receives?'**
+  String get sqsPeopleTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): Line under the names screen title
+  ///
+  /// In en, this message translates to:
+  /// **'Write the names and phone numbers.'**
+  String get sqsPeopleLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Red banner on the names screen when Send is pressed with empty fields
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 box is empty. Fill it, then Send.} other{{count} boxes are empty. Fill them, then Send.}}'**
+  String sqsEmptyBoxes(int count);
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: skip the tour
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get tourSkip;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: next card
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get tourNext;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: last card button
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get tourStart;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: last spotlight button
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get tourDone;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour: spotlight counter
+  ///
+  /// In en, this message translates to:
+  /// **'{index} of {total}'**
+  String tourStepOf(int index, int total);
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 1 title
+  ///
+  /// In en, this message translates to:
+  /// **'One request. Several companies answer.'**
+  String get tour1Title;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 1 line
+  ///
+  /// In en, this message translates to:
+  /// **'Say one time what you send. Several shipping companies send you their price.'**
+  String get tour1Line;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 2 title
+  ///
+  /// In en, this message translates to:
+  /// **'You pick the best price.'**
+  String get tour2Title;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 2 line
+  ///
+  /// In en, this message translates to:
+  /// **'See the prices side by side. You can ask for a lower price.'**
+  String get tour2Line;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 3 title
+  ///
+  /// In en, this message translates to:
+  /// **'All your packages in one place.'**
+  String get tour3Title;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 3 line
+  ///
+  /// In en, this message translates to:
+  /// **'Every company, every package, here in the app. News comes on WhatsApp too.'**
+  String get tour3Line;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 4 title
+  ///
+  /// In en, this message translates to:
+  /// **'Points and help, every time.'**
+  String get tour4Title;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour card 4 line
+  ///
+  /// In en, this message translates to:
+  /// **'Each package gives you points. If something goes wrong, Laawol helps you. Always send through Laawol to keep both.'**
+  String get tour4Line;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour spotlight 1 title (Send hero)
+  ///
+  /// In en, this message translates to:
+  /// **'Tap here to send a package'**
+  String get tourSpotSendTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour spotlight 1 line
+  ///
+  /// In en, this message translates to:
+  /// **'Barrels, boxes or a car. Prices come back to you.'**
+  String get tourSpotSendLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 title (Activity tab)
+  ///
+  /// In en, this message translates to:
+  /// **'Your packages are here'**
+  String get tourSpotActivityTitle;
+
+  /// 1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 line
+  ///
+  /// In en, this message translates to:
+  /// **'Prices, news and photos of every package. Tap Activity.'**
+  String get tourSpotActivityLine;
+
+  /// 1.0.52 (docs/designs/send-one-question): Settings row that plays the first-open tour again
+  ///
+  /// In en, this message translates to:
+  /// **'Show me how the app works'**
+  String get tourShowAgain;
 }
 
 class _AppLocalizationsDelegate

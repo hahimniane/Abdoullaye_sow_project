@@ -1,8 +1,15 @@
+import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../navigation/app_navigator.dart';
+import '../providers/auth_provider.dart';
 import '../screens/points_screen.dart';
 import '../services/points_celebration.dart';
 import '../services/points_service.dart';
@@ -17,6 +24,12 @@ Future<void> showPointsCelebration(
   PointsCelebration plan, {
   VoidCallback? onSeeBadges,
 }) async {
+  // Points are a customer reward: staff, business owners and Laawol admins
+  // never get the pop-ups (owner 2026-12-23).
+  if (!context.mounted || pointsPopupsMutedFor(context)) return;
+  // A short cheer with the confetti (owner 2026-12-20). The phone's silent
+  // switch still wins.
+  if (!plan.isEmpty && context.mounted) unawaited(playPointsCheer());
   if (plan.earned > 0) {
     if (!context.mounted) return;
     await _showFull(
@@ -44,6 +57,69 @@ Future<void> showPointsCelebration(
       return;
     }
   }
+}
+
+/// True when the signed-in person works for a business or for Laawol.
+bool pointsPopupsMutedFor(BuildContext context) {
+  try {
+    return Provider.of<AuthProvider>(
+      context,
+      listen: false,
+    ).hasBusinessDashboardAccess;
+  } on ProviderNotFoundException {
+    return false;
+  }
+}
+
+/// Plays the points cheer. Tests replace it to see that it ran.
+@visibleForTesting
+Future<void> Function() playPointsCheer = _playCheer;
+
+AudioPlayer? _cheerPlayer;
+
+bool get _underTest =>
+    !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+Future<void> _playCheer() async {
+  if (_underTest) return;
+  try {
+    final player = _cheerPlayer ??= AudioPlayer();
+    await player.setAudioContext(
+      AudioContextConfig(
+        focus: AudioContextConfigFocus.mixWithOthers,
+        respectSilence: true,
+      ).build(),
+    );
+    await player.stop();
+    await player.play(AssetSource('sounds/points_cheer.mp3'));
+  } catch (error) {
+    debugPrint('Points cheer skipped: $error');
+  }
+}
+
+/// Reads the points again right after something that earns them (a saved
+/// profile) and celebrates over whatever screen is open. Also tells every
+/// points card to read again, so the new total shows at once.
+Future<void> refreshAndCelebratePoints({
+  PointsService service = const CallablePointsService(),
+  PointsCelebrator? celebrator,
+  BuildContext? context,
+}) async {
+  pointsRefreshSignal.value++;
+  PointsSummary? summary;
+  try {
+    summary = await service.fetch().timeout(const Duration(seconds: 20));
+  } catch (_) {
+    return;
+  }
+  if (summary == null) return;
+  final plan = await (celebrator ?? PointsCelebrator.shared).check(summary);
+  if (plan == null) return;
+  final target = (context != null && context.mounted)
+      ? context
+      : rootNavigatorKey.currentContext;
+  if (target == null || !target.mounted) return;
+  await showPointsCelebration(target, summary, plan);
 }
 
 Future<T?> _showFull<T>(BuildContext context, WidgetBuilder builder) {

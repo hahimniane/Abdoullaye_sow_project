@@ -16,6 +16,7 @@ abstract final class PhoneAccountAction {
   static const requestCode = 'requestPhoneLoginCode';
   static const verifyCode = 'verifyPhoneLoginCode';
   static const completeSignIn = 'completePhoneSignIn';
+  static const codeStatus = 'codeStatus';
   static const myShipments = 'getMyShipments';
   static const reportNotMine = 'reportShipmentNotMine';
   static const syncRecord = 'syncRecord';
@@ -277,6 +278,23 @@ class PhoneCodeVerified {
   }
 }
 
+Map<String, Object?> codeStatusPayload(String challengeId) => {
+  'action': PhoneAccountAction.codeStatus,
+  'challengeId': challengeId,
+};
+
+/// Where a WhatsApp code got to (§5.1a). `pending` is also what an old
+/// server, an unknown id or any error reads as: no change in behavior.
+enum WhatsAppDelivery { pending, sent, delivered, read, failed }
+
+WhatsAppDelivery parseWhatsAppDelivery(Object? data) {
+  final status = callableString(callableMap(data)['whatsappStatus']);
+  return WhatsAppDelivery.values.firstWhere(
+    (d) => d.name == status,
+    orElse: () => WhatsAppDelivery.pending,
+  );
+}
+
 Map<String, Object?> completeSignInPayload({String placeholderIdToken = ''}) =>
     {
       'action': PhoneAccountAction.completeSignIn,
@@ -343,6 +361,8 @@ class MyShipmentsCursor {
 
 Map<String, Object?> myShipmentsPayload({MyShipmentsCursor? cursor}) => {
   'action': PhoneAccountAction.myShipments,
+  // This app can show Guinea -> USA requests (docs/GUINEA_TO_USA.md §4.7).
+  'directions': const ['to_us'],
   if (cursor != null) 'cursor': cursor.toMap(),
 };
 
@@ -406,7 +426,15 @@ class MyShipmentItem {
     this.rootLineId = '',
     this.reviewed = false,
     this.ownRequest = false,
+    this.air = false,
+    this.toUsOriginId = '',
   });
+
+  /// Where a Guinea -> USA request starts ("guinea"); '' on every other row.
+  final String toUsOriginId;
+
+  /// A package that flies: its stage words say flight, not container.
+  final bool air;
 
   /// `<collection>/<id>`: what "This isn't mine" names.
   final String key;
@@ -566,6 +594,12 @@ class MyShipmentItem {
       rootLineId: callableString(d['rootLineId']),
       reviewed: d['reviewed'] == true,
       ownRequest: d['ownRequest'] == true,
+      toUsOriginId: d['direction'] == 'to_us'
+          ? callableString(d['originCountryId'], 'guinea')
+          : '',
+      air:
+          serviceType == GuestTrackingServiceType.container &&
+          guestTrackingIsAir(d),
     );
   }
 
@@ -593,6 +627,8 @@ class MyShipmentItem {
     rootLineId: rootLineId,
     reviewed: true,
     ownRequest: ownRequest,
+    air: air,
+    toUsOriginId: toUsOriginId,
   );
 }
 
@@ -820,3 +856,21 @@ class ResendCountdown {
 /// Six digits, nothing else.
 bool isCompleteLoginCode(String value) =>
     RegExp(r'^\d{6}$').hasMatch(value.trim());
+
+/// How a sign-in code travels.
+enum CodeChannel { sms, whatsapp }
+
+/// Which way a code goes FIRST. A text message costs about $0.01 in the US and
+/// Canada (+1) but $0.15-$0.30 in West Africa, so only +1 numbers get the
+/// text by default; every other country gets WhatsApp, with the text as the
+/// second choice. The typed number ([e164], "+..."; digits only also work)
+/// decides; before one is typed the selected country's [callingCode]
+/// ("1", "224", with or without "+") does. Nothing known: WhatsApp.
+CodeChannel defaultCodeChannel({String e164 = '', String callingCode = ''}) {
+  final typed = e164.replaceAll(RegExp(r'[^0-9]'), '');
+  final digits = typed.isNotEmpty
+      ? typed
+      : callingCode.replaceAll(RegExp(r'[^0-9]'), '');
+  // No other calling code starts with 1: "1..." is the +1 plan.
+  return digits.startsWith('1') ? CodeChannel.sms : CodeChannel.whatsapp;
+}

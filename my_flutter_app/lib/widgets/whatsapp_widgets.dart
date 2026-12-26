@@ -18,6 +18,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
 import 'async_action_button.dart';
+import 'customer_language_tag.dart';
 import 'line_resend_widgets.dart' show SendAgainButton;
 
 // The words and shared pieces of two-way WhatsApp in the app
@@ -301,6 +302,10 @@ class WhatsAppConversationCard extends StatelessWidget {
                           )
                         else
                           WhatsAppPill.state(l10n, state),
+                        if (supportCase.customerLanguage.isNotEmpty)
+                          CustomerLanguageTag(
+                            language: supportCase.customerLanguage,
+                          ),
                         if (supportCase.updatesStopped)
                           WhatsAppPill.stopped(l10n),
                       ],

@@ -194,3 +194,25 @@ class SavingNote extends StatelessWidget {
     );
   }
 }
+
+/// Under a discounted price that holds only while everything is sent
+/// (docs/DISCOUNT_FOR_EVERYTHING.md): "This price is for everything on your
+/// list." Nothing otherwise.
+class ForAllNote extends StatelessWidget {
+  const ForAllNote({super.key, required this.clarity});
+
+  final Clarity? clarity;
+
+  @override
+  Widget build(BuildContext context) {
+    if (clarity == null || !clarity!.forAll || clarity!.savedCents <= 0) {
+      return const SizedBox.shrink();
+    }
+    return Text(
+      AppLocalizations.of(context)!.dfeForAllLine,
+      key: const Key('for-all-note'),
+      textAlign: TextAlign.end,
+      style: const TextStyle(fontSize: 12, color: AppColors.muted),
+    );
+  }
+}

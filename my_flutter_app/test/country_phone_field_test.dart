@@ -29,6 +29,109 @@ Widget _host({
 }
 
 void main() {
+  testWidgets('the country button leaves the floating label readable', (
+    tester,
+  ) async {
+    // Seen on the simulator 2026-12-20: the button covered the bottom of
+    // "Your WhatsApp number" once a number was typed.
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(controller: controller));
+    await tester.enterText(find.byKey(const Key('phone-field')), '620000002');
+    await tester.pumpAndSettle();
+    final pill = find.byKey(const Key('phone-country-pill'));
+    final drawn = find.descendant(
+      of: pill,
+      matching: find.byType(DecoratedBox),
+    );
+    // 8 px: the empty bottom of the label's line box (24 px at 40 px tall).
+    expect(
+      tester.getRect(drawn.first).top,
+      greaterThanOrEqualTo(tester.getRect(find.text('Phone')).bottom - 8),
+    );
+    expect(tester.getSize(pill).height, greaterThanOrEqualTo(44));
+  });
+
+  testWidgets('a long error under the number is shown whole, not cut', (
+    tester,
+  ) async {
+    // Seen on the simulator 2026-12-17 (French, phone width): the message
+    // ended in "...".
+    const message =
+        'Indiquez le téléphone du destinataire avec l’indicatif du pays.';
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('fr'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: CountryPhoneField(
+              controller: controller,
+              labelText: 'Téléphone',
+              errorText: message,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final text = tester.widget<Text>(find.text(message));
+    expect(text.maxLines, greaterThanOrEqualTo(2));
+    // Two lines tall at this width: the sentence wrapped.
+    expect(tester.getSize(find.text(message)).height, greaterThan(24));
+  });
+
+  testWidgets('the help line under the number is shown whole, not cut', (
+    tester,
+  ) async {
+    // Seen on the phone check 2026-12-22: "then enter the mobile num…".
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final locale in const [Locale('en'), Locale('fr')]) {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      late String help;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Builder(
+                builder: (context) {
+                  help = AppLocalizations.of(
+                    context,
+                  )!.phoneVerificationCountryCodeHelp;
+                  return CountryPhoneField(
+                    controller: controller,
+                    labelText: 'Phone',
+                    helperText: help,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final text = tester.widget<Text>(find.text(help));
+      expect(text.maxLines, greaterThanOrEqualTo(2));
+      expect(tester.getSize(find.text(help)).height, greaterThan(24));
+    }
+  });
+
   test('catalog exposes common and formerly missing calling codes', () {
     expect(CallingCodeCatalog.optionForCountryCode('US')?.dialCode, '+1');
     expect(CallingCodeCatalog.optionForCountryCode('GN')?.dialCode, '+224');
@@ -62,7 +165,9 @@ void main() {
     expect(
       CallingCodeCatalog.countryCodeForReference(
         'dest-7',
-        extra: const [DestinationCountry(id: 'dest-7', name: 'Senegal', code: 'SN')],
+        extra: const [
+          DestinationCountry(id: 'dest-7', name: 'Senegal', code: 'SN'),
+        ],
       ),
       'SN',
     );

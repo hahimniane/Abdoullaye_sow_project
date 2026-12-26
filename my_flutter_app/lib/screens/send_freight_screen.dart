@@ -248,7 +248,8 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
         ServiceSort.rated => l10n.freightSortBestRated,
       };
 
-  List<BusinessDestinationOption> get _countryOptions => _funnelCountryId.isEmpty
+  List<BusinessDestinationOption> get _countryOptions =>
+      _funnelCountryId.isEmpty
       ? const <BusinessDestinationOption>[]
       : _options.where((o) => o.country.id == _funnelCountryId).toList();
 
@@ -276,10 +277,9 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
     final categoryId = _activeFunnelCategoryId;
     return categoryId.isEmpty
         ? const <FreightItemChoice>[]
-        : freightItemChoicesFor(
-            [for (final o in _countryOptions) o.freightPaybackTable],
-            categoryId,
-          );
+        : freightItemChoicesFor([
+            for (final o in _countryOptions) o.freightPaybackTable,
+          ], categoryId);
   }
 
   String get _activeFunnelItemId =>
@@ -300,8 +300,7 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
               // The business whose price was accepted is qualified by that
               // acceptance - its catalogue may have no row for this item,
               // and the agreed number replaces the catalogue anyway.
-              (_hasAgreedPrice &&
-                  o.businessId == widget.agreedBusinessId) ||
+              (_hasAgreedPrice && o.businessId == widget.agreedBusinessId) ||
               providerQualifiesForItem(
                 o.freightPaybackTable,
                 _activeFunnelCategoryId,
@@ -450,15 +449,14 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
       if (index >= 0) {
         final bumped = _extraItems[index].quantity + 1;
         if (bumped <= maxItemQuantity) {
-          _extraItems = [..._extraItems]..[index] = _extraItems[index]
-              .copyWith(quantity: bumped);
+          _extraItems = [..._extraItems]
+            ..[index] = _extraItems[index].copyWith(quantity: bumped);
         }
       } else {
         _extraItems = [..._extraItems, picked];
       }
     });
   }
-
 
   FreightContents get _boxContents {
     // One line per item: the funnel's own item and a matching extra row
@@ -489,9 +487,7 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
     }
     return FreightContents(
       items: merged,
-      otherGoodsKg: _setPrice
-          ? (_boxOtherKg > 0 ? _boxOtherKg : 0)
-          : _weightKg,
+      otherGoodsKg: _setPrice ? (_boxOtherKg > 0 ? _boxOtherKg : 0) : _weightKg,
       otherCategoryId: _setPrice ? 'general' : _categoryId,
     );
   }
@@ -578,6 +574,7 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
   String get _receiverAddress => _receiverAddressController.text.trim();
 
   double get _appliedPickupFee => _pickupRequested ? (_pickupFee ?? 0) : 0;
+
   /// What this delivery costs: the quartier's own price where the business
   /// lists them, or its single price for the whole country where it does not.
   double get _appliedDeliveryFee {
@@ -1157,8 +1154,9 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
               initialValue: _activeFunnelCategoryId.isEmpty
                   ? null
                   : _activeFunnelCategoryId,
-              decoration:
-                  InputDecoration(labelText: l10n.freightCategoryQuestion),
+              decoration: InputDecoration(
+                labelText: l10n.freightCategoryQuestion,
+              ),
               items: [
                 for (final category in categories)
                   DropdownMenuItem(
@@ -1175,8 +1173,9 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
           if (_activeFunnelCategoryId.isNotEmpty && items.isNotEmpty) ...[
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
-              initialValue:
-                  _activeFunnelItemId.isEmpty ? null : _activeFunnelItemId,
+              initialValue: _activeFunnelItemId.isEmpty
+                  ? null
+                  : _activeFunnelItemId,
               decoration: InputDecoration(labelText: l10n.whatIsTheItem),
               items: [
                 for (final item in items)
@@ -1189,8 +1188,7 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
                     ),
                   ),
               ],
-              onChanged: (value) =>
-                  setState(() => _funnelItemId = value ?? ''),
+              onChanged: (value) => setState(() => _funnelItemId = value ?? ''),
             ),
           ],
           // Nobody has a price for this, which is a question rather than a
@@ -1224,72 +1222,72 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
         if (!_funnelSatisfied || (results.isEmpty && _query.isEmpty))
           const Expanded(child: SizedBox.shrink())
         else ...[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-          child: TextField(
-            controller: _searchController,
-            onChanged: (v) => setState(() => _query = v),
-            decoration: InputDecoration(
-              hintText: l10n.searchBusinessOrCountry,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _query = '');
-                      },
-                    ),
-            ),
-          ),
-        ),
-        // Only worth offering once there is genuinely something to order. A
-        // sort control over one result advertises a choice that does not
-        // exist.
-        if (shouldOfferServiceSort(results, 'freight'))
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  for (final entry in <(ServiceSort, String)>[
-                    for (final sort in sortsForService('freight'))
-                      (sort, _sortLabel(l10n, sort)),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(entry.$2),
-                        selected: _sort == entry.$1,
-                        onSelected: (_) => setState(() => _sort = entry.$1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: l10n.searchBusinessOrCountry,
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
                       ),
-                    ),
-                ],
               ),
             ),
           ),
-        Expanded(
-          child: results.isEmpty
-              ? Center(
-                  child: Text(
-                    l10n.noMatchFor(_query),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.hintColor,
-                    ),
-                  ),
-                )
-              : ListView.separated(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  itemCount: results.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, i) => _optionCard(theme, results[i]),
+          // Only worth offering once there is genuinely something to order. A
+          // sort control over one result advertises a choice that does not
+          // exist.
+          if (shouldOfferServiceSort(results, 'freight'))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    for (final entry in <(ServiceSort, String)>[
+                      for (final sort in sortsForService('freight'))
+                        (sort, _sortLabel(l10n, sort)),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(entry.$2),
+                          selected: _sort == entry.$1,
+                          onSelected: (_) => setState(() => _sort = entry.$1),
+                        ),
+                      ),
+                  ],
                 ),
-        ),
+              ),
+            ),
+          Expanded(
+            child: results.isEmpty
+                ? Center(
+                    child: Text(
+                      l10n.noMatchFor(_query),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.hintColor,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    itemCount: results.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, i) => _optionCard(theme, results[i]),
+                  ),
+          ),
         ],
       ],
     );
@@ -1378,7 +1376,8 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
                           Icons.verified_outlined,
                           l10n.approvedBusiness,
                         ),
-                        if (air && o.country.hasDeliveryEstimateFor('freightAir'))
+                        if (air &&
+                            o.country.hasDeliveryEstimateFor('freightAir'))
                           _ratePill(
                             theme,
                             Icons.schedule_outlined,
@@ -1387,7 +1386,8 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
                               o.country.freightAirDeliveryEstimateMaxDays!,
                             ),
                           ),
-                        if (sea && o.country.hasDeliveryEstimateFor('freightSea'))
+                        if (sea &&
+                            o.country.hasDeliveryEstimateFor('freightSea'))
                           _ratePill(
                             theme,
                             Icons.schedule_outlined,
@@ -1511,8 +1511,9 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
                 value: _pickupAddress,
                 enabled: !_busy,
                 streetLabel: l10n.freightPickupAddressLabel,
-                fetchSuggestions:
-                    _addressSuggestionService.addressSuggestions,
+                fetchSuggestions: _addressSuggestionService.addressSuggestions,
+                searchAddresses: _addressSuggestionService.searchAddresses,
+                addressDetails: _addressSuggestionService.addressDetails,
                 onChanged: (address, _) {
                   setState(() => _pickupAddress = address);
                   _schedulePickupQuote();
@@ -1691,9 +1692,10 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
             onQuantity: (quantity) => setState(() {
               _extraItems = quantity <= 0
                   ? ([..._extraItems]..removeAt(index))
-                  : ([..._extraItems]..[index] = _extraItems[index].copyWith(
-                      quantity: quantity,
-                    ));
+                  : ([..._extraItems]
+                      ..[index] = _extraItems[index].copyWith(
+                        quantity: quantity,
+                      ));
             }),
           ),
         AddBoxItemButton(
@@ -1882,9 +1884,8 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
   }
 
   /// An allowance the way a business writes it: `2 kg`, `1.5 kg`.
-  static String _kgText(double kg) => kg == kg.roundToDouble()
-      ? kg.toStringAsFixed(0)
-      : kg.toStringAsFixed(1);
+  static String _kgText(double kg) =>
+      kg == kg.roundToDouble() ? kg.toStringAsFixed(0) : kg.toStringAsFixed(1);
 
   /// When the customer pays - only shown for a business that opted in to
   /// being paid after the parcel reaches the destination.
@@ -1963,7 +1964,9 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
             Row(
               children: [
                 Icon(
-                  covers ? Icons.verified_user_outlined : Icons.gpp_maybe_outlined,
+                  covers
+                      ? Icons.verified_user_outlined
+                      : Icons.gpp_maybe_outlined,
                   size: 18,
                   color: covers ? theme.colorScheme.primary : theme.hintColor,
                 ),
@@ -2082,7 +2085,8 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
               // ignore: deprecated_member_use
               onChanged: _busy
                   ? null
-                  : (value) => setState(() => _destinationDelivery = value ?? false),
+                  : (value) =>
+                        setState(() => _destinationDelivery = value ?? false),
             ),
             // Where it is going decides what it costs, so the quartier is
             // asked before the address rather than left for the business to
@@ -2091,8 +2095,9 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
                 child: DropdownButtonFormField<String>(
-                  initialValue:
-                      _deliveryAreaId.isEmpty ? null : _deliveryAreaId,
+                  initialValue: _deliveryAreaId.isEmpty
+                      ? null
+                      : _deliveryAreaId,
                   decoration: InputDecoration(
                     labelText: l10n.freightDeliveryAreaLabel,
                   ),
@@ -2100,9 +2105,7 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
                     for (final area in _deliveryPolicy.areas)
                       DropdownMenuItem(
                         value: area.id,
-                        child: Text(
-                          '${area.name} · ${freightMoney(area.fee)}',
-                        ),
+                        child: Text('${area.name} · ${freightMoney(area.fee)}'),
                       ),
                   ],
                   onChanged: _busy
@@ -2223,7 +2226,8 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
               prefixIcon: const Icon(Icons.scale_outlined),
             ),
           ),
-        if (_itemPriced && !_hasAgreedPrice &&
+        if (_itemPriced &&
+            !_hasAgreedPrice &&
             _businessFlatItems.isNotEmpty) ...[
           const SizedBox(height: 14),
           _boxBuilderSection(theme, l10n),
@@ -2326,7 +2330,7 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
                                   freightMoney(_price),
                                 )
                               : _manifestActive &&
-                                  (_manifestPricing?.ok ?? false)
+                                    (_manifestPricing?.ok ?? false)
                               ? _boxContents.summary()
                               : _setPrice
                               ? l10n.freightSetPriceLine(
@@ -2399,7 +2403,9 @@ class _SendFreightScreenState extends State<SendFreightScreen> {
           const SizedBox(height: 18),
           FilledButton.icon(
             onPressed:
-                _busy || _price <= 0 || _pickupBlocksSubmit ||
+                _busy ||
+                    _price <= 0 ||
+                    _pickupBlocksSubmit ||
                     _deliveryBlocksSubmit
                 ? null
                 : _submit,

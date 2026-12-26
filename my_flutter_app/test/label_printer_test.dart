@@ -21,6 +21,78 @@ List<int> _oneLabel(LabelPrinterSettings s, LabelBitmap image) =>
     ).expand((step) => step.bytes).toList();
 
 void main() {
+  // Owner 12/22: a failed run's log reaches the developer by itself.
+  group('a failed run is reported once', () {
+    test('a failure sends exactly one report; a busy refusal none', () async {
+      final reports = <PrintFailureReport>[];
+      final printer = FakePrinterTransport(answerDone: false);
+      final c = fakeController(printer, onFailure: reports.add);
+      final first = c.printLabels(image: _tag(), copies: 2);
+      final busy = await c.printLabels(image: _tag());
+      expect(busy.failure, PrintFailure.busy);
+      final outcome = await first;
+      expect(outcome.failure, PrintFailure.noCompletion);
+      expect(reports, hasLength(1));
+      final r = reports.single;
+      expect(r.model, 'Phomemo M221');
+      expect(r.failure, 'noCompletion');
+      expect(r.printed, 0);
+      expect(r.requested, 2);
+      expect(r.log, contains('model: Phomemo M221'));
+      expect(r.log, contains('done: no reply'));
+      expect(r.log.length, lessThanOrEqualTo(printFailureLogLimit));
+    });
+
+    test('a run that prints everything sends nothing', () async {
+      final reports = <PrintFailureReport>[];
+      final c = fakeController(FakePrinterTransport(), onFailure: reports.add);
+      final outcome = await c.printLabels(image: _tag(), copies: 2);
+      expect(outcome.ok, isTrue);
+      expect(reports, isEmpty);
+    });
+
+    test('a reporter that throws changes nothing the shop sees', () async {
+      final c = fakeController(
+        FakePrinterTransport(answerDone: false),
+        onFailure: (_) => throw StateError('offline'),
+      );
+      final outcome = await c.printLabels(image: _tag());
+      expect(outcome.failure, PrintFailure.noCompletion);
+      expect(c.status, isNot(PrinterStatus.printing));
+    });
+
+    test('codes and nearby device names never leave the phone', () {
+      const log =
+          'scan: found "Fatou iPhone" …EE:EE:01 rssi -60\n'
+          'chosen: "Q2A1" …DD:EE:01\n'
+          'print: 1 x package CL-K7M4P2 812x1218 dots, TSPL\n'
+          'print: 2 x tag IT-K7M4P2 400x200 dots\n'
+          'print: 1 x test tag 400x200 dots';
+      final out = redactPrintReport(log);
+      expect(out, isNot(contains('Fatou')));
+      expect(out, isNot(contains('K7M4P2')));
+      expect(out, contains('scan: found "…"'));
+      expect(out, contains('chosen: "Q2A1"'));
+      expect(out, contains('1 x package … 812x1218'));
+      expect(out, contains('1 x test tag 400x200'));
+    });
+
+    test('a long log keeps the header and the end', () {
+      final text = [
+        'Laawol label printer log',
+        'model: Phomemo M221',
+        '---',
+        for (var i = 0; i < 400; i++) 'line $i of the log',
+        'print: failed noCompletion',
+      ].join('\n');
+      final out = clipPrintReport(text);
+      expect(out.length, lessThanOrEqualTo(printFailureLogLimit));
+      expect(out, startsWith('Laawol label printer log\nmodel: Phomemo M221'));
+      expect(out, endsWith('print: failed noCompletion'));
+      expect(clipPrintReport('short'), 'short');
+    });
+  });
+
   group('a print job over a fake printer', () {
     test('subscribes to replies before it sends a single byte', () async {
       final printer = FakePrinterTransport();

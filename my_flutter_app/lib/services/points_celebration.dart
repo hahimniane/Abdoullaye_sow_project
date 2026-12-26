@@ -46,6 +46,10 @@ Set<String> _unlockedIds(PointsSummary s) => {
     if (b.unlocked) b.id,
 };
 
+/// How long after joining the welcome gift may still be cheered on a phone
+/// that has never shown it.
+const Duration welcomeFreshFor = Duration(days: 2);
+
 /// What this phone remembers after seeing [s].
 PointsCelebrationMemory memoryFor(PointsSummary s) => PointsCelebrationMemory(
   lastEntryMs: _newestEntryMs(s),
@@ -56,22 +60,32 @@ PointsCelebrationMemory memoryFor(PointsSummary s) => PointsCelebrationMemory(
 ///
 /// [last] null = first time on this phone for this person: old history is
 /// never celebrated, except a history that is only the welcome gift (and the
-/// profile bonus), which is celebrated once, summed. Negative entries never celebrate; they still move the
-/// remembered position forward.
+/// profile bonus) given in the last [welcomeFreshFor], which is celebrated
+/// once, summed. An older gift is never cheered again: the phone's memory
+/// can be lost (reinstall, new phone, cleared data) and the owner saw
+/// "+100 Welcome" after every update (2026-12-23). Negative entries never
+/// celebrate; they still move the remembered position forward.
 PointsCelebration? planCelebration(
   PointsSummary s,
-  PointsCelebrationMemory? last,
-) {
+  PointsCelebrationMemory? last, {
+  int? nowMs,
+}) {
   final List<PointsEntry> fresh;
   final List<String> badges;
   if (last == null) {
     // The very first read of a brand-new account holds only the welcome gift
     // and, when the name/country already exist, the profile bonus: both are
     // celebrated once, together.
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final oldest = now - welcomeFreshFor.inMilliseconds;
     final onlyGifts =
         s.entries.isNotEmpty &&
         s.entries.every(
-          (e) => (e.kind == 'welcome' || e.kind == 'profile') && e.points > 0,
+          (e) =>
+              (e.kind == 'welcome' || e.kind == 'profile') &&
+              e.points > 0 &&
+              e.createdAtMs > 0 &&
+              e.createdAtMs >= oldest,
         );
     fresh = onlyGifts ? s.entries : const [];
     badges = const [];

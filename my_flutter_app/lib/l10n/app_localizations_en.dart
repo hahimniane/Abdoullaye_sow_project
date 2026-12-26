@@ -3197,6 +3197,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trackingLinkInvalid => 'This tracking link isn\'t valid.';
 
   @override
+  String get requestLinkInvalid =>
+      'This link doesn\'t work. Open the newest message we sent you on WhatsApp.';
+
+  @override
   String get guestTrackingSubmit => 'Track';
 
   @override
@@ -7829,17 +7833,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String freightQuoteAskedBusinesses(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count businesses can answer',
-      one: '1 business can answer',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get waitingForFreightQuotes => 'Waiting for prices';
 
   @override
@@ -7933,16 +7926,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get freightQuoteRequestSent => 'Request sent';
 
   @override
-  String freightQuoteRequestSentSubtitle(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          '$count businesses on this route have it and can answer with a price.',
-      one: '1 business on this route has it and can answer with a price.',
-    );
-    return '$_temp0';
-  }
+  String get freightQuoteRequestSentSubtitle =>
+      'Businesses on this route have it and can answer with a price.';
 
   @override
   String get couldNotLoadFreightQuotesSubtitle =>
@@ -11388,6 +11373,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guestTrackingStageReadyForPickup => 'Ready for pickup';
+
+  @override
+  String get guestTrackingStageInContainer => 'In the container';
+
+  @override
+  String get guestTrackingStageAtSea => 'At sea';
+
+  @override
+  String get guestTrackingStageWaitingFlight =>
+      'Received, waiting for a flight';
+
+  @override
+  String get guestTrackingStageBookedFlight => 'Booked on a flight';
+
+  @override
+  String get guestTrackingStageInAir => 'In the air';
+
+  @override
+  String get guestTrackingServiceAir => 'Air shipment';
 
   @override
   String get dstPickupTitle => 'Pickup in this country';
@@ -17843,11 +17847,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqMyRequestsSubtitle => 'Estimates and answers from businesses';
 
   @override
-  String get prqSignInTitle => 'Sign in to send a request';
+  String get prqSignInTitle => 'Sign in to see your requests';
 
   @override
   String get prqSignInHint =>
-      'Your requests and estimates are kept in your account.';
+      'Requests sent with your account are kept here. For a request sent without signing in, use the link we sent you on WhatsApp.';
 
   @override
   String get prqSignIn => 'Sign in';
@@ -17905,6 +17909,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get prqCollectNote => 'The business picks it up';
+
+  @override
+  String get prqBizBringIn => 'Customer drops it off';
+
+  @override
+  String get prqBizCollect => 'Pickup from the customer';
 
   @override
   String get prqUnavailableNote => 'Not offered by this business';
@@ -17969,7 +17979,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqSenderPhone => 'Your WhatsApp number';
 
   @override
-  String get prqSenderPhoneHint => 'The estimate comes on WhatsApp.';
+  String get prqSenderPhoneHint => 'You get the estimate here in the app.';
 
   @override
   String get prqReceiver => 'Receiver';
@@ -17982,6 +17992,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get prqPieces => 'What are you sending?';
+
+  @override
+  String get prqPiecesFromCustomer => 'What the customer is sending';
 
   @override
   String prqPieceN(int n) {
@@ -18041,11 +18054,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get prqEstimateNoteBring =>
-      'The business sends you an estimate on WhatsApp before anything is decided. You pay when you drop it off.';
+      'The business sends you an estimate on WhatsApp before anything is decided.';
 
   @override
   String get prqEstimateNoteCollect =>
-      'The business sends you an estimate on WhatsApp before anything is decided. You pay when it is collected.';
+      'The business sends you an estimate on WhatsApp before anything is decided.';
 
   @override
   String get prqSendRequest => 'Send request';
@@ -18075,7 +18088,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String prqNext1(String business) {
-    return '$business looks at your pieces and sends an estimate on WhatsApp.';
+    return '$business looks at your pieces and sends an estimate here in the app.';
   }
 
   @override
@@ -18086,12 +18099,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqNext2 => 'Open the estimate and tap Confirm if it suits you.';
 
   @override
-  String get prqNext3Bring =>
-      'Bring your pieces on the day you planned and pay there.';
+  String get prqNext3Bring => 'Bring your items on the day you planned.';
 
   @override
-  String get prqNext3Collect =>
-      'The business collects your pieces and you pay then.';
+  String get prqNext3Collect => 'The business collects your items.';
+
+  @override
+  String get prqPayAtHandover =>
+      'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.';
+
+  @override
+  String get prqNext3Arrange =>
+      'The business contacts you to arrange the hand-over.';
+
+  @override
+  String get prqSentPlanArrange =>
+      'The business will contact you to arrange the hand-over.';
+
+  @override
+  String get prqSentPiecesHeading => 'Your packages';
+
+  @override
+  String prqSentPlanBring(String when, String where) {
+    return 'You bring it $when to $where.';
+  }
+
+  @override
+  String prqSentPlanPickup(String business, String when, String where) {
+    return '$business picks it up $when at $where.';
+  }
 
   @override
   String get prqSeeRequest => 'See my request';
@@ -18144,7 +18180,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get prqStateWaitingHint => 'You will get it on WhatsApp and here.';
+  String get prqStateWaitingHint => 'You get it here in the app.';
 
   @override
   String get prqStateAwaiting => 'Your estimate is ready';
@@ -18274,10 +18310,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqBusinessNote => 'Note from the business';
 
   @override
-  String get prqPayAtDropOff => 'You pay at drop-off.';
+  String get prqPayAtDropOff =>
+      'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.';
 
   @override
-  String get prqPayAtPickup => 'You pay when it is collected.';
+  String get prqPayAtPickup =>
+      'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.';
 
   @override
   String get prqNotBinding =>
@@ -18783,7 +18821,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get prqErrPieceKind => 'Choose barrel, box or other for each piece.';
 
   @override
-  String get prqErrPieceDescription => 'Say what it is.';
+  String get prqErrPieceDescription => 'Tell us what it is.';
 
   @override
   String get prqErrTextTooLong => 'Some text is too long. Shorten it.';
@@ -20927,6 +20965,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get waStateDone => 'Done';
 
   @override
+  String get writesInFrench => 'Writes in French';
+
+  @override
+  String get writesInEnglish => 'Writes in English';
+
+  @override
   String get waStoppedUpdates => 'Stopped updates';
 
   @override
@@ -21631,7 +21675,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get proofSettingSenderConfirmNote =>
-      'Right after drop-off, the sender gets the first photo and the item list with OK / Something’s wrong.';
+      'Right after drop-off, the sender gets the first photo and the item list on WhatsApp, with two buttons: OK and Something’s wrong.';
 
   @override
   String get proofSettingPickupCode => 'Pickup code at delivery';
@@ -22823,7 +22867,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spkElseAdd => 'Add something else';
 
   @override
-  String get spkPickUp => 'Pick it up';
+  String get spkPickUp => 'Collect from me';
 
   @override
   String get spkPickUpNote => 'The business comes and gets it';
@@ -22856,7 +22900,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spkSortSoonest => 'Soonest departure';
 
   @override
-  String get spkFilterPicksUp => 'Picks up';
+  String get spkFilterPicksUp => 'Offers pickup';
 
   @override
   String get spkFilterPaysBack => 'Pays back if lost';
@@ -22876,7 +22920,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkRowWaiting(String items) {
-    return 'Waiting for a price: $items';
+    return 'The business will send a price for: $items';
   }
 
   @override
@@ -22919,11 +22963,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkPickupIncluded(String fee) {
-    return 'Includes $fee pickup';
+    return 'Pickup fee: $fee';
   }
 
   @override
-  String get spkPickupFeePending => 'Pickup fee set by the business';
+  String get spkPickupFeePending => 'Pickup fee: the business will confirm it';
 
   @override
   String spkNoBusinessSea(String country) {
@@ -22965,12 +23009,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSendReadyBring(String total) {
-    return 'Total $total. You pay at drop-off, no card now.';
+    return 'Total $total.';
+  }
+
+  @override
+  String spkSendReadyHandover(String total) {
+    return 'Total $total.';
   }
 
   @override
   String spkSendReadyPickup(String total) {
-    return 'Total $total. You pay when it is picked up, no card now.';
+    return 'Total $total.';
   }
 
   @override
@@ -22979,7 +23028,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSendQuote(String business) {
-    return '$business will send you the price of the items to quote on WhatsApp.';
+    return 'You get $business’s price here in the app.';
   }
 
   @override
@@ -22999,7 +23048,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spkSentToQuote(String business) {
-    return '$business will send the price for the items to quote.';
+    return 'You get $business’s price here in the app.';
   }
 
   @override
@@ -24501,11 +24550,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askSelectAll => 'Select all';
 
   @override
-  String askSelectedCount(int selected, int total) {
-    return '$selected of $total selected';
-  }
-
-  @override
   String askTickLabel(String business) {
     return 'Select $business';
   }
@@ -24517,16 +24561,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askButtonNone => 'Select a business first';
 
   @override
-  String askButtonAll(int count) {
-    return 'Ask all $count for their price';
-  }
-
-  @override
-  String askButtonSome(int count) {
-    return 'Ask $count businesses for their price';
-  }
-
-  @override
   String get askHelperNone =>
       'Tick the businesses you want a price from, or select all.';
 
@@ -24535,9 +24569,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Each business you select gets your request and sends you its price. You pick the one you like.';
 
   @override
-  String askHelperSome(int count) {
-    return 'Only the $count businesses you selected get your request.';
-  }
+  String get askHelperSome =>
+      'Only the businesses you selected get your request.';
 
   @override
   String askHelperOnePriced(String business, String price) {
@@ -24585,21 +24618,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your name, number and address stay hidden until you choose a business. Nobody calls you to sell.';
 
   @override
-  String askSentTitle(int count) {
-    return 'Sent to $count businesses';
-  }
+  String get askSentTitle => 'Request sent';
 
   @override
-  String get askSentSub =>
-      'We message you on WhatsApp when a new price arrives.';
+  String get askSentSub => 'Each new price arrives here in the app.';
 
   @override
   String get askSentPricesSoFar => 'Prices so far';
-
-  @override
-  String askSentOfCount(int priced, int count) {
-    return '$priced of $count';
-  }
 
   @override
   String get askSentFromList => 'From its price list';
@@ -24611,15 +24636,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askSentWaiting => 'Waiting';
 
   @override
-  String askSentLeftOut(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count businesses could not take this and were left out.',
-      one: '1 business could not take this and was left out.',
-    );
-    return '$_temp0';
-  }
+  String get askSentPriceIn => 'Price in';
+
+  @override
+  String get askSentLeftOut =>
+      'Some businesses could not take this and were left out.';
 
   @override
   String askSentUntil(String when) {
@@ -24631,15 +24652,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askSentClose =>
-      'You can close this page. The link is in your WhatsApp.';
+      'You can close this page. Your prices stay in My activity.';
 
   @override
   String get askPageTitle => 'Your prices';
-
-  @override
-  String askAnswered(int answered, int total) {
-    return '$answered of $total businesses answered';
-  }
 
   @override
   String askPageSummary(String pieces, String country) {
@@ -24863,9 +24879,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askChosenDone => 'Chosen. The other businesses are told.';
 
   @override
-  String askMineTitle(int count) {
-    return 'Asked $count businesses';
-  }
+  String get askMineTitle => 'Prices asked from businesses';
 
   @override
   String askMineChooseBy(String when) {
@@ -24888,7 +24902,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askErrOpen =>
-      'You already asked businesses for a price to this country. Your prices and the link to choose come on WhatsApp.';
+      'You already asked businesses for a price to this country. Your prices arrive here in the app, in My activity.';
 
   @override
   String get askErrNotFound => 'We can’t find this request.';
@@ -24911,16 +24925,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askErrAnswerLate => 'The time to answer this request is over.';
 
   @override
-  String get askErrPriceHigher =>
-      'A new price can’t be higher than the last one you sent.';
-
-  @override
   String get askErrNoContact =>
       'Leave out phone numbers, links and emails. The customer’s details are shared when they choose you.';
 
   @override
   String get askErrQuestionLimit =>
-      'You can ask the customer two questions for each request.';
+      'You already asked this customer six questions.';
 
   @override
   String get askErrQuestionRequired => 'Type something first.';
@@ -24999,7 +25009,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get askSenderPhoneHint => 'Your prices come on WhatsApp.';
+  String get askSenderPhoneHint => 'Your prices come here in the app.';
 
   @override
   String get askActChosen => 'The customer chose you';
@@ -25027,11 +25037,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askHeld48 => 'Your price is held for 48 hours.';
-
-  @override
-  String askLowerOnly(String total) {
-    return 'You can only send a price at or below your last one: $total.';
-  }
 
   @override
   String get askChosenPill => 'The customer chose you';
@@ -25836,7 +25841,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pointsInviteErrPhoneRequired =>
-      'Sign in with your phone number to use an invite code.';
+      'First confirm your phone number. It is added to this same account, no need to sign out.';
 
   @override
   String parkMilesAway(String miles) {
@@ -25954,6 +25959,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pclFree => 'Free';
 
   @override
+  String get pclRowEach => 'Each';
+
+  @override
+  String pclRowAll(int count) {
+    return 'All $count together';
+  }
+
+  @override
+  String get pclPriceForOne => 'Price for 1 (\$)';
+
+  @override
+  String pclPriceForAll(int count) {
+    return 'Price for all $count (\$)';
+  }
+
+  @override
+  String get pclNormalForOne => 'Normal price for 1 (\$, optional)';
+
+  @override
+  String pclNormalForAll(int count) {
+    return 'Normal price for all $count (\$, optional)';
+  }
+
+  @override
   String get pclNormalPrice => 'Normal price (\$, optional)';
 
   @override
@@ -25993,14 +26022,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pclYouSave => 'You save';
 
   @override
-  String get pclKnownSoFar => 'Known so far';
+  String get pclKnownSoFar => 'Price so far';
 
   @override
   String get pclBusinessWillPrice => 'The business will price this';
 
   @override
   String get pclNotFullPrice =>
-      'This is not the full price yet. The business will price the rest and send you the full price on WhatsApp before you bring anything.';
+      'This is not the full price yet. The business will price the rest, and you get the full price here in the app before you bring anything.';
 
   @override
   String get stayBoxesStayed => 'Boxes stayed';
@@ -26067,4 +26096,2758 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stayCarRefused => 'A car cannot be split.';
+
+  @override
+  String get cwlOtherCountries => 'Other countries';
+
+  @override
+  String get cwlUsa => 'USA';
+
+  @override
+  String get cwlTitle => 'We’re working on it';
+
+  @override
+  String get cwlSorry => 'Sorry, shipping isn’t available yet.';
+
+  @override
+  String get cwlCounts => 'Your request counts.';
+
+  @override
+  String get cwlCountsWhy => 'We focus on the countries people ask for most.';
+
+  @override
+  String get cwlDone => 'Done!';
+
+  @override
+  String cwlDoneBody(String country) {
+    return 'We’ll message you on WhatsApp as soon as shipping to $country opens.';
+  }
+
+  @override
+  String get cwlSorryAir =>
+      'Sorry, sending by plane isn’t available there yet.';
+
+  @override
+  String get cwlSorrySea => 'Sorry, sending by boat isn’t available there yet.';
+
+  @override
+  String get cwlCountsWhyWay => 'We focus on what people ask for most.';
+
+  @override
+  String cwlDoneBodyAir(String country) {
+    return 'We’ll message you on WhatsApp as soon as sending by plane to $country opens.';
+  }
+
+  @override
+  String cwlDoneBodySea(String country) {
+    return 'We’ll message you on WhatsApp as soon as sending by boat to $country opens.';
+  }
+
+  @override
+  String get cwlPhone => 'WhatsApp number';
+
+  @override
+  String get cwlSubmit => 'Notify me when it opens';
+
+  @override
+  String get cwlServed => 'Good news, companies already ship there.';
+
+  @override
+  String get cwlContinue => 'Continue';
+
+  @override
+  String get cwlErrCountry => 'Choose a country.';
+
+  @override
+  String get cwlErrPhone => 'Enter your WhatsApp number with its country code.';
+
+  @override
+  String get cwlErrConsent => 'Tick the box so we can message you on WhatsApp.';
+
+  @override
+  String get cwlErrTooLong => 'One of the answers is too long.';
+
+  @override
+  String get cwlErrRate => 'Too many tries. Please try again later.';
+
+  @override
+  String get cwlErrGeneric => 'We couldn\'t send this. Please try again.';
+
+  @override
+  String get odrSendPackageOrCar => 'Send a package or a car';
+
+  @override
+  String get odrSendCar => 'Send a car';
+
+  @override
+  String get odrSendPackageSubtitle =>
+      'Barrels, boxes, suitcases, cars and more';
+
+  @override
+  String get odrCarTitle => 'Car';
+
+  @override
+  String get odrCarHint =>
+      'Price on request. You get the business’s price here in the app. You can add up to 3 cars, with your barrels and boxes.';
+
+  @override
+  String get odrAddCar => 'Add a car';
+
+  @override
+  String get odrAddAnotherCar => 'Add another car';
+
+  @override
+  String get odrRemoveThisCar => 'Remove this car';
+
+  @override
+  String get odrRemoveTheCar => 'Remove the car';
+
+  @override
+  String get odrPriceOnRequest => 'Price on request';
+
+  @override
+  String get odrRunsQuestion => 'Does it run and drive?';
+
+  @override
+  String get odrRunsYes => 'Yes, it drives';
+
+  @override
+  String get odrRunsNo => 'No, it does not drive';
+
+  @override
+  String get odrRunsYesShort => 'Runs: Yes';
+
+  @override
+  String get odrRunsNoShort => 'Runs: No';
+
+  @override
+  String get odrVinBad => 'A VIN has 17 letters and digits (no I, O or Q).';
+
+  @override
+  String get odrTransportLabel => 'Transport (optional)';
+
+  @override
+  String get odrTransportNone => 'No preference';
+
+  @override
+  String get odrTransportOpen => 'Open transport';
+
+  @override
+  String get odrTransportEnclosed => 'Enclosed transport';
+
+  @override
+  String get odrCarPhotoTitle => 'Photo of the car';
+
+  @override
+  String get odrCarPhotoHint =>
+      'One photo is needed, up to 5. A picture from the seller works too. Only the business sees them.';
+
+  @override
+  String get odrCarPhotoMissing => 'Add a photo of the car.';
+
+  @override
+  String get odrCarPhotoEach => 'Add a photo of each car.';
+
+  @override
+  String get odrCarInvalid => 'Choose the make, model and year of each car.';
+
+  @override
+  String get odrTooManyCars => 'A request can hold at most 3 cars.';
+
+  @override
+  String get odrNotOffered =>
+      'This business does not ship cars. Remove the car or choose another business.';
+
+  @override
+  String get odrPackagesOnly => 'Doesn\'t ship cars — packages only';
+
+  @override
+  String get odrCarsOnlyNote =>
+      'The business sends you its price for the car first.';
+
+  @override
+  String get odrCarListLoading => 'Loading the car list...';
+
+  @override
+  String get odrCarListFailed => 'The car list could not load.';
+
+  @override
+  String get odrCarsHeading => 'Cars';
+
+  @override
+  String odrVinLine(String vin) {
+    return 'VIN $vin';
+  }
+
+  @override
+  String odrCarsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count cars',
+      one: '1 car',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String odrCarsGoOnlyTo(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'The cars go only to $names.',
+      one: 'The car goes only to $names.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get odrAnd => 'and';
+
+  @override
+  String get odrCarsOnlyNotice =>
+      'This business ships cars only. Remove the other items or choose another business.';
+
+  @override
+  String get odrRemoveOtherItems => 'Remove the other items';
+
+  @override
+  String get odrShipsCarsOnly => 'Ships cars only';
+
+  @override
+  String get odrArrangeHandover =>
+      'The business will contact you to arrange the hand-over';
+
+  @override
+  String get prqErrVinRequired => 'Enter the VIN of each car.';
+
+  @override
+  String get prqErrVinDuplicate => 'Two of the cars have the same VIN.';
+
+  @override
+  String get prqErrVinAlreadyLoaded =>
+      'This VIN is already waiting or on a container. Check the VIN, or leave the car out if it did not come.';
+
+  @override
+  String prqErrVinAlreadyLoadedNamed(String vin) {
+    return 'The VIN $vin is already waiting or on a container. Check the VIN, or leave the car out if it did not come.';
+  }
+
+  @override
+  String get prqErrRequestChanged =>
+      'The request changed while you were receiving it. Open it again.';
+
+  @override
+  String get prqReceiveCarsHint =>
+      'Each car becomes its own line with its own tracking code. Type the VIN (at least 6 characters) and the price.';
+
+  @override
+  String get prqReceiveCarVin => 'VIN';
+
+  @override
+  String get prqReceiveCarPrice => 'Price (\$)';
+
+  @override
+  String prqTrackingCodes(String codes) {
+    return 'Tracking codes $codes';
+  }
+
+  @override
+  String prqTrackCode(String code) {
+    return 'Track $code';
+  }
+
+  @override
+  String prqTrackLine(String label, String code) {
+    return 'Track $label · $code';
+  }
+
+  @override
+  String prqReceivedDoneMany(String codes) {
+    return 'Received. Tracking codes $codes.';
+  }
+
+  @override
+  String prqAlreadyReceivedMany(String codes) {
+    return 'Already received as $codes.';
+  }
+
+  @override
+  String prqPhotoAskTitle(String business) {
+    return '$business asked for a photo';
+  }
+
+  @override
+  String get prqPhotoAskLead => 'A photo helps them give you the right price.';
+
+  @override
+  String get prqPhotoAddButton => 'Add a photo';
+
+  @override
+  String get prqPhotoAddAnother => 'Add another photo';
+
+  @override
+  String get prqPhotoSending => 'Sending your photo…';
+
+  @override
+  String get prqPhotoSentLine => 'Sent. The business will send your price.';
+
+  @override
+  String prqPhotoDoneLine(String business) {
+    return 'Photo sent. $business will send your price.';
+  }
+
+  @override
+  String get prqPhotoRetry => 'Try again';
+
+  @override
+  String get prqPhotoNeededChip => 'Photo needed';
+
+  @override
+  String prqPhotoFor(String piece) {
+    return 'Photo for: $piece';
+  }
+
+  @override
+  String get prqErrPhotoBytesInvalid =>
+      'That photo could not be read. Try another one.';
+
+  @override
+  String get prqErrPhotoNotAsked =>
+      'The business is not asking for a photo of this item.';
+
+  @override
+  String get prqErrPhotoLimit => 'You already sent 5 photos for this item.';
+
+  @override
+  String get prqAskPhotoButton => 'Ask for a photo';
+
+  @override
+  String get prqAskPhotoAgain => 'Ask again';
+
+  @override
+  String get prqAskPhotoTitle => 'Ask the customer for a photo';
+
+  @override
+  String get prqAskPhotoLead =>
+      'We ask for the items that have no photo. You can still send your price without it.';
+
+  @override
+  String get prqAskPhotoNoteField => 'Note to the customer (optional)';
+
+  @override
+  String get prqAskPhotoSend => 'Send the request';
+
+  @override
+  String prqAskPhotoAsked(String when) {
+    return 'Asked $when';
+  }
+
+  @override
+  String get prqAskPhotoWaitingChip => 'Waiting for photo';
+
+  @override
+  String get prqAskPhotoDoneChip => 'Photo received';
+
+  @override
+  String get prqAskPhotoSentWhatsapp =>
+      'The customer was asked on WhatsApp and in the app.';
+
+  @override
+  String get prqAskPhotoNotSent =>
+      'WhatsApp did not go through. The customer sees the request only if they use the app. You can call them yourself.';
+
+  @override
+  String prqAskPhotoAgainAt(String when) {
+    return 'You can ask again at $when.';
+  }
+
+  @override
+  String get prqErrPhotoAskTooSoon => 'It is too soon to ask again.';
+
+  @override
+  String get prqErrPhotoAskNoPiece => 'Every item already has a photo.';
+
+  @override
+  String get prqErrPhotoAskNotNew =>
+      'A photo can only be asked for on a new request.';
+
+  @override
+  String get prqErrPhotoAskNoteLong =>
+      'That note is too long (200 characters at most).';
+
+  @override
+  String get pfcPaymentNote =>
+      'Nothing to pay now. You pay the business when you hand over your items; the final price is set when they are weighed.';
+
+  @override
+  String pfcAcceptingOne(String name, String country) {
+    return '$name is accepting requests for $country right now.';
+  }
+
+  @override
+  String pfcAcceptingMany(String country) {
+    return 'Businesses accepting requests for $country';
+  }
+
+  @override
+  String get pfcAskThese => 'Ask these businesses';
+
+  @override
+  String get pfcSendMyRequest => 'Send my request';
+
+  @override
+  String get pfcRequestSent => 'Request sent';
+
+  @override
+  String get pfcShowMore => 'Show more';
+
+  @override
+  String get pfcTrustOne =>
+      'Only the business you chose sees your number. It answers here in the app.';
+
+  @override
+  String get pfcTrustMany =>
+      'Businesses see what you’re sending, not your name or number, until you choose one. They answer here in the app.';
+
+  @override
+  String pfcStepOf(int step, int total) {
+    return 'Step $step of $total';
+  }
+
+  @override
+  String get pfcDraftTitle => 'Continue where you left off?';
+
+  @override
+  String get pfcDraftBody => 'Your answers were kept on this phone.';
+
+  @override
+  String get pfcDraftPhotos => 'Your photos were not kept. Add them again.';
+
+  @override
+  String get pfcDraftContinue => 'Continue';
+
+  @override
+  String get pfcDraftStartOver => 'Start over';
+
+  @override
+  String get pfcPhotoFirstTitle => 'Add a photo first?';
+
+  @override
+  String get pfcPhotoFirstBody =>
+      'A photo lets the business send your price right away.';
+
+  @override
+  String get pfcPhotoFirstAdd => 'Add a photo';
+
+  @override
+  String get pfcPhotoFirstWithout => 'Send without a photo';
+
+  @override
+  String get pfcPhotoFirstLater => 'Send now, add the photo later';
+
+  @override
+  String get pfcPhotoLaterTitle => 'Add the photo when you have it';
+
+  @override
+  String pfcPhotoLaterBody(String business) {
+    return '$business can send your price as soon as it sees it.';
+  }
+
+  @override
+  String get pfcPhotoLaterButton => 'Add your photo';
+
+  @override
+  String get pfcAskPhotoLaterBody =>
+      'Add it here: it reaches every business you asked.';
+
+  @override
+  String get pfcAskPhotoSent => 'Photo sent to every business you asked.';
+
+  @override
+  String get pfcPhotoCustomerTitle => 'Add your photo';
+
+  @override
+  String get pfcOffersPickup => 'Offers pickup';
+
+  @override
+  String get pfcCarOther => 'Other (type it)';
+
+  @override
+  String get pfcCarTypeMake => 'Type the make';
+
+  @override
+  String get pfcCarTypeModel => 'Type the model';
+
+  @override
+  String get pfcChooseMakeFirst => 'Choose the make first';
+
+  @override
+  String get pfcChooseModelFirst => 'Choose the model first';
+
+  @override
+  String get pfcErrCarMake => 'Choose the make.';
+
+  @override
+  String get pfcErrCarModel => 'Choose the model.';
+
+  @override
+  String get pfcErrCarYear => 'Choose the year.';
+
+  @override
+  String get pfcPickupAddressHint => 'Street, city, state, ZIP';
+
+  @override
+  String get pfcAirOnlyNote =>
+      'By air, businesses take boxes and small items. Barrels and cars go by sea.';
+
+  @override
+  String pfcBoxUpTo(String inches, String cm) {
+    return 'Up to $inches in ($cm cm)';
+  }
+
+  @override
+  String pfcAskPriced(int priced) {
+    String _temp0 = intl.Intl.pluralLogic(
+      priced,
+      locale: localeName,
+      other: '$priced have a price',
+      one: '1 has a price',
+      zero: 'No price yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String askAnswered(int answered) {
+    String _temp0 = intl.Intl.pluralLogic(
+      answered,
+      locale: localeName,
+      other: '$answered businesses have answered',
+      one: '1 business has answered',
+      zero: 'No answer yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pfcClosedDay => 'Closed that day. Pick another day.';
+
+  @override
+  String get pfcFieldRequired => 'Required';
+
+  @override
+  String get pfcYourBusiness => 'Your shipping business';
+
+  @override
+  String spkSentRest(String business) {
+    return 'You get the rest of $business’s price here in the app.';
+  }
+
+  @override
+  String get pfcErrCarMakeTyped => 'Type the make.';
+
+  @override
+  String get pfcErrCarModelTyped => 'Type the model.';
+
+  @override
+  String get cwlConsentNote =>
+      'By tapping, you agree to get a WhatsApp message when shipping opens.';
+
+  @override
+  String get cwlChooseAnother => 'Choose another destination';
+
+  @override
+  String get pfcWindowHint => 'Pick a 2-hour window during opening hours.';
+
+  @override
+  String pfcPhoneInternational(String number) {
+    return 'International number: $number';
+  }
+
+  @override
+  String get rctLockLine =>
+      'The number appears when the customer accepts the price';
+
+  @override
+  String get rctNotReachableYet => 'Customer not reachable on WhatsApp yet';
+
+  @override
+  String get rctErrContactHidden =>
+      'Only the customer can accept this price. Their number appears when they do.';
+
+  @override
+  String get dfeOnlyIfAll => 'Only if they send everything';
+
+  @override
+  String get dfeOnlyIfAllHint =>
+      'If they bring less, the price goes back to normal. You can still keep the discount.';
+
+  @override
+  String get dfeBizSendingLess =>
+      'The customer is sending less. The price is back to normal. You can still send a discount.';
+
+  @override
+  String get dfeReceivedTitle =>
+      'The discount was only for everything on the list.';
+
+  @override
+  String get dfeReceivedKept =>
+      'Some items did not come. You kept the discount.';
+
+  @override
+  String get dfeReceivedNormal =>
+      'Some items did not come, so the price is back to normal.';
+
+  @override
+  String get dfeUseNormalPrice => 'Use the normal price';
+
+  @override
+  String get dfeKeepDiscount => 'Keep the discount';
+
+  @override
+  String get dfeForAllLine => 'This price is for everything on your list.';
+
+  @override
+  String get dfeSendingLess => 'Sending less? The price can change.';
+
+  @override
+  String get dfeIWillSendLess => 'I will send less';
+
+  @override
+  String get dfeWhatWillYouSend => 'What will you send?';
+
+  @override
+  String get dfeNotSending => 'Not sending';
+
+  @override
+  String get dfeOneLess => 'One less';
+
+  @override
+  String get dfeOneMore => 'One more';
+
+  @override
+  String get dfeNewPrice => 'New price';
+
+  @override
+  String get dfeDiscountWasForAll =>
+      'The discount was for everything on your list.';
+
+  @override
+  String get dfeKeepOne => 'Keep at least one thing, or tap No thanks below.';
+
+  @override
+  String get dfeSendOnlyThese => 'Send only these';
+
+  @override
+  String get dfeListChanged =>
+      'You changed your list. The discount was for everything, so this is the normal price.';
+
+  @override
+  String get dfeErrSendLessUnavailable =>
+      'This list cannot be changed here. Message the business.';
+
+  @override
+  String get dfeErrNothingChanged => 'Nothing was taken off the list.';
+
+  @override
+  String get dfeErrPriceChanged =>
+      'The price changed. Look at the new price first.';
+
+  @override
+  String get smcWordSea => 'Sea';
+
+  @override
+  String get smcWordAir => 'Air';
+
+  @override
+  String get smcSeaHint => 'Barrels, big boxes and cars';
+
+  @override
+  String get smcAirHint => 'Phones, laptops and small boxes';
+
+  @override
+  String smcGapAir(String country) {
+    return 'We are still vetting businesses that fly to $country.';
+  }
+
+  @override
+  String smcGapSea(String country) {
+    return 'We are still vetting businesses that ship by sea to $country.';
+  }
+
+  @override
+  String get smcOtherWay => 'You can still send it another way:';
+
+  @override
+  String get smcOtherWayToday => 'You can send it another way today:';
+
+  @override
+  String smcNearbyAir(String country) {
+    return 'Fly it to $country instead';
+  }
+
+  @override
+  String smcNearbySea(String country) {
+    return 'Ship it by sea to $country instead';
+  }
+
+  @override
+  String smcNearbyNote(String country) {
+    return 'It arrives in $country. Your receiver collects it there.';
+  }
+
+  @override
+  String smcOtherModeAir(String country) {
+    return 'Send it by air to $country';
+  }
+
+  @override
+  String smcOtherModeSea(String country) {
+    return 'Send it by sea to $country';
+  }
+
+  @override
+  String get smcReviewTitle => 'Check your request';
+
+  @override
+  String get smcTravels => 'Travels';
+
+  @override
+  String get smcByAir => 'By air';
+
+  @override
+  String get smcBySea => 'By sea';
+
+  @override
+  String get smcGoingTo => 'Going to';
+
+  @override
+  String get smcWhatYouSend => 'What you are sending';
+
+  @override
+  String get smcBringIn => 'You bring it in';
+
+  @override
+  String get smcPickupBy => 'The business picks it up';
+
+  @override
+  String get smcChange => 'Change';
+
+  @override
+  String get rfxAskAboutItem => 'Ask about this item';
+
+  @override
+  String get rfxCannotTake => 'We cannot take this';
+
+  @override
+  String get rfxUndo => 'Undo';
+
+  @override
+  String get rfxNotTakenByYou => 'You do not take this item';
+
+  @override
+  String rfxCustomerSays(String words) {
+    return 'The customer says: $words';
+  }
+
+  @override
+  String rfxYouAsked(String question) {
+    return 'You asked: $question';
+  }
+
+  @override
+  String get rfxNoAnswerYet => 'No answer yet';
+
+  @override
+  String rfxCustomerAnswered(String answer) {
+    return 'The customer answered: $answer';
+  }
+
+  @override
+  String get rfxCustomerSentPhoto => 'The customer sent the photo';
+
+  @override
+  String rfxTakenOf(int count, int of) {
+    return 'For $count of $of items. The customer is told which items you do not take.';
+  }
+
+  @override
+  String get rfxNoneTaken =>
+      'You cannot take any item. Use Not for us instead.';
+
+  @override
+  String get rfxDeclineAfterAgreed =>
+      'The customer already agreed. Take the item off when you receive the package, or cancel the request.';
+
+  @override
+  String rfxRaiseTitle(String total) {
+    return 'This price is higher than the one you sent ($total)';
+  }
+
+  @override
+  String get rfxRaiseLede =>
+      'The customer sees the old price, the new price and your reason.';
+
+  @override
+  String get rfxRaiseWhy => 'Why is it higher?';
+
+  @override
+  String get rfxRaiseChoose => 'Choose a reason';
+
+  @override
+  String get rfxRaiseMoreItems => 'More items than I counted';
+
+  @override
+  String get rfxRaiseBigger => 'Bigger or heavier than I thought';
+
+  @override
+  String get rfxRaiseTypo => 'I typed the wrong number';
+
+  @override
+  String get rfxRaiseOther => 'Another reason';
+
+  @override
+  String get rfxRaiseSayWhy => 'Say why';
+
+  @override
+  String get rfxRaiseDetails => 'More details (optional)';
+
+  @override
+  String get rfxRaiseErrRequired =>
+      'The price is higher than the one you sent. Choose why.';
+
+  @override
+  String get rfxRaiseErrInvalid =>
+      'Say why the price is higher, in a few words.';
+
+  @override
+  String get rfxCorrectNote =>
+      'You can correct your price until the customer chooses. A higher price needs a reason.';
+
+  @override
+  String get rfxQuestionLede => 'What do you need to know?';
+
+  @override
+  String get rfxAskWhat => 'What is it?';
+
+  @override
+  String get rfxAskPhoto => 'Send a photo';
+
+  @override
+  String get rfxAskCount => 'How many?';
+
+  @override
+  String get rfxAskSize => 'What size?';
+
+  @override
+  String get rfxOwnWords => 'Your own words (optional)';
+
+  @override
+  String get rfxQuestionHint =>
+      'Goes through Laawol’s WhatsApp, in the customer’s language. Do not write a phone number, link or email.';
+
+  @override
+  String get rfxSendQuestion => 'Send question';
+
+  @override
+  String get rfxQuestionSent => 'Question sent. The answer shows on this item.';
+
+  @override
+  String get rfxErrChooseQuestion => 'Choose a question or write one.';
+
+  @override
+  String get rfxErrQuestionOpen =>
+      'You already asked about this item. Wait for the answer.';
+
+  @override
+  String get rfxErrPieceUnknown =>
+      'That item is not on the request any more. Close this and open it again.';
+
+  @override
+  String get rfxErrAnswerRequired => 'Write your answer.';
+
+  @override
+  String rfxTakes(int count, int of, String names) {
+    return 'Takes $count of $of items. Not: $names.';
+  }
+
+  @override
+  String rfxLeavesOut(String business, String names) {
+    return '$business does not take: $names. This price is for the rest only.';
+  }
+
+  @override
+  String rfxNotTaken(String names) {
+    return 'The business cannot take: $names. This price is for the rest only.';
+  }
+
+  @override
+  String get rfxNotTakenTag => 'Not taken';
+
+  @override
+  String rfxPriceCorrected(String from, String to) {
+    return 'Price corrected: was $from, now $to.';
+  }
+
+  @override
+  String rfxWhy(String reason) {
+    return 'Why: $reason';
+  }
+
+  @override
+  String get rfxSeenMoreItems => 'More items than first counted';
+
+  @override
+  String get rfxSeenBigger => 'Bigger or heavier than first thought';
+
+  @override
+  String get rfxSeenTypo => 'The first price was typed wrong';
+
+  @override
+  String get rfxPhotoSentThanks => 'Photo sent. Thank you.';
+
+  @override
+  String get rfxAddPhoto => 'Add a photo';
+
+  @override
+  String get insPhone => 'Phone';
+
+  @override
+  String get insLaptop => 'Laptop';
+
+  @override
+  String get insTablet => 'Tablet';
+
+  @override
+  String get insElectronics => 'Other electronics';
+
+  @override
+  String get insClothes => 'Clothes';
+
+  @override
+  String get insShoes => 'Shoes';
+
+  @override
+  String get insFood => 'Food';
+
+  @override
+  String get insBeauty => 'Beauty products';
+
+  @override
+  String get insMedicine => 'Medicine';
+
+  @override
+  String get insOther => 'Other';
+
+  @override
+  String get insTitle => 'What is inside?';
+
+  @override
+  String get insTapHint => 'Tap every picture that fits.';
+
+  @override
+  String get insElecTitle => 'Phones and electronics';
+
+  @override
+  String get insElecNote => 'Priced on the price you bought it for.';
+
+  @override
+  String get insHowMany => 'How many?';
+
+  @override
+  String get insPaidOne => 'What price did you buy it for?';
+
+  @override
+  String get insPaidEach => 'What price did you buy one for?';
+
+  @override
+  String get insPaidReal =>
+      'Write the real price you paid. The business can check it.';
+
+  @override
+  String get insPaidLimit =>
+      'If it gets lost, you cannot get back more than this price.';
+
+  @override
+  String get insSeePrice => 'See today’s price';
+
+  @override
+  String get insModelLabel => 'Which one?';
+
+  @override
+  String get insPhoneBrand => 'Which phone?';
+
+  @override
+  String get insPhoneBrandChoose => 'Choose the brand';
+
+  @override
+  String get insPhoneBrandOther => 'Another brand';
+
+  @override
+  String get insPhoneModel => 'Which model?';
+
+  @override
+  String get insPhoneModelChoose => 'Choose the model';
+
+  @override
+  String get insPhoneModelUnknown => 'I don’t know the model';
+
+  @override
+  String get insPhoneModelUnlisted => 'Not in the list';
+
+  @override
+  String get insPhoneTyped => 'Write which phone it is';
+
+  @override
+  String get insPhoneSearch => 'Search';
+
+  @override
+  String get insModelHintLaptop => 'e.g. HP 15';
+
+  @override
+  String get insModelHintTablet => 'e.g. iPad 9';
+
+  @override
+  String get insModelHintElectronics => 'e.g. PlayStation 5';
+
+  @override
+  String get insErrPaid => 'Write the price you paid.';
+
+  @override
+  String get insErrPaidBad => 'Write the price you paid, in dollars.';
+
+  @override
+  String get insCondition => 'New or second hand?';
+
+  @override
+  String get insConditionNew => 'Brand new';
+
+  @override
+  String get insConditionUsed => 'Second hand';
+
+  @override
+  String get insErrCondition => 'Tap new or second hand.';
+
+  @override
+  String get insErrConditionAll =>
+      'Say if each phone or electronic item is new or second hand.';
+
+  @override
+  String get insStateNew => 'new';
+
+  @override
+  String get insStateUsed => 'second hand';
+
+  @override
+  String get insGoodsTitle => 'Everything else';
+
+  @override
+  String get insGoodsNote => 'Weighed when you bring it.';
+
+  @override
+  String get insOtherLabel => 'What is the other thing?';
+
+  @override
+  String get insOtherHint => 'e.g. a rice cooker';
+
+  @override
+  String get insErrOther => 'Say what the other thing is.';
+
+  @override
+  String get insWeightLabel => 'Do you know the weight? (optional)';
+
+  @override
+  String get insWeightHelp =>
+      'If you write it, the business can tell you the price before you come.';
+
+  @override
+  String get insErrEmpty => 'Tap what is inside.';
+
+  @override
+  String get insErrEmptyAll => 'Tap what is inside each package.';
+
+  @override
+  String get insErrInvalid => 'Tap what is inside again.';
+
+  @override
+  String get insErrQuantity => 'Say how many, from 1 to 50.';
+
+  @override
+  String get insErrPaidAll =>
+      'Write the price you paid for each phone or electronic item.';
+
+  @override
+  String get insPackagesTitle => 'Packages';
+
+  @override
+  String get insPackagesNote =>
+      'Tap what is inside each package. You get the business’s price here in the app.';
+
+  @override
+  String get insPackage => 'Package';
+
+  @override
+  String get insAddPackage => 'Add a package';
+
+  @override
+  String get insInside => 'Inside';
+
+  @override
+  String insBought(String name, String price) {
+    return '$name · bought for $price';
+  }
+
+  @override
+  String insBoughtEach(String name, String price) {
+    return '$name · bought for $price each';
+  }
+
+  @override
+  String get insPriceOnValue => 'Price it on the value.';
+
+  @override
+  String insCustomerSays(String weight, String unit) {
+    return 'Customer says about $weight $unit';
+  }
+
+  @override
+  String get insWeighAtDropoff => 'Weigh it at drop-off.';
+
+  @override
+  String get insSeaNote =>
+      'By sea, for a thing that is not a barrel, a box or a car. You get the business’s price here in the app.';
+
+  @override
+  String get insSeaWriteName => 'Write the name of the thing.';
+
+  @override
+  String get insSeaHint => 'e.g. a TV, a generator, a mattress';
+
+  @override
+  String get insPhotoHint =>
+      'A photo, if you can. With a photo the business can give its price faster.';
+
+  @override
+  String get brgAskButton => 'Ask for a better price';
+
+  @override
+  String get brgSheetTitle => 'Ask for a better price';
+
+  @override
+  String get brgFieldLabel => 'What price would work for you?';
+
+  @override
+  String get brgSend => 'Send';
+
+  @override
+  String get brgSentDone => 'Sent. The business will answer.';
+
+  @override
+  String brgWaiting(String amount) {
+    return 'You asked for $amount. Waiting for the business.';
+  }
+
+  @override
+  String brgWas(String was, String now) {
+    return 'Was $was, now $now';
+  }
+
+  @override
+  String get brgBest => 'This is their best price.';
+
+  @override
+  String get brgTooLate =>
+      'Too late to bargain. You can still choose this price.';
+
+  @override
+  String get brgErrUsed =>
+      'You already asked this business for a better price.';
+
+  @override
+  String get brgErrNotLower => 'Type a price lower than the one shown.';
+
+  @override
+  String get brgErrTooLow => 'That is too low. Try a higher price.';
+
+  @override
+  String get brgErrOff => 'This business does not take price requests.';
+
+  @override
+  String get brgErrLate =>
+      'Too late to bargain. You can still choose this price.';
+
+  @override
+  String get brgErrNoPrice => 'There is no price to bargain on yet.';
+
+  @override
+  String get brgErrAgreed => 'You already chose this price.';
+
+  @override
+  String get brgErrAnswered => 'This request was already answered.';
+
+  @override
+  String get brgErrCounterInvalid =>
+      'Your price must be between the customer’s price and yours.';
+
+  @override
+  String get brgErrSettingInvalid =>
+      'That bargaining setting is not allowed. Pick 5% to 50%.';
+
+  @override
+  String get brgErrAmount => 'Type a price.';
+
+  @override
+  String brgCardTitle(String asked, String from) {
+    return 'The customer asks for $asked (your price $from)';
+  }
+
+  @override
+  String brgYes(String amount) {
+    return 'Yes, $amount';
+  }
+
+  @override
+  String get brgCounterButton => 'I can do …';
+
+  @override
+  String get brgCounterTitle => 'I can do';
+
+  @override
+  String get brgCounterField => 'Your price';
+
+  @override
+  String brgCounterRange(String low, String high) {
+    return 'Between $low and $high';
+  }
+
+  @override
+  String get brgBestButton => 'This is my best price';
+
+  @override
+  String get brgAnswerSent => 'Answer sent.';
+
+  @override
+  String brgYouSaidYes(String amount) {
+    return 'You said yes: $amount';
+  }
+
+  @override
+  String brgYouOffered(String amount) {
+    return 'You offered $amount';
+  }
+
+  @override
+  String get brgYouSaidBest => 'You said this is your best price.';
+
+  @override
+  String get brgSettingTitle => 'Bargaining';
+
+  @override
+  String get brgSettingNote => 'Customers can ask you for a lower price.';
+
+  @override
+  String get brgPercentLabel => 'Customers may ask for up to';
+
+  @override
+  String brgPercentItem(int percent) {
+    return '$percent% off';
+  }
+
+  @override
+  String get brgNotice =>
+      'Customers can now ask you for up to 10% off. Change it or switch it off here.';
+
+  @override
+  String get brgNoticeDismiss => 'Got it';
+
+  @override
+  String get brgErrNone => 'Nothing was asked on this request.';
+
+  @override
+  String brgTooLowTry(String business) {
+    return 'That is too low for $business. Try a higher price.';
+  }
+
+  @override
+  String brgTriesLeft(int n) {
+    return '$n tries left';
+  }
+
+  @override
+  String get brgTryLeftOne => '1 try left';
+
+  @override
+  String brgTooLowClosed(String business, String price) {
+    return 'That is too low for $business. You can still choose their price of $price.';
+  }
+
+  @override
+  String brgAskNote(String business) {
+    return 'You can ask $business once. If they do not answer, their price stays and you can still choose it.';
+  }
+
+  @override
+  String get adrPickupLabel => 'Pickup address';
+
+  @override
+  String get adrSearchHint => 'Start typing your address';
+
+  @override
+  String get adrUseCurrentLocation => 'Use my current location';
+
+  @override
+  String get adrEnterYourself => 'Enter the address yourself';
+
+  @override
+  String get adrChange => 'Change';
+
+  @override
+  String get adrAptLabel => 'Apt, suite, floor (optional)';
+
+  @override
+  String get adrUnitedStates => 'United States';
+
+  @override
+  String get adrNoSuggestions =>
+      'No suggestions right now. You can type the address.';
+
+  @override
+  String get adrNeedsNumber => 'Add the building number.';
+
+  @override
+  String get adrStreetLabel => 'Street address';
+
+  @override
+  String get adrCityLabel => 'City';
+
+  @override
+  String get adrStateLabel => 'State';
+
+  @override
+  String get adrZipLabel => 'ZIP code';
+
+  @override
+  String get adrCountryLabel => 'Country';
+
+  @override
+  String get adrLocating => 'Getting your location...';
+
+  @override
+  String get adrSearchInstead => 'Search for your address instead';
+
+  @override
+  String get adrSuggestionsLabel => 'Address suggestions';
+
+  @override
+  String get rvmTheCompany => 'the company';
+
+  @override
+  String rvmTalkWith(String business) {
+    return 'Talk with $business';
+  }
+
+  @override
+  String get rvmBusinessTitle => 'Messages with the customer';
+
+  @override
+  String get rvmTypeHint => 'Type a message';
+
+  @override
+  String get rvmHoldToTalk => 'Hold to talk';
+
+  @override
+  String get rvmSlideCancel => 'Slide to cancel';
+
+  @override
+  String get rvmLetGoSend => 'Let go to send · up to 5:00';
+
+  @override
+  String get rvmVoiceExpired => 'Voice message (expired)';
+
+  @override
+  String rvmOnlyYouAnd(String business) {
+    return 'Only you and $business see this.';
+  }
+
+  @override
+  String get rvmPhoneHidden =>
+      'Your phone number stays hidden until you choose a business.';
+
+  @override
+  String rvmChoseClosed(String business) {
+    return 'You chose $business. This conversation is closed. You can still read it.';
+  }
+
+  @override
+  String get rvmClosedSupport =>
+      'This conversation is closed. A problem? Contact Laawol Support';
+
+  @override
+  String get rvmContactSupport => 'Contact Laawol Support';
+
+  @override
+  String get rvmClosedBusiness =>
+      'This conversation is closed. You can still read it.';
+
+  @override
+  String get rvmMicBlocked => 'Allow the microphone to send a voice message.';
+
+  @override
+  String rvmSentBy(String name) {
+    return 'Sent by $name';
+  }
+
+  @override
+  String get rvmNewFromCustomer => 'New message from the customer';
+
+  @override
+  String get rvmSend => 'Send';
+
+  @override
+  String get rvmEmpty => 'No messages yet. Say hello.';
+
+  @override
+  String get rvmErrClosed => 'This conversation is closed.';
+
+  @override
+  String get rvmErrEmpty => 'Type a message first.';
+
+  @override
+  String get rvmErrTooLong =>
+      'That message is too long. Keep it under 1,000 characters.';
+
+  @override
+  String get rvmErrVoiceShort =>
+      'That voice message is too short. Hold the microphone a little longer.';
+
+  @override
+  String get rvmErrVoiceLong =>
+      'That voice message is too long. The limit is 5:00.';
+
+  @override
+  String get rvmErrNotAllowed => 'You cannot send messages on this request.';
+
+  @override
+  String get phaSignInIntroText =>
+      'We\'ll send a 6-digit code to this number by text message.';
+
+  @override
+  String get phaSendByWhatsApp => 'Send it on WhatsApp instead';
+
+  @override
+  String get phaSlowError => 'This is taking too long. Try the other way.';
+
+  @override
+  String get phaUseNewestCode => 'Use the newest code.';
+
+  @override
+  String get phaWhatsAppFailedNote =>
+      'The WhatsApp message did not arrive, so we\'ll send it by text.';
+
+  @override
+  String waWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count customers waiting',
+      one: '1 customer waiting',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String waWaitingCard(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count customers waiting for your reply',
+      one: '1 customer waiting for your reply',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pfsAnotherCountry => 'Another country';
+
+  @override
+  String get pfsChangeCountry => 'Change the country';
+
+  @override
+  String get rqcTitle => 'Quick check';
+
+  @override
+  String get rqcSendAnyway => 'Send anyway';
+
+  @override
+  String get rqcMustAnswer => 'Answer the question to send.';
+
+  @override
+  String get rqcNo => 'No';
+
+  @override
+  String get rqcAskPhone => 'Is this a phone?';
+
+  @override
+  String get rqcYesPhone => 'Yes, a phone';
+
+  @override
+  String get rqcAskLaptop => 'Is this a laptop?';
+
+  @override
+  String get rqcYesLaptop => 'Yes, a laptop';
+
+  @override
+  String get rqcAskTablet => 'Is this a tablet?';
+
+  @override
+  String get rqcYesTablet => 'Yes, a tablet';
+
+  @override
+  String get rqcAskTv => 'Is this a TV?';
+
+  @override
+  String get rqcYesTv => 'Yes, a TV';
+
+  @override
+  String get rqcAskElectronic => 'Is this electronic?';
+
+  @override
+  String get rqcYes => 'Yes';
+
+  @override
+  String get rqcYesAnotherDevice => 'Yes, another device';
+
+  @override
+  String get rqcAskClothes => 'Are these clothes?';
+
+  @override
+  String get rqcYesClothes => 'Yes, clothes';
+
+  @override
+  String get rqcAskShoes => 'Are these shoes?';
+
+  @override
+  String get rqcYesShoes => 'Yes, shoes';
+
+  @override
+  String get rqcAskFood => 'Is this food?';
+
+  @override
+  String get rqcYesFood => 'Yes, food';
+
+  @override
+  String get rqcAskMedicine => 'Is this medicine?';
+
+  @override
+  String get rqcYesMedicine => 'Yes, medicine';
+
+  @override
+  String get rqcAskBeauty => 'Are these beauty products?';
+
+  @override
+  String get rqcYesBeauty => 'Yes, beauty products';
+
+  @override
+  String get rqcAskBarrel => 'Is this a barrel?';
+
+  @override
+  String get rqcYesBarrel => 'Yes, a barrel';
+
+  @override
+  String get rqcAskBox => 'Is this a box?';
+
+  @override
+  String get rqcYesBox => 'Yes, a box';
+
+  @override
+  String get rqcAskCar => 'Is this a car?';
+
+  @override
+  String get rqcYesCar => 'Yes, a car';
+
+  @override
+  String get hbnAskTitle => 'Get your prices';
+
+  @override
+  String get hbnAskText =>
+      'Laawol sends your request to approved shipping companies. They answer with a price. You see their name with their price.';
+
+  @override
+  String get hbnSignInLine =>
+      'Have an account? Sign in to choose the companies.';
+
+  @override
+  String get hbnAsking =>
+      'We are asking for your prices. You will get a notification as soon as one arrives.';
+
+  @override
+  String get hbnChoosePrice => 'Choose the price you want.';
+
+  @override
+  String hbnFirstPrice(String price) {
+    return 'A first price is in: $price';
+  }
+
+  @override
+  String get hbnNoPriceYet => 'No price yet';
+
+  @override
+  String get hbnCompany => 'A company';
+
+  @override
+  String get hbnLeftCars => 'This price is for the packages only, not the car.';
+
+  @override
+  String get hbnLeftPackages =>
+      'This price is for the car only, not the packages.';
+
+  @override
+  String hbnChooseUntil(String day) {
+    return 'You can choose until $day.';
+  }
+
+  @override
+  String get hbnChooseCompanies => 'Choose the companies';
+
+  @override
+  String get hbnTodayPrices =>
+      'These are today’s prices. Items that are weighed get their final price at the counter.';
+
+  @override
+  String get hbnPriceAfterSend => 'You see the price after you send';
+
+  @override
+  String get hbnItemsIntro =>
+      'Add each thing you will hand over. You see the prices after you send.';
+
+  @override
+  String get hbnItemsIntroBarrel =>
+      'Add each thing you will hand over. If a price is not shown, you get it after you send.';
+
+  @override
+  String get hbnPickupFee =>
+      'The pickup fee depends on the address. You see it with your price.';
+
+  @override
+  String get hbnNobodyThatWay =>
+      'No company takes it that way. Choose the other way, or go back and change the items.';
+
+  @override
+  String get hbnNobodyPicksUp =>
+      'No company picks up at that address. Try another address, or bring it in.';
+
+  @override
+  String get hbnErrNobody =>
+      'We are working on it. No company can take this yet. Try another way to send it, or another country.';
+
+  @override
+  String get hbnNoPricesBody =>
+      'No price came this time. Ask again, or start a new request.';
+
+  @override
+  String get hbnAgainHint => 'Sends the same request again. Nothing to retype.';
+
+  @override
+  String get hbnPriceRequest => 'Price request';
+
+  @override
+  String get hbnOpenToAccept => 'Open your request to accept this price.';
+
+  @override
+  String hbnYourPrice(String price) {
+    return 'Your price: $price';
+  }
+
+  @override
+  String get hbnStepAccept =>
+      'You accept the price. Open your request and say yes. Nothing is agreed before that.';
+
+  @override
+  String get hbnSeeYourPrice => 'See your price';
+
+  @override
+  String get pointsHowEarnShort => 'Earn points';
+
+  @override
+  String get pointsHowStepSend => 'Send with Laawol';
+
+  @override
+  String get pointsHowStepDelivered => 'Delivered and paid';
+
+  @override
+  String get pointsHowStepEarn => '1 point for every \$1';
+
+  @override
+  String get pointsHowExample => 'You pay \$240';
+
+  @override
+  String get pointsHowExamplePts => '+240 points';
+
+  @override
+  String get pointsHowNeverDown => 'Your level never goes down';
+
+  @override
+  String get pointsHowBonusProfile => 'Finish your profile';
+
+  @override
+  String get pointsHowBonusReview => 'Rate the company';
+
+  @override
+  String get pointsHowBadgesToUnlock => 'Badges to unlock';
+
+  @override
+  String get pointsHowMore => 'More';
+
+  @override
+  String get pointsHowLess => 'Less';
+
+  @override
+  String get pointsInviteVerifyPhone => 'Confirm my phone number';
+
+  @override
+  String toUsBizRoute(String country) {
+    return '$country → USA';
+  }
+
+  @override
+  String get toUsBizStartedBySender => 'Started by: sender';
+
+  @override
+  String get toUsBizStartedByReceiver => 'Started by: receiver';
+
+  @override
+  String get toUsBizPaysSender => 'Pays: sender';
+
+  @override
+  String get toUsBizPaysReceiver => 'Pays: receiver';
+
+  @override
+  String toUsBizLivesIn(String place) {
+    return 'Lives in $place';
+  }
+
+  @override
+  String toUsBizLivesFar(String city) {
+    return 'Lives far from $city';
+  }
+
+  @override
+  String get toUsBizAskedMail => 'Asked: mail it on';
+
+  @override
+  String toUsBizAskedPickup(String city) {
+    return 'Asked: pick up in $city';
+  }
+
+  @override
+  String toUsBizPickUpIn(String city) {
+    return 'Pick up in $city';
+  }
+
+  @override
+  String get toUsBizMailItOn => 'Mail it on';
+
+  @override
+  String get toUsBizReceiver => 'Receiver';
+
+  @override
+  String get toUsBizWhoPays => 'Who pays?';
+
+  @override
+  String get toUsBizReceiverUsa => 'Receiver in the USA';
+
+  @override
+  String get toUsBizSenderGuinea => 'Sender in Guinea';
+
+  @override
+  String get toUsBizAirPrice => 'Air price';
+
+  @override
+  String get toUsBizPriceComing => 'Price coming';
+
+  @override
+  String get toUsBizReceiverPaysMailing => 'The receiver pays the mailing.';
+
+  @override
+  String toUsBizAfterArrival(String city) {
+    return 'After arrival in $city';
+  }
+
+  @override
+  String get toUsBizMailPrice => 'Mailing price (USD)';
+
+  @override
+  String get toUsBizMailPriceNote => 'Mailing price (receiver pays)';
+
+  @override
+  String toUsBizTellWhere(String name) {
+    return 'Tell $name where to bring it';
+  }
+
+  @override
+  String get toUsBizTheSender => 'the sender';
+
+  @override
+  String get toUsBizShare => 'Share on WhatsApp';
+
+  @override
+  String get toUsBizActHandover => 'Pickup or mailing chosen';
+
+  @override
+  String get toUsBizSettings => 'Route settings';
+
+  @override
+  String get toUsBizRouteOn => 'Route on';
+
+  @override
+  String get toUsBizWeShip => 'We ship from Guinea to the USA by air';
+
+  @override
+  String get toUsBizOffice => 'Office in Conakry';
+
+  @override
+  String get toUsBizOfficeName => 'Office name';
+
+  @override
+  String get toUsBizAddress => 'Address';
+
+  @override
+  String get toUsBizPhone => 'Phone';
+
+  @override
+  String get toUsBizArrival => 'Arrival city';
+
+  @override
+  String get toUsBizState => 'State';
+
+  @override
+  String get toUsBizCity => 'City';
+
+  @override
+  String get toUsBizChooseState => 'Choose the state';
+
+  @override
+  String get toUsBizChooseCity => 'Choose the city';
+
+  @override
+  String get toUsBizOtherCity => 'Other city';
+
+  @override
+  String get toUsBizTypeCity => 'Type the city';
+
+  @override
+  String get toUsBizAirPrices => 'Air prices';
+
+  @override
+  String get toUsBizOfficeHours => 'Office hours';
+
+  @override
+  String get toUsBizOptional => 'Optional';
+
+  @override
+  String get toUsBizByLaawol => 'Set up by Laawol';
+
+  @override
+  String get toUsBizSaved => 'Saved.';
+
+  @override
+  String get toUsBizErrAddress => 'Enter your office address in Conakry.';
+
+  @override
+  String get toUsBizErrPhone => 'Enter the office phone with its country code.';
+
+  @override
+  String get toUsBizErrCity => 'Enter the US city where packages arrive.';
+
+  @override
+  String get toUsBizErrState => 'Choose the US state where packages arrive.';
+
+  @override
+  String get toUsBizErrHandover => 'Choose pickup or mail it on.';
+
+  @override
+  String get toUsBizErrMailPrice =>
+      'Enter a mailing price between \$0 and \$10,000.';
+
+  @override
+  String get toUsBizErrNotToUs =>
+      'This request is not a Guinea to USA request.';
+
+  @override
+  String get toUsFormFromUsa => 'From the USA to Africa';
+
+  @override
+  String get toUsFormFromUsaLine => 'By sea or plane';
+
+  @override
+  String toUsFormFromOrigin(String id, String origin) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'guinea': 'From Guinea to the USA',
+      'other': 'From $origin to the USA',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get toUsFormPlaneOnly => 'By plane only';
+
+  @override
+  String get toUsFormNothingNow => 'Nothing to pay now.';
+
+  @override
+  String get toUsFormWho => 'Who are you?';
+
+  @override
+  String toUsFormIamIn(String origin) {
+    return 'I am in $origin';
+  }
+
+  @override
+  String get toUsFormIamUsa => 'I am in the USA';
+
+  @override
+  String get toUsFormISend => 'I send the package';
+
+  @override
+  String get toUsFormIReceive => 'I receive the package';
+
+  @override
+  String toUsFormYouSendFrom(String origin) {
+    return 'You send from $origin';
+  }
+
+  @override
+  String toUsFormPersonIn(String origin) {
+    return 'The person in $origin';
+  }
+
+  @override
+  String get toUsFormYouSend => 'You send';
+
+  @override
+  String get toUsFormPersonSends => 'This person sends';
+
+  @override
+  String get toUsFormYourName => 'Your name';
+
+  @override
+  String get toUsFormTheirName => 'Their name';
+
+  @override
+  String get toUsFormYourWhatsApp => 'Your WhatsApp number';
+
+  @override
+  String get toUsFormTheirWhatsApp => 'Their WhatsApp number';
+
+  @override
+  String get toUsFormYouReceiveUsa => 'You receive in the USA';
+
+  @override
+  String get toUsFormPersonUsa => 'The person in the USA';
+
+  @override
+  String get toUsFormYourPhone => 'Your phone';
+
+  @override
+  String get toUsFormTheirPhone => 'Their phone';
+
+  @override
+  String toUsFormArrives(String city) {
+    return 'It arrives in $city.';
+  }
+
+  @override
+  String get toUsFormState => 'State';
+
+  @override
+  String get toUsFormCity => 'City';
+
+  @override
+  String get toUsFormChoose => 'Choose';
+
+  @override
+  String get toUsFormSearch => 'Search';
+
+  @override
+  String get toUsFormOtherCity => 'Other city';
+
+  @override
+  String get toUsFormTypeCity => 'Type the city';
+
+  @override
+  String get toUsFormStreet => 'Street (optional)';
+
+  @override
+  String get toUsFormApartment => 'Apt, suite, floor (optional)';
+
+  @override
+  String get toUsFormZip => 'ZIP code (optional)';
+
+  @override
+  String toUsFormFarMe(String city) {
+    return 'You live far from $city. How do you get it?';
+  }
+
+  @override
+  String toUsFormFarThem(String city) {
+    return 'They live far from $city. How do they get it?';
+  }
+
+  @override
+  String toUsFormWishPickupMe(String city) {
+    return 'I pick it up in $city';
+  }
+
+  @override
+  String toUsFormWishPickupThem(String city) {
+    return 'Picked up in $city';
+  }
+
+  @override
+  String get toUsFormWishPickupLine => 'At the business’s office';
+
+  @override
+  String get toUsFormWishMailMe => 'Mail it to me';
+
+  @override
+  String get toUsFormWishMailThem => 'Mailed to their home';
+
+  @override
+  String get toUsFormWishMailPayMe => 'You pay the mailing';
+
+  @override
+  String get toUsFormWishMailPayThem => 'The receiver pays the mailing';
+
+  @override
+  String get toUsFormWhoPays => 'Who pays?';
+
+  @override
+  String get toUsFormIPay => 'I pay';
+
+  @override
+  String get toUsFormOtherPays => 'The other person pays';
+
+  @override
+  String get toUsFormPayBusiness => 'You pay the business, not Laawol.';
+
+  @override
+  String get toUsFormMailingPayer => 'The receiver pays the mailing.';
+
+  @override
+  String get toUsFormInside => 'What’s inside?';
+
+  @override
+  String get toUsFormBox => 'Box';
+
+  @override
+  String get toUsFormBag => 'Bag';
+
+  @override
+  String get toUsFormFood => 'Food';
+
+  @override
+  String get toUsFormDocuments => 'Documents';
+
+  @override
+  String get toUsFormWhatIsIt => 'What is it?';
+
+  @override
+  String get toUsFormWeight => 'How heavy is it all together?';
+
+  @override
+  String get toUsFormSetPrices => 'Items with a set price';
+
+  @override
+  String get toUsFormPhotosHint =>
+      'Optional, up to 5 photos. Only the business sees them.';
+
+  @override
+  String get toUsFormPaidTitle => 'What did you pay for it?';
+
+  @override
+  String get toUsFormPaidWhy =>
+      'The business prices electronics on what they cost.';
+
+  @override
+  String get toUsFormPaidOne => 'Purchase price';
+
+  @override
+  String get toUsFormPaidEach => 'Price for one';
+
+  @override
+  String get toUsFormCurrency => 'Currency';
+
+  @override
+  String get toUsFormPaidBad => 'Write the price with numbers only.';
+
+  @override
+  String get toUsFormWhichOne => 'Which one?';
+
+  @override
+  String get toUsFormPickBusiness => 'Pick a business';
+
+  @override
+  String get toUsFormPriceComing => 'Price coming';
+
+  @override
+  String get toUsFormACompany => 'A company';
+
+  @override
+  String get toUsFormLastLook => 'Last look';
+
+  @override
+  String get toUsFormByPlane => 'By plane';
+
+  @override
+  String get toUsFormRole => 'Your role';
+
+  @override
+  String get toUsFormSender => 'Sender';
+
+  @override
+  String get toUsFormReceiver => 'Receiver';
+
+  @override
+  String get toUsFormTheSender => 'The sender';
+
+  @override
+  String get toUsFormTheReceiver => 'The receiver';
+
+  @override
+  String get toUsFormContents => 'Contents';
+
+  @override
+  String get toUsFormEdit => 'Edit';
+
+  @override
+  String toUsFormPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '$count photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get toUsFormNothingPayBusiness =>
+      'Nothing to pay now. You pay the business, not Laawol.';
+
+  @override
+  String get toUsFormUploading => 'Uploading photos...';
+
+  @override
+  String get toUsFormSending => 'Sending request...';
+
+  @override
+  String get toUsFormSend => 'Send';
+
+  @override
+  String get toUsFormNext => 'What happens next';
+
+  @override
+  String get toUsFormNext1 => 'The company sends you its price.';
+
+  @override
+  String get toUsFormNext2 => 'You say yes.';
+
+  @override
+  String get toUsFormNext3 => 'We show you where to bring the package.';
+
+  @override
+  String get toUsFormMaps => 'Open in Maps';
+
+  @override
+  String get toUsFormCallOffice => 'Call the office';
+
+  @override
+  String get toUsFormShare => 'Send the address on WhatsApp';
+
+  @override
+  String toUsFormTellSender(String sender, String place) {
+    return 'Tell $sender to bring the package to $place.';
+  }
+
+  @override
+  String toUsFormBringIt(String place) {
+    return 'Bring the package to $place. They will call you.';
+  }
+
+  @override
+  String get toUsFormWhereToBring => 'Where to bring the package';
+
+  @override
+  String toUsFormShareText(String place) {
+    return 'Bring the package to $place.';
+  }
+
+  @override
+  String toUsFormShareTextCode(String place, String code) {
+    return 'Bring the package to $place. Request $code.';
+  }
+
+  @override
+  String get toUsFormCopyCode => 'Copy code';
+
+  @override
+  String get toUsFormCopied => 'Copied';
+
+  @override
+  String toUsFormAboutKg(String kg) {
+    return 'About $kg kg';
+  }
+
+  @override
+  String toUsFormAboutKgSmall(String kg) {
+    return 'about $kg kg';
+  }
+
+  @override
+  String toUsFormWishPickup(String city) {
+    return 'Pick up in $city';
+  }
+
+  @override
+  String toUsFormWishMail(String place) {
+    return 'Mailed to $place';
+  }
+
+  @override
+  String toUsFormRoute(String origin) {
+    return '$origin → USA';
+  }
+
+  @override
+  String toUsFormMarkOffice(String city) {
+    return 'Brought to the office in $city';
+  }
+
+  @override
+  String get toUsFormMarkPlane => 'On the plane';
+
+  @override
+  String toUsFormMarkArrived(String city) {
+    return 'Arrived in $city';
+  }
+
+  @override
+  String toUsFormMarkPickedUp(String city) {
+    return 'Picked up in $city';
+  }
+
+  @override
+  String get toUsFormMarkMailedYou => 'Mailed to you';
+
+  @override
+  String get toUsFormMarkMailedThem => 'Mailed to the receiver';
+
+  @override
+  String get toUsFormMailing => 'Mailing';
+
+  @override
+  String get toUsFormAirPrice => 'Air price';
+
+  @override
+  String get toUsFormDropoffPhoto => 'Photo of the drop-off';
+
+  @override
+  String get toUsFormErrStartedBy => 'Say who you are.';
+
+  @override
+  String get toUsFormErrPayer => 'Say who pays.';
+
+  @override
+  String get toUsFormErrCity => 'Enter the city.';
+
+  @override
+  String get toUsFormErrState => 'Choose the state.';
+
+  @override
+  String get toUsFormErrZip => 'Enter 5 numbers.';
+
+  @override
+  String get toUsFormErrWish => 'Choose how it reaches the receiver.';
+
+  @override
+  String get toUsFormErrRoute => 'This business does not fly from Guinea now.';
+
+  @override
+  String get toUsFormErrAsk => 'Choose one business.';
+
+  @override
+  String get toUsFormErrUpdate => 'Update the app to see this.';
+
+  @override
+  String get toUsFormErrOrigin => 'Go back and send again.';
+
+  @override
+  String get toUsFormWeightType => 'Or type the kilos';
+
+  @override
+  String get toUsFormWeightDontKnow => 'I don’t know';
+
+  @override
+  String get toUsFormWeightWillWeigh => 'The business will weigh it.';
+
+  @override
+  String get toUsFormWeightUnknown => 'Weight not known';
+
+  @override
+  String get toUsFormErrWeight => 'Say how heavy it is, or tap I don’t know.';
+
+  @override
+  String get toUsFormTapContents =>
+      'Now tap what is in it too: clothes, food, a phone…';
+
+  @override
+  String get toUsFormSendPackage => 'Send a package';
+
+  @override
+  String get toUsFormErrName => 'Enter the name.';
+
+  @override
+  String get toUsFormErrPhone => 'Enter the number.';
+
+  @override
+  String get toUsBizNoWeight => 'The customer did not give the weight.';
+
+  @override
+  String get kgModePerKg => 'Price per kg';
+
+  @override
+  String get kgModeOne => 'One price';
+
+  @override
+  String get kgModeQuestion => 'How do you price it?';
+
+  @override
+  String get kgPricedByWeight => 'Priced by weight';
+
+  @override
+  String get kgPricedBelow => 'Priced below';
+
+  @override
+  String get kgWeightGiven => 'Weight the customer gave';
+
+  @override
+  String get kgWeightUnknown => 'Weight not known';
+
+  @override
+  String get kgYourPrice => 'Your price per kg';
+
+  @override
+  String get kgPerKg => 'per kg';
+
+  @override
+  String kgPriceFor(String item) {
+    return 'Price for: $item';
+  }
+
+  @override
+  String get kgLowerSwitch => 'Lower price for more kilos';
+
+  @override
+  String get kgFrom => 'From';
+
+  @override
+  String get kgCustomerReads => 'The customer reads';
+
+  @override
+  String kgEach(String money) {
+    return '$money per kg';
+  }
+
+  @override
+  String kgLowerLine(String weight, String money) {
+    return 'From $weight: $money per kg';
+  }
+
+  @override
+  String kgExample(String first, String second) {
+    return 'Example: $first, $second';
+  }
+
+  @override
+  String kgWeightAt(String weight, String money) {
+    return '$weight at $money';
+  }
+
+  @override
+  String get kgRemember => 'Remember my price for next time';
+
+  @override
+  String kgTotalIf(String weight) {
+    return 'Total if it is $weight';
+  }
+
+  @override
+  String get kgEstimatedTotal => 'Estimated total';
+
+  @override
+  String get kgErrUnavailable =>
+      'A price per kg works only for things sent by plane that go on the scale.';
+
+  @override
+  String get kgErrPrice =>
+      'Enter your price per kg: numbers only, up to \$1,000.';
+
+  @override
+  String get kgErrLower =>
+      'Enter from how many kilos, and the lower price per kg.';
+
+  @override
+  String get kgErrLowerNotLower =>
+      'The price for more kilos must be lower than your price per kg.';
+
+  @override
+  String get kgErrDevices => 'Enter the price for each phone or device.';
+
+  @override
+  String get kgWeighUnknown =>
+      'The company weighs your bag, then you know the total.';
+
+  @override
+  String get kgWeighKnown =>
+      'The company weighs your bag. The final price comes after.';
+
+  @override
+  String get kgSameAnyWeight => 'Same price for any weight';
+
+  @override
+  String kgIfItIs(String weight) {
+    return 'If it is $weight';
+  }
+
+  @override
+  String get kgTotalForYourWeight => 'Total for your weight';
+
+  @override
+  String get kgOtherItems => 'Other items and pickup';
+
+  @override
+  String kgIncludeDevices(String money) {
+    return 'These totals include $money for the devices';
+  }
+
+  @override
+  String kgIncludeDevice(String money) {
+    return 'These totals include $money for the phone or device';
+  }
+
+  @override
+  String kgIncludeFixed(String money) {
+    return 'These totals include $money that does not change with the weight';
+  }
+
+  @override
+  String get kgOlderDevices => 'Phone or device';
+
+  @override
+  String get kgByWeight => 'By weight';
+
+  @override
+  String get kgPriceLabel => 'Price';
+
+  @override
+  String get insErrModel => 'Choose or write the brand and model.';
+
+  @override
+  String get insErrModelAll =>
+      'Write the brand and model of each phone, tablet or laptop.';
+
+  @override
+  String get toUsFormWhere => 'Where are you now?';
+
+  @override
+  String get toUsFormIHaveIt => 'I have the package';
+
+  @override
+  String get toUsFormSomeoneSends => 'Someone is sending it to me';
+
+  @override
+  String get abWhenTitle => 'When do you need it?';
+
+  @override
+  String get abNoRush => 'No rush';
+
+  @override
+  String get abByDate => 'By a date';
+
+  @override
+  String get abPickDate => 'Choose the date';
+
+  @override
+  String get abNewYear => 'Before New Year';
+
+  @override
+  String get abKorite => 'Before Korité';
+
+  @override
+  String get abTabaski => 'Before Tabaski';
+
+  @override
+  String abAboutDate(String date) {
+    return 'about $date';
+  }
+
+  @override
+  String get abSeaSoon => 'Sea usually takes 4 to 8 weeks. Air is faster.';
+
+  @override
+  String get abSwitchAir => 'Switch to Air';
+
+  @override
+  String get abAirSoon =>
+      'This is very soon. The companies will tell you if they can.';
+
+  @override
+  String get abNeededByLabel => 'Needed by';
+
+  @override
+  String abArrivesAbout(String range) {
+    return 'Arrives about $range';
+  }
+
+  @override
+  String get abEstimate => 'Estimate, not a promise';
+
+  @override
+  String abCanYes(String date) {
+    return 'Can arrive by $date';
+  }
+
+  @override
+  String abCanMaybe(String date) {
+    return 'Maybe by $date';
+  }
+
+  @override
+  String abCanNo(String date) {
+    return 'Too late for $date';
+  }
+
+  @override
+  String abNeedsByDays(String date, String days) {
+    return 'Needs it by $date ($days days)';
+  }
+
+  @override
+  String abNeedsByOne(String date) {
+    return 'Needs it by $date (1 day)';
+  }
+
+  @override
+  String abNeedsByToday(String date) {
+    return 'Needs it by $date (today)';
+  }
+
+  @override
+  String abNeedsByLate(String date) {
+    return 'Needs it by $date (late)';
+  }
+
+  @override
+  String get abArrivesIn => 'Arrives in about';
+
+  @override
+  String get abFromDropoff => 'counting from drop-off';
+
+  @override
+  String get abChoose => 'Choose';
+
+  @override
+  String abDaysRange(String from, String to) {
+    return '$from–$to days';
+  }
+
+  @override
+  String abWeeksRange(String from, String to) {
+    return '$from–$to weeks';
+  }
+
+  @override
+  String get abArrivesRequired => 'Choose when it arrives';
+
+  @override
+  String abCanItTitle(String date) {
+    return 'Can it arrive by $date?';
+  }
+
+  @override
+  String get abYes => 'Yes';
+
+  @override
+  String get abMaybe => 'Maybe';
+
+  @override
+  String get abTooLate => 'Too late';
+
+  @override
+  String get sqsListen => 'Listen';
+
+  @override
+  String get sqsStop => 'Stop';
+
+  @override
+  String get sqsHelpWhatsApp => 'Need help? Message us on WhatsApp';
+
+  @override
+  String get sqsItemsLine => 'Tap a picture. Tap + for one more.';
+
+  @override
+  String get sqsItemsSpeech => 'Tap a picture. Tap plus for one more.';
+
+  @override
+  String get sqsSending => 'You are sending:';
+
+  @override
+  String get sqsNothingYet => 'nothing yet';
+
+  @override
+  String get sqsHandoffTitle => 'How does it get to the company?';
+
+  @override
+  String get sqsTapOnePicture => 'Tap one picture.';
+
+  @override
+  String get sqsTapThePicture => 'Tap the picture.';
+
+  @override
+  String get sqsDropOffTitle => 'I drop it off';
+
+  @override
+  String get sqsDropOffNote => 'I bring it to the company\'s office';
+
+  @override
+  String get sqsPickupTitle => 'They pick it up';
+
+  @override
+  String get sqsPickupNote => 'The company comes to my home';
+
+  @override
+  String get sqsNoPickupHere => 'Here, no company picks up yet.';
+
+  @override
+  String get sqsDayAfter => 'You pick the day after this.';
+
+  @override
+  String get sqsPickupScreenTitle => 'Where do they pick it up?';
+
+  @override
+  String get sqsPickupLine => 'Start typing. Then tap your address.';
+
+  @override
+  String get adrUseWhereIAmNow => 'Use where I am now';
+
+  @override
+  String get adrOrTypeIt => 'or type it';
+
+  @override
+  String get sqsCompareTitle => 'Who gets your request?';
+
+  @override
+  String get sqsCompareLine =>
+      'Tap the companies. Each one sends you its price.';
+
+  @override
+  String get sqsCompareOneLine => 'Tap a company.';
+
+  @override
+  String get sqsSendingTo => 'Sending to:';
+
+  @override
+  String get sqsWhenTitle => 'When do you bring it?';
+
+  @override
+  String get sqsWhenPickupTitle => 'When do they pick it up?';
+
+  @override
+  String get sqsWhenLine => 'Tap a day. Then tap a time.';
+
+  @override
+  String get sqsYouBringIt => 'You bring it:';
+
+  @override
+  String get sqsTheyPickItUp => 'They pick it up:';
+
+  @override
+  String get sqsPeopleTitle => 'Who sends? Who receives?';
+
+  @override
+  String get sqsPeopleLine => 'Write the names and phone numbers.';
+
+  @override
+  String sqsEmptyBoxes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count boxes are empty. Fill them, then Send.',
+      one: '1 box is empty. Fill it, then Send.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get tourSkip => 'Skip';
+
+  @override
+  String get tourNext => 'Next';
+
+  @override
+  String get tourStart => 'Start';
+
+  @override
+  String get tourDone => 'Done';
+
+  @override
+  String tourStepOf(int index, int total) {
+    return '$index of $total';
+  }
+
+  @override
+  String get tour1Title => 'One request. Several companies answer.';
+
+  @override
+  String get tour1Line =>
+      'Say one time what you send. Several shipping companies send you their price.';
+
+  @override
+  String get tour2Title => 'You pick the best price.';
+
+  @override
+  String get tour2Line =>
+      'See the prices side by side. You can ask for a lower price.';
+
+  @override
+  String get tour3Title => 'All your packages in one place.';
+
+  @override
+  String get tour3Line =>
+      'Every company, every package, here in the app. News comes on WhatsApp too.';
+
+  @override
+  String get tour4Title => 'Points and help, every time.';
+
+  @override
+  String get tour4Line =>
+      'Each package gives you points. If something goes wrong, Laawol helps you. Always send through Laawol to keep both.';
+
+  @override
+  String get tourSpotSendTitle => 'Tap here to send a package';
+
+  @override
+  String get tourSpotSendLine =>
+      'Barrels, boxes or a car. Prices come back to you.';
+
+  @override
+  String get tourSpotActivityTitle => 'Your packages are here';
+
+  @override
+  String get tourSpotActivityLine =>
+      'Prices, news and photos of every package. Tap Activity.';
+
+  @override
+  String get tourShowAgain => 'Show me how the app works';
 }

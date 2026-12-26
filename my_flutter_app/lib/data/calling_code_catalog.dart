@@ -363,8 +363,29 @@ class CallingCodeCatalog {
     required String nationalNumber,
   }) {
     final codeDigits = callingCode.replaceAll(RegExp(r'\D'), '');
-    final nationalDigits = nationalNumber.replaceAll(RegExp(r'\D'), '');
+    final nationalDigits = withoutTrunkZero(
+      codeDigits,
+      nationalNumber.replaceAll(RegExp(r'\D'), ''),
+    );
     if (codeDigits.isEmpty || nationalDigits.isEmpty) return '';
     return '+$codeDigits$nationalDigits';
+  }
+
+  /// Calling codes whose numbers keep a leading 0 as part of the number
+  /// (Italy and Vatican City, San Marino): never stripped.
+  static const _keepLeadingZero = {'39', '378'};
+
+  /// Drops ONE leading 0 (the national trunk prefix people type at home:
+  /// "076 123 456" in Sierra Leone, "0621..." in Guinea) once a country code
+  /// is chosen: +232 "076123456" -> 23276123456. A number that has no
+  /// leading 0, a US/Canada number (+1) and the codes whose numbers keep
+  /// their 0 are returned as they are. Only ONE 0 goes: "00..." keeps the
+  /// second.
+  static String withoutTrunkZero(String codeDigits, String nationalDigits) {
+    if (codeDigits == '1' || _keepLeadingZero.contains(codeDigits)) {
+      return nationalDigits;
+    }
+    if (nationalDigits.startsWith('0')) return nationalDigits.substring(1);
+    return nationalDigits;
   }
 }

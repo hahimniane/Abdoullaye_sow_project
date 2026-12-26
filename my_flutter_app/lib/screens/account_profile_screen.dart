@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart' as firebase_storage;
@@ -13,6 +14,7 @@ import '../models/platform_access.dart';
 import '../providers/auth_provider.dart';
 import '../services/biometric_lock_service.dart';
 import '../services/inventory.dart' show inventoryAvailable;
+import '../services/points_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/platform_activity_alerts.dart';
 import '../services/staff_activity_alerts.dart';
@@ -27,14 +29,23 @@ import '../utils/root_navigation.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/country_phone_field.dart';
+import '../widgets/points_celebration_dialogs.dart'
+    show refreshAndCelebratePoints;
 import '../widgets/searchable_destination_country_field.dart';
 import '../widgets/whatsapp_widgets.dart' show WhatsAppDisplayNameField;
 import 'phone_verification_screen.dart';
 
 class AccountProfileScreen extends StatefulWidget {
-  const AccountProfileScreen({super.key, this.onBack});
+  const AccountProfileScreen({
+    super.key,
+    this.onBack,
+    this.pointsService = const CallablePointsService(),
+  });
 
   final VoidCallback? onBack;
+
+  /// Read after a save so a completed profile's +50 shows at once.
+  final PointsService pointsService;
 
   @override
   State<AccountProfileScreen> createState() => _AccountProfileScreenState();
@@ -98,7 +109,9 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
     // than with a stand-in word to delete.
     _nameController.text =
         auth.customerName ??
-        (auth.isPhoneOnlyAccount ? (auth.user?.displayName ?? '') : auth.buyerName);
+        (auth.isPhoneOnlyAccount
+            ? (auth.user?.displayName ?? '')
+            : auth.buyerName);
     _phoneController.text = auth.customerPhone ?? '';
     _homeCountry = auth.homeCountryId;
     _preferences = auth.notificationPreferences;
@@ -187,6 +200,11 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
         } catch (error) {
           debugPrint('Push registration skipped after profile save: $error');
         }
+      }
+      // A full profile earns +50 at once: read the points now and cheer
+      // over whatever screen opens next (owner 2026-12-20).
+      if (auth.role == 'customer') {
+        unawaited(refreshAndCelebratePoints(service: widget.pointsService));
       }
       if (!mounted) return;
       showSuccessSnackBar(context, l10n.profileSaved);

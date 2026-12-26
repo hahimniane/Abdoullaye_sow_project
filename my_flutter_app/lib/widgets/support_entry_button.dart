@@ -54,6 +54,7 @@ class _SupportEntryButtonState extends State<SupportEntryButton> {
           relatedCollection: widget.relatedCollection,
           relatedId: widget.relatedId,
           subject: widget.subject,
+          language: Localizations.localeOf(context).languageCode,
           message: message,
         ),
       );

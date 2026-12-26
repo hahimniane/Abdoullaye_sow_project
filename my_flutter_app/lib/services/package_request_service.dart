@@ -7,15 +7,20 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
+import 'package_bargain.dart';
 import 'business_activity_queries.dart'
     show
         packageAskOutcomesSpec,
         packageAsksMineSpec,
         packageRequestsMineSpec,
-        packageRequestsOpenSpec;
+        packageRequestsOpenSpec,
+        packageRequestsStartedSpec;
 import 'business_price_list.dart';
 import 'package_asks.dart';
+import 'package_per_kg.dart' show KgPrice;
 import 'package_requests.dart';
+import 'request_messages.dart';
+import 'to_us_route.dart' show ToUsAnswer, toUsDirection, toUsDirections;
 import 'waiting_package_service.dart'
     show ContainerCallableCaller, callContainerCallable;
 
@@ -31,15 +36,47 @@ class RequestFailure implements Exception {
   String toString() => 'RequestFailure(${refusal.code} ${refusal.reasons})';
 }
 
+/// What a callable threw, as the [RequestFailure] every request screen reads
+/// (also `to_us_business_service.dart`).
+RequestFailure requestFailureFrom(Object error) {
+  if (error is RequestFailure) return error;
+  if (error is FirebaseFunctionsException) {
+    return RequestFailure(
+      parseRequestRefusal(
+        error.code,
+        error.details,
+        message: error.message ?? '',
+      ),
+    );
+  }
+  if (error is TimeoutException) {
+    return const RequestFailure(RequestRefusal(code: 'unavailable'));
+  }
+  // A socket that never connected is the commonest case.
+  final text = error.toString().toLowerCase();
+  final offline =
+      text.contains('socket') ||
+      text.contains('network') ||
+      text.contains('connection');
+  return RequestFailure(
+    RequestRefusal(code: offline ? 'unavailable' : 'unknown'),
+  );
+}
+
 /// The estimate lock as `startPackageEstimate` granted it.
 class RequestLockGrant {
   const RequestLockGrant({
     required this.lock,
     required this.version,
     this.usualRange,
+    this.perKgPrice,
   });
 
   final RequestLock lock;
+
+  /// An air request the scale prices: the price per kg this business
+  /// remembered for the route (docs/PRICE_PER_KG.md), or null.
+  final KgPrice? perKgPrice;
 
   /// A child of an ask: what similar packages usually go for (prices
   /// customers chose in the last 90 days), or null with too little history.
@@ -93,18 +130,84 @@ class RequestLinkQr {
   final Uint8List? png;
 }
 
+/// "My requests" is two reads: what this account sends ([mine]) and what it
+/// started for somebody else ([started]), each request once, newest first.
+/// The first answer of [mine] is shown at once; [started] failing leaves it
+/// as it is.
+Stream<List<PackageRequest>> mergeMyRequests(
+  Stream<List<PackageRequest>> mine,
+  Stream<List<PackageRequest>> started,
+) {
+  List<PackageRequest>? sent;
+  var others = const <PackageRequest>[];
+  StreamSubscription<List<PackageRequest>>? a;
+  StreamSubscription<List<PackageRequest>>? b;
+  late final StreamController<List<PackageRequest>> out;
+  void emit() {
+    final first = sent;
+    if (first == null) return;
+    final ids = {for (final r in first) r.id};
+    out.add(
+      sortRequestsNewestFirst([
+        ...first,
+        for (final r in others)
+          if (!ids.contains(r.id)) r,
+      ]),
+    );
+  }
+
+  out = StreamController<List<PackageRequest>>(
+    onListen: () {
+      a = mine.listen((list) {
+        sent = list;
+        emit();
+      }, onError: out.addError);
+      b = started.listen((list) {
+        others = list;
+        emit();
+      }, onError: (Object _) {});
+    },
+    onCancel: () async {
+      await a?.cancel();
+      await b?.cancel();
+    },
+  );
+  return out.stream;
+}
+
 /// Every call a request screen makes, behind one interface so each screen is
 /// widget-tested with a fake (`test/fixtures/fake_package_requests.dart`).
 abstract interface class PackageRequestService {
   // The customer.
   Future<RequestOptions> listOptions({String slug = ''});
+
+  /// The businesses that fly from Guinea to the USA (docs/GUINEA_TO_USA.md
+  /// §4.1): `listPackageRequestOptions {direction: "to_us"}`. Empty from an
+  /// older server.
+  Future<ToUsAnswer> listToUsOptions({String slug = ''});
   Future<RequestSubmitted> submit(Map<String, Object?> payload);
+
+  /// The check before Send (docs/AI_REQUEST_CHECK.md §3):
+  /// `checkPackageRequestDraft` with item facts only. Answers the server's
+  /// raw data; the form validates it again (`readCheckResult`).
+  Future<Object?> checkDraft(Map<String, Object?> input);
   Future<PackageRequest> getByToken(String token);
   Future<RequestConfirmed> confirmEstimate({
     required String token,
     required int version,
   });
   Future<void> declineEstimate({required String token, String reason = ''});
+
+  /// "I will send less" (docs/DISCOUNT_FOR_EVERYTHING.md):
+  /// `confirmPackageEstimate {action: "send_less"}`. [expectTotalCents] is
+  /// the new price the customer saw; the server refuses (`price_changed`) if
+  /// it would be another.
+  Future<void> sendLess({
+    required String token,
+    required int version,
+    required List<({String id, int quantity})> pieces,
+    required int expectTotalCents,
+  });
 
   /// What each business charges to pick up from [address]
   /// (`listPackageRequestOptions {action: "pickup_quote"}`), by business id;
@@ -149,6 +252,20 @@ abstract interface class PackageRequestService {
   /// `sendPackageEstimate {action: "question"}`: the business's question.
   Future<void> askQuestion(Map<String, Object?> payload);
 
+  /// "Ask for a better price" (docs/ASK_DISCOUNT.md): `askBetterPrice`.
+  /// Answers the `bargain` the server stored.
+  Future<Bargain?> askBetterPrice(Map<String, Object?> payload);
+
+  /// The business's answer: `answerBetterPrice` (yes / counter / best).
+  Future<BargainAnswered> answerBetterPrice(Map<String, Object?> payload);
+
+  /// Voice and typed messages (docs/REQUEST_VOICE.md): `requestMessages`
+  /// `action: "list"`. Marks the caller's side read.
+  Future<RequestMessagesList> listRequestMessages(Map<String, Object?> payload);
+
+  /// `requestMessages` `action: "send"` (text or voice); answers the message.
+  Future<RequestMessage?> sendRequestMessage(Map<String, Object?> payload);
+
   /// The signed-in customer's own asks, newest first.
   Stream<List<AskSummary>> watchMyAsks(String uid);
 
@@ -171,6 +288,38 @@ abstract interface class PackageRequestService {
 
   /// A download URL for a photo path (staff, or its uploader).
   Future<String> photoUrl(String path);
+
+  /// The customer sends the photo a business asked for: one compressed
+  /// JPEG / PNG / WebP, under 2 MB. With the link's [token] (the page was
+  /// opened from the WhatsApp button) it goes through
+  /// `addPackageRequestPhotoByToken {token, pieceId, imageBase64}`, which
+  /// needs no account; without one, through `addPackageRequestPhoto
+  /// {requestId, pieceId, imageBase64}`.
+  Future<RequestPhotoAdded> addRequestPhoto({
+    required String requestId,
+    required String pieceId,
+    required Uint8List bytes,
+    String token = '',
+  });
+
+  /// "Send now, add the photo later" on a request sent to several
+  /// businesses (`addPackageRequestPhotoByToken {askToken, imageBase64}`):
+  /// one photo, shared with every business asked. The link token is the
+  /// capability, so no sign-in is needed.
+  Future<void> addAskPhoto({
+    required String askToken,
+    required Uint8List bytes,
+    String requestId = '',
+    String pieceId = '',
+  });
+
+  /// The business asks the customer for a photo
+  /// (`askPackageRequestPhoto {businessId, requestId, note}`).
+  Future<RequestPhotoAsked> askForPhoto({
+    required String businessId,
+    required String requestId,
+    String note = '',
+  });
 
   // The business.
   Stream<List<PackageRequest>> watchOpen(String businessId);
@@ -273,22 +422,8 @@ class FirebasePackageRequestService implements PackageRequestService {
   Future<Object?> _call(String name, Map<String, Object?> payload) async {
     try {
       return await _caller(name, payload);
-    } on FirebaseFunctionsException catch (error) {
-      throw RequestFailure(parseRequestRefusal(error.code, error.details));
-    } on RequestFailure {
-      rethrow;
-    } on TimeoutException {
-      throw const RequestFailure(RequestRefusal(code: 'unavailable'));
     } catch (error) {
-      // A socket that never connected is the commonest case.
-      final text = error.toString().toLowerCase();
-      final offline =
-          text.contains('socket') ||
-          text.contains('network') ||
-          text.contains('connection');
-      throw RequestFailure(
-        RequestRefusal(code: offline ? 'unavailable' : 'unknown'),
-      );
+      throw requestFailureFrom(error);
     }
   }
 
@@ -297,9 +432,20 @@ class FirebasePackageRequestService implements PackageRequestService {
   // as it is.
 
   @override
+  Future<ToUsAnswer> listToUsOptions({String slug = ''}) async =>
+      ToUsAnswer.fromResponse(
+        await _call('listPackageRequestOptions', {
+          'direction': toUsDirection,
+          'hidesBusinessNames': true,
+          if (slug.trim().isNotEmpty) 'slug': slug.trim(),
+        }),
+      );
+
+  @override
   Future<RequestOptions> listOptions({String slug = ''}) async =>
       RequestOptions.fromResponse(
         await _call('listPackageRequestOptions', {
+          ...requestOptionsAbilities,
           if (slug.trim().isNotEmpty) 'slug': slug.trim(),
         }),
       );
@@ -308,6 +454,12 @@ class FirebasePackageRequestService implements PackageRequestService {
   /// photo or its Send, so asking for an estimate never needs an account.
   Future<void> _ensureSession() async {
     if (_auth.currentUser == null) await _auth.signInAnonymously();
+  }
+
+  @override
+  Future<Object?> checkDraft(Map<String, Object?> input) async {
+    await _ensureSession();
+    return _call('checkPackageRequestDraft', input);
   }
 
   @override
@@ -320,7 +472,11 @@ class FirebasePackageRequestService implements PackageRequestService {
 
   @override
   Future<PackageRequest> getByToken(String token) async {
-    final data = await _call('getPackageRequestByToken', {'token': token});
+    final data = await _call('getPackageRequestByToken', {
+      'token': token,
+      'directions': toUsDirections,
+      'perKgAware': true,
+    });
     final m = data is Map ? data : const {};
     final request = m['request'];
     if (request is! Map) {
@@ -347,6 +503,24 @@ class FirebasePackageRequestService implements PackageRequestService {
       confirmedVersion: (m['confirmedVersion'] as num?)?.toInt() ?? version,
       alreadyConfirmed: m['alreadyConfirmed'] == true,
     );
+  }
+
+  @override
+  Future<void> sendLess({
+    required String token,
+    required int version,
+    required List<({String id, int quantity})> pieces,
+    required int expectTotalCents,
+  }) async {
+    await _call('confirmPackageEstimate', {
+      'token': token,
+      'action': 'send_less',
+      'version': version,
+      'pieces': [
+        for (final p in pieces) {'id': p.id, 'quantity': p.quantity},
+      ],
+      'expectTotalCents': expectTotalCents,
+    });
   }
 
   @override
@@ -396,7 +570,16 @@ class FirebasePackageRequestService implements PackageRequestService {
 
   @override
   Future<PackageAsk> getAskByToken(String token) async {
-    final data = await _call('getPackageRequestByToken', {'askToken': token});
+    // partialAware: this app shows refused lines itself, so the server
+    // keeps "Cannot take: X." out of the note (docs/REQUEST_FIXES.md §3).
+    final data = await _call('getPackageRequestByToken', {
+      'askToken': token,
+      'partialAware': true,
+      // This app shows a price per kg and each device's price itself, so
+      // the server keeps the words for older apps out of the note
+      // (docs/PRICE_PER_KG.md).
+      'perKgAware': true,
+    });
     final m = data is Map ? data : const {};
     final ask = m['ask'];
     if (ask is! Map) {
@@ -435,8 +618,36 @@ class FirebasePackageRequestService implements PackageRequestService {
   }
 
   @override
-  Stream<List<AskSummary>> watchMyAsks(String uid) =>
-      packageAsksMineSpec(uid).build(_db).snapshots().map(
+  Future<Bargain?> askBetterPrice(Map<String, Object?> payload) async {
+    final data = await _call('askBetterPrice', payload);
+    return Bargain.fromMap(data is Map ? data['bargain'] : null);
+  }
+
+  @override
+  Future<BargainAnswered> answerBetterPrice(
+    Map<String, Object?> payload,
+  ) async =>
+      BargainAnswered.fromResponse(await _call('answerBetterPrice', payload));
+
+  @override
+  Future<RequestMessagesList> listRequestMessages(
+    Map<String, Object?> payload,
+  ) async =>
+      RequestMessagesList.fromResponse(await _call('requestMessages', payload));
+
+  @override
+  Future<RequestMessage?> sendRequestMessage(
+    Map<String, Object?> payload,
+  ) async {
+    final data = await _call('requestMessages', payload);
+    return RequestMessage.fromMap(data is Map ? data['message'] : null);
+  }
+
+  @override
+  Stream<List<AskSummary>> watchMyAsks(String uid) => packageAsksMineSpec(uid)
+      .build(_db)
+      .snapshots()
+      .map(
         (snap) => [
           for (final d in snap.docs) AskSummary.fromMap(d.id, d.data()),
         ],
@@ -444,11 +655,14 @@ class FirebasePackageRequestService implements PackageRequestService {
 
   @override
   Stream<List<PackageRequest>> watchAskOutcomes(String businessId) =>
-      packageAskOutcomesSpec(businessId).build(_db).snapshots().map(
-        (snap) => [
-          for (final d in snap.docs) PackageRequest.fromMap(d.id, d.data()),
-        ],
-      );
+      packageAskOutcomesSpec(businessId)
+          .build(_db)
+          .snapshots()
+          .map(
+            (snap) => [
+              for (final d in snap.docs) PackageRequest.fromMap(d.id, d.data()),
+            ],
+          );
 
   @override
   Stream<AskStats?> watchAskStats(String businessId) => _db
@@ -463,8 +677,10 @@ class FirebasePackageRequestService implements PackageRequestService {
       ]);
 
   @override
-  Stream<List<PackageRequest>> watchMine(String uid) =>
-      packageRequestsMineSpec(uid).build(_db).snapshots().map(_rows);
+  Stream<List<PackageRequest>> watchMine(String uid) => mergeMyRequests(
+    packageRequestsMineSpec(uid).build(_db).snapshots().map(_rows),
+    packageRequestsStartedSpec(uid).build(_db).snapshots().map(_rows),
+  );
 
   @override
   Stream<PackageRequest?> watchRequest(String requestId) =>
@@ -523,6 +739,57 @@ class FirebasePackageRequestService implements PackageRequestService {
       : _storage.ref(path).getDownloadURL();
 
   @override
+  Future<RequestPhotoAdded> addRequestPhoto({
+    required String requestId,
+    required String pieceId,
+    required Uint8List bytes,
+    String token = '',
+  }) async => RequestPhotoAdded.fromResponse(
+    token.isNotEmpty
+        ? await _call('addPackageRequestPhotoByToken', {
+            'token': token,
+            'pieceId': pieceId,
+            'imageBase64': base64Encode(bytes),
+          })
+        : await _call('addPackageRequestPhoto', {
+            'requestId': requestId,
+            'pieceId': pieceId,
+            'imageBase64': base64Encode(bytes),
+          }),
+    pieceId,
+  );
+
+  @override
+  Future<void> addAskPhoto({
+    required String askToken,
+    required Uint8List bytes,
+    String requestId = '',
+    String pieceId = '',
+  }) async {
+    await _call('addPackageRequestPhotoByToken', {
+      'askToken': askToken,
+      'imageBase64': base64Encode(bytes),
+      // The photo a question about one item asked for
+      // (docs/REQUEST_FIXES.md §1): the server puts it on that item.
+      if (requestId.isNotEmpty && pieceId.isNotEmpty) 'requestId': requestId,
+      if (requestId.isNotEmpty && pieceId.isNotEmpty) 'pieceId': pieceId,
+    });
+  }
+
+  @override
+  Future<RequestPhotoAsked> askForPhoto({
+    required String businessId,
+    required String requestId,
+    String note = '',
+  }) async => RequestPhotoAsked.fromResponse(
+    await _call('askPackageRequestPhoto', {
+      'businessId': businessId,
+      'requestId': requestId,
+      if (note.trim().isNotEmpty) 'note': note.trim(),
+    }),
+  );
+
+  @override
   Stream<List<PackageRequest>> watchOpen(String businessId) =>
       packageRequestsOpenSpec(businessId).build(_db).snapshots().map(_rows);
 
@@ -545,6 +812,7 @@ class FirebasePackageRequestService implements PackageRequestService {
       lock: lock,
       version: (m['version'] as num?)?.toInt() ?? 0,
       usualRange: AskUsualRange.fromMap(m['usualRange']),
+      perKgPrice: KgPrice.read(m['perKgPrice']),
     );
   }
 

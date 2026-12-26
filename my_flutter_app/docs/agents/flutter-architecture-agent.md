@@ -615,3 +615,16 @@ Add future project conventions and repeated architectural decisions here.
   unavailable" stop for real accounts only. Any new startup or role check
   that reads the profile asks `isAnonymous` first; a stop there leaves the
   guest on the opening screen forever.
+- A server answer that depends on who is asking (Send a package: company names
+  hidden from a guest, docs/HIDE_BUSINESS_NAMES.md) is read again when somebody
+  signs in or out while the screen is open: drop what was read in
+  `didChangeDependencies` (before the next frame), take only the last read (a
+  ticket), keep what the person typed and fit it to the new answer. The app
+  says what it can do (`requestOptionsAbilities`) and follows `namesHidden`; it
+  never decides from the account itself.
+
+## Country picker: served first, then every country (waitlist)
+
+- The Send-a-package picker lists served countries, then "Other countries" from `CountryCatalog` (never a forked list); a business's own `/r/` link keeps only its served list.
+- A country's id is the slug of its English name (`countrySlug` in `services/country_waitlist.dart`); this equals the website's catalog ids and is tested against `admin_web/src/lib/country-catalog.ts`.
+- An unserved pick shows `CountryWaitlistForm` (callable `joinCountryWaitlist`, injected as `waitlistJoiner` so tests need no Firebase). The app has no French country names: catalog (English) names show in both languages.
