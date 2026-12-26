@@ -140,4 +140,78 @@ void main() {
       expect(source, contains('if (userDoc.exists) break;'));
     });
   });
+
+  // Owner report 2026-12-26: a business owner who signed in with a phone code
+  // from a customer page stayed on the customer home.
+  group('lookupOpensBusinessSide', () {
+    test('a lookup that brings business access opens the business side', () {
+      expect(
+        lookupOpensBusinessSide(
+          initializing: false,
+          hadBusinessAccess: false,
+          hasBusinessAccess: true,
+        ),
+        isTrue,
+      );
+    });
+
+    test('the opening is routed by the splash screen, never here', () {
+      expect(
+        lookupOpensBusinessSide(
+          initializing: true,
+          hadBusinessAccess: false,
+          hasBusinessAccess: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('a refresh of a business account does nothing', () {
+      expect(
+        lookupOpensBusinessSide(
+          initializing: false,
+          hadBusinessAccess: true,
+          hasBusinessAccess: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('a customer stays a customer', () {
+      expect(
+        lookupOpensBusinessSide(
+          initializing: false,
+          hadBusinessAccess: false,
+          hasBusinessAccess: false,
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('profileRetryDelay', () {
+    test('tries four times, further apart, then stops', () {
+      final delays = [for (var i = 0; i < 6; i++) profileRetryDelay(i)];
+      expect(delays.take(4).every((d) => d != null), isTrue);
+      expect(delays[4], isNull);
+      expect(delays[5], isNull);
+      for (var i = 1; i < 4; i++) {
+        expect(delays[i]! > delays[i - 1]!, isTrue);
+      }
+      expect(profileRetryDelay(-1), isNull);
+    });
+
+    test('a failed lookup schedules a retry; coming back tries again', () {
+      final source = File(
+        'lib/providers/auth_provider.dart',
+      ).readAsStringSync();
+      expect(source, contains('lookupFailed = true;'));
+      expect(source, contains('_scheduleProfileRetry(signedInUser.uid)'));
+      expect(source, contains('Future<void> retryProfileIfMissing()'));
+      final router = File(
+        'lib/widgets/business_access_router.dart',
+      ).readAsStringSync();
+      expect(router, contains('retryProfileIfMissing()'));
+    });
+  });
 }

@@ -49,6 +49,8 @@ rg -n "pushNamed|pushReplacementNamed|pushNamedAndRemoveUntil|routes:" lib
 
 When changing navigation, compare every named route call against `MaterialApp.routes` in `lib/main.dart`. Flag any route string used by screens but missing from the route table. Current route-sensitive areas include account profile, wallet, business management, destination countries, staff management, purchase management, and detail pages.
 
+**Business accounts never stay on the customer side** (owner report 2026-12-26). Sign-in screens opened from customer pages (My activity, tracking, the login screen with `returnToPrevious`) go back where they started, so they never route a business account themselves. The one place that does is the root `BusinessAccessRouter`: every profile lookup that newly gives business access after the app opened bumps `businessAccessGainedCount` (`lookupOpensBusinessSide` in `auth_profile_gate.dart`), and the router opens `/staff-home` unless that route is already anywhere in the stack (`rootRouteNames` observer). A new sign-in path needs no routing of its own; do not add a second bump. A failed lookup for a signed-in account retries at 5/15/30/60 s and when the app comes back to the front (`profileRetryDelay`, `retryProfileIfMissing`), so customer screens are never final for it.
+
 ## High-Risk Domains
 
 - Auth roles and staff/admin/business permissions.

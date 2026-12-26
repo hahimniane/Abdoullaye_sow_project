@@ -252,7 +252,10 @@ class MyApp extends StatelessWidget {
           setMoneyDisplayLanguage(languageProvider.currentLocale.languageCode);
           return AppAnalytics.wrap(MaterialApp(
             title: 'Laawol Digital',
-            navigatorObservers: AppAnalytics.navigatorObservers,
+            navigatorObservers: [
+              rootRouteNames,
+              ...AppAnalytics.navigatorObservers,
+            ],
             navigatorKey: rootNavigatorKey,
             scaffoldMessengerKey: rootScaffoldMessengerKey,
             locale: languageProvider.currentLocale,

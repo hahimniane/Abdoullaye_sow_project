@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,8 +13,10 @@ import 'app_snackbars.dart' show rootScaffoldMessengerKey;
 /// business (or platform) account - an invitation accepted elsewhere, an
 /// approved business, a role changed by an admin, a stale profile read at
 /// start-up (owner report 2026-12-12: businesses saw the customer side until
-/// they signed out and back in). A sign-in never triggers it: that routes
-/// itself.
+/// they signed out and back in), or a sign-in from a customer screen that
+/// returns where it started (owner report 2026-12-26: My activity, a tracking
+/// page). When the screen already went to the business screens it does
+/// nothing. Coming back to the app retries a profile that never loaded.
 class BusinessAccessRouter extends StatelessWidget {
   const BusinessAccessRouter({super.key, required this.child});
 
@@ -23,7 +27,11 @@ class BusinessAccessRouter extends StatelessWidget {
     final count = context.select<AuthProvider, int>(
       (auth) => auth.businessAccessGainedCount,
     );
-    return BusinessAccessRouterCore(count: count, child: child);
+    return BusinessAccessRouterCore(
+      count: count,
+      onResume: () => context.read<AuthProvider>().retryProfileIfMissing(),
+      child: child,
+    );
   }
 }
 
@@ -36,10 +44,18 @@ class BusinessAccessRouterCore extends StatefulWidget {
     required this.child,
     this.navigatorKey,
     this.messengerKey,
+    this.onResume,
+    this.routeNames,
   });
 
   final int count;
   final Widget child;
+
+  /// Called when the app comes back to the front.
+  final Future<void> Function()? onResume;
+
+  /// The open routes; the app uses [rootRouteNames].
+  final RouteNamesObserver? routeNames;
 
   /// How long to wait before switching: a screen that made the change
   /// itself (business sign-up, an invitation accepted in the app) opens the
@@ -55,7 +71,27 @@ class BusinessAccessRouterCore extends StatefulWidget {
       _BusinessAccessRouterCoreState();
 }
 
-class _BusinessAccessRouterCoreState extends State<BusinessAccessRouterCore> {
+class _BusinessAccessRouterCoreState extends State<BusinessAccessRouterCore>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final resume = widget.onResume;
+    if (resume != null) unawaited(resume());
+  }
+
   @override
   void didUpdateWidget(BusinessAccessRouterCore oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -72,13 +108,9 @@ class _BusinessAccessRouterCoreState extends State<BusinessAccessRouterCore> {
     if (!mounted) return;
     final navigator = (widget.navigatorKey ?? rootNavigatorKey).currentState;
     if (navigator == null) return;
-    // Already there (the screen routed itself): nothing to do.
-    String? top;
-    navigator.popUntil((route) {
-      top = route.settings.name;
-      return true;
-    });
-    if (top == staffHomeRoute) return;
+    // Already on the business screens (the screen routed itself, maybe with
+    // a page or a dialog opened on top): nothing to do.
+    if ((widget.routeNames ?? rootRouteNames).contains(staffHomeRoute)) return;
     final messenger =
         (widget.messengerKey ?? rootScaffoldMessengerKey).currentState;
     final l10n = AppLocalizations.of(navigator.context);

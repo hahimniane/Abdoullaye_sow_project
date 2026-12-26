@@ -308,6 +308,12 @@ class AuthProvider extends ChangeNotifier {
     _auth.authStateChanges().listen(_onAuthStateChanged);
   }
 
+  @override
+  void dispose() {
+    _cancelProfileRetry();
+    super.dispose();
+  }
+
   /// The signed-in person's own profile, followed live for staff, owners
   /// and admins: the Inventory store access the owner can change at any time
   /// (home store, all stores) - read once at sign-in, a staff member kept
@@ -334,8 +340,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Bumped each time this session gains business or platform access while
-  /// signed in (see [profileAccessGained]); the app's root then opens the
-  /// business screens. Never bumped by a sign-in: that one routes itself.
+  /// signed in - a role given while the app is open, a sign-in from a
+  /// customer screen (My activity, a tracking page), a lookup that failed and
+  /// then worked - see [lookupOpensBusinessSide]; the app's root then opens
+  /// the business screens unless the screen already went there.
   int get businessAccessGainedCount => _businessAccessGainedCount;
   int _businessAccessGainedCount = 0;
   bool _accessGainReloading = false;
@@ -393,7 +401,7 @@ class AuthProvider extends ChangeNotifier {
                 _businessServices,
               ));
       if (gained || fullAccessNow != _hasFullAccess || permissionsChanged) {
-        unawaited(_reloadAfterAccessChange(uid, announce: gained));
+        unawaited(_reloadAfterAccessChange(uid));
         return;
       }
       final homeStoreId = (data?['inventoryHomeStoreId'] ?? '')
@@ -455,10 +463,7 @@ class AuthProvider extends ChangeNotifier {
     });
   }
 
-  Future<void> _reloadAfterAccessChange(
-    String uid, {
-    required bool announce,
-  }) async {
+  Future<void> _reloadAfterAccessChange(String uid) async {
     if (_accessGainReloading) return;
     _accessGainReloading = true;
     try {
@@ -471,12 +476,9 @@ class AuthProvider extends ChangeNotifier {
         debugPrint('Token refresh after access change failed: $error');
       }
       if (_auth.currentUser?.uid != uid) return;
+      // The lookup itself opens the business screens when access was gained
+      // ([lookupOpensBusinessSide]).
       await _reloadProfileFresh();
-      if (_auth.currentUser?.uid != uid) return;
-      if (announce && hasBusinessDashboardAccess) {
-        _businessAccessGainedCount++;
-        notifyListeners();
-      }
     } finally {
       _accessGainReloading = false;
     }
@@ -515,6 +517,7 @@ class AuthProvider extends ChangeNotifier {
     _user = user;
     _initializationIssue = null;
     _stopProfileWatch();
+    if (user == null || user.uid != _profileRetryUid) _cancelProfileRetry();
     if (user != null) {
       // authenticate() may already have loaded this account's profile by the
       // time Firebase announces the sign-in. Keep it visible while it is
@@ -578,10 +581,65 @@ class AuthProvider extends ChangeNotifier {
     return check;
   }
 
+  Timer? _profileRetry;
+  String? _profileRetryUid;
+  int _profileRetryAttempt = 0;
+
+  void _cancelProfileRetry() {
+    _profileRetry?.cancel();
+    _profileRetry = null;
+    _profileRetryUid = null;
+    _profileRetryAttempt = 0;
+  }
+
+  /// The lookup failed for a signed-in account: try again a few times
+  /// ([profileRetryDelay]), then stop until the app comes back to the front
+  /// ([retryProfileIfMissing]).
+  void _scheduleProfileRetry(String uid) {
+    if (_profileRetryUid != uid) {
+      _cancelProfileRetry();
+      _profileRetryUid = uid;
+    }
+    _profileRetry?.cancel();
+    final delay = profileRetryDelay(_profileRetryAttempt);
+    if (delay == null) {
+      _profileRetry = null;
+      return;
+    }
+    _profileRetryAttempt++;
+    _profileRetry = Timer(delay, () {
+      _profileRetry = null;
+      unawaited(_retryProfileFor(uid));
+    });
+  }
+
+  Future<void> _retryProfileFor(String uid) async {
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid || user.isAnonymous) return;
+    if (_profileUid == uid) return;
+    await _reloadProfileFresh();
+  }
+
+  /// The app came back to the front: a signed-in account whose profile never
+  /// loaded tries once more (and gets a fresh round of retries if it fails).
+  Future<void> retryProfileIfMissing() async {
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous || _isInitializing) return;
+    if (_profileUid == user.uid) return;
+    if (_roleCheckInFlight != null) return;
+    _profileRetry?.cancel();
+    _profileRetry = null;
+    _profileRetryAttempt = 0;
+    await _reloadProfileFresh();
+  }
+
   Future<void> _checkUserRoleOnce() async {
     final signedInUser = _auth.currentUser;
     if (signedInUser == null) return;
     final ticket = _roleLookups.begin(signedInUser.uid);
+    final hadBusinessAccess =
+        _profileUid == signedInUser.uid && hasBusinessDashboardAccess;
+    var lookupFailed = false;
     // After every await: is this still the newest lookup for the account that
     // is signed in now? If not, its answer belongs to nobody - drop it.
     bool current() => ticket.isCurrent(_auth.currentUser?.uid);
@@ -742,6 +800,7 @@ class AuthProvider extends ChangeNotifier {
         _clearProfileState();
         if (profileGapStopsStartup(anonymous: signedInUser.isAnonymous)) {
           _initializationIssue = AuthInitializationIssue.profileUnavailable;
+          lookupFailed = true;
         }
       }
     } finally {
@@ -750,6 +809,20 @@ class AuthProvider extends ChangeNotifier {
       // everyone else on customer ones. A retired lookup says nothing - the
       // newer one, or the sign-out, sets it.
       if (current()) {
+        if (lookupFailed) {
+          _scheduleProfileRetry(signedInUser.uid);
+        } else if (_profileUid == signedInUser.uid) {
+          _cancelProfileRetry();
+        }
+        if (lookupOpensBusinessSide(
+          initializing: _isInitializing,
+          hadBusinessAccess: hadBusinessAccess,
+          hasBusinessAccess:
+              _profileUid == signedInUser.uid && hasBusinessDashboardAccess,
+        )) {
+          _businessAccessGainedCount++;
+          notifyListeners();
+        }
         _pushNotifications.setAudience(
           hasBusinessDashboardAccess
               ? NotificationAudience.business
