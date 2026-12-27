@@ -20921,3 +20921,21 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkr-transit-meet button { background: var(--paper); border: 2px solid var(--rule-strong); border-radius: 12px; cursor: pointer; font: inherit; min-height: 48px; padding: 8px 16px; }
 .pkr-transit-meet button[aria-pressed="true"] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
 @media (max-width: 540px) { .pkr-needed-buttons { grid-template-columns: 1fr; } }
+
+/* "We keep what you type" under a request form's first screen (docs/UNSENT_REQUESTS.md). */
+.pkr-kept-note { color: var(--muted); font-size: 13px; line-height: 1.4; margin: 12px 0 0; text-align: center; }
+
+/* Console Requests page: the "Didn't send" tab. */
+.arq-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.arq-tabs button { background: #fff; border: 1px solid var(--rule); border-radius: 999px; color: var(--ink); cursor: pointer; font: inherit; font-weight: 600; min-height: 44px; padding: 0 18px; }
+.arq-tabs button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.arq-phone-row { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.arq-phone-row .wr-call, .arq-phone-row .arq-whatsapp { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+.arq-number { font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+.arq-stopped { display: grid; gap: 2px; font-size: 14.5px; }
+.arq-fields { display: grid; gap: 6px; margin: 10px 0 0; }
+.arq-fields div { display: grid; gap: 2px 12px; grid-template-columns: minmax(130px, 220px) minmax(0, 1fr); }
+.arq-fields dt { color: var(--muted); font-size: 13.5px; }
+.arq-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.arq-row summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+@media (max-width: 560px) { .arq-fields div { grid-template-columns: minmax(0, 1fr); } }

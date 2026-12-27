@@ -27,6 +27,8 @@ type CustomerPhoneFieldProps = {
   hint?: string;
   /** One line on the page: the label is the placeholder, no number echo. */
   compact?: boolean;
+  /** The box's own text and the country showing, before the number is put together. */
+  onTyped?: (typed: { raw: string; country: string }) => void;
 };
 
 export function CustomerPhoneField({
@@ -41,6 +43,7 @@ export function CustomerPhoneField({
   initialCountryCode = "US",
   hint,
   compact = false,
+  onTyped,
 }: CustomerPhoneFieldProps) {
   // The country the person picked, kept apart from the digits. It is never
   // overwritten by the form's default (initialCountryCode), and an empty
@@ -77,6 +80,7 @@ export function CustomerPhoneField({
             const next = callingCodeOptionForCountry(country);
             if (!next) return;
             setChosenCountry(next.code);
+            onTyped?.({ raw: nationalNumber, country: next.code });
             onChange(
               composeInternationalPhone(next.callingCode, nationalNumber),
             );
@@ -101,7 +105,8 @@ export function CustomerPhoneField({
           disabled={disabled}
           id={id}
           inputMode="tel"
-          onChange={(event) =>
+          onChange={(event) => {
+            onTyped?.({ raw: event.target.value, country: option.code });
             onChange(
               phoneFromTyped(
                 event.target.value,
@@ -109,8 +114,8 @@ export function CustomerPhoneField({
                 option.code,
                 setChosenCountry,
               ),
-            )
-          }
+            );
+          }}
           onBlur={onBlur}
           placeholder={compact ? label : "Phone number"}
           required={required}

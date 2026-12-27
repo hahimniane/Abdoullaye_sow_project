@@ -220,3 +220,20 @@ test("heldAfter keeps the newest six, oldest first", () => {
   assert.deepEqual(heldAfter([null, {en: {}}], item(2))
       .map((one) => one.atMs), [2]);
 });
+
+// docs/UNSENT_REQUESTS.md: the people who left a request unsent.
+test("handler: the unsent line is told even with no new account", async () => {
+  const sent = [];
+  const handlers = createAppDownloads({
+    db: fakeDb({}, []),
+    admins: async () => [
+      {id: "boss", role: "admin", adminRole: "superAdmin"}],
+    isBlocked: () => false,
+    logger: {info() {}, warn() {}},
+    notify: async (message) => sent.push(message),
+    unsentCount: async () => 3,
+    now: () => NINE_TEN,
+  });
+  assert.equal(await handlers.sendNewAccountsSummary(), "sent");
+  assert.equal(sent[0].body, "3 people didn't send a request yesterday.");
+});

@@ -48419,6 +48419,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show me how the app works'**
   String get tourShowAgain;
+
+  /// No description provided for @requestDraftNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'We keep what you type so we can help you if you don\'t finish.'**
+  String get requestDraftNotice;
 }
 
 class _AppLocalizationsDelegate

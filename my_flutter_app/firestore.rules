@@ -886,6 +886,12 @@ service cloud.firestore {
       allow read: if lotLedgerRead(resource.data.businessId);
       allow write: if false;
     }
+    // What people typed in a request form and have not sent
+    // (docs/UNSENT_REQUESTS.md): server only; super admins read it through a
+    // callable.
+    match /requestDrafts/{draftId} {
+      allow read, write: if false;
+    }
     // Customer package requests (docs/PACKAGE_REQUESTS.md §8.3). Every write
     // is a callable (submit, estimate, confirm, receive, ...), so a client can
     // never confirm, price or receive a request itself. Read by the business's

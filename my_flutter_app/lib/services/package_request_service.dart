@@ -19,6 +19,8 @@ import 'business_price_list.dart';
 import 'package_asks.dart';
 import 'package_per_kg.dart' show KgPrice;
 import 'package_requests.dart';
+import 'request_draft_saver.dart'
+    show requestDraftSaveAction, requestDraftSaveCallable;
 import 'request_messages.dart';
 import 'to_us_route.dart' show ToUsAnswer, toUsDirection, toUsDirections;
 import 'waiting_package_service.dart'
@@ -229,6 +231,11 @@ abstract interface class PackageRequestService {
   Stream<List<PackageRequest>> watchMine(String uid);
 
   // Ask several businesses (docs/ASK_BUSINESSES.md).
+
+  /// `listPackageRequestOptions {action: "saveDraft"}`
+  /// (docs/UNSENT_REQUESTS.md): what is typed so
+  /// far. Callers ignore its errors.
+  Future<void> saveDraft(Map<String, Object?> payload);
 
   /// `submitPackageRequest {ask: true}` ([submitAskPayload]).
   Future<AskSubmitted> submitAsk(Map<String, Object?> payload);
@@ -468,6 +475,15 @@ class FirebasePackageRequestService implements PackageRequestService {
     return RequestSubmitted.fromResponse(
       await _call('submitPackageRequest', payload),
     );
+  }
+
+  @override
+  Future<void> saveDraft(Map<String, Object?> payload) async {
+    await _ensureSession();
+    await _call(requestDraftSaveCallable, {
+      'action': requestDraftSaveAction,
+      ...payload,
+    });
   }
 
   @override

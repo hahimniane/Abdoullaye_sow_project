@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../data/us_locations.dart';
 import '../l10n/app_localizations.dart';
+import '../services/request_draft_saver.dart';
+import '../widgets/request_draft_notice.dart';
 import '../services/app_analytics.dart';
 import '../services/arrive_by.dart';
 import '../services/eastern_clock.dart' show shopToday;
@@ -387,7 +389,16 @@ class ToUsRequestForm extends StatefulWidget {
   State<ToUsRequestForm> createState() => _ToUsRequestFormState();
 }
 
-class _ToUsRequestFormState extends State<ToUsRequestForm> {
+class _ToUsRequestFormState extends State<ToUsRequestForm>
+    with WidgetsBindingObserver {
+  /// What is typed, kept on our server (docs/UNSENT_REQUESTS.md).
+  late final _unsent = RequestDraftSaver(
+    form: requestDraftFormToUs,
+    send: (payload) => widget.service.saveDraft(payload),
+  );
+  DraftPhoneTyped? _senderTyped;
+  DraftPhoneTyped? _receiverTyped;
+
   final _draft = ToUsDraft();
   final _photos = <_Photo>[];
   ToUsStep _step = ToUsStep.who;
@@ -419,6 +430,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _trackStep();
   }
 
@@ -436,7 +448,17 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _unsent.background();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _unsent.dispose();
     for (final c in [
       _senderName,
       _senderPhone,
@@ -631,6 +653,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
   void _continue(ToUsStep next) {
     if (_problemsOf(_step).isNotEmpty) {
       AppHaptics.refuse();
+      _unsent.refused(_problemsOf(_step), step: _step.name);
       setState(() => _tried = _step);
       _showFirstError();
       return;
@@ -784,6 +807,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
     for (final step in ToUsStep.values) {
       if (_problemsOf(step).isEmpty) continue;
       AppHaptics.refuse();
+      _unsent.refused(_problemsOf(step), step: step.name);
       setState(() {
         _step = step;
         _tried = step;
@@ -806,8 +830,8 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
         });
         return;
       }
-      final sent = await widget.service.submit(
-        toUsPayload(
+      final sent = await widget.service.submit({
+        ...toUsPayload(
           _draft,
           option,
           toUsContentWords(l10n),
@@ -816,7 +840,9 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
           catalog: _catalog,
           photoPaths: [for (final p in _photos) p.path],
         ),
-      );
+        'draftId': _unsent.draftId,
+      });
+      _unsent.sent();
       if (!mounted) return;
       AppHaptics.commit();
       AppAnalytics.capture(AnalyticsEvent.packageRequestSent, {'mode': 'air'});
@@ -842,6 +868,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
           ? error.refusal.reasons
           : const <String>[];
       final back = [for (final r in reasons) ?toUsErrorStep[r]].firstOrNull;
+      _unsent.refused(reasons, step: _step.name);
       setState(() {
         _refused = reasons;
         _banner = requestErrorText(l10n, error);
@@ -864,9 +891,80 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
   // The screens.
   // -------------------------------------------------------------------------
 
+  /// Every box as typed, by the contract's keys (docs/UNSENT_REQUESTS.md).
+  Map<String, String> _unsentFields() {
+    final inside = _contents.inside;
+    final needed = _draft.neededBy;
+    final catalog = _catalog;
+    return {
+      'startedBy': _draft.startedBy,
+      'payer': _draft.payer,
+      'fromCountry': _origin?.id ?? '',
+      'toCountry': 'united_states',
+      'toCity': _draft.receiverCity,
+      'shipMode': 'air',
+      'handoff': _draft.handoverWish,
+      if (needed != null) 'arriveBy': requestDayKey(needed.date),
+      'company': _draft.businessId,
+      'senderName': _draft.senderName,
+      ...requestDraftPhoneFields(
+        'sender',
+        _draft.senderPhone,
+        _senderTyped,
+        fallbackIso: _origin?.callingCountry ?? 'GN',
+      ),
+      'receiverName': _draft.receiverName,
+      ...requestDraftPhoneFields(
+        'receiver',
+        _draft.receiverPhone,
+        _receiverTyped,
+      ),
+      'receiverState': _draft.receiverState,
+      'receiverCity': _draft.receiverCity,
+      'receiverStreet': _draft.receiverStreet,
+      'receiverApartment': _draft.receiverApartment,
+      'receiverZip': _draft.receiverZip,
+      if (_draft.receiverState.isNotEmpty || _draft.receiverStreet.isNotEmpty)
+        'receiverAddress': _draft.receiverAddress,
+      'items': [
+        for (final e in _draft.items.entries)
+          if (e.value > 0)
+            '${catalog.item(e.key)?.label ?? e.key} x ${e.value}',
+        for (final id in toUsContentRows)
+          if (_contents.countOf(id) > 0) '$id x ${_contents.countOf(id)}',
+      ].join('\n'),
+      'itemsOther': inside.otherText,
+      'weight': inside.weight.trim().isEmpty
+          ? ''
+          : '${inside.weight.trim()} ${inside.weightUnit}',
+      'pricePaid': [
+        for (final e in inside.paid.entries)
+          if (e.value.trim().isNotEmpty)
+            '${e.key} ${e.value.trim()} ${inside.currencies[e.key] ?? 'USD'}',
+      ].join('; '),
+      'deviceBrand': _contents.countOf('phone') > 0
+          ? inside.phoneChoice.brand
+          : '',
+      'deviceModel': [
+        for (final e in inside.models.entries)
+          if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.trim()}',
+      ].join('; '),
+      'photos': _photos.isEmpty ? '' : '${_photos.length}',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    if (_options.isNotEmpty) {
+      _unsent.update(
+        step: _step.name,
+        fields: _unsentFields(),
+        lang: Localizations.localeOf(context).languageCode == 'fr'
+            ? 'fr'
+            : 'en',
+      );
+    }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -985,6 +1083,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
           lines: [Text(l10n.toUsFormSomeoneSends, style: _plain)],
           onTap: () => _tapStarter(toUsReceiver),
         ),
+        const RequestDraftNotice(),
       ],
     );
   }
@@ -1042,6 +1141,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
               : me
               ? l10n.prqErrSenderPhone
               : l10n.toUsFormErrPhone,
+          onTyped: (raw, iso) => _senderTyped = (raw: raw, iso: iso),
           onChanged: (text) => _change(() => _draft.senderPhone = text),
         ),
         const SizedBox(height: AppSpacing.xl),
@@ -1092,6 +1192,7 @@ class _ToUsRequestFormState extends State<ToUsRequestForm> {
           errorText: shown.contains('receiver_phone_invalid')
               ? l10n.toUsFormErrPhone
               : null,
+          onTyped: (raw, iso) => _receiverTyped = (raw: raw, iso: iso),
           onChanged: (text) => _change(() => _draft.receiverPhone = text),
         ),
         const SizedBox(height: AppSpacing.lg),

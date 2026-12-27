@@ -910,6 +910,19 @@ describe("public Website CMS rules", () => {
   });
 });
 
+// docs/UNSENT_REQUESTS.md: half-typed request forms, server only.
+describe("unsent request draft rules", () => {
+  it("lets no client read, list or write them", async () => {
+    for (const uid of ["content-admin", "owner-a", null]) {
+      const db = firestoreFor(uid);
+      await assertFails(db.doc("requestDrafts/draft-0000000000001").get());
+      await assertFails(db.collection("requestDrafts").get());
+      await assertFails(db.doc("requestDrafts/draft-0000000000001")
+          .set({uid: uid || ""}));
+    }
+  });
+});
+
 describe("platform insights rules", () => {
   it("lets admins read the numbers; nobody writes them", async () => {
     await assertSucceeds(

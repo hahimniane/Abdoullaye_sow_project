@@ -8,13 +8,14 @@
 // names, numbers and dates are marked data-no-translate.
 
 import { perKgUnknownText } from "@/lib/package-per-kg";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { MessageCircle, Package, Pencil, Phone, Plus, RefreshCw, Send } from "lucide-react";
 
 import { RequestPhotos } from "@/components/business/request-photos";
 import { AdminFixRequest } from "@/components/admin-fix-request";
 import { CustomerLanguageTag } from "@/components/customer-language-tag";
+import { UnsentList } from "@/components/admin-unsent-view";
 import { AdminConversations } from "@/components/request-messages";
 import {
   addCompanyError,
@@ -36,6 +37,7 @@ import {
   type AdminRequest,
   type RequestListFilter,
 } from "@/lib/admin-requests";
+import { DRAFT_DAYS, parseDrafts, shownDrafts, type AdminDraft, type DraftShow } from "@/lib/admin-drafts";
 import { functions } from "@/lib/firebase";
 import { currentLanguage, formatDateTime } from "@/lib/format";
 import { countryName, moneyText } from "@/lib/package-requests";
@@ -218,6 +220,52 @@ export function AdminRequestsView({ previewMode }: { previewMode: boolean }) {
 
   const shown = list ? shownRequests(list, { stage, withTests, search }) : [];
 
+  // "Didn't send" (docs/UNSENT_REQUESTS.md §4).
+  const [tab, setTab] = useState<"requests" | "unsent">("requests");
+  const [drafts, setDrafts] = useState<AdminDraft[] | null>(null);
+  const [draftShow, setDraftShow] = useState<DraftShow>("open");
+  const [includeStaff, setIncludeStaff] = useState(false);
+  const [openCount, setOpenCount] = useState<number | null>(null);
+  const [draftsLoading, setDraftsLoading] = useState(false);
+  const [draftsFailed, setDraftsFailed] = useState(false);
+  // Only the latest load's answer is shown (the filter may change while one is out).
+  const draftsAsk = useRef(0);
+
+  const loadDrafts = useCallback(async () => {
+    const ask = ++draftsAsk.current;
+    setDraftsLoading(true);
+    setDraftsFailed(false);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        httpsCallable(functions, "requestMessages")({ action: "listDrafts", days: DRAFT_DAYS, show: draftShow, includeStaff }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timeout")), 30_000);
+        }),
+      ]);
+      if (ask !== draftsAsk.current) return;
+      const rows = parseDrafts(result.data);
+      setDrafts(shownDrafts(rows, draftShow));
+      if (draftShow !== "called") setOpenCount(shownDrafts(rows, "open").length);
+    } catch {
+      if (ask === draftsAsk.current) setDraftsFailed(true);
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (ask === draftsAsk.current) setDraftsLoading(false);
+    }
+  }, [draftShow, includeStaff]);
+
+  useEffect(() => {
+    if (!previewMode) void loadDrafts();
+  }, [loadDrafts, previewMode]);
+
+  async function markCalled(draftId: string, change: { note: string } | { undo: true }) {
+    await httpsCallable(functions, "requestMessages", { timeout: 30_000 })({ action: "markDraftCalled", draftId, ...change });
+    await loadDrafts();
+  }
+
+  const busy = tab === "requests" ? loading : draftsLoading;
+
   return (
     <div className="stack arq-page">
       <section className="vol-topbar">
@@ -226,17 +274,28 @@ export function AdminRequestsView({ previewMode }: { previewMode: boolean }) {
           <p>Every request customers sent, newest first, with their name and number. Call them to ask what happened.</p>
         </div>
         <div className="totals-status" aria-live="polite">
-          {list && (
+          {(tab === "requests" ? list : drafts) && (
             <span>
-              <span>Shown:</span> <span data-no-translate>{shown.length}</span>
+              <span>Shown:</span> <span data-no-translate>{tab === "requests" ? shown.length : drafts?.length}</span>
             </span>
           )}
-          <button aria-busy={loading} className="ghost-button compact" disabled={loading || previewMode} onClick={() => void load(0)} type="button">
-            <RefreshCw size={14} /> {loading ? "Refreshing…" : "Refresh now"}
+          <button aria-busy={busy} className="ghost-button compact" disabled={busy || previewMode} onClick={() => void (tab === "requests" ? load(0) : loadDrafts())} type="button">
+            <RefreshCw size={14} /> {busy ? "Refreshing…" : "Refresh now"}
           </button>
         </div>
       </section>
 
+      <div className="arq-tabs">
+        <button aria-pressed={tab === "requests"} onClick={() => setTab("requests")} type="button">Sent</button>
+        <button aria-pressed={tab === "unsent"} onClick={() => setTab("unsent")} type="button">
+          <span>{"Didn't send"}</span>
+          {openCount !== null && <span data-no-translate> ({openCount})</span>}
+        </button>
+      </div>
+
+      {tab === "unsent" ? (
+        <UnsentList drafts={drafts} failed={draftsFailed} includeStaff={includeStaff} lang={lang} loading={draftsLoading} onCalled={markCalled} onIncludeStaff={setIncludeStaff} onShow={(value) => { setDrafts(null); setDraftShow(value); }} show={draftShow} />
+      ) : (
       <section className="panel arq-panel">
         <div className="arq-filters">
           <label>
@@ -276,6 +335,7 @@ export function AdminRequestsView({ previewMode }: { previewMode: boolean }) {
           </button>
         )}
       </section>
+      )}
     </div>
   );
 }

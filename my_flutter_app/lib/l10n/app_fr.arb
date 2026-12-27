@@ -16719,5 +16719,6 @@
   "tourSpotActivityLine": "Prix, nouvelles et photos de chaque colis. Touchez Activité.",
   "@tourSpotActivityLine": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 line"},
   "tourShowAgain": "Me montrer comment marche l'appli",
-  "@tourShowAgain": {"description": "1.0.52 (docs/designs/send-one-question): Settings row that plays the first-open tour again"}
+  "@tourShowAgain": {"description": "1.0.52 (docs/designs/send-one-question): Settings row that plays the first-open tour again"},
+  "requestDraftNotice": "Nous gardons ce que vous écrivez pour vous aider si vous ne terminez pas."
 }

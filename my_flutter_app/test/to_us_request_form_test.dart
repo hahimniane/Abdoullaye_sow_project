@@ -737,6 +737,54 @@ void main() {
       expect(find.textContaining('United States'), findsNothing);
     });
   });
+
+  testWidgets('what is typed is saved on step changes and refusals, and Send '
+      'carries the draft id (docs/UNSENT_REQUESTS.md)', (t) async {
+    final fake = _fake();
+    await _pump(t, fake);
+    await _tap(t, 'to-us-way-to-us');
+    expect(_key('request-draft-notice'), findsOneWidget);
+    expect(fake.drafts, isEmpty);
+    await _tap(t, 'to-us-who:receiver');
+    expect(fake.drafts.last['form'], 'to_us');
+    expect(fake.drafts.last['step'], 'guinea');
+
+    await _tap(t, 'to-us-continue');
+    expect(fake.drafts.last['errors'], [
+      {
+        'step': 'guinea',
+        'codes': ['sender_name_required', 'sender_phone_invalid'],
+      },
+    ]);
+
+    await _type(t, 'to-us-sender-name', 'Mamadou');
+    await _type(t, 'to-us-sender-phone', '620000000');
+    await t.pump(const Duration(seconds: 4));
+    final typed = fake.drafts.last['fields']! as Map;
+    expect(typed['senderName'], 'Mamadou');
+    expect(typed['senderPhone'], '+224620000000');
+    expect(typed['senderPhoneRaw'], '620000000');
+    expect(typed['senderCountry'], 'GN');
+    await _tap(t, 'to-us-continue');
+    expect(fake.drafts.last['step'], 'usa');
+
+    await _tap(t, 'to-us-state');
+    await _choose(t, 'Arizona');
+    await _tap(t, 'to-us-city');
+    await _choose(t, 'Phoenix');
+    await _tap(t, 'to-us-wish:mail');
+    await _tap(t, 'to-us-continue');
+    await _tap(t, 'to-us-pays:me');
+    await _add(t, 'box');
+    await _add(t, 'clothes');
+    await _tap(t, 'to-us-weight:suitcase');
+    await _tap(t, 'to-us-continue');
+    await _tap(t, 'to-us-send');
+
+    final id = fake.of('submitPackageRequest').single['draftId'];
+    expect(id, fake.drafts.first['draftId']);
+    expect({for (final d in fake.drafts) d['draftId']}, {id});
+  });
 }
 
 class _Tracking implements GuestTrackingLookupService {

@@ -40,6 +40,8 @@ import { ToUsOfficeCard } from "@/components/to-us-office-card";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { countryFlag } from "@/lib/calling-code-catalog";
+import { toUsDraftFields, type TypedPhone } from "@/lib/request-draft";
+import { useRequestDraft } from "@/lib/use-request-draft";
 import { functions } from "@/lib/firebase";
 import { currentWebLanguage } from "@/lib/language";
 import { buildCatalog, compareRows, totalText, type BasketLine, type CompareRow } from "@/lib/package-compare";
@@ -312,6 +314,22 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
   const shown = (at: ToUsStep, own: string[]) => (tried === at ? [...own, ...serverErrors] : serverErrors);
   const reader: Side | "" = draft.startedBy;
 
+  // What is typed is kept on our servers as it goes (docs/UNSENT_REQUESTS.md).
+  const typedPhones = useRef<{ sender?: TypedPhone; receiver?: TypedPhone }>({});
+  const unsent = useRequestDraft({
+    form: "to_us",
+    lang: lang === "fr" ? "fr" : "en",
+    firstStep: "who",
+    step,
+    fields: toUsDraftFields({
+      draft,
+      originName: originLabel,
+      originCallingCountry: origin?.callingCountry || "GN",
+      businessName: draft.businessId ? chosenRow?.businessName ?? "" : "",
+      phones: typedPhones.current,
+    }),
+  });
+
   useEffect(() => {
     if (refusals === 0) return;
     cardRef.current?.querySelector(".customer-field-error")?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -415,14 +433,15 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
   }
 
   /** Continue was refused: the screen moves to the first thing missing (it can be far above or below the button). */
-  function refuse(at: ToUsStep) {
+  function refuse(at: ToUsStep, problems: string[]) {
+    unsent.refused(at, problems);
     setTried(at);
     setRefusals((n) => n + 1);
   }
 
   function continueFrom(at: ToUsStep, problems: string[], next: ToUsStep) {
     if (problems.length > 0) {
-      refuse(at);
+      refuse(at, problems);
       return;
     }
     go(next);
@@ -440,7 +459,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
 
   function continueFromItems() {
     if (itemErrors.length > 0) {
-      refuse("items");
+      refuse("items", itemErrors);
       return;
     }
     if (hasElectronics) {
@@ -452,7 +471,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
 
   function continueFromPrices() {
     if (priceErrors.length > 0) {
-      refuse("prices");
+      refuse("prices", priceErrors);
       return;
     }
     afterPrices();
@@ -516,6 +535,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
     const problems = [...guineaErrors, ...usaErrors, ...itemErrors, ...priceErrors];
     if (problems.length > 0 || !draft.startedBy || !draft.payer) {
       const first: ToUsStep = !draft.startedBy ? "who" : guineaErrors.length ? "guinea" : usaErrors.length ? "usa" : !draft.payer ? "pays" : itemErrors.length ? "items" : "prices";
+      unsent.refused(step, !draft.startedBy ? ["started_by_invalid"] : problems.length > 0 ? problems : ["payer_invalid"]);
       setTried(first);
       setStep(first);
       return;
@@ -532,6 +552,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
         photos = uploaded.photos;
         setDraft((d) => ({ ...d, photos }));
         if (uploaded.failed) {
+          unsent.refused(step, ["photo_invalid"]);
           setServerErrors(["photo_invalid"]);
           setError(REQUEST_ERROR_MESSAGES.photo_invalid);
           setStep("items");
@@ -540,8 +561,9 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
       }
       const result = await call<{ code: string; token: string }>(
         "submitPackageRequest",
-        toUsPayload({ ...draft, photos }, chosen, { lang, idempotencyKey: idempotencyKey.current, viaBusiness }),
+        { ...toUsPayload({ ...draft, photos }, chosen, { lang, idempotencyKey: idempotencyKey.current, viaBusiness }), draftId: unsent.draftId() },
       );
+      unsent.sent();
       setSent({
         code: String(result.code ?? ""),
         token: String(result.token ?? ""),
@@ -561,6 +583,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
       go("sent");
     } catch (err) {
       const failure = requestFailure(err);
+      unsent.refused(step, failure.reasons);
       setServerErrors(failure.reasons);
       setError(failure.message);
       const backTo = failure.reasons.map((reason) => TO_US_ERROR_STEP[reason]).find(Boolean);
@@ -666,6 +689,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           />
         </div>
         <FieldError codes={shown("who", [])} show={["started_by_invalid", "origin_invalid"]} />
+        <p className="pkr-kept-note">We keep what you type so we can help you if you don't finish.</p>
       </section>
     );
   }
@@ -699,6 +723,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           key={`gn-phone-${draft.startedBy}`}
           label={me ? "Your WhatsApp number" : "Their WhatsApp number"}
           onChange={(value) => update({ senderPhone: value })}
+          onTyped={(typed) => { typedPhones.current.sender = typed; }}
           value={draft.senderPhone}
         />
         <FieldError codes={errors} show={["text_too_long"]} />
@@ -739,6 +764,7 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
           key={`us-phone-${draft.startedBy}`}
           label={me ? "Your phone" : "Their phone"}
           onChange={(value) => update({ receiverPhone: value })}
+          onTyped={(typed) => { typedPhones.current.receiver = typed; }}
           value={draft.receiverPhone}
         />
         <div className="tus-pair">

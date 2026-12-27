@@ -28850,4 +28850,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tourShowAgain => 'Show me how the app works';
+
+  @override
+  String get requestDraftNotice =>
+      'We keep what you type so we can help you if you don\'t finish.';
 }

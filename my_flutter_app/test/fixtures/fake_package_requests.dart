@@ -104,6 +104,17 @@ class FakePackageRequests implements PackageRequestService {
     return onCheck?.call(input) ?? checkAnswer;
   }
 
+  /// Every draft save (`saveDraft`), kept apart from [calls]: saves happen
+  /// all along a form.
+  final List<Map<String, Object?>> drafts = [];
+
+  @override
+  Future<void> saveDraft(Map<String, Object?> payload) async {
+    drafts.add(payload);
+    final failure = refuse['saveDraft'];
+    if (failure != null) throw failure;
+  }
+
   @override
   Future<RequestSubmitted> submit(Map<String, Object?> payload) async {
     await _record('submitPackageRequest', payload);

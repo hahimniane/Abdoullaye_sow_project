@@ -9,6 +9,8 @@ import '../data/calling_code_catalog.dart';
 import '../data/country_catalog.dart'
     show foldForSearch, localizedCountryNameById;
 import '../l10n/app_localizations.dart';
+import '../services/request_draft_saver.dart';
+import '../widgets/request_draft_notice.dart';
 import '../services/app_analytics.dart';
 import '../models/structured_address.dart';
 import '../providers/auth_provider.dart';
@@ -412,6 +414,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   String _catalogFor = '';
   RequestCatalog _catalog = const RequestCatalog();
 
+  /// What is typed, kept on our server (docs/UNSENT_REQUESTS.md). Not the
+  /// device's own draft below.
+  late final _unsent = RequestDraftSaver(
+    form: requestDraftFormToAfrica,
+    send: (payload) => _service.saveDraft(payload),
+  );
+  DraftPhoneTyped? _senderTyped;
+  DraftPhoneTyped? _receiverTyped;
+
   /// One key for this form: a Send repeated after a lost answer returns the
   /// request the first one made.
   final String _idempotencyKey = newRequestIdempotencyKey();
@@ -697,11 +708,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The phone may kill the app from here: keep the answers now.
     if (state != AppLifecycleState.resumed) _flushDraft();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _unsent.background();
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _unsent.dispose();
     _draftTimer?.cancel();
     _flushDraft();
     _safety?.cancel();
@@ -837,6 +853,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   void _prefill(RequestCustomer customer) {
     if (_prefilled) return;
     _prefilled = true;
+    _unsent.absorb();
     if (_senderName.text.isEmpty) _senderName.text = customer.name;
     if (_senderPhone.text.isEmpty && isRequestPhone(customer.phone)) {
       _senderPhone.text = customer.phone;
@@ -1840,6 +1857,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (_quoting) return;
     final address = _composedAddress;
     if (address.isEmpty) {
+      _unsent.refused(const ['pickup_address_required']);
       setState(() => _errors = {..._errors, 'pickup_address_required'});
       return;
     }
@@ -1883,6 +1901,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       );
     } catch (error) {
       if (!mounted) return;
+      if (error is RequestFailure) _unsent.refused(error.refusal.reasons);
       setState(() => _quoteError = error);
     } finally {
       if (mounted) setState(() => _quoting = false);
@@ -2442,6 +2461,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (problems.isEmpty) return false;
     final l10n = AppLocalizations.of(context)!;
     AppHaptics.refuse();
+    _unsent.refused(problems);
     setState(() {
       _errors = problems.toSet();
       final general = problems.where(_bannerReasons.contains).toList();
@@ -2687,6 +2707,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     }.toList();
     if (reasons.isNotEmpty) {
       AppHaptics.refuse();
+      _unsent.refused(reasons);
       setState(() {
         _errors = reasons.toSet();
         final general = reasons.where(_bannerReasons.contains).toList();
@@ -2716,14 +2737,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         setState(() => _banner = l10n.spkErrPhotoUpload);
         return;
       }
-      final sent = await _service.submit(
-        submitRequestPayload(
+      final sent = await _service.submit({
+        ...submitRequestPayload(
           _draft(option),
           photoLater: photoLater,
           // Never booked at a price the customer did not see.
           barrelPriceUnseen: option.barrelPriceHidden && _barrels > 0,
         ),
-      );
+        'draftId': _unsent.draftId,
+      });
+      _unsent.sent();
       if (!mounted) return;
       _finishDraft();
       AppHaptics.commit();
@@ -2770,6 +2793,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     } on RequestFailure catch (failure) {
       if (!mounted) return;
       AppHaptics.refuse();
+      _unsent.refused(failure.refusal.reasons);
       setState(() {
         _errors = failure.refusal.reasons.toSet();
         _banner = requestRefusalText(l10n, failure.refusal);
@@ -2951,6 +2975,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _step = RequestStep.where;
       _progress = _progressOf(RequestStep.where);
       _trackScreen(RequestPage.where);
+      _saveUnsent(RequestPage.where);
     }
     // Nobody ships there yet, or not the way picked (Air, and only boats go
     // there; 12/21): a screen of its own, not a form squeezed under the
@@ -3005,6 +3030,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _step = requestStepOfPage(page);
     _progress = _progressOf(_step);
     _trackScreen(page);
+    _saveUnsent(page);
     final shown = switch (page) {
       RequestPage.where => _wherePage(l10n, countryName),
       RequestPage.items => _itemsPage(l10n, countryName),
@@ -3019,6 +3045,101 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       key: ValueKey('request-page:${page.name}'),
       child: shown,
     );
+  }
+
+  void _saveUnsent(RequestPage page) =>
+      _unsent.update(step: page.name, fields: _unsentFields(), lang: _language);
+
+  /// Every box as typed, by the contract's keys (docs/UNSENT_REQUESTS.md).
+  Map<String, String> _unsentFields() {
+    final catalog = _theCatalog;
+    final needed = _neededBy;
+    final collect = _handoff == requestHandoffCollect;
+    String lines(Iterable<String> all, [String between = '; ']) => [
+      for (final line in all)
+        if (line.trim().isNotEmpty) line.trim(),
+    ].join(between);
+    String carText(_CarLine c) =>
+        '${c.value.year} ${c.value.make} ${c.value.model}'.trim();
+    final insides = [for (final o in _others) o.inside];
+    // By air "something else" is pictures and their own words.
+    String otherText(_ElsePiece o) => _mode == 'air'
+        ? lines([
+            for (final e in o.inside.counts.entries)
+              if (e.value > 0) '${e.key} ${e.value}',
+            o.inside.otherText,
+          ], ', ')
+        : o.description.text;
+    return {
+      'fromCountry': 'united_states',
+      'toCountry': _countryId,
+      'shipMode': _mode.isNotEmpty ? _mode : _wanted,
+      'handoff': _handoff,
+      'pickupAddress': collect ? _pickupAddress.text : '',
+      'note': _pickupNote.text,
+      if (needed != null) 'arriveBy': requestDayKey(needed.date),
+      'company': _businessId,
+      'dropOffDay': _plannedDate,
+      'dropOffTime': _plannedWindow,
+      'pickupDay': _pickupDate,
+      'pickupTime': _pickupWindow,
+      'senderName': _senderName.text,
+      ...requestDraftPhoneFields('sender', _senderPhone.text, _senderTyped),
+      'receiverName': _receiverName.text,
+      ...requestDraftPhoneFields(
+        'receiver',
+        _receiverPhone.text,
+        _receiverTyped,
+      ),
+      'items': lines([
+        for (final e in _qty.entries)
+          if (e.value > 0)
+            '${catalog.item(e.key)?.label ?? e.key} x ${e.value}',
+        if (_barrels > 0) 'barrel x $_barrels',
+        for (final b in _boxes)
+          'box x ${b.quantity} - ${b.effectiveSize}'
+              '${b.dims == null ? '' : ' ${b.dims!.l}x${b.dims!.w}x${b.dims!.h}'}',
+        for (final w in _weights)
+          '${priceCategoryOf(w.categoryId)?.label('en') ?? w.categoryId} x 1'
+              ' - ${w.controller.text} ${w.unit}',
+        for (final c in _cars) 'car x 1 - ${carText(c)}',
+        for (final o in _others) 'other x 1 - ${otherText(o)}',
+      ], '\n'),
+      'itemsOther': lines([
+        for (final o in _others)
+          _mode == 'air' ? o.inside.otherText : o.description.text,
+      ]),
+      'carYear': lines([for (final c in _cars) c.value.year]),
+      'carMake': lines([for (final c in _cars) c.value.make]),
+      'carModel': lines([for (final c in _cars) c.value.model]),
+      'carVin': lines([for (final c in _cars) c.vin.text]),
+      'weight': lines([
+        for (final w in _weights)
+          if (w.controller.text.trim().isNotEmpty)
+            '${w.controller.text.trim()} ${w.unit}',
+        for (final i in insides)
+          if (i.weight.trim().isNotEmpty) '${i.weight.trim()} ${i.weightUnit}',
+      ]),
+      'pricePaid': lines([
+        for (final i in insides)
+          for (final e in i.paid.entries)
+            if (e.value.trim().isNotEmpty)
+              '${e.key} ${e.value.trim()} ${i.currencies[e.key] ?? 'USD'}',
+      ]),
+      'deviceBrand': lines([
+        for (final i in insides)
+          if ((i.counts['phone'] ?? 0) > 0) i.phoneChoice.brand,
+      ]),
+      'deviceModel': lines([
+        for (final i in insides)
+          for (final e in i.models.entries)
+            if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.trim()}',
+      ]),
+      'photos': switch (_photoLists.fold<int>(0, (n, l) => n + l.length)) {
+        0 => '',
+        final n => '$n',
+      },
+    };
   }
 
   /// "Where is it going?" and "How should it travel?", with Next once both
@@ -3067,6 +3188,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                   style: const TextStyle(color: AppColors.muted),
                 ),
               ],
+              const RequestDraftNotice(),
             ],
           ),
         ),
@@ -3753,6 +3875,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         if (_cars.isNotEmpty || _errors.contains('too_many_cars'))
           ..._carsStep(l10n),
         if (_others.isNotEmpty) ..._elsePieces(l10n),
+        // The first step when the country screen asks nothing.
+        if (!_whereHasQuestion) const RequestDraftNotice(),
       ],
     );
   }
@@ -5205,6 +5329,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               ? l10n.askSenderPhoneHint
               : l10n.prqSenderPhoneHint,
           errorText: _errorFor(l10n, const ['sender_phone_invalid']),
+          onTyped: (raw, iso) => _senderTyped = (raw: raw, iso: iso),
           onChanged: (text) => setState(() {
             if (isRequestPhone(text)) _clear(const ['sender_phone_invalid']);
           }),
@@ -5240,6 +5365,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           labelText: l10n.prqReceiverPhone,
           initialCountryCode: receiverCountry,
           errorText: _errorFor(l10n, const ['receiver_phone_invalid']),
+          onTyped: (raw, iso) => _receiverTyped = (raw: raw, iso: iso),
           onChanged: (text) => setState(() {
             if (isRequestPhone(text)) _clear(const ['receiver_phone_invalid']);
           }),
@@ -5595,6 +5721,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     }
     if (reasons.isNotEmpty) {
       AppHaptics.refuse();
+      _unsent.refused(reasons);
       setState(() {
         _errors = reasons;
         final general = reasons.where(_bannerReasons.contains).toList();
@@ -5631,8 +5758,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         setState(() => _banner = l10n.spkErrPhotoUpload);
         return;
       }
-      final sent = await _service.submitAsk(
-        everyone
+      final sent = await _service.submitAsk({
+        ...everyone
             ? submitAskAllPayload(
                 _draft(picked.single.option, asking: true),
                 photoLater: photoLater,
@@ -5642,7 +5769,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 photoBusinessId: photoBusinessId,
                 photoLater: photoLater,
               ),
-      );
+        'draftId': _unsent.draftId,
+      });
+      _unsent.sent();
       if (!mounted) return;
       _finishDraft();
       AppHaptics.commit();
@@ -5671,6 +5800,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       if (!mounted) return;
       AppHaptics.refuse();
       final reasons = failure.refusal.reasons;
+      _unsent.refused(reasons);
       final text = requestRefusalText(l10n, failure.refusal);
       if (everyone &&
           (reasons.contains('ask_nobody') ||

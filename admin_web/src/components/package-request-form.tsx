@@ -181,6 +181,8 @@ import {
   barrelPriceHidden,
 } from "@/lib/package-requests";
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
+import { toAfricaDraftFields, type TypedPhone } from "@/lib/request-draft";
+import { useRequestDraft } from "@/lib/use-request-draft";
 import { ElectronicsQuestion, RequestCheckPanel } from "@/components/request-check-panel";
 import {
   CHECK_WAIT_MS,
@@ -638,6 +640,23 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const shownWhen = tried === "when" ? [...whenErrors, ...serverErrors] : serverErrors;
   const shownPeople = tried === "people" ? [...peopleErrors, ...serverErrors] : serverErrors;
 
+  // What is typed is kept on our servers as it goes (docs/UNSENT_REQUESTS.md).
+  const typedPhones = useRef<{ sender?: TypedPhone; receiver?: TypedPhone }>({});
+  const unsent = useRequestDraft({
+    form: "to_africa",
+    lang: lang === "fr" ? "fr" : "en",
+    firstStep: "where",
+    step,
+    fields: toAfricaDraftFields({
+      draft,
+      countryName: draft.countryId ? [...choices.served, ...choices.others].find((c) => c.id === draft.countryId)?.name ?? "" : "",
+      businessName: asking ? askRows.map((row) => row.businessName).join(", ") : draft.businessId && !namesHidden ? chosen?.businessName ?? "" : "",
+      shipMode: wanted || (draft.lines.length > 0 ? draft.shipMode : ""),
+      receiverCountry,
+      phones: typedPhones.current,
+    }),
+  });
+
   // The check before Send (docs/AI_REQUEST_CHECK.md): the basket as item facts only.
   const checkInput: CheckInput = useMemo(
     () => checkInputFor(draft.lines, { lang, mode: draft.shipMode, countryId: draft.countryId, draftId: checkDraftId.current, kinds: offeredKinds(draft.shipMode, { barrel: catalog.barrel, cars: carsOk }) }),
@@ -712,6 +731,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     }
     const open = draft.lines.find((line) => electronicsQuestionFor(line, verdictsNow.current) !== null);
     if (!open) return false;
+    unsent.refused(step, ["electronics_question"]);
     setTried("items");
     setStep("items");
     setElectronicsMust(open.key);
@@ -1165,6 +1185,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   function continueFromWhere() {
     if (!draft.countryId || modeOpts.length === 0 || (modeAsked && (!wanted || gap !== null))) {
+      unsent.refused("where", [!draft.countryId ? "country_required" : !wanted && modeAsked ? "ship_mode_invalid" : "destination_unavailable"]);
       setTried("where");
       return;
     }
@@ -1185,6 +1206,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
    * fields in red. Only what cannot be fixed here goes back to its screen (whose own Continue normally caught it).
    */
   function refuseSend(back: "items" | "when" | null) {
+    unsent.refused(step, back === "items" ? itemErrors : back === "when" ? whenErrors : peopleErrors);
     if (back) {
       setTried(back);
       setStep(back);
@@ -1196,6 +1218,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   async function continueFromItems() {
     if (itemErrors.length > 0) {
+      unsent.refused("items", itemErrors);
       setTried("items");
       showFirstProblem();
       return;
@@ -1211,6 +1234,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   /** Moves on from "How will the business get it?" with these answers (a tap passes the draft it just made). */
   async function continueFromHandoff(current: SendDraft = draft) {
     if (handoffProblems(current).length > 0) {
+      unsent.refused(step, handoffProblems(current));
       setTried("handoff");
       return;
     }
@@ -1219,7 +1243,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       // No fee to show and nobody to compare: a company gives its fee with its price (docs/HIDE_BUSINESS_NAMES.md).
       const taken = compareRows(options, { countryId: current.countryId, mode: current.shipMode, lines: current.lines, handoff: current.handoff as Handoff, quotes: [] }).length > 0;
       if (taken) go("people");
-      else setQuoteError(NOBODY_THAT_WAY);
+      else {
+        unsent.refused(step, ["ask_nobody"]);
+        setQuoteError(NOBODY_THAT_WAY);
+      }
       return;
     }
     const key = `${current.countryId}|${current.shipMode}|${current.pickupAddress.trim()}`;
@@ -1232,6 +1259,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         setQuotes(results.flatMap((result) => (Array.isArray(result.quotes) ? result.quotes : [])));
         setQuotedKey(key);
       } catch (err) {
+        unsent.refused(step, requestFailure(err).reasons);
         setQuoteError(requestFailure(err).message);
         return;
       } finally {
@@ -1294,20 +1322,24 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   function continueFromCompare() {
     if (soleCarsOnlyBlocked && (!askMode || ticked.length === 1)) {
       // The notice with "Remove the other items" is already on screen; no second copy of it.
+      unsent.refused("compare", ["packages_not_offered"]);
       setError("");
       return;
     }
     if (soleLacksCars && (!askMode || ticked.length === 1)) {
       // The notice with "Remove the car" is already on screen; no second copy of it.
+      unsent.refused("compare", ["car_not_offered"]);
       setError("");
       return;
     }
     if (askMode) {
       if (ticked.length === 0) {
+        unsent.refused("compare", ["business_required"]);
         setError(CHOOSE_BUSINESS);
         return;
       }
       if (ticked.length > ASK_MAX_BUSINESSES) {
+        unsent.refused("compare", ["ask_too_many"]);
         setError(REQUEST_ERROR_MESSAGES.ask_too_many);
         return;
       }
@@ -1324,6 +1356,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       return;
     }
     if (!chosen) {
+      unsent.refused("compare", ["business_required"]);
       setError(CHOOSE_BUSINESS);
       return;
     }
@@ -1332,6 +1365,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   function continueFromWhen() {
     if (whenErrors.length > 0) {
+      unsent.refused("when", whenErrors);
       setTried("when");
       return;
     }
@@ -1415,6 +1449,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         lines = uploaded.lines;
         setDraft((d) => ({ ...d, lines }));
         if (uploaded.failed) {
+          unsent.refused(step, ["photo_invalid"]);
           setServerErrors(["photo_invalid"]);
           setError(REQUEST_ERROR_MESSAGES.photo_invalid);
           setStep("items");
@@ -1424,12 +1459,13 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       const extra = { lang, idempotencyKey: idempotencyKey.current, photoLater: later };
       const filled = { ...draft, lines };
       const result = readAskSent(
-        await call<unknown>("submitPackageRequest", namesHidden ? askAllPayload(filled, modeOpts, extra) : askPayload(filled, askRows, { ...extra, photoBusinessId })),
+        await call<unknown>("submitPackageRequest", { ...(namesHidden ? askAllPayload(filled, modeOpts, extra) : askPayload(filled, askRows, { ...extra, photoBusinessId })), draftId: unsent.draftId() }),
       );
       if (!result) {
         setError(REQUEST_ERROR_MESSAGES.ask_unavailable);
         return;
       }
+      unsent.sent();
       setSent(null);
       setAskSent({ sent: result, asked: askedNames(askRows, result), places: askedPlaces(askRows, result), notAsked: skippedNames(askRows, result), cars: carSummaryLines(draft.lines, lang), photoLater: later, modeLine: shipModeLine(draft.shipMode, airOk && seaOk, lang) });
       clearDraft(draftStorage(), draftScope);
@@ -1438,6 +1474,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setStep("sent");
     } catch (err) {
       const failure = requestFailure(err);
+      unsent.refused(step, failure.reasons);
       setServerErrors(failure.reasons);
       setError(namesHidden && failure.reasons.includes("pickup_out_of_area") ? NOBODY_PICKS_UP : failure.message);
       if (namesHidden && failure.reasons.some((reason) => reason === "ask_nobody" || reason === "ask_unavailable")) {
@@ -1464,12 +1501,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   async function send() {
     if (!option || !chosen) return;
     if (singleBusinessCarProblem(option, draft.lines)) {
+      unsent.refused(step, ["car_not_offered"]);
       setError(REQUEST_ERROR_MESSAGES.car_not_offered);
       setServerErrors(["car_not_offered"]);
       setStep(viaBusiness ? "items" : "compare");
       return;
     }
     if (singleBusinessPackagesProblem(option, draft.lines)) {
+      unsent.refused(step, ["packages_not_offered"]);
       setError(REQUEST_ERROR_MESSAGES.packages_not_offered);
       setServerErrors(["packages_not_offered"]);
       setStep(viaBusiness ? "items" : "compare");
@@ -1499,6 +1538,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         lines = uploaded.lines;
         setDraft((d) => ({ ...d, lines }));
         if (uploaded.failed) {
+          unsent.refused(step, ["photo_invalid"]);
           setServerErrors(["photo_invalid"]);
           setError(REQUEST_ERROR_MESSAGES.photo_invalid);
           setStep("items");
@@ -1507,8 +1547,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       }
       const result = await call<SentRequest>(
         "submitPackageRequest",
-        submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness, photoLater: later }),
+        { ...submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness, photoLater: later }), draftId: unsent.draftId() },
       );
+      unsent.sent();
       setAskSent(null);
       setSent({
         result,
@@ -1530,6 +1571,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       setStep("sent");
     } catch (err) {
       const failure = requestFailure(err);
+      unsent.refused(step, failure.reasons);
       setServerErrors(failure.reasons);
       setError(failure.message);
       // Stays on this screen unless the refused field lives on an earlier one.
@@ -1888,6 +1930,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
             )}
           </>
         )}
+        <p className="pkr-kept-note">We keep what you type so we can help you if you don't finish.</p>
       </section>
     );
   }
@@ -2369,6 +2412,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         initialCountryCode="US"
         label="Your WhatsApp number"
         onChange={(value) => update({ senderPhone: value })}
+        onTyped={(typed) => { typedPhones.current.sender = typed; }}
         value={draft.senderPhone}
       />
     </div>
@@ -2387,6 +2431,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         hint={receiverPhoneHelp(lang)}
         label="Receiver's phone"
         onChange={(value) => update({ receiverPhone: value })}
+        onTyped={(typed) => { typedPhones.current.receiver = typed; }}
         value={draft.receiverPhone}
       />
     </div>

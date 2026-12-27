@@ -9,6 +9,7 @@ const zlib = require("node:zlib");
 const downloads = require("./app_downloads");
 const accounts = require("./new_accounts");
 const countryWaitlist = require("./country_waitlist");
+const {withUnsent} = require("./request_drafts");
 const {recipientLanguage} = require("./notification_settings");
 const {planPlatformRecipients} = require("./platform_activity_alerts");
 
@@ -25,9 +26,11 @@ const HELD_DOC = "held";
  * @param {object} deps {db, admins(db), notify({uid, title, body, data}),
  *   isBlocked, logger, fetch, readPlayFile(path) -> Buffer or null, now(),
  *   waitlistCounts(fromMs, toMs) (optional: the country waiting list's new
- *   entries by country), phoneCount(uid) -> how many phones take pushes
- *   for the account and pushToPhones({uid, title, body, data}) -> how many
- *   took it (both optional: without them nothing is held)}.
+ *   entries by country), unsentCount(fromMs, toMs) (optional: people who
+ *   did not send a request, docs/UNSENT_REQUESTS.md), phoneCount(uid) ->
+ *   how many phones take pushes for the account and pushToPhones({uid, title,
+ *   body, data}) -> how many took it (both optional: without them nothing is
+ *   held)}.
  * @return {object} {sendMorningSummary, sendNewAccountsSummary,
  *   sendHeldAlerts, syncCountries, countNewAccounts}.
  */
@@ -391,8 +394,19 @@ function createAppDownloads(deps) {
             {error: String(error?.message || error).slice(0, 200)});
       }
     }
-    const words = (language) => countryWaitlist.morningMessage(language,
-        accounts.accountsMessage(language, counts), waiting);
+    // And the people who left a request unsent; same rule, never holds it.
+    let unsent = 0;
+    if (typeof deps.unsentCount === "function") {
+      try {
+        unsent = await deps.unsentCount(claim.fromMs, at);
+      } catch (error) {
+        logger.warn("Unsent requests not counted",
+            {error: String(error?.message || error).slice(0, 200)});
+      }
+    }
+    const words = (language) => withUnsent(language,
+        countryWaitlist.morningMessage(language,
+            accounts.accountsMessage(language, counts), waiting), unsent);
     if (!words("en")) return "quiet";
     await tellSuperAdmins(words, accounts.NEW_ACCOUNTS_TYPE);
     return "sent";

@@ -496,4 +496,63 @@ void main() {
       expect(find.byKey(const Key('request-step-banner')), findsOneWidget);
     });
   });
+
+  testWidgets('what is typed is saved on step changes and refusals, and Send '
+      'carries the draft id (docs/UNSENT_REQUESTS.md)', (tester) async {
+    final fake = _fake();
+    await _pump(tester, fake);
+    expect(find.byKey(const Key('request-draft-notice')), findsOneWidget);
+    expect(fake.drafts, isEmpty);
+    await _toCompanies(tester);
+    expect([
+      for (final d in fake.drafts) d['step'],
+    ], containsAllInOrder(['items', 'handoff', 'compare']));
+    await tapRequestNext(tester);
+    await _pickDay(tester);
+    await tapRequestNext(tester);
+    expect(fake.drafts.last['step'], 'people');
+
+    await _tap(tester, 'request-send');
+    final refusal = (fake.drafts.last['errors']! as List).single as Map;
+    expect(refusal['step'], 'people');
+    expect(refusal['codes'], contains('receiver_name_required'));
+
+    await _type(tester, 'request-receiver-name', 'Mariama Bah');
+    await _type(tester, 'request-receiver-phone', '621234567');
+    await tester.pump(const Duration(seconds: 4));
+    final fields = fake.drafts.last['fields']! as Map;
+    expect(fake.drafts.last['form'], 'to_africa');
+    expect(fields['receiverName'], 'Mariama Bah');
+    expect(fields['receiverPhoneRaw'], '621234567');
+    expect(fields['shipMode'], 'sea');
+    expect(fields['items'], contains('x 1'));
+
+    await _tap(tester, 'request-send');
+    final id = fake.of('submitPackageRequest').single['draftId'];
+    expect(id, fake.drafts.first['draftId']);
+    expect({for (final d in fake.drafts) d['draftId']}, {id});
+  });
+
+  testWidgets('a server refusal is saved with its reasons', (tester) async {
+    final fake = _fake()
+      ..refuse['submitPackageRequest'] = FakePackageRequests.failure(
+        'invalid-argument',
+        {'reason': 'planned_day_closed'},
+      );
+    await _pump(tester, fake);
+    await _toCompanies(tester);
+    await tapRequestNext(tester);
+    await _pickDay(tester);
+    await tapRequestNext(tester);
+    await _type(tester, 'request-receiver-name', 'Mariama Bah');
+    await _type(tester, 'request-receiver-phone', '621234567');
+    await _tap(tester, 'request-send');
+    expect(
+      [
+        for (final d in fake.drafts)
+          for (final e in d['errors']! as List) ...(e as Map)['codes'] as List,
+      ],
+      ['planned_day_closed'],
+    );
+  });
 }

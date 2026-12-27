@@ -29269,4 +29269,8 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tourShowAgain => 'Me montrer comment marche l\'appli';
+
+  @override
+  String get requestDraftNotice =>
+      'Nous gardons ce que vous écrivez pour vous aider si vous ne terminez pas.';
 }

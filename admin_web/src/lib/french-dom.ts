@@ -5274,6 +5274,70 @@ for (const [label, frLabel] of Object.entries(PICKUP_ERROR_LABELS)) {
   }
 }
 
+// "Didn't send": the notice under the request forms and the console's Requests tab (docs/UNSENT_REQUESTS.md).
+Object.assign(TEXT_TRANSLATIONS, {
+  "We keep what you type so we can help you if you don't finish.": "Nous gardons ce que vous écrivez pour vous aider si vous ne terminez pas.",
+  "Didn't send": "Pas envoyées",
+  "Which ones": "Lesquelles",
+  "Called": "Appelées",
+  "Mark called": "Marquer comme appelé",
+  "Sent a request later": "Demande envoyée plus tard",
+  "No country code": "Sans indicatif du pays",
+  "Stopped at:": "Arrêté à :",
+  "Everything they typed": "Tout ce qui a été écrit",
+  "Screens seen": "Écrans vus",
+  "Show staff and tests": "Montrer l’équipe et les tests",
+  "Nobody left a request unsent in the last 30 days.": "Aucune demande laissée sans envoi ces 30 derniers jours.",
+  "Price paid": "Prix payé",
+  "Where they are": "Où se trouve la personne",
+  "From country": "Pays de départ",
+  "To country": "Pays d’arrivée",
+  "To city": "Ville d’arrivée",
+  "Sea or air": "Bateau ou avion",
+  "Sender's name": "Nom de l’expéditeur",
+  "Sender's number": "Numéro de l’expéditeur",
+  "Sender's number as typed": "Numéro de l’expéditeur tel qu’écrit",
+  "Sender's number country": "Pays du numéro de l’expéditeur",
+  "Sender's email": "E-mail de l’expéditeur",
+  "Sender's address": "Adresse de l’expéditeur",
+  "Sender's city": "Ville de l’expéditeur",
+  "Receiver's number": "Numéro du destinataire",
+  "Receiver's number as typed": "Numéro du destinataire tel qu’écrit",
+  "Receiver's number country": "Pays du numéro du destinataire",
+  "Receiver's state": "État du destinataire",
+  "Receiver's city": "Ville du destinataire",
+  "Receiver's street": "Rue du destinataire",
+  "Receiver's apartment": "Appartement du destinataire",
+  "Receiver's ZIP code": "Code postal du destinataire",
+  "Receiver's address": "Adresse du destinataire",
+  "How it reaches the receiver": "Comment le destinataire le reçoit",
+  "What they are sending": "Ce qui est envoyé",
+  "Other things, in their words": "Autres choses, avec ses mots",
+  "Car VIN": "NIV de la voiture",
+  "Weight entered": "Poids indiqué",
+  "Device brand": "Marque de l’appareil",
+  "Device model": "Modèle de l’appareil",
+  "Device condition": "État de l’appareil",
+  "Photos added": "Photos ajoutées",
+  "Drop off or pickup": "Dépôt ou collecte",
+  "Business chosen": "Entreprise choisie",
+  "Drop-off day": "Jour du dépôt",
+  "Drop-off time": "Heure du dépôt",
+  "Needed by": "Voulu pour le",
+  "Where is it going": "La destination",
+  "Where the person is now": "Où se trouve la personne maintenant",
+  "Sender's name and WhatsApp": "Nom et WhatsApp de l’expéditeur",
+  "Receiver's name, phone and address": "Nom, téléphone et adresse du destinataire",
+  "What is inside": "Le contenu",
+  "What was paid for it": "Le prix payé",
+  "How the business gets it": "Comment l’entreprise le reçoit",
+  "Choosing a business": "Choix de l’entreprise",
+  "Day and time": "Jour et heure",
+  "Names and numbers, then Send": "Noms et numéros, puis Envoyer",
+  "Last look before Send": "Dernière vérification avant d’envoyer",
+  "Is it electronic?": "Est-ce électronique ?",
+});
+
 // Lot ledger, subscription billing, and the parking/attribution copy added
 // for the Keren workbook feature. Static visible strings only — composed
 // strings that embed a name or amount pass through untranslated by design.
@@ -8213,6 +8277,15 @@ export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
 // than one English source must name its English here; french-dom.test.ts fails
 // on any new ambiguous pair that is not resolved in this table.
 export const REVERSE_PREFERENCES: Record<string, string> = {
+  // The "Didn't send" box labels say in French what these older labels say.
+  "Comment le destinataire le reçoit": "How the receiver gets it",
+  "Ville d’arrivée": "Arrival city",
+  "Pays d’arrivée": "Going to",
+  "Nom de l’expéditeur": "Sender name",
+  "Adresse de l’expéditeur": "Sender address",
+  "Adresse du destinataire": "Receiver’s address",
+  "Poids indiqué": "Weight given",
+  "Choix de l’entreprise": "Asking which business",
   // Guinea -> USA's "ZIP code (optional)" says what the older address form's label says.
   "Code postal (facultatif)": "Postal code (optional)",
   // Support's button and the request messages' mic say the same in French.

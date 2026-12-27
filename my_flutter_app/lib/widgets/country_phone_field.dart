@@ -26,6 +26,7 @@ class CountryPhoneField extends StatefulWidget {
     this.showClearButton = false,
     this.separateLines = false,
     this.onCallingCodeChanged,
+    this.onTyped,
   });
 
   final TextEditingController controller;
@@ -53,6 +54,10 @@ class CountryPhoneField extends StatefulWidget {
   /// Told the selected country's calling code (digits, e.g. "1") once the
   /// field is shown and whenever it changes.
   final ValueChanged<String>? onCallingCodeChanged;
+
+  /// Told what the box holds as typed, with the selected country (ISO),
+  /// each time the person changes it (docs/UNSENT_REQUESTS.md).
+  final void Function(String typed, String countryCode)? onTyped;
 
   @override
   State<CountryPhoneField> createState() => _CountryPhoneFieldState();
@@ -172,8 +177,12 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
             callingCode: _selected.callingCode,
             nationalNumber: digits,
           );
+    if (notify) _reportTyped();
     _setExternalText(formatted, notify: notify);
   }
+
+  void _reportTyped() =>
+      widget.onTyped?.call(_visibleController.text, _selected.countryCode);
 
   void _refreshClearButton() {
     if (widget.showClearButton) setState(() {});
@@ -183,6 +192,7 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
     if (_syncing) return;
     final normalized = PhoneNumberValidator.normalized(value);
     if (normalized.isEmpty) {
+      _reportTyped();
       _setExternalText('', notify: true);
       _refreshClearButton();
       return;
@@ -231,6 +241,7 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
         CallingCodeCatalog.options.first;
     setState(() => _selected = initialOption);
     _setVisibleText('');
+    _reportTyped();
     _setExternalText('', notify: true);
   }
 

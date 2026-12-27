@@ -279,6 +279,8 @@ const requestContact = require("./request_contact");
 // Guinea -> USA by air (docs/GUINEA_TO_USA.md).
 const toUsRoute = require("./to_us_route");
 const adminRequests = require("./admin_requests");
+// What people typed and never sent (docs/UNSENT_REQUESTS.md).
+const {createRequestDrafts} = require("./request_drafts");
 const adminFixAsk = require("./admin_fix_ask");
 const {createAdminRemind} = require("./admin_remind");
 const {
@@ -54693,6 +54695,77 @@ async function sweepPackageAsks(db, startedMs, deadlineMs) {
   return count;
 }
 
+/**
+ * @param {object} [request] The callable request, for the address limit of
+ *   a new draft.
+ * @return {object} request_drafts.js over this project's Firestore.
+ */
+function requestDrafts(request) {
+  const db = admin.firestore();
+  return createRequestDrafts({
+    db,
+    stamp: (atMs) => FirestoreTimestamp.fromMillis(atMs),
+    requestsCollection: PACKAGE_REQUESTS,
+    getProfile: async (uid) =>
+      (await db.collection("users").doc(uid).get()).data(),
+    newDraftAllowed: async (uid) => {
+      try {
+        await enforceRateLimitForIdentity(uid, {name: "requestDraftNew",
+          limit: 40, windowSeconds: 24 * 60 * 60});
+        // A guest uid costs nothing: the address counts too, generously
+        // (many phones share one address).
+        await enforceCallableRateLimit(request, {
+          name: "requestDraftNewAddress", limit: 300,
+          windowSeconds: 60 * 60});
+        return true;
+      } catch (error) {
+        if (error?.code === "resource-exhausted") return false;
+        throw error;
+      }
+    },
+  });
+}
+
+/**
+ * {action: "saveDraft"} of listPackageRequestOptions.
+ *
+ * @param {object} request The callable request.
+ * @return {Promise<object>} {success, sent?, skipped?}.
+ */
+async function savePackageRequestDraft(request) {
+  const uid = requireAuth(request);
+  const result = await requestDrafts(request).save(request.data, {uid,
+    anonymous: isAnonymousCaller(request.auth),
+    tokenPhone: request.auth.token?.phone_number});
+  if (result.problem) {
+    throw new HttpsError("invalid-argument", "The request was refused.",
+        {reason: result.problem});
+  }
+  return result;
+}
+
+/**
+ * Marks the form a request came from as sent. Never fails the send.
+ *
+ * @param {object} request The callable request.
+ * @param {object} sent submitPackageRequest's answer.
+ * @return {Promise<object>} The same answer.
+ */
+async function markRequestDraftSent(request, sent) {
+  if (request.data?.draftId) {
+    try {
+      await requestDrafts(request).markSent({
+        draftId: request.data.draftId, uid: request.auth.uid,
+        anonymous: isAnonymousCaller(request.auth),
+        requestId: sent.requestId || sent.askId});
+    } catch (error) {
+      logger.warn("Request draft not marked sent",
+          {error: String(error?.message || error).slice(0, 300)});
+    }
+  }
+  return sent;
+}
+
 exports.listPackageRequestOptions = onCall(
     {
       enforceAppCheck: ENFORCE_APP_CHECK,
@@ -54706,6 +54779,12 @@ exports.listPackageRequestOptions = onCall(
       minInstances: 1,
     },
     async (request) => {
+      // What is typed in a form, saved as they go (docs/UNSENT_REQUESTS.md):
+      // here because a function of its own would break the reserved-CPU
+      // budget, and this one is warm. Its own limits, not the list's.
+      if (request.data?.action === "saveDraft") {
+        return savePackageRequestDraft(request);
+      }
       await enforceCallableRateLimit(request, {
         name: "listPackageRequestOptions",
         limit: 60,
@@ -54810,16 +54889,12 @@ exports.submitPackageRequest = onCall(
         throw requestError("failed-precondition", "to_us_ask_unavailable");
       }
       // One request to several businesses (docs/ASK_BUSINESSES.md §5.2).
-      if (data.ask === true) {
-        return createPackageAsk(admin.firestore(), {uid,
-          anonymous: isAnonymousCaller(request.auth), data,
-          rateIdentity: submitterRateIdentity(request),
-          mapsKey: googleMapsApiKey.value()});
-      }
-      return createPackageRequest(admin.firestore(), {uid,
-        anonymous: isAnonymousCaller(request.auth), data,
+      const create = data.ask === true ? createPackageAsk :
+        createPackageRequest;
+      return markRequestDraftSent(request, await create(admin.firestore(), {
+        uid, anonymous: isAnonymousCaller(request.auth), data,
         rateIdentity: submitterRateIdentity(request),
-        mapsKey: googleMapsApiKey.value()});
+        mapsKey: googleMapsApiKey.value()}));
     },
 );
 
@@ -57408,6 +57483,23 @@ exports.requestMessages = onCall(
             "Only super admins can see every request");
         return {success: true, ...(await adminPackageRequests(db, data))};
       }
+      // "Didn't send" (docs/UNSENT_REQUESTS.md).
+      if (action === "listDrafts") {
+        const uid = requireAuth(request);
+        requireSuperAdmin(await getUserProfile(uid),
+            "Only super admins can see unsent requests");
+        return {success: true, ...(await requestDrafts().list(data))};
+      }
+      if (action === "markDraftCalled") {
+        const uid = requireAuth(request);
+        requireSuperAdmin(await getUserProfile(uid),
+            "Only super admins can mark an unsent request");
+        const marked = await requestDrafts().markCalled(data, uid);
+        if (!marked) {
+          throw new HttpsError("not-found", "No such unsent request.");
+        }
+        return {success: true, ...marked};
+      }
       if (action === "adminRemind") {
         const uid = requireAuth(request);
         return {success: true, ...(await adminRemindCompanies(db, data,
@@ -59691,6 +59783,8 @@ function appDownloads() {
       title, body, data, pushOnly: true}),
     waitlistCounts: (fromMs, toMs) =>
       countryWaitlistService().newEntryCounts(fromMs, toMs),
+    unsentCount: (fromMs, toMs) =>
+      requestDrafts().unsentCount(fromMs, toMs),
     phoneCount: async (uid) => (await enabledPushTokens(uid)).length,
     pushToPhones: async ({uid, title, body, data}) => {
       const tokens = await enabledPushTokens(uid);
@@ -60370,6 +60464,15 @@ exports.computeInsightsNightly = onSchedule(
       timeoutSeconds: 300,
     },
     async () => {
+      // Half-typed request forms past 90 days (docs/UNSENT_REQUESTS.md).
+      // Its own try: it never holds the insights back.
+      try {
+        const deleted = await requestDrafts().cleanup();
+        if (deleted > 0) logger.info("Old request drafts deleted", {deleted});
+      } catch (error) {
+        logger.warn("Request draft cleanup failed",
+            {error: String(error?.message || error).slice(0, 300)});
+      }
       try {
         await computeAndStoreInsights();
       } catch (error) {
