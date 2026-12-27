@@ -312,6 +312,21 @@ describe("the customer's submission", () => {
     assert.equal(formatted.record.sender.phoneE164, "+16465550100");
   });
 
+  it("puts Guinea's code back on a receiver's local number typed after a +",
+      () => {
+        // R-8Q7RP (2026-12-27): "+623567481" was stored as Indonesian.
+        const out = validate(submission({
+          receiver: {name: "Boubacar", phoneE164: "+623567481"}}));
+        assert.deepEqual(out.errors, []);
+        assert.equal(out.record.receiver.phoneE164, "+224623567481");
+        // A real international number, and the sender, are left alone.
+        const abroad = validate(submission({
+          sender: {name: "Fatou", phoneE164: "+623567481"},
+          receiver: {name: "Ayu", phoneE164: "+6281234567890"}}));
+        assert.equal(abroad.record.receiver.phoneE164, "+6281234567890");
+        assert.equal(abroad.record.sender.phoneE164, "+623567481");
+      });
+
   it("caps pieces at 20 and needs a description for boxes and items", () => {
     const many = Array.from({length: 21}, () => ({kind: "barrel"}));
     assert.ok(validate(submission({pieces: many})).errors

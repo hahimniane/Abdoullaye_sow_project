@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/calling_code_catalog.dart';
 import '../l10n/app_localizations.dart';
+import '../services/phone_missing_code.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/phone_number_validator.dart';
@@ -68,6 +69,9 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
   late PhoneCountryOption _selected;
   bool _syncing = false;
   String? _reportedCode;
+  // Picked from the list (not named by typed digits): a "+" number is then
+  // taken as typed.
+  bool _pickedFromList = false;
 
   @override
   void initState() {
@@ -199,6 +203,12 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
     }
 
     if (normalized.startsWith('+')) {
+      // A paste: checked before the digits are read under another country,
+      // which can drop a trunk "0" ("+620000000" in a Guinea box).
+      if (_repairMissingCode(normalized)) {
+        _refreshClearButton();
+        return;
+      }
       final inferred = CallingCodeCatalog.optionForPhoneNumber(
         normalized,
         fallbackCountryCode: _selected.countryCode,
@@ -212,12 +222,32 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
       );
       _setVisibleText(national);
       _writeInternationalValueFromVisible(notify: true);
+      _repairMissingCode();
       _refreshClearButton();
       return;
     }
 
     _writeInternationalValueFromVisible(notify: true);
+    _repairMissingCode();
     _refreshClearButton();
+  }
+
+  /// "+623567481" in a Guinea box is 623 56 74 81 with the "+" typed by
+  /// habit, not Indonesia (R-8Q7RP): the box's own country comes back.
+  bool _repairMissingCode([String? typed]) {
+    if (_pickedFromList) return false;
+    final value = typed ?? widget.controller.text;
+    final repaired = withMissingCode(value, widget.initialCountryCode);
+    if (repaired == value) return false;
+    final home = CallingCodeCatalog.optionForCountryCode(
+      widget.initialCountryCode,
+    );
+    if (home == null) return false;
+    setState(() => _selected = home);
+    _setVisibleText(_nationalDigitsFromValue(repaired, home));
+    _reportTyped();
+    _setExternalText(repaired, notify: true);
+    return true;
   }
 
   Future<void> _openCountryPicker() async {
@@ -230,7 +260,10 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
     );
     if (option == null || !mounted) return;
 
-    setState(() => _selected = option);
+    setState(() {
+      _selected = option;
+      _pickedFromList = true;
+    });
     _writeInternationalValueFromVisible(notify: true);
   }
 
@@ -239,7 +272,10 @@ class _CountryPhoneFieldState extends State<CountryPhoneField> {
     final initialOption =
         CallingCodeCatalog.optionForCountryCode(widget.initialCountryCode) ??
         CallingCodeCatalog.options.first;
-    setState(() => _selected = initialOption);
+    setState(() {
+      _selected = initialOption;
+      _pickedFromList = false;
+    });
     _setVisibleText('');
     _reportTyped();
     _setExternalText('', notify: true);

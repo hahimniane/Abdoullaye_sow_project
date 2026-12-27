@@ -12,6 +12,7 @@ import {
   phoneFromTyped,
 } from "@/lib/calling-code-catalog";
 import { currentWebLanguage } from "@/lib/language";
+import { withMissingCode } from "@/lib/phone-missing-code";
 
 type CustomerPhoneFieldProps = {
   id?: string;
@@ -49,6 +50,8 @@ export function CustomerPhoneField({
   // overwritten by the form's default (initialCountryCode), and an empty
   // number keeps it: picking "United States (+1)" before typing must stick.
   const [chosenCountry, setChosenCountry] = useState<string | null>(null);
+  // Picked from the list (not named by typed digits): then a "+" number is taken as typed.
+  const [pickedFromList, setPickedFromList] = useState(false);
   // Derived every render, no effect: a value set from outside the field
   // (a saved recipient, an existing record) shows its own country.
   const countryCode = phoneFieldCountry(value, chosenCountry, initialCountryCode);
@@ -80,6 +83,7 @@ export function CustomerPhoneField({
             const next = callingCodeOptionForCountry(country);
             if (!next) return;
             setChosenCountry(next.code);
+            setPickedFromList(true);
             onTyped?.({ raw: nationalNumber, country: next.code });
             onChange(
               composeInternationalPhone(next.callingCode, nationalNumber),
@@ -107,14 +111,25 @@ export function CustomerPhoneField({
           inputMode="tel"
           onChange={(event) => {
             onTyped?.({ raw: event.target.value, country: option.code });
-            onChange(
-              phoneFromTyped(
-                event.target.value,
-                option,
-                option.code,
-                setChosenCountry,
-              ),
+            // "+623567481" in a Guinea box is 623 56 74 81 with the "+" typed by habit, not Indonesia.
+            // Checked on the raw text first (a paste) and again on the result (typed key by key, the "+"
+            // is gone once "+62" turned the flag); the raw check runs before a trunk "0" is dropped.
+            const home = initialCountryCode.toUpperCase();
+            const pasted = pickedFromList ? event.target.value : withMissingCode(event.target.value, home);
+            if (pasted !== event.target.value) {
+              setChosenCountry(home);
+              onChange(pasted);
+              return;
+            }
+            const typed = phoneFromTyped(
+              event.target.value,
+              option,
+              option.code,
+              setChosenCountry,
             );
+            const repaired = pickedFromList ? typed : withMissingCode(typed, home);
+            if (repaired !== typed) setChosenCountry(home);
+            onChange(repaired);
           }}
           onBlur={onBlur}
           placeholder={compact ? label : "Phone number"}

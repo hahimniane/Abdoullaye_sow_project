@@ -7,6 +7,7 @@ import {
   insideToDraft,
   parseFixPreview,
   parseFixResult,
+  problemText,
   piecesFromRows,
   rowProblems,
   rowsFromPieces,
@@ -90,4 +91,13 @@ test("the result lists the numbers of the copies touched; junk is empty", () => 
 test("a refused fix says why", () => {
   assert.match(fixErrorText({ details: { reason: "chosen_received_or_paid" } }), /received or paid/);
   assert.match(fixErrorText({}), /not fixed/);
+});
+
+test("a too-long 'Which one?' says so, in words (2026-12-27)", () => {
+  const box = { ...newRow("box"), description: "" };
+  box.inside = { ...box.inside, picks: ["electronics"], counts: { electronics: 1 }, paid: { electronics: "105" }, condition: { electronics: "new" }, model: { electronics: "Andonstar 7-inch digital microscope (AD206), about 1.4 kg in its box" } };
+  const problems = rowProblems([box], "air");
+  assert.deepEqual(problems, ["text_too_long"]);
+  assert.match(problemText(problems[0]), /too long/);
+  assert.notEqual(problemText(problems[0]), "Check the items.");
 });

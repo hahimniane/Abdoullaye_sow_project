@@ -10417,6 +10417,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "That is too many items.": "Ça fait trop d’articles.",
   "That is too many cars.": "Ça fait trop de voitures.",
   "Check the items.": "Vérifiez les articles.",
+  "Some writing is too long. \"Which one?\" takes 40 letters at most.": "Un texte est trop long. « Lequel ? » prend 40 lettres au plus.",
 });
 
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };

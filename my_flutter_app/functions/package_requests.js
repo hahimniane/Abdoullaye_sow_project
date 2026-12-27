@@ -15,6 +15,7 @@
  */
 
 const {isInternationalPhone} = require("./container_manifest");
+const {destinationIso, withMissingCode} = require("./phone_missing_code");
 const priceList = require("./package_price_list");
 const packageInside = require("./package_inside");
 const priceMode = require("./package_price_mode");
@@ -1404,7 +1405,11 @@ function validateSubmission(input, ctx) {
     const name = String(value.name ?? "").trim();
     if (!name) add(`${role}_name_required`);
     if (name.length > LIMIT.NAME) add("text_too_long");
-    const phone = e164(value.phoneE164);
+    // A receiver's local number typed after a "+" ("+623567481" in Guinea)
+    // gets the destination's code back (phone_missing_code.js).
+    const phone = e164(role === "receiver" ?
+      withMissingCode(value.phoneE164, destinationIso(option.country)) :
+      value.phoneE164);
     if (!phone) add(`${role}_phone_invalid`);
     return {name: name.slice(0, LIMIT.NAME), phoneE164: phone};
   };

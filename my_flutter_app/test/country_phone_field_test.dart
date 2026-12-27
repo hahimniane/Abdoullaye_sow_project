@@ -3,12 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/data/calling_code_catalog.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/models/destination_country.dart';
+import 'package:my_flutter_app/services/phone_missing_code.dart';
 import 'package:my_flutter_app/widgets/country_phone_field.dart';
 
 Widget _host({
   required TextEditingController controller,
   Locale locale = const Locale('en'),
   bool showClearButton = false,
+  String initialCountryCode = 'US',
 }) {
   return MaterialApp(
     locale: locale,
@@ -22,6 +24,7 @@ Widget _host({
           controller: controller,
           labelText: 'Phone',
           showClearButton: showClearButton,
+          initialCountryCode: initialCountryCode,
         ),
       ),
     ),
@@ -191,6 +194,55 @@ void main() {
           ?.text,
       '7185550100',
     );
+  });
+
+  // R-8Q7RP (2026-12-27): "+623567481" in a Guinea box was kept as an
+  // Indonesian number (+62), so the receiver could never be reached.
+  test('a local number typed after a + gets its country code back', () {
+    expect(withMissingCode('+623567481', 'GN'), '+224623567481');
+    expect(withMissingCode('+771234567', 'SN'), '+221771234567');
+    expect(withMissingCode('+0707123456', 'CI'), '+2250707123456');
+    expect(withMissingCode('+224623567481', 'GN'), '+224623567481');
+    expect(withMissingCode('+6281234567890', 'GN'), '+6281234567890');
+    expect(withMissingCode('+672312345', 'GN'), '+672312345');
+    expect(withMissingCode('+623567481', 'US'), '+623567481');
+  });
+
+  testWidgets('a Guinean number pasted after a + stays Guinean', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _host(controller: controller, initialCountryCode: 'GN'),
+    );
+    await tester.enterText(find.byKey(const Key('phone-field')), '+623567481');
+    await tester.pump();
+    expect(controller.text, '+224623567481');
+    expect(find.text('+224'), findsOneWidget);
+    // Marliatou's "+620000000": no trunk "0" is lost on the way.
+    await tester.enterText(find.byKey(const Key('phone-field')), '');
+    await tester.enterText(find.byKey(const Key('phone-field')), '+620000000');
+    await tester.pump();
+    expect(controller.text, '+224620000000');
+  });
+
+  testWidgets('a Guinean number typed key by key after a + stays Guinean', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _host(controller: controller, initialCountryCode: 'GN'),
+    );
+    final field = find.byKey(const Key('phone-field'));
+    for (final key in '+623567481'.split('')) {
+      final shown = tester.widget<TextFormField>(field).controller?.text ?? '';
+      await tester.enterText(field, '$shown$key');
+      await tester.pump();
+    }
+    expect(controller.text, '+224623567481');
+    expect(tester.widget<TextFormField>(field).controller?.text, '623567481');
   });
 
   testWidgets('changing country replaces the previous dial code', (

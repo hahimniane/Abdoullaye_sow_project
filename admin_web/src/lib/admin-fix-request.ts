@@ -243,6 +243,9 @@ export function problemText(code: string): string {
       return "Check the car: make, model and year.";
     case "piece_description_required":
       return "Say what the item is.";
+    case "text_too_long":
+      // Was "Check the items." (2026-12-27): nothing said which box was too long.
+      return "Some writing is too long. \"Which one?\" takes 40 letters at most.";
     default:
       return code.startsWith("inside_") ? "Check what is inside: the model, the price paid, and new or second hand." : "Check the items.";
   }
