@@ -42,8 +42,13 @@ describe("Didn't send list", () => {
 
   it("gives each number Call and WhatsApp links and marks the account's", () => {
     const [full, typed] = draftPhones(drafts[0]);
-    assert.deepEqual(full, { phone: "+22462340800", tel: "tel:+22462340800", whatsapp: "https://wa.me/22462340800", account: true, complete: true });
-    assert.deepEqual(typed, { phone: "62340800", tel: "tel:62340800", whatsapp: "https://wa.me/62340800", account: false, complete: false });
+    assert.deepEqual(full, { phone: "+22462340800", tel: "tel:+22462340800", whatsapp: "https://wa.me/22462340800", account: true, complete: true, role: "sender" });
+    assert.deepEqual(typed, { phone: "62340800", tel: "tel:62340800", whatsapp: "https://wa.me/62340800", account: false, complete: false, role: "sender" });
+  });
+
+  it("names the receiver's number so staff call the right person", () => {
+    const rows = draftPhones({ phones: ["+19175550100", "+224620000001"], accountPhone: "", fields: { senderPhone: "+19175550100", receiverPhone: "+224620000001" } });
+    assert.deepEqual(rows.map((row) => row.role), ["sender", "receiver"]);
   });
 
   it("says when, where from, on what, in US order and 12 hours in both languages", () => {

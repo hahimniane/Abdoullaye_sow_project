@@ -161,6 +161,19 @@ describe("saving", () => {
     assert.deepEqual(drafts.phonesOf({senderPhoneRaw: "62"}, ""), []);
   });
 
+  it("puts the sender's number before the receiver's", () => {
+    const fields = {receiverPhone: "+224620000001",
+      senderPhone: "+19175550100"};
+    assert.deepEqual(drafts.phonesOf(fields, ""),
+        ["+19175550100", "+224620000001"]);
+    // The person to call is never the receiver (unless it is the account).
+    assert.deepEqual(drafts.contactPhones({fields,
+      phones: ["+19175550100", "+224620000001"]}), ["+19175550100"]);
+    assert.deepEqual(drafts.contactPhones({fields: {receiverPhone:
+      "+224620000001"}, phones: ["+224620000001"],
+    accountPhone: "+224620000001"}), ["+224620000001"]);
+  });
+
   it("keeps the limits and never keeps a secret", () => {
     const many = Object.fromEntries(Array.from({length: 100},
         (_, i) => [`box${i}`, "y".repeat(600)]));
@@ -276,6 +289,22 @@ describe("the list", () => {
     assert.deepEqual(rows.map((r) => r.sentLater),
         [true, true, true, false, false]);
   });
+
+  it("never says a sent draft or a receiver's number was sent later",
+      async () => {
+        const newer = {createdAtMs: NOW, createdAt: stamp(NOW)};
+        const {service} = setup({docs: {
+          ...row("1", {status: "sent", sentRequestId: "own"}),
+          ...row("2", {phones: ["+224620000009"],
+            fields: {senderName: "A", receiverPhone: "+224620000009"}}),
+          "packageRequests/own": {submittedByUid: "u1", ...newer},
+          "packageRequests/x": {sender: {phoneE164: "+224620000009"},
+            ...newer},
+        }});
+        const {drafts: rows} = await service.list({show: "all"});
+        assert.deepEqual(rows.map((r) => [r.draftId.slice(-1), r.sentLater]),
+            [["1", false], ["2", false]]);
+      });
 
   it("marks called and undoes it", async () => {
     const {service, stored} = setup();

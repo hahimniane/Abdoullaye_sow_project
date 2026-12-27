@@ -99,7 +99,11 @@ function mergeFields(stored, sent) {
  * @return {string[]} E.164 when valid, else the digits as typed.
  */
 function phonesOf(fields, accountPhone) {
-  const keys = Object.keys(fields || {}).sort();
+  // The sender's number before the receiver's: staff call whoever is first.
+  const rank = (key) => key.startsWith("sender") ? 0 :
+    key.startsWith("receiver") ? 2 : 1;
+  const keys = Object.keys(fields || {}).sort((a, b) =>
+    rank(a) - rank(b) || a.localeCompare(b));
   const sources = [
     {value: accountPhone, iso: ""},
     ...keys.filter((key) => key.endsWith("Phone"))
@@ -124,6 +128,26 @@ function phonesOf(fields, accountPhone) {
     found.push(number);
   }
   return found.slice(0, LIMIT.PHONES);
+}
+
+/**
+ * The numbers of the person who filled the form: every saved number but the
+ * receiver's (unless it is the account's own).
+ *
+ * @param {object} draft The draft.
+ * @return {string[]} Numbers, account and sender first.
+ */
+function contactPhones(draft) {
+  const fields = draft.fields || {};
+  const receiver = [fields.receiverPhone, fields.receiverPhoneRaw]
+      .map((value) => phoneE164.digitsOf(value).replace(/^0+/, ""))
+      .filter((tail) => tail.length >= 6);
+  const account = phoneE164.digitsOf(draft.accountPhone);
+  return (draft.phones || []).filter((phone) => {
+    const digits = phoneE164.digitsOf(phone);
+    if (account && digits === account) return true;
+    return !receiver.some((tail) => digits.endsWith(tail));
+  });
 }
 
 /**
@@ -387,13 +411,16 @@ function createRequestDrafts(deps) {
    * @return {Promise<boolean>} True when they did.
    */
   async function sentLater(draft) {
+    // Its own send is "Sent", not "sent later".
+    if (draft.status === "sent") return false;
     const after = ms(draft.createdAt);
     const newer = async (query) => (await query.get()).docs
-        .some((doc) => Number(doc.data()?.createdAtMs) > after);
+        .some((doc) => doc.id !== draft.sentRequestId &&
+          Number(doc.data()?.createdAtMs) > after);
     const requests = db.collection(requestsName);
     if (draft.uid && await newer(requests
         .where("submittedByUid", "==", draft.uid).limit(50))) return true;
-    for (const phone of (draft.phones || [])) {
+    for (const phone of contactPhones(draft)) {
       if (!phone.startsWith("+")) continue;
       if (await newer(requests.where("sender.phoneE164", "==", phone)
           .orderBy("createdAt", "desc").limit(1))) return true;
@@ -466,7 +493,7 @@ function createRequestDrafts(deps) {
     const marked = await tests();
     const people = new Set();
     for (const draft of await since(fromMs)) {
-      const phone = draft.phones?.[0];
+      const phone = contactPhones(draft)[0];
       if (!phone || people.has(phone) || draft.status === "sent" ||
           ms(draft.updatedAt) >= toMs || isStaffOrTest(draft, marked) ||
           await sentLater(draft)) continue;
@@ -495,7 +522,8 @@ function createRequestDrafts(deps) {
 }
 
 module.exports = {
-  COLLECTION, LIMIT, shapeProblem, mergeFields, phonesOf, namesOf,
+  COLLECTION, LIMIT, shapeProblem, mergeFields, phonesOf, contactPhones,
+  namesOf,
   mergeDraft, mayWrite, isStaffOrTest, isEmpty, filterDrafts, draftView,
   withUnsent, createRequestDrafts,
 };

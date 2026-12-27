@@ -20774,6 +20774,7 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .arq-add label { display: grid; flex: 0 1 280px; font-size: 13.5px; font-weight: 600; gap: 6px; min-width: 0; }
 .arq-add select { background: #fff; border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); font: inherit; font-weight: 500; min-height: 44px; padding: 0 12px; width: 100%; }
 .arq-add button { min-height: 44px; }
+.arq-add input.arq-note { background: #fff; border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); font: inherit; font-weight: 500; min-height: 44px; padding: 0 12px; width: 100%; }
 .arq-add p { flex-basis: 100%; margin: 0; }
 .arq-add .arq-add-error { color: var(--danger); font-weight: 600; }
 .arq-add .arq-added { color: var(--money, #008a05); }

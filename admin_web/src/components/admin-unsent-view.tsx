@@ -61,6 +61,8 @@ function DraftRow({ draft, lang, onCalled }: { draft: AdminDraft; lang: "en" | "
         <div className="arq-phone-row" key={row.phone}>
           <span className="arq-number" data-no-translate>{row.phone}</span>
           {row.account && <span className="wr-tag">Account</span>}
+          {row.role === "sender" && <span className="wr-tag">{"Sender's number"}</span>}
+          {row.role === "receiver" && <span className="wr-tag">{"Receiver's number"}</span>}
           {!row.complete && <span className="arq-muted">No country code</span>}
           {row.tel && <a className="wr-call" href={row.tel}><Phone aria-hidden="true" size={15} /> <span>Call</span></a>}
           {row.whatsapp && <a className="arq-whatsapp" href={row.whatsapp} rel="noreferrer" target="_blank"><MessageCircle aria-hidden="true" size={15} /> <span>WhatsApp</span></a>}
@@ -73,7 +75,7 @@ function DraftRow({ draft, lang, onCalled }: { draft: AdminDraft; lang: "en" | "
           <span key={refusal.key}>
             <span data-no-translate>{tappedText(refusal, lang)}</span>{" "}
             {refusal.messages.map((message) => <span key={message}>{message} </span>)}
-            {refusal.step !== draft.step && <span className="arq-muted">{draftStepWords(refusal.step)}</span>}
+            {refusal.step !== draft.step && <span className="arq-muted">({draftStepWords(refusal.step)})</span>}
           </span>
         ))}
       </div>
@@ -110,7 +112,7 @@ function DraftRow({ draft, lang, onCalled }: { draft: AdminDraft; lang: "en" | "
         <div className="arq-add">
           <label>
             <span>Note (optional)</span>
-            <input maxLength={500} onChange={(event) => setNote(event.target.value)} type="text" value={note} />
+            <input className="arq-note" maxLength={500} onChange={(event) => setNote(event.target.value)} type="text" value={note} />
           </label>
           <button aria-busy={busy} className="primary-button" disabled={busy} onClick={() => void mark({ note: note.trim() })} type="button">Mark called</button>
         </div>

@@ -286,7 +286,7 @@ export function AdminRequestsView({ previewMode }: { previewMode: boolean }) {
       </section>
 
       <div className="arq-tabs">
-        <button aria-pressed={tab === "requests"} onClick={() => setTab("requests")} type="button">Sent</button>
+        <button aria-pressed={tab === "requests"} onClick={() => setTab("requests")} type="button">Sent requests</button>
         <button aria-pressed={tab === "unsent"} onClick={() => setTab("unsent")} type="button">
           <span>{"Didn't send"}</span>
           {openCount !== null && <span data-no-translate> ({openCount})</span>}

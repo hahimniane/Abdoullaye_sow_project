@@ -73,10 +73,20 @@ export function shownDrafts(drafts: readonly AdminDraft[], show: DraftShow): Adm
 
 const digits = (value: string) => value.replace(/\D/g, "");
 
-export type DraftPhone = { phone: string; tel: string; whatsapp: string; account: boolean; complete: boolean };
+export type DraftPhone = { phone: string; tel: string; whatsapp: string; account: boolean; complete: boolean; role: "sender" | "receiver" | "" };
 
-/** The call list: every number saved, the account's own marked. A number with no "+" is dialed as typed. */
-export function draftPhones(draft: Pick<AdminDraft, "phones" | "accountPhone">): DraftPhone[] {
+/** Whose box a number came from: the sender's or the receiver's (the last digits typed match). */
+function phoneRole(number: string, fields: Record<string, string> | undefined): DraftPhone["role"] {
+  const tails = (side: string) => [fields?.[`${side}Phone`], fields?.[`${side}PhoneRaw`]]
+    .map((value) => digits(String(value ?? "")).replace(/^0+/, ""))
+    .filter((tail) => tail.length >= 6);
+  if (tails("sender").some((tail) => number.endsWith(tail))) return "sender";
+  if (tails("receiver").some((tail) => number.endsWith(tail))) return "receiver";
+  return "";
+}
+
+/** The call list: every number saved, the account's own marked, the sender's and receiver's named. A number with no "+" is dialed as typed. */
+export function draftPhones(draft: Pick<AdminDraft, "phones" | "accountPhone"> & { fields?: Record<string, string> }): DraftPhone[] {
   return draft.phones.map((phone) => {
     const number = digits(phone);
     const complete = phone.startsWith("+");
@@ -86,6 +96,7 @@ export function draftPhones(draft: Pick<AdminDraft, "phones" | "accountPhone">):
       whatsapp: whatsappHref(phone),
       account: number !== "" && number === digits(draft.accountPhone),
       complete,
+      role: phoneRole(number, draft.fields),
     };
   });
 }

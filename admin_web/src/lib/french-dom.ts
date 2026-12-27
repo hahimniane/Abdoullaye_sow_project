@@ -5278,6 +5278,7 @@ for (const [label, frLabel] of Object.entries(PICKUP_ERROR_LABELS)) {
 Object.assign(TEXT_TRANSLATIONS, {
   "We keep what you type so we can help you if you don't finish.": "Nous gardons ce que vous écrivez pour vous aider si vous ne terminez pas.",
   "Didn't send": "Pas envoyées",
+  "Sent requests": "Demandes envoyées",
   "Which ones": "Lesquelles",
   "Called": "Appelées",
   "Mark called": "Marquer comme appelé",
