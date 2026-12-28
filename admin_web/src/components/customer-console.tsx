@@ -459,6 +459,7 @@ export function CustomerConsole({
               onOpenCars={() => setActiveTab("cars")}
               onOpenOrders={() => setActiveTab("orders")}
               onOpenProfile={() => setActiveTab("profile")}
+              onSendPackage={() => setActiveTab("services")}
               uid={firebaseUser.uid}
               pointsCard={points ? <PointsCard account={points} onOpen={() => setActiveTab("points")} /> : null}
             />
@@ -564,6 +565,7 @@ function CustomerHome({
   onOpenCars,
   onOpenOrders,
   onOpenProfile,
+  onSendPackage,
   uid,
   pointsCard,
 }: {
@@ -576,6 +578,8 @@ function CustomerHome({
   onOpenCars: () => void;
   onOpenOrders: () => void;
   onOpenProfile: () => void;
+  /** The app's home leads with "Send a package"; the website home does too. */
+  onSendPackage: () => void;
   uid: string;
 }) {
   const openOrders = orders.filter(({ row }) => !isFinalStatus(text(row.status, ""))).length;
@@ -589,7 +593,10 @@ function CustomerHome({
         </div>
         <div className="button-row">
           <PageVideo pageId="home" />
-          <button className="primary-button" onClick={onOpenCars} type="button">
+          <button className="primary-button" onClick={onSendPackage} type="button">
+            <Package size={16} /> Send a package
+          </button>
+          <button className="secondary-button" onClick={onOpenCars} type="button">
             <Car size={16} /> Browse cars
           </button>
           <button className="secondary-button" onClick={onOpenOrders} type="button">
