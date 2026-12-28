@@ -25,7 +25,9 @@ import '../widgets/app_back_button.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/async_action_button.dart';
 import '../widgets/guest_tracking_lookup.dart' show GuestTrackingLookupPage;
+import '../services/page_videos.dart' show PageVideoIds;
 import '../widgets/my_shipment_card.dart';
+import '../widgets/page_video.dart';
 import '../widgets/phone_account_widgets.dart';
 import '../widgets/support_entry_button.dart';
 import 'phone_sign_in_screen.dart' show PhoneSignInClient;
@@ -815,6 +817,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
             _OrdersHeader(
               title: l10n.myActivityTitle,
               showBackButton: widget.showBackButton,
+            ),
+            // "How this page works" (docs/PAGE_VIDEOS.md).
+            const PageVideoButton(
+              pageId: PageVideoIds.activity,
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
             ),
             _OrdersSearchField(
               controller: _searchController,

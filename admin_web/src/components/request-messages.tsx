@@ -11,6 +11,7 @@ import { httpsCallable } from "firebase/functions";
 import { MessageCircle, Mic, RefreshCw, Send, Square } from "lucide-react";
 
 import { VoicePlayer, fileToBase64, useVoiceRecorder } from "@/components/voice-recorder";
+import { PageVideo } from "@/components/page-video";
 import { functions } from "@/lib/firebase";
 import { linkNotWorkingWhatsAppHref } from "@/lib/link-not-working";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
@@ -304,6 +305,7 @@ export function TalkButton({ businessName, summary, base, lang, hidePhone = fals
           <div className="lst-modal rvm-sheet" onClick={(event) => event.stopPropagation()}>
             <header className="rvm-sheet-head">
               <h3 data-no-translate>{label}</h3>
+              <PageVideo pageId="messages" />
               <button className="secondary-button" onClick={() => setOpen(false)} style={{ minHeight: 44 }} type="button">Close</button>
             </header>
             <RequestConversation base={base} businessName={businessName} chosenBusiness={chosenBusiness} hidePhone={hidePhone} lang={lang} onRead={() => setRead(true)} viewer="customer" />

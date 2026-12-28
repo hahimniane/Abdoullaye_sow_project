@@ -80,6 +80,8 @@ import {
 } from "@/components/customer-shipping-services";
 import { CustomerSupport } from "@/components/customer-support";
 import { CustomerTracking } from "@/components/customer-tracking";
+import { PageVideo, PageVideosProvider } from "@/components/page-video";
+import { pageVideosAllowedFor } from "@/lib/page-videos";
 import {
   ReviewComposerDrawer,
   useReviewedOrderKeys,
@@ -343,6 +345,7 @@ export function CustomerConsole({
   }, [firebaseUser, sendingEmail]);
 
   return (
+    <PageVideosProvider enabled={pageVideosAllowedFor(profile?.role)}>
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-title">
@@ -549,6 +552,7 @@ export function CustomerConsole({
         />
       )}
     </div>
+    </PageVideosProvider>
   );
 }
 
@@ -584,6 +588,7 @@ function CustomerHome({
           <p>Your mobile and web activity stays together in the same Laawol account.</p>
         </div>
         <div className="button-row">
+          <PageVideo pageId="home" />
           <button className="primary-button" onClick={onOpenCars} type="button">
             <Car size={16} /> Browse cars
           </button>
@@ -813,6 +818,7 @@ function OrdersView({
 
   return (
     <div className="stack">
+      <PageVideo pageId="activity" row />
       {tabs.length > 0 && (
         <div className="customer-orders-tabs" role="tablist">
           {tabs.map((tab) => (

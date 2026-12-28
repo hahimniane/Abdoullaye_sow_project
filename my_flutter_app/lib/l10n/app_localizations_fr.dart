@@ -29273,4 +29273,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get requestDraftNotice =>
       'Nous gardons ce que vous écrivez pour vous aider si vous ne terminez pas.';
+
+  @override
+  String get pvTitle => 'Comment marche cette page';
+
+  @override
+  String get pvWatchHow => 'Voir comment';
+
+  @override
+  String get pvGotIt => 'J\'ai compris';
 }

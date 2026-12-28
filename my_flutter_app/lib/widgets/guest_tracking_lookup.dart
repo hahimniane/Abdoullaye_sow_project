@@ -13,12 +13,14 @@ import '../services/phone_accounts.dart';
 import '../utils/auth_navigation.dart';
 import '../utils/date_display.dart';
 import '../services/lot_ledger.dart' show formatLotCents;
+import '../services/page_videos.dart' show PageVideoIds;
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'app_back_button.dart';
 import 'app_card.dart';
 import 'async_action_button.dart';
 import 'language_toggle.dart';
+import 'page_video.dart';
 import 'phone_account_widgets.dart';
 
 enum _GuestLookupMessage { rateLimited, unavailable }
@@ -278,6 +280,11 @@ class _GuestTrackingLookupState extends State<GuestTrackingLookup> {
             ),
             const LanguageToggle(),
           ],
+        ),
+        // "How this page works" (docs/PAGE_VIDEOS.md).
+        const PageVideoButton(
+          pageId: PageVideoIds.tracking,
+          padding: EdgeInsets.only(top: AppSpacing.md),
         ),
         const SizedBox(height: AppSpacing.lg),
         Center(

@@ -944,6 +944,16 @@ const ADDRESS_ENTRY_TRANSLATIONS: Record<string, string> = {
   "Search instead": "Rechercher plutôt",
 };
 
+// "How this page works" page videos (docs/PAGE_VIDEOS.md, components/page-video.tsx). The component renders
+// these already in the page's language (lib/page-videos.ts PAGE_VIDEO_COPY, data-no-translate) because its
+// "Got it" is "J'ai compris" (elsewhere "Got it" is "Compris"); listed so the dictionary agrees with it.
+// "Close" -> "Fermer" is already in the main table. Shared by the text and attribute dictionaries.
+const PAGE_VIDEO_TRANSLATIONS: Record<string, string> = {
+  "How this page works": "Comment marche cette page",
+  "Watch how": "Voir comment",
+  "Tap for sound": "Touchez pour le son",
+};
+
 // Guinea -> USA by air (docs/GUINEA_TO_USA.md §9): the customer form, the /e/ page and the console.
 // Shared by the text and attribute dictionaries.
 const TO_US_TRANSLATIONS: Record<string, string> = {
@@ -1247,6 +1257,7 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
     "Nous n’avons pas pu activer cette invitation. Réessayez ou demandez à l’expéditeur de la renvoyer.",
   ...CUSTOMER_SHIPPING_TRANSLATIONS,
   ...BUSINESS_TODAY_TRANSLATIONS,
+  ...PAGE_VIDEO_TRANSLATIONS,
   "Quote on eligible customer requests, then manage accepted jobs separately.":
     "Répondez aux demandes admissibles des clients, puis gérez séparément les transports acceptés.",
   "Quote opportunities": "Possibilités de devis",
@@ -8169,6 +8180,7 @@ Object.assign(TEXT_TRANSLATIONS, {
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
   ...ADDRESS_ENTRY_TRANSLATIONS,
   ...TO_US_TRANSLATIONS,
+  ...PAGE_VIDEO_TRANSLATIONS,
   "Example: show the label": "Exemple : montrez l’étiquette",
   "Your photo": "Votre photo",
   "Invite code": "Code d’invitation",

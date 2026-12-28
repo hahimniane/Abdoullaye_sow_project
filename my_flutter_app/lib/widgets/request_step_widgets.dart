@@ -20,6 +20,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'package_form_clarity_widgets.dart';
 import 'package_request_compare_widgets.dart';
+import 'page_video.dart';
 import 'request_listen_button.dart';
 import 'ship_mode_widgets.dart';
 
@@ -47,6 +48,7 @@ class RequestStepPage extends StatelessWidget {
     this.speaker,
     this.openLink,
     this.helpStep = '',
+    this.videoPageId,
   });
 
   final RequestProgress progress;
@@ -68,6 +70,10 @@ class RequestStepPage extends StatelessWidget {
 
   /// Which screen asked for help (analytics; fixed words).
   final String helpStep;
+
+  /// The page video of this screen (docs/PAGE_VIDEOS.md): the "Watch how"
+  /// pill above the question, and the clip on the first visit.
+  final String? videoPageId;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +131,11 @@ class RequestStepPage extends StatelessWidget {
               controller: scrollController,
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
               children: [
+                if (videoPageId case final id?)
+                  PageVideoButton(
+                    pageId: id,
+                    padding: const EdgeInsets.only(bottom: 16),
+                  ),
                 Semantics(
                   header: true,
                   child: Text(

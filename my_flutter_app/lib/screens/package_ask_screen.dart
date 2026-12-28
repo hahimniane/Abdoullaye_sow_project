@@ -26,6 +26,8 @@ import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_bargain_widgets.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../services/page_videos.dart' show PageVideoIds;
+import '../widgets/page_video.dart';
 import '../widgets/per_kg_widgets.dart';
 import '../widgets/price_clarity.dart';
 import '../widgets/request_car_card.dart' show RequestCarsList;
@@ -953,11 +955,18 @@ class _PackageAskScreenState extends State<PackageAskScreen>
             AppSpacing.lg,
             48,
           ),
-          children: switch (ask.status) {
-            AskStatus.open => _openView(l10n, ask),
-            AskStatus.chosen => _chosenView(l10n, ask),
-            AskStatus.ended || AskStatus.cancelled => _endedView(l10n, ask),
-          },
+          children: [
+            // "How this page works" (docs/PAGE_VIDEOS.md): the prices page.
+            const PageVideoButton(
+              pageId: PageVideoIds.prices,
+              padding: EdgeInsets.only(bottom: AppSpacing.md),
+            ),
+            ...switch (ask.status) {
+              AskStatus.open => _openView(l10n, ask),
+              AskStatus.chosen => _chosenView(l10n, ask),
+              AskStatus.ended || AskStatus.cancelled => _endedView(l10n, ask),
+            },
+          ],
         ),
       );
     }

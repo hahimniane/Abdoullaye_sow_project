@@ -28,6 +28,7 @@ import {
 import { ResumeCheckoutButton } from "@/components/resume-checkout-button";
 import { FreightCustomerPay } from "@/components/freight-customer-pay";
 import type { FirestoreRow } from "@/types/admin";
+import { PageVideo } from "@/components/page-video";
 
 function CopyTrackingNumber({ code }: { code: string }) {
   const [copying, setCopying] = useState(false);
@@ -161,6 +162,8 @@ export function CustomerTracking({
           <h2>Shipment tracking</h2>
         </div>
         <p>Follow your Laawol status from pickup to delivery.</p>
+        {/* This panel sits inside My activity, whose own clip opens by itself there: pill only (one pop-up per screen). */}
+        <PageVideo autoOpen={false} pageId="tracking" />
       </div>
       <label className="phase5-tracking-search">
         <Search size={17} aria-hidden="true" />

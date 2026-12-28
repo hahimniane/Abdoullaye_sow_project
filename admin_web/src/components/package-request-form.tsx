@@ -22,6 +22,8 @@ import { ItemTile, OtherLineCard, WeightCategoriesGroup, fieldFlags } from "@/co
 import { ListenButton, RequestHelpLine } from "@/components/request-step-help";
 import { draftStepOfScreen, handoffScreenFor, itemsStepProblems, refusalScreen, screenOfDraftStep, sendStopScreen, setKindCount } from "@/lib/request-step-screens";
 import { DirectionChoice, ToUsRequestForm } from "@/components/to-us-request-form";
+import { PageVideo } from "@/components/page-video";
+import { packageStepPageId } from "@/lib/page-videos";
 import { fromUsStarted, linkedToUs, readToUsAnswer, takeToUsDraft, toUsCacheKey, type ToUsAnswer, type ToUsDraft, type ToUsStep } from "@/lib/to-us-route";
 import { reportAdRequest } from "@/lib/ad-conversion";
 import { functions } from "@/lib/firebase";
@@ -1623,6 +1625,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           <i style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
         </div>
       </div>
+      <PageVideo key={step} pageId={packageStepPageId(step)} />
       <ListenButton lang={lang} scope={cardRef} screen={step} />
     </div>
   ) : null;

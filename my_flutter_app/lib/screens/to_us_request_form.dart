@@ -19,6 +19,7 @@ import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
+import '../services/page_videos.dart' show PageVideoIds;
 import '../services/to_us_route.dart';
 import '../services/to_us_words.dart';
 import '../theme/app_colors.dart';
@@ -33,6 +34,7 @@ import '../widgets/package_form_start_widgets.dart' show RequestItemPicture;
 import '../widgets/package_inside_picker.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/page_video.dart';
 import '../widgets/phone_picker.dart';
 import '../widgets/to_us_widgets.dart';
 import 'package_request_detail_screen.dart';
@@ -65,12 +67,20 @@ const _plain = TextStyle(fontSize: 14, height: 1.4, color: AppColors.muted);
 /// The page every step sits on: the header with "Step N of 7", then the
 /// step, scrolled to its top.
 class _StepPage extends StatelessWidget {
-  const _StepPage({required this.step, required this.children, this.title});
+  const _StepPage({
+    required this.step,
+    required this.children,
+    this.title,
+    this.videoPageId,
+  });
 
   /// Null is the choice of the way.
   final ToUsStep? step;
   final String? title;
   final List<Widget> children;
+
+  /// The page video: the "Watch how" pill above the title.
+  final String? videoPageId;
 
   @override
   Widget build(BuildContext context) {
@@ -108,6 +118,11 @@ class _StepPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (videoPageId case final id?)
+                        PageVideoButton(
+                          pageId: id,
+                          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                        ),
                       if (title != null) ...[
                         Semantics(
                           header: true,
@@ -1060,6 +1075,8 @@ class _ToUsRequestFormState extends State<ToUsRequestForm>
     return _StepPage(
       step: ToUsStep.who,
       title: l10n.toUsFormWhere,
+      // "How this page works" (docs/PAGE_VIDEOS.md): the first step only.
+      videoPageId: PageVideoIds.toUs,
       children: [
         _errorText(
           _errorFor(_shown(ToUsStep.who), const [

@@ -30,6 +30,8 @@ import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/arrive_by_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../services/page_videos.dart' show PageVideoIds;
+import '../widgets/page_video.dart';
 import '../widgets/pay_now_widgets.dart';
 import '../widgets/send_less_block.dart';
 import '../widgets/to_us_request_block.dart';
@@ -696,6 +698,11 @@ class _PackageRequestDetailScreenState extends State<PackageRequestDetailScreen>
         48,
       ),
       children: [
+        // "How this page works" (docs/PAGE_VIDEOS.md): the prices page.
+        const PageVideoButton(
+          pageId: PageVideoIds.prices,
+          padding: EdgeInsets.only(bottom: AppSpacing.md),
+        ),
         if (waitingForPhoto)
           KeyedSubtree(
             key: _photoBlockKey,

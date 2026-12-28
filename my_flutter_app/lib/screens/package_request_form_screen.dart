@@ -27,6 +27,7 @@ import '../services/package_asks.dart';
 import '../services/package_cars.dart';
 import '../services/package_form_clarity.dart';
 import '../services/package_form_start.dart';
+import '../services/page_videos.dart' show PageVideoIds;
 import '../services/package_inside.dart';
 import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
@@ -50,6 +51,7 @@ import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_form_clarity_widgets.dart';
 import '../widgets/package_form_start_widgets.dart';
+import '../widgets/page_video.dart';
 import '../widgets/package_request_compare_widgets.dart';
 import '../widgets/ship_mode_widgets.dart';
 import '../widgets/package_request_widgets.dart';
@@ -3159,6 +3161,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
               48,
             ),
             children: [
+              const PageVideoButton(
+                pageId: PageVideoIds.sendWhere,
+                padding: EdgeInsets.only(bottom: AppSpacing.md),
+              ),
               ..._notes(),
               RequestSectionTitle(l10n.prqStepCountry),
               KeyedSubtree(
@@ -3416,6 +3422,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       speaker: widget.speaker,
       openLink: widget.openLink,
       helpStep: 'compare',
+      videoPageId: PageVideoIds.sendCompare,
       bottom: _summaryAndNext(
         summaryKey: const Key('request-compare-summary'),
         label: l10n.sqsSendingTo,
@@ -3469,6 +3476,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       speaker: widget.speaker,
       openLink: widget.openLink,
       helpStep: 'when',
+      videoPageId: PageVideoIds.sendWhen,
       bottom: _summaryAndNext(
         summaryKey: const Key('request-when-summary'),
         label: collect ? l10n.sqsTheyPickItUp : l10n.sqsYouBringIt,
@@ -3524,6 +3532,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       speaker: widget.speaker,
       openLink: widget.openLink,
       helpStep: 'people',
+      videoPageId: PageVideoIds.sendPeople,
       children: [
         if (_peopleBanner(l10n) case final text?)
           Padding(
@@ -3790,6 +3799,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       speaker: widget.speaker,
       openLink: widget.openLink,
       helpStep: 'items',
+      videoPageId: PageVideoIds.sendItems,
       bottom: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -4497,6 +4507,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       speaker: widget.speaker,
       openLink: widget.openLink,
       helpStep: 'handoff',
+      videoPageId: PageVideoIds.sendHandoff,
       children: [
         SizedBox.shrink(key: _handoffKey),
         RequestHandoffQuestion(

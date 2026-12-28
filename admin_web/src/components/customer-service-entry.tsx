@@ -9,6 +9,8 @@ import { usePublicCars } from "@/lib/public-cars";
 import { CustomerShippingServices } from "@/components/customer-shipping-services";
 import { GuestContactPanel } from "@/components/guest-contact-panel";
 import { auth } from "@/lib/firebase";
+import { PageVideosProvider } from "@/components/page-video";
+import { pageVideosAllowedFor } from "@/lib/page-videos";
 
 // Each service panel is already gated on which service the visitor asked for,
 // so only the chosen one is ever rendered - but a static import still shipped
@@ -180,6 +182,8 @@ export function CustomerServiceEntry({
   }, [authOpen, authenticated]);
 
   return (
+    // Page videos: customers and guests only (a staff member scanning a label lands here too).
+    <PageVideosProvider enabled={pageVideosAllowedFor(profile.role)}>
     <div className="customer-entry-shell">
       <header className="customer-entry-header">
         <a aria-label="Laawol Digital" className="customer-entry-brand" href="https://laawoldigital.com">
@@ -375,5 +379,6 @@ export function CustomerServiceEntry({
         </div>
       )}
     </div>
+    </PageVideosProvider>
   );
 }

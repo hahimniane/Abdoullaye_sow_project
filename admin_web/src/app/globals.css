@@ -20940,3 +20940,132 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .arq-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .arq-row summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 560px) { .arq-fields div { grid-template-columns: minmax(0, 1fr); } }
+
+/* "How this page works" page videos (docs/PAGE_VIDEOS.md, components/page-video.tsx): the "Watch how" pill at
+   the top of a customer page, and the pop-up - a centered 640px card (full width minus 24px on a phone) over a
+   dimmed page, the clip, a thin progress bar with times, one big "Got it". */
+.page-video-anchor { display: none; }
+.page-video-pill {
+  align-items: center;
+  background: #fff;
+  border: 2px solid #99d5cf;
+  border-radius: 999px;
+  color: #0b3b38;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 6px;
+}
+.page-video-pill:hover { border-color: #0d9488; }
+.page-video-pill:focus-visible { outline: 3px solid #0d9488; outline-offset: 2px; }
+.page-video-pill-icon {
+  align-items: center;
+  background: #0d9488;
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  height: 32px;
+  justify-content: center;
+  padding-left: 2px;
+  width: 32px;
+}
+.page-video-pill-row { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; margin: 0 0 8px; }
+.page-video-overlay {
+  align-items: center;
+  background: rgba(8, 47, 45, .62);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 12px;
+  position: fixed;
+  z-index: 2147483000;
+}
+.page-video-card {
+  background: #fff;
+  border-radius: 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .28);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 16px 20px 20px;
+  width: min(640px, calc(100vw - 24px));
+}
+.page-video-head { align-items: center; display: flex; gap: 10px; }
+.page-video-head strong { color: #0b3b38; flex: 1 1 auto; font-size: 17px; min-width: 0; }
+.page-video-head-icon {
+  align-items: center;
+  background: #0d9488;
+  border-radius: 8px;
+  color: #fff;
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+.page-video-close {
+  align-items: center;
+  background: #f1f5f4;
+  border: 0;
+  border-radius: 999px;
+  color: #0b3b38;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+.page-video-close:focus-visible, .page-video-done:focus-visible, .page-video-sound:focus-visible { outline: 3px solid #0d9488; outline-offset: 2px; }
+.page-video-frame { background: #082f2d; border-radius: 16px; overflow: hidden; position: relative; }
+.page-video-video { aspect-ratio: 16 / 10; background: #082f2d; display: block; max-height: calc(100dvh - 240px); object-fit: contain; width: 100%; }
+.page-video-sound {
+  align-items: center;
+  background: #fff;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+  color: #0b3b38;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  gap: 8px;
+  left: 50%;
+  min-height: 52px;
+  padding: 0 22px;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+.page-video-progress { display: grid; gap: 6px; }
+.page-video-progress-track { background: #e2ece9; border-radius: 999px; height: 4px; overflow: hidden; }
+.page-video-progress-track i { background: #0d9488; display: block; height: 100%; transition: width .25s linear; }
+.page-video-times { color: #5b6b69; display: flex; font-size: 13px; font-variant-numeric: tabular-nums; justify-content: space-between; }
+.page-video-done {
+  background: linear-gradient(90deg, #0b3b38, #0d9488);
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  min-height: 52px;
+  width: 100%;
+}
+@media (prefers-reduced-motion: reduce) { .page-video-progress-track i { transition: none; } }
+.rvm-sheet-head .page-video-pill { margin-left: auto; }
+/* A phone with the pill beside Listen: the step bar takes its own line, the two buttons sit under it. */
+@media (max-width: 520px) { .pkr-step-top:has(.page-video-pill) { flex-wrap: wrap; } .pkr-step-top:has(.page-video-pill) .pkr-progress { flex-basis: 100%; } }

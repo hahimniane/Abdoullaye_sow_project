@@ -56,8 +56,15 @@ describe("console design follows the public site", () => {
   it("keeps the logo navy as the brand color and the old teal out", () => {
     assert.match(css, /--brand:\s*#032346;/);
     assert.match(css, /--ink:\s*#222222;/);
+    // One exception: the "How this page works" video pill and pop-up (.page-video-*) use the teal of the
+    // owner-approved design shared with the app (docs/PAGE_VIDEOS.md rule 5). Nothing else may.
+    const outsidePageVideos = rules()
+      .filter((rule) => !rule.selector.split(",").every((part) => part.includes(".page-video-")))
+      .map((rule) => `${rule.selector}{${rule.body}}`)
+      .join("\n")
+      .toLowerCase();
     for (const teal of ["#0f766e", "#0d9488", "#14b8a6", "#115e59", "#134e4a", "#5eead4"]) {
-      assert.ok(!css.toLowerCase().includes(teal), `${teal} is back in the stylesheet`);
+      assert.ok(!outsidePageVideos.includes(teal), `${teal} is back in the stylesheet`);
     }
   });
 

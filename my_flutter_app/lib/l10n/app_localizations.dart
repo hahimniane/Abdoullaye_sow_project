@@ -48425,6 +48425,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We keep what you type so we can help you if you don\'t finish.'**
   String get requestDraftNotice;
+
+  /// Page videos (docs/PAGE_VIDEOS.md): title of the pop-up that plays a page's short how-to clip
+  ///
+  /// In en, this message translates to:
+  /// **'How this page works'**
+  String get pvTitle;
+
+  /// Page videos: pill at the top of a page that plays its how-to clip again
+  ///
+  /// In en, this message translates to:
+  /// **'Watch how'**
+  String get pvWatchHow;
+
+  /// Page videos: the big button that closes the clip pop-up
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get pvGotIt;
 }
 
 class _AppLocalizationsDelegate

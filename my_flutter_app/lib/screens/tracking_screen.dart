@@ -13,6 +13,7 @@ import '../providers/auth_provider.dart';
 import '../services/business_review_service.dart';
 import '../services/freight_shipment_service.dart';
 import '../services/guest_tracking_service.dart';
+import '../services/page_videos.dart' show PageVideoIds;
 import '../services/shipment_tracking_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/barrel_receipt_generator.dart';
@@ -21,6 +22,7 @@ import '../widgets/async_action_button.dart';
 import '../widgets/guest_tracking_lookup.dart';
 import '../widgets/language_toggle.dart';
 import '../widgets/marketplace_transaction_disclosure.dart';
+import '../widgets/page_video.dart';
 import '../widgets/shipment_tracking_section.dart';
 import 'review_composer_screen.dart';
 
@@ -606,29 +608,43 @@ class _ShipmentsHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showBackButton) ...[
-            const AppBackButton(),
-            const SizedBox(width: 4),
-          ],
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
+          _headerRow(context),
+          // "How this page works" (docs/PAGE_VIDEOS.md).
+          const PageVideoButton(
+            pageId: PageVideoIds.tracking,
+            padding: EdgeInsets.only(top: 10),
           ),
-          if (onCodeLookup != null)
-            IconButton(
-              onPressed: onCodeLookup,
-              tooltip: AppLocalizations.of(context)!.trackWithCode,
-              icon: const Icon(Icons.confirmation_number_outlined),
-            ),
-          const LanguageToggle(),
         ],
       ),
+    );
+  }
+
+  Widget _headerRow(BuildContext context) {
+    return Row(
+      children: [
+        if (showBackButton) ...[
+          const AppBackButton(),
+          const SizedBox(width: 4),
+        ],
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (onCodeLookup != null)
+          IconButton(
+            onPressed: onCodeLookup,
+            tooltip: AppLocalizations.of(context)!.trackWithCode,
+            icon: const Icon(Icons.confirmation_number_outlined),
+          ),
+        const LanguageToggle(),
+      ],
     );
   }
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { OfferArrival } from "@/components/offer-arrival";
+import { PageVideo } from "@/components/page-video";
 import { AskPhotoUpload } from "@/components/ask-photo-upload";
 import { GetAppBanner } from "@/components/get-app-banner";
 import { paymentNote } from "@/lib/package-form-copy";
@@ -542,6 +543,7 @@ export function PackageAskPage({ token }: { token: string }) {
       {switching && (
         <button className="text-button pkr-back" onClick={() => { setSwitching(false); setError(""); }} type="button">Back</button>
       )}
+      <PageVideo pageId="prices" row />
       <header className="pkr-ask-head">
         <h1 className="pkr-ask-title" ref={headingRef} tabIndex={-1}>Your prices</h1>
         <p className="pkr-lede" data-no-translate>{answeredText(view, lang)}</p>

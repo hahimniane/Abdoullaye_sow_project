@@ -6,10 +6,12 @@ import '../l10n/app_localizations.dart';
 import '../providers/app_gate_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/package_cars.dart' show kOneDoorCars;
+import '../services/page_videos.dart' show PageVideoIds;
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../widgets/customer_notification_bell.dart';
 import '../widgets/first_open_tour.dart' show FirstOpenTourTargets;
+import '../widgets/page_video.dart';
 import 'fleet_driver_shell.dart';
 import 'points_screen.dart';
 
@@ -65,6 +67,12 @@ class HomeTab extends StatelessWidget {
                   ],
                 ),
               ),
+            ),
+            // "How this page works" (docs/PAGE_VIDEOS.md): only when a clip
+            // is listed for Home.
+            const PageVideoButton(
+              pageId: PageVideoIds.home,
+              padding: EdgeInsets.fromLTRB(20, 10, 20, 0),
             ),
             // A Fleet driver's plate and what they owe, when their business
             // lets its drivers use the rest of Laawol; nothing otherwise.
@@ -463,6 +471,10 @@ class ActivityTab extends StatelessWidget {
                   trailing: const CustomerNotificationBell(),
                 ),
               ),
+            ),
+            const PageVideoButton(
+              pageId: PageVideoIds.activity,
+              padding: EdgeInsets.fromLTRB(20, 10, 20, 0),
             ),
             const SizedBox(height: 12),
             Padding(

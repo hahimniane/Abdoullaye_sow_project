@@ -16769,5 +16769,11 @@
   "@tourSpotActivityLine": {"description": "1.0.52 (docs/designs/send-one-question): First-open tour spotlight 2 line"},
   "tourShowAgain": "Show me how the app works",
   "@tourShowAgain": {"description": "1.0.52 (docs/designs/send-one-question): Settings row that plays the first-open tour again"},
-  "requestDraftNotice": "We keep what you type so we can help you if you don't finish."
+  "requestDraftNotice": "We keep what you type so we can help you if you don't finish.",
+  "pvTitle": "How this page works",
+  "@pvTitle": {"description": "Page videos (docs/PAGE_VIDEOS.md): title of the pop-up that plays a page's short how-to clip"},
+  "pvWatchHow": "Watch how",
+  "@pvWatchHow": {"description": "Page videos: pill at the top of a page that plays its how-to clip again"},
+  "pvGotIt": "Got it",
+  "@pvGotIt": {"description": "Page videos: the big button that closes the clip pop-up"}
 }

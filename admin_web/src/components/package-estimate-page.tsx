@@ -1,6 +1,7 @@
 "use client";
 
 import { OfferArrival } from "@/components/offer-arrival";
+import { PageVideo } from "@/components/page-video";
 import { readArrival, readCanMeet, readNeededBy } from "@/lib/arrive-by";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
@@ -297,6 +298,7 @@ export function PackageEstimatePage({ token }: { token: string }) {
 
   return (
     <section className="pkr-card pkr-estimate">
+      <PageVideo pageId="prices" row />
       <header className="pkr-business">
         <div>
           <small>Estimate from</small>

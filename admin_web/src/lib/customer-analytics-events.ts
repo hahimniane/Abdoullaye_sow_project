@@ -29,3 +29,16 @@ export function trackGetAppTap(
     // Counting must never break the button.
   }
 }
+
+/**
+ * A page video opened (`page_video_open` {page, how, lang}) or closed
+ * (`page_video_close` {page, seconds, finished}) - docs/PAGE_VIDEOS.md. Never throws.
+ */
+export function trackPageVideo(event: string, props: Record<string, unknown>) {
+  try {
+    const posthog = (globalThis as { posthog?: PostHogLike }).posthog;
+    posthog?.capture?.(event, props);
+  } catch {
+    // Counting must never break the video.
+  }
+}

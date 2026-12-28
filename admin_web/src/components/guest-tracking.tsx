@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { PageVideo } from "@/components/page-video";
 import { Check, ChevronLeft, ChevronRight, Clipboard, LogIn, PackageSearch, RefreshCw, Search, X } from "lucide-react";
 import { httpsCallable } from "firebase/functions";
 import { signInAnonymously } from "firebase/auth";
@@ -681,6 +682,7 @@ export function GuestTracking({
 
   return (
     <section className="guest-tracking-layout" aria-labelledby="guest-tracking-title">
+      <PageVideo pageId="tracking" row />
       {offerApp ? (
         <>
           {/* Owner 12/19: what they came for first - the status - then one slim

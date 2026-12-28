@@ -10,9 +10,11 @@ import '../services/package_requests.dart' show RequestRefusal;
 import '../services/request_messages.dart';
 import '../services/whatsapp_conversations.dart'
     show voiceNoteClock, voiceNoteMaxDuration, whatsAppVoiceNoteFormat;
+import '../services/page_videos.dart' show PageVideoIds;
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/customer_language_tag.dart';
+import '../widgets/page_video.dart';
 import '../widgets/package_request_widgets.dart' show requestRefusalText;
 import '../widgets/whatsapp_widgets.dart'
     show PackageVoiceNoteRecorder, VoiceNoteRecorder, WhatsAppVoicePlayer;
@@ -423,6 +425,12 @@ class _RequestMessagesScreenState extends State<RequestMessagesScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            // "How this page works" (docs/PAGE_VIDEOS.md), customers only.
+            if (widget.asCustomer)
+              const PageVideoButton(
+                pageId: PageVideoIds.messages,
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+              ),
             if (widget.asCustomer)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

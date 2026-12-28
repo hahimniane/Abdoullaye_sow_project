@@ -8,6 +8,7 @@ import '../providers/app_gate_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/push_notification_service.dart';
 import '../services/first_open_tour.dart';
+import '../services/page_videos.dart' show PageVideoService;
 import '../services/staff_invites.dart' show PendingInvitation;
 import '../utils/auth_navigation.dart' show navigateAfterLogin;
 import '../widgets/app_snackbars.dart' show showSuccessSnackBar;
@@ -320,8 +321,15 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   void dispose() {
     _tourWait?.cancel();
     _spotlights?.dismiss();
+    PageVideoService.shared.release(this);
     super.dispose();
   }
+
+  /// No page video opens by itself while the tour is being decided or is
+  /// on screen (docs/PAGE_VIDEOS.md point 4): it waits for the tour.
+  void _holdPageVideos(bool on) => on
+      ? PageVideoService.shared.hold(this)
+      : PageVideoService.shared.release(this);
 
   /// Asks, once [auth] has settled, whether this is someone's very first
   /// open; never for staff, business owners or admins.
@@ -336,6 +344,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         : '${user.isAnonymous ? 'guest' : 'account'}:${user.uid}';
     if (_tourCheckedFor == who) return;
     _tourCheckedFor = who;
+    _holdPageVideos(true);
     final account = TourAccount(
       hasBusinessDashboardAccess: auth.hasBusinessDashboardAccess,
       uid: realAccount ? user.uid : null,
@@ -347,7 +356,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || _tourRunning) return;
       final show = await _tour.shouldShow(account);
-      if (show && mounted) _startTourWhenHomeIsInFront(account.uid);
+      if (show && mounted) {
+        _startTourWhenHomeIsInFront(account.uid);
+      } else if (!_tourRunning) {
+        _holdPageVideos(false);
+      }
     });
   }
 
@@ -365,7 +378,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       _runTour(uid);
       return;
     }
-    if (tries >= 15) return;
+    if (tries >= 15) {
+      // Left for the next open: the page videos need not wait any longer.
+      _holdPageVideos(false);
+      return;
+    }
     _tourWait = Timer(
       const Duration(seconds: 2),
       () => _startTourWhenHomeIsInFront(uid, tries + 1),
@@ -377,6 +394,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Future<void> _runTour(String? uid) async {
     if (_tourRunning) return;
     _tourRunning = true;
+    _holdPageVideos(true);
     try {
       // The iPhone's "Allow notifications?" first: the first card is never
       // under it. A minute at most, then the tour goes on regardless.
@@ -408,6 +426,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     } finally {
       _spotlights = null;
       _tourRunning = false;
+      _holdPageVideos(false);
     }
   }
 
