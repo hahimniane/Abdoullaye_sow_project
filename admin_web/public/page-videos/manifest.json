@@ -1,1 +1,101 @@
-{"version":1,"clips":{}}
+{
+ "version": 1,
+ "clips": {
+  "home": {
+   "v": 1,
+   "web": {
+    "en": "web/home-en.mp4",
+    "fr": "web/home-fr.mp4"
+   },
+   "seconds": 7.5
+  },
+  "send_where": {
+   "v": 1,
+   "web": {
+    "en": "web/send_where-en.mp4",
+    "fr": "web/send_where-fr.mp4"
+   },
+   "seconds": 6.2
+  },
+  "send_items": {
+   "v": 1,
+   "web": {
+    "en": "web/send_items-en.mp4",
+    "fr": "web/send_items-fr.mp4"
+   },
+   "seconds": 5.6
+  },
+  "send_handoff": {
+   "v": 1,
+   "web": {
+    "en": "web/send_handoff-en.mp4",
+    "fr": "web/send_handoff-fr.mp4"
+   },
+   "seconds": 4.9
+  },
+  "send_compare": {
+   "v": 1,
+   "web": {
+    "en": "web/send_compare-en.mp4",
+    "fr": "web/send_compare-fr.mp4"
+   },
+   "seconds": 6.3
+  },
+  "send_when": {
+   "v": 1,
+   "web": {
+    "en": "web/send_when-en.mp4",
+    "fr": "web/send_when-fr.mp4"
+   },
+   "seconds": 4.8
+  },
+  "send_people": {
+   "v": 1,
+   "web": {
+    "en": "web/send_people-en.mp4",
+    "fr": "web/send_people-fr.mp4"
+   },
+   "seconds": 6.2
+  },
+  "to_us": {
+   "v": 1,
+   "web": {
+    "en": "web/to_us-en.mp4",
+    "fr": "web/to_us-fr.mp4"
+   },
+   "seconds": 7.8
+  },
+  "prices": {
+   "v": 1,
+   "web": {
+    "en": "web/prices-en.mp4",
+    "fr": "web/prices-fr.mp4"
+   },
+   "seconds": 6.7
+  },
+  "messages": {
+   "v": 1,
+   "web": {
+    "en": "web/messages-en.mp4",
+    "fr": "web/messages-fr.mp4"
+   },
+   "seconds": 6.1
+  },
+  "tracking": {
+   "v": 1,
+   "web": {
+    "en": "web/tracking-en.mp4",
+    "fr": "web/tracking-fr.mp4"
+   },
+   "seconds": 6.0
+  },
+  "activity": {
+   "v": 1,
+   "web": {
+    "en": "web/activity-en.mp4",
+    "fr": "web/activity-fr.mp4"
+   },
+   "seconds": 5.6
+  }
+ }
+}
