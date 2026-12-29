@@ -17,5 +17,5 @@ test("website customer home offers Send a package, opening shipping services", (
 });
 
 test("Send a package has its French words", () => {
-  assert.equal(translateValue("Send a package"), "Envoyer un colis");
+  assert.equal(translateValue("Send a package", "fr"), "Envoyer un colis");
 });

@@ -10432,6 +10432,24 @@ Object.assign(TEXT_TRANSLATIONS, {
   "Some writing is too long. \"Which one?\" takes 40 letters at most.": "Un texte est trop long. « Lequel ? » prend 40 lettres au plus.",
 });
 
+// Customer workspace leftovers seen in French on 12/28: the welcome title is a
+// text node of its own ("Welcome," after trimming), the sidebar descriptions,
+// and US place names that the word fallback mangled ("New" -> "Nouveau",
+// "of" -> "sur": "Nouveau York", "District sur Columbia").
+Object.assign(TEXT_TRANSLATIONS, {
+  "Welcome,": "Bienvenue,",
+  "Barrels, freight, and car transport": "Barils, fret et transport de voitures",
+  "Reserve a parking space": "Réserver une place de stationnement",
+  "Car viewings": "Visites de voitures",
+  "Appointments to see a car": "Rendez-vous pour voir une voiture",
+  "Messages about your orders": "Messages sur vos commandes",
+  "New York": "New York",
+  "New Jersey": "New Jersey",
+  "New Hampshire": "New Hampshire",
+  "New Mexico": "Nouveau-Mexique",
+  "District of Columbia": "District de Columbia",
+});
+
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };
 const frenchDictionary = buildReverseDictionary([
   TEXT_TRANSLATIONS,
@@ -10487,6 +10505,17 @@ export function translateValue(value: string, lang: string) {
     if (isInsideIdentifier(value, offset, match)) return match;
     return sourceDict[match] ?? match;
   });
+}
+
+/** A tab title ("My activity · Laawol"). The title is translated again on
+ * every pass, so each " · " part goes through on its own: an already-French
+ * part ("Mon activité") is then an exact dictionary value and stays put,
+ * instead of its first word being read as English ("Mon" -> "Lun"). */
+export function translateTitle(title: string, lang: string) {
+  return title
+    .split(" · ")
+    .map((part) => translateValue(part, lang))
+    .join(" · ");
 }
 
 /** A server-written History sentence (see audit-summaries.ts). Its typed
@@ -10663,7 +10692,7 @@ export function startDomTranslation(): () => void {
       work(lang);
       // The customer site's own title and description are exact strings set by code (lib/page-head.ts).
       if (!applyCustomerHead(document as unknown as Parameters<typeof applyCustomerHead>[0], lang === "fr" ? "fr" : "en")) {
-        setTabTitle(document as unknown as Parameters<typeof setTabTitle>[0], translateValue(document.title, lang));
+        setTabTitle(document as unknown as Parameters<typeof setTabTitle>[0], translateTitle(document.title, lang));
       }
     } finally {
       // Discard the mutation records our own writes just generated so they
