@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { translateValue } from "./french-dom.ts";
 import {
+  PAGE_VIDEO_BASE,
   PAGE_VIDEO_COPY,
   PAGE_VIDEO_IDS,
   PAGE_VIDEO_MANIFEST_URL,
@@ -149,13 +150,24 @@ test("no clip, no manifest, or blocked storage: never opens by itself", () => {
   assert.equal(shouldAutoOpen("send_where", manifest, null, "en"), false);
 });
 
-test("the empty manifest that ships in public/ means nothing anywhere", () => {
-  const manifest = parseManifest(JSON.parse(read("../../public/page-videos/manifest.json")));
-  assert.deepEqual(manifest, { version: 1, clips: {} });
+test("the manifest that ships in public/ lists only real, short web clips in both languages", () => {
+  const raw = JSON.parse(read("../../public/page-videos/manifest.json"));
+  const manifest = parseManifest(raw);
+  assert.ok(manifest, "manifest parses");
+  // Every entry in the file survives parsing (no typo'd page ids or bad shapes).
+  assert.deepEqual(Object.keys(manifest.clips).sort(), Object.keys(raw.clips).sort());
   for (const id of PAGE_VIDEO_IDS) {
-    assert.equal(clipFor(manifest, id, "web", "en"), null);
-    assert.equal(clipFor(manifest, id, "web", "fr"), null);
-    assert.equal(shouldAutoOpen(id, manifest, {}, "en"), false);
+    const en = clipFor(manifest, id, "web", "en");
+    const fr = clipFor(manifest, id, "web", "fr");
+    // A page has both languages or neither: never English-only.
+    assert.equal(en === null, fr === null, `${id}: both languages or neither`);
+    for (const src of [en, fr]) {
+      if (!src) continue;
+      assert.ok(src.url.startsWith(PAGE_VIDEO_BASE), src.url);
+      const file = new URL(`../../public/${src.url.slice(1)}`, import.meta.url);
+      assert.ok(existsSync(file), `${src.url} exists in public/`);
+      assert.ok(src.seconds !== null && src.seconds < 10, `${id} is under 10 s`);
+    }
   }
 });
 
