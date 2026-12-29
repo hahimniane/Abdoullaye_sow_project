@@ -28863,4 +28863,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pvGotIt => 'Got it';
+
+  @override
+  String get bphSignInLine => 'Sign in to see their phone number';
+
+  @override
+  String bphWhatsAppBusiness(String business) {
+    return 'WhatsApp $business';
+  }
 }

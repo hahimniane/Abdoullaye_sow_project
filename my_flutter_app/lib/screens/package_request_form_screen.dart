@@ -4764,6 +4764,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             showRadio: true,
             collecting: collect,
             tickBox: asking,
+            // docs/BUSINESS_NUMBERS.md: the server sends no number to a
+            // guest; the form does not show one to a guest either.
+            showPhone: _hasAccount,
+            openLink: widget.openLink,
             selected: asking
                 ? ticked.contains(row.option.businessId)
                 : chosen?.option.businessId == row.option.businessId,

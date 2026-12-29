@@ -10450,6 +10450,18 @@ Object.assign(TEXT_TRANSLATIONS, {
   "District of Columbia": "District de Columbia",
 });
 
+// Company phones for signed-in customers (docs/BUSINESS_NUMBERS.md). The buttons carry the company's name, so
+// components/business-phone-line.tsx writes them per language (lib/business-phone.ts) under data-no-translate;
+// listed here so the dictionary agrees. "Call" -> "Appeler" and "WhatsApp" are already in the main table.
+Object.assign(TEXT_TRANSLATIONS, {
+  "Sign in to see their phone number": "Connectez-vous pour voir leur numéro",
+  "Message on WhatsApp": "Écrire sur WhatsApp",
+});
+Object.assign(ATTRIBUTE_TRANSLATIONS, {
+  Call: "Appeler",
+  "Message on WhatsApp": "Écrire sur WhatsApp",
+});
+
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };
 const frenchDictionary = buildReverseDictionary([
   TEXT_TRANSLATIONS,

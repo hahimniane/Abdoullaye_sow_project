@@ -15,6 +15,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
+import 'business_phone_widgets.dart';
 import 'package_request_widgets.dart';
 
 // ---------------------------------------------------------------------------
@@ -456,7 +457,17 @@ class RequestComparisonCard extends StatelessWidget {
     this.showRadio = true,
     this.tickBox = false,
     this.collecting = false,
+    this.showPhone = false,
+    this.openLink,
   });
+
+  /// The company's number with Call and WhatsApp, when the row has one
+  /// (docs/BUSINESS_NUMBERS.md): the form passes whether the customer is
+  /// signed in to an account, so a guest sees none even if a number came.
+  final bool showPhone;
+
+  /// Opens Call / WhatsApp outside the app; tests set it.
+  final Future<bool> Function(Uri uri)? openLink;
 
   /// The customer chose "Collect from me": the row says where the business
   /// collects instead of where it is.
@@ -608,6 +619,15 @@ class RequestComparisonCard extends StatelessWidget {
                   ],
                 ],
               ),
+              // Its own taps: Call or WhatsApp never ticks the row.
+              if (showPhone && enabled)
+                BusinessPhoneLine(
+                  keyId: option.businessId,
+                  phone: option.businessPhone,
+                  e164: option.businessPhoneE164,
+                  businessName: option.businessName,
+                  openLink: openLink,
+                ),
               if (row.carsLeftOut > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),

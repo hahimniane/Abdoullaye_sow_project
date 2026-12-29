@@ -1585,6 +1585,7 @@ class RequestOption {
     required this.countryId,
     required this.countryName,
     this.businessPhone = '',
+    this.businessPhoneE164 = '',
     this.profileImageUrl = '',
     this.slug = '',
     this.barrelPriceCents,
@@ -1634,6 +1635,7 @@ class RequestOption {
       businessId: _text(m['businessId']),
       businessName: _text(m['businessName']),
       businessPhone: _text(m['businessPhone']),
+      businessPhoneE164: _text(m['businessPhoneE164']),
       profileImageUrl: _text(m['profileImageUrl']),
       slug: _text(m['slug']),
       countryId: _text(country['id']),
@@ -1686,7 +1688,12 @@ class RequestOption {
 
   final String businessId;
   final String businessName;
+
+  /// The company's number as saved, and as +E.164 for WhatsApp
+  /// (docs/BUSINESS_NUMBERS.md): both '' for a guest, and the +E.164 one ''
+  /// from an older server.
   final String businessPhone;
+  final String businessPhoneE164;
   final String profileImageUrl;
   final String slug;
   final String countryId;

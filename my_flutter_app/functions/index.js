@@ -56,6 +56,8 @@ const {
   shippedContainerOf,
 } = require("./guest_tracking");
 const {supportCustomerLanguage} = require("./customer_language");
+// Company phones for signed-in customers (docs/BUSINESS_NUMBERS.md).
+const businessPhones = require("./business_phone");
 const packageProof = require("./package_proof");
 const receiptSend = require("./package_receipt_send");
 const smsFallback = require("./sms_fallback");
@@ -52858,8 +52860,9 @@ async function listToUsPackageOptions(db, request) {
   const offered = new Set(options.map((row) => row.origin.id));
   // Guests do not see the company until it answers; a company's own link
   // keeps its name (docs/GUINEA_TO_USA.md section 13).
+  const signedIn = businessPhones.signedInAccount(request.auth);
   const namesHidden = !header && await packagePricing(db).namesHiddenFor(data,
-      Boolean(request.auth?.uid) && !isAnonymousCaller(request.auth));
+      signedIn);
   return {
     direction: toUsRoute.DIRECTION.TO_US,
     business: header,
@@ -52869,7 +52872,9 @@ async function listToUsPackageOptions(db, request) {
           return {id, name: origin.en, nameFr: origin.fr,
             city: origin.cityEn};
         }),
-    options: namesHidden ? toUsRoute.hiddenOptions(options) : options,
+    // Company phones only for a real account (docs/BUSINESS_NUMBERS.md).
+    options: businessPhones.optionRowsWithPhones(namesHidden ?
+      toUsRoute.hiddenOptions(options) : options, signedIn),
   };
 }
 
@@ -54034,10 +54039,13 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
  * @param {object} db Firestore.
  * @param {object} askDoc The ask snapshot (found by token).
  * @param {number} nowMs Now.
+ * @param {object} flags {partialAware, perKgAware, auth}: auth is the
+ *   caller's, so the ask's signed-in owner gets every company's phone
+ *   (docs/BUSINESS_NUMBERS.md).
  * @return {Promise<object>} {ask: view}.
  */
 async function packageAskPage(db, askDoc, nowMs, {partialAware = false,
-  perKgAware = false} = {}) {
+  perKgAware = false, auth = null} = {}) {
   await processPackageAsk(db, askDoc.id, nowMs);
   const fresh = await askDoc.ref.get();
   const ask = {id: fresh.id, ...fresh.data()};
@@ -54078,8 +54086,10 @@ async function packageAskPage(db, askDoc, nowMs, {partialAware = false,
     nextAskToken = String((await db.collection(PACKAGE_ASKS)
         .doc(String(ask.nextAskId)).get()).data()?.token || "");
   }
+  const phonesForAccount = businessPhones.ownsAsk(auth, ask);
   return {ask: packageAsks.askView(ask, children, {options,
     chosenBusinessPhone: phones[ask.chosenBusinessId] || "",
+    phonesForAccount, phones: phonesForAccount ? phones : {},
     nextAskToken, partialAware, perKgAware}, nowMs)};
 }
 
@@ -54803,6 +54813,8 @@ exports.listPackageRequestOptions = onCall(
       }
       const pricing = packagePricing(db);
       const hideBarrelPrice = await pricing.barrelsHiddenFor(request.data);
+      // Company phones only for a real account (docs/BUSINESS_NUMBERS.md).
+      const signedIn = businessPhones.signedInAccount(request.auth);
       const slug = String(request.data?.slug || "").trim().toLowerCase();
       if (slug) {
         if (!packageRequests.slugValid(slug)) {
@@ -54838,7 +54850,7 @@ exports.listPackageRequestOptions = onCall(
             acceptRequests: settings.acceptRequests ||
               options.some((row) => row.carsOnly === true),
           },
-          options,
+          options: businessPhones.optionRowsWithPhones(options, signedIn),
         };
       }
       const options = await allPackageRequestOptions(db,
@@ -54847,14 +54859,15 @@ exports.listPackageRequestOptions = onCall(
       // Company names hidden until they answer (a company's own link, above,
       // keeps its name): what can be sent where, never who or how many.
       // A customer signed in to their account sees them and chooses.
-      if (askEnabled && await pricing.namesHiddenFor(request.data,
-          Boolean(request.auth?.uid) && !isAnonymousCaller(request.auth))) {
+      if (askEnabled && await pricing.namesHiddenFor(request.data, signedIn)) {
         return {business: null, namesHidden: true, askEnabled,
           aiCheck: (await requestAiCheckGate(db)).enabled,
-          options: hiddenBusinesses.mergedOptions(options)};
+          options: businessPhones.optionRowsWithPhones(
+              hiddenBusinesses.mergedOptions(options), signedIn)};
       }
       return {business: null, askEnabled,
-        aiCheck: (await requestAiCheckGate(db)).enabled, options};
+        aiCheck: (await requestAiCheckGate(db)).enabled,
+        options: businessPhones.optionRowsWithPhones(options, signedIn)};
     },
 );
 
@@ -55302,7 +55315,8 @@ exports.getPackageRequestByToken = onCall(
         return packageAskPage(db, await packageAskByToken(db,
             request.data.askToken), Date.now(),
         {partialAware: request.data.partialAware === true,
-          perKgAware: request.data.perKgAware === true});
+          perKgAware: request.data.perKgAware === true,
+          auth: request.auth});
       }
       const doc = await requestByToken(db, request.data?.token);
       const row = doc.data() || {};

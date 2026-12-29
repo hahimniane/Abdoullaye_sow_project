@@ -1,5 +1,6 @@
 "use client";
 
+import { BusinessPhoneLine } from "@/components/business-phone-line";
 import { deviceStorage, loadPackageOptions, type PackageAudience, readCachedPackageOptions, writeCachedPackageOptions } from "@/lib/package-request-options";
 import { watchPackageAudience } from "@/lib/request-audience";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -2266,6 +2267,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </span>
           <span className="pkr-compare-body">
             <strong data-no-translate>{row.businessName}</strong>
+            {/* Signed-in accounts only: a guest's rows carry no phone (docs/BUSINESS_NUMBERS.md). */}
+            <BusinessPhoneLine businessName={row.businessName} lang={lang} phone={row.option.businessPhone} phoneE164={row.option.businessPhoneE164} />
             {draft.handoff === "collect" ? (
               (pickupAreasLine(row.option.collect.areas, lang) || area) && <small data-no-translate>{pickupAreasLine(row.option.collect.areas, lang) || area}</small>
             ) : (

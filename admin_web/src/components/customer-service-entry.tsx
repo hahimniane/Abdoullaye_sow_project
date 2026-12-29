@@ -271,7 +271,10 @@ export function CustomerServiceEntry({
         {initialService === "package-estimate" && (
           <PackageEstimatePage token={estimateToken} />
         )}
-        {initialService === "package-ask" && <PackageAskPage token={askToken} />}
+        {initialService === "package-ask" && (
+          // Company phones for the signed-in owner; a guest signs in here and stays on the page (docs/BUSINESS_NUMBERS.md).
+          <PackageAskPage onSignIn={openSignIn} signedIn={authenticated} token={askToken} />
+        )}
         {initialService === "tracking" && (
           <GuestTracking
             authenticated={authenticated}

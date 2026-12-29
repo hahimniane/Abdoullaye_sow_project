@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart' show ImageSource;
 import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/arrive_by.dart';
+import '../services/business_phone.dart';
 import '../services/eastern_clock.dart' show easternWall, shopToday;
 import '../services/package_asks.dart';
 import '../services/package_bargain.dart';
@@ -20,6 +21,7 @@ import '../theme/app_spacing.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/arrive_by_widgets.dart';
+import '../widgets/business_phone_widgets.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
@@ -493,10 +495,18 @@ class PackageAskScreen extends StatefulWidget {
     this.service,
     this.clock = DateTime.now,
     this.photoPicker = pickRequestPhoto,
+    this.openLink,
+    this.signIn,
   });
 
   final String token;
   final PackageRequestService? service;
+
+  /// Opens Call / WhatsApp outside the app; tests set it.
+  final Future<bool> Function(Uri uri)? openLink;
+
+  /// The app's sign-in, which comes back to this page; tests set it.
+  final Future<void> Function(BuildContext context)? signIn;
 
   /// Now; tests set it.
   final DateTime Function() clock;
@@ -523,6 +533,9 @@ class _PackageAskScreenState extends State<PackageAskScreen>
 
   /// "Choose another business" was tapped on a chosen ask.
   bool _switching = false;
+
+  /// "Sign in to see their phone number" was tapped: the sign-in is open.
+  bool _signingIn = false;
 
   /// The photo promised "later" was added on this page: its "sent" line
   /// stays after the ask is read again.
@@ -654,6 +667,27 @@ class _PackageAskScreenState extends State<PackageAskScreen>
   // -------------------------------------------------------------------------
   // Actions.
   // -------------------------------------------------------------------------
+
+  /// A guest's "Sign in" beside a price (docs/BUSINESS_NUMBERS.md): the
+  /// app's own sign-in, back here, then the page is read again on the
+  /// account, which brings the companies' numbers.
+  Future<void> _signIn() async {
+    if (_signingIn) return;
+    setState(() => _signingIn = true);
+    try {
+      final signIn = widget.signIn;
+      if (signIn != null) {
+        await signIn(context);
+      } else {
+        await Navigator.of(
+          context,
+        ).pushNamed('/login', arguments: const {'returnToPrevious': true});
+      }
+    } finally {
+      if (mounted) setState(() => _signingIn = false);
+    }
+    if (mounted) await _fetch();
+  }
 
   Future<void> _choose(AskOffer offer) async {
     final l10n = AppLocalizations.of(context)!;
@@ -1096,6 +1130,9 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           neededBy: ask.neededBy,
           locale: locale,
           canChoose: ask.canChoose,
+          phonesNeedSignIn: ask.phonesNeedSignIn,
+          onSignIn: _signingIn ? null : _signIn,
+          openLink: widget.openLink,
           busy: _busy,
           answerField: _answerField,
           onChoose: () => _choose(offer),
@@ -1267,6 +1304,14 @@ class _PackageAskScreenState extends State<PackageAskScreen>
                 ),
               ],
             ),
+            // Call or WhatsApp the chosen company (docs/BUSINESS_NUMBERS.md).
+            BusinessPhoneLine(
+              keyId: 'chosen',
+              phone: chosen.businessPhone,
+              e164: chosen.businessPhoneE164,
+              businessName: chosen.businessName,
+              openLink: widget.openLink,
+            ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               ask.isCollect ? l10n.pfcPaymentNote : l10n.pfcPaymentNote,
@@ -1365,6 +1410,9 @@ class _PackageAskScreenState extends State<PackageAskScreen>
               neededBy: ask.neededBy,
               locale: locale,
               canChoose: ask.canSwitch,
+              phonesNeedSignIn: ask.phonesNeedSignIn,
+              onSignIn: _signingIn ? null : _signIn,
+              openLink: widget.openLink,
               busy: _busy,
               answerField: _answerField,
               onChoose: () => _choose(offer),
@@ -1585,7 +1633,20 @@ class AskOfferCard extends StatelessWidget {
     this.onTalk,
     this.neededBy,
     this.busy = '',
+    this.phonesNeedSignIn = false,
+    this.onSignIn,
+    this.openLink,
   });
+
+  /// A guest's page (docs/BUSINESS_NUMBERS.md): the card says "Sign in to
+  /// see their phone number" where the number would be.
+  final bool phonesNeedSignIn;
+
+  /// The guest's Sign in; null while a sign-in is open.
+  final VoidCallback? onSignIn;
+
+  /// Opens Call / WhatsApp outside the app; tests set it.
+  final Future<bool> Function(Uri uri)? openLink;
 
   /// What the customer said she needs (docs/ARRIVE_BY.md).
   final NeededBy? neededBy;
@@ -1750,6 +1811,28 @@ class AskOfferCard extends StatelessWidget {
                 ),
               ),
           ],
+          // The company's number with Call and WhatsApp for the ask's
+          // signed-in owner; a guest is told to sign in for it
+          // (docs/BUSINESS_NUMBERS.md). A company that is not named is
+          // never offered.
+          if (!offer.anonymous && offer.businessName.isNotEmpty)
+            if (BusinessPhone.of(
+                  offer.businessPhone,
+                  e164: offer.businessPhoneE164,
+                ) !=
+                null)
+              BusinessPhoneLine(
+                keyId: offer.requestId,
+                phone: offer.businessPhone,
+                e164: offer.businessPhoneE164,
+                businessName: offer.businessName,
+                openLink: openLink,
+              )
+            else if (phonesNeedSignIn)
+              BusinessPhoneSignInLine(
+                keyId: offer.requestId,
+                onSignIn: onSignIn,
+              ),
           // "Arrives about 12/28 – 01/02" and the can-arrive line
           // (docs/ARRIVE_BY.md); nothing from an app that sends no transit.
           if (hasPrice && offer.transit != null)

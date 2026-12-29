@@ -16726,5 +16726,9 @@
   "pvWatchHow": "Voir comment",
   "@pvWatchHow": {"description": "Page videos: pill at the top of a page that plays its how-to clip again"},
   "pvGotIt": "J'ai compris",
-  "@pvGotIt": {"description": "Page videos: the big button that closes the clip pop-up"}
+  "@pvGotIt": {"description": "Page videos: the big button that closes the clip pop-up"},
+  "bphSignInLine": "Connectez-vous pour voir leur numéro",
+  "@bphSignInLine": {"description": "Company numbers (docs/BUSINESS_NUMBERS.md): muted line on a price card a guest sees instead of the company's phone, beside a Sign in button"},
+  "bphWhatsAppBusiness": "Écrire à {business} sur WhatsApp",
+  "@bphWhatsAppBusiness": {"description": "Company numbers: screen-reader label of the WhatsApp button beside a company's phone", "placeholders": {"business": {"type": "String"}}}
 }

@@ -147,6 +147,9 @@ const ASK_STRINGS = [
   "You can add a reason. It is optional.",
   "Marked as not for you.",
   "The customer chose you",
+  // Company phones (docs/BUSINESS_NUMBERS.md): written per language in lib/business-phone.ts, kept in the dictionary.
+  "Sign in to see their phone number",
+  "Message on WhatsApp",
 ];
 
 const SOURCES = [
@@ -156,6 +159,7 @@ const SOURCES = [
   "src/lib/package-requests.ts",
   "src/lib/package-ask.ts",
   "src/lib/package-ask-console.ts",
+  "src/lib/business-phone.ts",
 ].map((file) => readFileSync(file, "utf8")).join("\n");
 
 test("every fixed ask string has a French entry", () => {

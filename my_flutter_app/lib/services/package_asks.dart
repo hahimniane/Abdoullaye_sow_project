@@ -351,6 +351,8 @@ class AskOffer {
     this.transit,
     this.canMeet,
     this.arrival,
+    this.businessPhone = '',
+    this.businessPhoneE164 = '',
   });
 
   factory AskOffer.fromMap(Object? value) {
@@ -401,8 +403,16 @@ class AskOffer {
       transit: Transit.read(m['transit']),
       canMeet: CanMeet.read(m['canMeet']),
       arrival: ArrivalRange.read(m['arrival']),
+      businessPhone: _text(m['businessPhone']),
+      businessPhoneE164: _text(m['businessPhoneE164']),
     );
   }
+
+  /// The company's number as saved and as +E.164 (docs/BUSINESS_NUMBERS.md):
+  /// only for the ask's signed-in owner, '' for anyone else and from an
+  /// older server.
+  final String businessPhone;
+  final String businessPhoneE164;
 
   /// A price per kg (docs/PRICE_PER_KG.md), with each device's price; null
   /// for one price. Then [totalCents] is for the customer's weight, or for
@@ -505,6 +515,7 @@ class AskChosen {
     required this.businessId,
     required this.businessName,
     this.businessPhone = '',
+    this.businessPhoneE164 = '',
     this.token = '',
     this.code = '',
     this.status = '',
@@ -530,6 +541,7 @@ class AskChosen {
       businessId: _text(m['businessId']),
       businessName: _text(m['businessName']),
       businessPhone: _text(m['businessPhone']),
+      businessPhoneE164: _text(m['businessPhoneE164']),
       token: _text(m['token']),
       code: _text(m['code']),
       status: _text(m['status']),
@@ -548,6 +560,10 @@ class AskChosen {
   final String businessId;
   final String businessName;
   final String businessPhone;
+
+  /// The same number as +E.164 for WhatsApp; '' when it is not a clear
+  /// number, and from an older server (docs/BUSINESS_NUMBERS.md).
+  final String businessPhoneE164;
 
   /// The chosen request's own token: "See your request" opens it.
   final String token;
@@ -613,6 +629,7 @@ class PackageAsk {
     this.namesHidden = false,
     this.neededBy,
     this.skew = Duration.zero,
+    this.phonesForAccount,
   });
 
   /// [deviceNow] is the phone's clock when the answer arrived: the page then
@@ -657,6 +674,9 @@ class PackageAsk {
       photoAskOpen: _bool(m['photoAskOpen']),
       namesHidden: _bool(m['namesHidden']),
       neededBy: NeededBy.read(m['neededBy']),
+      phonesForAccount: m['phonesForAccount'] is bool
+          ? m['phonesForAccount'] as bool
+          : null,
       skew: serverNow == null || deviceNow == null
           ? Duration.zero
           : serverNow.difference(deviceNow),
@@ -708,6 +728,14 @@ class PackageAsk {
 
   /// When the customer needs it (docs/ARRIVE_BY.md); null = no rush.
   final NeededBy? neededBy;
+
+  /// The companies' numbers are on the offers (docs/BUSINESS_NUMBERS.md):
+  /// true for the ask's signed-in owner, false for anyone else (the page
+  /// then offers to sign in), null from an older server (nothing is said).
+  final bool? phonesForAccount;
+
+  /// A guest's price cards say "Sign in to see their phone number".
+  bool get phonesNeedSignIn => phonesForAccount == false;
 
   /// Nobody sent a price yet and nothing may be said about who was asked:
   /// there is nothing to sort, hold or choose.

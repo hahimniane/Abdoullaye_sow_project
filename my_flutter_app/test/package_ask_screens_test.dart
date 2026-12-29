@@ -58,7 +58,9 @@ PackageAsk _ask({
   bool canAskAgain = false,
   String nextAskToken = '',
   String endReason = '',
+  bool? phonesForAccount,
 }) => PackageAsk.fromMap({
+  'phonesForAccount': ?phonesForAccount,
   'id': 'ask1',
   'token': 'ask_tok',
   'status': status,
@@ -364,6 +366,229 @@ void main() {
         width: 320,
       );
       expect(find.byKey(const Key('ask-offer:r-a')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  // docs/BUSINESS_NUMBERS.md
+  group('company numbers on the ask page', () {
+    Map<String, dynamic> withPhone(Map<String, dynamic> offer) => {
+      ...offer,
+      'businessPhone': '914-677-4969',
+      'businessPhoneE164': '+19146774969',
+    };
+
+    testWidgets('the signed-in owner sees each number with Call and WhatsApp',
+        (tester) async {
+      final opened = <Uri>[];
+      final fake = FakePackageRequests()
+        ..askByToken = _ask(
+          phonesForAccount: true,
+          offers: [
+            withPhone(_offer('a', 'priced', total: 20000, choosable: true)),
+            // Saved without a clear number: Call only.
+            {
+              ..._offer('b', 'priced', total: 15000, choosable: true),
+              'businessPhone': '914 598 9154',
+              'businessPhoneE164': '',
+            },
+            _offer('c', 'waiting'),
+          ],
+        );
+      await _pump(
+        tester,
+        PackageAskScreen(
+          token: 'ask_tok',
+          service: fake,
+          clock: () => _server,
+          openLink: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      );
+      expect(find.text('(914) 677-4969'), findsOneWidget);
+      expect(find.text('(914) 598-9154'), findsOneWidget);
+      expect(find.byKey(const Key('business-whatsapp:r-a')), findsOneWidget);
+      expect(find.byKey(const Key('business-whatsapp:r-b')), findsNothing);
+      // A company with no number on file shows nothing.
+      expect(find.byKey(const Key('business-phone:r-c')), findsNothing);
+      expect(find.byKey(const Key('business-phone-sign-in-line:r-a')),
+          findsNothing);
+      await _tap(tester, 'business-call:r-a');
+      await _tap(tester, 'business-whatsapp:r-a');
+      expect(opened.map((u) => '$u'), [
+        'tel:+19146774969',
+        'https://wa.me/19146774969',
+      ]);
+      // Calling is not choosing.
+      expect(find.byKey(const Key('ask-choose-confirm')), findsNothing);
+      expect(fake.of('confirmPackageEstimate'), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a guest sees no number, signs in and the page reads again',
+        (tester) async {
+      final fake = FakePackageRequests()
+        ..askByToken = _ask(phonesForAccount: false);
+      var signIns = 0;
+      await _pump(
+        tester,
+        PackageAskScreen(
+          token: 'ask_tok',
+          service: fake,
+          clock: () => _server,
+          signIn: (_) async {
+            signIns++;
+            fake.askByToken = _ask(
+              phonesForAccount: true,
+              offers: [
+                withPhone(
+                  _offer('a', 'priced', total: 20000, choosable: true),
+                ),
+                _offer('b', 'priced', total: 15000, choosable: true),
+                _offer('c', 'waiting'),
+              ],
+            );
+          },
+        ),
+      );
+      expect(
+        find.byKey(const Key('business-phone-sign-in-line:r-a')),
+        findsOneWidget,
+      );
+      expect(find.text('Sign in to see their phone number'), findsNWidgets(3));
+      expect(find.byKey(const Key('business-phone:r-a')), findsNothing);
+      expect(find.byKey(const Key('business-call:r-a')), findsNothing);
+      final reads = fake.of('getPackageRequestByToken').length;
+      await _tap(tester, 'business-phone-sign-in:r-a');
+      expect(signIns, 1);
+      expect(fake.of('getPackageRequestByToken').length, reads + 1);
+      expect(find.text('(914) 677-4969'), findsOneWidget);
+      expect(find.text('Sign in to see their phone number'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an older server: no number and no sign-in line', (
+      tester,
+    ) async {
+      final fake = FakePackageRequests()..askByToken = _ask();
+      await _pump(tester, _screen(fake));
+      expect(find.byKey(const Key('business-phone:r-a')), findsNothing);
+      expect(
+        find.byKey(const Key('business-phone-sign-in-line:r-a')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('the chosen company: its number with Call and WhatsApp', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      final fake = FakePackageRequests()
+        ..askByToken = _ask(
+          status: 'chosen',
+          canChoose: false,
+          chosen: {
+            'requestId': 'r-b',
+            'businessId': 'b',
+            'businessName': 'Business b',
+            'businessPhone': '914-677-4969',
+            'businessPhoneE164': '+19146774969',
+            'token': 'child_tok',
+            'code': 'R-B1',
+            'totalCents': 15000,
+          },
+          offers: [_offer('b', 'chosen', total: 15000)],
+        );
+      await _pump(
+        tester,
+        PackageAskScreen(
+          token: 'ask_tok',
+          service: fake,
+          clock: () => _server,
+          openLink: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      );
+      expect(find.byKey(const Key('business-phone:chosen')), findsOneWidget);
+      expect(find.text('(914) 677-4969'), findsOneWidget);
+      await _tap(tester, 'business-call:chosen');
+      await _tap(tester, 'business-whatsapp:chosen');
+      expect(opened.map((u) => '$u'), [
+        'tel:+19146774969',
+        'https://wa.me/19146774969',
+      ]);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('in French on a narrow phone: owner, guest and chosen', (
+      tester,
+    ) async {
+      final fake = FakePackageRequests()
+        ..askByToken = _ask(
+          phonesForAccount: true,
+          offers: [
+            withPhone(_offer('a', 'priced', total: 20000, choosable: true)),
+          ],
+        );
+      await _pump(
+        tester,
+        _screen(fake),
+        locale: const Locale('fr'),
+        width: 320,
+      );
+      expect(find.text('Appeler'), findsOneWidget);
+      expect(find.text('WhatsApp'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      fake.askByToken = _ask(phonesForAccount: false);
+      await _pump(
+        tester,
+        PackageAskScreen(
+          key: const Key('guest'),
+          token: 'ask_tok',
+          service: fake,
+          clock: () => _server,
+        ),
+        locale: const Locale('fr'),
+        width: 320,
+      );
+      expect(
+        find.text('Connectez-vous pour voir leur numéro'),
+        findsNWidgets(3),
+      );
+      expect(find.text('Se connecter'), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+
+      fake.askByToken = _ask(
+        status: 'chosen',
+        canChoose: false,
+        chosen: {
+          'requestId': 'r-b',
+          'businessName': 'Business b',
+          'businessPhone': '+224 621 23 45 67',
+          'businessPhoneE164': '+224621234567',
+          'code': 'R-B1',
+          'totalCents': 15000,
+        },
+        offers: [_offer('b', 'chosen', total: 15000)],
+      );
+      await _pump(
+        tester,
+        PackageAskScreen(
+          key: const Key('chosen'),
+          token: 'ask_tok',
+          service: fake,
+          clock: () => _server,
+        ),
+        locale: const Locale('fr'),
+        width: 320,
+      );
+      expect(find.text('+224 621 23 45 67'), findsOneWidget);
+      expect(find.text('Appeler'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

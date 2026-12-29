@@ -92,7 +92,10 @@ export type ToUsOption = {
   direction: typeof TO_US;
   businessId: string;
   businessName: string;
+  /** "" for a guest (docs/BUSINESS_NUMBERS.md). */
   businessPhone: string;
+  /** +E.164 for the WhatsApp button, or "". */
+  businessPhoneE164: string;
   profileImageUrl: string;
   slug: string;
   origin: ToUsOrigin;
@@ -151,6 +154,7 @@ function optionFrom(raw: unknown): ToUsOption | null {
     businessId,
     businessName: text(row.businessName, 120) || (row.companyHidden === true ? "" : businessId),
     businessPhone: text(row.businessPhone, 40),
+    businessPhoneE164: e164(row.businessPhoneE164),
     profileImageUrl: text(row.profileImageUrl, 1000),
     slug: text(row.slug, 40),
     origin,
@@ -204,6 +208,7 @@ export function asRequestOption(option: ToUsOption): RequestOption {
     businessId: option.businessId,
     businessName: option.businessName,
     businessPhone: option.businessPhone,
+    businessPhoneE164: option.businessPhoneE164,
     profileImageUrl: option.profileImageUrl,
     slug: option.slug,
     country: option.country,

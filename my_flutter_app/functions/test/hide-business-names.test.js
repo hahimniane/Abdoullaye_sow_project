@@ -226,6 +226,18 @@ describe("what the customer sees after Send", () => {
     assert.equal("anonymous" in answered.offers[0], false);
   });
 
+  it("a company that only asked a question has no phone, even for the " +
+      "owner (docs/BUSINESS_NUMBERS.md)", () => {
+    const v = asks.askView(ask(), [child("b", {}, {questions: [question]}),
+      priced("a", 5000)], {options, phonesForAccount: true,
+      phones: {a: "+16465550100", b: "+16465550199"}}, T0 + HOUR);
+    const named = v.offers.find((o) => o.businessName === "Company A");
+    assert.equal(named.businessPhoneE164, "+16465550100");
+    const unnamed = v.offers.find((o) => o.anonymous === true);
+    assert.equal("businessPhone" in unnamed, false);
+    assert.doesNotMatch(JSON.stringify(v), /6465550199/);
+  });
+
   it("a price sent then taken back is hidden again", () => {
     assert.deepEqual(view([priced("a", 5000, {state: "declined"})]).offers,
         []);
@@ -488,7 +500,11 @@ describe("the callables", () => {
     const list = body("exports.listPackageRequestOptions", "\n);\n");
     assert.ok(list.indexOf("if (slug) {") < list.indexOf("namesHiddenFor"));
     assert.match(list, /askEnabled && await pricing\.namesHiddenFor/);
-    assert.match(list, /!isAnonymousCaller\(request\.auth\)/);
+    // Signed in = a real account, never an anonymous session
+    // (business_phone.js signedInAccount, test/business-phone.test.js).
+    assert.match(list,
+        /const signedIn = businessPhones\.signedInAccount\(request\.auth\)/);
+    assert.match(list, /namesHiddenFor\(request\.data, signedIn\)/);
   });
   it("the ask the sender can read says nothing about who was asked", () => {
     const create = body("async function createPackageAsk(");

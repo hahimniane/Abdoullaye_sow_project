@@ -632,3 +632,5 @@ Add future project conventions and repeated architectural decisions here.
 - The Send-a-package picker lists served countries, then "Other countries" from `CountryCatalog` (never a forked list); a business's own `/r/` link keeps only its served list.
 - A country's id is the slug of its English name (`countrySlug` in `services/country_waitlist.dart`); this equals the website's catalog ids and is tested against `admin_web/src/lib/country-catalog.ts`.
 - An unserved pick shows `CountryWaitlistForm` (callable `joinCountryWaitlist`, injected as `waitlistJoiner` so tests need no Firebase). The app has no French country names: catalog (English) names show in both languages.
+
+- Company phone numbers (12/28/2026, docs/BUSINESS_NUMBERS.md): the server decides who gets a company number (signed-in account only; on the prices page only the ask's owner). The client also hides it for anonymous users. Reuse `BusinessPhoneLine` / `BusinessPhoneSignInLine` (lib/widgets/business_phone_widgets.dart) and `BusinessPhone.of` instead of new tel:/wa.me code.

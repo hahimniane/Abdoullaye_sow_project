@@ -1,5 +1,6 @@
 "use client";
 
+import { BusinessPhoneLine } from "@/components/business-phone-line";
 import { NeededByPicker } from "@/components/needed-by-picker";
 import { PageVideo } from "@/components/page-video";
 import { neededByPayload, words as arriveWords } from "@/lib/arrive-by";
@@ -1046,18 +1047,25 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
               const total = priceOf(row);
               const active = draft.businessId === row.businessId;
               return (
-                <button aria-pressed={active} className={`tus-row-card${active ? " active" : ""}`} key={row.businessId} onClick={() => { update({ businessId: row.businessId }); go("review"); }} type="button">
-                  <span aria-hidden="true" className="tus-logo">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {option?.profileImageUrl ? <img alt="" src={option.profileImageUrl} /> : <span className="tus-emoji">✈️</span>}
-                  </span>
-                  <span className="tus-choice-words">
-                    <strong data-no-translate>{option ? shownCompany(option, lang) : row.businessName}</strong>
-                    {total ? <small className="tus-money" data-no-translate>{total}</small> : <small>Price coming</small>}
-                    {option && <small data-no-translate>{arrivesSentence(option.arrival.city, lang)}</small>}
-                  </span>
-                  <span aria-hidden="true" className="tus-chevron">{active ? <Check size={22} strokeWidth={3} /> : <ChevronRight size={22} />}</span>
-                </button>
+                // The phone sits under the card, not in it: a link cannot live inside the card's button.
+                <div className="tus-row-item" key={row.businessId}>
+                  <button aria-pressed={active} className={`tus-row-card${active ? " active" : ""}`} onClick={() => { update({ businessId: row.businessId }); go("review"); }} type="button">
+                    <span aria-hidden="true" className="tus-logo">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {option?.profileImageUrl ? <img alt="" src={option.profileImageUrl} /> : <span className="tus-emoji">✈️</span>}
+                    </span>
+                    <span className="tus-choice-words">
+                      <strong data-no-translate>{option ? shownCompany(option, lang) : row.businessName}</strong>
+                      {total ? <small className="tus-money" data-no-translate>{total}</small> : <small>Price coming</small>}
+                      {option && <small data-no-translate>{arrivesSentence(option.arrival.city, lang)}</small>}
+                    </span>
+                    <span aria-hidden="true" className="tus-chevron">{active ? <Check size={22} strokeWidth={3} /> : <ChevronRight size={22} />}</span>
+                  </button>
+                  {/* Signed-in accounts only (docs/BUSINESS_NUMBERS.md); a hidden company has none. */}
+                  {option && !option.companyHidden && (
+                    <BusinessPhoneLine businessName={option.businessName} lang={lang} phone={option.businessPhone} phoneE164={option.businessPhoneE164} />
+                  )}
+                </div>
               );
             })}
           </div>

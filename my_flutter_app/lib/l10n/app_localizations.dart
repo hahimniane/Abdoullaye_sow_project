@@ -48443,6 +48443,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Got it'**
   String get pvGotIt;
+
+  /// Company numbers (docs/BUSINESS_NUMBERS.md): muted line on a price card a guest sees instead of the company's phone, beside a Sign in button
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see their phone number'**
+  String get bphSignInLine;
+
+  /// Company numbers: screen-reader label of the WhatsApp button beside a company's phone
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp {business}'**
+  String bphWhatsAppBusiness(String business);
 }
 
 class _AppLocalizationsDelegate

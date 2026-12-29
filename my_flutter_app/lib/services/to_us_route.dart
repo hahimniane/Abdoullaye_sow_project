@@ -146,6 +146,7 @@ class ToUsOption {
     required this.origin,
     required this.arrival,
     this.businessPhone = '',
+    this.businessPhoneE164 = '',
     this.profileImageUrl = '',
     this.slug = '',
     this.dropoff = const ToUsDropoff(),
@@ -181,6 +182,7 @@ class ToUsOption {
       // A hidden company is never named by its id.
       businessName: name.isNotEmpty || hidden ? name : businessId,
       businessPhone: _text(row['businessPhone'], 40),
+      businessPhoneE164: _text(row['businessPhoneE164'], 40),
       profileImageUrl: _text(row['profileImageUrl'], 1000),
       slug: _text(row['slug'], 40),
       origin: origin,
@@ -207,6 +209,10 @@ class ToUsOption {
   final String businessId;
   final String businessName;
   final String businessPhone;
+
+  /// +E.164 for WhatsApp (docs/BUSINESS_NUMBERS.md); '' for a guest and from
+  /// an older server.
+  final String businessPhoneE164;
   final String profileImageUrl;
   final String slug;
   final ToUsOrigin origin;
@@ -231,6 +237,7 @@ class ToUsOption {
     businessId: businessId,
     businessName: businessName,
     businessPhone: businessPhone,
+    businessPhoneE164: businessPhoneE164,
     profileImageUrl: profileImageUrl,
     slug: slug,
     countryId: toUsCountryId,

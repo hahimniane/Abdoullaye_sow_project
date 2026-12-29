@@ -1010,8 +1010,44 @@ describe("askView", () => {
     assert.equal(cancelled.canAskAgain, true);
   });
 
+  it("phones on every offer only for the signed-in owner " +
+      "(docs/BUSINESS_NUMBERS.md)", () => {
+    const phones = {a: "(914) 677-4969", b: "+16465550122", c: "677-4969",
+      d: ""};
+    const owner = asks.askView(a4(), kids(), {...extras,
+      phonesForAccount: true, phones}, T0 + 5 * HOUR);
+    assert.equal(owner.phonesForAccount, true);
+    assert.deepEqual(owner.offers.map((o) => [o.businessId, o.businessPhone,
+      o.businessPhoneE164]), [["a", "(914) 677-4969", "+19146774969"],
+      ["b", "+16465550122", "+16465550122"], ["c", "677-4969", ""],
+      ["d", "", ""]]);
+    // A guest, an anonymous session or another account: the page says so
+    // and no offer carries a phone, even when the map is passed by mistake.
+    for (const v of [view(), asks.askView(a4(), kids(), {...extras,
+      phonesForAccount: false, phones}, T0 + 5 * HOUR)]) {
+      assert.equal(v.phonesForAccount, false);
+      for (const o of v.offers) {
+        assert.equal("businessPhone" in o, false);
+        assert.equal("businessPhoneE164" in o, false);
+      }
+      assert.doesNotMatch(JSON.stringify(v.offers), /677|6465550122/);
+    }
+  });
+
+  it("the chosen business's phone has its +E.164 form for WhatsApp", () => {
+    const list = [withState(priced("a", 5000), "chosen", "confirmed")];
+    const chosen = (phone) => asks.askView(ask({status: "chosen",
+      chosenRequestId: "a", businessIds: ["a"], count: 1}), list,
+    {...extras, chosenBusinessPhone: phone}, T0 + 6 * HOUR).chosen;
+    assert.equal(chosen("+16465550111").businessPhoneE164, "+16465550111");
+    assert.equal(chosen("914 677 4969").businessPhone, "914 677 4969");
+    assert.equal(chosen("914 677 4969").businessPhoneE164, "+19146774969");
+    assert.equal(chosen("677-4969").businessPhoneE164, "");
+  });
+
   it("works without extras or children", () => {
     const v = asks.askView(ask(), [], {}, T0);
+    assert.equal(v.phonesForAccount, false);
     assert.deepEqual(v.offers, []);
     assert.equal(v.lowestCents, null);
     assert.equal(v.canChoose, false);

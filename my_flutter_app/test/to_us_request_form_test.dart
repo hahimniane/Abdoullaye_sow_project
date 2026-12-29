@@ -439,6 +439,54 @@ void main() {
     expect(find.text('The company sends you its price.'), findsOneWidget);
   });
 
+  // docs/BUSINESS_NUMBERS.md
+  for (final signedIn in [true, false]) {
+    testWidgets('several named businesses: their numbers only for an account '
+        '(signed in: $signedIn)', (t) async {
+      Map<String, Object?> phoned(Map<String, Object?> row) => {
+        ...row,
+        'businessPhone': '914-598-9154',
+        'businessPhoneE164': '+19145989154',
+      };
+      final fake = _fake([
+        phoned(toUsRow()),
+        phoned(toUsRow(id: 'b2', name: 'Conakry Air', phoneCents: 3000)),
+      ]);
+      await _pump(t, fake, customer: signedIn ? _awa : null);
+      await _tap(t, 'to-us-way-to-us');
+      await _tap(t, 'to-us-who:sender');
+      await _type(t, 'to-us-sender-name', 'Mamadou');
+      await _type(t, 'to-us-sender-phone', '620000000');
+      await _tap(t, 'to-us-continue');
+      await _type(t, 'to-us-receiver-name', 'Awa');
+      await _type(t, 'to-us-receiver-phone', '9175177935');
+      await _tap(t, 'to-us-state');
+      await _choose(t, 'Arizona');
+      await _tap(t, 'to-us-city');
+      await _choose(t, 'Other city');
+      await _type(t, 'to-us-city-typed', 'Tinytown');
+      await _tap(t, 'to-us-wish:pickup');
+      await _tap(t, 'to-us-continue');
+      await _tap(t, 'to-us-pays:other');
+      await _add(t, 'item-phone|electronics');
+      await _tap(t, 'to-us-continue');
+      expect(find.text('Pick a business'), findsOneWidget);
+      expect(
+        _key('business-call:b2'),
+        signedIn ? findsOneWidget : findsNothing,
+      );
+      expect(
+        _key('business-whatsapp:b2'),
+        signedIn ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('(914) 598-9154'),
+        signedIn ? findsNWidgets(2) : findsNothing,
+      );
+      expect(t.takeException(), isNull);
+    });
+  }
+
   testWidgets('a refusal goes back to its screen, with a new key', (t) async {
     final fake = _fake();
     await _pump(t, fake);

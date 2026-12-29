@@ -91,6 +91,60 @@ void main() {
     });
   });
 
+  // docs/BUSINESS_NUMBERS.md
+  group('company numbers on the ask page', () {
+    test('the owner gets each named company\'s number, as saved and E.164',
+        () {
+      final doc = _askDoc();
+      doc['phonesForAccount'] = true;
+      doc['offers'] = [
+        {
+          ..._offer('a', 'priced', total: 20000),
+          'businessPhone': '914-677-4969',
+          'businessPhoneE164': '+19146774969',
+        },
+        _offer('b', 'priced', total: 15000),
+      ];
+      doc['chosen'] = {
+        'requestId': 'r-a',
+        'businessName': 'Business a',
+        'businessPhone': '914-677-4969',
+        'businessPhoneE164': '+19146774969',
+      };
+      final ask = PackageAsk.fromMap(doc);
+      expect(ask.phonesForAccount, isTrue);
+      expect(ask.phonesNeedSignIn, isFalse);
+      final a = ask.offerOf('r-a')!;
+      expect(a.businessPhone, '914-677-4969');
+      expect(a.businessPhoneE164, '+19146774969');
+      // A company with no number on file: nothing, not a broken button.
+      expect(ask.offerOf('r-b')!.businessPhone, '');
+      expect(ask.chosen!.businessPhone, '914-677-4969');
+      expect(ask.chosen!.businessPhoneE164, '+19146774969');
+    });
+
+    test('a guest is told to sign in; an older server says nothing', () {
+      final guest = PackageAsk.fromMap({
+        ..._askDoc(),
+        'phonesForAccount': false,
+      });
+      expect(guest.phonesForAccount, isFalse);
+      expect(guest.phonesNeedSignIn, isTrue);
+      expect(guest.offers.every((o) => o.businessPhone.isEmpty), isTrue);
+
+      final older = PackageAsk.fromMap(_askDoc());
+      expect(older.phonesForAccount, isNull);
+      expect(older.phonesNeedSignIn, isFalse);
+      // A chosen company from an older server: its number, no E.164.
+      final chosen = AskChosen.fromMap({
+        'requestId': 'r-a',
+        'businessPhone': '(914) 677-4969',
+      })!;
+      expect(chosen.businessPhone, '(914) 677-4969');
+      expect(chosen.businessPhoneE164, '');
+    });
+  });
+
   group('opening hours while picking the day', () {
     final shop = RequestLocation(
       id: 'loc1',

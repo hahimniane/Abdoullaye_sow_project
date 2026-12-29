@@ -874,6 +874,52 @@ describe("the customer's page", () => {
     assert.equal(await reasonOf(call("getPackageRequestByToken",
         {askToken: "short"})), "ask_not_found");
   });
+
+  it("shows each company's phone to the ask's signed-in owner only " +
+      "(docs/BUSINESS_NUMBERS.md)", async () => {
+    const sent = await ask(["A", "B"]);
+    // As a sign-in ties a guest's ask to the account (guest_requests.js).
+    await db.collection("packageAsks").doc(sent.askId)
+        .update({"sender.uid": "ask-phone-owner"});
+    const pageAs = (uid, token) => call("getPackageRequestByToken",
+        {askToken: sent.token}, uid, token).then((r) => r.ask);
+    const owner = await pageAs("ask-phone-owner", {});
+    assert.equal(owner.phonesForAccount, true);
+    assert.equal(owner.offers.length, 2);
+    for (const offer of owner.offers) {
+      assert.equal(offer.businessPhone, "+16465550199");
+      assert.equal(offer.businessPhoneE164, "+16465550199");
+    }
+    for (const page of [await view(sent.token),
+      await pageAs("ask-phone-owner", ANON),
+      await pageAs("someone-else", {})]) {
+      assert.equal(page.phonesForAccount, false);
+      for (const offer of page.offers) {
+        assert.equal("businessPhone" in offer, false);
+        assert.equal("businessPhoneE164" in offer, false);
+      }
+    }
+  });
+
+  it("gives the compare rows a company phone for accounts only",
+      async () => {
+        const alphaRows = (listed) => listed.options
+            .filter((o) => o.businessId === ID.A);
+        const guest = alphaRows(await call("listPackageRequestOptions", {},
+            undefined));
+        assert.ok(guest.length > 0);
+        for (const row of guest) {
+          assert.equal(row.businessPhone, "");
+          assert.equal(row.businessPhoneE164, "");
+        }
+        const account = alphaRows(await call("listPackageRequestOptions", {},
+            "options-phone-viewer", {}));
+        assert.ok(account.length > 0);
+        for (const row of account) {
+          assert.equal(row.businessPhone, "+16465550199");
+          assert.equal(row.businessPhoneE164, "+16465550199");
+        }
+      });
 });
 
 describe("the timers", () => {

@@ -27,6 +27,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/arrive_by_widgets.dart';
+import '../widgets/business_phone_widgets.dart';
 import '../widgets/country_phone_field.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_form_clarity_widgets.dart';
@@ -1786,6 +1787,12 @@ class _ToUsRequestFormState extends State<ToUsRequestForm>
     color: AppColors.sage,
   );
 
+  /// The test's link opener, for Call and WhatsApp too.
+  Future<bool> Function(Uri uri)? get _phoneOpener {
+    final open = widget.onOpenLink;
+    return open == null ? null : (uri) => open(uri.toString());
+  }
+
   Widget _business(AppLocalizations l10n) {
     return _StepPage(
       step: ToUsStep.business,
@@ -1805,6 +1812,17 @@ class _ToUsRequestFormState extends State<ToUsRequestForm>
                 else
                   Text(l10n.toUsFormPriceComing, style: _plain),
                 Text(l10n.toUsFormArrives(option.arrival.city), style: _plain),
+                // docs/BUSINESS_NUMBERS.md: a signed-in customer may call
+                // or WhatsApp the company before choosing it; a guest is
+                // sent no number.
+                if (widget.customer != null && !option.companyHidden)
+                  BusinessPhoneLine(
+                    keyId: option.businessId,
+                    phone: option.businessPhone,
+                    e164: option.businessPhoneE164,
+                    businessName: option.businessName,
+                    openLink: _phoneOpener,
+                  ),
               ],
               onTap: () {
                 AppHaptics.selection();

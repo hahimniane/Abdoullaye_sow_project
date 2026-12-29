@@ -29282,4 +29282,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pvGotIt => 'J\'ai compris';
+
+  @override
+  String get bphSignInLine => 'Connectez-vous pour voir leur numéro';
+
+  @override
+  String bphWhatsAppBusiness(String business) {
+    return 'Écrire à $business sur WhatsApp';
+  }
 }

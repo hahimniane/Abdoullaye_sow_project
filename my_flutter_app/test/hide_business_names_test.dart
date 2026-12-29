@@ -165,11 +165,17 @@ class _Gated extends FakePackageRequests {
 
 /// The form with somebody signed in or not; [who] changes it while open.
 class _Host extends StatefulWidget {
-  const _Host({required this.fake, this.customer, this.picker});
+  const _Host({
+    required this.fake,
+    this.customer,
+    this.picker,
+    this.openLink,
+  });
 
   final FakePackageRequests fake;
   final RequestCustomer? customer;
   final RequestPhotoPicker? picker;
+  final Future<bool> Function(Uri uri)? openLink;
 
   @override
   State<_Host> createState() => _HostState();
@@ -187,6 +193,7 @@ class _HostState extends State<_Host> {
     clock: () => DateTime.utc(2026, 10, 22, 16),
     photoPicker: widget.picker ?? (_) async => null,
     addressSuggestions: (_) async => const [],
+    openLink: widget.openLink,
   );
 }
 
@@ -343,7 +350,24 @@ PackageAsk _ask({
   String endReason = '',
   bool canAskAgain = false,
   List<Map<String, dynamic>> offers = const [],
-}) => PackageAsk.fromMap({
+}) => PackageAsk.fromMap(
+  _askMap(
+    hidden: hidden,
+    status: status,
+    endReason: endReason,
+    canAskAgain: canAskAgain,
+    offers: offers,
+  ),
+  deviceNow: _server,
+);
+
+Map<String, dynamic> _askMap({
+  bool hidden = true,
+  String status = 'open',
+  String endReason = '',
+  bool canAskAgain = false,
+  List<Map<String, dynamic>> offers = const [],
+}) => {
   'id': 'ask1',
   'token': 'ask_tok',
   'status': status,
@@ -362,7 +386,7 @@ PackageAsk _ask({
   'canAskAgain': canAskAgain,
   'canCancel': status == 'open',
   'offers': offers,
-}, deviceNow: _server);
+};
 
 Future<AppLocalizations> _openAsk(
   WidgetTester tester,
@@ -984,6 +1008,113 @@ void main() {
       expect(find.text('Une entreprise'), findsOneWidget);
       expect(find.textContaining('Nous demandons vos prix.'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  // docs/BUSINESS_NUMBERS.md
+  group('company numbers', () {
+    Map<String, Object?> withPhone(Map<String, Object?> row) => {
+      ...row,
+      'businessPhone': '914-677-4969',
+      'businessPhoneE164': '+19146774969',
+    };
+
+    testWidgets('signed in: Call and WhatsApp on the companies, and a tap '
+        'never unticks one', (tester) async {
+      final opened = <Uri>[];
+      final fake = FakePackageRequests()
+        ..options = _named([
+          withPhone(_company('b1', 'Conakry Express')),
+          _company('b2', 'Baobab Cargo', tv: 11000),
+        ]);
+      await _pump(
+        tester,
+        _Host(
+          fake: fake,
+          customer: _customer,
+          openLink: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      );
+      await _tap(tester, 'request-mode:sea');
+      await _tap(tester, _tvPlus);
+      await _tap(tester, 'request-bring-in');
+      expect(find.text('(914) 677-4969'), findsOneWidget);
+      expect(_has('business-phone:b2'), isFalse);
+      Icon tick() => tester.widget<Icon>(find.byKey(const Key('request-tick:b1')));
+      final before = tick().icon;
+      await _tap(tester, 'business-call:b1');
+      await _tap(tester, 'business-whatsapp:b1');
+      expect(opened.map((u) => '$u'), [
+        'tel:+19146774969',
+        'https://wa.me/19146774969',
+      ]);
+      expect(tick().icon, before);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a guest sees no number, even one a server sent by mistake', (
+      tester,
+    ) async {
+      final fake = FakePackageRequests()
+        ..options = _named([
+          withPhone(_company('b1', 'Conakry Express')),
+          _company('b2', 'Baobab Cargo', tv: 11000),
+        ]);
+      await _pump(tester, _Host(fake: fake));
+      await _tap(tester, 'request-mode:sea');
+      await _tap(tester, _tvPlus);
+      await _tap(tester, 'request-bring-in');
+      expect(find.text('Conakry Express'), findsOneWidget);
+      expect(_has('business-phone:b1'), isFalse);
+      expect(_has('business-call:b1'), isFalse);
+    });
+
+    testWidgets('the prices page: a guest signs in with the app\'s sign-in '
+        'and the numbers come', (tester) async {
+      final fake = FakePackageRequests()
+        ..askByToken = PackageAsk.fromMap({
+          ..._askMap(offers: [_offer('a', total: 10000)]),
+          'phonesForAccount': false,
+        }, deviceNow: _server);
+      await _pump(
+        tester,
+        PackageAskScreen(token: 'ask_tok', service: fake, clock: () => _server),
+      );
+      expect(_has('business-phone-sign-in-line:r-a'), isTrue);
+      expect(_has('business-phone:r-a'), isFalse);
+      await tester.tap(find.byKey(const Key('business-phone-sign-in:r-a')));
+      await tester.pumpAndSettle();
+      expect(_logins.single, const {'returnToPrevious': true});
+      _onLogin = () => fake.askByToken = PackageAsk.fromMap({
+        ..._askMap(
+          offers: [
+            {..._offer('a', total: 10000), ...withPhone(const {})},
+          ],
+        ),
+        'phonesForAccount': true,
+      }, deviceNow: _server);
+      await tester.tap(find.byKey(const Key('fake-login')));
+      await tester.pumpAndSettle();
+      expect(find.text('(914) 677-4969'), findsOneWidget);
+      expect(_has('business-whatsapp:r-a'), isTrue);
+      expect(_has('business-phone-sign-in-line:r-a'), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a company that only asked something: no number, no line', (
+      tester,
+    ) async {
+      await _openAsk(
+        tester,
+        PackageAsk.fromMap({
+          ..._askMap(offers: [_offer('x', state: 'waiting', anonymous: true)]),
+          'phonesForAccount': false,
+        }, deviceNow: _server),
+      );
+      expect(_has('business-phone-sign-in-line:r-x'), isFalse);
     });
   });
 }

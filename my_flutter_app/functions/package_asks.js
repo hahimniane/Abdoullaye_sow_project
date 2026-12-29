@@ -19,6 +19,7 @@ const packageBargain = require("./package_bargain");
 const packagePerKg = require("./package_per_kg");
 const arriveBy = require("./arrive_by");
 const {estimateClarityView} = require("./estimate_display");
+const {businessPhoneE164} = require("./business_phone");
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -832,14 +833,18 @@ function askChangedPushText(ask, language, destinationFr = "") {
 
 /**
  * The customer's view of an ask (the token is the capability). A business's
- * price, rating and answers only; never another customer's data and never a
- * business's phone before it is chosen.
+ * price, rating and answers only; never another customer's data. A
+ * business's phone before it is chosen only for the ask's signed-in owner
+ * (docs/BUSINESS_NUMBERS.md): `phonesForAccount: true` and each named offer
+ * carries `businessPhone` + `businessPhoneE164`; for anyone else both are
+ * absent. The chosen business's phone goes to whoever holds the link.
  *
  * @param {object} ask The ask.
  * @param {object[]} children `{id, ...request}` of every business.
  * @param {object} extras {options: {<businessId>: {profileImageUrl, rating,
  *   reviewCount, coversLoss, departureKey, slow, timeZone, locations}},
- *   chosenBusinessPhone, nextAskToken}.
+ *   chosenBusinessPhone, nextAskToken, phonesForAccount, phones:
+ *   {<businessId>: phone as saved}}.
  * @param {number} nowMs Now.
  * @return {object} The view of §5.3. With the company names hidden
  *   (docs/HIDE_BUSINESS_NAMES.md): `namesHidden: true`, only the offers with
@@ -850,6 +855,8 @@ function askView(ask, children, extras, nowMs) {
   const list = children || [];
   const namesHidden = namesHiddenOn(ask, list);
   const options = extras?.options || {};
+  const phonesForAccount = extras?.phonesForAccount === true;
+  const phones = extras?.phones || {};
   const phase = askPhase(ask, list, nowMs);
   const order = Array.isArray(ask.businessIds) ? ask.businessIds : [];
   const position = (child) => {
@@ -887,6 +894,9 @@ function askView(ask, children, extras, nowMs) {
         businessName: anonymous ? "" : plain(child.businessName ||
           ask.children?.[child.businessId]?.businessName).slice(0, 120),
         ...(anonymous ? {anonymous: true} : {}),
+        // Call / WhatsApp for the signed-in owner (docs/BUSINESS_NUMBERS.md).
+        ...(phonesForAccount && !anonymous ? phoneFields(
+            phones[child.businessId]) : {}),
         // Nobody takes the whole basket: what this price does not cover.
         ...(child.ask?.leftOut ? {leftOut: child.ask.leftOut} : {}),
         profileImageUrl: plain(option.profileImageUrl),
@@ -1012,6 +1022,8 @@ function askView(ask, children, extras, nowMs) {
       businessId: plain(chosenChild.businessId),
       businessName: plain(chosenChild.businessName).slice(0, 120),
       businessPhone: plain(extras?.chosenBusinessPhone).slice(0, 40),
+      businessPhoneE164: businessPhoneE164(plain(
+          extras?.chosenBusinessPhone).slice(0, 40)),
       token: plain(chosenChild.token),
       code: plain(chosenChild.code).slice(0, 20),
       status: plain(chosenChild.status),
@@ -1040,7 +1052,17 @@ function askView(ask, children, extras, nowMs) {
       phase === ASK_STATUS.CANCELLED) && !plain(ask.nextAskId),
     canCancel: phase === ASK_STATUS.OPEN,
     nextAskToken: plain(extras?.nextAskToken),
+    phonesForAccount,
   };
+}
+
+/**
+ * @param {*} raw A business's phone as saved.
+ * @return {object} {businessPhone, businessPhoneE164} of an offer.
+ */
+function phoneFields(raw) {
+  const phone = plain(raw).slice(0, 40);
+  return {businessPhone: phone, businessPhoneE164: businessPhoneE164(phone)};
 }
 
 // ---------------------------------------------------------------------------

@@ -78,6 +78,9 @@ export type AskOffer = {
   requestId: string;
   businessId: string;
   businessName: string;
+  /** Only for the ask's signed-in owner (docs/BUSINESS_NUMBERS.md): the number as saved, and "" or +E.164. */
+  businessPhone: string;
+  businessPhoneE164: string;
   profileImageUrl: string;
   rating: number | null;
   reviewCount: number;
@@ -124,6 +127,8 @@ export type AskChosen = {
   businessId: string;
   businessName: string;
   businessPhone: string;
+  /** "" when the saved number has no country code: then Call only, no WhatsApp. */
+  businessPhoneE164: string;
   token: string;
   code: string;
   status: string;
@@ -169,10 +174,14 @@ export type AskView = {
   canAskAgain: boolean;
   canCancel: boolean;
   nextAskToken: string;
+  /** The viewer is the ask's signed-in owner: the offers carry each company's phone (docs/BUSINESS_NUMBERS.md). */
+  phonesForAccount: boolean;
 };
 
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row => (value && typeof value === "object" ? (value as Row) : {});
+/** A +E.164 number from the server, or "". */
+const e164Of = (value: unknown): string => (/^\+[1-9]\d{7,14}$/.test(String(value ?? "").trim()) ? String(value).trim() : "");
 const str = (value: unknown, max = 600): string => String(value ?? "").trim().slice(0, max);
 const int = (value: unknown): number | null => (Number.isInteger(value) ? (value as number) : null);
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -212,6 +221,8 @@ function readOffer(value: unknown): AskOffer {
     requestId: str(v.requestId, 80),
     businessId: str(v.businessId, 80),
     businessName: str(v.businessName, 120),
+    businessPhone: str(v.businessPhone, 40),
+    businessPhoneE164: e164Of(v.businessPhoneE164),
     profileImageUrl: str(v.profileImageUrl, 600),
     rating: typeof v.rating === "number" && Number(v.reviewCount) > 0 ? v.rating : null,
     reviewCount: Number(v.reviewCount) > 0 ? Number(v.reviewCount) : 0,
@@ -274,6 +285,7 @@ function readChosen(value: unknown): AskChosen | null {
     businessId: str(v.businessId, 80),
     businessName: str(v.businessName, 120),
     businessPhone: str(v.businessPhone, 40),
+    businessPhoneE164: e164Of(v.businessPhoneE164),
     token: str(v.token, 60),
     code: str(v.code, 20),
     status: str(v.status, 30),
@@ -330,6 +342,7 @@ export function readAskView(value: unknown): AskView | null {
     canAskAgain: v.canAskAgain === true,
     canCancel: v.canCancel === true,
     nextAskToken: str(v.nextAskToken, 60),
+    phonesForAccount: v.phonesForAccount === true,
   };
 }
 

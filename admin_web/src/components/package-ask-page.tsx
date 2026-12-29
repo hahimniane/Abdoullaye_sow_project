@@ -3,6 +3,8 @@
 import { OfferArrival } from "@/components/offer-arrival";
 import { PageVideo } from "@/components/page-video";
 import { AskPhotoUpload } from "@/components/ask-photo-upload";
+import { BusinessPhoneLine } from "@/components/business-phone-line";
+import { phoneSignInWords, showsPhoneSignIn } from "@/lib/business-phone";
 import { GetAppBanner } from "@/components/get-app-banner";
 import { paymentNote } from "@/lib/package-form-copy";
 import { LinkNotWorking } from "@/components/link-not-working";
@@ -131,7 +133,12 @@ function showWhenMounted(node: HTMLElement | null) {
   node?.scrollIntoView({ block: "center" });
 }
 
-export function PackageAskPage({ token }: { token: string }) {
+/**
+ * `signedIn`: a real account (not a guest session). The ask's signed-in owner gets every company's phone; a guest
+ * sees "Sign in to see their phone number" and `onSignIn` opens the sign-in sheet on this same page
+ * (docs/BUSINESS_NUMBERS.md).
+ */
+export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: string; signedIn?: boolean; onSignIn?: () => void }) {
   const lang = currentWebLanguage();
   const [view, setView] = useState<AskView | null>(null);
   const [fetchedAt, setFetchedAt] = useState(0);
@@ -189,6 +196,16 @@ export function PackageAskPage({ token }: { token: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Signed in on this page (or the session arrived after the first answer): ask again once, so the owner gets the
+  // company phones now rather than at the next refresh.
+  const phonesAsked = useRef(false);
+  const wantsPhones = signedIn && view !== null && !view.phonesForAccount;
+  useEffect(() => {
+    if (!wantsPhones || phonesAsked.current) return;
+    phonesAsked.current = true;
+    void load(true);
+  }, [wantsPhones, load]);
 
   // News while the ask is open: every 30 s, never while the tab is hidden, and at once when it comes back.
   const status = view?.status ?? null;
@@ -468,9 +485,7 @@ export function PackageAskPage({ token }: { token: string }) {
             </li>
           ))}
         </ol>
-        {chosen.businessPhone && (
-          <p className="pkr-phone"><Phone aria-hidden="true" size={16} /> <a data-no-translate href={`tel:${chosen.businessPhone}`}>{chosen.businessPhone}</a></p>
-        )}
+        <BusinessPhoneLine businessName={chosen.businessName} className="pkr-chosen-phone" lang={lang} phone={chosen.businessPhone} phoneE164={chosen.businessPhoneE164} />
         {errorLine}
         <div className="pkr-actions pkr-ask-actions">
           {chosen.token && <a className="primary-button" href={requestLink(chosen.token)}>See your request</a>}
@@ -563,6 +578,14 @@ export function PackageAskPage({ token }: { token: string }) {
         </div>
       )}
       {perKgOffer && <WeighNote known={perKgOffer.tenths !== null} />}
+      {/* Company phones are for the signed-in owner only (docs/BUSINESS_NUMBERS.md). */}
+      {showsPhoneSignIn(view, signedIn) && (
+        <div className="pkr-phone-signin" data-no-translate>
+          <Phone aria-hidden="true" size={16} />
+          <span>{phoneSignInWords(lang).line}</span>
+          {onSignIn && <button className="secondary-button pkr-biz-phone-button" onClick={onSignIn} type="button">{phoneSignInWords(lang).button}</button>}
+        </div>
+      )}
       <ul className="pkr-ask-cards">
         {sorted.map((offer) => {
           // "A company asks": it has no price yet, so no name and nothing else about it.
@@ -583,6 +606,7 @@ export function PackageAskPage({ token }: { token: string }) {
                 </span>
                 <span className="pkr-compare-body">
                   <strong data-no-translate>{offerName(offer, lang)}</strong>
+                  {!offer.anonymous && <BusinessPhoneLine businessName={offer.businessName} lang={lang} phone={offer.businessPhone} phoneE164={offer.businessPhoneE164} />}
                   {meta && (
                     <small data-no-translate>
                       {offer.rating !== null && <Star aria-hidden="true" size={12} />} {meta.replace(/^★ /, "")}

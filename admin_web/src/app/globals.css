@@ -16065,6 +16065,16 @@ img.pkr-handoff-photo-pickup { object-position: 62% 50%; }
 .pkr-note { color: var(--muted); font-style: italic; }
 .pkr-phone { align-items: center; display: flex; gap: 6px; }
 
+/* A company's number with Call / WhatsApp, for signed-in customers (docs/BUSINESS_NUMBERS.md). */
+.pkr-biz-phone { align-items: center; display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; }
+.pkr-biz-phone-number { color: var(--ink); font-weight: 600; }
+.pkr-biz-phone-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.pkr-biz-phone-button { align-items: center; display: inline-flex; gap: 6px; justify-content: center; min-height: 40px; padding: 0 14px; text-decoration: none; }
+.pkr-chosen-phone { justify-content: center; margin: 4px 0; }
+.pkr-phone-signin { align-items: center; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0; }
+.tus-row-item { display: grid; gap: 8px; }
+.tus-row-item .pkr-biz-phone { margin: 0; padding: 0 16px; }
+
 .pkr-estimate-lines { display: grid; gap: 0; }
 
 .pkr-estimate-line {

@@ -104,7 +104,10 @@ export type RequestLocation = { id: string; label: string; address: string; hour
 export type RequestOption = {
   businessId: string;
   businessName: string;
+  /** "" for a guest: company phones go to signed-in accounts only (docs/BUSINESS_NUMBERS.md). */
   businessPhone: string;
+  /** +E.164 for the WhatsApp button, "" when the number has no country code; missing on an older server. */
+  businessPhoneE164?: string;
   profileImageUrl: string;
   slug: string;
   country: { id: string; name: string };

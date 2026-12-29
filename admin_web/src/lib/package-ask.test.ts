@@ -104,6 +104,21 @@ test("the page reads the server's view, and refuses what is not one", () => {
   assert.deepEqual([bare.offers, bare.chosen, bare.canAskAgain, bare.handoff], [[], null, false, "bring_in"]);
 });
 
+test("company phones: on each offer for the signed-in owner, never for a guest (docs/BUSINESS_NUMBERS.md)", () => {
+  const owner = view({
+    phonesForAccount: true,
+    offers: [offer("a", { businessPhone: "(914) 677-4969", businessPhoneE164: "+19146774969" }), offer("b", { businessPhone: "677-4969", businessPhoneE164: "not a number" })],
+    chosen: { requestId: "r-a", businessName: "Company A", businessPhone: "914 677 4969", businessPhoneE164: "+19146774969" },
+  });
+  assert.equal(owner.phonesForAccount, true);
+  assert.deepEqual(owner.offers.map((o) => [o.businessPhone, o.businessPhoneE164]), [["(914) 677-4969", "+19146774969"], ["677-4969", ""]]);
+  assert.equal(owner.chosen?.businessPhoneE164, "+19146774969");
+  // A guest (or an older server): no flag, no phones.
+  const guest = view();
+  assert.equal(guest.phonesForAccount, false);
+  assert.deepEqual(guest.offers.map((o) => o.businessPhone + o.businessPhoneE164), ["", "", "", ""]);
+});
+
 test("links: /a/<token> and its query form", () => {
   assert.equal(askLink(TOKEN), `/a/${TOKEN}`);
   assert.equal(askQueryLink(TOKEN), `/?service=package-ask&a=${TOKEN}`);
@@ -298,7 +313,7 @@ test("refusals: the price changed reloads and says so", () => {
 });
 
 test("the chosen screen's plan sentence", () => {
-  const chosen = { requestId: "r-c", businessId: "c", businessName: "Company C", businessPhone: "", token: "", code: "R-YS86B", status: "confirmed", totalCents: 17500, plannedDate: "2026-12-05", plannedWindow: { from: "10:00", to: "12:00" }, pickup: { date: "2026-12-05", window: "10:00-12:00" }, location: { label: "Bronx", address: "410 E 138th St" } };
+  const chosen = { requestId: "r-c", businessId: "c", businessName: "Company C", businessPhone: "", businessPhoneE164: "", token: "", code: "R-YS86B", status: "confirmed", totalCents: 17500, plannedDate: "2026-12-05", plannedWindow: { from: "10:00", to: "12:00" }, pickup: { date: "2026-12-05", window: "10:00-12:00" }, location: { label: "Bronx", address: "410 E 138th St" } };
   const bring = chosenPlanText(chosen, { handoff: "bring_in", pickupAddress: "" }, "en");
   assert.equal(bring, "You bring it Sat, Dec 5, 10 AM–12 PM to Bronx, 410 E 138th St");
   const collect = chosenPlanText(chosen, { handoff: "collect", pickupAddress: "1500 Grand Concourse, Bronx" }, "en");
