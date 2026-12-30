@@ -53793,6 +53793,8 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
       idempotencyKey: key,
       destinationCountryId: countryId,
       neededBy: data.neededBy,
+      photoChecked: data.photoChecked,
+      autoFixed: data.autoFixed,
       sender: data.sender,
       receiver: data.receiver,
       pieces: piecesOf(entry),
@@ -53953,6 +53955,11 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
           // "When do you need it?" (docs/ARRIVE_BY.md).
           ...(kept[0].checked.record.neededBy ?
             {neededBy: kept[0].checked.record.neededBy} : {}),
+          // "This photo is right" before Send (docs/AI_REQUEST_CHECK.md).
+          ...(kept[0].checked.record.photoChecked ?
+            {photoChecked: kept[0].checked.record.photoChecked} : {}),
+          ...(kept[0].checked.record.autoFixed ?
+            {autoFixed: kept[0].checked.record.autoFixed} : {}),
           pickup: collect ? {address: pickupAddress,
             areaLabel: children[0].area} : null,
           // The sender can read this document: with the names hidden it
@@ -54951,7 +54958,7 @@ exports.listPackageRequestOptions = onCall(
         const askEnabled = await addAskFields(db, options);
         return {
           askEnabled,
-          aiCheck: (await requestAiCheckGate(db)).enabled,
+          ...requestAiCheckFlags(await requestAiCheckGate(db)),
           business: {
             businessId,
             name: String(business.name || businessId),
@@ -54976,13 +54983,13 @@ exports.listPackageRequestOptions = onCall(
       // A customer signed in to their account sees them and chooses.
       if (askEnabled && await pricing.namesHiddenFor(request.data, signedIn)) {
         return {business: null, namesHidden: true, askEnabled,
-          aiCheck: (await requestAiCheckGate(db)).enabled,
+          ...requestAiCheckFlags(await requestAiCheckGate(db)),
           options: businessPhones.optionRowsWithPhones(
               hiddenBusinesses.mergedOptions(options), signedIn),
           callsEnabled, callsOn};
       }
       return {business: null, askEnabled,
-        aiCheck: (await requestAiCheckGate(db)).enabled,
+        ...requestAiCheckFlags(await requestAiCheckGate(db)),
         options: businessPhones.optionRowsWithPhones(options, signedIn),
         callsEnabled, callsOn};
     },
@@ -55028,15 +55035,29 @@ exports.submitPackageRequest = onCall(
     },
 );
 
-let requestAiCheckGateCache = {value: {enabled: false, ai: false}, atMs: 0};
+let requestAiCheckGateCache = {value: {enabled: false, ai: false,
+  ready: false}, atMs: 0};
+
+/**
+ * What the form is told about the check before Send: aiCheck = call it,
+ * aiReady = the §10 check (photos, blocking questions).
+ *
+ * @param {object} gate requestAiCheckGate's answer.
+ * @return {object} {aiCheck, aiReady}.
+ */
+function requestAiCheckFlags(gate) {
+  return {aiCheck: gate.enabled === true,
+    aiReady: gate.enabled === true && gate.ready === true};
+}
 
 /**
  * The switch of the check before Send (docs/AI_REQUEST_CHECK.md):
- * platformConfig/requestAiCheck {enabled, ai?}, off when missing, read at
- * most once a minute (every time in the emulator, so a test can switch it).
+ * platformConfig/requestAiCheck {enabled, ai?, ready?}, off when missing,
+ * read at most once a minute (every time in the emulator, so a test can
+ * switch it). ready (§10): every request checked with its photos.
  *
  * @param {object} db Firestore.
- * @return {Promise<object>} {enabled, ai}.
+ * @return {Promise<object>} {enabled, ai, ready}.
  */
 async function requestAiCheckGate(db) {
   const nowMs = Date.now();
@@ -55051,11 +55072,12 @@ async function requestAiCheckGate(db) {
     requestAiCheckGateCache = {atMs: nowMs, value: {
       enabled: data.enabled === true,
       ai: data.enabled === true && data.ai !== false,
+      ready: data.enabled === true && data.ready === true,
     }};
   } catch (error) {
     logger.warn("AI check switch not read",
         {error: String(error?.message || error)});
-    return {enabled: false, ai: false};
+    return {enabled: false, ai: false, ready: false};
   }
   return requestAiCheckGateCache.value;
 }
@@ -55090,6 +55112,10 @@ exports.checkPackageRequestDraft = onCall(
       } catch (error) {
         dsKey = "";
       }
+      const modelCaller = (timeoutMs) => apiKey.startsWith("sk-ant-") ?
+        requestAiCheck.anthropicCaller({apiKey, timeoutMs}) :
+        dsKey.startsWith("sk-") ?
+          requestAiCheck.deepseekCaller({apiKey: dsKey, timeoutMs}) : null;
       return requestAiCheck.runCheck(request.data, {
         gate: () => requestAiCheckGate(db),
         aiAllowed: async (input) => {
@@ -55110,10 +55136,9 @@ exports.checkPackageRequestDraft = onCall(
             throw error;
           }
         },
-        callModel: apiKey.startsWith("sk-ant-") ?
-          requestAiCheck.anthropicCaller({apiKey}) :
-          dsKey.startsWith("sk-") ?
-            requestAiCheck.deepseekCaller({apiKey: dsKey}) : null,
+        callModel: modelCaller(requestAiCheck.MODEL_TIMEOUT_MS),
+        // §10 sends photos: a longer wait, still under the client's 12 s.
+        callModelReady: modelCaller(requestAiCheck.READY_MODEL_TIMEOUT_MS),
         log: (entry) => db.collection("aiCheckLog").add({
           ...entry,
           kind: "package_request_check",
@@ -57141,6 +57166,8 @@ async function adminAddCompany(db, data, {uid, user, mapsKey, nowMs}) {
     idempotencyKey: crypto.randomBytes(18).toString("base64url"),
     language: ask.language,
     destinationCountryId: countryId,
+    photoChecked: ask.photoChecked,
+    autoFixed: ask.autoFixed,
     sender: {name: ask.sender?.name, phoneE164: ask.sender?.phoneE164},
     receiver: ask.receiver,
     pieces: hiddenBusinesses.piecesForCompany(sent, packagePriceList.routeOf(
@@ -57340,6 +57367,8 @@ async function evaluateFixPackageAsk(db, ask, children, data) {
       idempotencyKey: crypto.randomBytes(18).toString("base64url"),
       language: ask.language,
       destinationCountryId: countryId,
+      photoChecked: ask.photoChecked,
+      autoFixed: ask.autoFixed,
       sender: {name: ask.sender?.name, phoneE164: ask.sender?.phoneE164},
       receiver: ask.receiver,
       pieces: forCompany,

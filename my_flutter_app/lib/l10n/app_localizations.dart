@@ -48695,6 +48695,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AIR'**
   String get rmlAir;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): title over a question that must be answered before Send (small red bar)
+  ///
+  /// In en, this message translates to:
+  /// **'Fix this to send'**
+  String get rqrFixTitle;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): shown with a picture while Send waits for the check (up to 12 s)
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your request...'**
+  String get rqrChecking;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): screen reader label of the small photo next to a question
+  ///
+  /// In en, this message translates to:
+  /// **'Your photo'**
+  String get rqrPhotoLabel;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 1: the receiver's phone is from another destination we serve
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver\'s number is from {country}. Is it going to {country}?'**
+  String rqrCountryAsk(String country);
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 1 answer: move the request to that country
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, {country}'**
+  String rqrYesCountry(String country);
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 1 answer: keep the country, fix the receiver's number
+  ///
+  /// In en, this message translates to:
+  /// **'No, {country}'**
+  String rqrNoCountry(String country);
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2: price paid under $20
+  ///
+  /// In en, this message translates to:
+  /// **'Did you really pay {price} for this phone?'**
+  String rqrPaidPhone(String price);
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2: price paid under $20
+  ///
+  /// In en, this message translates to:
+  /// **'Did you really pay {price} for this laptop?'**
+  String rqrPaidLaptop(String price);
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2: price paid under $20
+  ///
+  /// In en, this message translates to:
+  /// **'Did you really pay {price} for this tablet?'**
+  String rqrPaidTablet(String price);
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2: price paid under $20 (TV or other electronics)
+  ///
+  /// In en, this message translates to:
+  /// **'Did you really pay {price} for this device?'**
+  String rqrPaidDevice(String price);
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2 answer: opens the price paid
+  ///
+  /// In en, this message translates to:
+  /// **'Change the price'**
+  String get rqrChangePrice;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 3: an air package with no picture and no words
+  ///
+  /// In en, this message translates to:
+  /// **'What is in this package?'**
+  String get rqrEmptyPackage;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 3: a sea line with almost no words
+  ///
+  /// In en, this message translates to:
+  /// **'What is it? Please write it.'**
+  String get rqrEmptyOther;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 3: a box with no size
+  ///
+  /// In en, this message translates to:
+  /// **'What size is this box?'**
+  String get rqrEmptyBox;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 3 answer: opens the missing detail
+  ///
+  /// In en, this message translates to:
+  /// **'Add it'**
+  String get rqrAddIt;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2 with no price typed
+  ///
+  /// In en, this message translates to:
+  /// **'What price did you pay for this phone?'**
+  String get rqrWhatPaidPhone;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2 with no price typed
+  ///
+  /// In en, this message translates to:
+  /// **'What price did you pay for this laptop?'**
+  String get rqrWhatPaidLaptop;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2 with no price typed
+  ///
+  /// In en, this message translates to:
+  /// **'What price did you pay for this tablet?'**
+  String get rqrWhatPaidTablet;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2 with no price typed
+  ///
+  /// In en, this message translates to:
+  /// **'What price did you pay for this device?'**
+  String get rqrWhatPaidDevice;
+
+  /// Ready check before Send (docs/AI_REQUEST_CHECK.md 10): rule 2 answer when no price was typed
+  ///
+  /// In en, this message translates to:
+  /// **'Write the price'**
+  String get rqrWritePrice;
+
+  /// Wrong category moved by the check (docs/AI_REQUEST_CHECK.md 10.8): the line moved, when the server sent no sentence
+  ///
+  /// In en, this message translates to:
+  /// **'We moved it to the right picture.'**
+  String get rqfMoved;
+
+  /// Wrong category moved by the check (docs/AI_REQUEST_CHECK.md 10.8): button that puts the line back
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get rqfUndo;
 }
 
 class _AppLocalizationsDelegate

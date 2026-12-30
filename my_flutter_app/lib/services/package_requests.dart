@@ -1789,6 +1789,7 @@ class RequestOptions {
     this.options = const [],
     this.askEnabled = false,
     this.aiCheck = false,
+    this.aiReady = false,
     this.namesHidden = false,
     this.callsEnabled = false,
   });
@@ -1800,6 +1801,7 @@ class RequestOptions {
     return RequestOptions(
       askEnabled: _bool(m['askEnabled']),
       aiCheck: m['aiCheck'] == true,
+      aiReady: m['aiReady'] == true,
       namesHidden: hidden,
       callsEnabled: m['callsEnabled'] == true,
       business: business,
@@ -1830,6 +1832,11 @@ class RequestOptions {
   /// switches it on; the form never calls `checkPackageRequestDraft`
   /// otherwise.
   final bool aiCheck;
+
+  /// "Can a company price this?" (docs/AI_REQUEST_CHECK.md §10): every
+  /// request checked with its photos, up to 3 questions that may block
+  /// Send. Only `true` switches it on; otherwise the check is today's.
+  final bool aiReady;
 
   /// The server hides the companies from this customer until they answer
   /// with a price (docs/HIDE_BUSINESS_NAMES.md): [options] then says what can

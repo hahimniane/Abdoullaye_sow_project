@@ -332,7 +332,8 @@ stays exactly as it is today.
     {"itemId": "line-1" | null,      // the line the photo belongs to
      "data": "<base64 JPEG>"}        // the client shrinks first: longest side <= 768 px, JPEG quality ~0.7, <= 250 KB decoded; larger = dropped
   ],
-  "receiver": {"dial": "232", "digits": 8}   // calling code + count of national digits of the receiver's number. NEVER the number itself.
+  "receiver": {"dial": "232", "digits": 8},  // calling code + count of national digits of the receiver's number. NEVER the number itself.
+  "countries": ["gn", "sierra-leone"]         // optional: the destination ids the form offers right now (as `kinds`); set_country answers one of these ids. Missing = every African destination, answered as its lowercase ISO ("sl").
 }
 ```
 

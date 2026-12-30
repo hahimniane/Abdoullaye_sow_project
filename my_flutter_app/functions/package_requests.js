@@ -31,6 +31,7 @@ const carOffer = require("./car_offer");
 const {requestCustomerLanguage} = require("./customer_language");
 const requestMessages = require("./request_messages");
 const arriveBy = require("./arrive_by");
+const {PHOTO_KEPT, cleanAutoFixed} = require("./request_ai_check");
 
 const STATUS = Object.freeze({
   NEW: "new",
@@ -1481,6 +1482,12 @@ function validateSubmission(input, ctx) {
       // "When do you need it?" (docs/ARRIVE_BY.md): optional, dropped when
       // wrong, never fails the request.
       ...(neededBy ? {neededBy} : {}),
+      // The check before Send (docs/AI_REQUEST_CHECK.md §10.3): the
+      // customer said "This photo is right" to a photo question.
+      ...(data.photoChecked === PHOTO_KEPT ? {photoChecked: PHOTO_KEPT} : {}),
+      // §10.8: lines the check moved to another picture by itself.
+      ...(cleanAutoFixed(data.autoFixed).length > 0 ?
+        {autoFixed: cleanAutoFixed(data.autoFixed)} : {}),
       idempotencyKey,
       timeZone: zone,
     },

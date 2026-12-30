@@ -413,3 +413,432 @@ describe("is it electronic? (while filling in, owner 12/19)", () => {
     assert.equal(body.messages[0].content.includes("\"questions\""), false);
   });
 });
+
+describe("ready: can a company price this? (§10, owner 12/30)", () => {
+  // A tiny "JPEG": only the first bytes are read.
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    Buffer.alloc(60, 7)]).toString("base64");
+  const BIG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    Buffer.alloc(260 * 1024, 7)]).toString("base64");
+  const TEXT = Buffer.from("not a photo at all").toString("base64");
+  const shoesPhone = {id: "l1", kind: "package", inside: {picks: ["phone"],
+    electronics: [{id: "phone", quantity: 1, paidCents: 45000,
+      model: "iPhone 13"}]}};
+  const raw = (over = {}) => ({lang: "en", mode: "air", country: "gn",
+    direction: "to_africa", draftId: "d-1", round: 1,
+    receiver: {dial: "224", digits: 9},
+    photos: [{itemId: "l1", data: JPEG}],
+    items: [shoesPhone], ...over});
+  const reply = (questions, fixes = []) => ({stop_reason: "end_turn",
+    content: [{type: "text", text: JSON.stringify({fixes, questions})}],
+    usage: {input_tokens: 2000, output_tokens: 90}});
+  const photoQ = {itemId: "l1", text: "The photo shows shoes. Add them?",
+    blocking: true, photoIndex: 0, choices: [
+      {label: "Add it", action: {type: "focus_field", kind: "",
+        field: "contents", country: ""}},
+      {label: "Keep", action: {type: "keep", kind: "", field: "",
+        country: ""}}]};
+  const deps = (callModel, over = {}) => {
+    const seen = {calls: [], logs: []};
+    return {seen, deps: {
+      gate: async () => ({enabled: true, ai: true, ready: true}),
+      aiAllowed: async () => true,
+      callModel: async (params) => {
+        seen.calls.push(params);
+        return callModel ? callModel(params) : reply([]);
+      },
+      log: async (entry) => seen.logs.push(entry),
+      now: () => 1000,
+      ...over,
+    }};
+  };
+  const rulesOf = (over) => {
+    const input = check.cleanInput(raw(over));
+    return check.readyRuleQuestions(input, check.cleanReadyInput(raw(over),
+        input));
+  };
+
+  it("ready off answers exactly what it answered before", async () => {
+    const phone = {lang: "fr", mode: "air", country: "gn", items: [
+      {id: "l1", kind: "package", inside: {picks: ["other"],
+        otherText: "Un téléphone"}}]};
+    for (const gate of [{enabled: true}, {enabled: true, ready: false}]) {
+      const {seen, deps: d} = deps(null, {gate: async () => gate});
+      const extras = {...phone, round: 2, kinds: ["phone"],
+        photos: [{itemId: "l1", data: JPEG}],
+        receiver: {dial: "232", digits: 8}};
+      const before = await check.runCheck(phone, d);
+      const after = await check.runCheck(extras, d);
+      assert.deepEqual(after, before);
+      assert.deepEqual(Object.keys(after), ["questions", "source"]);
+      assert.equal("blocking" in after.questions[0], false);
+      for (const call of seen.calls) {
+        assert.equal(typeof call.messages[0].content, "string");
+      }
+    }
+  });
+
+  it("Guinea with a +232 receiver asks about Sierra Leone", async () => {
+    const {deps: d} = deps(null, {gate: async () => ({enabled: true,
+      ai: false, ready: true})});
+    const out = await check.runCheck(raw({receiver: {dial: "232",
+      digits: 8}}), d);
+    assert.deepEqual(out, {source: "rules", checked: false, fixes: [],
+      questions: [{
+        id: "rule-receiver", itemId: null,
+        text: "The receiver's number is from Sierra Leone. " +
+          "Is it going to Sierra Leone?",
+        choices: [
+          {label: "Yes, Sierra Leone",
+            action: {type: "set_country", country: "sl"}},
+          {label: "No, Guinea",
+            action: {type: "focus_field", field: "receiverPhone"}},
+        ],
+        blocking: true}]});
+  });
+
+  it("moves to the form's own id for that country, in French", () => {
+    const [q] = rulesOf({lang: "fr", receiver: {dial: "+221", digits: 9},
+      countries: ["guinea", "senegal", "sierra-leone"]});
+    assert.equal(q.text,
+        "Le numéro du destinataire est du Sénégal. Le colis va au Sénégal ?");
+    assert.deepEqual(q.choices.map((c) => [c.label, c.action]), [
+      ["Oui, Sénégal", {type: "set_country", country: "senegal"}],
+      ["Non, Guinée", {type: "focus_field", field: "receiverPhone"}],
+    ]);
+  });
+
+  it("does not ask for +1, the same country, a country the form does not " +
+    "offer, or a request to the USA", () => {
+    for (const over of [
+      {receiver: {dial: "1", digits: 10}},
+      {receiver: {dial: "224", digits: 9}},
+      {receiver: {dial: "232", digits: 8}, countries: ["gn", "sn"]},
+      {receiver: {dial: "224", digits: 9}, direction: "to_usa",
+        country: "us"},
+      {receiver: {dial: "232", digits: 3}},
+      {receiver: null},
+    ]) {
+      assert.deepEqual(rulesOf(over), [], JSON.stringify(over));
+    }
+  });
+
+  it("a phone 'bought for $1' must be fixed", () => {
+    assert.deepEqual(rulesOf({items: [{...shoesPhone, inside: {
+      picks: ["phone"], electronics: [{id: "phone", quantity: 1,
+        paidCents: 100}]}}]}), [{id: "rule-paid-l1", itemId: "l1",
+      text: "Did you really pay $1 for this phone?",
+      choices: [{label: "Change the price",
+        action: {type: "focus_field", field: "paid"}}],
+      blocking: true}]);
+    assert.deepEqual(rulesOf({}), []);
+  });
+
+  it("nothing to price: an empty package, a box with no size, 'ab'", () => {
+    assert.deepEqual(rulesOf({items: [{id: "p1", kind: "package",
+      inside: {picks: [], electronics: []}},
+    {id: "p2", kind: "package", inside: {picks: ["other"], otherText: "",
+      electronics: []}}]}).map((q) =>
+      [q.id, q.text, q.choices[0].action.field, q.blocking]), [
+      ["rule-contents-p1", "What is in this package?", "contents", true],
+      ["rule-contents-p2", "What is in this package?", "contents", true],
+    ]);
+    assert.deepEqual(rulesOf({mode: "sea", items: [
+      {id: "b1", kind: "box", description: "1 box", count: 1},
+      {id: "o1", kind: "other", description: "ab"},
+      {id: "o2", kind: "other", description: "TV 55 inch"},
+      {id: "b2", kind: "box", box: {size: "medium"}},
+    ]}).map((q) => [q.id, q.choices[0].action.field]), [
+      ["rule-size-b1", "size"],
+      ["rule-contents-o1", "contents"],
+    ]);
+  });
+
+  it("rule questions still block when the model is down", async () => {
+    const over = {receiver: {dial: "232", digits: 8}};
+    for (const extra of [
+      {callModel: async () => {
+        throw Object.assign(new Error("down"), {status: 503});
+      }},
+      {aiAllowed: async () => false},
+      {callModel: null},
+    ]) {
+      const {deps: d} = deps(null, extra);
+      const out = await check.runCheck(raw(over), d);
+      assert.deepEqual(out.questions.map((q) => [q.id, q.blocking]),
+          [["rule-receiver", true]]);
+      assert.equal(out.checked, false);
+      assert.equal(out.source, "rules");
+    }
+  });
+
+  it("sends the photos to the model as images, numbered", async () => {
+    const {seen, deps: d} = deps(() => reply([photoQ]));
+    const out = await check.runCheck(raw(), d);
+    const params = seen.calls[0];
+    assert.equal(params.output_config.format.schema, check.READY_SCHEMA);
+    assert.equal(params.system[0].text, check.READY_PROMPT);
+    const content = params.messages[0].content;
+    assert.equal(content[0].type, "text");
+    const draft = JSON.parse(content[0].text.slice(
+        content[0].text.indexOf("{")));
+    assert.deepEqual(draft.photos, [{photo: 0, itemId: "l1"}]);
+    assert.ok(draft.items[0].allowed.focus_field.includes("photo"));
+    assert.deepEqual(content.slice(1), [
+      {type: "text", text: "Photo 0 (item l1):"},
+      {type: "image", source: {type: "base64", media_type: "image/jpeg",
+        data: JPEG}},
+    ]);
+    assert.doesNotMatch(content[0].text, /224|d-1/);
+    assert.equal(out.source, "ai");
+    assert.equal(out.checked, true);
+    assert.deepEqual(out.questions, [{id: "ai-1", itemId: "l1",
+      text: "The photo shows shoes. Add them?", blocking: true,
+      photoIndex: 0, choices: [
+        {label: "Add it", action: {type: "focus_field", field: "contents"}},
+        {label: "This photo is right", action: {type: "keep"}}]}]);
+  });
+
+  it("DeepSeek gets the photos as image_url parts", async () => {
+    let body = null;
+    const call = check.deepseekCaller({apiKey: "sk-test",
+      fetch: async (url, init) => {
+        body = JSON.parse(init.body);
+        return {ok: true, status: 200, json: async () => ({choices: [
+          {finish_reason: "stop", message: {content:
+            "{\"fixes\":[],\"questions\":[]}"}}],
+        usage: {prompt_tokens: 1500, completion_tokens: 9}})};
+      }});
+    const {deps: d} = deps(null, {callModel: call});
+    const out = await check.runCheck(raw(), d);
+    assert.deepEqual(out, {questions: [], fixes: [], source: "none",
+      checked: true});
+    assert.equal(body.model, "deepseek-v4-flash");
+    const user = body.messages[1].content;
+    assert.ok(Array.isArray(user));
+    assert.equal(user[0].type, "text");
+    assert.deepEqual(user[2], {type: "image_url",
+      image_url: {url: `data:image/jpeg;base64,${JPEG}`}});
+    assert.ok(body.messages[0].content.includes("photoIndex"));
+  });
+
+  it("the longer ready caller is used when given", async () => {
+    let used = "";
+    const {deps: d} = deps(null, {
+      callModel: async () => {
+        used = "short";
+        return reply([]);
+      },
+      callModelReady: async () => {
+        used = "ready";
+        return reply([]);
+      }});
+    await check.runCheck(raw(), d);
+    assert.equal(used, "ready");
+    assert.ok(check.READY_MODEL_TIMEOUT_MS > check.MODEL_TIMEOUT_MS);
+    assert.ok(check.READY_MODEL_TIMEOUT_MS <= 10000);
+  });
+
+  it("logs round, photos, blocking and fixes counts - never the photos",
+      async () => {
+        const {seen, deps: d} = deps(() => reply([photoQ],
+            [{itemId: "l3", kind: "phone"}]));
+        await check.runCheck(raw({round: 1, kinds: ["phone"],
+          receiver: {dial: "232", digits: 8}, items: [shoesPhone,
+            {id: "l2", kind: "package", inside: {picks: ["clothes"]}},
+            {id: "l3", kind: "package", inside: {picks: ["other"],
+              otherText: "aifone"}}]}), d);
+        assert.equal(seen.logs.length, 1);
+        const log = seen.logs[0];
+        assert.equal(log.round, 1);
+        assert.equal(log.photoCount, 1);
+        assert.equal(log.blocking, 2);
+        assert.equal(log.fixes, 1);
+        assert.equal(log.ready, true);
+        const text = JSON.stringify(log);
+        assert.equal(text.includes(JPEG.slice(0, 12)), false);
+        assert.doesNotMatch(text, /shoes|base64|aifone/);
+      });
+
+  it("from round 2 a model question never blocks", async () => {
+    const {deps: d} = deps(() => reply([{...photoQ}, {itemId: "l2",
+      text: "Which phone is it?", blocking: true, photoIndex: -1,
+      choices: [{label: "Write it", action: {type: "focus_field", kind: "",
+        field: "model", country: ""}}]}]));
+    const out = await check.runCheck(raw({round: 2, items: [shoesPhone,
+      {id: "l2", kind: "package", inside: {picks: ["phone"],
+        electronics: [{id: "phone", quantity: 1, paidCents: 30000}]}}]}), d);
+    assert.deepEqual(out.questions.map((q) => [q.itemId, q.blocking]),
+        [["l1", false], ["l2", false]]);
+    // Not blocking: the model's own "keep" label stays.
+    assert.equal(out.questions[0].choices[1].label, "Keep");
+  });
+
+  it("keep stays in a blocking question only when it is about a photo",
+      async () => {
+        const vague = {itemId: "l2", text: "What is in this box?",
+          blocking: true, photoIndex: -1, choices: [
+            {label: "Add what is inside", action: {type: "focus_field",
+              kind: "", field: "contents", country: ""}},
+            {label: "No", action: {type: "keep", kind: "", field: "",
+              country: ""}}]};
+        const {deps: d} = deps(() => reply([photoQ, vague]));
+        const out = await check.runCheck(raw({mode: "sea", items: [
+          {id: "l1", kind: "other", description: "shoes and bags"},
+          {id: "l2", kind: "box", description: "1 box",
+            box: {size: "large"}}]}), d);
+        assert.deepEqual(out.questions.map((q) =>
+          [q.itemId, q.blocking, q.photoIndex,
+            q.choices.map((c) => c.action.type)]), [
+          ["l1", true, 0, ["focus_field", "keep"]],
+          ["l2", true, undefined, ["focus_field"]],
+        ]);
+      });
+
+  it("drops an oversized or non-image photo, keeps the others' numbers",
+      () => {
+        const over = {photos: [{itemId: "l1", data: BIG},
+          {itemId: "l1", data: TEXT}, {itemId: "nope", data: JPEG},
+          {itemId: "l1", data: `data:image/jpeg;base64,${JPEG}`},
+          {itemId: "l1", data: JPEG}]};
+        const input = check.cleanInput(raw(over));
+        const ready = check.cleanReadyInput(raw(over), input);
+        assert.deepEqual(ready.photos.map((p) => [p.index, p.itemId]),
+            [[2, null], [3, "l1"]]);
+        assert.equal(ready.photos[1].data, JPEG);
+      });
+
+  it("a photoIndex that was not sent is not kept", async () => {
+    const {deps: d} = deps(() => reply([{...photoQ, photoIndex: 3}]));
+    const out = await check.runCheck(raw(), d);
+    assert.equal(out.questions[0].photoIndex, undefined);
+    assert.deepEqual(out.questions[0].choices.map((c) => c.action.type),
+        ["focus_field"]);
+  });
+
+  it("set_country only to a destination the form offers", async () => {
+    const move = (country) => ({itemId: "", text: "Is it going to Senegal?",
+      blocking: false, photoIndex: -1, choices: [
+        {label: "Yes", action: {type: "set_country", kind: "", field: "",
+          country}},
+        {label: "No", action: {type: "keep", kind: "", field: "",
+          country: ""}}]});
+    for (const [country, expected] of [["sn", "senegal"],
+      ["senegal", "senegal"], ["ml", null], ["gn", null]]) {
+      const {deps: d} = deps(() => reply([move(country)]));
+      const out = await check.runCheck(raw({countries: ["guinea",
+        "senegal"]}), d);
+      assert.deepEqual(out.questions.map((q) => q.choices[0].action.country),
+          expected ? [expected] : [], country);
+    }
+  });
+
+  it("at most 3 questions, rules first", async () => {
+    const cheap = (id) => ({id, kind: "package", inside: {picks: ["phone"],
+      electronics: [{id: "phone", quantity: 1, paidCents: 500}]}});
+    const {seen, deps: d} = deps(() => reply([photoQ]));
+    const out = await check.runCheck(raw({receiver: {dial: "232",
+      digits: 8}, items: [cheap("a"), cheap("b"), cheap("c")]}), d);
+    assert.deepEqual(out.questions.map((q) => q.id),
+        ["rule-receiver", "rule-paid-a", "rule-paid-b"]);
+    assert.equal(seen.calls.length, 0);
+    assert.equal(out.checked, false);
+  });
+
+  it("the BANNED filter still drops prices and days", async () => {
+    const {deps: d} = deps(() => reply([{...photoQ,
+      text: "Shoes cost $20 more, add them?"}]));
+    assert.deepEqual((await check.runCheck(raw(), d)).questions, []);
+  });
+});
+
+describe("ready: the wrong picture is fixed, not asked (§10.8)", () => {
+  const KINDS = ["phone", "laptop", "tablet", "electronics", "clothes",
+    "shoes", "food", "beauty", "medicine", "barrel", "box", "car"];
+  const reply = (fixes, questions = []) => async () => ({
+    stop_reason: "end_turn",
+    content: [{type: "text", text: JSON.stringify({fixes, questions})}]});
+  const deps = (callModel, over = {}) => ({
+    gate: async () => ({enabled: true, ai: true, ready: true}),
+    aiAllowed: async () => true, log: async () => {}, callModel, ...over});
+  const air = (items, over = {}) => ({lang: "en", mode: "air", country: "gn",
+    direction: "to_africa", kinds: KINDS, items, ...over});
+  const other = (id, otherText) => ({id, kind: "package",
+    inside: {picks: ["other"], otherText}});
+
+  it("the model moves 'aifone' under Other to Phones", async () => {
+    const askToo = {itemId: "l1", text: "Is this a phone?", blocking: false,
+      photoIndex: -1, choices: [{label: "Yes, a phone", action: {
+        type: "set_kind", kind: "phone", field: "", country: ""}}]};
+    const out = await check.runCheck(air([other("l1", "aifone")]),
+        deps(reply([{itemId: "l1", kind: "phone"}], [askToo])));
+    assert.deepEqual(out, {questions: [], source: "ai", checked: true,
+      fixes: [{itemId: "l1", action: {type: "set_kind", kind: "phone"},
+        text: "We moved \"aifone\" to Phones."}]});
+  });
+
+  it("the word list moves 'Un téléphone' without the model", async () => {
+    const out = await check.runCheck(air([other("l1", "Un téléphone")],
+        {lang: "fr"}), deps(async () => assert.fail("called")));
+    assert.deepEqual(out, {questions: [], source: "rules", checked: false,
+      fixes: [{itemId: "l1", action: {type: "set_kind", kind: "phone"},
+        text: "Nous avons mis « Un téléphone » dans Téléphones."}]});
+  });
+
+  it("a sea box 'Pick up' becomes a car; its size question goes", async () => {
+    const sea = {lang: "en", mode: "sea", country: "gn", kinds: KINDS,
+      items: [{id: "b1", kind: "box", description: "Pick up"},
+        {id: "b2", kind: "box", description: "Toyota Camry 2012",
+          box: {size: "large"}}]};
+    let sent = null;
+    const out = await check.runCheck(sea, deps(async (params) => {
+      sent = params;
+      return reply([{itemId: "b1", kind: "car"}])();
+    }));
+    assert.deepEqual(out.fixes.map((f) => [f.itemId, f.action.kind]),
+        [["b2", "car"], ["b1", "car"]]);
+    assert.deepEqual(out.questions, []);
+    // The size-question line was still offered to the model to move.
+    const draft = JSON.parse(sent.messages[0].content[0].text.slice(
+        sent.messages[0].content[0].text.indexOf("{")));
+    const b1 = draft.items.find((i) => i.id === "b1");
+    assert.equal(b1.alreadyAsked, undefined);
+    assert.deepEqual(b1.allowed.fix, ["car", "barrel"]);
+  });
+
+  it("only to a kind the form offers, never on a price to fix", async () => {
+    const out = await check.runCheck(air([other("l1", "aifone"),
+      other("l2", "samsoung"), {id: "l3", kind: "package", inside: {
+        picks: ["phone", "other"], otherText: "shoes", electronics: [
+          {id: "phone", quantity: 1, paidCents: 100}]}}],
+    {kinds: ["laptop"]}), deps(reply([{itemId: "l1", kind: "phone"},
+      {itemId: "l2", kind: "laptop"}, {itemId: "l3", kind: "laptop"},
+      {itemId: "l9", kind: "laptop"}])));
+    assert.deepEqual(out.fixes.map((f) => [f.itemId, f.action.kind]),
+        [["l2", "laptop"]]);
+    assert.deepEqual(out.questions.map((q) => q.id), ["rule-paid-l3"]);
+  });
+
+  it("no kinds sent = no fixes: the word list asks as before", async () => {
+    const out = await check.runCheck(air([other("l1", "telephone")],
+        {kinds: undefined}), deps(null));
+    assert.deepEqual(out.fixes, []);
+    assert.deepEqual(out.questions.map((q) => [q.id, q.blocking]),
+        [["wl-l1", false]]);
+  });
+
+  it("a submitted request keeps a small, clean autoFixed", () => {
+    assert.deepEqual(check.cleanAutoFixed([
+      {itemId: "l1", from: "other", to: "phone", text: "x"},
+      {itemId: "b1", from: "box", to: "car"},
+      {itemId: "l2", from: "other", to: "rocket"},
+      {itemId: "bad id/", from: "other", to: "phone"},
+      {itemId: "l3", from: "box", to: "box"},
+      "nope",
+    ]), [{itemId: "l1", from: "other", to: "phone"},
+      {itemId: "b1", from: "box", to: "car"}]);
+    assert.deepEqual(check.cleanAutoFixed("x"), []);
+    assert.equal(check.cleanAutoFixed(Array.from({length: 20}, (_, i) =>
+      ({itemId: `l${i}`, from: "other", to: "phone"}))).length, 5);
+  });
+});

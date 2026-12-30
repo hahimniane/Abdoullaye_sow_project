@@ -1164,6 +1164,9 @@ export const TEXT_TRANSLATIONS: Record<string, string> = {
   "Send anyway": "Envoyer quand même",
   "Answer the question to send.": "Répondez à la question pour envoyer.",
   "Answer the question to continue.": "Répondez à la question pour continuer.",
+  // "Can a company price this?" (docs/AI_REQUEST_CHECK.md §10): every request checked before Send.
+  "Fix this to send": "Corrigez ceci pour envoyer",
+  "Checking your request...": "Nous vérifions votre demande...",
   "Travels": "Il voyage",
   "Going to": "Pays d’arrivée",
   "Add each thing you will hand over. You see every business's price for them next.": "Ajoutez chaque chose que vous remettrez. Vous verrez ensuite le prix de chaque entreprise.",
@@ -8178,6 +8181,8 @@ Object.assign(TEXT_TRANSLATIONS, {
 });
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
+  // The check before Send (docs/AI_REQUEST_CHECK.md §10): the photo shown next to a question.
+  "The photo this question is about": "La photo dont parle la question",
   ...ADDRESS_ENTRY_TRANSLATIONS,
   ...TO_US_TRANSLATIONS,
   ...PAGE_VIDEO_TRANSLATIONS,

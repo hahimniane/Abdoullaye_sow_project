@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -20,11 +21,16 @@ class RequestCheckCard extends StatelessWidget {
     required this.onAnswer,
     required this.onSendAnyway,
     this.busy = false,
+    this.photos = const [],
   });
 
   final List<CheckQuestion> questions;
   final void Function(CheckQuestion question, CheckChoice choice) onAnswer;
   final VoidCallback onSendAnyway;
+
+  /// The shrunk photos the check was sent (docs/AI_REQUEST_CHECK.md §10.6):
+  /// a question with a `photoIndex` shows that one small.
+  final List<Uint8List> photos;
 
   /// The request is going: nothing can be tapped twice.
   final bool busy;
@@ -32,6 +38,7 @@ class RequestCheckCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final blocking = questions.any((q) => q.blocking);
     return Container(
       key: const Key('request-ai-check'),
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -46,30 +53,33 @@ class RequestCheckCard extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              l10n.rqcTitle,
-              style: const TextStyle(
+              blocking ? l10n.rqrFixTitle : l10n.rqcTitle,
+              key: Key(
+                blocking
+                    ? 'request-ai-check-fix-title'
+                    : 'request-ai-check-title',
+              ),
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: AppColors.ink,
+                color: blocking ? AppColors.errorRed : AppColors.ink,
               ),
             ),
           ),
           for (final q in questions) ...[
             const SizedBox(height: AppSpacing.lg),
-            Text(
-              q.text,
-              key: Key('request-ai-check-question:${q.id}'),
-              style: _questionStyle,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            CheckChoices(
+            _QuestionBlock(
               question: q,
+              photo: switch (q.photoIndex) {
+                final i? when i < photos.length => photos[i],
+                _ => null,
+              },
               enabled: !busy,
               onAnswer: (choice) => onAnswer(q, choice),
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
-          if (checkMustAnswer(questions))
+          if (checkBlocks(questions))
             Text(
               l10n.rqcMustAnswer,
               key: const Key('request-ai-check-must-answer'),
@@ -125,6 +135,203 @@ class RequestCheckCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// One question: a small red bar when it must be answered before Send, the
+/// photo it is about (small, first: pictures before words), the words and
+/// the big answers.
+class _QuestionBlock extends StatelessWidget {
+  const _QuestionBlock({
+    required this.question,
+    required this.photo,
+    required this.enabled,
+    required this.onAnswer,
+  });
+
+  final CheckQuestion question;
+  final Uint8List? photo;
+  final bool enabled;
+  final ValueChanged<CheckChoice> onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final picture = photo;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (picture != null) ...[
+              Semantics(
+                image: true,
+                label: l10n.rqrPhotoLabel,
+                child: ClipRRect(
+                  key: Key('request-ai-check-photo:${question.id}'),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(
+                    picture,
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: ColoredBox(color: AppColors.parchment),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+            ],
+            Expanded(
+              child: Text(
+                question.text,
+                key: Key('request-ai-check-question:${question.id}'),
+                style: _questionStyle,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        CheckChoices(question: question, enabled: enabled, onAnswer: onAnswer),
+      ],
+    );
+    if (!question.blocking) return body;
+    return Container(
+      key: Key('request-ai-check-blocking:${question.id}'),
+      padding: const EdgeInsets.only(left: AppSpacing.md),
+      decoration: const BoxDecoration(
+        border: Border(left: BorderSide(color: AppColors.errorRed, width: 4)),
+      ),
+      child: body,
+    );
+  }
+}
+
+/// Send waits for the ready check (at most 12 s): a picture and "Checking
+/// your request...", in the place of the Send button.
+class RequestCheckingPanel extends StatelessWidget {
+  const RequestCheckingPanel({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Container(
+      key: const Key('request-ai-checking'),
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.mist,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      ),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(
+          children: [
+            const Icon(
+              Icons.manage_search_rounded,
+              size: 40,
+              color: AppColors.cobalt,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Text(
+                l10n.rqrChecking,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The lines the check moved to the right picture (docs/AI_REQUEST_CHECK.md
+/// §10.8): one row each, the new picture, the sentence and Undo.
+class RequestAutoFixList extends StatelessWidget {
+  const RequestAutoFixList({
+    super.key,
+    required this.fixes,
+    required this.onUndo,
+    this.busy = false,
+  });
+
+  final List<CheckAutoFix> fixes;
+  final ValueChanged<CheckAutoFix> onUndo;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      key: const Key('request-ai-fixes'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final fix in fixes)
+          Container(
+            key: Key('request-ai-fix:${fix.itemId}'),
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.paper,
+              border: Border.all(color: AppColors.sage, width: 2),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+            ),
+            child: Row(
+              children: [
+                _ChoicePicture(action: CheckAction.setKind(fix.to)),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      fix.text.isEmpty ? l10n.rqfMoved : fix.text,
+                      style: _choiceStyle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                SizedBox(
+                  height: 48,
+                  child: TextButton(
+                    key: Key('request-ai-fix-undo:${fix.itemId}'),
+                    onPressed: busy ? null : () => onUndo(fix),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.cobalt,
+                      minimumSize: const Size(64, 48),
+                    ),
+                    child: Text(
+                      l10n.rqfUndo,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

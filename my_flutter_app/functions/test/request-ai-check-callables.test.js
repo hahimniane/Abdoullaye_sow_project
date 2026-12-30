@@ -195,6 +195,25 @@ describe("checkPackageRequestDraft", () => {
         assert.equal((await logs()).length, 0);
       });
 
+  it("ready (§10): the form is told, rules block, photos never logged",
+      async () => {
+        await setSwitch({enabled: true});
+        assert.equal((await call("listPackageRequestOptions", {})).aiReady,
+            false);
+        await setSwitch({enabled: true, ai: false, ready: true});
+        const options = await call("listPackageRequestOptions", {});
+        assert.equal(options.aiCheck, true);
+        assert.equal(options.aiReady, true);
+        const result = await call("checkPackageRequestDraft", {
+          ...draft([PHONE]), round: 1,
+          receiver: {dial: "232", digits: 8}});
+        assert.deepEqual(result.questions.map((q) => [q.id, q.blocking]),
+            [["rule-receiver", true]]);
+        assert.deepEqual(result.fixes.map((f) => f.action.kind), ["phone"]);
+        assert.equal(result.checked, false);
+        assert.equal(sent.length, 0);
+      });
+
   it("a bad shape answers nothing", async () => {
     await setSwitch({enabled: true});
     assert.deepEqual(await call("checkPackageRequestDraft", {items: 3}),

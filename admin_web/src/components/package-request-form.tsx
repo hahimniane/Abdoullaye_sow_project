@@ -186,7 +186,39 @@ import {
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
 import { toAfricaDraftFields, type TypedPhone } from "@/lib/request-draft";
 import { useRequestDraft } from "@/lib/use-request-draft";
-import { ElectronicsQuestion, RequestCheckPanel } from "@/components/request-check-panel";
+import { CheckingRequest, ElectronicsQuestion, ReadyCheckPanel, ReadyFixLines, RequestCheckPanel } from "@/components/request-check-panel";
+import {
+  NO_ROUNDS,
+  READY_WAIT_MS,
+  applyReadyAction,
+  destinationDials,
+  fixId,
+  isPhotoQuestion,
+  mergeReadyQuestions,
+  moveRequestCountry,
+  nextRound,
+  photoCheckedField,
+  photoPicks,
+  readReadyAnswer,
+  readyApplies,
+  readyRuleQuestions,
+  readyBlocked,
+  readySignature,
+  readReadyFixes,
+  receiverFacts,
+  applyReadyFix,
+  autoFixedField,
+  undoReadyFix,
+  withoutFixedLines,
+  type FixRecord,
+  type ReadyChoice,
+  type ReadyFix,
+  type ReadyInput,
+  type ReadyPhoto,
+  type ReadyQuestion,
+  type ReadyRounds,
+} from "@/lib/request-ready";
+import { shrinkPhotoForCheck } from "@/lib/request-photo-shrink";
 import {
   CHECK_WAIT_MS,
   applyCheckAction,
@@ -196,6 +228,7 @@ import {
   electronicsOpen,
   electronicsQuestion,
   electronicsSettled,
+  PRICED_KINDS,
   mustAnswer,
   offeredKinds,
   readCheckResult,
@@ -273,10 +306,16 @@ async function call<T>(name: string, data: Record<string, unknown>): Promise<T> 
 /** Shows that a tap is waiting for an answer. */
 type Waiting = (on: boolean) => void;
 
-/** The check before Send (docs/AI_REQUEST_CHECK.md); the form waits 3 s at most, this call a little longer. */
-function callCheckDraft(input: CheckInput) {
-  return httpsCallable<CheckInput, unknown>(functions, "checkPackageRequestDraft", { timeout: 10_000 })(input);
+/** The check before Send (docs/AI_REQUEST_CHECK.md); the form waits 3 s at most (12 s with §10), this call a little longer. */
+function callCheckDraft(input: CheckInput | ReadyInput, timeout = 10_000) {
+  return httpsCallable<CheckInput | ReadyInput, unknown>(functions, "checkPackageRequestDraft", { timeout })(input);
 }
+
+/** §10: the call starts when the last look opens, so it may run longer than the 12 s a tap on Send waits. */
+const READY_CALL_TIMEOUT_MS = 25_000;
+
+/** One §10 check: its round, what it was asked about, and the photo keys behind its `photoIndex`. */
+type ReadyRun = { round: number; sig: string; promise: Promise<{ questions: ReadyQuestion[]; fixes: ReadyFix[]; photoKeys: string[] } | null> };
 
 /** The businesses behind the form (shared with the router's early request). */
 function fetchPackageOptions(data: Record<string, unknown>) {
@@ -376,6 +415,26 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   const [checkShown, setCheckShown] = useState<{ kind: "single" | "ask"; questions: CheckQuestion[] } | null>(null);
   const [checkFocus, setCheckFocus] = useState<CheckFocus | null>(null);
   const checkPanel = useRef<HTMLElement | null>(null);
+  // "Can a company price this?" (docs/AI_REQUEST_CHECK.md §10), only with the server's `aiReady: true`: every
+  // request is checked with its photos, up to 3 rounds; the questions on screen and the photos they are about;
+  // the photos the customer said are right; a "No" to the receiver's country; Send waiting with "Checking...".
+  const [aiReady, setAiReady] = useState(false);
+  const readyRounds = useRef<ReadyRounds>(NO_ROUNDS);
+  const readyRun = useRef<ReadyRun | null>(null);
+  const readySkip = useRef(false);
+  const readyAnswered = useRef(new Set<string>());
+  const readyPhotoKeys = useRef<string[]>([]);
+  const keptPhotos = useRef(new Set<string>());
+  const receiverAnswered = useRef("");
+  const shrunkPhotos = useRef(new Map<string, Promise<string | null>>());
+  const [readyShown, setReadyShown] = useState<{ kind: "single" | "ask"; questions: ReadyQuestion[] } | null>(null);
+  const [checking, setChecking] = useState(false);
+  // §10.8: lines the check moved to the right picture by itself (shown with Undo), the moves undone (never offered
+  // again), the moves already made, and the last answer's moves waiting to be made on this screen.
+  const [fixRecords, setFixRecords] = useState<FixRecord[]>([]);
+  const undoneFixes = useRef(new Set<string>());
+  const appliedFixes = useRef(new Set<string>());
+  const [readyFixes, setReadyFixes] = useState<{ run: ReadyRun; fixes: ReadyFix[] } | null>(null);
   // "Is it electronic?" (§9): what is known per package line, the same in the ref for code that runs after a wait.
   const [verdicts, setVerdicts] = useState<Record<string, ElectronicsVerdict>>({});
   const verdictsNow = useRef<Record<string, ElectronicsVerdict>>({});
@@ -467,13 +526,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if (!audience) return undefined;
     let active = true;
     setLoadError("");
-    type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean; aiCheck?: boolean; callsEnabled?: boolean };
+    type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean; aiCheck?: boolean; aiReady?: boolean; callsEnabled?: boolean };
     const apply = (result: Answer) => {
       const list = Array.isArray(result.options) ? result.options : [];
       setLoadError("");
       setOptions(list);
       setAskEnabled((result as { askEnabled?: unknown }).askEnabled === true);
       setAiCheck((result as { aiCheck?: unknown }).aiCheck === true);
+      setAiReady(readyApplies(result));
       setCallsEnabled((result as { callsEnabled?: unknown }).callsEnabled === true);
       setBusiness(result.business ?? null);
       setNamesHidden(!result.business && (result as { namesHidden?: unknown }).namesHidden === true);
@@ -767,10 +827,299 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
 
   // The items cannot change on the last look: the check starts as it opens, so Send rarely waits for it.
   useEffect(() => {
-    if (step !== "people" || !aiCheck || checkAsked.current || checkInput.items.length === 0) return;
+    if (step !== "people" || !aiCheck || aiReady || checkAsked.current || checkInput.items.length === 0) return;
     void startCheck(checkInput);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, aiCheck, checkSig]);
+  }, [step, aiCheck, aiReady, checkSig]);
+
+  // ---- "Can a company price this?" (docs/AI_REQUEST_CHECK.md §10), only with `aiReady` ----
+  const destinations = useMemo(() => destinationDials(choices.served), [choices.served]);
+  const checkPhotos = useMemo(() => photoPicks(draft.lines), [draft.lines]);
+  const readySig = readySignature(checkSig, checkPhotos.map((p) => p.key));
+  const checkKinds = offeredKinds(draft.shipMode, { barrel: catalog.barrel, cars: carsOk });
+
+  /** The check's signature for another basket (after a move the check made itself, or its Undo). */
+  function readySigFor(lines: BasketLine[]): string {
+    const input = checkInputFor(lines, { lang, mode: draft.shipMode, countryId: draft.countryId, draftId: checkDraftId.current, kinds: checkKinds });
+    return readySignature(checkSignature(input), photoPicks(lines).map((p) => p.key));
+  }
+
+  /** One photo, shrunk once in the background; null when it cannot go. */
+  function shrunkPhoto(key: string): Promise<string | null> {
+    const kept = shrunkPhotos.current.get(key);
+    if (kept) return kept;
+    const file = photoFiles.current[key];
+    const promise = file ? shrinkPhotoForCheck(file) : Promise.resolve(null);
+    shrunkPhotos.current.set(key, promise);
+    return promise;
+  }
+
+  /** The next round when one is due (the first, or after a change). After round 3 a changed request is not checked. */
+  function startReadyRound() {
+    if (readySkip.current || checkInput.items.length === 0) return;
+    const decision = nextRound(readyRounds.current, readySig);
+    if (decision.action === "reuse") return;
+    if (decision.action === "skip") {
+      readySkip.current = true;
+      return;
+    }
+    const round = decision.round;
+    readyRounds.current = { round, due: false, sig: readySig };
+    readyAnswered.current = new Set();
+    const base = checkInput;
+    const picks = checkPhotos.filter((p) => photoFiles.current[p.key]);
+    const receiver = receiverFacts(draft.receiverPhone, receiverCountry);
+    const context = { destinations, countryId: draft.countryId };
+    // The destinations this form offers: a "Yes, Sierra Leone" answers one of these ids.
+    const countries = choices.served.map((country) => country.id).slice(0, 60);
+    const undone = new Set(undoneFixes.current);
+    const promise = (async () => {
+      const shrunk = await Promise.all(picks.map((p) => shrunkPhoto(p.key)));
+      const photos: ReadyPhoto[] = [];
+      const photoKeys: string[] = [];
+      picks.forEach((p, i) => {
+        const data = shrunk[i];
+        if (!data) return;
+        photos.push({ itemId: p.itemId, data });
+        photoKeys.push(p.key);
+      });
+      const input: ReadyInput = { ...base, round, photos, countries, ...(receiver ? { receiver } : {}) };
+      await ensureRequestSession();
+      const response = await callCheckDraft(input, READY_CALL_TIMEOUT_MS);
+      const answer = readReadyAnswer(response.data, input, context);
+      return answer ? { questions: answer.questions, fixes: readReadyFixes(response.data, input, undone), photoKeys } : null;
+    })().catch(() => null);
+    const run: ReadyRun = { round, sig: readySig, promise };
+    readyRun.current = run;
+    // A line under the wrong picture is moved as soon as the answer comes (§10.8).
+    void promise.then((answer) => {
+      if (answer && answer.fixes.length > 0 && readyRun.current === run) setReadyFixes({ run, fixes: answer.fixes });
+    });
+  }
+
+  /** The moves of an answer not made yet (none undone, none made twice). */
+  function pendingFixes(fixes: readonly ReadyFix[]): ReadyFix[] {
+    return fixes.filter((fix) => !appliedFixes.current.has(fixId(fix.itemId, fix.kind)) && !undoneFixes.current.has(fixId(fix.itemId, fix.kind)));
+  }
+
+  // §10: the check starts as the last look opens (photos shrunk in the background), and again on coming back after a change.
+  useEffect(() => {
+    if (step !== "people" || !aiReady) return;
+    startReadyRound();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, aiReady, readySig]);
+
+  // §10.8: the moves are made at once, keeping the line's words, count and photos. A picture that needs more (a
+  // phone's price paid and model) opens that field right away; the items step's Continue waits for it.
+  useEffect(() => {
+    if (!readyFixes || readyRun.current !== readyFixes.run) return;
+    const fixes = pendingFixes(readyFixes.fixes);
+    setReadyFixes(null);
+    if (fixes.length === 0 || step !== "people") return;
+    let lines = draft.lines;
+    const made: FixRecord[] = [];
+    let open: { step: "items"; focus: CheckFocus | null } | null = null;
+    for (const fix of fixes) {
+      appliedFixes.current.add(fixId(fix.itemId, fix.kind));
+      const out = applyReadyFix(lines, fix, draft.shipMode);
+      if (!out) continue;
+      lines = out.lines;
+      made.push(out.record);
+      if (out.step && !open) open = { step: out.step, focus: out.focus };
+    }
+    if (made.length === 0) return;
+    // The move is the check's own, not the customer's: it does not use up a round.
+    readyRounds.current = { ...readyRounds.current, sig: readySigFor(lines) };
+    setServerErrors([]);
+    setError("");
+    // The chosen business stays: the last look shows its new total.
+    setDraft((d) => ({ ...d, lines }));
+    setFixRecords((current) => [...current, ...made]);
+    const fixed = new Set(made.map((r) => r.itemId));
+    setReadyShown((shown) => (shown ? { ...shown, questions: withoutFixedLines(shown.questions, fixed) } : shown));
+    if (open) {
+      setReadyShown(null);
+      if (open.focus) setCheckFocus(open.focus);
+      go(open.step);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyFixes]);
+
+  /** Undo: the line goes back as it was, and that move is not offered again for this form. */
+  function undoFix(record: FixRecord) {
+    undoneFixes.current.add(record.id);
+    const lines = undoReadyFix(draft.lines, record);
+    readyRounds.current = { ...readyRounds.current, sig: readySigFor(lines) };
+    setServerErrors([]);
+    setError("");
+    setDraft((d) => ({ ...d, lines }));
+    setFixRecords((current) => current.filter((r) => r.id !== record.id));
+  }
+
+  /**
+   * §10 on Send: waits for this round (12 s at most from the tap, with "Checking your request..."). Questions show
+   * above Send (true: this send stops); a failed or slow check shows only this device's rule questions.
+   */
+  async function readyStops(kind: "single" | "ask"): Promise<boolean> {
+    if (checkInput.items.length === 0) return false;
+    startReadyRound();
+    const run = readyRun.current;
+    if (readySkip.current || !run) return false;
+    setChecking(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let answer: Awaited<ReadyRun["promise"]> = null;
+    try {
+      answer = await Promise.race([
+        run.promise,
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), READY_WAIT_MS);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+      setChecking(false);
+    }
+    // Moves still to make: they are made on this screen first, and Send is tapped again.
+    if (answer && pendingFixes(answer.fixes).length > 0) {
+      setReadyFixes({ run, fixes: answer.fixes });
+      return true;
+    }
+    readyPhotoKeys.current = answer?.photoKeys ?? [];
+    const receiver = receiverFacts(draft.receiverPhone, receiverCountry);
+    const rules = readyRuleQuestions({ ...checkInput, ...(receiver ? { receiver } : {}) }, { destinations, countryId: draft.countryId }, { receiverAnswered: receiverAnswered.current });
+    const fixed = new Set(fixRecords.map((r) => r.itemId));
+    const shown = withoutFixedLines(mergeReadyQuestions(rules, answer?.questions ?? []), fixed).filter((q) => {
+      if (readyAnswered.current.has(q.id)) return false;
+      const photoKey = q.photoIndex !== undefined ? readyPhotoKeys.current[q.photoIndex] : undefined;
+      if (photoKey && keptPhotos.current.has(photoKey)) return false;
+      // A device the customer already answered about (or the AI read as not one) is not asked again.
+      const line = draft.lines.find((row) => row.key === q.itemId);
+      const device = q.choices.some((c) => c.action.type === "set_kind" && PRICED_KINDS.includes(c.action.kind));
+      return !(device && line?.type === "other" && electronicsSettled(verdictsNow.current[line.key], line.inside?.otherText));
+    });
+    if (shown.length === 0) return false;
+    setReadyShown({ kind, questions: shown });
+    return true;
+  }
+
+  /** The request moves to another destination ("Yes, Sierra Leone"); back to Sea or Air when that choice changes there. */
+  function moveToCountry(countryId: string) {
+    const air = airOffered(options, countryId);
+    const sea = seaOffered(options, countryId);
+    const modeThere = modeOptions(options, countryId, draft.shipMode).length > 0;
+    setServerErrors([]);
+    setError("");
+    setQuotes([]);
+    setQuotedKey("");
+    setDraft((d) => moveRequestCountry(d, countryId, { onlyBusinessId, keepBusiness: viaBusiness }));
+    if (air !== airOk || sea !== seaOk || !modeThere) {
+      go("where");
+      return;
+    }
+    // A pickup is priced for the new place again; comparing, the businesses there are shown.
+    if (draft.handoff === "collect" && !namesHidden) go("pickup");
+    else if (!viaBusiness && !namesHidden) go("compare");
+  }
+
+  function focusReceiverPhone() {
+    window.setTimeout(() => {
+      const field = cardRef.current?.querySelector<HTMLElement>("#pkr-receiver-phone");
+      try {
+        field?.scrollIntoView({ block: "center", behavior: "smooth" });
+        field?.focus({ preventScroll: true });
+      } catch {
+        // The customer taps the field.
+      }
+    }, 60);
+  }
+
+  /** One tap on a §10 answer. A change uses up a round: coming back to the last look checks again. */
+  function answerReady(question: ReadyQuestion, choice: ReadyChoice) {
+    if (!readyShown) return;
+    readyAnswered.current.add(question.id);
+    const rest = readyShown.questions.filter((q) => q.id !== question.id);
+    const keepRest = () => setReadyShown(rest.length > 0 ? { ...readyShown, questions: rest } : null);
+    if (choice.action.type === "keep") {
+      // "This photo is right": the request goes with photoChecked so the business sees the customer confirmed it.
+      if (isPhotoQuestion(question)) {
+        const key = question.photoIndex !== undefined ? readyPhotoKeys.current[question.photoIndex] : undefined;
+        keptPhotos.current.add(key ?? `line:${question.itemId ?? ""}`);
+      }
+      keepRest();
+      return;
+    }
+    readyRounds.current = { ...readyRounds.current, due: true };
+    if (question.rule === "receiver" && choice.action.type === "focus_field") receiverAnswered.current = question.receiverKey ?? "";
+    const outcome = applyReadyAction(draft.lines, question, choice.action, draft.shipMode);
+    if (outcome.country) {
+      setReadyShown(null);
+      moveToCountry(outcome.country);
+      return;
+    }
+    if (outcome.receiver) {
+      keepRest();
+      focusReceiverPhone();
+      return;
+    }
+    const changed = outcome.lines.length !== draft.lines.length || outcome.lines.some((line, i) => line !== draft.lines[i]);
+    if (changed) setLines(() => outcome.lines);
+    if (outcome.photoLine) {
+      setReadyShown(null);
+      setPhotoFocus({ key: outcome.photoLine });
+      go("items");
+      return;
+    }
+    if (outcome.step) {
+      setReadyShown(null);
+      if (outcome.focus) setCheckFocus(outcome.focus);
+      go(outcome.step);
+      return;
+    }
+    keepRest();
+    // A new picture can change the price: comparing, the businesses are shown again.
+    if (changed && !viaBusiness && !namesHidden) {
+      setReadyShown(null);
+      go("compare");
+    }
+  }
+
+  /** "Send anyway" (only when nothing blocks): the request goes as it is. */
+  function sendReadyAnyway() {
+    if (!readyShown || readyBlocked(readyShown.questions)) return;
+    for (const q of readyShown.questions) readyAnswered.current.add(q.id);
+    const kind = readyShown.kind;
+    setReadyShown(null);
+    void (kind === "ask" ? sendAsk() : send());
+  }
+
+  /** The photo a question is about, small beside it. */
+  function readyPhotoUrl(question: ReadyQuestion): string | undefined {
+    const key = question.photoIndex !== undefined ? readyPhotoKeys.current[question.photoIndex] : undefined;
+    if (!key) return undefined;
+    for (const line of draft.lines) {
+      if (!hasPhotos(line)) continue;
+      const photo = line.photos.find((p) => p.key === key);
+      if (photo) return photo.previewUrl || undefined;
+    }
+    return undefined;
+  }
+
+  /** What §10 adds to the submitted request: the photos the customer said are right, the moves not undone. */
+  function readyPayload() {
+    return aiReady ? { ...photoCheckedField(keptPhotos.current.size), ...autoFixedField(fixRecords) } : {};
+  }
+
+  // The §10 questions come into view with their title focused.
+  useEffect(() => {
+    if (!readyShown) return;
+    try {
+      checkPanel.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      checkPanel.current?.querySelector<HTMLElement>("#pkr-check-title")?.focus({ preventScroll: true });
+    } catch {
+      // The customer scrolls.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyShown === null]);
 
   // The pickup address belongs to "Collect from me" only (a browser Back / Forward can land here after a change).
   useEffect(() => {
@@ -903,6 +1252,16 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     skipPhotoReminder.current = false;
     checkAsked.current = false;
     checkRun.current = null;
+    readyRounds.current = NO_ROUNDS;
+    readyRun.current = null;
+    readySkip.current = false;
+    readyAnswered.current = new Set();
+    keptPhotos.current = new Set();
+    receiverAnswered.current = "";
+    undoneFixes.current = new Set();
+    appliedFixes.current = new Set();
+    setFixRecords([]);
+    setReadyShown(null);
     photoLater.current = false;
     setPhotosAgain(false);
     setResume(null);
@@ -1431,7 +1790,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       refuseSend(sendStopScreen({ items: itemErrors, when: [] }));
       return;
     }
-    if ((await electronicsStops(setSending)) || (await checkStops("ask"))) return;
+    if ((await electronicsStops(setSending)) || (await (aiReady ? readyStops("ask") : checkStops("ask")))) return;
     const askOptions = namesHidden ? (anyOption ? [anyOption] : []) : askRows.map((row) => row.option);
     // At least one ticked business has no listed price for a piece with no photo: remind once.
     const lacking = photoReminderFor(draft.lines, askOptions, draft.shipMode, skipPhotoReminder.current);
@@ -1465,7 +1824,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       const extra = { lang, idempotencyKey: idempotencyKey.current, photoLater: later };
       const filled = { ...draft, lines };
       const result = readAskSent(
-        await call<unknown>("submitPackageRequest", { ...(namesHidden ? askAllPayload(filled, modeOpts, extra) : askPayload(filled, askRows, { ...extra, photoBusinessId })), draftId: unsent.draftId() }),
+        await call<unknown>("submitPackageRequest", { ...(namesHidden ? askAllPayload(filled, modeOpts, extra) : askPayload(filled, askRows, { ...extra, photoBusinessId })), ...readyPayload(), draftId: unsent.draftId() }),
       );
       if (!result) {
         setError(REQUEST_ERROR_MESSAGES.ask_unavailable);
@@ -1524,7 +1883,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       refuseSend(sendStopScreen({ items: itemErrors, when: whenErrors }));
       return;
     }
-    if ((await electronicsStops(setSending)) || (await checkStops("single"))) return;
+    if ((await electronicsStops(setSending)) || (await (aiReady ? readyStops("single") : checkStops("single")))) return;
     // A box or "something else" with no photo, for a price this business has not listed: remind once.
     const lacking = photoReminderFor(draft.lines, [option], draft.shipMode, skipPhotoReminder.current);
     if (lacking.length > 0) {
@@ -1553,7 +1912,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       }
       const result = await call<SentRequest>(
         "submitPackageRequest",
-        { ...submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness, photoLater: later }), draftId: unsent.draftId() },
+        { ...submitPayload({ ...draft, lines }, option, { lang, idempotencyKey: idempotencyKey.current, viaBusiness, photoLater: later }), ...readyPayload(), draftId: unsent.draftId() },
       );
       unsent.sent();
       setAskSent(null);
@@ -2525,11 +2884,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <FieldError codes={shownPeople} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
         <p className="pkr-hint pkr-trust" data-no-translate><Lock aria-hidden="true" size={16} /> {trustLine(true, lang)}</p>
-        {checkShown ? (
+        {aiReady && <ReadyFixLines disabled={sending} fixes={fixRecords} onUndo={undoFix} />}
+        {readyShown ? (
+          <ReadyCheckPanel onAnswer={answerReady} onSendAnyway={sendReadyAnyway} photoUrlOf={readyPhotoUrl} questions={readyShown.questions} ref={checkPanel} sendLabel={<span data-no-translate>{askSendLabel(lang)}</span>} sending={sending} />
+        ) : checkShown ? (
           <RequestCheckPanel onAnswer={answerCheck} onSendAnyway={sendAnyway} questions={checkShown.questions} ref={checkPanel} sending={sending} />
         ) : (
           <div className="pkr-actions">
-            <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void sendAsk()} type="button">
+            {checking && <CheckingRequest />}
+            <button className="primary-button" data-loading={sending} disabled={sending || checking} onClick={() => void sendAsk()} type="button">
               {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{askSendLabel(lang)}</span>}
             </button>
           </div>
@@ -2740,11 +3103,15 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       <FieldError codes={shownPeople} show={["text_too_long"]} />
       {error && <p className="customer-field-error" role="alert">{error}</p>}
       <p className="pkr-hint pkr-trust" data-no-translate>{trustLine(false, lang)}</p>
-      {checkShown ? (
+      {aiReady && <ReadyFixLines disabled={sending} fixes={fixRecords} onUndo={undoFix} />}
+      {readyShown ? (
+        <ReadyCheckPanel onAnswer={answerReady} onSendAnyway={sendReadyAnyway} photoUrlOf={readyPhotoUrl} questions={readyShown.questions} ref={checkPanel} sendLabel={<span data-no-translate>{lang === "fr" ? "Envoyer ma demande" : "Send my request"}</span>} sending={sending} />
+      ) : checkShown ? (
         <RequestCheckPanel onAnswer={answerCheck} onSendAnyway={sendAnyway} questions={checkShown.questions} ref={checkPanel} sending={sending} />
       ) : (
         <div className="pkr-actions">
-          <button className="primary-button" data-loading={sending} disabled={sending} onClick={() => void send()} type="button">
+          {checking && <CheckingRequest />}
+          <button className="primary-button" data-loading={sending} disabled={sending || checking} onClick={() => void send()} type="button">
             {uploadingPhotos ? "Uploading photos..." : sending ? "Sending request..." : <span data-no-translate>{lang === "fr" ? "Envoyer ma demande" : "Send my request"}</span>}
           </button>
         </div>

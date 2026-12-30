@@ -29004,4 +29004,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rmlAir => 'AIR';
+
+  @override
+  String get rqrFixTitle => 'Fix this to send';
+
+  @override
+  String get rqrChecking => 'Checking your request...';
+
+  @override
+  String get rqrPhotoLabel => 'Your photo';
+
+  @override
+  String rqrCountryAsk(String country) {
+    return 'The receiver\'s number is from $country. Is it going to $country?';
+  }
+
+  @override
+  String rqrYesCountry(String country) {
+    return 'Yes, $country';
+  }
+
+  @override
+  String rqrNoCountry(String country) {
+    return 'No, $country';
+  }
+
+  @override
+  String rqrPaidPhone(String price) {
+    return 'Did you really pay $price for this phone?';
+  }
+
+  @override
+  String rqrPaidLaptop(String price) {
+    return 'Did you really pay $price for this laptop?';
+  }
+
+  @override
+  String rqrPaidTablet(String price) {
+    return 'Did you really pay $price for this tablet?';
+  }
+
+  @override
+  String rqrPaidDevice(String price) {
+    return 'Did you really pay $price for this device?';
+  }
+
+  @override
+  String get rqrChangePrice => 'Change the price';
+
+  @override
+  String get rqrEmptyPackage => 'What is in this package?';
+
+  @override
+  String get rqrEmptyOther => 'What is it? Please write it.';
+
+  @override
+  String get rqrEmptyBox => 'What size is this box?';
+
+  @override
+  String get rqrAddIt => 'Add it';
+
+  @override
+  String get rqrWhatPaidPhone => 'What price did you pay for this phone?';
+
+  @override
+  String get rqrWhatPaidLaptop => 'What price did you pay for this laptop?';
+
+  @override
+  String get rqrWhatPaidTablet => 'What price did you pay for this tablet?';
+
+  @override
+  String get rqrWhatPaidDevice => 'What price did you pay for this device?';
+
+  @override
+  String get rqrWritePrice => 'Write the price';
+
+  @override
+  String get rqfMoved => 'We moved it to the right picture.';
+
+  @override
+  String get rqfUndo => 'Undo';
 }

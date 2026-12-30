@@ -23,8 +23,7 @@ import '../services/business_price_list.dart' show priceLbText;
 import '../services/arrive_by.dart';
 import '../services/eastern_clock.dart' show easternWall, shopToday;
 import '../widgets/arrive_by_widgets.dart';
-import '../services/laawol_calls.dart'
-    show LaawolCallSetup, LaawolCallSource;
+import '../services/laawol_calls.dart' show LaawolCallSetup, LaawolCallSource;
 import '../services/package_asks.dart';
 import '../services/package_cars.dart';
 import '../services/package_form_clarity.dart';
@@ -37,6 +36,7 @@ import '../services/package_request_service.dart';
 import '../services/package_request_draft.dart';
 import '../services/package_requests.dart';
 import '../services/request_check.dart';
+import '../services/request_check_photos.dart';
 import '../services/request_speech.dart';
 import '../services/to_us_route.dart' show ToUsAnswer, fromUsStarted;
 import '../theme/app_colors.dart';
@@ -254,6 +254,26 @@ class _ElsePiece {
       );
 }
 
+/// The ready check's answer (docs/AI_REQUEST_CHECK.md §10): the server's
+/// raw data, the input it was asked (its photos), and those photos shrunk
+/// (the questions' thumbnails).
+typedef _ReadyAnswer = ({
+  Map<dynamic, dynamic> raw,
+  CheckInput input,
+  List<Uint8List> photos,
+});
+
+/// A line the check moved (§10.8): what it did, how Undo puts it back, and
+/// where the form opens when the new kind needs more.
+class _AppliedFix {
+  _AppliedFix(this.fix, {required this.undo, this.reveal, this.focus});
+
+  final CheckAutoFix fix;
+  final VoidCallback undo;
+  final GlobalKey? reveal;
+  final ({String lineKey, String field})? focus;
+}
+
 /// "Send a package": country, Sea or Air, what is being sent, how it gets to
 /// the business, a comparison of the businesses with the total for these
 /// items, the day and 2-hour window, then who sends and who receives - each
@@ -274,7 +294,12 @@ class PackageRequestFormScreen extends StatefulWidget {
     this.draftStore,
     this.speaker,
     this.openLink,
+    this.photoShrinker = shrinkCheckPhoto,
   });
+
+  /// Shrinks a photo for the ready check before Send
+  /// (docs/AI_REQUEST_CHECK.md §10.2); tests pass their own.
+  final CheckPhotoShrinker photoShrinker;
 
   /// Reads the question screens aloud (Listen); the phone's own voice when
   /// null.
@@ -474,7 +499,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   final String _checkDraftId = newRequestIdempotencyKey();
   ({String sig, Future<List<CheckQuestion>?> answer})? _checkRun;
   bool _checkAsked = false;
-  ({bool asking, List<CheckQuestion> questions})? _checkShown;
+  ({bool asking, List<CheckQuestion> questions, List<Uint8List> photos})?
+  _checkShown;
   ({String lineKey, String field})? _checkFocus;
   final _checkKey = GlobalKey();
 
@@ -486,6 +512,24 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
 
   /// Next on the items screen waits for "is it electronic?".
   bool _itemsChecking = false;
+
+  // "Can a company price this?" (§10, only with `aiReady`): the round of
+  // this form (1..3, then no more checks), whether an answer this round
+  // changed the form (the next look runs the next round), the run for the
+  // basket asked about, Send waiting with "Checking your request...", "This
+  // photo is right" said, the lines the check moved (with their Undo) and
+  // the moves undone (never made again), the photos shrunk once each, and
+  // the lines a move took off the form (disposed with it).
+  int _checkRound = 1;
+  bool _roundChanged = false;
+  ({String sig, Future<_ReadyAnswer?> answer})? _readyRun;
+  bool _readyStarting = false;
+  bool _checkWaiting = false;
+  bool _photoKept = false;
+  final _autoFixes = <_AppliedFix>[];
+  final _undoneFixes = <String>{};
+  final _shrunk = <Uint8List, Future<Uint8List?>>{};
+  final _parkedPieces = <_ElsePiece>[];
   final _electronicsTimers = <Timer>{};
 
   /// "Show more" was tapped: every business is listed.
@@ -743,7 +787,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     for (final w in _weights) {
       w.controller.dispose();
     }
-    for (final o in _others) {
+    for (final o in {..._others, ..._parkedPieces}) {
       o.dispose();
     }
     for (final c in _cars) {
@@ -2279,12 +2323,18 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   // The check before Send (docs/AI_REQUEST_CHECK.md).
   // -------------------------------------------------------------------------
 
-  /// The server said the check is on (`listPackageRequestOptions.aiCheck`).
-  bool get _checkOn => _options?.aiCheck ?? false;
+  /// The server said the check is on (`listPackageRequestOptions.aiCheck`,
+  /// or `aiReady`).
+  bool get _checkOn => (_options?.aiCheck ?? false) || _readyOn;
+
+  /// "Can a company price this?" (§10): `listPackageRequestOptions.aiReady`.
+  bool get _readyOn => _options?.aiReady ?? false;
 
   /// The basket as the contract sends it: item facts only (never a name,
-  /// a phone, an address, a photo or a VIN).
-  CheckInput _checkInput() {
+  /// a phone, an address, a photo or a VIN). With a [round] (the ready
+  /// check) also the receiver's calling code and digit count, and the
+  /// destinations on offer (not sent).
+  CheckInput _checkInput({int round = 0}) {
     final catalog = _theCatalog;
     final air = _mode == 'air';
     var i = 0;
@@ -2329,7 +2379,31 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       countryId: _countryId,
       draftId: _checkDraftId,
       kinds: offeredCheckKinds(_mode, barrel: catalog.barrel, cars: _carsOk),
+      round: round,
+      receiver: round > 0
+          ? checkReceiverOf(
+              _receiverPhone.text,
+              fallbackIso:
+                  CallingCodeCatalog.countryCodeForReference(_countryId) ??
+                  'US',
+            )
+          : null,
+      destinations: round > 0 ? _checkDestinations() : const [],
+      countries: round > 0
+          ? [for (final c in _options?.countries ?? const []) c.id]
+          : const [],
     );
+  }
+
+  /// Every destination this form offers, by its name in the reader's
+  /// language, with its calling code.
+  List<CheckDestination> _checkDestinations() {
+    final locale = Localizations.localeOf(context);
+    return checkDestinationsOf([
+      for (final c
+          in _options?.countries ?? const <({String id, String name})>[])
+        (id: c.id, name: localizedCountryNameById(c.id, c.name, locale)),
+    ]);
   }
 
   /// The check for this basket, started once (the same basket reuses the
@@ -2353,6 +2427,316 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     _checkRun = (sig: sig, answer: answer);
     return answer;
   }
+
+  // -------------------------------------------------------------------------
+  // "Can a company price this?" (docs/AI_REQUEST_CHECK.md §10, `aiReady`).
+  // -------------------------------------------------------------------------
+
+  /// Each line's photos, by the line id the check is sent.
+  List<({String itemId, List<Uint8List> photos})> get _checkPhotoLines => [
+    for (final b in _boxes)
+      (itemId: b.key, photos: [for (final p in b.photos) p.bytes]),
+    for (final o in _others)
+      (itemId: o.key, photos: [for (final p in o.photos) p.bytes]),
+    for (final c in _cars)
+      (itemId: c.key, photos: [for (final p in c.photos) p.bytes]),
+  ];
+
+  /// This round's check for the basket as it is now, with its photos
+  /// (shrunk once each); the same basket reuses the same call, whatever the
+  /// receiver's number (rule 1 is worked out again on the phone). Null when
+  /// it failed.
+  Future<_ReadyAnswer?> _startReadyCheck() async {
+    final base = _checkInput(round: _checkRound);
+    final shrunk = await checkPhotosFor(
+      _checkPhotoLines,
+      widget.photoShrinker,
+      cache: _shrunk,
+    );
+    final input = base.withPhotos(shrunk.photos);
+    final sig = input.readySignature;
+    final run = _readyRun;
+    if (run != null && run.sig == sig) return run.answer;
+    Future<_ReadyAnswer?> ask() async {
+      try {
+        final raw = await _service.checkDraft(input.toJson());
+        return raw is Map
+            ? (raw: raw, input: input, photos: shrunk.bytes)
+            : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final answer = ask();
+    _readyRun = (sig: sig, answer: answer);
+    return answer;
+  }
+
+  /// The ready check before Send: "is it electronic?" first (as today),
+  /// then this round's check, waiting at most 12 s from the tap with
+  /// "Checking your request...". The lines it moved are moved at once (with
+  /// Undo); its questions show in place of Send, blocking ones without
+  /// "Send anyway". Slow or failed: the phone's own rule questions (10.4).
+  /// After round 3 the form sends without checking.
+  Future<bool> _readyCheckStops({required bool asking}) async {
+    if (_stopAtElectronics()) return true;
+    if (_checkAsked || _checkRound > maxCheckRounds) return false;
+    if (_checkInput().items.isEmpty) return false;
+    final copy = ReadyRuleCopy.of(AppLocalizations.of(context)!);
+    _ReadyAnswer? answer;
+    Future<void> ask() async {
+      await _electronicsWait;
+      if (!mounted || _openElectronics != null) return;
+      answer = await _startReadyCheck();
+    }
+
+    setState(() {
+      _busy = true;
+      _checkWaiting = true;
+    });
+    try {
+      _askElectronics();
+      await ask().timeout(checkWaitReady, onTimeout: () {});
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _checkWaiting = false;
+        });
+      }
+    }
+    if (!mounted || _stopAtElectronics()) return true;
+    _checkAsked = true;
+    // The receiver's number as it is now (it may have been typed after the
+    // call started).
+    final now = _checkInput(round: _checkRound);
+    final got = answer;
+    var questions = <CheckQuestion>[];
+    var fixes = <CheckAutoFix>[];
+    var photos = const <Uint8List>[];
+    if (got != null) {
+      final input = now.withPhotos(got.input.photos);
+      fixes = readCheckFixes(got.raw, input, undone: _undoneFixes);
+      questions = withoutFixedLines(
+        readReadyCheckResult(got.raw, input, copy),
+        fixes,
+      );
+      photos = got.photos;
+    } else {
+      questions = readyRuleQuestions(now, copy);
+    }
+    questions = _electronics.keepOpen(questions, now);
+    final applied = <_AppliedFix>[];
+    if (fixes.isNotEmpty) {
+      setState(() {
+        for (final fix in fixes) {
+          if (_applyAutoFix(fix) case final a?) applied.add(a);
+        }
+        _autoFixes.addAll(applied);
+        _errors = {};
+        _banner = '';
+        _reconcileBusiness();
+      });
+    }
+    if (applied.isEmpty && questions.isEmpty) return false;
+    AppHaptics.refuse();
+    // A moved line that needs more (a phone's model and price, a car, a
+    // box's size) opens at once; Send waits for it (the form requires it).
+    final more = applied.where((a) => a.fix.needsMore).firstOrNull;
+    if (more != null) {
+      _roundChanged = true;
+      _closeRound();
+      final reveal = more.reveal;
+      final focus = more.focus;
+      if (reveal != null) {
+        _scrollBackTo(
+          reveal,
+          then: focus == null
+              ? null
+              : () => setState(() => _checkFocus = focus),
+        );
+      }
+      return true;
+    }
+    if (questions.isNotEmpty) {
+      setState(
+        () => _checkShown = (
+          asking: asking,
+          questions: questions,
+          photos: photos,
+        ),
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target =
+          (questions.isNotEmpty ? _checkKey : _autoFixKey).currentContext;
+      if (!mounted || target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: 0.5,
+      );
+    });
+    return true;
+  }
+
+  /// The questions of this round are closed: when an answer changed the
+  /// form, the next look runs the next round (none after round 3).
+  void _closeRound() {
+    if (!_roundChanged) return;
+    _roundChanged = false;
+    _checkRound++;
+    _readyRun = null;
+    if (_checkRound <= maxCheckRounds) _checkAsked = false;
+  }
+
+  final _autoFixKey = GlobalKey();
+
+  /// Moves one line as the check said (§10.8), keeping its words, count and
+  /// photos; null when the line is no longer there. The answer holds how to
+  /// put it back.
+  _AppliedFix? _applyAutoFix(CheckAutoFix fix) {
+    switch (fix.move) {
+      case CheckMove.otherPicture:
+      case CheckMove.swapPicture:
+        final piece = _elseByKey(fix.itemId);
+        if (piece == null) return null;
+        final before = InsideDraft.fromJson(piece.inside.toJson());
+        if (fix.move == CheckMove.otherPicture) {
+          moveInsidePicture(piece.inside, fix.to);
+        } else {
+          swapInsidePicture(piece.inside, fix.from, fix.to);
+        }
+        return _AppliedFix(
+          fix,
+          undo: () => restoreInside(piece.inside, before),
+          reveal: piece.anchor,
+          focus: isInsideElectronic(fix.to)
+              ? (lineKey: piece.key, field: 'paid:${fix.to}')
+              : null,
+        );
+      case CheckMove.otherToBarrel:
+      case CheckMove.otherToBox:
+      case CheckMove.otherToCar:
+        final at = _others.indexWhere((o) => o.key == fix.itemId);
+        if (at < 0) return null;
+        if (fix.move == CheckMove.otherToCar && !_carsOk) return null;
+        final piece = _others.removeAt(at);
+        _parkedPieces.add(piece);
+        void back() {
+          _parkedPieces.remove(piece);
+          _others.insert(at.clamp(0, _others.length), piece);
+        }
+
+        if (fix.move == CheckMove.otherToBarrel) {
+          final before = _barrels;
+          _barrels = (_barrels + 1).clamp(1, requestMaxQuantity);
+          return _AppliedFix(
+            fix,
+            undo: () {
+              _barrels = before;
+              back();
+            },
+          );
+        }
+        if (fix.move == CheckMove.otherToBox) {
+          final box = _BoxLine()
+            ..photos.addAll(piece.photos.take(requestMaxPhotosPerBox));
+          _boxes.add(box);
+          return _AppliedFix(
+            fix,
+            undo: () {
+              _boxes.remove(box);
+              back();
+            },
+            reveal: box.anchor,
+          );
+        }
+        final car = _CarLine()..photos.addAll(piece.photos.take(maxCarPhotos));
+        _cars.add(car);
+        return _AppliedFix(
+          fix,
+          undo: () {
+            _cars.remove(car);
+            car.vin.dispose();
+            back();
+          },
+          reveal: car.anchor,
+        );
+      case CheckMove.boxToCar:
+      case CheckMove.boxToBarrel:
+        final at = _boxes.indexWhere((b) => b.key == fix.itemId);
+        if (at < 0) return null;
+        if (fix.move == CheckMove.boxToCar && !_carsOk) return null;
+        final box = _boxes.removeAt(at);
+        void back() => _boxes.insert(at.clamp(0, _boxes.length), box);
+        if (fix.move == CheckMove.boxToBarrel) {
+          final before = _barrels;
+          _barrels = (_barrels + box.quantity).clamp(1, requestMaxQuantity);
+          return _AppliedFix(
+            fix,
+            undo: () {
+              _barrels = before;
+              back();
+            },
+          );
+        }
+        final car = _CarLine()..photos.addAll(box.photos.take(maxCarPhotos));
+        _cars.add(car);
+        return _AppliedFix(
+          fix,
+          undo: () {
+            _cars.remove(car);
+            car.vin.dispose();
+            back();
+          },
+          reveal: car.anchor,
+        );
+      case CheckMove.barrelToBox:
+        if (_barrels <= 0) return null;
+        final before = _barrels;
+        final box = _BoxLine()..quantity = before;
+        _barrels = 0;
+        _boxes.add(box);
+        return _AppliedFix(
+          fix,
+          undo: () {
+            _boxes.remove(box);
+            _barrels = before;
+          },
+          reveal: box.anchor,
+        );
+    }
+  }
+
+  /// Undo: the line goes back as it was, and the check never moves it there
+  /// again for this form.
+  void _undoAutoFix(CheckAutoFix fix) {
+    if (_busy) return;
+    final at = _autoFixes.indexWhere((a) => a.fix.key == fix.key);
+    if (at < 0) return;
+    AppHaptics.selection();
+    setState(() {
+      _autoFixes.removeAt(at).undo();
+      _undoneFixes.add(fix.key);
+      _checkFocus = null;
+      _errors = {};
+      _banner = '';
+      _reconcileBusiness();
+    });
+  }
+
+  /// What the submitted request keeps of the ready check: the moves not
+  /// undone and "This photo is right" (§10.3, §10.8).
+  Map<String, Object?> get _readyPayload => {
+    if (_readyOn && _autoFixes.isNotEmpty)
+      'autoFixed': [
+        for (final a in _autoFixes.take(maxCheckFixes)) a.fix.toJson(),
+      ],
+    if (_readyOn && _photoKept) 'photoChecked': 'customer_kept',
+  };
 
   // -------------------------------------------------------------------------
   // "Is it electronic?" while filling in (docs/AI_REQUEST_CHECK.md §9).
@@ -2523,6 +2907,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// The last look is on screen: the check starts now, so Send rarely
   /// waits for it.
   void _preStartCheck() {
+    if (_readyOn) {
+      _preStartReadyCheck();
+      return;
+    }
     if (!_checkOn || _checkAsked || _checkRun != null) return;
     // The words are about to move to another picture: asked after that.
     if (_openElectronics != null) return;
@@ -2533,6 +2921,29 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     });
   }
 
+  /// The ready check's round starts as the last look opens (the photos are
+  /// shrunk in the background), so Send rarely waits.
+  void _preStartReadyCheck() {
+    if (_checkAsked ||
+        _readyRun != null ||
+        _readyStarting ||
+        _checkShown != null ||
+        _checkRound > maxCheckRounds ||
+        _openElectronics != null) {
+      return;
+    }
+    _readyStarting = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (!mounted || _checkAsked || _readyRun != null) return;
+        if (_checkInput().items.isEmpty) return;
+        await _startReadyCheck();
+      } finally {
+        _readyStarting = false;
+      }
+    });
+  }
+
   /// The check before Send. First "is it electronic?" for words under Other
   /// nobody answered about: an open question refuses this Send. Then the
   /// check itself, once per form. Both wait at most 3 s from the tap.
@@ -2540,6 +2951,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// here); with none the Send goes on. A failed or slow call falls back to
   /// the word list on this phone (§8).
   Future<bool> _checkStops({required bool asking}) async {
+    if (_readyOn) return _readyCheckStops(asking: asking);
     if (!_checkOn) return false;
     if (_stopAtElectronics()) return true;
     final input = _checkInput();
@@ -2569,7 +2981,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     );
     if (shown.isEmpty) return false;
     AppHaptics.refuse();
-    setState(() => _checkShown = (asking: asking, questions: shown));
+    setState(
+      () => _checkShown = (asking: asking, questions: shown, photos: const []),
+    );
     // The questions come into view (they replace the Send button).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = _checkKey.currentContext;
@@ -2603,6 +3017,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         if (item.id == question.itemId) _electronics.answeredNo(item);
       }
     }
+    // "This photo is right" (§10.3): the request says so to the business.
+    if (_readyOn && choice.action.isKeep && isPhotoQuestion(question)) {
+      _photoKept = true;
+    }
+    if (_readyOn && !choice.action.isKeep && fix.kind != CheckFixKind.none) {
+      _roundChanged = true;
+    }
     final rest = [
       for (final q in shown.questions)
         if (q.id != question.id) q,
@@ -2616,17 +3037,31 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           break;
         case CheckFixKind.mode:
           reveal = _modeKey;
+        case CheckFixKind.receiverPhone:
+          reveal = _peopleFieldKeys['receiver_phone_invalid'];
+        case CheckFixKind.country:
+          // Another country has its own companies and lists: the form goes
+          // back to what is sent there (or to Sea or Air when that changes).
+          _pickCountryId(fix.target);
+          reveal = _mode.isEmpty ? _modeKey : _itemsKey;
         case CheckFixKind.focus:
-          if (fix.field == 'car') {
-            for (final c in _cars) {
-              if (c.key == fix.itemId) reveal = c.anchor;
-            }
+          for (final b in _boxes) {
+            if (b.key == fix.itemId) reveal = b.anchor;
+          }
+          for (final c in _cars) {
+            if (c.key == fix.itemId) reveal = c.anchor;
+          }
+          if (piece == null && reveal == null) {
+            // A list item, a weight or the barrels.
+            reveal = _itemsKey;
+          } else if (piece != null && fix.field == 'photo') {
+            reveal = piece.anchor;
           } else if (piece != null) {
             reveal = piece.anchor;
             if (_mode == 'air') {
               _checkFocus = (
                 lineKey: piece.key,
-                field: fix.field == 'description'
+                field: fix.field == 'description' || fix.field == 'contents'
                     ? 'other'
                     : fix.insideId.isEmpty
                     ? ''
@@ -2672,7 +3107,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       // not asked again for this form); otherwise the rest stay.
       _checkShown = reveal != null || rest.isEmpty
           ? null
-          : (asking: shown.asking, questions: rest);
+          : (asking: shown.asking, questions: rest, photos: shown.photos);
+      if (_readyOn && _checkShown == null) _closeRound();
       _errors = {};
       _banner = '';
       _reconcileBusiness();
@@ -2749,6 +3185,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           barrelPriceUnseen: option.barrelPriceHidden && _barrels > 0,
         ),
         'draftId': _unsent.draftId,
+        ..._readyPayload,
       });
       _unsent.sent();
       if (!mounted) return;
@@ -5533,10 +5970,24 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           color: AppColors.errorRed,
         ),
       RequestTrustLine(several: asking),
-      if (_checkShown case final shown?)
+      // The lines the check moved, each with Undo (docs/AI_REQUEST_CHECK.md
+      // §10.8).
+      if (_autoFixes.isNotEmpty)
+        KeyedSubtree(
+          key: _autoFixKey,
+          child: RequestAutoFixList(
+            fixes: [for (final a in _autoFixes) a.fix],
+            busy: _busy,
+            onUndo: _undoAutoFix,
+          ),
+        ),
+      if (_checkWaiting)
+        const RequestCheckingPanel()
+      else if (_checkShown case final shown?)
         RequestCheckCard(
           key: _checkKey,
           questions: shown.questions,
+          photos: shown.photos,
           busy: _busy,
           onAnswer: _answerCheck,
           onSendAnyway: _sendAnyway,
@@ -5798,6 +6249,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
                 photoLater: photoLater,
               ),
         'draftId': _unsent.draftId,
+        ..._readyPayload,
       });
       _unsent.sent();
       if (!mounted) return;

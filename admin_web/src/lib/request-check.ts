@@ -363,7 +363,7 @@ export function modelFromWords(text: string | undefined): string {
 // Validation (any answer is checked again here: never trust the wire).
 // ---------------------------------------------------------------------------
 
-const BANNED = new RegExp(
+export const BANNED = new RegExp(
   [
     "[$€£]",
     "\\b\\d+\\s*(?:usd|dollars?|cfa|fcfa|gnf)\\b",

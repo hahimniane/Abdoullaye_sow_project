@@ -29424,4 +29424,87 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get rmlAir => 'AVION';
+
+  @override
+  String get rqrFixTitle => 'Corrigez ceci pour envoyer';
+
+  @override
+  String get rqrChecking => 'Nous vérifions votre demande...';
+
+  @override
+  String get rqrPhotoLabel => 'Votre photo';
+
+  @override
+  String rqrCountryAsk(String country) {
+    return 'Le numéro du destinataire vient de ce pays : $country. Le colis va-t-il là-bas ?';
+  }
+
+  @override
+  String rqrYesCountry(String country) {
+    return 'Oui, $country';
+  }
+
+  @override
+  String rqrNoCountry(String country) {
+    return 'Non, $country';
+  }
+
+  @override
+  String rqrPaidPhone(String price) {
+    return 'Avez-vous vraiment payé $price pour ce téléphone ?';
+  }
+
+  @override
+  String rqrPaidLaptop(String price) {
+    return 'Avez-vous vraiment payé $price pour cet ordinateur ?';
+  }
+
+  @override
+  String rqrPaidTablet(String price) {
+    return 'Avez-vous vraiment payé $price pour cette tablette ?';
+  }
+
+  @override
+  String rqrPaidDevice(String price) {
+    return 'Avez-vous vraiment payé $price pour cet appareil ?';
+  }
+
+  @override
+  String get rqrChangePrice => 'Changer le prix';
+
+  @override
+  String get rqrEmptyPackage => 'Qu\'y a-t-il dans ce colis ?';
+
+  @override
+  String get rqrEmptyOther => 'Qu\'est-ce que c\'est ? Écrivez-le.';
+
+  @override
+  String get rqrEmptyBox => 'Quelle est la taille de cette boîte ?';
+
+  @override
+  String get rqrAddIt => 'Ajouter';
+
+  @override
+  String get rqrWhatPaidPhone => 'Quel prix avez-vous payé pour ce téléphone ?';
+
+  @override
+  String get rqrWhatPaidLaptop =>
+      'Quel prix avez-vous payé pour cet ordinateur ?';
+
+  @override
+  String get rqrWhatPaidTablet =>
+      'Quel prix avez-vous payé pour cette tablette ?';
+
+  @override
+  String get rqrWhatPaidDevice =>
+      'Quel prix avez-vous payé pour cet appareil ?';
+
+  @override
+  String get rqrWritePrice => 'Écrire le prix';
+
+  @override
+  String get rqfMoved => 'Nous l\'avons mis sous la bonne image.';
+
+  @override
+  String get rqfUndo => 'Annuler';
 }
