@@ -13,7 +13,7 @@ import { Hash, MessageCircle, Phone, PhoneCall } from "lucide-react";
 import { BusinessPhoneLine } from "@/components/business-phone-line";
 import { LaawolCallOverlay } from "@/components/laawol-call-overlay";
 import { createCallController } from "@/lib/laawol-call-controller";
-import { callWords, dialHref, showsLaawolCall, theirNumberText, whatsAppPrefillHref, type CallSource, type Lang } from "@/lib/laawol-calls";
+import { callTargetOf, callWords, dialHref, showsLaawolCall, theirNumberText, whatsAppPrefillHref, type CallSource, type Lang } from "@/lib/laawol-calls";
 import { liveCallDeps, logBusinessContactTap, type CallTarget } from "@/lib/laawol-calls-client";
 
 // "calls_off" from the server (the switch went off since the page loaded): every button on the page goes
@@ -55,6 +55,11 @@ export type LaawolCallButtonsProps = {
   country: string;
   source: CallSource;
   askToken?: string;
+  /**
+   * The row's country id (the destination; the origin on a Guinea -> USA row), so a call before any request rings
+   * the company's number for that country (docs/LAAWOL_CALLS.md "One number per country").
+   */
+  countryId?: string;
   lang: Lang;
   className?: string;
 };
@@ -68,10 +73,10 @@ export function LaawolCallButtons(props: LaawolCallButtonsProps) {
 }
 
 // `className` styles only today's line (the fallback); the call block keeps its own full-width layout.
-function CallButtons({ variant, businessId, businessName, phone, phoneE164, country, source, askToken, lang }: LaawolCallButtonsProps) {
+function CallButtons({ variant, businessId, businessName, phone, phoneE164, country, countryId, source, askToken, lang }: LaawolCallButtonsProps) {
   const words = callWords(lang);
   const [showNumber, setShowNumber] = useState(false);
-  const target: CallTarget = useMemo(() => ({ businessId, source, ...(askToken ? { askToken } : {}) }), [businessId, source, askToken]);
+  const target: CallTarget = useMemo(() => callTargetOf(businessId, source, askToken, countryId), [businessId, source, askToken, countryId]);
   const controller = useMemo(() => createCallController(liveCallDeps(target)), [target]);
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
   useEffect(() => () => controller.close(), [controller]);

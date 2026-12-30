@@ -6,6 +6,8 @@ import { phoneSignInWords } from "./business-phone.ts";
 import {
   CALL_WORDS,
   callEndedText,
+  callTargetOf,
+  callTargetPayload,
   callErrorKey,
   callMinutesText,
   callTimeText,
@@ -202,4 +204,16 @@ test("the business's Calls page words are in the dictionary", () => {
   assert.equal(TEXT_TRANSLATIONS["Call back"], "Rappeler");
   assert.equal(TEXT_TRANSLATIONS["Found you on Laawol"], "Vous a trouvé sur Laawol");
   assert.equal(ATTRIBUTE_TRANSLATIONS["Refresh calls"], "Actualiser les appels");
+});
+
+test("a call before any request carries the row's country, so it rings that country's number", () => {
+  // Keren: Guinea rings Abdoulaye Sow's phone, Côte d'Ivoire Yao's (docs/LAAWOL_CALLS.md "One number per country").
+  assert.deepEqual(callTargetPayload(callTargetOf("keren", "compare", undefined, "guinea")), { businessId: "keren", source: "compare", countryId: "guinea" });
+  assert.deepEqual(callTargetPayload(callTargetOf("keren", "compare", "", "c-te-d-ivoire")), { businessId: "keren", source: "compare", countryId: "c-te-d-ivoire" });
+  // No country known: the company's main phone, exactly as before.
+  assert.deepEqual(callTargetPayload(callTargetOf("keren", "company")), { businessId: "keren", source: "company" });
+  assert.deepEqual(callTargetPayload(callTargetOf("keren", "compare", undefined, "  ")), { businessId: "keren", source: "compare" });
+  // With an ask the server uses the ask's country; the token is still sent.
+  assert.deepEqual(callTargetPayload(callTargetOf("keren", "offer", "tok123")), { businessId: "keren", source: "offer", askToken: "tok123" });
+  assert.deepEqual(callTargetPayload({ businessId: "keren", source: "compare", countryId: " guinea " }), { businessId: "keren", source: "compare", countryId: "guinea" });
 });

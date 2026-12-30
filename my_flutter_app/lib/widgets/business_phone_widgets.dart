@@ -313,6 +313,7 @@ class _BusinessContactActionsState extends State<BusinessContactActions> {
       kind: kind,
       source: calls.source,
       askToken: calls.askToken,
+      countryId: calls.countryId,
     );
   }
 
@@ -345,6 +346,7 @@ class _BusinessContactActionsState extends State<BusinessContactActions> {
           businessName: widget.businessName,
           source: calls.source,
           askToken: calls.askToken,
+          countryId: calls.countryId,
           whatsApp: _whatsApp(l10n),
           customerPhone: _customerPhone(context),
         ),

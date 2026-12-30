@@ -5245,6 +5245,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             calls: LaawolCallSetup(
               enabled: _hasAccount && (_options?.callsEnabled ?? false),
               source: LaawolCallSource.compare,
+              countryId: row.option.countryId,
               countryName: localizedCountryNameById(
                 row.option.countryId,
                 row.option.countryName,

@@ -353,6 +353,7 @@ void main() {
         'kind': 'whatsapp',
         'source': 'offer',
         'askToken': 'ask_tok',
+        'countryId': '',
       });
 
       // Call free opens the calling screen for this company.
@@ -363,6 +364,7 @@ void main() {
         'businessId': 'a',
         'source': 'offer',
         'askToken': 'ask_tok',
+        'countryId': '',
       });
       // Calling is not choosing.
       expect(fake.of('confirmPackageEstimate'), isEmpty);
@@ -473,6 +475,7 @@ void main() {
             enabled: calls,
             source: LaawolCallSource.compare,
             countryName: lang == 'fr' ? 'Guinée' : 'Guinea',
+            countryId: 'guinea',
           ),
           onTap: () => ticked.value = !ticked.value,
         ),
@@ -514,6 +517,9 @@ void main() {
         );
         expect(api.taps.map((t) => t['kind']), ['number', 'tel', 'whatsapp']);
         expect(api.taps.every((t) => t['source'] == 'compare'), isTrue);
+        // Before any request: the row's country picks the company's number
+        // (docs/LAAWOL_CALLS.md "One number per country").
+        expect(api.taps.every((t) => t['countryId'] == 'guinea'), isTrue);
 
         // None of them ticked the row.
         expect(ticked.value, isFalse);
@@ -542,6 +548,8 @@ void main() {
       await _pumpApp(tester, card(ticked), api: api);
       await _tap(tester, 'laawol-call:nensona');
       await tester.pumpAndSettle();
+      // The compare row's Call free asks for the row's country's number.
+      expect(api.starts.single['countryId'], 'guinea');
       expect(find.byKey(const Key('laawol-call-screen')), findsNothing);
       expect(find.byKey(const Key('laawol-row:nensona')), findsNothing);
       expect(find.byKey(const Key('business-call:nensona')), findsOneWidget);

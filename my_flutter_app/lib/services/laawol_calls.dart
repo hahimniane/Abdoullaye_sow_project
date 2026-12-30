@@ -60,11 +60,17 @@ class LaawolCallSetup {
     required this.source,
     this.askToken = '',
     this.countryName = '',
+    this.countryId = '',
   });
 
   final bool enabled;
   final String source;
   final String askToken;
+
+  /// The row's country id (the destination; the origin on a Guinea -> USA
+  /// row), so a call before any request rings the company's number for that
+  /// country (docs/LAAWOL_CALLS.md "One number per country"). '' when none.
+  final String countryId;
 
   /// In the screen's language; '' when unknown.
   final String countryName;
@@ -77,6 +83,7 @@ class LaawolCallTarget {
     required this.businessName,
     required this.source,
     this.askToken = '',
+    this.countryId = '',
     this.whatsApp,
     this.customerPhone = '',
   });
@@ -85,6 +92,9 @@ class LaawolCallTarget {
   final String businessName;
   final String source;
   final String askToken;
+
+  /// See [LaawolCallSetup.countryId].
+  final String countryId;
 
   /// The prefilled WhatsApp chat with the company, when it has a +E.164
   /// number.
@@ -97,6 +107,25 @@ class LaawolCallTarget {
 // ---------------------------------------------------------------------------
 // Pure helpers.
 // ---------------------------------------------------------------------------
+
+/// The callables' data for one company: `countryId` (the row's country) lets
+/// a call made before any request ring that country's number; the server
+/// uses the ask's country first when there is one (docs/LAAWOL_CALLS.md
+/// "One number per country").
+Map<String, Object?> laawolCallPayload({
+  required String businessId,
+  required String source,
+  String askToken = '',
+  String countryId = '',
+}) {
+  final country = countryId.trim();
+  return {
+    'businessId': businessId,
+    'source': source,
+    if (askToken.isNotEmpty) 'askToken': askToken,
+    if (country.isNotEmpty) 'countryId': country,
+  };
+}
 
 /// "Hi, I found you on Laawol. I want to send a package to {country}." in
 /// [l10n]'s language; without a country, "Hi, I found you on Laawol."
@@ -425,6 +454,7 @@ abstract interface class LaawolCallsApi {
     required String businessId,
     required String source,
     String askToken = '',
+    String countryId = '',
   });
 
   Future<LaawolCallState> get(String callId);
@@ -448,6 +478,7 @@ abstract interface class LaawolCallsApi {
     required String kind,
     required String source,
     String askToken = '',
+    String countryId = '',
   });
 
   Future<LaawolCallsPage> list({
@@ -483,13 +514,18 @@ class FirebaseLaawolCallsApi implements LaawolCallsApi {
     required String businessId,
     required String source,
     String askToken = '',
+    String countryId = '',
   }) async {
     final answer = LaawolCallStart.fromResponse(
-      await _call('startLaawolCall', {
-        'businessId': businessId,
-        'source': source,
-        if (askToken.isNotEmpty) 'askToken': askToken,
-      }),
+      await _call(
+        'startLaawolCall',
+        laawolCallPayload(
+          businessId: businessId,
+          source: source,
+          askToken: askToken,
+          countryId: countryId,
+        ),
+      ),
     );
     if (!answer.valid) {
       throw const LaawolCallFailure(LaawolCallError.unknown);
@@ -538,13 +574,17 @@ class FirebaseLaawolCallsApi implements LaawolCallsApi {
     required String kind,
     required String source,
     String askToken = '',
+    String countryId = '',
   }) {
     unawaited(
       _caller('logBusinessContactTap', {
-        'businessId': businessId,
+        ...laawolCallPayload(
+          businessId: businessId,
+          source: source,
+          askToken: askToken,
+          countryId: countryId,
+        ),
         'kind': kind,
-        'source': source,
-        if (askToken.isNotEmpty) 'askToken': askToken,
       }).then((_) {}, onError: (Object _) {}),
     );
   }

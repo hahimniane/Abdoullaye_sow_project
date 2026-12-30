@@ -38,11 +38,13 @@ class FakeLaawolCallsApi implements LaawolCallsApi {
     required String businessId,
     required String source,
     String askToken = '',
+    String countryId = '',
   }) async {
     starts.add({
       'businessId': businessId,
       'source': source,
       'askToken': askToken,
+      'countryId': countryId,
     });
     final error = startError;
     if (error != null) throw error;
@@ -87,12 +89,14 @@ class FakeLaawolCallsApi implements LaawolCallsApi {
     required String kind,
     required String source,
     String askToken = '',
+    String countryId = '',
   }) {
     taps.add({
       'businessId': businessId,
       'kind': kind,
       'source': source,
       'askToken': askToken,
+      'countryId': countryId,
     });
   }
 

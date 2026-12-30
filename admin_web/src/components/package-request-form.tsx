@@ -2652,6 +2652,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
               businessName={row.businessName}
               callsEnabled={callsEnabled}
               country={compareCountry}
+              countryId={row.option.country?.id}
               lang={lang}
               phone={row.option.businessPhone}
               phoneE164={row.option.businessPhoneE164}

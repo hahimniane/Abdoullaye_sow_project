@@ -1830,6 +1830,9 @@ class _ToUsRequestFormState extends State<ToUsRequestForm>
                     calls: LaawolCallSetup(
                       enabled: widget.answer.callsEnabled,
                       source: LaawolCallSource.compare,
+                      // The customer is in the origin country: its number
+                      // (docs/LAAWOL_CALLS.md "One number per country").
+                      countryId: option.origin.id,
                       countryName: localizedCountryNameById(
                         toUsCountryId,
                         'United States',

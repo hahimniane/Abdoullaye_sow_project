@@ -277,6 +277,7 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
             businessId: widget.target.businessId,
             source: widget.target.source,
             askToken: widget.target.askToken,
+            countryId: widget.target.countryId,
           )
           .timeout(widget.startTimeout);
     } catch (error) {
@@ -437,6 +438,7 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
       kind: LaawolTapKind.whatsApp,
       source: widget.target.source,
       askToken: widget.target.askToken,
+      countryId: widget.target.countryId,
     );
     final l10n = AppLocalizations.of(context)!;
     var opened = false;

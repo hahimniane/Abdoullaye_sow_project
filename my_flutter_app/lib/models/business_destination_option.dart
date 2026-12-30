@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../services/business_phone.dart' show destinationRowPhone;
 import '../services/freight_categories.dart';
 import '../services/freight_coverage.dart';
 import '../utils/callable_data.dart';
@@ -287,8 +288,10 @@ class BusinessDestinationOption {
       id: '${businessId}_${doc.id}',
       businessId: businessId,
       businessName: businessName,
-      businessPhone:
-          data['businessPhone'] as String? ?? business['phone'] as String?,
+      // The number for this country first (docs/BUSINESS_NUMBERS.md "One
+      // number per country"), as the server's rows: Keren's Guinea and Côte
+      // d'Ivoire customers each get their own.
+      businessPhone: destinationRowPhone(doc.id, data, business),
       businessEmail:
           data['businessEmail'] as String? ?? business['email'] as String?,
       businessWebsite:

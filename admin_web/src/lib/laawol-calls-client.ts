@@ -8,7 +8,7 @@ import { ref, uploadBytes } from "firebase/storage";
 
 import { auth, functions, storage } from "@/lib/firebase";
 import type { CallDeps, VoiceDeviceLike } from "@/lib/laawol-call-controller";
-import { readCallsPage, readStartAnswer, voiceMessagePath, type CallSource, type ContactTapKind, type LaawolCallsPage, type StartCallAnswer } from "@/lib/laawol-calls";
+import { callTargetPayload, readCallsPage, readStartAnswer, voiceMessagePath, type CallTarget, type ContactTapKind, type LaawolCallsPage, type StartCallAnswer } from "@/lib/laawol-calls";
 
 const CALL_TIMEOUT_MS = 20_000;
 
@@ -17,15 +17,11 @@ async function callable<T>(name: string, data: Record<string, unknown>, timeout 
   return response.data;
 }
 
-export type CallTarget = { businessId: string; askToken?: string; source: CallSource };
-
-function targetPayload(target: CallTarget): Record<string, unknown> {
-  return { businessId: target.businessId, source: target.source, ...(target.askToken ? { askToken: target.askToken } : {}) };
-}
+export type { CallTarget };
 
 /** `startLaawolCall`: the call's id, a Voice token and how long it may last. Throws the server's refusal. */
 export async function startLaawolCall(target: CallTarget): Promise<StartCallAnswer> {
-  const answer = readStartAnswer(await callable<unknown>("startLaawolCall", targetPayload(target)));
+  const answer = readStartAnswer(await callable<unknown>("startLaawolCall", callTargetPayload(target)));
   if (!answer) throw Object.assign(new Error("bad-answer"), { code: "functions/internal" });
   return answer;
 }
@@ -50,7 +46,7 @@ export async function sendLaawolCallVoice(callId: string, file: Blob): Promise<v
 /** `logBusinessContactTap`: fire-and-forget. Never waited on, never shows an error. */
 export function logBusinessContactTap(target: CallTarget & { kind: ContactTapKind }): void {
   try {
-    void callable<unknown>("logBusinessContactTap", { ...targetPayload(target), kind: target.kind }, 10_000).catch(() => undefined);
+    void callable<unknown>("logBusinessContactTap", { ...callTargetPayload(target), kind: target.kind }, 10_000).catch(() => undefined);
   } catch {
     // A tap is only counted; nothing to tell the customer.
   }

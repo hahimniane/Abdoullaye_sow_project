@@ -170,6 +170,30 @@ export function showsLaawolCall(callsEnabled: boolean | undefined, phoneE164: un
   return callsEnabled === true && dialHref(phoneE164) !== null;
 }
 
+/** Which company a call or contact tap is for: the caller's own ask, else the row's country (docs/LAAWOL_CALLS.md). */
+export type CallTarget = { businessId: string; askToken?: string; countryId?: string; source: CallSource };
+
+/**
+ * The callables' data for one target. `countryId` (the row's destination id; the origin on a Guinea -> USA row)
+ * lets a call made before any request ring the company's number for that country ("One number per country");
+ * the server uses the ask's country first when there is one.
+ */
+export function callTargetPayload(target: CallTarget): Record<string, unknown> {
+  const countryId = String(target.countryId ?? "").trim();
+  return {
+    businessId: target.businessId,
+    source: target.source,
+    ...(target.askToken ? { askToken: target.askToken } : {}),
+    ...(countryId ? { countryId } : {}),
+  };
+}
+
+/** The target a call button builds from its props: only the fields it has. */
+export function callTargetOf(businessId: string, source: CallSource, askToken?: string, countryId?: string): CallTarget {
+  const country = String(countryId ?? "").trim();
+  return { businessId, source, ...(askToken ? { askToken } : {}), ...(country ? { countryId: country } : {}) };
+}
+
 // ---------------------------------------------------------------------------
 // Timer, minutes, dates
 // ---------------------------------------------------------------------------

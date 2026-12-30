@@ -294,8 +294,13 @@ in `laawol_calls.js`, unit-tested in `test/laawol-calls.test.js`. Test mode
 still rings `testRingTo`. The call screen shows no number, so nothing else
 changes there.
 
-Clients today send no `countryId`, so a call from the compare step or a
-company's own page (no ask yet) rings the main phone even when the row it
-came from shows the country's number; sending the row's `country.id` (the
-origin on Guinea -> USA rows) as `countryId` closes that, website and app
-together.
+Clients send the row's country as `countryId` on Call free and contact taps
+made before any request (website `LaawolCallButtons` `countryId` prop via
+`callTargetPayload` in `lib/laawol-calls.ts`; app `LaawolCallSetup.countryId`
+via `laawolCallPayload` in `lib/services/laawol_calls.dart`): the compare
+rows send the destination id, the Guinea -> USA rows the origin id. Screens
+with an ask send its token only (the ask decides). A screen with no country
+sends none and rings the main phone. The app's Firestore fallback rows
+(`BusinessDestinationOption.fromFirestoreData`) read `countryPhones` for the
+row's destination too (`destinationRowPhone`, same matching as
+`countryIso`).
