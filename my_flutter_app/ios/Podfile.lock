@@ -1614,8 +1614,15 @@ PODS:
     - StripeUICore (= 25.17.0)
   - StripeUICore (25.17.0):
     - StripeCore (= 25.17.0)
+  - twilio_voice (0.0.1):
+    - Flutter
+    - TwilioVoice (~> 6.13.6)
+  - TwilioVoice (6.13.8)
   - url_launcher_ios (0.0.1):
     - Flutter
+  - video_player_avfoundation (0.0.1):
+    - Flutter
+    - FlutterMacOS
   - webview_flutter_wkwebview (0.0.1):
     - Flutter
     - FlutterMacOS
@@ -1652,7 +1659,9 @@ DEPENDENCIES:
   - shared_preferences_foundation (from `.symlinks/plugins/shared_preferences_foundation/darwin`)
   - sign_in_with_apple (from `.symlinks/plugins/sign_in_with_apple/darwin`)
   - stripe_ios (from `.symlinks/plugins/stripe_ios/ios`)
+  - twilio_voice (from `.symlinks/plugins/twilio_voice/ios`)
   - url_launcher_ios (from `.symlinks/plugins/url_launcher_ios/ios`)
+  - video_player_avfoundation (from `.symlinks/plugins/video_player_avfoundation/darwin`)
   - webview_flutter_wkwebview (from `.symlinks/plugins/webview_flutter_wkwebview/darwin`)
 
 SPEC REPOS:
@@ -1703,6 +1712,7 @@ SPEC REPOS:
     - StripePaymentSheet
     - StripePaymentsUI
     - StripeUICore
+    - TwilioVoice
 
 EXTERNAL SOURCES:
   app_links:
@@ -1767,8 +1777,12 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/sign_in_with_apple/darwin"
   stripe_ios:
     :path: ".symlinks/plugins/stripe_ios/ios"
+  twilio_voice:
+    :path: ".symlinks/plugins/twilio_voice/ios"
   url_launcher_ios:
     :path: ".symlinks/plugins/url_launcher_ios/ios"
+  video_player_avfoundation:
+    :path: ".symlinks/plugins/video_player_avfoundation/darwin"
   webview_flutter_wkwebview:
     :path: ".symlinks/plugins/webview_flutter_wkwebview/darwin"
 
@@ -1850,7 +1864,10 @@ SPEC CHECKSUMS:
   StripePaymentSheet: 11fe4afb439379bf905a09d99d99b80a6fac5cf1
   StripePaymentsUI: c0e4426ec5aeaaedf3e4f32d30b77c4ef6e3dafa
   StripeUICore: 124b860ab571114c2dec947d7b66a11e0d3238b6
+  twilio_voice: 8b9e143fd70d40113292e0d26b31e3b20ad6fa24
+  TwilioVoice: 641892c930605e703f5d7f49f0ecf5c1fa3dc118
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
+  video_player_avfoundation: 3453f792138786248960ca029747fcd9f318ef52
   webview_flutter_wkwebview: 8ebf4fded22593026f7dbff1fbff31ea98573c8d
 
 PODFILE CHECKSUM: cdd106a559a1d8d35b9be2c5cd45987132b72156
