@@ -8,6 +8,7 @@
 /// editor keeps checking and sending the items one by one.
 library;
 
+import '../utils/money_input.dart' show parseMoneyCents;
 import 'estimate_row_price.dart';
 import 'package_requests.dart';
 
@@ -211,6 +212,11 @@ const moreOptionsErrorCodes = <String>{
   'normal_price_below',
 };
 
+/// "Needs your price" and the amber border (contract §1.4): a quoted row
+/// (no price-list price) whose box holds no price above \$0 yet.
+bool rowNeedsPrice({required bool quoted, required String typed}) =>
+    quoted && (parseMoneyCents(typed) ?? 0) <= 0;
+
 /// "More options" opens by itself when one of its fields already holds a
 /// value (sent before, or the business's own setting) or an error.
 bool moreOptionsOpenAtStart({
@@ -220,7 +226,6 @@ bool moreOptionsOpenAtStart({
   String pickupFee = '',
   String note = '',
   bool scheduleChanged = false,
-  bool transitError = false,
   Iterable<String> errors = const [],
   Iterable<String> missing = const [],
   Iterable<String> invalid = const [],
@@ -231,7 +236,6 @@ bool moreOptionsOpenAtStart({
     pickupFee.trim().isNotEmpty ||
     note.trim().isNotEmpty ||
     scheduleChanged ||
-    transitError ||
     errors.any(moreOptionsErrorCodes.contains) ||
     missing.contains('total') ||
     invalid.any((code) => code == 'total' || code.startsWith('normal:'));
@@ -247,8 +251,7 @@ PriceProgress priceProgressOf(PackageRequest request) {
         ? PriceProgress.paid
         : PriceProgress.theyPay;
   }
-  if (request.status == requestStatusEstimateSent &&
-      request.estimate != null) {
+  if (request.status == requestStatusEstimateSent && request.estimate != null) {
     return PriceProgress.theyChoose;
   }
   return PriceProgress.none;

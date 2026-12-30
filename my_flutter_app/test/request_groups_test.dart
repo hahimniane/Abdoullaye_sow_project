@@ -30,6 +30,15 @@ List<List<String>> _ids(List<RequestGroup> groups) => [
 ];
 
 void main() {
+  test('rowNeedsPrice: a quoted row until a price above \$0', () {
+    expect(rowNeedsPrice(quoted: true, typed: ''), isTrue);
+    expect(rowNeedsPrice(quoted: true, typed: '0'), isTrue);
+    expect(rowNeedsPrice(quoted: true, typed: '0.00'), isTrue);
+    expect(rowNeedsPrice(quoted: true, typed: '0.01'), isFalse);
+    expect(rowNeedsPrice(quoted: true, typed: '60'), isFalse);
+    expect(rowNeedsPrice(quoted: false, typed: ''), isFalse);
+  });
+
   group('groupRequestPieces', () {
     test('identical items make one row, in the order of the items', () {
       final pieces = [
@@ -243,7 +252,6 @@ void main() {
       expect(moreOptionsOpenAtStart(pickupFee: '10'), isTrue);
       expect(moreOptionsOpenAtStart(note: 'Hi'), isTrue);
       expect(moreOptionsOpenAtStart(scheduleChanged: true), isTrue);
-      expect(moreOptionsOpenAtStart(transitError: true), isTrue);
       expect(moreOptionsOpenAtStart(errors: ['text_too_long']), isTrue);
       expect(moreOptionsOpenAtStart(missing: ['total']), isTrue);
       expect(moreOptionsOpenAtStart(invalid: ['normal:p1']), isTrue);

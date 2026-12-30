@@ -732,10 +732,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     }
     if (widget.arriveSource != null && _transit == null) {
       AppHaptics.refuse();
-      setState(() {
-        _transitError = true;
-        _moreOpen = true;
-      });
+      setState(() => _transitError = true);
       showErrorSnackBar(context, l10n.abArrivesRequired);
       return;
     }
@@ -1300,7 +1297,6 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       errors: _errors,
       missing: _missing,
       invalid: _invalid,
-      transitError: _transitError,
     )) {
       _moreOpen = true;
     }
@@ -1588,6 +1584,30 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           kgScope: kgScope,
           kgActive: kgActive,
         ),
+      // Required, so never under More options: just above the bottom bar,
+      // as on the website (docs/BUSINESS_REQUEST_SIMPLE.md).
+      if (request.isOpen && !request.isCardOrder) ...[
+        const SizedBox(height: AppSpacing.md),
+        ArriveInAboutField(
+          key: const Key('estimate-arrive'),
+          mode: _arriveMode(request),
+          transit: _transit,
+          today: _today,
+          neededBy: request.neededBy,
+          canMeetValue: _canMeet,
+          enabled: editing && _busy.isEmpty,
+          showError: _transitError,
+          onTransit: (t) => setState(() {
+            _transit = t;
+            _transitError = false;
+            _guessCanMeet();
+          }),
+          onCanMeet: (c) => setState(() {
+            _canMeet = c;
+            _canMeetTouched = true;
+          }),
+        ),
+      ],
     ];
   }
 
@@ -1992,26 +2012,6 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             ),
           ),
       ],
-      const SizedBox(height: AppSpacing.md),
-      if (request.isOpen && !request.isCardOrder)
-        ArriveInAboutField(
-          mode: _arriveMode(request),
-          transit: _transit,
-          today: _today,
-          neededBy: request.neededBy,
-          canMeetValue: _canMeet,
-          enabled: enabled,
-          showError: _transitError,
-          onTransit: (t) => setState(() {
-            _transit = t;
-            _transitError = false;
-            _guessCanMeet();
-          }),
-          onCanMeet: (c) => setState(() {
-            _canMeet = c;
-            _canMeetTouched = true;
-          }),
-        ),
       const SizedBox(height: AppSpacing.md),
       TextField(
         key: const Key('estimate-note'),
@@ -3155,7 +3155,9 @@ class _MoneyField extends StatelessWidget {
     if (!warn) return _field(false);
     return ListenableBuilder(
       listenable: controller,
-      builder: (context, _) => _field(controller.text.trim().isEmpty),
+      // Amber only while no price above \$0 is typed.
+      builder: (context, _) =>
+          _field(rowNeedsPrice(quoted: true, typed: controller.text)),
     );
   }
 }
@@ -3303,7 +3305,7 @@ class _PiecePriceRow extends StatelessWidget {
       controller: controller,
       enabled: enabled,
       onChanged: onTyped,
-      // Quoted and still empty: an amber box (contract §1.4).
+      // Quoted and no price above 0 yet: an amber box (contract §1.4).
       warn: quoted,
       label: !many
           ? l10n.prqPriceField
@@ -3385,8 +3387,13 @@ class _PiecePriceRow extends StatelessWidget {
                         builder: (context, _) => _PriceTag(
                           listCents: listCents,
                           pieceId: piece.id,
-                          // "Needs your price" only while the box is empty.
-                          typed: oneTotal || controller.text.trim().isNotEmpty,
+                          // "Needs your price" only while no price above 0.
+                          typed:
+                              oneTotal ||
+                              !rowNeedsPrice(
+                                quoted: true,
+                                typed: controller.text,
+                              ),
                         ),
                       ),
                   ],

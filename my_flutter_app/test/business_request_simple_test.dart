@@ -216,6 +216,36 @@ void main() {
     });
   });
 
+  group('Needs your price', () {
+    bool amber(WidgetTester tester, String id) =>
+        tester
+            .widget<TextField>(find.byKey(Key('estimate-price:$id')))
+            .decoration!
+            .enabledBorder !=
+        null;
+
+    testWidgets('shows while empty or \$0, goes away at a price above 0', (
+      tester,
+    ) async {
+      await _open(tester, _req('new'));
+      final tag = find.byKey(const Key('estimate-needs-price:p1'));
+      expect(tag, findsOneWidget);
+      expect(amber(tester, 'p1'), isTrue);
+      await _type(tester, 'estimate-price:p1', '0');
+      expect(tag, findsOneWidget);
+      expect(amber(tester, 'p1'), isTrue);
+      await _type(tester, 'estimate-price:p1', '0.50');
+      expect(tag, findsNothing);
+      expect(amber(tester, 'p1'), isFalse);
+      // The other row is still empty: still amber.
+      expect(find.byKey(const Key('estimate-needs-price:p4')), findsOneWidget);
+      expect(amber(tester, 'p4'), isTrue);
+      await _type(tester, 'estimate-price:p1', '');
+      expect(tag, findsOneWidget);
+      expect(amber(tester, 'p1'), isTrue);
+    });
+  });
+
   group('More options', () {
     testWidgets('closed at first; the note and the history are inside', (
       tester,
@@ -229,6 +259,26 @@ void main() {
       expect(find.byKey(const Key('estimate-history')), findsOneWidget);
       expect(find.byKey(const Key('estimate-free-on')), findsOneWidget);
       expect(find.byKey(const Key('estimate-normal-on')), findsOneWidget);
+    });
+
+    testWidgets('a blank request starts closed; Arrives in about is on the '
+        'main screen', (tester) async {
+      await _open(tester, _req('new'));
+      expect(find.byKey(const Key('estimate-note')), findsNothing);
+      expect(find.byKey(const Key('estimate-arrive')), findsOneWidget);
+    });
+
+    testWidgets('once open it stays open: a typed then cleared note', (
+      tester,
+    ) async {
+      await _open(tester, _req('new'));
+      await _tap(tester, 'estimate-more');
+      await _type(tester, 'estimate-note', 'See you Saturday');
+      await _type(tester, 'estimate-price:p1', '60');
+      expect(find.byKey(const Key('estimate-note')), findsOneWidget);
+      await _type(tester, 'estimate-note', '');
+      await _type(tester, 'estimate-price:p4', '100');
+      expect(find.byKey(const Key('estimate-note')), findsOneWidget);
     });
 
     testWidgets('opens by itself when a note was sent before', (tester) async {
