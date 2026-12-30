@@ -326,7 +326,7 @@ void main() {
     Widget screen(FakePackageRequests fake) =>
         PackageAskScreen(token: 'ask_tok', service: fake, clock: () => server);
 
-    testWidgets('calls on: Call free first, then WhatsApp and Their number', (
+    testWidgets('calls on: one Call free in the app, Other ways closed', (
       tester,
     ) async {
       final api = FakeLaawolCallsApi();
@@ -335,20 +335,31 @@ void main() {
       await _pumpApp(tester, screen(fake), api: api, opened: opened);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('laawol-call:r-a')), findsOneWidget);
-      expect(find.text('Call free'), findsOneWidget);
-      expect(find.text('Through Laawol, from anywhere'), findsOneWidget);
-      expect(find.byKey(const Key('laawol-whatsapp:r-a')), findsOneWidget);
-      expect(find.byKey(const Key('laawol-number:r-a')), findsOneWidget);
+      expect(find.text('Call free in the app'), findsOneWidget);
+      expect(find.text('You pay nothing.'), findsOneWidget);
+      expect(find.text('Other ways'), findsOneWidget);
+      // Other ways starts closed: no WhatsApp, no number, no cost line.
+      expect(find.byKey(const Key('laawol-other-ways:r-a')), findsOneWidget);
+      expect(find.byKey(const Key('laawol-reveal:r-a')), findsNothing);
+      expect(find.byKey(const Key('laawol-whatsapp:r-a')), findsNothing);
+      expect(find.text('Calls from outside the US cost money.'), findsNothing);
       // Today's line is replaced, and the number stays hidden until asked.
       expect(find.byKey(const Key('business-call:r-a')), findsNothing);
       expect(find.text(_phone), findsNothing);
+      // The old long lines are gone.
+      expect(find.textContaining('I found you on Laawol'), findsNothing);
+      expect(find.textContaining('Through Laawol'), findsNothing);
+      expect(find.text('Their number'), findsNothing);
 
+      await _tap(tester, 'laawol-other-ways:r-a');
+      expect(find.text(_phone), findsOneWidget);
       await _tap(tester, 'laawol-whatsapp:r-a');
       expect(
         opened.single.queryParameters['text'],
         'Hi, I found you on Laawol. I want to send a package to Guinea.',
       );
-      expect(api.taps.single, {
+      expect(api.taps.map((t) => t['kind']), ['number', 'whatsapp']);
+      expect(api.taps.last, {
         'businessId': 'a',
         'kind': 'whatsapp',
         'source': 'offer',
@@ -423,15 +434,18 @@ void main() {
       await _pumpApp(tester, screen(fake), lang: 'fr', width: 320);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('laawol-call:chosen')), findsOneWidget);
-      expect(find.text('Appel gratuit'), findsWidgets);
-      expect(find.text("Par Laawol, depuis n'importe où"), findsWidgets);
-      expect(find.text('Leur numéro'), findsWidgets);
+      expect(find.text("Appel gratuit dans l'app"), findsWidgets);
+      expect(find.text('Vous ne payez rien.'), findsWidgets);
+      expect(find.text('Autres moyens'), findsWidgets);
+      await _tap(tester, 'laawol-other-ways:chosen');
+      expect(find.byKey(const Key('laawol-whatsapp:chosen')), findsOneWidget);
+      expect(find.text("Hors des États-Unis, l'appel est payant."), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
 
   // -------------------------------------------------------------------------
-  group('compare row and Their number', () {
+  group('compare row and Other ways', () {
     RequestOption option() => RequestOption.fromMap({
       'businessId': 'nensona',
       'businessName': 'Nensona',
@@ -483,7 +497,7 @@ void main() {
     );
 
     for (final lang in ['en', 'fr']) {
-      testWidgets('[$lang] Need an answer now? - no tap ticks the row', (
+      testWidgets('[$lang] Call free + Other ways - no tap ticks the row', (
         tester,
       ) async {
         final l10n = lang == 'fr' ? _fr : _en;
@@ -498,16 +512,24 @@ void main() {
           api: api,
           opened: opened,
         );
-        expect(find.text(l10n.lwcNeedAnswerNow), findsOneWidget);
-        expect(find.text(l10n.lwcSendFirstTip), findsOneWidget);
         expect(find.text(l10n.lwcCallFree), findsOneWidget);
+        expect(find.text(l10n.lwcOtherWays), findsOneWidget);
+        // A row has no sub-line under the button.
+        expect(find.text(l10n.lwcYouPayNothing), findsNothing);
+        // Closed by default: no WhatsApp, number or cost line.
+        expect(find.byKey(const Key('laawol-reveal:nensona')), findsNothing);
+        expect(find.byKey(const Key('laawol-whatsapp:nensona')), findsNothing);
+        expect(find.text(_phone), findsNothing);
+        expect(find.text(l10n.lwcOutsideUsCost), findsNothing);
 
-        // Their number: the number, Dial, the warning and what to say.
-        await _tap(tester, 'laawol-number:nensona');
+        // Other ways: WhatsApp, the number with Dial, one short line.
+        await _tap(tester, 'laawol-other-ways:nensona');
         expect(find.byKey(const Key('laawol-reveal:nensona')), findsOneWidget);
+        expect(find.byKey(const Key('laawol-whatsapp:nensona')), findsOneWidget);
         expect(find.text(_phone), findsOneWidget);
-        expect(find.text(l10n.lwcIntlWarning), findsOneWidget);
-        expect(find.text(l10n.lwcSayFoundYou), findsOneWidget);
+        expect(find.text(l10n.lwcOutsideUsCost), findsOneWidget);
+        // Not "Say: I found you on Laawol" any more.
+        expect(find.textContaining('Laawol'), findsNothing);
         await _tap(tester, 'laawol-dial:nensona');
         await _tap(tester, 'laawol-whatsapp:nensona');
         expect(opened.first.toString(), 'tel:$_e164');
@@ -523,8 +545,8 @@ void main() {
 
         // None of them ticked the row.
         expect(ticked.value, isFalse);
-        // Closing Their number again hides it.
-        await _tap(tester, 'laawol-number:nensona');
+        // Tapping Other ways again closes it.
+        await _tap(tester, 'laawol-other-ways:nensona');
         expect(find.byKey(const Key('laawol-reveal:nensona')), findsNothing);
         expect(ticked.value, isFalse);
         expect(tester.takeException(), isNull);

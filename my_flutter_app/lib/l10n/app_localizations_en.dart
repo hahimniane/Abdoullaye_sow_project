@@ -28873,23 +28873,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get lwcCallFree => 'Call free';
+  String get lwcCallFree => 'Call free in the app';
 
   @override
-  String get lwcThroughLaawol => 'Through Laawol, from anywhere';
+  String get lwcYouPayNothing => 'You pay nothing.';
 
   @override
-  String get lwcTheirNumber => 'Their number';
+  String get lwcOtherWays => 'Other ways';
+
+  @override
+  String get lwcOutsideUsCost => 'Calls from outside the US cost money.';
 
   @override
   String get lwcDial => 'Dial';
-
-  @override
-  String get lwcIntlWarning =>
-      'Outside the US this is an international call and costs you money. Call free costs nothing.';
-
-  @override
-  String get lwcSayFoundYou => 'Say: \"I found you on Laawol.\"';
 
   @override
   String lwcWaHelloCountry(String country) {
@@ -28898,13 +28894,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lwcWaHello => 'Hi, I found you on Laawol.';
-
-  @override
-  String get lwcNeedAnswerNow => 'Need an answer now?';
-
-  @override
-  String get lwcSendFirstTip =>
-      'Send the package first. The company sees your photos and gives a better price.';
 
   @override
   String get lwcConnecting => 'Connecting…';

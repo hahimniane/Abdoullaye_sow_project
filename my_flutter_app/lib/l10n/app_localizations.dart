@@ -48456,41 +48456,35 @@ abstract class AppLocalizations {
   /// **'WhatsApp {business}'**
   String bphWhatsAppBusiness(String business);
 
-  /// Calls through Laawol (docs/LAAWOL_CALLS.md): big teal button that calls the company free over the internet
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): big button that calls the company free over the internet
   ///
   /// In en, this message translates to:
-  /// **'Call free'**
+  /// **'Call free in the app'**
   String get lwcCallFree;
 
-  /// Calls through Laawol (docs/LAAWOL_CALLS.md): small line under Call free
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): small line under Call free in the app on a price card or the chosen company
   ///
   /// In en, this message translates to:
-  /// **'Through Laawol, from anywhere'**
-  String get lwcThroughLaawol;
+  /// **'You pay nothing.'**
+  String get lwcYouPayNothing;
 
-  /// Calls through Laawol (docs/LAAWOL_CALLS.md): button that shows the company's own phone number
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): quiet button under Call free in the app; opens WhatsApp and the company number
   ///
   /// In en, this message translates to:
-  /// **'Their number'**
-  String get lwcTheirNumber;
+  /// **'Other ways'**
+  String get lwcOtherWays;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): one short line under the company number in Other ways
+  ///
+  /// In en, this message translates to:
+  /// **'Calls from outside the US cost money.'**
+  String get lwcOutsideUsCost;
 
   /// Calls through Laawol (docs/LAAWOL_CALLS.md): button beside the company's number that opens the phone's dialer
   ///
   /// In en, this message translates to:
   /// **'Dial'**
   String get lwcDial;
-
-  /// Calls through Laawol (docs/LAAWOL_CALLS.md): warning box under the company's number
-  ///
-  /// In en, this message translates to:
-  /// **'Outside the US this is an international call and costs you money. Call free costs nothing.'**
-  String get lwcIntlWarning;
-
-  /// Calls through Laawol (docs/LAAWOL_CALLS.md): what to say when calling the company's own number
-  ///
-  /// In en, this message translates to:
-  /// **'Say: \"I found you on Laawol.\"'**
-  String get lwcSayFoundYou;
 
   /// Calls through Laawol (docs/LAAWOL_CALLS.md): prefilled WhatsApp message to the company
   ///
@@ -48503,18 +48497,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hi, I found you on Laawol.'**
   String get lwcWaHello;
-
-  /// Calls through Laawol (docs/LAAWOL_CALLS.md): small title over Call free / WhatsApp / Their number on a compare row
-  ///
-  /// In en, this message translates to:
-  /// **'Need an answer now?'**
-  String get lwcNeedAnswerNow;
-
-  /// Calls through Laawol (docs/LAAWOL_CALLS.md): tip under the call buttons on a compare row
-  ///
-  /// In en, this message translates to:
-  /// **'Send the package first. The company sees your photos and gives a better price.'**
-  String get lwcSendFirstTip;
 
   /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen state
   ///

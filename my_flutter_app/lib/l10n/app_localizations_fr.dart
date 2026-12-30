@@ -29292,23 +29292,19 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get lwcCallFree => 'Appel gratuit';
+  String get lwcCallFree => 'Appel gratuit dans l\'app';
 
   @override
-  String get lwcThroughLaawol => 'Par Laawol, depuis n\'importe où';
+  String get lwcYouPayNothing => 'Vous ne payez rien.';
 
   @override
-  String get lwcTheirNumber => 'Leur numéro';
+  String get lwcOtherWays => 'Autres moyens';
+
+  @override
+  String get lwcOutsideUsCost => 'Hors des États-Unis, l\'appel est payant.';
 
   @override
   String get lwcDial => 'Composer';
-
-  @override
-  String get lwcIntlWarning =>
-      'Hors des États-Unis, c\'est un appel international payant. L\'appel gratuit ne coûte rien.';
-
-  @override
-  String get lwcSayFoundYou => 'Dites : « Je vous ai trouvé sur Laawol. »';
 
   @override
   String lwcWaHelloCountry(String country) {
@@ -29317,13 +29313,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get lwcWaHello => 'Bonjour, je vous ai trouvé sur Laawol.';
-
-  @override
-  String get lwcNeedAnswerNow => 'Besoin d\'une réponse maintenant ?';
-
-  @override
-  String get lwcSendFirstTip =>
-      'Envoyez d\'abord le colis. La société voit vos photos et donne un meilleur prix.';
 
   @override
   String get lwcConnecting => 'Connexion…';

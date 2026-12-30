@@ -249,11 +249,12 @@ String _customerPhone(BuildContext context) {
   }
 }
 
-/// A company's contact when calls are on: **Call free** first (through
-/// Laawol, from anywhere), then WhatsApp and Their number. On a price card
-/// or the chosen company it is a big button ([compact] false); on a
-/// compare row a small row under "Need an answer now?" with the tip to send
-/// the package first ([compact] true).
+/// A company's contact when calls are on: ONE big **Call free in the app**
+/// (through Laawol, from anywhere), and under it a quiet **Other ways** that
+/// opens WhatsApp and the company's own number with Dial. Other ways is
+/// closed every time the block appears. On a price card or the chosen company
+/// ([compact] false) the button carries "You pay nothing."; on a compare row
+/// ([compact] true) it is smaller with no sub-line.
 ///
 /// With calls off ([calls] null or not enabled, or the server said
 /// `calls_off` at a tap) it is today's [BusinessPhoneLine], unchanged.
@@ -272,8 +273,9 @@ class BusinessContactActions extends StatefulWidget {
     this.openLink,
   });
 
-  /// Names the keys: `laawol-call:<keyId>`, `laawol-whatsapp:<keyId>`,
-  /// `laawol-number:<keyId>`, `laawol-dial:<keyId>`, and today's
+  /// Names the keys: `laawol-call:<keyId>`, `laawol-other-ways:<keyId>`,
+  /// `laawol-reveal:<keyId>`, `laawol-whatsapp:<keyId>`,
+  /// `laawol-number-text:<keyId>`, `laawol-dial:<keyId>`, and today's
   /// `business-*:<keyId>`.
   final String keyId;
   final String businessId;
@@ -359,7 +361,9 @@ class _BusinessContactActionsState extends State<BusinessContactActions> {
     }
   }
 
-  void _toggleNumber() {
+  /// Other ways: opening it logs `number` (what the company's own number
+  /// used to log); closing it logs nothing.
+  void _toggleOtherWays() {
     AppHaptics.selection();
     if (!_revealed) _log(LaawolTapKind.number);
     setState(() => _revealed = !_revealed);
@@ -385,109 +389,55 @@ class _BusinessContactActionsState extends State<BusinessContactActions> {
     final l10n = AppLocalizations.of(context)!;
     final whatsApp = _whatsApp(l10n);
     final id = widget.keyId;
-    final whatsAppButton = whatsApp == null
-        ? null
-        : LaawolSecondaryButton(
-            key: Key('laawol-whatsapp:$id'),
-            icon: Icons.chat_outlined,
-            label: l10n.pkgWhatsApp,
-            height: widget.compact ? 44 : 48,
-            semanticsLabel: widget.businessName.isEmpty
-                ? null
-                : l10n.bphWhatsAppBusiness(widget.businessName),
-            onTap: () {
-              _log(LaawolTapKind.whatsApp);
-              unawaited(_open(whatsApp));
-            },
-          );
-    final numberButton = LaawolSecondaryButton(
-      key: Key('laawol-number:$id'),
-      icon: Icons.phone_outlined,
-      label: l10n.lwcTheirNumber,
-      height: widget.compact ? 44 : 48,
-      onTap: _toggleNumber,
+    final compact = widget.compact;
+    final otherWays = _OtherWaysButton(
+      key: Key('laawol-other-ways:$id'),
+      open: _revealed,
+      onTap: _toggleOtherWays,
     );
     final reveal = _revealed
-        ? _NumberReveal(
+        ? _OtherWays(
             keyId: id,
             display: number.display,
+            compact: compact,
+            whatsAppLabel: widget.businessName.isEmpty
+                ? null
+                : l10n.bphWhatsAppBusiness(widget.businessName),
+            onWhatsApp: whatsApp == null
+                ? null
+                : () {
+                    _log(LaawolTapKind.whatsApp);
+                    unawaited(_open(whatsApp));
+                  },
             onDial: () {
               _log(LaawolTapKind.tel);
               unawaited(_open(number.call));
             },
           )
         : null;
+    final callButton = LaawolPrimaryButton(
+      key: Key('laawol-call:$id'),
+      icon: Icons.call,
+      label: l10n.lwcCallFree,
+      subtitle: compact ? null : l10n.lwcYouPayNothing,
+      height: compact ? 48 : 60,
+      busy: _calling,
+      onTap: _calling ? null : () => _callFree(l10n),
+    );
 
-    if (widget.compact) {
-      return Padding(
-        key: Key('laawol-row:$id'),
-        padding: const EdgeInsets.only(top: AppSpacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.lwcNeedAnswerNow,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.ink,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                LaawolPrimaryButton(
-                  key: Key('laawol-call:$id'),
-                  icon: Icons.call,
-                  label: l10n.lwcCallFree,
-                  height: 44,
-                  busy: _calling,
-                  onTap: _calling ? null : () => _callFree(l10n),
-                ),
-                ?whatsAppButton,
-                numberButton,
-              ],
-            ),
-            ?reveal,
-            const SizedBox(height: 6),
-            Text(
-              l10n.lwcSendFirstTip,
-              key: Key('laawol-tip:$id'),
-              style: const TextStyle(
-                fontSize: 12.5,
-                height: 1.3,
-                color: AppColors.muted,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
     return Padding(
-      key: Key('laawol-card:$id'),
-      padding: const EdgeInsets.only(top: AppSpacing.md),
+      key: Key(compact ? 'laawol-row:$id' : 'laawol-card:$id'),
+      padding: EdgeInsets.only(top: compact ? AppSpacing.sm : AppSpacing.md),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: compact
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.stretch,
         children: [
-          LaawolPrimaryButton(
-            key: Key('laawol-call:$id'),
-            icon: Icons.call,
-            label: l10n.lwcCallFree,
-            subtitle: l10n.lwcThroughLaawol,
-            busy: _calling,
-            onTap: _calling ? null : () => _callFree(l10n),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              if (whatsAppButton != null) ...[
-                Expanded(child: whatsAppButton),
-                const SizedBox(width: AppSpacing.sm),
-              ],
-              Expanded(child: numberButton),
-            ],
+          callButton,
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: compact ? Alignment.centerLeft : Alignment.center,
+            child: otherWays,
           ),
           ?reveal,
         ],
@@ -496,28 +446,98 @@ class _BusinessContactActionsState extends State<BusinessContactActions> {
   }
 }
 
-/// "Their number": the number with Dial, the international-call warning
-/// and what to say.
-class _NumberReveal extends StatelessWidget {
-  const _NumberReveal({
-    required this.keyId,
-    required this.display,
-    required this.onDial,
-  });
+/// The quiet "Other ways" text button with its chevron, 44 high.
+class _OtherWaysButton extends StatelessWidget {
+  const _OtherWaysButton({super.key, required this.open, required this.onTap});
 
-  final String keyId;
-  final String display;
-  final VoidCallback onDial;
+  final bool open;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: l10n.lwcOtherWays,
+      excludeSemantics: true,
+      child: PressableScale(
+        onTap: onTap,
+        scale: 0.97,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  l10n.lwcOtherWays,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                open ? Icons.expand_less : Icons.expand_more,
+                size: 20,
+                color: AppColors.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What Other ways opens: WhatsApp (prefilled), the company's number with
+/// Dial, and one short line that outside calls cost money.
+class _OtherWays extends StatelessWidget {
+  const _OtherWays({
+    required this.keyId,
+    required this.display,
+    required this.compact,
+    required this.onWhatsApp,
+    required this.onDial,
+    this.whatsAppLabel,
+  });
+
+  final String keyId;
+  final String display;
+  final bool compact;
+
+  /// Null without a +E.164 number: no WhatsApp button.
+  final VoidCallback? onWhatsApp;
+  final VoidCallback onDial;
+  final String? whatsAppLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final height = compact ? 44.0 : 48.0;
     return Padding(
       key: Key('laawol-reveal:$keyId'),
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (onWhatsApp != null) ...[
+            LaawolSecondaryButton(
+              key: Key('laawol-whatsapp:$keyId'),
+              icon: Icons.chat_outlined,
+              label: l10n.pkgWhatsApp,
+              height: height,
+              semanticsLabel: whatsAppLabel,
+              onTap: onWhatsApp,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           Row(
             children: [
               Expanded(
@@ -531,6 +551,7 @@ class _NumberReveal extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: AppSpacing.sm),
               LaawolSecondaryButton(
                 key: Key('laawol-dial:$keyId'),
                 icon: Icons.dialpad,
@@ -540,37 +561,14 @@ class _NumberReveal extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            key: Key('laawol-warning:$keyId'),
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: LaawolCallColors.warnBg,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.lwcIntlWarning,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    height: 1.35,
-                    color: LaawolCallColors.warnText,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l10n.lwcSayFoundYou,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    height: 1.35,
-                    fontWeight: FontWeight.w700,
-                    color: LaawolCallColors.warnText,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 6),
+          Text(
+            l10n.lwcOutsideUsCost,
+            key: Key('laawol-cost-note:$keyId'),
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.3,
+              color: AppColors.muted,
             ),
           ),
         ],
