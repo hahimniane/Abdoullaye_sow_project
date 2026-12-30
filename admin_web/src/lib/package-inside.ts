@@ -138,6 +138,21 @@ export function cleanModel(typed: unknown): string {
 }
 
 /**
+ * What an air package holds, named from the pictures tapped: "Phone (iPhone 13 Pro), Clothes". A device
+ * says its brand or model when typed; the "other" picture says the words typed. "" when nothing is picked.
+ * The review's "What they will see" and the photo reminder both read it (never fork it); the app's twin is
+ * InsideDraft.names (my_flutter_app/lib/services/package_inside.dart).
+ */
+export function insidePicksName(inside: InsideDraft | undefined, lang: "en" | "fr"): string {
+  if (!inside) return "";
+  return inside.picks.map((id) => {
+    if (id === "other") return inside.otherText.trim() || INSIDE_LABELS.other[lang];
+    const which = cleanModel((inside.model as Record<string, string> | undefined)?.[id]);
+    return which ? `${INSIDE_LABELS[id][lang]} (${which})` : INSIDE_LABELS[id][lang];
+  }).join(", ");
+}
+
+/**
  * Whether the "model" is only the price again ("1300" under a phone bought for $1,300): the old app's free box
  * (R-7GHKT, 2026-12-21). The server's modelIsPrice; read here too, for requests stored before it.
  */

@@ -385,7 +385,8 @@ export function askDeadlineText(ms: number, zone: string, lang: Lang): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
   try {
     return new Intl.DateTimeFormat(lang === "fr" ? "fr-FR" : "en-US", {
-      weekday: "short",
+      // French says the whole day ("avant le jeudi 31 déc."), never "avant le jeu." (12/30 tester).
+      weekday: lang === "fr" ? "long" : "short",
       month: "short",
       day: "numeric",
       // French shows 24-hour time: "02:08", never a bare "2:08" that reads as afternoon or night.
@@ -401,12 +402,12 @@ export function askDeadlineText(ms: number, zone: string, lang: Lang): string {
   }
 }
 
-/** "Sat, Dec 5" / "sam. 5 déc.". */
+/** "Sat, Dec 5" / "samedi 5 déc.". */
 export function askDayText(ms: number, zone: string, lang: Lang): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
   try {
     return new Intl.DateTimeFormat(lang === "fr" ? "fr-FR" : "en-US", {
-      weekday: "short",
+      weekday: lang === "fr" ? "long" : "short",
       month: "short",
       day: "numeric",
       ...(zone ? { timeZone: zone } : {}),
@@ -902,14 +903,14 @@ export function chosenSteps(name: string, lang: Lang): { title: string; text: st
   ];
 }
 
-/** "Businesses answer by Thu, Dec 17, 12:47 AM." / "Les entreprises répondent avant le jeu. 17 déc., 00:47." */
+/** "Businesses answer by Thu, Dec 17, 12:47 AM." / "Les entreprises répondent avant le jeudi 17 déc., 00:47." */
 export function answerByText(answerByMs: number, lang: Lang): string {
   const when = askDeadlineText(answerByMs, "", lang);
   if (!when) return "";
   return lang === "fr" ? `Les entreprises répondent avant le ${when}.` : `Businesses answer by ${when}.`;
 }
 
-/** "You can choose until Fri, Dec 18." / "Vous pouvez choisir jusqu’au ven. 18 déc." */
+/** "You can choose until Fri, Dec 18." / "Vous pouvez choisir jusqu’au vendredi 18 déc." */
 export function chooseUntilText(endsAtMs: number, lang: Lang): string {
   const day = askDayText(endsAtMs, "", lang);
   if (!day) return "";

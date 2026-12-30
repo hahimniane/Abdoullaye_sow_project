@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chooseFirstText, cleanOther, emptyCarFields, formMakes, formModels, formYears, isListed, typingOther } from "./car-form-lists.ts";
+import { readFileSync } from "node:fs";
+
+import { chooseFirstText, cleanOther, emptyCarFields, formMakes, formModels, formYears, isListed, showsOther, typingOther } from "./car-form-lists.ts";
 
 test("junk makes are hidden on the form and the common ones are added", () => {
   const makes = formMakes(["Toyota", "Wolseley", "Zil", "Packard", "Moskvitch", "Iran Khodro", "Hima (Huawei/Changan)", "Renault", "Honda"]);
@@ -46,4 +48,28 @@ test("the helper for a disabled list, both languages", () => {
   assert.equal(chooseFirstText("model", "fr"), "Choisissez d’abord la marque");
   assert.equal(chooseFirstText("year", "en"), "Choose the model first");
   assert.equal(chooseFirstText("year", "fr"), "Choisissez d’abord le modèle");
+});
+
+test("a restored draft keeps a listed make and model while the car list is still loading (12/30)", () => {
+  // Before the catalog loads the form offers only the extra makes: Toyota is not in it yet.
+  const loadingMakes = formMakes([]);
+  assert.equal(isListed("Toyota", loadingMakes), false);
+  assert.equal(showsOther("Toyota", loadingMakes, false, null), false, "never decide Other on an empty list");
+  assert.equal(showsOther("Corolla", [], false, null), false);
+  // Once loaded, the listed choice stays a choice; a typed one becomes Other with its text.
+  assert.equal(showsOther("Toyota", formMakes(["Toyota", "Honda"]), true, null), false);
+  assert.equal(showsOther("corolla", ["Camry", "Corolla"], true, null), false, "case does not matter");
+  assert.equal(showsOther("Lada", formMakes(["Toyota"]), true, null), true);
+  assert.equal(showsOther("", formMakes(["Toyota"]), true, null), false);
+  // The customer's own pick always wins.
+  assert.equal(showsOther("Toyota", formMakes(["Toyota"]), true, true), true);
+  assert.equal(showsOther("", [], false, true), true);
+  assert.equal(showsOther("Lada", formMakes(["Toyota"]), true, false), false);
+});
+
+test("the car card decides Other with showsOther, never in a first-render useState", () => {
+  const card = readFileSync(new URL("../components/car-line-card.tsx", import.meta.url), "utf8");
+  assert.match(card, /showsOther\(line\.make, makes, ready, pickedOtherMake\)/);
+  assert.match(card, /showsOther\(line\.model, models, ready, pickedOtherModel\)/);
+  assert.doesNotMatch(card, /useState\(\(\) => line\.(make|model)/);
 });

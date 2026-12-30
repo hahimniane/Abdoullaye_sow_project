@@ -7,7 +7,7 @@ import { canonicalMake, canonicalModel, getMakes, getModels, getYears, loadCarCa
 import { CAR_PHOTO_LIMIT, carDescription, cleanVin, vinProblem, type CarLine, type CarTransport } from "@/lib/package-cars";
 import { RequestPhotoStrip } from "@/components/request-photo-strip";
 import { useCarCatalog } from "@/lib/use-car-catalog";
-import { CAR_TEXT_MAX, OTHER_VALUE, chooseFirstText, cleanOther, emptyCarFields, formMakes, formModels, formYears, isListed, typingOther } from "@/lib/car-form-lists";
+import { CAR_TEXT_MAX, OTHER_VALUE, chooseFirstText, cleanOther, emptyCarFields, formMakes, formModels, formYears, showsOther, typingOther } from "@/lib/car-form-lists";
 import { currentWebLanguage } from "@/lib/language";
 
 type Props = {
@@ -47,9 +47,14 @@ export function CarLineCard({ line, disabled = false, errors = [], onChange, onR
   const lang = currentWebLanguage();
   const makes = formMakes(ready ? getMakes() : []);
   // A make or model that is not in the list (typed, or an older request's) shows as "Other" with its text.
-  const [otherMake, setOtherMake] = useState(() => line.make.trim() !== "" && !isListed(line.make, makes));
+  // Decided only once the lists are in (showsOther): a draft restored on a reload mounts this card before
+  // the catalog loads, and an empty list must not turn a listed "Toyota" into "Other". The customer's own
+  // pick (null until they touch the list) always wins.
+  const [pickedOtherMake, setOtherMake] = useState<boolean | null>(null);
+  const [pickedOtherModel, setOtherModel] = useState<boolean | null>(null);
+  const otherMake = showsOther(line.make, makes, ready, pickedOtherMake);
   const models = formModels(canonicalMake(line.make) || line.make, getModels(line.make));
-  const [otherModel, setOtherModel] = useState(() => line.model.trim() !== "" && !isListed(line.model, models));
+  const otherModel = showsOther(line.model, models, ready, pickedOtherModel);
   const years = formYears(new Date().getFullYear());
   const hasMake = line.make.trim() !== "" || otherMake;
   const hasModel = line.model.trim() !== "" || otherModel;

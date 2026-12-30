@@ -16135,6 +16135,14 @@ img.pkr-handoff-photo-pickup { object-position: 62% 50%; }
 .pkr-call-primary-words small { color: #ccfbf1; font-size: 12.5px; font-weight: 500; }
 .pkr-call-row .pkr-call-primary { min-height: 44px; padding: 0 14px; }
 .pkr-call-row .pkr-call-primary-words strong { font-size: 15px; }
+/* French on a compare row: "Appel gratuit dans l'app" stays on one line at 375 px (12/30 tester). The words
+   shrink with the row (11.8 = the words' width per pixel of font; 44 px = padding, icon and gap), 12-15 px.
+   English rows are untouched. */
+.pkr-call-row.pkr-call-fit { container-type: inline-size; }
+.pkr-call-row.pkr-call-fit .pkr-call-primary { gap: 6px; padding: 0 10px; }
+.pkr-call-row.pkr-call-fit .pkr-call-primary-words strong { font-size: 13px; font-size: clamp(11.5px, calc((100cqi - 44px) / 11.8), 15px); white-space: nowrap; }
+/* Narrower than a 360 px phone: two lines again rather than words past the button's edge. */
+@container (max-width: 179px) { .pkr-call-row.pkr-call-fit .pkr-call-primary-words strong { font-size: 13px; white-space: normal; } }
 .pkr-call-secondary {
   background: #ffffff;
   border: 1px solid #b8d7d3;

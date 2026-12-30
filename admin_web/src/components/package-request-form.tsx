@@ -72,6 +72,7 @@ import {
   pickupQuotePayloads,
   piecesCountText,
   pieceCount,
+  pieceSummaryLines,
   ratingText,
   setBarrelQuantity,
   sentView,
@@ -2879,6 +2880,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           <small>What they will see</small>
           <strong data-no-translate>{piecesCountText(pieceCount(draft.lines), lang)}</strong>
           {!namesHidden && <span data-no-translate>{countryLabel}</span>}
+          {pieceSummaryLines(draft.lines, lang).map((line, index) => (
+            <span data-no-translate key={`piece-${index}`}>{line}</span>
+          ))}
           {carSummaryLines(draft.lines, lang).map((line) => (
             <span data-no-translate key={line}>{line}</span>
           ))}

@@ -57,6 +57,17 @@ export function isListed(value: string, offered: readonly string[]): boolean {
   return target !== "" && offered.some((name) => name.toLowerCase() === target);
 }
 
+/**
+ * Whether a make / model field shows "Other (type it)". The customer's own pick (`picked`, null until they
+ * touch the list) wins. Otherwise a stored value is "Other" only once the lists have loaded and do not offer
+ * it: before then nothing can be told, and a draft restored on a reload must keep its listed "Toyota" /
+ * "Corolla" (12/30 bug: the card decided while the catalog was still empty and froze both as Other).
+ */
+export function showsOther(value: string, offered: readonly string[], listsReady: boolean, picked: boolean | null): boolean {
+  if (picked !== null) return picked;
+  return listsReady && String(value ?? "").trim() !== "" && !isListed(value, offered);
+}
+
 /** Which of a car's three fields are empty, for the red outline and the message of that field. */
 export function emptyCarFields(car: { make: string; model: string; year: string }): { make: boolean; model: boolean; year: boolean } {
   return { make: cleanOther(car.make) === "", model: cleanOther(car.model) === "", year: String(car.year ?? "").trim() === "" };

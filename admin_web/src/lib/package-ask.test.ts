@@ -13,6 +13,8 @@ import {
   answeredText,
   askAgainPayload,
   askDeadlineText,
+  askDayText,
+  answerByText,
   askLink,
   askQueryLink,
   askRefusal,
@@ -179,6 +181,13 @@ test("dates are US month-first and 12-hour in English", () => {
   // A French time before 10 keeps its zero: "2:08" alone could be day or night.
   assert.match(askDeadlineText(Date.parse("2026-12-04T07:08:00Z"), "America/New_York", "fr"), /, 02:08$/);
   assert.equal(askDeadlineText(0, "", "en"), "");
+  // French says the whole weekday: "avant le jeudi 31 déc.", never "avant le jeu." (12/30).
+  const thu = Date.parse("2026-12-31T17:00:00Z");
+  assert.match(askDeadlineText(thu, "America/New_York", "fr"), /^jeudi 31 déc\./);
+  assert.match(answerByText(thu, "fr"), /avant le jeudi 31 déc\./);
+  assert.doesNotMatch(answerByText(thu, "fr"), /\bjeu\./);
+  assert.match(askDayText(thu, "America/New_York", "fr"), /^jeudi 31 déc\.$/);
+  assert.equal(askDeadlineText(thu, "America/New_York", "en"), "Thu, Dec 31, 12:00 PM", "English keeps the short day");
   assert.equal(heldUntilText(Date.parse("2026-12-06T00:00:00.000Z") + 12 * 3_600_000, "en").startsWith("held until "), true);
   assert.match(endedText(ms, "en"), /^Ended /);
 });

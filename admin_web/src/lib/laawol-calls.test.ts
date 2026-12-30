@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { ATTRIBUTE_TRANSLATIONS, TEXT_TRANSLATIONS } from "./french-dom.ts";
@@ -217,4 +218,17 @@ test("a call before any request carries the row's country, so it rings that coun
   // With an ask the server uses the ask's country; the token is still sent.
   assert.deepEqual(callTargetPayload(callTargetOf("keren", "offer", "tok123")), { businessId: "keren", source: "offer", askToken: "tok123" });
   assert.deepEqual(callTargetPayload({ businessId: "keren", source: "compare", countryId: " guinea " }), { businessId: "keren", source: "compare", countryId: "guinea" });
+});
+
+test("French compare rows keep Appel gratuit dans l'app on one line; English rows are untouched (12/30)", () => {
+  const buttons = readFileSync(new URL("../components/laawol-call-buttons.tsx", import.meta.url), "utf8");
+  assert.match(buttons, /row && lang === "fr" \? " pkr-call-fit" : ""/);
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const rule = css.match(/\.pkr-call-row\.pkr-call-fit \.pkr-call-primary-words strong \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(rule, /white-space: nowrap/);
+  assert.match(rule, /clamp\(11\.5px, calc\(\(100cqi - 44px\) \/ 11\.8\), 15px\)/);
+  assert.match(css, /\.pkr-call-row\.pkr-call-fit \{ container-type: inline-size; \}/);
+  // The English row rule is the one it always was.
+  assert.match(css, /\.pkr-call-row \.pkr-call-primary-words strong \{ font-size: 15px; \}/);
+  assert.equal(CALL_WORDS.fr.callFree, "Appel gratuit dans l'app");
 });

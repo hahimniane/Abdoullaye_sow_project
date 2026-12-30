@@ -99,7 +99,7 @@ function CallButtons({ variant, businessId, businessName, phone, phoneE164, coun
   const onWhatsApp = () => logBusinessContactTap({ ...target, kind: "whatsapp" });
 
   return (
-    <span aria-label={businessName} className={`pkr-call pkr-call-${variant}`} data-no-translate onClick={keepInside} role="group">
+    <span aria-label={businessName} className={`pkr-call pkr-call-${variant}${row && lang === "fr" ? " pkr-call-fit" : ""}`} data-no-translate onClick={keepInside} role="group">
       <button className="pkr-call-primary" onClick={() => controller.call()} type="button">
         <PhoneCall aria-hidden="true" size={row ? 18 : 22} />
         <span className="pkr-call-primary-words">

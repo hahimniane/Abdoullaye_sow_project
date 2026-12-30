@@ -5,6 +5,7 @@ import test from "node:test";
 import { translateValue } from "./french-dom.ts";
 import {
   NO_FILTERS,
+  pieceSummaryLines,
   addOtherLine,
   addWeightLine,
   airOffered,
@@ -847,4 +848,23 @@ test("pickup: the left-out line shows only when a business was left out for not 
   assert.equal(pickupLeavesOutBusinesses([DALA, BRONX], { ...input, handoff: "bring_in" }), false);
   for (const lang of ["en", "fr"] as const) assert.doesNotMatch(pickupLeftOutText(lang).line + pickupLeftOutText(lang).action, /\d/);
   assert.equal(pickupLeftOutText("fr").action, "« Je le dépose sur place ».");
+});
+
+test("the review's What they will see names an air package's phone, not only 1 piece (12/30)", () => {
+  const phone = {
+    key: "p1", type: "other" as const, kind: "other" as const, description: "", photos: [],
+    inside: { picks: ["phone" as const], counts: {}, paid: { phone: "900" }, model: { phone: "iPhone 13 Pro" }, condition: { phone: "used" as const }, otherText: "", weight: "", weightUnit: "lb" as const },
+  };
+  assert.deepEqual(pieceSummaryLines([phone], "en"), ["Phone (iPhone 13 Pro)"]);
+  assert.deepEqual(pieceSummaryLines([phone], "fr"), ["Téléphone (iPhone 13 Pro)"]);
+  const two = { ...phone, inside: { ...phone.inside, picks: ["phone" as const, "clothes" as const], counts: { phone: 2 } } };
+  assert.deepEqual(pieceSummaryLines([two], "en"), ["Phone (iPhone 13 Pro), Clothes"]);
+  assert.deepEqual(pieceSummaryLines([two], "fr"), ["Téléphone (iPhone 13 Pro), Vêtements"]);
+  // Other pieces keep their names; cars are listed by carSummaryLines, never twice.
+  const barrel = { key: "b", type: "barrel" as const, quantity: 2 };
+  const car = { key: "c", type: "car" as const, make: "Toyota", model: "Corolla", year: "2015", runs: true, vin: "", transport: "open" as const, photos: [] };
+  assert.deepEqual(pieceSummaryLines([barrel, car], "en"), ["2 × Barrel"]);
+  assert.deepEqual(pieceSummaryLines([barrel], "fr"), ["2 × Baril"]);
+  const form = readFileSync(new URL("../components/package-request-form.tsx", import.meta.url), "utf8");
+  assert.match(form, /What they will see[\s\S]{0,400}pieceSummaryLines\(draft\.lines, lang\)/);
 });

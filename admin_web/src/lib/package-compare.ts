@@ -15,7 +15,7 @@
  */
 
 import { neededByPayload, type NeededBy } from "./arrive-by.ts";
-import { INSIDE_LABELS, emptyInside, insidePayload, insideProblems, type Inside, type InsideDraft } from "./package-inside.ts";
+import { INSIDE_LABELS, emptyInside, insidePayload, insideProblems, insidePicksName, type Inside, type InsideDraft } from "./package-inside.ts";
 import { paymentNote } from "./package-form-copy.ts";
 import {
   MAX_CARS,
@@ -303,6 +303,23 @@ export function readWeight(typed: string, unit: WeightUnit = "lb"): number | nul
 /** How many physical pieces the basket is: a barrel each, one for any other line (an item's quantity is one piece). */
 export function pieceCount(lines: readonly BasketLine[]): number {
   return lines.reduce((sum, line) => sum + (line.type === "barrel" ? line.quantity : 1), 0);
+}
+
+/**
+ * One line per piece of the basket that is not a car (cars have carSummaryLines), for the review's
+ * "What they will see": "2 × Barrel", "Large box", "Phone (iPhone 13 Pro)". An air package names the
+ * devices tapped with their brand or model (12/30: the review said only "1 piece").
+ */
+export function pieceSummaryLines(lines: readonly BasketLine[], lang: Lang): string[] {
+  return lines.filter((line) => line.type !== "car").map((line) => {
+    if (line.type === "other" && !line.description.trim()) {
+      const inside = insidePicksName(line.inside, lang);
+      if (inside) return inside;
+    }
+    const name = lineName(line);
+    const label = lang === "fr" ? name.fr : name.en;
+    return name.quantity > 1 ? `${name.quantity} × ${label}` : label;
+  });
 }
 
 /** A line that carries photos: a box, a "something else", or a car. */
