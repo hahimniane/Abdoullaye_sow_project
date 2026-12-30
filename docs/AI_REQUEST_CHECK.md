@@ -426,3 +426,35 @@ existing `BANNED` filter). The server drops anything else.
   `ready: true`.
 - Switch: `node tools-owner/ai-check.mjs ready|on|words|off` (`ready` =
   `{enabled: true, ai: true, ready: true}`).
+
+### 10.8 Wrong category: the check fixes it itself (owner 2026-12-30)
+
+Owner: *"if they chose the wrong category, the AI should fix it."* With
+`ready`, a line under the wrong picture is **moved, not asked**: a phone
+typed under "Other" or "Clothes", a car typed as a box ("Pick up"), a
+suitcase put under barrels, a laptop under "Something else".
+
+Output addition:
+
+```jsonc
+"fixes": [                              // 0..5, applied by the client at once
+  {"itemId": "line-2",
+   "action": {"type": "set_kind", "kind": "phone"},   // only set_kind, only a kind in input.kinds
+   "text": "We moved \"aifone\" to Phones."}           // request language, <= 100 chars
+]
+```
+
+- Only `set_kind` is auto-applied, and only to a kind the form offers
+  (`input.kinds`); sea/air and country are never changed silently (they stay
+  questions, 10.4/10.5).
+- The client moves the line (keeping its words, count and photo), then shows
+  one line per fix above Send with the new picture: "We moved it to Phones"
+  + **Undo** (EN "Undo" / FR "Annuler"). Undo puts it back and that fix is
+  not offered again for this form.
+- If the new kind needs more (a phone needs model + price paid), the client
+  opens that field right away and Send waits for it (blocking, like 10.4).
+- A line that is in a fix is not also asked about in `questions`.
+- Rules first: the word list (§6) produces fixes too (no AI needed);
+  the model adds the misspelled / other-language ones.
+- `aiCheckLog` adds `fixes` (count). The submitted request keeps
+  `autoFixed: [{itemId, from, to}]` so businesses and the owner can see it.
