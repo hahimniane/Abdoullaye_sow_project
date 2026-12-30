@@ -22,6 +22,7 @@ import { INSIDE_ELECTRONICS, type InsideId } from "./package-inside.ts";
 import {
   AIR_TARGETS,
   BANNED,
+  PRICED_KINDS,
   SEA_TARGETS,
   FIELDS,
   SET_KINDS,
@@ -377,10 +378,18 @@ export function readReadyAnswer(raw: unknown, input: ReadyInput, context: ReadyC
   return { questions: out, checked: (raw as { checked?: unknown }).checked === true };
 }
 
-/** The questions on screen: this device's rule questions first, then the server's about anything else; 3 at most. */
-export function mergeReadyQuestions(rules: readonly ReadyQuestion[], server: readonly ReadyQuestion[]): ReadyQuestion[] {
+/** The key a receiver-country answer is remembered by: the calling code and the request's country. */
+export function receiverKeyFor(receiver: ReadyReceiver | undefined, countryId: string): string {
+  return receiver ? `${receiver.dial}|${String(countryId ?? "").trim().toLowerCase()}` : "";
+}
+
+/**
+ * The questions on screen: this device's rule questions first, then the server's about anything else; 3 at most.
+ * `receiverAnswered`: the customer already said No for this number and country - the server's copy is dropped too.
+ */
+export function mergeReadyQuestions(rules: readonly ReadyQuestion[], server: readonly ReadyQuestion[], options: { receiverAnswered?: boolean } = {}): ReadyQuestion[] {
   const items = new Set(rules.map((q) => q.itemId).filter((id): id is string => id !== null));
-  const countryAsked = rules.some((q) => q.rule === "receiver");
+  const countryAsked = options.receiverAnswered === true || rules.some((q) => q.rule === "receiver");
   const out = [...rules];
   for (const q of server) {
     if (out.length >= MAX_QUESTIONS_READY) break;
@@ -489,6 +498,11 @@ export type FixRecord = {
   barrels: number;
 };
 
+/** A move to a phone / laptop / tablet / electronics for a line whose device question the customer answered. */
+export function fixDeclined(fix: Pick<ReadyFix, "itemId" | "kind">, declinedDevices: ReadonlySet<string>): boolean {
+  return declinedDevices.has(fix.itemId) && PRICED_KINDS.includes(fix.kind);
+}
+
 /** One fix per line and kind: an undone one is never offered again for this form. */
 export function fixId(itemId: string, kind: string): string {
   return `${itemId}>${kind}`;
@@ -515,8 +529,11 @@ export function movedText(kind: string, lang: "en" | "fr"): string {
   return lang === "fr" ? `Nous l’avons mis dans : ${name}.` : `We moved it to ${name}.`;
 }
 
-/** The server's `fixes`, checked again: a line of this check, a kind this form offers, short words, not undone before. */
-export function readReadyFixes(raw: unknown, input: ReadyInput, undone: ReadonlySet<string> = new Set()): ReadyFix[] {
+/**
+ * The server's `fixes`, checked again: a line of this check, a kind this form offers, short words, not undone before,
+ * and never a device for a line whose "Is this a phone?" the customer already answered (`declinedDevices`: line ids).
+ */
+export function readReadyFixes(raw: unknown, input: ReadyInput, undone: ReadonlySet<string> = new Set(), declinedDevices: ReadonlySet<string> = new Set()): ReadyFix[] {
   const list = raw && typeof raw === "object" && Array.isArray((raw as { fixes?: unknown }).fixes) ? (raw as { fixes: unknown[] }).fixes : [];
   const out: ReadyFix[] = [];
   const seen = new Set<string>();
@@ -529,7 +546,7 @@ export function readReadyFixes(raw: unknown, input: ReadyInput, undone: Readonly
     if (!itemId || !kind || !SET_KINDS.includes(kind) || seen.has(itemId)) continue;
     if (!input.items.some((item) => item.id === itemId)) continue;
     if (input.kinds !== null && !input.kinds.includes(kind)) continue;
-    if (undone.has(fixId(itemId, kind))) continue;
+    if (undone.has(fixId(itemId, kind)) || fixDeclined({ itemId, kind }, declinedDevices)) continue;
     const said = typeof row.text === "string" ? row.text.replace(/\s+/g, " ").trim() : "";
     const text = said.length >= 3 && said.length <= 100 && !BANNED.test(said) ? said : movedText(kind, input.lang);
     seen.add(itemId);

@@ -342,9 +342,44 @@ describe("wrong category: moved at once, with Undo (§10.8)", () => {
 
   it("the form makes the moves at once, sends the destinations it offers, and Undo never offers it again", () => {
     const form = readFileSync(new URL("../components/package-request-form.tsx", import.meta.url), "utf8");
-    assert.ok(form.includes("readReadyFixes(response.data, input, undone)"));
+    assert.ok(form.includes("readReadyFixes(response.data, input, undone, "));
     assert.ok(form.includes("undoneFixes.current.add(record.id)"));
     assert.ok(form.includes("const countries = choices.served.map((country) => country.id)"));
     assert.ok(form.includes("...autoFixedField(fixRecords)"));
+  });
+});
+
+describe("regressions from the browser test (12/30)", () => {
+  it("after 'No, Guinea' the server's own receiver question is dropped too, and the number is not sent again", () => {
+    const input = readyInput([seaOther("s", "sofa")], "sea", { round: 2, receiver: { dial: "232", digits: 8 } });
+    const [rule] = ready.readyRuleQuestions(input, CONTEXT);
+    assert.equal(rule.receiverKey, ready.receiverKeyFor({ dial: "232", digits: 8 }, "GN"));
+    const server = ready.readReadyAnswer({ questions: [{ itemId: null, text: "The receiver's number is from Sierra Leone. Is it going to Sierra Leone?", blocking: true, choices: [
+      { label: "Yes, Sierra Leone", action: { type: "set_country", country: "sl" } },
+      { label: "No, Guinea", action: { type: "focus_field", field: "receiverPhone" } },
+    ] }] }, input, CONTEXT)!.questions;
+    assert.equal(server.length, 1);
+    const rulesAfterNo = ready.readyRuleQuestions(input, CONTEXT, { receiverAnswered: rule.receiverKey });
+    assert.deepEqual(rulesAfterNo, []);
+    assert.deepEqual(ready.mergeReadyQuestions(rulesAfterNo, server, { receiverAnswered: true }), []);
+    // Without the answer it would still show (and, from round 2, without blocking): the bug.
+    assert.equal(ready.mergeReadyQuestions(rulesAfterNo, server).length, 1);
+    const form = readFileSync(new URL("../components/package-request-form.tsx", import.meta.url), "utf8");
+    assert.ok(form.includes("receiverKeyFor(typedReceiver, draft.countryId) !== receiverAnswered.current ? typedReceiver : undefined"));
+    assert.ok(form.includes("{ receiverAnswered: receiverDone }"));
+  });
+
+  it("'samsung galaxy' answered No to 'Is this a phone?' is never moved to a device by the check", () => {
+    const lines = [air("a1", ["other"], { otherText: "samsung galaxy" })];
+    const input = readyInput(lines, "air");
+    const raw = { fixes: [{ itemId: "a1", action: { type: "set_kind", kind: "phone" }, text: "We moved it to Phones." }] };
+    assert.equal(ready.readReadyFixes(raw, input).length, 1);
+    assert.deepEqual(ready.readReadyFixes(raw, input, new Set(), new Set(["a1"])), []);
+    for (const kind of ["phone", "laptop", "tablet", "electronics"]) assert.equal(ready.fixDeclined({ itemId: "a1", kind }, new Set(["a1"])), true);
+    assert.equal(ready.fixDeclined({ itemId: "a1", kind: "clothes" }, new Set(["a1"])), false);
+    assert.equal(ready.fixDeclined({ itemId: "a2", kind: "phone" }, new Set(["a1"])), false);
+    const form = readFileSync(new URL("../components/package-request-form.tsx", import.meta.url), "utf8");
+    assert.ok(form.includes("readReadyFixes(response.data, input, undone, declinedDeviceLines())"));
+    assert.ok(form.includes("!fixDeclined(fix, declined)"));
   });
 });

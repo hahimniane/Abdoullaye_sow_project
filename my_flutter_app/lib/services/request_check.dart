@@ -1852,11 +1852,12 @@ CheckAutoFix? planAutoFix(CheckInput input, CheckItem item, String kind) {
 
 /// The answer's `fixes`, checked again: only `set_kind` to a kind the form
 /// offers, one per line, never one the customer undid ([undone] keys), at
-/// most [maxCheckFixes].
+/// most [maxCheckFixes]; never a line in [noDevice] to a device picture.
 List<CheckAutoFix> readCheckFixes(
   Object? raw,
   CheckInput input, {
   Set<String> undone = const {},
+  Set<String> noDevice = const {},
 }) {
   final list = raw is Map && raw['fixes'] is List
       ? raw['fixes'] as List
@@ -1878,6 +1879,9 @@ List<CheckAutoFix> readCheckFixes(
     if (item == null) continue;
     final planned = planAutoFix(input, item, action['kind'] as String);
     if (planned == null || undone.contains(planned.key)) continue;
+    // The customer said this line is not a device ("Is this a phone?" No):
+    // never moved to one.
+    if (noDevice.contains(itemId) && isInsideElectronic(planned.to)) continue;
     final text = _squash(entry['text']);
     lines.add(itemId);
     out.add(
@@ -1941,3 +1945,8 @@ void swapInsidePicture(InsideDraft draft, String from, String to) {
   if (at < 0) return;
   draft.picks[at] = to;
 }
+
+/// The receiver question answered "No, Guinea" for this calling code and
+/// country: never asked (nor the code sent) again for this form.
+String checkReceiverKey(CheckReceiver receiver, String country) =>
+    '${receiver.dial}|$country';

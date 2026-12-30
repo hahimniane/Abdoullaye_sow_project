@@ -530,6 +530,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   final _undoneFixes = <String>{};
   final _shrunk = <Uint8List, Future<Uint8List?>>{};
   final _parkedPieces = <_ElsePiece>[];
+
+  /// "No, Guinea" said for these calling code + country pairs, and the
+  /// lines the customer said are not a device ("Is this a phone?" No): the
+  /// check never asks / moves them again.
+  final _receiverAnswered = <String>{};
+  final _noDeviceLines = <String>{};
   final _electronicsTimers = <Timer>{};
 
   /// "Show more" was tapped: every business is listed.
@@ -2380,19 +2386,26 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       draftId: _checkDraftId,
       kinds: offeredCheckKinds(_mode, barrel: catalog.barrel, cars: _carsOk),
       round: round,
-      receiver: round > 0
-          ? checkReceiverOf(
-              _receiverPhone.text,
-              fallbackIso:
-                  CallingCodeCatalog.countryCodeForReference(_countryId) ??
-                  'US',
-            )
-          : null,
+      receiver: round > 0 ? _checkReceiver() : null,
       destinations: round > 0 ? _checkDestinations() : const [],
       countries: round > 0
           ? [for (final c in _options?.countries ?? const []) c.id]
           : const [],
     );
+  }
+
+  /// The receiver's calling code and digit count; null once the customer
+  /// answered "No, Guinea" for this code and country (asked once).
+  CheckReceiver? _checkReceiver() {
+    final receiver = checkReceiverOf(
+      _receiverPhone.text,
+      fallbackIso:
+          CallingCodeCatalog.countryCodeForReference(_countryId) ?? 'US',
+    );
+    if (receiver == null) return null;
+    return _receiverAnswered.contains(checkReceiverKey(receiver, _countryId))
+        ? null
+        : receiver;
   }
 
   /// Every destination this form offers, by its name in the reader's
@@ -2517,7 +2530,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     var photos = const <Uint8List>[];
     if (got != null) {
       final input = now.withPhotos(got.input.photos);
-      fixes = readCheckFixes(got.raw, input, undone: _undoneFixes);
+      fixes = readCheckFixes(
+        got.raw,
+        input,
+        undone: _undoneFixes,
+        noDevice: _noDeviceLines,
+      );
       questions = withoutFixedLines(
         readReadyCheckResult(got.raw, input, copy),
         fixes,
@@ -2889,6 +2907,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _checkFocus = null;
       if (choice.action.isKeep) {
         _electronics.answeredNo(_insideItem(piece));
+        _noDeviceLines.add(piece.key);
       } else {
         moveInsidePicture(piece.inside, kind);
         _errors = {};
@@ -3015,6 +3034,20 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (choice.action.isKeep && checkMustAnswer([question])) {
       for (final item in input.items) {
         if (item.id == question.itemId) _electronics.answeredNo(item);
+      }
+      if (question.itemId case final id?) _noDeviceLines.add(id);
+    }
+    // "No, Guinea": the number stays as it is; not asked again for it.
+    if (_readyOn &&
+        choice.action.type == 'focus_field' &&
+        choice.action.field == 'receiverPhone') {
+      if (checkReceiverOf(
+            _receiverPhone.text,
+            fallbackIso:
+                CallingCodeCatalog.countryCodeForReference(_countryId) ?? 'US',
+          )
+          case final r?) {
+        _receiverAnswered.add(checkReceiverKey(r, _countryId));
       }
     }
     // "This photo is right" (§10.3): the request says so to the business.

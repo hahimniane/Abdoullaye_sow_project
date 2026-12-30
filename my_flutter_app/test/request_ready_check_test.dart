@@ -559,6 +559,28 @@ void main() {
       expect(fixes.map((f) => f.needsMore), [false, true, true]);
     });
 
+    test('regression: a line the customer said is not a device is never '
+        'moved to a device picture', () {
+      final input = _input([
+        _package('l1', picks: ['other'], otherText: 'galaxy pagne'),
+      ]);
+      final raw = {
+        'fixes': [fix('l1', 'phone')],
+      };
+      expect(readCheckFixes(raw, input), hasLength(1));
+      expect(readCheckFixes(raw, input, noDevice: {'l1'}), isEmpty);
+      expect(
+        readCheckFixes(
+          {
+            'fixes': [fix('l1', 'clothes')],
+          },
+          input,
+          noDevice: {'l1'},
+        ),
+        hasLength(1),
+      );
+    });
+
     test('a moved line is not asked about too', () {
       const q = CheckQuestion(
         id: 'q-1',

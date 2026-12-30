@@ -192,6 +192,7 @@ import {
   READY_WAIT_MS,
   applyReadyAction,
   destinationDials,
+  fixDeclined,
   fixId,
   isPhotoQuestion,
   mergeReadyQuestions,
@@ -206,6 +207,7 @@ import {
   readySignature,
   readReadyFixes,
   receiverFacts,
+  receiverKeyFor,
   applyReadyFix,
   autoFixedField,
   undoReadyFix,
@@ -868,7 +870,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     readyAnswered.current = new Set();
     const base = checkInput;
     const picks = checkPhotos.filter((p) => photoFiles.current[p.key]);
-    const receiver = receiverFacts(draft.receiverPhone, receiverCountry);
+    // After "No, Guinea" for this number the server is not told it again (it would ask again).
+    const typedReceiver = receiverFacts(draft.receiverPhone, receiverCountry);
+    const receiver = typedReceiver && receiverKeyFor(typedReceiver, draft.countryId) !== receiverAnswered.current ? typedReceiver : undefined;
     const context = { destinations, countryId: draft.countryId };
     // The destinations this form offers: a "Yes, Sierra Leone" answers one of these ids.
     const countries = choices.served.map((country) => country.id).slice(0, 60);
@@ -887,7 +891,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
       await ensureRequestSession();
       const response = await callCheckDraft(input, READY_CALL_TIMEOUT_MS);
       const answer = readReadyAnswer(response.data, input, context);
-      return answer ? { questions: answer.questions, fixes: readReadyFixes(response.data, input, undone), photoKeys } : null;
+      return answer ? { questions: answer.questions, fixes: readReadyFixes(response.data, input, undone, declinedDeviceLines()), photoKeys } : null;
     })().catch(() => null);
     const run: ReadyRun = { round, sig: readySig, promise };
     readyRun.current = run;
@@ -897,9 +901,20 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     });
   }
 
-  /** The moves of an answer not made yet (none undone, none made twice). */
+  /** Lines whose "Is this a phone?" the customer answered, for the words still typed: the check never moves them to a device. */
+  function declinedDeviceLines(): Set<string> {
+    const out = new Set<string>();
+    for (const line of draft.lines) {
+      const verdict = verdictsNow.current[line.key];
+      if (line.type === "other" && verdict?.answered && verdict.words === sameWords(line.inside?.otherText)) out.add(line.key);
+    }
+    return out;
+  }
+
+  /** The moves of an answer not made yet (none undone, none made twice, none the customer already said No to). */
   function pendingFixes(fixes: readonly ReadyFix[]): ReadyFix[] {
-    return fixes.filter((fix) => !appliedFixes.current.has(fixId(fix.itemId, fix.kind)) && !undoneFixes.current.has(fixId(fix.itemId, fix.kind)));
+    const declined = declinedDeviceLines();
+    return fixes.filter((fix) => !appliedFixes.current.has(fixId(fix.itemId, fix.kind)) && !undoneFixes.current.has(fixId(fix.itemId, fix.kind)) && !fixDeclined(fix, declined));
   }
 
   // §10: the check starts as the last look opens (photos shrunk in the background), and again on coming back after a change.
@@ -986,9 +1001,10 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     }
     readyPhotoKeys.current = answer?.photoKeys ?? [];
     const receiver = receiverFacts(draft.receiverPhone, receiverCountry);
+    const receiverDone = Boolean(receiver) && receiverKeyFor(receiver, draft.countryId) === receiverAnswered.current;
     const rules = readyRuleQuestions({ ...checkInput, ...(receiver ? { receiver } : {}) }, { destinations, countryId: draft.countryId }, { receiverAnswered: receiverAnswered.current });
     const fixed = new Set(fixRecords.map((r) => r.itemId));
-    const shown = withoutFixedLines(mergeReadyQuestions(rules, answer?.questions ?? []), fixed).filter((q) => {
+    const shown = withoutFixedLines(mergeReadyQuestions(rules, answer?.questions ?? [], { receiverAnswered: receiverDone }), fixed).filter((q) => {
       if (readyAnswered.current.has(q.id)) return false;
       const photoKey = q.photoIndex !== undefined ? readyPhotoKeys.current[q.photoIndex] : undefined;
       if (photoKey && keptPhotos.current.has(photoKey)) return false;

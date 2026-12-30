@@ -457,6 +457,87 @@ void main() {
     expect(payload.containsKey('photoChecked'), isFalse);
   });
 
+  testWidgets('regression: "No, Guinea" is not asked again in round 2, and '
+      'the receiver is no longer sent', (tester) async {
+    final fake = FakePackageRequests()
+      ..options = RequestOptions.fromResponse({
+        'options': [
+          _option(),
+          {
+            ..._option(),
+            'businessId': 'b2',
+            'businessName': 'Freetown Cargo',
+            'country': {'id': 'sl', 'name': 'Sierra Leone'},
+          },
+        ],
+        'aiCheck': true,
+        'aiReady': true,
+      })
+      ..refuse['checkPackageRequestDraft'] = FakePackageRequests.failure(
+        'internal',
+      );
+    await _pump(tester, fake);
+    await _tap(tester, 'request-country:gn');
+    await _tap(tester, 'request-mode:sea');
+    await _tap(tester, 'request-barrels:plus');
+    await _ready(tester);
+    await _type(tester, 'request-receiver-phone', '+23276123456');
+    await _tap(tester, 'request-send');
+    expect(
+      find.text(
+        "The receiver's number is from Sierra Leone. Is it going to "
+        'Sierra Leone?',
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, 'request-ai-check-choice:rule-receiver:1');
+    expect(find.byKey(const Key('request-ai-check')), findsNothing);
+    await _tap(tester, 'request-send');
+    expect(find.byKey(const Key('request-ai-check')), findsNothing);
+    final round2 = _readyCalls(fake).last;
+    expect(round2['round'], 2);
+    expect(round2.containsKey('receiver'), isFalse);
+    expect(fake.of('submitPackageRequest'), hasLength(1));
+  });
+
+  testWidgets('regression: "No" to "Is this a phone?" while filling in: a '
+      'later fix to Phones is ignored', (tester) async {
+    final fake = _fake()
+      ..onCheck = (input) {
+        final id = '${((input['items'] as List).first as Map)['id']}';
+        if (input['stage'] == 'electronics') {
+          return {
+            'questions': const [],
+            'source': 'ai',
+            'checked': true,
+            'electronics': [
+              {'id': id, 'kind': 'phone'},
+            ],
+          };
+        }
+        return _fixTo(id, 'phone', 'We moved it to Phones.');
+      };
+    await _pump(tester, fake);
+    await _tap(tester, 'request-mode:air');
+    await _tap(tester, 'request-add-else');
+    await _tap(tester, 'request-inside:0:tile:other');
+    await _type(tester, 'request-inside:0:other', 'Galaxy pagne');
+    await tapRequestNext(tester);
+    final id =
+        '${((fake.of('checkPackageRequestDraft').first['items'] as List).first as Map)['id']}';
+    expect(find.text('Is this a phone?'), findsOneWidget);
+    await _tap(tester, 'request-ai-check-choice:el-$id:2');
+    await _ready(tester);
+    await _tap(tester, 'request-send');
+    expect(find.byKey(Key('request-ai-fix:$id')), findsNothing);
+    expect(find.byKey(const Key('request-inside:0:paid:phone')), findsNothing);
+    await tester.tap(find.byKey(const Key('photo-reminder-without')));
+    await tester.pumpAndSettle();
+    final payload = fake.of('submitPackageRequest').single;
+    expect(payload.containsKey('autoFixed'), isFalse);
+    expect(jsonEncode(payload['pieces']), contains('Galaxy pagne'));
+  });
+
   group('the panel', () {
     const blocking = CheckQuestion(
       id: 'q-1',
